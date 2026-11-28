@@ -972,7 +972,8 @@ function historiasDesdeRce(camas) {
     var edadC = parseInt(c.edad, 10), tallaC = parseInt(c.talla, 10);
     censo.push({ cama: nc, ocupada: true, pid: pidC, ingreso: tsOk(c.ingreso), va: String(c.va || "").slice(0, 12), calibre: String(c.calibre || "").slice(0, 6),
       cm: String(c.cm || "").slice(0, 6), vaDesde: tsOk(c.vaDesde), sexo: c.sexo === "M" || c.sexo === "F" ? c.sexo : "",
-      talla: tallaC >= 100 && tallaC <= 230 ? tallaC : null, edad: edadC >= 0 && edadC <= 120 ? edadC : null });
+      talla: tallaC >= 100 && tallaC <= 230 ? tallaC : null, edad: edadC >= 0 && edadC <= 120 ? edadC : null,
+      filtros: (function (f) { f = f || {}; var d = function (x) { x = String(x || ""); return /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : ""; }; return { hme: d(f.hme), tc: d(f.tc), hepa: d(f.hepa) }; })(c.filtros) });
   }
   if (censo.length) res.censo = censo;
   // Las direcciones de Synapse y del laboratorio (cobas) viven en la CONFIG del RCE, nunca en el código.

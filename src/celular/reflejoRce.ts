@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { camaRce, equiposDeLaCama, isoDeLocal, rangoDeEdad, reflejoDelRce } from "@core/index";
-import type { CamaCensoRce, Episodio } from "@core/index";
+import type { CamaCensoRce, Episodio, EventoClinico } from "@core/index";
 import type { Repositorio } from "../datos/repositorio";
 import type { BaseLocal } from "../datos/db";
 
@@ -19,7 +19,10 @@ export const useReflejoRce = create<EstadoReflejo>((set) => ({ dudas: new Map(),
 export async function aplicarReflejoRce(censo: readonly CamaCensoRce[], repo: Repositorio, db: BaseLocal, ahora: Date): Promise<number> {
   const episodios = await db.episodios.toArray();
   const ultimos = [...new Map(episodios.map((e) => [e.id, e] as const)).values()];
-  const acciones = reflejoDelRce(censo, ultimos, camaRce);
+  const todosEv = await db.eventos.toArray();
+  const porEp = new Map<string, EventoClinico[]>();
+  for (const e of todosEv) { const l = porEp.get(e.episodioId); if (l) l.push(e); else porEp.set(e.episodioId, [e]); }
+  const acciones = reflejoDelRce(censo, ultimos, camaRce, (id) => porEp.get(id) ?? []);
   const dudas = new Map<string, CamaCensoRce>();
   let hechas = 0;
   for (const a of acciones) {
@@ -28,6 +31,13 @@ export async function aplicarReflejoRce(censo: readonly CamaCensoRce[], repo: Re
     else if (a.tipo === "MOVER") await repo.guardarEpisodio({ ...a.ep, cama: a.cama });
     else if (a.tipo === "VIA") await repo.guardarEpisodio({ ...a.ep, viaAereaActual: a.via, calibreVia: a.calibre, fijacionCm: a.cm, viaDesde: a.desde });
     else if (a.tipo === "EGRESAR") await repo.darAlta(a.ep.id, "ALTA", "Alta registrada en el RCE");
+    else if (a.tipo === "FILTRO") {
+      // Id fijo por cama, elemento y fecha: en todos los teléfonos es el mismo evento (no se duplica).
+      const base = { id: `rce-f-${a.ep.pidRce ?? a.ep.id}-${a.elemento}-${a.fecha}`, episodioId: a.ep.id, hora: `${String(ahora.getHours()).padStart(2, "0")}:${String(ahora.getMinutes()).padStart(2, "0")}`,
+        registradoEn: ahora.toISOString(), rutAutor: "", comentario: "Fecha de etiqueta registrada en el RCE", sinControl: true, fechaEtiqueta: a.fecha, origen: "RCE" as const };
+      if (await db.eventos.get(base.id)) continue;
+      await repo.registrarEvento(a.elemento === "HME" ? { ...base, tipo: "CAMBIO_HMEF" } : { ...base, tipo: "CAMBIO_FILTRO", elemento: a.elemento });
+    }
     else if (a.tipo === "CREAR") {
       const c = a.cama;
       const cama = `UCI-${String(c.cama).padStart(2, "0")}`;

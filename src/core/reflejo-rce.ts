@@ -11,10 +11,30 @@
  *  · Un episodio vinculado que el RCE tiene en OTRA cama → se MUEVE a esa cama (si está libre aquí).
  *  · Un episodio vinculado que el RCE ya no tiene en ninguna cama → se da de ALTA aquí.
  *  · VÍA AÉREA: si el RCE cambió la vía DESPUÉS del último cambio de aquí, se toma la del RCE.
+ *  · FILTROS: una fecha de etiqueta del RCE más nueva que la del celular se anota aquí (manda la última).
  */
 
 import type { CamaCensoRce } from "./entrega";
-import type { Episodio, ViaAerea } from "./tipos";
+import type { ElementoFiltro, Episodio, EventoClinico, ViaAerea } from "./tipos";
+
+/** Los tres elementos del circuito con fecha de etiqueta, con su llave en el censo del RCE. */
+const FILTROS_RCE: readonly { readonly k: "hme" | "tc" | "hepa"; readonly elemento: "HME" | ElementoFiltro }[] = [
+  { k: "hme", elemento: "HME" }, { k: "tc", elemento: "TRACHCARE" }, { k: "hepa", elemento: "HEPA" }
+];
+
+const p2 = (n: number): string => String(n).padStart(2, "0");
+const diaLocal = (iso: string): string => { const d = new Date(iso); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
+/** La última fecha de etiqueta que conoce el celular para ese elemento (o "" si nunca se anotó). */
+export function ultimaEtiqueta(eventos: readonly EventoClinico[], elemento: "HME" | ElementoFiltro): string {
+  let ult = "";
+  for (const e of eventos) {
+    const es = elemento === "HME" ? e.tipo === "CAMBIO_HMEF" : e.tipo === "CAMBIO_FILTRO" && e.elemento === elemento;
+    if (!es) continue;
+    const f = "fechaEtiqueta" in e && typeof e.fechaEtiqueta === "string" && e.fechaEtiqueta ? e.fechaEtiqueta : diaLocal(e.registradoEn);
+    if (f > ult) ult = f;
+  }
+  return ult;
+}
 
 export type AccionReflejo =
   | { readonly tipo: "CREAR"; readonly cama: CamaCensoRce }
@@ -22,7 +42,8 @@ export type AccionReflejo =
   | { readonly tipo: "PREGUNTAR"; readonly ep: Episodio; readonly cama: CamaCensoRce }
   | { readonly tipo: "MOVER"; readonly ep: Episodio; readonly cama: string }
   | { readonly tipo: "EGRESAR"; readonly ep: Episodio }
-  | { readonly tipo: "VIA"; readonly ep: Episodio; readonly via: ViaAerea; readonly calibre: string | null; readonly cm: string | null; readonly desde: string };
+  | { readonly tipo: "VIA"; readonly ep: Episodio; readonly via: ViaAerea; readonly calibre: string | null; readonly cm: string | null; readonly desde: string }
+  | { readonly tipo: "FILTRO"; readonly ep: Episodio; readonly elemento: "HME" | ElementoFiltro; readonly fecha: string };
 
 /** «yyyy-MM-dd HH:mm» (hora local) → ISO. */
 export function isoDeLocal(t: string | undefined): string | null {
@@ -40,7 +61,10 @@ const n2 = (n: number): string => String(n).padStart(2, "0");
 /** «UCI-07» a partir del número de cama del RCE (las de prueba van aparte y no se reflejan). */
 export const camaKaptus = (n: number): string => `UCI-${n2(n)}`;
 
-export function reflejoDelRce(censo: readonly CamaCensoRce[], episodios: readonly Episodio[], camaRceDe: (cama: string) => number | null): AccionReflejo[] {
+export function reflejoDelRce(
+  censo: readonly CamaCensoRce[], episodios: readonly Episodio[], camaRceDe: (cama: string) => number | null,
+  eventosDe: (episodioId: string) => readonly EventoClinico[] = () => []
+): AccionReflejo[] {
   const acciones: AccionReflejo[] = [];
   if (!censo.length) return acciones;
   const activos = episodios.filter((e) => e.activo);
@@ -64,6 +88,14 @@ export function reflejoDelRce(censo: readonly CamaCensoRce[], episodios: readonl
     const ultimoAqui = ep.viaDesde ?? ep.ingresadoEn ?? "";
     if (via !== ep.viaAereaActual && desde && desde > ultimoAqui) {
       acciones.push({ tipo: "VIA", ep, via, calibre: via === "NATURAL" ? null : enRce.calibre || null, cm: via === "TET" ? enRce.cm || null : null, desde });
+    }
+    // FILTROS: una fecha de etiqueta del RCE más nueva que la última del celular se anota aquí (con vía artificial).
+    if (via !== "NATURAL" && enRce.filtros) {
+      const evs = eventosDe(ep.id);
+      for (const f of FILTROS_RCE) {
+        const fecha = enRce.filtros[f.k] ?? "";
+        if (/^\d{4}-\d{2}-\d{2}$/.test(fecha) && fecha > ultimaEtiqueta(evs, f.elemento)) acciones.push({ tipo: "FILTRO", ep, elemento: f.elemento, fecha });
+      }
     }
   }
 

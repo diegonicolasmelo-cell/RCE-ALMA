@@ -15,6 +15,7 @@ import { infusionesActivas, semaforoDva } from "./infusiones";
 import { calcularPbw } from "./fisiologia";
 import { ASPECTOS_SECRECIONES } from "./catalogos";
 import { etiquetaEquipo } from "./equipos";
+import { describirEvento } from "./nota-alma";
 import type { Control, Episodio, EquipoEnSala, EventoClinico, Modalidad, ValidacionApk, ViaAerea } from "./tipos";
 
 /** Un control o un evento listo para el RCE. */
@@ -206,8 +207,9 @@ export function eventoRceDe(e: EventoClinico): string | null {
     // Ronda de equipos (23-nov-2026): el RCE la marca como revisada (check de la cama en el turno).
     case "RONDA_EQUIPOS": return "RONDA";
     // Cambio de filtro: el RCE escribe la fecha de etiqueta en la cama (manda la última edición).
+    // La fecha que vino del RCE (28-nov-2026) no se le devuelve.
     case "CAMBIO_HMEF":
-    case "CAMBIO_FILTRO": return "FILTRO";
+    case "CAMBIO_FILTRO": return e.origen === "RCE" ? null : "FILTRO";
     default: return null;
   }
 }
@@ -232,6 +234,10 @@ export function eventoParaRce(e: EventoClinico, ep: Episodio): ItemParaRce | nul
     duracionMin: simple("duracionMin"), via: simple("via"), calibre: simple("calibre"), fijacionCm: simple("fijacionCm"),
     dirigidaA: simple("dirigidaA"), ems: simple("ems"), procedimiento: simple("procedimiento")
   });
+  // La misma frase que se lee en el celular (28-nov-2026, «unificar»): el RCE la muestra tal cual en la sábana
+  // y en la evolución, así un evento se llama igual en los dos lados. Sin RUT ni nombres (el RCE lo revisa).
+  const texto = describirEvento(e).slice(0, 140);
+  if (texto && !/\b\d{1,2}\.?\d{3}\.?\d{3}-?[\dkK]\b/.test(texto)) datos["texto"] = texto;
   if (e.tipo === "ANULACION_EVENTO") Object.assign(datos, { anula: e.anulaId, motivo: e.motivo.slice(0, 200) });
   if (e.tipo === "CORRECCION_EVENTO") Object.assign(datos, { corrige: e.corrigeId, en: horaLocal(e.en), motivo: e.motivo.slice(0, 200) });
   if (e.tipo === "SUSPENSION_SEDACION" || e.tipo === "SUSPENSION_DVA") Object.assign(datos, { farmacos: e.farmacos.join(", ").slice(0, 200) });

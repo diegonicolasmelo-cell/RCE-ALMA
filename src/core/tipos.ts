@@ -596,9 +596,9 @@ export type EventoClinico =
    * `fechaEtiqueta` (23-nov-2026): la fecha que dice la etiqueta, cuando se anota después del cambio
    * (en la ronda). Sin ella, la etiqueta es el día en que se anotó. Manda la ÚLTIMA anotación.
    */
-  | (EventoBase & { readonly tipo: "CAMBIO_HMEF"; readonly fechaEtiqueta?: string })
+  | (EventoBase & { readonly tipo: "CAMBIO_HMEF"; readonly fechaEtiqueta?: string; /** Vino del RCE (28-nov-2026): no se le devuelve. */ readonly origen?: "RCE" })
   /** Cambio de TrachCare (sonda de circuito cerrado) o filtro HEPA. El HME va como CAMBIO_HMEF. No va atado a un control. */
-  | (EventoBase & { readonly tipo: "CAMBIO_FILTRO"; readonly elemento: ElementoFiltro; readonly fechaEtiqueta?: string })
+  | (EventoBase & { readonly tipo: "CAMBIO_FILTRO"; readonly elemento: ElementoFiltro; readonly fechaEtiqueta?: string; readonly origen?: "RCE" })
   /**
    * Ronda de equipos (23-nov-2026): alguien revisó la sala (ventilador y equipos, fechas de filtros).
    * Los hallazgos le aparecen en la campana a quien tiene la cama hasta que se resuelven.

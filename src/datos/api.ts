@@ -246,7 +246,8 @@ export function crearApiRemota(t: Transporte, cfg: { readonly appToken: string; 
       const censo: CamaCensoRce[] = Array.isArray(r["censo"])
         ? (r["censo"] as Obj[]).filter((c) => Number.isFinite(Number(c["cama"]))).map((c) => (c["ocupada"] === true && typeof c["pid"] === "string"
           ? { cama: Number(c["cama"]), ocupada: true, pid: txt(c["pid"], 64), ingreso: txt(c["ingreso"], 16), va: txt(c["va"], 12), calibre: txt(c["calibre"], 6), cm: txt(c["cm"], 6),
-              vaDesde: txt(c["vaDesde"], 16), sexo: txt(c["sexo"], 1), talla: Number(c["talla"]) || null, edad: Number.isFinite(Number(c["edad"])) && c["edad"] !== null ? Number(c["edad"]) : null }
+              vaDesde: txt(c["vaDesde"], 16), sexo: txt(c["sexo"], 1), talla: Number(c["talla"]) || null, edad: Number.isFinite(Number(c["edad"])) && c["edad"] !== null ? Number(c["edad"]) : null,
+              filtros: (() => { const f = (c["filtros"] ?? {}) as Obj; const d = (x: unknown): string => (typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : ""); return { hme: d(f["hme"]), tc: d(f["tc"]), hepa: d(f["hepa"]) }; })() }
           : { cama: Number(c["cama"]), ocupada: false }))
         : [];
       return {

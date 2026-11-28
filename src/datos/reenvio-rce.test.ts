@@ -178,7 +178,7 @@ describe("historias de la entrega: se piden al RCE y no se guardan", () => {
         { cama: 5, ocupada: false }, { cama: 6, ocupada: true, pid: "<script>" }] } }), usuarios);
     const r = s.historiasDesdeRce([4, 5, 6]);
     expect(r["censo"]).toEqual([
-      { cama: 4, ocupada: true, pid: "abcd-1234-efgh", ingreso: "2026-11-28 08:00", va: "TOT", calibre: "7.5", cm: "22", vaDesde: "2026-11-28 08:00", sexo: "F", talla: 160, edad: 64 },
+      { cama: 4, ocupada: true, pid: "abcd-1234-efgh", ingreso: "2026-11-28 08:00", va: "TOT", calibre: "7.5", cm: "22", vaDesde: "2026-11-28 08:00", sexo: "F", talla: 160, edad: 64, filtros: { hme: "", tc: "", hepa: "" } },
       { cama: 5, ocupada: false }
     ]);
     expect(s.egresoHaciaRce("medico@demo.cl", 4, "abcd-1234-efgh", "Medicina")).toEqual({ ok: false, error: "SOLO_LECTURA" });

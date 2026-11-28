@@ -126,13 +126,31 @@ export function SalaOchoBits({ resumen, ahora, rutAutor, onRevisar }: {
   const porCama = new Map(resumen.map((r) => [r.ep.cama, r]));
   const actual = eligiendo ? resumen.find((r) => r.ep.id === eligiendo) ?? null : null;
 
+  // Deslizar a la derecha o a la izquierda cambia de sector (28-nov-2026, Diego).
+  const inicioToque = useRef<{ x: number; y: number } | null>(null);
+  const irSector = (d: number): void => {
+    const i = secciones.findIndex((x) => x.id === sec.id);
+    const otro = secciones[i + d];
+    if (otro) setSeccion(otro.id);
+  };
   return (
-    <div className="sala8">
+    <div
+      className="sala8"
+      onTouchStart={(e) => { const t = e.touches[0]; inicioToque.current = t ? { x: t.clientX, y: t.clientY } : null; }}
+      onTouchEnd={(e) => {
+        const a = inicioToque.current, t = e.changedTouches[0];
+        inicioToque.current = null;
+        if (!a || !t) return;
+        const dx = t.clientX - a.x, dy = t.clientY - a.y;
+        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) irSector(dx < 0 ? 1 : -1);
+      }}
+    >
       <div className="sala8-secs" role="tablist" aria-label="Secciones de la sala">
         {secciones.map((s) => (
           <button key={s.id} type="button" role="tab" aria-selected={s.id === sec.id} onClick={() => setSeccion(s.id)}>{s.nombre}</button>
         ))}
       </div>
+      <div className="sala8-area">
       {sec.deposito && (
         <div className="sala8-grilla">
           {inv.filter((e) => e.ubicacion === sec.deposito || (sec.deposito === "BODEGA" && e.ubicacion === "PASILLO")).map((e) => (
@@ -222,7 +240,8 @@ export function SalaOchoBits({ resumen, ahora, rutAutor, onRevisar }: {
           );
         })}
       </div>
-      <p className="small muted" style={{ margin: 0 }}>{inv.length ? `Equipos del RCE: ${inv.length}. ` : "Sin el inventario del RCE (sin señal o sin enlace): se usa el catálogo. "}Las secciones son provisorias (camas en orden de 6 en 6) hasta definir cuáles van adelante, al medio y atrás.</p>
+      </div>
+      <p className="small muted sala8-pie" style={{ margin: 0 }}>{inv.length ? `Equipos del RCE: ${inv.length}. ` : "Sin el inventario del RCE (sin señal o sin enlace): se usa el catálogo. "}Desliza a los lados para cambiar de sector.</p>
       {(libre || deUnidad) && <UbicarSheet key={deUnidad?.nombre ?? libre ?? ""} cama={libre} unidad={deUnidad} resumen={resumen} inv={inv} rutAutor={rutAutor} onCerrar={() => { setLibre(null); setDeUnidad(null); }} />}
       {cargarEn && <CargarDeposito tipo={cargarEn} resumen={resumen} inv={inv} rutAutor={rutAutor} onCerrar={() => setCargarEn(null)} />}
       {actual && inv.length > 0 && <SalaCama key={actual.ep.id} r={actual} resumen={resumen} inv={inv} ahora={ahora} rutAutor={rutAutor} onCerrar={() => setEligiendo(null)} onRevisar={() => { setEligiendo(null); onRevisar(actual.ep.id); }} />}

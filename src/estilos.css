@@ -1389,3 +1389,74 @@ html.celular .sabana-cel-cuerpo{overflow-x:auto}
 /* Synapse y cobas en la tarjeta de la cama (28-nov-2026). */
 .abrir-rut{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .abrir-rut .btn{padding:4px 10px;font-size:13px}
+
+/* ── Kaptus en el PC para el médico (28-nov-2026): solo mirar ─────────────── */
+html:not(.celular) .mpc{min-height:100vh}
+.mpc{background:var(--bg);color:var(--ink);font-family:var(--font-ui, Inter, system-ui, sans-serif);display:flex;flex-direction:column}
+.mpc-cab{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 24px;background:var(--panel);border-bottom:1px solid var(--line)}
+.mpc-marca{display:flex;align-items:center;gap:12px;border:0;background:none;cursor:pointer;color:var(--ink);font:inherit;padding:0;text-align:left}
+.mpc-logo{width:34px;height:34px;border-radius:9px;background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px}
+.mpc-marca-txt{display:flex;flex-direction:column}
+.mpc-marca-txt small{font-size:12.5px;color:var(--ink-2)}
+.mpc-volver{font-size:13px;color:var(--accent);font-weight:600;margin-left:6px}
+.mpc-cab-der{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.mpc-quien{font-size:13px;color:var(--ink-2);padding-left:10px;border-left:1px solid var(--line)}
+.mpc-filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:16px 24px 0}
+.mpc-filtros>button{font:inherit;font-size:13px;font-weight:600;padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.mpc-filtros>button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.mpc-buscar{display:flex;align-items:center;gap:6px;margin-left:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:0 10px;height:36px}
+.mpc-buscar input{border:0;background:none;font:inherit;width:190px;outline:none;color:var(--ink)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mpc-grilla{padding:16px 24px 32px;display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px}
+.mpc-tarjeta{all:unset;box-sizing:border-box;cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:9px}
+.mpc-tarjeta:hover,.mpc-tarjeta:focus-visible{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.mpc-t-cab{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.mpc-num{color:var(--accent);font-size:17px}
+.mpc-num.grande{font-size:24px}
+.mpc-via{font-size:13.5px;font-weight:600}
+.mpc-vit{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,.9fr) minmax(0,1.6fr) minmax(0,.9fr) minmax(0,.9fr);gap:4px;background:var(--panel-2);border-radius:8px;padding:7px 8px}
+.mpc-vit>span{display:flex;flex-direction:column}
+.mpc-vit small{font-size:10.5px;color:var(--ink-2);font-weight:600}
+.mpc-vit b{font-size:14px}
+.mpc-t-pie{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.mpc-hora{margin-left:auto}
+.mpc-libre{border:1px dashed var(--line);border-radius:12px;padding:14px 16px;display:flex;align-items:center;gap:10px;color:var(--muted);min-height:56px}
+.mpc-paciente{display:flex;flex-wrap:wrap;flex:1;min-height:0}
+.mpc-lista{flex:1 1 230px;max-width:270px;background:var(--panel);border-right:1px solid var(--line);padding:12px 10px;display:flex;flex-direction:column;gap:3px}
+.mpc-lista-tit{font-size:11.5px;font-weight:700;color:var(--ink-2);padding:4px 8px;text-transform:uppercase;letter-spacing:.04em}
+.mpc-lista>button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;border:1px solid transparent}
+.mpc-lista>button[aria-current="true"]{background:var(--accent-soft);border-color:var(--accent)}
+.mpc-lista>button:hover{background:var(--panel-2)}
+.mpc-lista>button .mpc-num{width:26px;font-size:15px}
+.mpc-lista-txt{display:flex;flex-direction:column;min-width:0;flex:1}
+.mpc-lista-txt span{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mpc-lista-txt small{font-size:11.5px;color:var(--ink-2)}
+.mpc-apk{font-size:11px;font-weight:800;padding:2px 6px;border-radius:999px;background:var(--panel-2);color:var(--ink-2)}
+.mpc-apk.ok{background:var(--good-soft);color:var(--good-ink)}
+.mpc-apk.no{background:var(--crit-soft);color:var(--crit-ink)}
+.mpc-detalle{flex:999 1 640px;min-width:0;padding:18px 24px 28px;display:flex;flex-direction:column;gap:14px}
+.mpc-ficha{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+.mpc-ficha-izq{display:flex;align-items:center;gap:14px}
+.mpc-ficha-tit{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.mpc-nombre{font-size:19px}
+.mpc-flecha{width:38px;height:38px;border-radius:8px;border:1px solid var(--line);background:var(--panel);font-size:20px;font-weight:700;cursor:pointer;color:var(--ink)}
+.mpc-flecha:disabled{opacity:.35;cursor:default}
+.mpc-pestanas{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mpc-pestanas>[role="tab"]{font:inherit;font-size:14px;font-weight:600;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.mpc-pestanas>[role="tab"][aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.mpc-imprimir{margin-left:auto}
+.mpc-sabana{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.mpc-apk-vista{display:flex;flex-direction:column;gap:12px}
+.mpc-tabla-apk{width:100%;border-collapse:collapse;font-size:13.5px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.mpc-tabla-apk th,.mpc-tabla-apk td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:center}
+.mpc-tabla-apk th:first-child,.mpc-tabla-apk td:first-child{text-align:left}
+.mpc-tabla-apk small{color:var(--ink-2);font-weight:500}
+.mpc-marca-apk{display:inline-block;min-width:38px;padding:3px 0;border-radius:6px;font-weight:800;font-size:13px;background:var(--panel-2);color:var(--ink-2)}
+.mpc-marca-apk.ok{background:var(--good-soft);color:var(--good-ink)}
+.mpc-marca-apk.no{background:var(--crit-soft);color:var(--crit-ink)}
+.mpc-apk-firma td{background:var(--panel-2);font-weight:700}
+.mpc-ok{color:var(--good-ink);font-weight:800}
+.mpc-no{color:var(--crit-ink);font-weight:800}
+.mpc-obs{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:13.5px}
+.sabana-cel-extra{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:4px 12px 8px}
+.ficha-medico{margin-top:-2px}

@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ETIQUETA_MODALIDAD, calcularDerivados, calcularGlasgow, calcularPbw, claseModoAlma, describirEvento, nombreCama, sedoanalgesiaActiva, turnoDe } from "@core/index";
 import type { Control, Episodio, EventoClinico } from "@core/index";
@@ -46,7 +47,7 @@ export interface PacienteFicha {
  * siguiente. Se monta FUERA de la lista con scroll (en .app-cel): dentro de ella el iPhone
  * instalado la dejaba pegada (ver docs/PLAN-MAESTRO.md, seccion 17).
  */
-export function FichaAlma({ pacientes, inicial, ahora, onCerrar, vistaInicial = "control" }: { pacientes: readonly PacienteFicha[]; inicial: { readonly episodioId: string; readonly controlId: string }; ahora: Date; onCerrar: () => void; vistaInicial?: "control" | "sabana" | "evaluaciones" }) {
+export function FichaAlma({ pacientes, inicial, ahora, onCerrar, vistaInicial = "control", extraSabana }: { pacientes: readonly PacienteFicha[]; inicial: { readonly episodioId: string; readonly controlId: string }; ahora: Date; onCerrar: () => void; vistaInicial?: "control" | "sabana" | "evaluaciones"; /** Algo más bajo el título de la sábana (p. ej. Synapse y los datos del paciente). */ extraSabana?: (ep: Episodio) => ReactNode }) {
   // Solo las camas con algun control, en el orden de las camas.
   const camas = pacientes.filter((p) => p.controles.length > 0);
   const [idx, setIdx] = useState(() => Math.max(0, camas.findIndex((p) => p.ep.id === inicial.episodioId)));
@@ -101,6 +102,7 @@ export function FichaAlma({ pacientes, inicial, ahora, onCerrar, vistaInicial = 
           <button type="button" className="fa-flecha fa-cerrar" aria-label="Volver" onClick={onCerrar}><X size={18} aria-hidden /></button>
           <h2>{titulo} · {nombreCama(ep.cama)}</h2>
         </div>
+        {extraSabana && <div className="sabana-cel-extra">{extraSabana(ep)}</div>}
         {pestanas}
         <div className="sabana-cel-cuerpo" ref={pellizco.ref}>
           {/* Dos dedos acercan o alejan; el resto de la app no tiene zoom. */}

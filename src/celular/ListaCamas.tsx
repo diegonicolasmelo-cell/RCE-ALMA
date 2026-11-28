@@ -20,12 +20,8 @@ import {
   eventosSinMonitorizar,
   columnasApk,
   documentoApkHtml,
-  listaDelDiaHtml,
-  turnoDe,
-  ETIQUETA_MODALIDAD
 } from "@core/index";
-import type { FilaListaDia } from "@core/index";
-import type { Control, Episodio, EventoClinico, HorasVm, ValidacionApk } from "@core/index";
+import type { Control, Episodio, EventoClinico, ValidacionApk } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { useAhora, useConsulta } from "../app/hooks";
 import { useApp } from "../app/store";
@@ -36,6 +32,8 @@ import { useAtras } from "./Inicio";
 import { FichaAlma } from "./FichaAlma";
 import { VisorHoja } from "./VisorHoja";
 import { AbrirConRut } from "./AbrirConRut";
+import { fechaIngreso, htmlListaDelDia, textoViaCama } from "./listaDia";
+export { textoViaCama };
 import { usePacientesRce } from "./pacientesRce";
 import type { PacienteFicha } from "./FichaAlma";
 
@@ -124,31 +122,7 @@ export function ListaCamas() {
   const orden = [...CAMAS_UNIDAD.filter(esMiaCama), ...CAMAS_UNIDAD.filter((c) => !esMiaCama(c))];
   const nMias = orden.filter(esMiaCama).length;
 
-  const listaDelDia = (): string => {
-    const t = turnoDe(ahora);
-    const filasHoja: FilaListaDia[] = CAMAS_UNIDAD.map((c) => porCama.get(c)).filter((f): f is Fila => !!f).map(({ ep, ultimo, eventos, apks }) => {
-      const pac = pacientesRce.get(Number(camaRce(ep.cama)));
-      const a = apkVigente(apks, ep.id, ahora);
-      const v = ultimo?.ventilacion;
-      const partes = ultimo ? [ultimo.hora, v ? ETIQUETA_MODALIDAD[v.modalidad] : null, v?.fio2 != null ? `FiO2 ${v.fio2}` : null, v?.peep != null ? `PEEP ${v.peep}` : null, ultimo.spo2 != null ? `SpO2 ${ultimo.spo2}` : null] : [];
-      const flujo = estadoFlujoPve(eventos, ahora);
-      const prono = estadoProno(eventos, ahora);
-      const alertas = [
-        flujo.fase === "EN_CURSO" ? "PVE en curso" : null,
-        prono.enProno ? `Prono ${prono.horasAcumuladas} h` : null,
-        bnmVigente(eventos) || bnmEnCurso(ultimo?.infusiones) ? "BNM" : null
-      ].filter((x): x is string => !!x);
-      return {
-        cama: nombreCama(ep.cama), nombre: pac?.nombre ?? "", edad: pac?.edad ?? null, diaEstadia: diaDeEstadia(ep.ingresadoEn, ahora),
-        via: textoViaCama(ep, horasDeVm(ep, eventos, null, ahora)),
-        ultimo: partes.length ? partes.filter(Boolean).join(" · ") : "sin controles",
-        apk: a ? `${a.resultado === "CUMPLE" ? "Cumple" : "No cumple"} ${a.hora} ${a.siglas}` : "Pendiente",
-        alertas
-      };
-    });
-    const [yy, mm, dd] = t.fecha.split("-");
-    return listaDelDiaHtml(filasHoja, `${dd}-${mm}-${yy}`, t.tipo === "DIA" ? "día" : "noche");
-  };
+  const listaDelDia = (): string => htmlListaDelDia(filas ?? [], pacientesRce, ahora);
 
   if (!filas) return <div className="cel-cuerpo"><p className="muted">Cargando camas…</p></div>;
   const enCama = trasladando ? porCama.get(trasladando.cama)?.ep ?? trasladando : null;
@@ -232,6 +206,12 @@ export function ListaCamas() {
                 {pacientesRce.get(Number(camaRce(ep.cama)))!.edad ? <span className="small muted"> · {pacientesRce.get(Number(camaRce(ep.cama)))!.edad} años</span> : null}
               </div>
             )}
+            {/* Médico UCI (28-nov-2026, Diego: «el RUT, la edad, la fecha de ingreso de cada paciente»). */}
+            {lectura && (
+              <div className="small ink2 ficha-medico">
+                {[pacientesRce.get(Number(camaRce(ep.cama)))?.rut ? `RUT ${pacientesRce.get(Number(camaRce(ep.cama)))!.rut}` : null, `Ingreso ${fechaIngreso(ep.ingresadoEn)}`].filter(Boolean).join(" · ")}
+              </div>
+            )}
             <AbrirConRut rut={pacientesRce.get(Number(camaRce(ep.cama)))?.rut ?? ""} enlaces={enlacesRce} cama={nombreCama(ep.cama)} />
             <div className="small ink2">
               {/* Día de estadía (25-nov-2026, Diego): el día del ingreso es el día 1. */}
@@ -269,7 +249,7 @@ export function ListaCamas() {
                 </b>
               ) : <b className="muted">sin controles</b>}
               {ultimo && (
-                <button type="button" className="linkbtn ver-sabana-cama" aria-label={`Sábana · ${nombreCama(ep.cama)}`} onClick={() => void abrirSabana(ep)}>
+                <button type="button" className={lectura ? "btn primary ver-sabana-cama" : "linkbtn ver-sabana-cama"} aria-label={`Sábana · ${nombreCama(ep.cama)}`} onClick={() => void abrirSabana(ep)}>
                   <Sheet size={14} aria-hidden /> Sábana
                 </button>
               )}
@@ -300,18 +280,17 @@ export function ListaCamas() {
         );
       })}
       {sabana && (
-        <FichaAlma pacientes={sabana.pacientes} inicial={{ episodioId: sabana.episodioId, controlId: sabana.controlId }} ahora={ahora} vistaInicial="sabana" onCerrar={() => setSabana(null)} />
+        <FichaAlma pacientes={sabana.pacientes} inicial={{ episodioId: sabana.episodioId, controlId: sabana.controlId }} ahora={ahora} vistaInicial="sabana" onCerrar={() => setSabana(null)}
+          extraSabana={(e) => {
+            const pr = pacientesRce.get(Number(camaRce(e.cama)));
+            return (
+              <>
+                {lectura && <span className="small ink2">{[pr?.nombre || null, pr?.edad ? `${pr.edad} años` : null, pr?.rut ? `RUT ${pr.rut}` : null, `Ingreso ${fechaIngreso(e.ingresadoEn)}`].filter(Boolean).join(" · ")}</span>}
+                <AbrirConRut rut={pr?.rut ?? ""} enlaces={enlacesRce} cama={nombreCama(e.cama)} />
+              </>
+            );
+          }} />
       )}
     </div>
   );
-}
-
-/** «TET 7.5 · 23 cm · TOT 4 d», «TQT 8.0 · TQT 12 d» o «Vía aérea natural», como en el registro simple. */
-export function textoViaCama(ep: Episodio, h: HorasVm | null): string {
-  if (ep.viaAereaActual === "NATURAL") return "Vía aérea natural";
-  const via = ep.viaAereaActual === "TET"
-    ? [`TET ${ep.calibreVia ?? ""}`.trim(), ep.fijacionCm ? `${ep.fijacionCm}${/\d$/.test(ep.fijacionCm) ? " cm" : ""}` : null]
-    : [`TQT ${ep.calibreVia ?? ""}`.trim()];
-  const dias = h ? `${ep.viaAereaActual === "TET" ? "TOT" : "TQT"} ${Math.floor(h.horas / 24)} d` : null;
-  return [...via, dias].filter(Boolean).join(" · ");
 }

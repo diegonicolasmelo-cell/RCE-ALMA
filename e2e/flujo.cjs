@@ -1540,8 +1540,15 @@ async function esperarServidor() {
       await cel.click('form[aria-label="Ingreso Cama 18"] button[type=submit]');
       assert.match(await cel.textContent('form[aria-label="Ingreso Cama 18"] [role=alert]'), /diagnóstico REM/);
       await cel.selectOption("#ir-cat", "Enfermedades respiratorias");
+      // 28-nov-2026: la identificación es opcional y va al RCE; un RUT con el dígito malo no deja guardar.
+      await cel.fill("#ir-nom", "Paciente Prueba Dieciocho");
+      await cel.fill("#ir-rut", "12.345.678-0");
+      await cel.click('form[aria-label="Ingreso Cama 18"] button[type=submit]');
+      assert.match(await cel.textContent('form[aria-label="Ingreso Cama 18"] .notice.crit'), /RUT/);
+      await cel.fill("#ir-rut", "11.111.111-1");
       await cel.click('form[aria-label="Ingreso Cama 18"] button[type=submit]');
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 18")');
+      await cel.waitForSelector('.toast-app:has-text("Ingresado también en el RCE")');
       assert.match(await cel.textContent(".banda .l1"), /TET 7 · 21 cm/);
       assert.match(await cel.textContent(".banda .l2"), /PI 52,4 kg/);
       // El PC la ve sin identidad y la completa (cifrada en produccion).

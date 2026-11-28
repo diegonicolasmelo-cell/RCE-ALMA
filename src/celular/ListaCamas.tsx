@@ -33,6 +33,7 @@ import { FichaAlma } from "./FichaAlma";
 import { VisorHoja } from "./VisorHoja";
 import { AbrirConRut } from "./AbrirConRut";
 import { fechaIngreso, htmlListaDelDia, textoViaCama } from "./listaDia";
+import { CompletarRce, esNombreProvisorio } from "./ingresoRce";
 export { textoViaCama };
 import { usePacientesRce } from "./pacientesRce";
 import type { PacienteFicha } from "./FichaAlma";
@@ -67,7 +68,9 @@ export function ListaCamas() {
   const [sabana, setSabana] = useState<{ pacientes: readonly PacienteFicha[]; episodioId: string; controlId: string } | null>(null);
   /** Hoja abierta para mirar e imprimir: la APK de un paciente o la lista del día (28-nov-2026). */
   const [hoja, setHoja] = useState<{ titulo: string; html: string } | null>(null);
-  useAtras(ingresando !== null || trasladando !== null || remDe !== null || sabana !== null || hoja !== null, () => { setIngresando(null); setTrasladando(null); setRemDe(null); setSabana(null); setHoja(null); });
+  /** «Completar en el RCE» (28-nov-2026): nombre, RUT y diagnóstico, o abrir la cama allá. */
+  const [completar, setCompletar] = useState<Episodio | null>(null);
+  useAtras(ingresando !== null || trasladando !== null || remDe !== null || sabana !== null || hoja !== null || completar !== null, () => { setIngresando(null); setTrasladando(null); setRemDe(null); setSabana(null); setHoja(null); setCompletar(null); });
   const abrirSabana = async (ep: Episodio): Promise<void> => {
     const episodios = await repo.episodiosActivos();
     const pacientes = (await Promise.all(episodios.map(async (e) => ({ ep: e, controles: await repo.controlesDe(e.id), eventos: await repo.eventosDe(e.id) }))))
@@ -132,6 +135,7 @@ export function ListaCamas() {
       {ingresando && <IngresoRapido key={ingresando} cama={ingresando} onCancelar={() => setIngresando(null)} />}
       {remDe && <CompletarRem ep={remDe} onCerrar={() => setRemDe(null)} />}
       {enCama && <TrasladoCama ep={enCama} ocupadas={new Set(porCama.keys())} onCerrar={() => setTrasladando(null)} />}
+      {completar && <CompletarRce ep={completar} onCerrar={() => setCompletar(null)} />}
       {hoja && <VisorHoja titulo={hoja.titulo} html={hoja.html} onCerrar={() => setHoja(null)} />}
       {lectura ? (
         <>
@@ -213,6 +217,9 @@ export function ListaCamas() {
               </div>
             )}
             <AbrirConRut rut={pacientesRce.get(Number(camaRce(ep.cama)))?.rut ?? ""} enlaces={enlacesRce} cama={nombreCama(ep.cama)} />
+            {!lectura && (esNombreProvisorio(pacientesRce.get(Number(camaRce(ep.cama)))?.nombre) || !pacientesRce.get(Number(camaRce(ep.cama)))?.rut) && (
+              <button type="button" className="linkbtn btn-completar-rce" onClick={() => setCompletar(ep)}>Completar en el RCE (nombre, RUT) ›</button>
+            )}
             <div className="small ink2">
               {/* Día de estadía (25-nov-2026, Diego): el día del ingreso es el día 1. */}
               {diaDeEstadia(ep.ingresadoEn, ahora) !== null && <b className="dia-estadia">Día {diaDeEstadia(ep.ingresadoEn, ahora)} · </b>}

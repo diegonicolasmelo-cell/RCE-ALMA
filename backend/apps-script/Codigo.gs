@@ -144,6 +144,8 @@ function procesarPost(cuerpo) {
       return inventarioDesdeRce();
     case "ubicarEquipos":
       return ubicarEquiposEnRce(cuerpo.correo, cuerpo.movimientos);
+    case "ingresoRce":
+      return ingresoHaciaRce(cuerpo.correo, cuerpo.datos);
     case "fichaEquipo":
       return fichaEquipoEnRce(cuerpo.correo, cuerpo.equipo, cuerpo.serie, cuerpo.confirmar);
     case "misCamas":
@@ -743,6 +745,46 @@ function ubicarEquiposEnRce(correo, movimientos) {
   if (!resp) return { ok: false, error: "RCE_SIN_RESPUESTA" };
   if (resp.ok !== true) return { ok: false, error: "RCE_" + String(resp.error || "ERROR") };
   return { ok: true, movidos: Number(resp.movidos) || 0, avisos: resp.avisos || [] };
+}
+
+/**
+ * Ingreso o identificacion desde el celular hacia el RCE (28-nov-2026, Diego: «que haga el ingreso desde
+ * el celular y no tenga que depender de un computador»). Pasa de largo: NADA de esto se guarda en Kaptus
+ * (ni en hojas ni en el registro). El RCE valida el RUT y decide: cama libre se ingresa; ocupada solo se
+ * completa lo que falta.
+ */
+function ingresoHaciaRce(correo, datos) {
+  var enlace = enlaceRce_();
+  if (!enlace) return { ok: false, error: "RCE_ENLACE_APAGADO" };
+  var d = datos || {};
+  var n = parseInt(d.cama, 10);
+  if (!(n >= 1 && n <= 40)) return { ok: false, error: "CAMA_INVALIDA" };
+  // El médico es de solo lectura: tampoco ingresa ni identifica.
+  if (autorSoloLectura_({ eventos: [{ autor: correo }] })) return { ok: false, error: "SOLO_LECTURA" };
+  var rut = String(d.rut || "").trim();
+  if (rut && !/^\d{1,2}\.?\d{3}\.?\d{3}-?[\dkK]$/.test(rut)) return { ok: false, error: "RUT_INVALIDO" };
+  var cuerpo = {
+    accion: "ingresoKaptus", token: enlace.token, autor: normalizarCorreo(correo), cama: n,
+    ts: /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(String(d.ts || "")) ? String(d.ts) : "",
+    via: String(d.via || "").slice(0, 10), soporte: String(d.soporte || "").slice(0, 30), modo: String(d.modo || "").slice(0, 30),
+    sexo: String(d.sexo || "").slice(0, 1), talla: Number(d.talla) || "", edad: Number(d.edad) || "",
+    calibre: String(d.calibre || "").slice(0, 6), fijacionCm: String(d.fijacionCm || "").slice(0, 6),
+    nombre: String(d.nombre || "").slice(0, 80), rut: rut, diagnostico: String(d.diagnostico || "").slice(0, 200)
+  };
+  try { var u = leerDotacion().filter(function (x) { return x.correo === normalizarCorreo(correo); })[0]; if (u) cuerpo.firma = inicialesRce_(u.nombre); } catch (e) { /* sin firma */ }
+  var r = UrlFetchApp.fetch(enlace.url, {
+    method: "post",
+    contentType: "text/plain;charset=utf-8",
+    payload: JSON.stringify(cuerpo),
+    muteHttpExceptions: true,
+    followRedirects: true
+  });
+  var resp = null;
+  if (r.getResponseCode() === 200) { try { resp = JSON.parse(r.getContentText()); } catch (e) { resp = null; } }
+  if (!resp) return { ok: false, error: "RCE_SIN_RESPUESTA" };
+  if (resp.ok !== true) return { ok: false, error: "RCE_" + String(resp.error || "ERROR") };
+  var p = resp.paciente || {};
+  return { ok: true, estado: String(resp.estado || ""), paciente: { cama: n, nombre: String(p.nombre || "").slice(0, 80), edad: Number(p.edad) || null, rut: String(p.rut || "").slice(0, 14) }, avisos: resp.avisos || [] };
 }
 
 /**

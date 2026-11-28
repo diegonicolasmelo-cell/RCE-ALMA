@@ -1,6 +1,11 @@
 import type { EnlacesRce, EquipoRce, HistoriaEntrega, ItemParaRce, PacienteRce } from "@core/index";
 
 /** Un movimiento de equipo hacia el RCE. tipo: CAMA (con `detalle` = n° de cama), BODEGA, EQUIPOS, PRESTAMO, PASILLO. */
+export interface DatosIngresoRce {
+  readonly cama: number; readonly ts?: string; readonly via?: string; readonly soporte?: string; readonly modo?: string;
+  readonly sexo?: string; readonly talla?: number | null; readonly edad?: number | null; readonly calibre?: string; readonly fijacionCm?: string;
+  readonly nombre?: string; readonly rut?: string; readonly diagnostico?: string;
+}
 export interface MovimientoEquipo { readonly equipo: string; readonly tipo: string; readonly detalle?: string | number; readonly enUso?: boolean }
 /**
  * Cliente de la API (Google Apps Script sobre Sheets).
@@ -72,6 +77,8 @@ export interface ClienteApi {
   leerHistorias(camas: readonly number[]): Promise<Resultado<{ historias: readonly HistoriaEntrega[]; estado?: string; pacientes?: readonly PacienteRce[]; enlaces?: EnlacesRce }>>;
   /** Mueve equipos en el RCE sin paciente de por medio: cama libre, bodega, equipos médicos, préstamo. */
   ubicarEquipos(correo: string, movimientos: readonly MovimientoEquipo[]): Promise<Resultado<{ movidos: number; avisos: readonly string[] }>>;
+  /** Ingreso o identificación hacia el RCE (28-nov-2026): no se guarda en Kaptus. Libre → ingresa; ocupada → completa. */
+  ingresoRce(correo: string, datos: DatosIngresoRce): Promise<Resultado<{ estado: string; paciente: PacienteRce; avisos: readonly string[] }>>;
   /** Ficha de un equipo (28-nov-2026): n.º de serie y «está donde dice». No crea equipos. */
   fichaEquipo(correo: string, equipo: string, cambios: { readonly serie?: string; readonly confirmar?: boolean }): Promise<Resultado<{ serie: string; confirmado: boolean }>>;
   /** Inventario de equipos del RCE (25-nov-2026): la sala en 8 bits elige de aquí. */
@@ -251,6 +258,12 @@ export function crearApiRemota(t: Transporte, cfg: { readonly appToken: string; 
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       return { ok: true, movidos: Number(r["movidos"]) || 0, avisos: Array.isArray(r["avisos"]) ? (r["avisos"] as unknown[]).map(String) : [] };
     },
+    async ingresoRce(correo, datos) {
+      const r = await post({ token: cfg.appToken, accion: "ingresoRce", correo, datos });
+      if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
+      const p = (r["paciente"] ?? {}) as Obj;
+      return { ok: true, estado: String(r["estado"] ?? ""), paciente: { cama: Number(p["cama"]) || datos.cama, nombre: String(p["nombre"] ?? ""), edad: Number(p["edad"]) || null, ...(p["rut"] ? { rut: String(p["rut"]) } : {}) }, avisos: Array.isArray(r["avisos"]) ? (r["avisos"] as unknown[]).map(String) : [] };
+    },
     async fichaEquipo(correo, equipo, cambios) {
       const r = await post({ token: cfg.appToken, accion: "fichaEquipo", correo, equipo, ...(cambios.serie !== undefined ? { serie: cambios.serie } : {}), confirmar: cambios.confirmar === true });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
@@ -345,6 +358,10 @@ export function crearApiLocal(): ClienteApi {
     async ubicarEquipos(_correo, movimientos) {
       // Sin servidor (demo): se da por hecho; el inventario de ejemplo se ajusta en la pantalla.
       return { ok: true, movidos: movimientos.length, avisos: [] };
+    },
+    async ingresoRce(_correo, datos) {
+      // Sin servidor (demo): no hay RCE; se da por recibido para probar la pantalla.
+      return { ok: true, estado: "ingresado", paciente: { cama: datos.cama, nombre: datos.nombre ?? "", edad: datos.edad ?? null, ...(datos.rut ? { rut: datos.rut } : {}) }, avisos: [] };
     },
     async fichaEquipo(_correo, _equipo, cambios) {
       // Sin servidor (demo): se da por guardado.

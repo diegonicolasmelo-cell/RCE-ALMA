@@ -15,13 +15,16 @@ interface EstadoPacientesRce {
   /** Synapse y cobas (28-nov-2026): las direcciones de la CONFIG del RCE; null = sin botones. */
   enlaces: EnlacesRce | null;
   poner: (lista: readonly PacienteRce[], enlaces?: EnlacesRce | null) => void;
+  /** Un paciente recién ingresado o identificado desde el celular (28-nov-2026), sin esperar la próxima lectura. */
+  ponerUno: (p: PacienteRce) => void;
 }
 
 // El RUT y el nombre viven SOLO aquí, en memoria (zustand sin persistencia): al cerrar la app se borran.
 export const usePacientesRce = create<EstadoPacientesRce>((set) => ({
   porCama: new Map(),
   enlaces: null,
-  poner: (lista, enlaces = null) => set({ porCama: new Map(lista.map((p) => [p.cama, p] as const)), enlaces })
+  poner: (lista, enlaces = null) => set({ porCama: new Map(lista.map((p) => [p.cama, p] as const)), enlaces }),
+  ponerUno: (p) => set((s) => { const m = new Map(s.porCama); m.set(p.cama, { ...(m.get(p.cama) ?? {}), ...p }); return { porCama: m }; })
 }));
 
 const CADA_MS = 3 * 60_000;

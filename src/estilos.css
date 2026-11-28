@@ -1483,3 +1483,13 @@ html:not(.celular) .mpc{min-height:100vh}
 /* La zona que recibe el deslizamiento cubre la pantalla aunque el sector tenga pocos equipos (bodega,
    equipos médicos, préstamos): antes el dedo caía en la parte vacía y el gesto no llegaba. */
 .ronda-cel .sala8{min-height:calc(100dvh - 250px)}
+/* Casilla «sigue igual» en la tarjeta de la sala (28-nov-2026): un toque confirma sin entrar. */
+.sala8-celda{position:relative;display:grid;min-width:0}
+.sala8-celda>.sala8-cama{width:100%}
+.sala8-celda.hecha>.sala8-cama{border:2px solid var(--good)}
+.sala8-casilla{position:absolute;top:2px;right:2px;z-index:2;width:44px;height:44px;border:0;background:transparent;padding:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.sala8-casilla-caja{width:26px;height:26px;border-radius:7px;border:2px solid var(--muted);background:var(--panel-2);display:flex;align-items:center;justify-content:center;font:800 16px/1 var(--font-ui);color:#fff}
+.sala8-casilla[aria-pressed="true"] .sala8-casilla-caja{background:var(--good);border-color:var(--good)}
+.sala8-casilla-hora{font:700 9.5px/1 var(--font-ui);color:var(--good-ink)}
+.sala8-sector{width:100%;min-height:46px;margin-top:4px}
+.ronda-contador b{color:var(--accent)}

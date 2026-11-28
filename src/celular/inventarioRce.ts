@@ -17,6 +17,8 @@ interface EstadoInventario {
   ubicarEn: (nombre: string, tipo: string, cama: number | null, detalle?: string) => void;
   /** El n.º de serie recién guardado (28-nov-2026), antes de que vuelva a leerse el inventario. */
   ponerSerie: (nombre: string, serie: string) => void;
+  /** Un equipo recién cargado a la bodega (28-nov-2026), antes de volver a leer el inventario. */
+  sumar: (e: EquipoRce) => void;
 }
 
 export const useInventarioRce = create<EstadoInventario>((set) => ({
@@ -26,6 +28,7 @@ export const useInventarioRce = create<EstadoInventario>((set) => ({
   ubicarEn: (nombre, tipo, cama, detalle) => set((s) => ({
     equipos: s.equipos.map((e) => (e.nombre.toLowerCase() === nombre.toLowerCase() ? { ...e, ubicacion: tipo, cama: tipo === "CAMA" ? cama : null, enUso: false, detalle: tipo === "PRESTAMO" ? (detalle ?? "") : "" } : e))
   })),
+  sumar: (e) => set((s) => (s.equipos.some((x) => x.nombre.toLowerCase() === e.nombre.toLowerCase()) ? s : { equipos: [...s.equipos, e].sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { numeric: true })) })),
   ponerSerie: (nombre, serie) => set((s) => ({
     equipos: s.equipos.map((e) => (e.nombre.toLowerCase() === nombre.toLowerCase() ? { ...e, serie } : e))
   })),

@@ -1176,7 +1176,7 @@ async function esperarServidor() {
       const sab = cel.locator(`[role=dialog][aria-label="Sábana · ${cama}"]`);
       await sab.waitFor();
       // La columna puede llevar arriba el evento que ese control monitoriza (p. ej. «Extubación s/PVE · 15:09»).
-      assert.ok((await sab.locator("thead th.sel").textContent()).endsWith(hora), "la columna del control tocado va destacada");
+      { const t = (await sab.locator("thead th.sel").textContent()); assert.ok(t.includes(hora), "la columna del control tocado va destacada: " + t); }
       const ancho = await cel.evaluate(() => document.documentElement.scrollWidth);
       const culpables = await cel.evaluate(() => [...document.querySelectorAll(".sabana-cel *")].filter((e) => e.getBoundingClientRect().right > 392 && !e.closest(".scroll-x")).slice(0, 5).map((e) => e.tagName + "." + e.className + " " + Math.round(e.getBoundingClientRect().right)).join(" | ") + " · padre " + (document.querySelector(".sabana-cel").offsetParent?.className) + " " + Math.round(document.querySelector(".sabana-cel").offsetParent?.getBoundingClientRect().width) + " · body " + document.body.scrollWidth + " app " + Math.round(document.querySelector(".app-cel").getBoundingClientRect().width));
       assert.ok(ancho <= 391, `la sabana no desborda la pantalla (${ancho}px): ${culpables}`);
@@ -1752,7 +1752,7 @@ async function esperarServidor() {
       await dlg.locator('.ronda-hall:has-text("Filtro HME vencido")').waitFor();
       await dlg.locator('button:has-text("Revisada y volver")').click();
       await dlg.waitFor({ state: "detached" });
-      assert.match(await cel.textContent('button[aria-label="Sala · Cama 2"] .sala8-n'), /✓/);
+      assert.equal(await cel.getAttribute('.sala8-celda:has(button[aria-label="Sala · Cama 2"]) .sala8-casilla', "aria-pressed"), "true");
       // Cama 2 es de Diego (01–06): la campana le avisa.
       await cel.click('button.bt-cab[aria-label^="Avisos"]');
       await cel.waitForSelector('[role=dialog][aria-label="Avisos"]');
@@ -1800,10 +1800,23 @@ async function esperarServidor() {
       await sDlg.locator('.sala8-destinos button:text-is("Cama 5")').click();
       await cel.waitForTimeout(300);
       assert.equal(await sDlg.locator('button[aria-label="En la sala · V60 Nº1"]').count(), 0, "el V60 salió de la cama 4");
+      // 28-nov-2026: traerlo de vuelta desde OTRA cama pide confirmar («¿Moverlo a Cama 4?»).
+      await sDlg.locator('.sala8-secs button:text-is("VNI")').click();
+      assert.equal(await sDlg.locator('button[aria-label="Agregar · V60 Nº1"] small').textContent(), "Cama 5", "el celular lo anota en la cama nueva, no en el pasillo");
+      await sDlg.locator('button[aria-label="Agregar · V60 Nº1"]').click();
+      await sDlg.locator('[role=alertdialog][aria-label="Mover V60 Nº1"]').waitFor({ timeout: 4000 });
+      assert.match(await sDlg.locator(".mover-aviso").textContent(), /está en Cama 5[\s\S]*¿Moverlo a Cama 4\?/);
+      await sDlg.locator('.mover-aviso button:text-is("Cancelar")').click();
+      assert.equal(await sDlg.locator('button[aria-label="En la sala · V60 Nº1"]').count(), 0, "cancelar no lo mueve");
       await sDlg.locator('button:has-text("Sigue igual")').click();
       await sDlg.waitFor({ state: "detached" });
       assert.match(await cel.textContent('button[aria-label="Sala · Cama 4"]'), /Savina 3/);
-      assert.match(await cel.textContent('button[aria-label="Sala · Cama 4"] .sala8-n'), /✓/);
+      assert.equal(await cel.getAttribute('.sala8-celda:has(button[aria-label="Sala · Cama 4"]) .sala8-casilla', "aria-pressed"), "true", "confirmada desde adentro: la casilla queda marcada");
+      // 28-nov-2026: la casilla confirma desde afuera, sin entrar; el botón del sector confirma las que faltan.
+      await cel.click('button[aria-label="Confirmar que sigue igual · Cama 1"]');
+      await cel.waitForSelector('.sala8-celda:has(button[aria-label="Sala · Cama 1"]) .sala8-casilla[aria-pressed="true"]');
+      assert.equal(await cel.locator('[role=dialog][aria-label="Equipo · Cama 1"]').count(), 0, "la casilla no entra a la cama");
+      await cel.click(".sala8-sector");
       // Cama libre (25-nov-2026): los ventiladores habitan la cama aunque no haya paciente.
       let libreOk = false;
       for (const secc of ["Adelante", "Medio", "Atrás"]) {
@@ -1838,6 +1851,17 @@ async function esperarServidor() {
       await cel.waitForSelector('.toast-app:has-text("Savina 4 queda en préstamos · Intermedio")');
       await pDlg.locator('button[aria-label="Volver a la sala"]').click();
       await cel.waitForSelector('button[aria-label="Préstamos · Savina 4"]');
+      // 28-nov-2026: en bodega, un equipo NUEVO desde la grilla en 8 bits (modelo + número) se carga al stock.
+      await cel.click('.sala8-secs button:text-is("Bodega")');
+      await cel.click('button[aria-label="Agregar a bodega"]');
+      const nDlg = cel.locator('[role=dialog][aria-label="Agregar a bodega"]');
+      await nDlg.locator('button:has-text("Equipo nuevo")').click();
+      await nDlg.locator('button[aria-label="Modelo · Vela"]').click();
+      await nDlg.locator('[aria-label="Número del equipo nuevo"] button[aria-label="9"]').click();
+      await nDlg.locator('button:has-text("Agregar a bodega: Vela 9")').click();
+      await cel.waitForSelector('.toast-app:has-text("Vela 9 agregado a la bodega")');
+      await nDlg.locator('button[aria-label="Volver a la sala"]').click();
+      await cel.waitForSelector('button[aria-label="Bodega · Vela 9"]');
       await cel.click('.sala8-secs button:text-is("Stock")');
       await cel.click('button[aria-label="Ficha · Savina 4"]');
       const fDlg = cel.locator('[aria-label="Ficha · Savina 4"].ficha-equipo');

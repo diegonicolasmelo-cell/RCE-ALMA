@@ -35,8 +35,17 @@ const titularDe = (correo: string): string => buscarProfesional(correo)?.nombre 
  */
 export function RondaCel({ resumen, ahora, rutAutor }: { resumen: readonly ResumenCama[]; ahora: Date; rutAutor: string }) {
   const [abierta, setAbierta] = useState<string | null>(null);
+  // Rondas recién guardadas desde la casilla o el botón del sector: se suman al tiro, aunque la consulta en vivo
+  // tarde o se salte el refresco cuando se guardan varias seguidas (28-nov-2026). Sin duplicar las que ya llegaron.
+  const [recientes, setRecientes] = useState<readonly EventoClinico[]>([]);
+  const conRecientes = recientes.length
+    ? resumen.map((r) => {
+        const extra = recientes.filter((e) => e.episodioId === r.ep.id && !r.eventos.some((x) => x.id === e.id));
+        return extra.length ? { ...r, eventos: [...r.eventos, ...extra] } : r;
+      })
+    : resumen;
 
-  const orden = [...resumen].sort((a, b) => a.ep.cama.localeCompare(b.ep.cama, "es", { numeric: true }));
+  const orden = [...conRecientes].sort((a, b) => a.ep.cama.localeCompare(b.ep.cama, "es", { numeric: true }));
   const actual = abierta ? orden.find((r) => r.ep.id === abierta) ?? null : null;
   const siguiente = actual ? orden[orden.indexOf(actual) + 1] ?? null : null;
   const revisadas = orden.filter((r) => rondaDelTurno(r.eventos, ahora)).length;
@@ -47,9 +56,8 @@ export function RondaCel({ resumen, ahora, rutAutor }: { resumen: readonly Resum
 
   return (
     <div className="cel-cuerpo ronda-cel" aria-label="Ronda de equipos">
-      <p className="small muted" style={{ margin: 0 }}>
-        {revisadas} de {orden.length} camas revisadas en este turno. Toca una cama para anotar su equipo, o revisar filtros y hallazgos.
-      </p>
+      {/* 28-nov-2026 (Diego): sin el texto largo; solo el contador. La explicación vive en la Ayuda. */}
+      <p className="small ronda-contador" style={{ margin: 0 }}><b>{revisadas}/{orden.length}</b> revisadas en este turno</p>
       <details className="card vence-hoy">
         <summary><b>Vence hoy en la unidad</b> <span className="small muted">{vencen.length ? `${vencen.length} por cambiar` : "nada por cambiar"}</span></summary>
         {vencen.length > 0 && (
@@ -66,7 +74,7 @@ export function RondaCel({ resumen, ahora, rutAutor }: { resumen: readonly Resum
       {/* 25-nov-2026 (Diego: «en reemplazo de la ronda que ya está»): la ronda ES la sala en 8 bits.
           28-nov-2026 (Diego): deslizar a los lados cambia de sector. La pantalla fija se probó y se retiró: el
           «Vence hoy» quedaba montado sobre los ventiladores. «Vence hoy» va arriba y parte plegado. */}
-      <SalaOchoBits resumen={orden} ahora={ahora} rutAutor={rutAutor} onRevisar={setAbierta} />
+      <SalaOchoBits resumen={orden} ahora={ahora} rutAutor={rutAutor} onRevisar={setAbierta} onRegistrado={(e) => setRecientes((l) => [...l, e])} />
       {actual && (
         <RondaCama
           key={actual.ep.id}

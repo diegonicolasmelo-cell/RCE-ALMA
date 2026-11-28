@@ -148,6 +148,8 @@ function procesarPost(cuerpo) {
       return ingresoHaciaRce(cuerpo.correo, cuerpo.datos);
     case "egresoRce":
       return egresoHaciaRce(cuerpo.correo, cuerpo.cama, cuerpo.pid, cuerpo.destino);
+    case "altaEquipo":
+      return altaEquipoEnRce(cuerpo.correo, cuerpo.nombre, cuerpo.categoria, cuerpo.modelo);
     case "fichaEquipo":
       return fichaEquipoEnRce(cuerpo.correo, cuerpo.equipo, cuerpo.serie, cuerpo.confirmar);
     case "misCamas":
@@ -808,6 +810,21 @@ function egresoHaciaRce(correo, cama, pid, destino) {
   if (!resp) return { ok: false, error: "RCE_SIN_RESPUESTA" };
   if (resp.ok !== true) return { ok: false, error: "RCE_" + String(resp.error || "ERROR") };
   return { ok: true, estado: String(resp.estado || "") };
+}
+
+/** Carga un equipo nuevo a la bodega del RCE (28-nov-2026). Solo nombre, tipo y modelo: nada de pacientes. */
+function altaEquipoEnRce(correo, nombre, categoria, modelo) {
+  var enlace = enlaceRce_();
+  if (!enlace) return { ok: false, error: "RCE_ENLACE_APAGADO" };
+  if (autorSoloLectura_({ eventos: [{ autor: correo }] })) return { ok: false, error: "SOLO_LECTURA" };
+  var cuerpo = { accion: "altaEquipo", token: enlace.token, autor: normalizarCorreo(correo), nombre: String(nombre || "").slice(0, 40), categoria: String(categoria || "").slice(0, 10), modelo: String(modelo || "").slice(0, 40) };
+  try { var u = leerDotacion().filter(function (x) { return x.correo === normalizarCorreo(correo); })[0]; if (u) cuerpo.firma = inicialesRce_(u.nombre); } catch (e) { /* sin firma */ }
+  var r = UrlFetchApp.fetch(enlace.url, { method: "post", contentType: "text/plain;charset=utf-8", payload: JSON.stringify(cuerpo), muteHttpExceptions: true, followRedirects: true });
+  var resp = null;
+  if (r.getResponseCode() === 200) { try { resp = JSON.parse(r.getContentText()); } catch (e) { resp = null; } }
+  if (!resp) return { ok: false, error: "RCE_SIN_RESPUESTA" };
+  if (resp.ok !== true) return { ok: false, error: "RCE_" + String(resp.error || "ERROR") };
+  return { ok: true, estado: String(resp.estado || ""), equipo: String(resp.equipo || nombre), ubicacion: String(resp.ubicacion || "") };
 }
 
 /**

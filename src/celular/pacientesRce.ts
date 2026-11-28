@@ -3,6 +3,8 @@ import { create } from "zustand";
 import { CAMAS_UNIDAD, camaRce } from "@core/index";
 import type { EnlacesRce, PacienteRce } from "@core/index";
 import { useServicios } from "../app/contexto";
+import { useApp } from "../app/store";
+import { aplicarReflejoRce } from "./reflejoRce";
 
 /**
  * Nombre y edad del paciente de cada cama (Diego, 24-nov-2026: «dejemos que todos vean el nombre
@@ -31,17 +33,24 @@ const CADA_MS = 3 * 60_000;
 
 /** Pide nombre y edad al abrir y cada 3 minutos mientras la app está abierta y con señal. */
 export function useCargarPacientesRce(): void {
-  const { api } = useServicios();
+  const { api, repo, db } = useServicios();
+  // Solo un perfil que escribe refleja lo del RCE (el médico no sube nada al servidor).
+  const escribe = useApp((s) => s.sesion?.rol !== undefined && s.sesion.rol !== "MEDICO");
   useEffect(() => {
     if (api.local) return;
     let vivo = true;
     const camas = CAMAS_UNIDAD.map((c) => camaRce(c)).filter((n): n is number => n !== null);
     const cargar = (): void => {
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
-      void api.leerHistorias(camas).then((r) => { if (vivo && r.ok) usePacientesRce.getState().poner(r.pacientes ?? [], r.enlaces ?? null); }).catch(() => {});
+      void api.leerHistorias(camas).then((r) => {
+        if (!vivo || !r.ok) return;
+        usePacientesRce.getState().poner(r.pacientes ?? [], r.enlaces ?? null);
+        // Lo hecho en el RCE (ingresos, altas, cambios de cama y de vía aérea) se refleja aquí (28-nov-2026).
+        if (escribe && r.censo?.length) void aplicarReflejoRce(r.censo, repo, db, new Date()).catch(() => {});
+      }).catch(() => {});
     };
     cargar();
     const t = setInterval(cargar, CADA_MS);
     return () => { vivo = false; clearInterval(t); };
-  }, [api]);
+  }, [api, repo, db, escribe]);
 }

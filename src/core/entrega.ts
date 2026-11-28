@@ -33,6 +33,23 @@ export interface PacienteRce {
   readonly rut?: string;
 }
 
+/** Una cama del RCE en el censo (28-nov-2026): lo necesario para reflejar aquí lo hecho allá. Sin nombre ni RUT. */
+export interface CamaCensoRce {
+  readonly cama: number;
+  readonly ocupada: boolean;
+  readonly pid?: string;
+  /** «yyyy-MM-dd HH:mm» hora local. */
+  readonly ingreso?: string;
+  /** «TOT», «TQT», «Natural», «Full Face», «Oronasal». */
+  readonly va?: string;
+  readonly calibre?: string;
+  readonly cm?: string;
+  readonly vaDesde?: string;
+  readonly sexo?: string;
+  readonly talla?: number | null;
+  readonly edad?: number | null;
+}
+
 /** Direcciones de Synapse y del laboratorio (cobas), desde la CONFIG del RCE. Vacía = sin botón. */
 export interface EnlacesRce {
   readonly synapse: string;

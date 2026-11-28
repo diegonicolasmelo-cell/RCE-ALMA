@@ -326,6 +326,11 @@ export interface Episodio {
    * No identifica a nadie: son ids al azar.
    */
   readonly apkArchivada: string | null;
+  /**
+   * El episodio del RCE (PATIENT_ID, un id al azar) que corresponde a este (28-nov-2026). Con él, lo
+   * hecho en el RCE se refleja aquí (alta, cambio de cama, vía aérea) y el alta del celular llega al RCE.
+   */
+  readonly pidRce?: string;
 }
 
 export interface CorreccionVia {

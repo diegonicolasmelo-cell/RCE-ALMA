@@ -1,0 +1,83 @@
+/**
+ * Lo hecho en el RCE se refleja en Kaptus (28-nov-2026, Diego: «cosas que yo hago en el RCE deberían
+ * reflejarse en Kaptus, y cosas que hago en Kaptus deberían reflejarse en el RCE… salvo la evolución y los
+ * signos vitales, que el colega corrobora»).
+ *
+ * Función pura: compara el censo de camas del RCE con los episodios del celular y dice qué hacer. Reglas:
+ *  · INGRESO en el RCE sin episodio aquí → se crea con id `rce-<pid>` (el mismo en todos los teléfonos:
+ *    nunca se duplica). Si ya existió uno con ese vínculo (aunque se haya dado de alta aquí), no se recrea.
+ *  · Un episodio de aquí en esa cama, sin vínculo y con horas de ingreso que calzan (± 36 h) → se VINCULA.
+ *    Si no calzan, no se adivina: se PREGUNTA (puede ser un paciente viejo que nadie egresó en el RCE).
+ *  · Un episodio vinculado que el RCE tiene en OTRA cama → se MUEVE a esa cama (si está libre aquí).
+ *  · Un episodio vinculado que el RCE ya no tiene en ninguna cama → se da de ALTA aquí.
+ *  · VÍA AÉREA: si el RCE cambió la vía DESPUÉS del último cambio de aquí, se toma la del RCE.
+ */
+
+import type { CamaCensoRce } from "./entrega";
+import type { Episodio, ViaAerea } from "./tipos";
+
+export type AccionReflejo =
+  | { readonly tipo: "CREAR"; readonly cama: CamaCensoRce }
+  | { readonly tipo: "VINCULAR"; readonly ep: Episodio; readonly pid: string }
+  | { readonly tipo: "PREGUNTAR"; readonly ep: Episodio; readonly cama: CamaCensoRce }
+  | { readonly tipo: "MOVER"; readonly ep: Episodio; readonly cama: string }
+  | { readonly tipo: "EGRESAR"; readonly ep: Episodio }
+  | { readonly tipo: "VIA"; readonly ep: Episodio; readonly via: ViaAerea; readonly calibre: string | null; readonly cm: string | null; readonly desde: string };
+
+/** «yyyy-MM-dd HH:mm» (hora local) → ISO. */
+export function isoDeLocal(t: string | undefined): string | null {
+  if (!t || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(t)) return null;
+  const d = new Date(`${t.replace(" ", "T")}:00`);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+export function viaDeRce(va: string | undefined): ViaAerea {
+  return va === "TOT" ? "TET" : va === "TQT" ? "TQT" : "NATURAL";
+}
+
+const VENTANA_VINCULO_MS = 36 * 3600 * 1000;
+const n2 = (n: number): string => String(n).padStart(2, "0");
+/** «UCI-07» a partir del número de cama del RCE (las de prueba van aparte y no se reflejan). */
+export const camaKaptus = (n: number): string => `UCI-${n2(n)}`;
+
+export function reflejoDelRce(censo: readonly CamaCensoRce[], episodios: readonly Episodio[], camaRceDe: (cama: string) => number | null): AccionReflejo[] {
+  const acciones: AccionReflejo[] = [];
+  if (!censo.length) return acciones;
+  const activos = episodios.filter((e) => e.activo);
+  const pidsOcupados = new Map(censo.filter((c) => c.ocupada && c.pid).map((c) => [c.pid!, c] as const));
+  const camasCenso = new Set(censo.map((c) => c.cama));
+  const ocupadaAqui = new Set(activos.map((e) => camaRceDe(e.cama)));
+
+  // Altas y cambios de cama de los episodios ya vinculados.
+  for (const ep of activos) {
+    if (!ep.pidRce) continue;
+    const enRce = pidsOcupados.get(ep.pidRce);
+    const nAqui = camaRceDe(ep.cama);
+    if (!enRce) {
+      // Solo si el censo cubrió su cama (no se da de alta por una lectura parcial).
+      if (nAqui !== null && camasCenso.has(nAqui)) acciones.push({ tipo: "EGRESAR", ep });
+      continue;
+    }
+    if (enRce.cama !== nAqui && !ocupadaAqui.has(enRce.cama)) acciones.push({ tipo: "MOVER", ep, cama: camaKaptus(enRce.cama) });
+    const via = viaDeRce(enRce.va);
+    const desde = isoDeLocal(enRce.vaDesde);
+    const ultimoAqui = ep.viaDesde ?? ep.ingresadoEn ?? "";
+    if (via !== ep.viaAereaActual && desde && desde > ultimoAqui) {
+      acciones.push({ tipo: "VIA", ep, via, calibre: via === "NATURAL" ? null : enRce.calibre || null, cm: via === "TET" ? enRce.cm || null : null, desde });
+    }
+  }
+
+  // Ingresos del RCE que aquí no están.
+  const vinculados = new Set(episodios.map((e) => e.pidRce).filter(Boolean));
+  const ids = new Set(episodios.map((e) => e.id));
+  for (const c of censo) {
+    if (!c.ocupada || !c.pid || vinculados.has(c.pid) || ids.has(`rce-${c.pid}`)) continue;
+    const aqui = activos.find((e) => camaRceDe(e.cama) === c.cama);
+    if (!aqui) { acciones.push({ tipo: "CREAR", cama: c }); continue; }
+    if (aqui.pidRce) continue;   // otro episodio vinculado en esa cama: su alta o su cambio se resuelve arriba
+    const ingRce = isoDeLocal(c.ingreso);
+    const calzan = !aqui.ingresadoEn || !ingRce || Math.abs(Date.parse(aqui.ingresadoEn) - Date.parse(ingRce)) <= VENTANA_VINCULO_MS;
+    acciones.push(calzan ? { tipo: "VINCULAR", ep: aqui, pid: c.pid } : { tipo: "PREGUNTAR", ep: aqui, cama: c });
+  }
+  return acciones;
+}

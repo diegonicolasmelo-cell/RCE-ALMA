@@ -118,7 +118,7 @@ export function IngresoRapido({ cama, onCancelar }: { cama: string; onCancelar: 
     avisar(`${nombreCama(cama)} ingresada. Sigue con el control de ingreso.`);
     irA("cama", ep.id);
     // También en el RCE (28-nov-2026): abre la cama allá con lo anotado aquí; el nombre y el RUT, si se escribieron.
-    void enviarRce({ ...datosIngresoDe(ep, e), nombre: nombre.trim(), rut: rut.trim(), diagnostico: dx.trim() })
+    void enviarRce({ ...datosIngresoDe(ep, e), nombre: nombre.trim(), rut: rut.trim(), diagnostico: dx.trim() }, ep)
       .then((r) => avisar(`${nombreCama(cama)}: ${r.texto}`));
   };
 

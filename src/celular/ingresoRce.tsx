@@ -29,17 +29,23 @@ export function datosIngresoDe(ep: Episodio, edad: number | null = null): DatosI
 }
 
 /** Manda el ingreso (o la identificación) al RCE. Devuelve el texto para avisar. Nada se guarda en el celular. */
-export function useEnviarIngresoRce(): (datos: DatosIngresoRce) => Promise<{ ok: boolean; texto: string }> {
-  const { api } = useServicios();
+export function useEnviarIngresoRce(): (datos: DatosIngresoRce, ep?: Episodio) => Promise<{ ok: boolean; texto: string }> {
+  const { api, repo, db } = useServicios();
   const sesion = useApp((s) => s.sesion)!;
-  return async (datos) => {
-    const r = await api.ingresoRce(sesion.rut, datos).catch(() => null);
+  return async (datos, ep) => {
+    const r = await api.ingresoRce(sesion.rut, { ...datos, ...(ep?.pidRce ? { pid: ep.pidRce } : {}) }).catch(() => null);
     if (!r) return { ok: false, texto: "Sin señal: el RCE no recibió la identificación. Vuelve a intentarlo con señal (botón «Completar en el RCE» de la tarjeta)." };
     if (!r.ok) {
       const e = r.error ?? "";
+      if (/OTRO_PACIENTE_EN_CAMA/.test(e)) return { ok: false, texto: "El RCE tiene en esa cama a otro paciente (ingresado antes). Si ya se fue, dale el alta en el RCE y vuelve a intentarlo." };
       return { ok: false, texto: /RUT_INVALIDO/.test(e) ? "El RUT no es válido: revisa el dígito verificador." : /ENLACE_APAGADO/.test(e) ? "El enlace con el RCE está apagado: el ingreso queda solo en Kaptus." : /SOLO_LECTURA/.test(e) ? "Tu perfil es de solo lectura." : `El RCE no lo aceptó (${e}).` };
     }
     usePacientesRce.getState().ponerUno(r.paciente);
+    // Queda vinculado con el episodio del RCE: el alta, el cambio de cama y la vía aérea se reflejan.
+    if (ep && r.pid && ep.pidRce !== r.pid) {
+      const actual = await db.episodios.get(ep.id);
+      if (actual) await repo.guardarEpisodio({ ...actual, pidRce: r.pid });
+    }
     const base = r.estado === "ingresado" ? "Ingresado también en el RCE." : r.estado === "completado" ? "Identificación completada en el RCE." : "El RCE ya tenía esos datos.";
     return { ok: true, texto: [base, ...r.avisos].join(" ") };
   };
@@ -77,7 +83,7 @@ export function CompletarRce({ ep, onCerrar }: { ep: Episodio; onCerrar: () => v
     if (rut.trim() && !validarRut(rut)) return setError("Revisa el RUT: el dígito verificador no cuadra.");
     setOcupado(true); setError(null);
     try {
-      const r = await enviar({ ...datosIngresoDe(ep, pac?.edad ?? null), nombre: nombre.trim(), rut: rut.trim(), diagnostico: dx.trim() });
+      const r = await enviar({ ...datosIngresoDe(ep, pac?.edad ?? null), nombre: nombre.trim(), rut: rut.trim(), diagnostico: dx.trim() }, ep);
       if (!r.ok) return setError(r.texto);
       avisar(`${nombreCama(ep.cama)}: ${r.texto}`);
       onCerrar();
@@ -99,6 +105,32 @@ export function CompletarRce({ ep, onCerrar }: { ep: Episodio; onCerrar: () => v
           <button type="submit" className="btn primary" disabled={ocupado}>{ocupado ? "Enviando…" : "Enviar al RCE"}</button>
         </div>
       </form>
+    </div>
+  );
+}
+
+/**
+ * «¿Es el mismo paciente?» (28-nov-2026): el RCE tiene en esta cama a un paciente que ingresó a una hora
+ * que no calza con la del celular. Puede ser el mismo (se anotó tarde en uno de los dos) u otro que nadie
+ * egresó en el RCE. No se adivina: lo decide quien está en la cama.
+ */
+export function PreguntaMismo({ ep, ingresoRce }: { ep: Episodio; ingresoRce: { readonly pid?: string; readonly ingreso?: string } }) {
+  const { repo, db } = useServicios();
+  const avisar = useApp((s) => s.avisar);
+  const [no, setNo] = useState(false);
+  const f = ingresoRce.ingreso ? `${ingresoRce.ingreso.slice(8, 10)}-${ingresoRce.ingreso.slice(5, 7)} ${ingresoRce.ingreso.slice(11, 16)}` : "otra fecha";
+  if (no) return <p className="small notice warn" style={{ margin: 0 }}>Si el paciente del RCE ya se fue, dale el alta en el RCE: así esta cama queda vinculada sola.</p>;
+  return (
+    <div className="notice warn small pregunta-mismo" role="group" aria-label={`¿Es el mismo paciente? · ${nombreCama(ep.cama)}`}>
+      El RCE tiene en esta cama un paciente que ingresó el {f}. ¿Es el mismo?
+      <span className="row" style={{ gap: 6, marginTop: 4 }}>
+        <button type="button" className="btn sm primary" onClick={() => void (async () => {
+          const actual = await db.episodios.get(ep.id);
+          if (actual && ingresoRce.pid) await repo.guardarEpisodio({ ...actual, pidRce: ingresoRce.pid });
+          avisar(`${nombreCama(ep.cama)}: vinculada con el RCE.`);
+        })()}>Sí, es el mismo</button>
+        <button type="button" className="btn sm" onClick={() => setNo(true)}>No</button>
+      </span>
     </div>
   );
 }

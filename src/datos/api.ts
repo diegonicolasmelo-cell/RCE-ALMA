@@ -1,10 +1,12 @@
-import type { EnlacesRce, EquipoRce, HistoriaEntrega, ItemParaRce, PacienteRce } from "@core/index";
+import type { CamaCensoRce, EnlacesRce, EquipoRce, HistoriaEntrega, ItemParaRce, PacienteRce } from "@core/index";
 
 /** Un movimiento de equipo hacia el RCE. tipo: CAMA (con `detalle` = n° de cama), BODEGA, EQUIPOS, PRESTAMO, PASILLO. */
 export interface DatosIngresoRce {
   readonly cama: number; readonly ts?: string; readonly via?: string; readonly soporte?: string; readonly modo?: string;
   readonly sexo?: string; readonly talla?: number | null; readonly edad?: number | null; readonly calibre?: string; readonly fijacionCm?: string;
   readonly nombre?: string; readonly rut?: string; readonly diagnostico?: string;
+  /** El episodio del RCE, si ya está vinculado: en una cama ocupada solo se completa ESE paciente. */
+  readonly pid?: string;
 }
 export interface MovimientoEquipo { readonly equipo: string; readonly tipo: string; readonly detalle?: string | number; readonly enUso?: boolean }
 /**
@@ -74,11 +76,13 @@ export interface ClienteApi {
    * Historias de la entrega de estas camas: el servidor de Kaptus se las pide al RCE en el momento
    * y no las guarda. El celular tampoco: viven solo en la pantalla abierta (Diego, 22-nov-2026).
    */
-  leerHistorias(camas: readonly number[]): Promise<Resultado<{ historias: readonly HistoriaEntrega[]; estado?: string; pacientes?: readonly PacienteRce[]; enlaces?: EnlacesRce }>>;
+  leerHistorias(camas: readonly number[]): Promise<Resultado<{ historias: readonly HistoriaEntrega[]; estado?: string; pacientes?: readonly PacienteRce[]; enlaces?: EnlacesRce; censo?: readonly CamaCensoRce[] }>>;
   /** Mueve equipos en el RCE sin paciente de por medio: cama libre, bodega, equipos médicos, préstamo. */
   ubicarEquipos(correo: string, movimientos: readonly MovimientoEquipo[]): Promise<Resultado<{ movidos: number; avisos: readonly string[] }>>;
   /** Ingreso o identificación hacia el RCE (28-nov-2026): no se guarda en Kaptus. Libre → ingresa; ocupada → completa. */
-  ingresoRce(correo: string, datos: DatosIngresoRce): Promise<Resultado<{ estado: string; paciente: PacienteRce; avisos: readonly string[] }>>;
+  ingresoRce(correo: string, datos: DatosIngresoRce): Promise<Resultado<{ estado: string; pid?: string; paciente: PacienteRce; avisos: readonly string[] }>>;
+  /** El alta del celular también en el RCE (28-nov-2026), solo si es el mismo episodio (pid). */
+  egresoRce(correo: string, cama: number, pid: string, destino: string): Promise<Resultado<{ estado: string }>>;
   /** Ficha de un equipo (28-nov-2026): n.º de serie y «está donde dice». No crea equipos. */
   fichaEquipo(correo: string, equipo: string, cambios: { readonly serie?: string; readonly confirmar?: boolean }): Promise<Resultado<{ serie: string; confirmado: boolean }>>;
   /** Inventario de equipos del RCE (25-nov-2026): la sala en 8 bits elige de aquí. */
@@ -238,11 +242,19 @@ export function crearApiRemota(t: Transporte, cfg: { readonly appToken: string; 
       const en = r["enlaces"] as Record<string, unknown> | undefined;
       const url = (u: unknown): string => (typeof u === "string" && /^https?:\/\/\S{3,300}$/.test(u.trim()) ? u.trim() : "");
       const enlaces: EnlacesRce | null = en && (url(en["synapse"]) || url(en["lis"])) ? { synapse: url(en["synapse"]), lis: url(en["lis"]) } : null;
+      const txt = (x: unknown, n: number): string => (typeof x === "string" ? x.slice(0, n) : "");
+      const censo: CamaCensoRce[] = Array.isArray(r["censo"])
+        ? (r["censo"] as Obj[]).filter((c) => Number.isFinite(Number(c["cama"]))).map((c) => (c["ocupada"] === true && typeof c["pid"] === "string"
+          ? { cama: Number(c["cama"]), ocupada: true, pid: txt(c["pid"], 64), ingreso: txt(c["ingreso"], 16), va: txt(c["va"], 12), calibre: txt(c["calibre"], 6), cm: txt(c["cm"], 6),
+              vaDesde: txt(c["vaDesde"], 16), sexo: txt(c["sexo"], 1), talla: Number(c["talla"]) || null, edad: Number.isFinite(Number(c["edad"])) && c["edad"] !== null ? Number(c["edad"]) : null }
+          : { cama: Number(c["cama"]), ocupada: false }))
+        : [];
       return {
         ok: true,
         ...(typeof r["estado"] === "string" ? { estado: r["estado"] } : {}),
         ...(pacientes.length ? { pacientes } : {}),
         ...(enlaces ? { enlaces } : {}),
+        ...(censo.length ? { censo } : {}),
         historias: lista
           .filter((h) => typeof h["texto"] === "string" && Number.isFinite(Number(h["cama"])))
           .map((h) => ({
@@ -262,7 +274,12 @@ export function crearApiRemota(t: Transporte, cfg: { readonly appToken: string; 
       const r = await post({ token: cfg.appToken, accion: "ingresoRce", correo, datos });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       const p = (r["paciente"] ?? {}) as Obj;
-      return { ok: true, estado: String(r["estado"] ?? ""), paciente: { cama: Number(p["cama"]) || datos.cama, nombre: String(p["nombre"] ?? ""), edad: Number(p["edad"]) || null, ...(p["rut"] ? { rut: String(p["rut"]) } : {}) }, avisos: Array.isArray(r["avisos"]) ? (r["avisos"] as unknown[]).map(String) : [] };
+      return { ok: true, estado: String(r["estado"] ?? ""), pid: String(r["pid"] ?? ""), paciente: { cama: Number(p["cama"]) || datos.cama, nombre: String(p["nombre"] ?? ""), edad: Number(p["edad"]) || null, ...(p["rut"] ? { rut: String(p["rut"]) } : {}) }, avisos: Array.isArray(r["avisos"]) ? (r["avisos"] as unknown[]).map(String) : [] };
+    },
+    async egresoRce(correo, cama, pid, destino) {
+      const r = await post({ token: cfg.appToken, accion: "egresoRce", correo, cama, pid, destino });
+      if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
+      return { ok: true, estado: String(r["estado"] ?? "") };
     },
     async fichaEquipo(correo, equipo, cambios) {
       const r = await post({ token: cfg.appToken, accion: "fichaEquipo", correo, equipo, ...(cambios.serie !== undefined ? { serie: cambios.serie } : {}), confirmar: cambios.confirmar === true });
@@ -362,6 +379,10 @@ export function crearApiLocal(): ClienteApi {
     async ingresoRce(_correo, datos) {
       // Sin servidor (demo): no hay RCE; se da por recibido para probar la pantalla.
       return { ok: true, estado: "ingresado", paciente: { cama: datos.cama, nombre: datos.nombre ?? "", edad: datos.edad ?? null, ...(datos.rut ? { rut: datos.rut } : {}) }, avisos: [] };
+    },
+    async egresoRce() {
+      // Sin servidor (demo): no hay RCE.
+      return { ok: true, estado: "egresado" };
     },
     async fichaEquipo(_correo, _equipo, cambios) {
       // Sin servidor (demo): se da por guardado.

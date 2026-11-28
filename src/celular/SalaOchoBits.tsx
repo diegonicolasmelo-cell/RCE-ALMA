@@ -22,13 +22,15 @@ import {
   hallazgosSugeridos,
   salaAlElegir
 } from "@core/index";
-import { MAX_EQUIPOS_SALA, camaRce, dejarEnSala, equipoDeInventario, nombreRce, segmentosSala, usarEnSala } from "@core/index";
+import { MAX_EQUIPOS_SALA, SIN_NUMERO, camaRce, dejarEnSala, equipoDeInventario, nombreRce, segmentosSala, usarEnSala } from "@core/index";
 import type { EquipoEnSala, EquipoRce, MotivoCambioEquipo } from "@core/index";
 import { useCargarInventarioRce, useInventarioRce } from "./inventarioRce";
 import { buscarProfesional } from "@core/index";
 
 /** Fuera de las camas (25-nov-2026): Bodega, Equipos médicos y Préstamos, con la ubicación del RCE. */
 const DEPOSITOS: readonly { tipo: string; nombre: string }[] = [{ tipo: "BODEGA", nombre: "Bodega" }, { tipo: "EQUIPOS", nombre: "Equipos médicos" }, { tipo: "PRESTAMO", nombre: "Préstamos" }];
+/** Todo el stock en una lista (28-nov-2026, Diego: «con el stock definido… solo mover y confirmar dónde están»). */
+const STOCK = "STOCK";
 import { useServicios } from "../app/contexto";
 import { useApp } from "../app/store";
 import { baseEvento } from "./eventos-ui";
@@ -112,12 +114,14 @@ export function SalaOchoBits({ resumen, ahora, rutAutor, onRevisar }: {
   const coord = buscarProfesional(rutAutor)?.rol === "COORDINACION";
   const todo = coord || mis.length === 0 || mis.some((c) => SECCIONES_SALA[2]!.camas.includes(c));
   const secciones: readonly { id: string; nombre: string; camas: readonly string[]; deposito?: string }[] = todo
-    ? [...SECCIONES_SALA, ...DEPOSITOS.map((d) => ({ id: d.tipo, nombre: d.nombre, camas: [] as string[], deposito: d.tipo }))]
+    ? [...SECCIONES_SALA, ...DEPOSITOS.map((d) => ({ id: d.tipo, nombre: d.nombre, camas: [] as string[], deposito: d.tipo })), { id: STOCK, nombre: "Stock", camas: [] as string[] }]
     : [{ id: "MIAS", nombre: "Mis camas", camas: [...mis].sort((a, b) => a.localeCompare(b, "es", { numeric: true })) }];
   const [seccion, setSeccion] = useState(secciones[0]!.id);
   const [eligiendo, setEligiendo] = useState<string | null>(null);
   const [libre, setLibre] = useState<string | null>(null);
   const [deUnidad, setDeUnidad] = useState<EquipoRce | null>(null);
+  /** Cargar a mano un depósito (28-nov-2026): traer equipos del stock a Bodega, Equipos médicos o Préstamos. */
+  const [cargarEn, setCargarEn] = useState<string | null>(null);
   const sec = secciones.find((s) => s.id === seccion) ?? secciones[0]!;
   const porCama = new Map(resumen.map((r) => [r.ep.cama, r]));
   const actual = eligiendo ? resumen.find((r) => r.ep.id === eligiendo) ?? null : null;
@@ -139,6 +143,33 @@ export function SalaOchoBits({ resumen, ahora, rutAutor, onRevisar }: {
             </button>
           ))}
           {!inv.some((e) => e.ubicacion === sec.deposito) && <p className="small muted" style={{ margin: 0 }}>Nada en {sec.nombre.toLowerCase()}.</p>}
+          {inv.length > 0 && (
+            <button type="button" className="sala8-cama libre" aria-label={`Agregar a ${sec.nombre.toLowerCase()}`} onClick={() => setCargarEn(sec.deposito!)}>
+              <span className="sala8-mas" aria-hidden>+</span><span className="sala8-eq">Agregar a {sec.nombre.toLowerCase()}</span>
+            </button>
+          )}
+        </div>
+      )}
+      {sec.id === STOCK && (
+        <div className="stock-lista">
+          {CATS.map((c) => {
+            const deCat = inv.filter((e) => e.categoria.toUpperCase() === c.id);
+            if (!deCat.length) return null;
+            return (
+              <section key={c.id} className="ronda-sec">
+                <h3>{c.t} <span className="small muted">· {deCat.length}</span></h3>
+                {deCat.map((e) => (
+                  <button key={e.nombre} type="button" className="stock-fila" aria-label={`Ficha · ${e.nombre}`} onClick={() => setDeUnidad(e)}>
+                    <Sprite8 modelo={e.nombre} px={32} />
+                    <span className="stock-txt"><b>{e.nombre}</b><small>{e.serie ? `N.º de serie ${e.serie}` : "Sin n.º de serie"}</small></span>
+                    <span className="stock-donde">{dondeEsta(e)}</span>
+                  </button>
+                ))}
+              </section>
+            );
+          })}
+          {!inv.length && <p className="small muted" style={{ margin: 0 }}>Sin el inventario del RCE (sin señal o sin enlace).</p>}
+          <p className="small muted" style={{ margin: 0 }}>El stock se define en el RCE: aquí solo se mueve y se confirma dónde está cada equipo. Toca uno para ver su ficha.</p>
         </div>
       )}
       <div className="sala8-grilla">
@@ -189,7 +220,8 @@ export function SalaOchoBits({ resumen, ahora, rutAutor, onRevisar }: {
         })}
       </div>
       <p className="small muted" style={{ margin: 0 }}>{inv.length ? `Equipos del RCE: ${inv.length}. ` : "Sin el inventario del RCE (sin señal o sin enlace): se usa el catálogo. "}Las secciones son provisorias (camas en orden de 6 en 6) hasta definir cuáles van adelante, al medio y atrás.</p>
-      {(libre || deUnidad) && <UbicarSheet cama={libre} unidad={deUnidad} resumen={resumen} inv={inv} rutAutor={rutAutor} onCerrar={() => { setLibre(null); setDeUnidad(null); }} />}
+      {(libre || deUnidad) && <UbicarSheet key={deUnidad?.nombre ?? libre ?? ""} cama={libre} unidad={deUnidad} resumen={resumen} inv={inv} rutAutor={rutAutor} onCerrar={() => { setLibre(null); setDeUnidad(null); }} />}
+      {cargarEn && <CargarDeposito tipo={cargarEn} resumen={resumen} inv={inv} rutAutor={rutAutor} onCerrar={() => setCargarEn(null)} />}
       {actual && inv.length > 0 && <SalaCama key={actual.ep.id} r={actual} resumen={resumen} inv={inv} ahora={ahora} rutAutor={rutAutor} onCerrar={() => setEligiendo(null)} onRevisar={() => { setEligiendo(null); onRevisar(actual.ep.id); }} />}
       {actual && inv.length === 0 && <ElegirEquipo key={actual.ep.id} r={actual} ahora={ahora} rutAutor={rutAutor} onCerrar={() => setEligiendo(null)} onRevisar={() => { setEligiendo(null); onRevisar(actual.ep.id); }} />}
     </div>
@@ -209,15 +241,16 @@ function ElegirEquipo({ r, ahora, rutAutor, onCerrar, onRevisar }: { r: ResumenC
   const ultimo = controles[controles.length - 1] ?? null;
   const conectado = ep.viaAereaActual !== "NATURAL" && (ultimo ? conSoporte(ultimo.ventilacion.modalidad) : ep.viaAereaActual === "TET");
   const rango = modelo ? rangoNumeroEquipo(modelo) : null;
-  const n = rango ? (numero ? Number(numero) : null) : null;
+  const n = rango ? (numero === "S/N" ? SIN_NUMERO : numero ? Number(numero) : null) : null;
   const listo = modelo !== null && numeroValido(modelo, n);
   const nueva = listo ? salaAlElegir(ep.equipos, modelo!, n, ep.viaAereaActual) : ep.equipos;
   const cambiaVentilador = listo && ep.equipos.some((e) => e.tipo === "VENTILADOR") && cambioDeVentilador(ep.equipos, nueva);
 
   const tecla = (t: string): void => {
     setError(null);
-    if (t === "⌫") return setNumero((x) => x.slice(0, -1));
-    setNumero((x) => (x + t).replace(/^0+/, "").slice(0, 2));
+    if (t === "⌫") return setNumero((x) => (x === "S/N" ? "" : x.slice(0, -1)));
+    if (t === "S/N") return setNumero("S/N");
+    setNumero((x) => (x === "S/N" ? t : x + t).replace(/^0+/, "").slice(0, 2));
   };
   const guardar = async (): Promise<void> => {
     if (!listo || guardando) return;
@@ -262,10 +295,10 @@ function ElegirEquipo({ r, ahora, rutAutor, onCerrar, onRevisar }: { r: ResumenC
               <div className="sala8-elegido"><Sprite8 modelo={modelo} px={72} /><b>{rango ? `${modelo} ${numero || "_"}` : modelo}</b></div>
               {rango ? (
                 <>
-                  <p className="small muted" style={{ margin: 0 }}>¿Cuál {modelo}? Número del {rango.min} al {rango.max}.</p>
+                  <p className="small muted" style={{ margin: 0 }}>¿Cuál {modelo}? Número del {rango.min} al {rango.max}, o «S/N» si no tiene número.</p>
                   <div className="sala8-teclado" role="group" aria-label="Número del equipo">
-                    {["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0"].map((t) => (
-                      <button key={t} type="button" aria-label={t === "⌫" ? "Borrar" : t} onClick={() => tecla(t)}>{t}</button>
+                    {["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "S/N"].map((t) => (
+                      <button key={t} type="button" aria-label={t === "⌫" ? "Borrar" : t === "S/N" ? "Sin número (S/N)" : t} onClick={() => tecla(t)}>{t}</button>
                     ))}
                   </div>
                   {numero && !listo && <p className="aviso-etiqueta" role="alert">{modelo} va del {rango.min} al {rango.max}.</p>}
@@ -297,7 +330,85 @@ function ElegirEquipo({ r, ahora, rutAutor, onCerrar, onRevisar }: { r: ResumenC
 }
 
 const CATS: readonly { id: string; t: string }[] = [{ id: "VM", t: "VM" }, { id: "VNI", t: "VNI" }, { id: "CNAF", t: "Alto flujo" }, { id: "APOYO", t: "Apoyo" }];
-const dondeEsta = (e: EquipoRce): string => (e.cama !== null ? `Cama ${e.cama}${e.enUso ? " · en uso" : ""}` : e.ubicacion === "BODEGA" ? "Bodega" : e.ubicacion === "PRESTAMO" ? "Préstamo" : "Pasillo");
+const dondeEsta = (e: EquipoRce): string => (e.cama !== null ? `Cama ${e.cama}${e.enUso ? " · en uso" : ""}` : e.ubicacion === "BODEGA" ? "Bodega" : e.ubicacion === "EQUIPOS" ? "Equipos médicos" : e.ubicacion === "PRESTAMO" ? `Préstamo${e.detalle ? ` · ${e.detalle}` : ""}` : "Pasillo");
+
+/**
+ * Lleva un equipo a un depósito (Bodega, Equipos médicos o Préstamo). Si está en la sala de un paciente,
+ * primero lo saca de ahí (salvo que esté dando el soporte: eso se cambia en la cama). Necesita señal.
+ * Devuelve un texto de error, o null si quedó.
+ */
+function useADeposito(resumen: readonly ResumenCama[], rutAutor: string): (e: EquipoRce, tipo: string, detalle?: string) => Promise<string | null> {
+  const { api, repo } = useServicios();
+  const ubicarEn = useInventarioRce((x) => x.ubicarEn);
+  return async (e, tipo, detalle) => {
+    if (tipo === "PRESTAMO" && !detalle?.trim()) return "Escribe a qué unidad se presta.";
+    const pac = resumen.find((r) => r.ep.equipos.some((x) => nombreRce(x).toLowerCase() === e.nombre.toLowerCase()));
+    if (pac) {
+      const suyo = pac.ep.equipos.find((x) => nombreRce(x).toLowerCase() === e.nombre.toLowerCase())!;
+      if (suyo.enUso && esSoporteRespiratorio(suyo.tipo)) return `${e.nombre} está en uso en ${nombreCama(pac.ep.cama)}: cámbialo allá primero.`;
+    }
+    const r = await api.ubicarEquipos(rutAutor, [{ equipo: e.nombre, tipo, ...(detalle ? { detalle: detalle.trim().slice(0, 40) } : {}) }]).catch(() => null);
+    if (!r || !r.ok) return r && !r.ok ? `El RCE no lo aceptó (${r.error}).` : "Sin señal: mover equipos sin paciente necesita conexión.";
+    if (r.avisos.length) return r.avisos.join(" · ");
+    if (pac) await repo.registrarEvento({ ...baseEvento(pac.ep, rutAutor, new Date()), tipo: "CAMBIO_EQUIPOS", equipos: pac.ep.equipos.filter((x) => nombreRce(x).toLowerCase() !== e.nombre.toLowerCase()) });
+    ubicarEn(e.nombre, tipo, null, detalle?.trim());
+    return null;
+  };
+}
+
+/** «Agregar a bodega / equipos médicos / préstamos» (28-nov-2026): se elige del stock y queda ahí. */
+function CargarDeposito({ tipo, resumen, inv, rutAutor, onCerrar }: { tipo: string; resumen: readonly ResumenCama[]; inv: readonly EquipoRce[]; rutAutor: string; onCerrar: () => void }) {
+  const avisar = useApp((s) => s.avisar);
+  const aDeposito = useADeposito(resumen, rutAutor);
+  const dep = DEPOSITOS.find((d) => d.tipo === tipo)!;
+  const [cat, setCat] = useState("VM");
+  const [unidad, setUnidad] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useAtras(true, onCerrar);
+  const lista = inv.filter((e) => e.ubicacion !== tipo && e.categoria.toUpperCase() === cat);
+  const llevar = async (e: EquipoRce): Promise<void> => {
+    if (ocupado) return;
+    setOcupado(true); setError(null);
+    try {
+      const err = await aDeposito(e, tipo, tipo === "PRESTAMO" ? unidad : undefined);
+      if (err) return setError(err);
+      avisar(`${e.nombre} queda en ${dep.nombre.toLowerCase()}${tipo === "PRESTAMO" ? ` · ${unidad.trim()}` : ""}.`);
+    } finally { setOcupado(false); }
+  };
+  return createPortal(
+    <div className="ev-capa">
+      <div className="ev-pantalla" role="dialog" aria-modal="true" aria-label={`Agregar a ${dep.nombre.toLowerCase()}`}>
+        <header className="ev-cabeza">
+          <button type="button" className="ev-volver" aria-label="Volver a la sala" onClick={onCerrar}><ChevronLeft size={22} aria-hidden />Sala</button>
+          <b>Agregar a {dep.nombre.toLowerCase()}</b>
+        </header>
+        <div className="pf-cuerpo">
+          {tipo === "PRESTAMO" && (
+            <label className="f">
+              <span>¿A qué unidad se presta?</span>
+              <input type="text" value={unidad} maxLength={40} placeholder="Ej.: Intermedio, Urgencia, otro hospital" onChange={(e) => setUnidad(e.target.value)} />
+            </label>
+          )}
+          <div className="sala8-secs" role="tablist" aria-label="Tipo de equipo">
+            {CATS.map((c) => <button key={c.id} type="button" role="tab" aria-selected={cat === c.id} onClick={() => setCat(c.id)}>{c.t}</button>)}
+          </div>
+          <div className="sala8-tipos">
+            {lista.map((e) => (
+              <button key={e.nombre} type="button" className="sala8-tipo" disabled={ocupado || (tipo === "PRESTAMO" && !unidad.trim())} aria-label={`Llevar a ${dep.nombre.toLowerCase()} · ${e.nombre}`} onClick={() => void llevar(e)}>
+                <Sprite8 modelo={e.nombre} px={40} /><span>{e.nombre}</span><small className="muted">{dondeEsta(e)}</small>
+              </button>
+            ))}
+            {!lista.length && <p className="small muted" style={{ margin: 0 }}>No hay más equipos de este tipo fuera de {dep.nombre.toLowerCase()}.</p>}
+          </div>
+          {error && <p className="aviso-etiqueta" role="alert">{error}</p>}
+          <p className="small muted" style={{ margin: 0 }}>Solo se mueven equipos del stock del RCE. Uno en uso con un paciente se cambia primero en su cama.</p>
+        </div>
+      </div>
+    </div>,
+    document.querySelector(".app-cel") ?? document.body
+  );
+}
 
 /**
  * La sala de una cama con el inventario real (25-nov-2026, Diego): «hacer click, seleccionar y dejarlo
@@ -503,10 +614,30 @@ function UbicarSheet({ cama, unidad, resumen, inv, rutAutor, onCerrar }: {
       onCerrar();
     } finally { setOcupado(false); }
   };
+  const aDeposito = useADeposito(resumen, rutAutor);
+  const [unidadPrestamo, setUnidadPrestamo] = useState(unidad?.ubicacion === "PRESTAMO" ? unidad.detalle ?? "" : "");
   const aDep = async (e: EquipoRce, tipo: string, nombre: string): Promise<void> => {
     if (ocupado) return;
     setOcupado(true); setError(null);
-    try { if (await remoto(e, tipo)) { avisar(`${e.nombre} a ${nombre.toLowerCase()}.`); onCerrar(); } } finally { setOcupado(false); }
+    try {
+      const err = await aDeposito(e, tipo, tipo === "PRESTAMO" ? unidadPrestamo : undefined);
+      if (err) return setError(err);
+      avisar(`${e.nombre} a ${nombre.toLowerCase()}${tipo === "PRESTAMO" ? ` · ${unidadPrestamo.trim()}` : ""}.`);
+      onCerrar();
+    } finally { setOcupado(false); }
+  };
+  // Ficha del equipo (28-nov-2026, Diego: «un detalle de cada ventilador con número de serie para agregarlo manual»).
+  const ponerSerie = useInventarioRce((x) => x.ponerSerie);
+  const [serie, setSerie] = useState(unidad?.serie ?? "");
+  const guardarFicha = async (cambios: { serie?: string; confirmar?: boolean }): Promise<void> => {
+    if (!unidad || ocupado) return;
+    setOcupado(true); setError(null);
+    try {
+      const r = await api.fichaEquipo(rutAutor, unidad.nombre, cambios).catch(() => null);
+      if (!r || !r.ok) return setError(r && !r.ok ? `El RCE no lo aceptó (${r.error}).` : "Sin señal: la ficha necesita conexión.");
+      if (cambios.serie !== undefined) { ponerSerie(unidad.nombre, r.serie); avisar(`${unidad.nombre}: n.º de serie guardado.`); }
+      if (cambios.confirmar) { avisar(`${unidad.nombre}: confirmado en ${dondeEsta(unidad).toLowerCase()}.`); onCerrar(); }
+    } finally { setOcupado(false); }
   };
 
   return createPortal(
@@ -530,11 +661,37 @@ function UbicarSheet({ cama, unidad, resumen, inv, rutAutor, onCerrar }: {
               </div>
             </section>
           )}
+          {unidad && (
+            <section className="ronda-sec ficha-equipo" aria-label={`Ficha · ${unidad.nombre}`}>
+              <div className="ficha-equipo-cab">
+                <Sprite8 modelo={unidad.nombre} px={56} />
+                <div>
+                  <b>{unidad.nombre}</b>
+                  <div className="small muted">{[unidad.categoria, unidad.marca, unidad.modelo, unidad.estado].filter(Boolean).join(" · ")}</div>
+                  <div className="small">Está en: <b>{dondeEsta(unidad)}</b></div>
+                </div>
+              </div>
+              <label className="f">
+                <span>N.º de serie</span>
+                <input type="text" value={serie} maxLength={40} autoCapitalize="characters" spellCheck={false} placeholder="Como sale en la placa del equipo" onChange={(e) => setSerie(e.target.value)} />
+              </label>
+              <div className="sala8-acciones">
+                <button type="button" className="btn" disabled={ocupado || serie.trim() === (unidad.serie ?? "")} onClick={() => void guardarFicha({ serie: serie.trim() })}>Guardar n.º de serie</button>
+                <button type="button" className="btn primary" disabled={ocupado} onClick={() => void guardarFicha({ confirmar: true })}>✓ Está aquí · confirmar</button>
+              </div>
+            </section>
+          )}
           {sel && (
             <section className="ronda-sec">
               <h3>¿Dónde va {sel.nombre}?</h3>
+              {sel.ubicacion !== "PRESTAMO" || sel.detalle !== unidadPrestamo ? (
+                <label className="f">
+                  <span>Si se presta: ¿a qué unidad?</span>
+                  <input type="text" value={unidadPrestamo} maxLength={40} placeholder="Ej.: Intermedio, Urgencia" onChange={(e) => setUnidadPrestamo(e.target.value)} />
+                </label>
+              ) : null}
               <div className="sala8-acciones">
-                {DEPOSITOS.filter((d) => d.tipo !== sel.ubicacion).map((d) => <button key={d.tipo} type="button" className="btn" disabled={ocupado} onClick={() => void aDep(sel, d.tipo, d.nombre)}>A {d.nombre.toLowerCase()}</button>)}
+                {DEPOSITOS.filter((d) => d.tipo !== sel.ubicacion || (d.tipo === "PRESTAMO" && unidadPrestamo.trim() !== (sel.detalle ?? ""))).map((d) => <button key={d.tipo} type="button" className="btn" disabled={ocupado || (d.tipo === "PRESTAMO" && !unidadPrestamo.trim())} onClick={() => void aDep(sel, d.tipo, d.nombre)}>A {d.nombre.toLowerCase()}</button>)}
               </div>
               <div className="sala8-destinos">
                 {todasCamas.filter((c) => camaRce(c) !== sel.cama).map((c) => <button key={c} type="button" className="ch-cama" disabled={ocupado} onClick={() => void aCama(sel, c)}>{nombreCama(c)}{ocupadas.has(camaRce(c)) ? "" : " · libre"}</button>)}

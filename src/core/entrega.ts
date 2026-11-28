@@ -18,6 +18,11 @@ export interface EquipoRce {
   readonly cama: number | null;
   readonly enUso: boolean;
   readonly estado: string;
+  /** Ficha (28-nov-2026): unidad del préstamo, n.º de serie, marca y modelo, tal como están en el RCE. */
+  readonly detalle?: string;
+  readonly serie?: string;
+  readonly marca?: string;
+  readonly modelo?: string;
 }
 
 export interface PacienteRce {

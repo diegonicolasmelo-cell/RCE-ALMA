@@ -144,6 +144,8 @@ function procesarPost(cuerpo) {
       return inventarioDesdeRce();
     case "ubicarEquipos":
       return ubicarEquiposEnRce(cuerpo.correo, cuerpo.movimientos);
+    case "fichaEquipo":
+      return fichaEquipoEnRce(cuerpo.correo, cuerpo.equipo, cuerpo.serie, cuerpo.confirmar);
     case "misCamas":
       return misCamasEnRce(cuerpo.correo, cuerpo.camas);
     case "guardarHistoria":
@@ -704,7 +706,9 @@ function inventarioDesdeRce() {
     var e = lista[i] || {};
     if (!e.nombre) continue;
     out.push({ nombre: String(e.nombre).slice(0, 40), categoria: String(e.categoria || "VM"), ubicacion: String(e.ubicacion || "BODEGA"),
-      cama: e.cama === null || e.cama === undefined ? null : Number(e.cama), enUso: e.enUso === true, estado: String(e.estado || "") });
+      cama: e.cama === null || e.cama === undefined ? null : Number(e.cama), enUso: e.enUso === true, estado: String(e.estado || ""),
+      // 28-nov-2026: la ficha del equipo (n.º de serie, marca, modelo y la unidad del préstamo). Nada de pacientes.
+      detalle: String(e.detalle || "").slice(0, 40), serie: String(e.serie || "").slice(0, 40), marca: String(e.marca || "").slice(0, 40), modelo: String(e.modelo || "").slice(0, 40) });
   }
   return { ok: true, equipos: out };
 }
@@ -739,6 +743,31 @@ function ubicarEquiposEnRce(correo, movimientos) {
   if (!resp) return { ok: false, error: "RCE_SIN_RESPUESTA" };
   if (resp.ok !== true) return { ok: false, error: "RCE_" + String(resp.error || "ERROR") };
   return { ok: true, movidos: Number(resp.movidos) || 0, avisos: resp.avisos || [] };
+}
+
+/**
+ * Ficha de un equipo (28-nov-2026): guarda su n.º de serie en el RCE o deja constancia de que está donde
+ * dice. Nunca crea equipos: el stock se define en el RCE. Solo el nombre del equipo, la serie y la firma.
+ */
+function fichaEquipoEnRce(correo, equipo, serie, confirmar) {
+  var enlace = enlaceRce_();
+  if (!enlace) return { ok: false, error: "RCE_ENLACE_APAGADO" };
+  if (!equipo) return { ok: false, error: "FALTA_EQUIPO" };
+  var cuerpo = { accion: "fichaEquipo", token: enlace.token, autor: normalizarCorreo(correo), equipo: String(equipo).slice(0, 40), confirmar: confirmar === true };
+  if (typeof serie === "string") cuerpo.serie = serie.slice(0, 40);
+  try { var u = leerDotacion().filter(function (x) { return x.correo === normalizarCorreo(correo); })[0]; if (u) cuerpo.firma = inicialesRce_(u.nombre); } catch (e) { /* sin firma */ }
+  var r = UrlFetchApp.fetch(enlace.url, {
+    method: "post",
+    contentType: "text/plain;charset=utf-8",
+    payload: JSON.stringify(cuerpo),
+    muteHttpExceptions: true,
+    followRedirects: true
+  });
+  var resp = null;
+  if (r.getResponseCode() === 200) { try { resp = JSON.parse(r.getContentText()); } catch (e) { resp = null; } }
+  if (!resp) return { ok: false, error: "RCE_SIN_RESPUESTA" };
+  if (resp.ok !== true) return { ok: false, error: "RCE_" + String(resp.error || "ERROR") };
+  return { ok: true, equipo: String(resp.equipo || equipo), serie: String(resp.serie || ""), confirmado: resp.confirmado === true };
 }
 
 /**

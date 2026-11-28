@@ -1460,3 +1460,11 @@ html:not(.celular) .mpc{min-height:100vh}
 .mpc-obs{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:13.5px}
 .sabana-cel-extra{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:4px 12px 8px}
 .ficha-medico{margin-top:-2px}
+/* Stock y ficha de equipos (28-nov-2026). */
+.stock-lista{display:flex;flex-direction:column;gap:10px}
+.stock-fila{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.stock-fila+.stock-fila{margin-top:6px}
+.stock-txt{display:flex;flex-direction:column;flex:1;min-width:0}
+.stock-txt small{color:var(--muted);font-size:12px}
+.stock-donde{font-size:12.5px;font-weight:600;color:var(--ink-2);text-align:right}
+.ficha-equipo-cab{display:flex;gap:12px;align-items:center}

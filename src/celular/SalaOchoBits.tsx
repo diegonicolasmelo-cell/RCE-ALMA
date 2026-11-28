@@ -187,11 +187,14 @@ export function SalaOchoBits({ resumen, ahora, rutAutor, onRevisar }: {
               </button>
             );
           }
-          // Si el celular aún no anotó equipos en esta cama, se muestran los que el RCE tiene ahí.
+          // Si el celular aún no anotó equipos en esta cama, se muestran los que el RCE tiene ahí. Y aunque los
+          // haya anotado, el ventilador que el RCE tiene en la cama y el paciente no usa se ve SIN USO (28-nov-2026,
+          // Diego: «el ventilador queda ahí»): no es una cama «sin ventilador».
           const delRce = r.ep.equipos.length ? [] : inv.filter((e) => e.cama === camaRce(cama)).map((e) => equipoDeInventario(e, e.enUso));
-          const eq = equipoParaDibujar(r.ep.equipos.length ? r.ep.equipos : delRce);
+          const base = r.ep.equipos.length ? salaConVmDelRce(r.ep.equipos, inv, camaRce(cama)) : delRce;
+          const eq = equipoParaDibujar(base);
           // La cama se parte en 1, 2 o 4 (Diego, 25-nov): hasta 4 equipos a la vista, el que está en uso resaltado.
-          const lista = (r.ep.equipos.length ? r.ep.equipos : delRce).slice(0, MAX_EQUIPOS_SALA);
+          const lista = base.slice(0, MAX_EQUIPOS_SALA);
           const seg = segmentosSala(lista.length);
           const ronda = rondaDelTurno(r.eventos, ahora);
           const porCambiar = !ronda && esViaAereaArtificial(r.ep.viaAereaActual) ? hallazgosSugeridos(r.eventos, ahora, contextoFiltros(r.ep, r.controles)).length : 0;
@@ -332,6 +335,13 @@ function ElegirEquipo({ r, ahora, rutAutor, onCerrar, onRevisar }: { r: ResumenC
 const CATS: readonly { id: string; t: string }[] = [{ id: "VM", t: "VM" }, { id: "VNI", t: "VNI" }, { id: "CNAF", t: "Alto flujo" }, { id: "APOYO", t: "Apoyo" }];
 const dondeEsta = (e: EquipoRce): string => (e.cama !== null ? `Cama ${e.cama}${e.enUso ? " · en uso" : ""}` : e.ubicacion === "BODEGA" ? "Bodega" : e.ubicacion === "EQUIPOS" ? "Equipos médicos" : e.ubicacion === "PRESTAMO" ? `Préstamo${e.detalle ? ` · ${e.detalle}` : ""}` : "Pasillo");
 
+/** La sala del paciente más el VM que el RCE tiene en esa cama y no está en la lista (queda sin uso). */
+function salaConVmDelRce(lista: readonly EquipoEnSala[], inv: readonly EquipoRce[], cama: number | null): readonly EquipoEnSala[] {
+  if (cama === null || lista.some((e) => e.tipo === "VENTILADOR")) return lista;
+  const vm = inv.find((e) => e.cama === cama && e.categoria.toUpperCase() === "VM");
+  return vm && lista.length < MAX_EQUIPOS_SALA ? [...lista, equipoDeInventario(vm, false)] : lista;
+}
+
 /**
  * Lleva un equipo a un depósito (Bodega, Equipos médicos o Préstamo). Si está en la sala de un paciente,
  * primero lo saca de ahí (salvo que esté dando el soporte: eso se cambia en la cama). Necesita señal.
@@ -425,7 +435,7 @@ function SalaCama({ r, resumen, inv, ahora, rutAutor, onCerrar, onRevisar }: {
   const { ep, controles, eventos } = r;
   const n = camaRce(ep.cama);
   const delRce = inv.filter((e) => e.cama === n).map((e) => equipoDeInventario(e, e.enUso));
-  const [sala, setSala] = useState<readonly EquipoEnSala[]>(ep.equipos.length ? ep.equipos : delRce);
+  const [sala, setSala] = useState<readonly EquipoEnSala[]>(ep.equipos.length ? salaConVmDelRce(ep.equipos, inv, n) : delRce);
   const [sel, setSel] = useState<string | null>(null);
   const [moviendo, setMoviendo] = useState(false);
   const [cat, setCat] = useState("VM");

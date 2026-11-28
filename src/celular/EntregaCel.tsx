@@ -5,7 +5,7 @@ import { baseEvento } from "./eventos-ui";
 import { usePacientesRce } from "./pacientesRce";
 import { useServicios } from "../app/contexto";
 import { useApp } from "../app/store";
-import { fichaDe } from "../estacion/Entrega";
+import { fichaDe } from "./fichaEntrega";
 import type { ResumenCama } from "./Inicio";
 import { textoViaCama } from "./ListaCamas";
 

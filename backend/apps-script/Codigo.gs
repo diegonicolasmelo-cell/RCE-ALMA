@@ -320,7 +320,10 @@ function leerDotacion() {
     var nombre = String(datos[i][3] || "").trim();
     if (correo.indexOf("@") < 0 || !nombre) continue;
     var museo = String(datos[i][6] === undefined ? "" : datos[i][6]).trim().toUpperCase();
-    lista.push({ correo: correo, nombre: nombre, turno: String(datos[i][4] || "").trim().toUpperCase(), rol: String(datos[i][5] || "").trim().toUpperCase(), museo: museo === "TRUE" || museo === "SI" || museo === "SÍ" || museo === "1" });
+    // «tester» (28-nov-2026, Diego: Álvaro pide camas de prueba): ve las 2 camas de prueba del RCE.
+    var tester = String(datos[i][7] === undefined ? "" : datos[i][7]).trim().toUpperCase();
+    var si = function (x) { return x === "TRUE" || x === "SI" || x === "SÍ" || x === "1"; };
+    lista.push({ correo: correo, nombre: nombre, turno: String(datos[i][4] || "").trim().toUpperCase(), rol: String(datos[i][5] || "").trim().toUpperCase(), museo: si(museo), tester: si(tester) });
   }
   return lista;
 }
@@ -1252,7 +1255,8 @@ function inicializarLibro() {
 }
 
 // «museo» (TRUE/vacio): quien ve el Museo mientras esta en prueba (Diego, 22-nov-2026). Al final: no mueve las demas.
-var COLUMNAS_USUARIOS = ["correo", "sal", "hashPin", "nombre", "turno", "rol", "museo"];
+// «tester» (TRUE/vacio, 28-nov-2026): quien ve las 2 camas de prueba (Álvaro). También al final.
+var COLUMNAS_USUARIOS = ["correo", "sal", "hashPin", "nombre", "turno", "rol", "museo", "tester"];
 
 // ---------------------------------------------------------------------------
 // Empezar de cero (ejecutar a mano desde el editor; SIMULACRO primero, siempre)

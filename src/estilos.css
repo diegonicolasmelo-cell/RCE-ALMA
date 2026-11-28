@@ -1478,3 +1478,8 @@ html:not(.celular) .mpc{min-height:100vh}
 .ident-rce legend{font-size:13px;font-weight:700;padding:0 4px}
 .btn-completar-rce{align-self:flex-start}
 .sala8-pie{font-size:11.5px}
+/* La sala se queda con el gesto lateral (cambiar de sector); el desplazamiento vertical sigue siendo de la página. */
+.sala8{touch-action:pan-y}
+/* La zona que recibe el deslizamiento cubre la pantalla aunque el sector tenga pocos equipos (bodega,
+   equipos médicos, préstamos): antes el dedo caía en la parte vacía y el gesto no llegaba. */
+.ronda-cel .sala8{min-height:calc(100dvh - 250px)}

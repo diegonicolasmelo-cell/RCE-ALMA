@@ -133,19 +133,33 @@ export function SalaOchoBits({ resumen, ahora, rutAutor, onRevisar }: {
     const otro = secciones[i + d];
     if (otro) setSeccion(otro.id);
   };
+  // 28-nov-2026 (Diego: «solo se queda hasta Bodega y de Bodega no puedo devolverme»): el gesto se lee con el
+  // ÚLTIMO punto del movimiento, también si el navegador cancela el toque, y la sala no le cede al navegador
+  // el gesto lateral (touch-action: pan-y en el CSS).
+  const ultimoToque = useRef<{ x: number; y: number } | null>(null);
+  const terminarGesto = (): void => {
+    const a = inicioToque.current, t = ultimoToque.current;
+    inicioToque.current = null; ultimoToque.current = null;
+    if (!a || !t) return;
+    const dx = t.x - a.x, dy = t.y - a.y;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) irSector(dx < 0 ? 1 : -1);
+  };
+  // La pestaña del sector elegido siempre a la vista (las de la derecha quedaban fuera de la pantalla).
+  const tiras = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const b = tiras.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    const caja = tiras.current;
+    if (b && caja) caja.scrollTo({ left: Math.max(0, b.offsetLeft - caja.clientWidth / 2 + b.offsetWidth / 2), behavior: "smooth" });
+  }, [sec.id]);
   return (
     <div
       className="sala8"
-      onTouchStart={(e) => { const t = e.touches[0]; inicioToque.current = t ? { x: t.clientX, y: t.clientY } : null; }}
-      onTouchEnd={(e) => {
-        const a = inicioToque.current, t = e.changedTouches[0];
-        inicioToque.current = null;
-        if (!a || !t) return;
-        const dx = t.clientX - a.x, dy = t.clientY - a.y;
-        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) irSector(dx < 0 ? 1 : -1);
-      }}
+      onTouchStart={(e) => { const t = e.touches[0]; inicioToque.current = t ? { x: t.clientX, y: t.clientY } : null; ultimoToque.current = inicioToque.current; }}
+      onTouchMove={(e) => { const t = e.touches[0]; if (t) ultimoToque.current = { x: t.clientX, y: t.clientY }; }}
+      onTouchEnd={(e) => { const t = e.changedTouches[0]; if (t) ultimoToque.current = { x: t.clientX, y: t.clientY }; terminarGesto(); }}
+      onTouchCancel={terminarGesto}
     >
-      <div className="sala8-secs" role="tablist" aria-label="Secciones de la sala">
+      <div className="sala8-secs" role="tablist" aria-label="Secciones de la sala" ref={tiras}>
         {secciones.map((s) => (
           <button key={s.id} type="button" role="tab" aria-selected={s.id === sec.id} onClick={() => setSeccion(s.id)}>{s.nombre}</button>
         ))}

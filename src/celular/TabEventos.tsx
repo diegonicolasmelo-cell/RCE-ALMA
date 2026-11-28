@@ -29,7 +29,8 @@ import {
   MOTIVOS_REINTUBACION,
   contextoFiltros,
   fechaEtiquetaAhora,
-  reglaFiltro
+  reglaFiltro,
+  camaRce
 } from "@core/index";
 import type { DestinatarioEducacion, DispositivoPosterior, EventoClinico, NivelKtm, MotivoAjusteTubo, MotivoCambioVia, MotivoExtubacionSinPve } from "@core/index";
 import { useApp } from "../app/store";
@@ -164,7 +165,7 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
     if (r === "POR_ESTADIA") return { ayuda: "PB / AVEA: el HEPA es uno por estadía." };
     return {};
   };
-  const { repo, db } = useServicios();
+  const { repo, db, api } = useServicios();
   const avisar = useApp((s) => s.avisar);
   const [abierto, setAbierto] = useState<string | null>(null);
   const [valores, setValores] = useState<Record<string, string>>({});
@@ -390,7 +391,17 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
       setValores({});
       useApp.getState().descartar(ep.id);
       useApp.getState().irA("camas");
-      avisar(`${nombreCama(ep.cama)} dada de alta (${destino}; ${ETIQUETA_MOTIVO_EGRESO[motivo].toLowerCase()}). La cama queda libre; el nombre y el RUT se borran en el PC.`);
+      avisar(`${nombreCama(ep.cama)} dada de alta (${destino}; ${ETIQUETA_MOTIVO_EGRESO[motivo].toLowerCase()}). La cama queda libre.`);
+      // También en el RCE (28-nov-2026), si este episodio está vinculado con el suyo. Sin señal, el RCE lo
+      // mostrará ocupado hasta que alguien lo egrese allá (el celular no lo vuelve a crear: ya existió).
+      const nRce = camaRce(ep.cama);
+      if (ep.pidRce && nRce !== null) {
+        const sesionRut = useApp.getState().sesion?.rut ?? "";
+        void api.egresoRce(sesionRut, nRce, ep.pidRce, destino).then((r) => {
+          if (r.ok) avisar(`${nombreCama(ep.cama)}: ${r.estado === "ya_estaba" ? "el RCE ya la tenía libre." : "dada de alta también en el RCE."}`);
+          else avisar(`${nombreCama(ep.cama)}: el RCE no la dio de alta (${r.error ?? "sin señal"}); hazlo en el PC.`);
+        }).catch(() => avisar(`${nombreCama(ep.cama)}: sin señal, dala de alta también en el RCE.`));
+      }
       return;
     }
     const ahoraReal = new Date();

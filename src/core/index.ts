@@ -41,3 +41,4 @@ export * from "./entrega";
 export * from "./ronda";
 export * from "./automaticos";
 export * from "./lista-dia";
+export * from "./reflejo-rce";

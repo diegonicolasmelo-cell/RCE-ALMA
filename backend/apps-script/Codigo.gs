@@ -146,6 +146,8 @@ function procesarPost(cuerpo) {
       return ubicarEquiposEnRce(cuerpo.correo, cuerpo.movimientos);
     case "ingresoRce":
       return ingresoHaciaRce(cuerpo.correo, cuerpo.datos);
+    case "egresoRce":
+      return egresoHaciaRce(cuerpo.correo, cuerpo.cama, cuerpo.pid, cuerpo.destino);
     case "fichaEquipo":
       return fichaEquipoEnRce(cuerpo.correo, cuerpo.equipo, cuerpo.serie, cuerpo.confirmar);
     case "misCamas":
@@ -769,7 +771,8 @@ function ingresoHaciaRce(correo, datos) {
     via: String(d.via || "").slice(0, 10), soporte: String(d.soporte || "").slice(0, 30), modo: String(d.modo || "").slice(0, 30),
     sexo: String(d.sexo || "").slice(0, 1), talla: Number(d.talla) || "", edad: Number(d.edad) || "",
     calibre: String(d.calibre || "").slice(0, 6), fijacionCm: String(d.fijacionCm || "").slice(0, 6),
-    nombre: String(d.nombre || "").slice(0, 80), rut: rut, diagnostico: String(d.diagnostico || "").slice(0, 200)
+    nombre: String(d.nombre || "").slice(0, 80), rut: rut, diagnostico: String(d.diagnostico || "").slice(0, 200),
+    pid: /^[A-Za-z0-9-]{8,64}$/.test(String(d.pid || "")) ? String(d.pid) : ""
   };
   try { var u = leerDotacion().filter(function (x) { return x.correo === normalizarCorreo(correo); })[0]; if (u) cuerpo.firma = inicialesRce_(u.nombre); } catch (e) { /* sin firma */ }
   var r = UrlFetchApp.fetch(enlace.url, {
@@ -784,7 +787,24 @@ function ingresoHaciaRce(correo, datos) {
   if (!resp) return { ok: false, error: "RCE_SIN_RESPUESTA" };
   if (resp.ok !== true) return { ok: false, error: "RCE_" + String(resp.error || "ERROR") };
   var p = resp.paciente || {};
-  return { ok: true, estado: String(resp.estado || ""), paciente: { cama: n, nombre: String(p.nombre || "").slice(0, 80), edad: Number(p.edad) || null, rut: String(p.rut || "").slice(0, 14) }, avisos: resp.avisos || [] };
+  return { ok: true, estado: String(resp.estado || ""), pid: /^[A-Za-z0-9-]{8,64}$/.test(String(resp.pid || "")) ? String(resp.pid) : "", paciente: { cama: n, nombre: String(p.nombre || "").slice(0, 80), edad: Number(p.edad) || null, rut: String(p.rut || "").slice(0, 14) }, avisos: resp.avisos || [] };
+}
+
+/** El alta dada en el celular también da de alta en el RCE (28-nov-2026), solo si es el mismo episodio. */
+function egresoHaciaRce(correo, cama, pid, destino) {
+  var enlace = enlaceRce_();
+  if (!enlace) return { ok: false, error: "RCE_ENLACE_APAGADO" };
+  if (autorSoloLectura_({ eventos: [{ autor: correo }] })) return { ok: false, error: "SOLO_LECTURA" };
+  var n = parseInt(cama, 10);
+  if (!(n >= 1 && n <= 40) || !/^[A-Za-z0-9-]{8,64}$/.test(String(pid || ""))) return { ok: false, error: "SIN_VINCULO" };
+  var cuerpo = { accion: "egresoKaptus", token: enlace.token, autor: normalizarCorreo(correo), cama: n, pid: String(pid), destino: String(destino || "").slice(0, 60) };
+  try { var u = leerDotacion().filter(function (x) { return x.correo === normalizarCorreo(correo); })[0]; if (u) cuerpo.firma = inicialesRce_(u.nombre); } catch (e) { /* sin firma */ }
+  var r = UrlFetchApp.fetch(enlace.url, { method: "post", contentType: "text/plain;charset=utf-8", payload: JSON.stringify(cuerpo), muteHttpExceptions: true, followRedirects: true });
+  var resp = null;
+  if (r.getResponseCode() === 200) { try { resp = JSON.parse(r.getContentText()); } catch (e) { resp = null; } }
+  if (!resp) return { ok: false, error: "RCE_SIN_RESPUESTA" };
+  if (resp.ok !== true) return { ok: false, error: "RCE_" + String(resp.error || "ERROR") };
+  return { ok: true, estado: String(resp.estado || "") };
 }
 
 /**
@@ -934,6 +954,24 @@ function historiasDesdeRce(camas) {
   }
   var res = { ok: true, historias: out };
   if (pacientes.length) res.pacientes = pacientes;
+  // Censo de camas (28-nov-2026): lo hecho en el RCE (ingreso, alta, cambio de cama, vía aérea) se refleja
+  // en el celular. Ids de episodio al azar, vía aérea, horas, sexo, talla y edad: nada de nombre ni RUT.
+  var censo = [];
+  var cs = resp.censo || [];
+  var tsOk = function (x) { x = String(x || ""); return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(x) ? x : ""; };
+  for (var w = 0; w < cs.length && censo.length < 40; w++) {
+    var c = cs[w] || {};
+    var nc = parseInt(c.cama, 10);
+    if (!(nc >= 1 && nc <= 40)) continue;
+    if (c.ocupada !== true) { censo.push({ cama: nc, ocupada: false }); continue; }
+    var pidC = String(c.pid || "");
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(pidC)) continue;
+    var edadC = parseInt(c.edad, 10), tallaC = parseInt(c.talla, 10);
+    censo.push({ cama: nc, ocupada: true, pid: pidC, ingreso: tsOk(c.ingreso), va: String(c.va || "").slice(0, 12), calibre: String(c.calibre || "").slice(0, 6),
+      cm: String(c.cm || "").slice(0, 6), vaDesde: tsOk(c.vaDesde), sexo: c.sexo === "M" || c.sexo === "F" ? c.sexo : "",
+      talla: tallaC >= 100 && tallaC <= 230 ? tallaC : null, edad: edadC >= 0 && edadC <= 120 ? edadC : null });
+  }
+  if (censo.length) res.censo = censo;
   // Las direcciones de Synapse y del laboratorio (cobas) viven en la CONFIG del RCE, nunca en el código.
   var en = resp.enlaces || {};
   var url = function (u) { u = String(u || "").trim(); return /^https?:\/\/[^\s"'<>]{3,300}$/.test(u) ? u : ""; };

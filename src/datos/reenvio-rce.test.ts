@@ -37,7 +37,7 @@ function servidorKaptus(props: Record<string, string>, rce: (cuerpo: Record<stri
     Logger: { log: () => {} }, Utilities: {}, ContentService: {}, HtmlService: {}
   };
   const codigo = readFileSync("backend/apps-script/Codigo.gs", "utf8");
-  const fn = new Function(...Object.keys(g), `${codigo}\nreturn { sincronizar, historiasDesdeRce, inventarioDesdeRce, ingresoHaciaRce };`) as (...a: unknown[]) => { sincronizar: (c: unknown) => Record<string, unknown>; historiasDesdeRce: (c: unknown) => Record<string, unknown>; inventarioDesdeRce: () => Record<string, unknown>; ingresoHaciaRce: (correo: string, d: unknown) => Record<string, unknown> };
+  const fn = new Function(...Object.keys(g), `${codigo}\nreturn { sincronizar, historiasDesdeRce, inventarioDesdeRce, ingresoHaciaRce, egresoHaciaRce };`) as (...a: unknown[]) => { egresoHaciaRce: (correo: string, cama: unknown, pid: unknown, destino: string) => Record<string, unknown>; sincronizar: (c: unknown) => Record<string, unknown>; historiasDesdeRce: (c: unknown) => Record<string, unknown>; inventarioDesdeRce: () => Record<string, unknown>; ingresoHaciaRce: (correo: string, d: unknown) => Record<string, unknown> };
   return { ...fn(...Object.values(g)), hojas, llamadas };
 }
 
@@ -170,5 +170,20 @@ describe("historias de la entrega: se piden al RCE y no se guardan", () => {
     expect(s.ingresoHaciaRce("kine@demo.cl", { cama: 11, rut: "no es rut" })).toEqual({ ok: false, error: "RUT_INVALIDO" });
     expect(s.ingresoHaciaRce("medico@demo.cl", { cama: 11, nombre: "X" })).toEqual({ ok: false, error: "SOLO_LECTURA" });
     expect(s.llamadas).toHaveLength(1);
+  });
+  it("censo y alta (28-nov-2026): el censo pasa sin identidad; el alta va con el episodio y el médico no la da", () => {
+    const usuarios = [["kine@demo.cl", "", "", "Kine Demo", "", "KINE", ""], ["medico@demo.cl", "", "", "Medico Demo", "", "MEDICO", ""]];
+    const s = servidorKaptus({ RCE_URL: "https://rce/exec", RCE_TOKEN: "LLAVE" }, (c) => ({ code: 200, body: c["accion"] === "egresoKaptus" ? { ok: true, estado: "egresado" } : { ok: true, historias: [],
+      censo: [{ cama: 4, ocupada: true, pid: "abcd-1234-efgh", ingreso: "2026-11-28 08:00", va: "TOT", calibre: "7.5", cm: "22", vaDesde: "2026-11-28 08:00", sexo: "F", talla: 160, edad: 64, nombre: "NO DEBE PASAR" },
+        { cama: 5, ocupada: false }, { cama: 6, ocupada: true, pid: "<script>" }] } }), usuarios);
+    const r = s.historiasDesdeRce([4, 5, 6]);
+    expect(r["censo"]).toEqual([
+      { cama: 4, ocupada: true, pid: "abcd-1234-efgh", ingreso: "2026-11-28 08:00", va: "TOT", calibre: "7.5", cm: "22", vaDesde: "2026-11-28 08:00", sexo: "F", talla: 160, edad: 64 },
+      { cama: 5, ocupada: false }
+    ]);
+    expect(s.egresoHaciaRce("medico@demo.cl", 4, "abcd-1234-efgh", "Medicina")).toEqual({ ok: false, error: "SOLO_LECTURA" });
+    expect(s.egresoHaciaRce("kine@demo.cl", 4, "", "Medicina")).toEqual({ ok: false, error: "SIN_VINCULO" });
+    expect(s.egresoHaciaRce("kine@demo.cl", 4, "abcd-1234-efgh", "Medicina")).toEqual({ ok: true, estado: "egresado" });
+    expect(s.llamadas.at(-1)).toMatchObject({ accion: "egresoKaptus", cama: 4, pid: "abcd-1234-efgh", destino: "Medicina" });
   });
 });

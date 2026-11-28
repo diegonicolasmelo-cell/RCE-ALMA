@@ -33,7 +33,8 @@ import { FichaAlma } from "./FichaAlma";
 import { VisorHoja } from "./VisorHoja";
 import { AbrirConRut } from "./AbrirConRut";
 import { fechaIngreso, htmlListaDelDia, textoViaCama } from "./listaDia";
-import { CompletarRce, esNombreProvisorio } from "./ingresoRce";
+import { CompletarRce, PreguntaMismo, esNombreProvisorio } from "./ingresoRce";
+import { useReflejoRce } from "./reflejoRce";
 export { textoViaCama };
 import { usePacientesRce } from "./pacientesRce";
 import type { PacienteFicha } from "./FichaAlma";
@@ -56,6 +57,7 @@ export function ListaCamas() {
   // Nombre y edad (24-nov-2026, Diego: por ahora todos los ven): llegan del RCE y viven en memoria.
   const pacientesRce = usePacientesRce((s) => s.porCama);
   const enlacesRce = usePacientesRce((s) => s.enlaces);
+  const dudasRce = useReflejoRce((s) => s.dudas);
   const misCamas = useApp((s) => s.misCamas);
   const ahora = useAhora(30_000);
   const [ingresando, setIngresando] = useState<string | null>(null);
@@ -217,6 +219,7 @@ export function ListaCamas() {
               </div>
             )}
             <AbrirConRut rut={pacientesRce.get(Number(camaRce(ep.cama)))?.rut ?? ""} enlaces={enlacesRce} cama={nombreCama(ep.cama)} />
+            {!lectura && dudasRce.get(ep.id) && <PreguntaMismo ep={ep} ingresoRce={dudasRce.get(ep.id)!} />}
             {!lectura && (esNombreProvisorio(pacientesRce.get(Number(camaRce(ep.cama)))?.nombre) || !pacientesRce.get(Number(camaRce(ep.cama)))?.rut) && (
               <button type="button" className="linkbtn btn-completar-rce" onClick={() => setCompletar(ep)}>Completar en el RCE (nombre, RUT) ›</button>
             )}

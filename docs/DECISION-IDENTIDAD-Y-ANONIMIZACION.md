@@ -44,3 +44,13 @@ celular **solo** para que los botones de Synapse y cobas lo copien al portapapel
 - el servidor de Kaptus no lo guarda y el teléfono lo tiene solo en memoria (se borra al cerrar la app);
 - no se muestra en la tarjeta ni en la lista del día del médico;
 - se apaga en el RCE con `CONFIG.KAPTUS_RUT_CELULAR = FALSE`, y sin `SYNAPSE_URL` ni `LIS_URL` no viaja.
+
+## Ingreso desde el celular hacia el RCE (28-nov-2026)
+
+Diego: «que haga el ingreso desde el celular y no tenga que depender de un computador». Al ingresar en el
+celular se pueden escribir el nombre, el RUT y el diagnóstico (opcionales). Viajan **directo al RCE**:
+
+- el servidor de Kaptus solo los reenvía; no los guarda en hojas ni en el registro;
+- el teléfono no los escribe en su base: después vuelven del RCE y quedan solo en memoria, como el nombre;
+- el RCE valida el dígito verificador. En una cama ocupada no pisa un nombre ni un RUT distinto: avisa;
+- el médico no puede ingresar ni identificar (solo lectura).

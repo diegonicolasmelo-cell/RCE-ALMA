@@ -37,7 +37,7 @@ function servidorKaptus(props: Record<string, string>, rce: (cuerpo: Record<stri
     Logger: { log: () => {} }, Utilities: {}, ContentService: {}, HtmlService: {}
   };
   const codigo = readFileSync("backend/apps-script/Codigo.gs", "utf8");
-  const fn = new Function(...Object.keys(g), `${codigo}\nreturn { sincronizar, historiasDesdeRce, inventarioDesdeRce };`) as (...a: unknown[]) => { sincronizar: (c: unknown) => Record<string, unknown>; historiasDesdeRce: (c: unknown) => Record<string, unknown>; inventarioDesdeRce: () => Record<string, unknown> };
+  const fn = new Function(...Object.keys(g), `${codigo}\nreturn { sincronizar, historiasDesdeRce, inventarioDesdeRce, ingresoHaciaRce };`) as (...a: unknown[]) => { sincronizar: (c: unknown) => Record<string, unknown>; historiasDesdeRce: (c: unknown) => Record<string, unknown>; inventarioDesdeRce: () => Record<string, unknown>; ingresoHaciaRce: (correo: string, d: unknown) => Record<string, unknown> };
   return { ...fn(...Object.values(g)), hojas, llamadas };
 }
 
@@ -158,5 +158,17 @@ describe("historias de la entrega: se piden al RCE y no se guardan", () => {
     expect(r["pacientes"]).toEqual([{ cama: 3, nombre: "Paciente Prueba", edad: 71, rut: "11.111.111-1" }, { cama: 5, nombre: "", edad: null, rut: "22222222-2" }]);
     expect(r["enlaces"]).toEqual({ synapse: "https://visor.ejemplo/", lis: "" });
     expect(Object.keys(s.hojas)).not.toContain("pacientes");
+  });
+  it("ingreso desde el celular (28-nov-2026): pasa al RCE sin guardarse en Kaptus; RUT malo y médico no pasan", () => {
+    const usuarios = [["kine@demo.cl", "", "", "Kine Demo", "", "KINE", ""], ["medico@demo.cl", "", "", "Medico Demo", "", "MEDICO", ""]];
+    const s = servidorKaptus({ RCE_URL: "https://rce/exec", RCE_TOKEN: "LLAVE" }, () => ({ code: 200, body: { ok: true, estado: "ingresado", paciente: { nombre: "Paciente Prueba", edad: 64, rut: "11111111-1" }, avisos: [] } }), usuarios);
+    const antes = JSON.stringify(s.hojas);
+    const r = s.ingresoHaciaRce("kine@demo.cl", { cama: 11, via: "TOT", soporte: "VM", sexo: "F", talla: 160, edad: 64, nombre: "Paciente Prueba", rut: "11.111.111-1" });
+    expect(r).toMatchObject({ ok: true, estado: "ingresado", paciente: { cama: 11, nombre: "Paciente Prueba", rut: "11111111-1" } });
+    expect(s.llamadas[0]).toMatchObject({ accion: "ingresoKaptus", token: "LLAVE", cama: 11, rut: "11.111.111-1" });
+    expect(JSON.stringify(s.hojas)).toBe(antes);
+    expect(s.ingresoHaciaRce("kine@demo.cl", { cama: 11, rut: "no es rut" })).toEqual({ ok: false, error: "RUT_INVALIDO" });
+    expect(s.ingresoHaciaRce("medico@demo.cl", { cama: 11, nombre: "X" })).toEqual({ ok: false, error: "SOLO_LECTURA" });
+    expect(s.llamadas).toHaveLength(1);
   });
 });

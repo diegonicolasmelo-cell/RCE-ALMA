@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { BedDouble, Info } from "lucide-react";
-import { CAMAS_UNIDAD } from "@core/index";
+import { CAMAS_PRUEBA, CAMAS_UNIDAD } from "@core/index";
 import type { Episodio } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { useConsulta } from "../app/hooks";
@@ -47,8 +47,17 @@ export function ElegirCamas() {
 
   const actual = new Set(sel ?? []);
   const alternar = (cama: string): void => setSel((s) => (s ?? []).includes(cama) ? (s ?? []).filter((x) => x !== cama) : [...(s ?? []), cama]);
-  const grupos: string[][] = [];
-  for (let i = 0; i < camas.length; i += TAMANO_GRUPO) grupos.push(camas.slice(i, i + TAMANO_GRUPO));
+  // Atajos (28-nov-2026): Adelante, Medio y Atrás son las 18 camas reales; «Tester», las 2 de prueba (solo
+  // las ve quien es tester o ve el museo). Lo que se haga en ellas también llega al RCE.
+  const reales = camas.filter((c) => !CAMAS_PRUEBA.includes(c));
+  const NOMBRES_GRUPO = ["Adelante", "Medio", "Atrás"];
+  const grupos: { nombre: string; camas: string[] }[] = [];
+  for (let i = 0; i < reales.length; i += TAMANO_GRUPO) {
+    const g = reales.slice(i, i + TAMANO_GRUPO);
+    grupos.push({ nombre: `${NOMBRES_GRUPO[i / TAMANO_GRUPO] ?? "Camas"} ${g[0]?.slice(-2)}–${g.at(-1)?.slice(-2)}`, camas: g });
+  }
+  const prueba = camas.filter((c) => CAMAS_PRUEBA.includes(c));
+  if (prueba.length) grupos.push({ nombre: "Tester", camas: prueba });
   const completo = (g: string[]): boolean => g.every((c) => actual.has(c));
   const alternarGrupo = (g: string[]): void => setSel((s) => (completo(g) ? (s ?? []).filter((c) => !g.includes(c)) : [...new Set([...(s ?? []), ...g])]));
 
@@ -75,8 +84,8 @@ export function ElegirCamas() {
         <h3>Atajos</h3>
         <div className="atajos">
           {grupos.map((g) => (
-            <button key={g.join()} type="button" className="chip" aria-pressed={completo(g)} onClick={() => alternarGrupo(g)}>
-              {g[0]?.slice(-2)}–{g.at(-1)?.slice(-2)}
+            <button key={g.nombre} type="button" className="chip" aria-pressed={completo(g.camas)} onClick={() => alternarGrupo(g.camas)}>
+              {g.nombre}
             </button>
           ))}
           <button type="button" className="chip" onClick={() => setSel([])}>Ninguna</button>

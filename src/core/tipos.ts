@@ -705,4 +705,6 @@ export interface Profesional {
   readonly rol: "KINE_CLINICO" | "COORDINACION" | "INTERNO" | "MEDICO";
   /** Ve el Museo mientras esta en prueba (columna «museo» de la hoja «usuarios»). */
   readonly museo?: boolean;
+  /** Ve las 2 camas de prueba del RCE (columna «tester», 28-nov-2026: Álvaro). Lo que haga ahí también llega al RCE. */
+  readonly tester?: boolean;
 }

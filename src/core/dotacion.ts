@@ -82,7 +82,8 @@ export function fijarDotacion(lista: readonly unknown[]): readonly Profesional[]
     const r = String(o["rol"] ?? "").toUpperCase();
     const rol: Profesional["rol"] = r.startsWith("COORD") ? "COORDINACION" : r.startsWith("INTERN") ? "INTERNO" : r.startsWith("MED") || r.startsWith("MÉD") ? "MEDICO" : "KINE_CLINICO";
     const museo = /^(TRUE|SI|SÍ|1)$/i.test(String(o["museo"] ?? "").trim()) || o["museo"] === true;
-    return [{ correo, nombre, turno, rol, ...(museo ? { museo: true } : {}) }];
+    const tester = /^(TRUE|SI|SÍ|1)$/i.test(String(o["tester"] ?? "").trim()) || o["tester"] === true;
+    return [{ correo, nombre, turno, rol, ...(museo ? { museo: true } : {}), ...(tester ? { tester: true } : {}) }];
   });
   indexar();
   return actual;

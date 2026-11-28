@@ -114,9 +114,11 @@ async function esperarServidor() {
       await cel.waitForSelector("text=¿Cuáles son tus camas hoy?");
       // Diego ve también las 2 camas de prueba (columna «museo»: lo que está en prueba, 23-nov-2026).
       assert.equal(await cel.locator('[aria-label="Camas"] .chip').count(), 20);
+      // Atajos con nombre (28-nov-2026) y «Tester» con las 2 camas de prueba, solo para quien las ve.
+      assert.deepEqual(await cel.locator(".atajos .chip").allTextContents(), ["Adelante 01–06", "Medio 07–12", "Atrás 13–18", "Tester", "Ninguna"]);
       await cel.click('button:has-text("Ninguna")');
-      await cel.click('.chip:text-is("07–12")');
-      await cel.click('.chip:text-is("01–06")');
+      await cel.click('.chip:text-is("Medio 07–12")');
+      await cel.click('.chip:text-is("Adelante 01–06")');
       await cel.click('#btn-ver-camas');
       await cel.waitForSelector('article[aria-label^="Cama"]');
       const camas = await cel.locator('article[aria-label^="Cama"]').evaluateAll((l) => l.map((x) => x.getAttribute("aria-label")));
@@ -133,15 +135,15 @@ async function esperarServidor() {
       // Mias 07-12: arriba 07..12, despues 01..06 y 13..18, todas en una columna.
       await cel.click('button:has-text("Cambiar mis camas")');
       if (process.env.FOTO_PANEL) { await cel.waitForSelector(".marca-cab img"); await cel.waitForTimeout(400); await cel.screenshot({ path: process.env.FOTO_PANEL + "-entrada.png" }); }
-      await cel.click('.chip:text-is("01–06")');
+      await cel.click('.chip:text-is("Adelante 01–06")');
       await cel.click('#btn-ver-camas');
       await cel.waitForSelector("text=Mis camas (6)");
       const orden = (await cel.locator('article[aria-label^="Cama"]').evaluateAll((l) => l.map((x) => x.getAttribute("aria-label").slice(-2))));
       assert.deepEqual(orden, ["07", "08", "09", "10", "11", "12", "01", "02", "03", "04", "05", "06", "13", "14", "15", "16", "17", "18", "19", "20"]);
       // dejar solo 01-06 como "mias" para el resto del recorrido
       await cel.click('button:has-text("Cambiar mis camas")');
-      await cel.click('.chip:text-is("07–12")');
-      await cel.click('.chip:text-is("01–06")');
+      await cel.click('.chip:text-is("Medio 07–12")');
+      await cel.click('.chip:text-is("Adelante 01–06")');
       await cel.click('#btn-ver-camas');
       await cel.waitForSelector("text=Mis camas (6)");
       // PVE directa: la cama en CPAP/PS la ofrece en su tarjeta; la que esta en modalidad controlada no.
@@ -391,7 +393,7 @@ async function esperarServidor() {
       await m.fill("#pin", "kine");
       await m.tap("button[type=submit]");
       await m.waitForSelector("text=¿Cuáles son tus camas hoy?");
-      await m.tap('.chip:text-is("01–06")');
+      await m.tap('.chip:text-is("Adelante 01–06")');
       await m.tap('#btn-ver-camas');
       await m.tap('article[aria-label="Cama UCI-03"] button:has-text("Monitorización")');
       await m.waitForSelector(".hoja-simple");
@@ -418,7 +420,7 @@ async function esperarServidor() {
       await m.fill("#pin", "kine");
       await m.tap("button[type=submit]");
       await m.waitForSelector("text=¿Cuáles son tus camas hoy?");
-      await m.tap('.chip:text-is("01–06")');
+      await m.tap('.chip:text-is("Adelante 01–06")');
       await m.tap('#btn-ver-camas');
       await m.tap('article[aria-label="Cama UCI-03"] button:has-text("Monitorización")');
       await m.waitForSelector(".hoja-simple");
@@ -582,15 +584,17 @@ async function esperarServidor() {
       assert.ok((await m.locator('.linea-tiempo li:has-text("electroencefalograma")').count()) >= 1, "queda en la línea de tiempo");
       assert.equal(await m.inputValue("#ev-buscar"), "", "la búsqueda se limpia al registrar");
       // Ingreso de una cama libre: talla, calibre y cm con el teclado propio; Sig. recorre las tres.
-      const est = await movil.newPage();
-      await est.goto(URL + "#estacion");
-      await est.click('.cama:has-text("UCI-18")');
-      await est.click('button:text-is("Dar de alta")');
-      await est.selectOption("#destino-egreso", "Medicina");
-      await est.click('button:has-text("Confirmar alta y borrar la identidad")');
-      await est.waitForTimeout(500);
-      await est.close();
       await m.tap('button:has-text("‹ Pacientes")');
+      // La cama 18 se libera desde el mismo celular (el alta pide el destino).
+      await m.waitForSelector('article[aria-label="Cama UCI-18"]');
+      if (await m.locator('article[aria-label="Cama UCI-18"] button.btn-egresar').count()) {
+        await m.tap('article[aria-label="Cama UCI-18"] button.btn-egresar');
+        await m.waitForSelector("#evf-dest");
+        await m.selectOption("#evf-dest", "Medicina");
+        await m.tap('button:text-is("Confirmar egreso")');
+        await m.waitForSelector('.toast-app:has-text("dada de alta")');
+        if (await m.locator('button:has-text("‹ Pacientes")').count()) await m.tap('button:has-text("‹ Pacientes")');
+      }
       await m.tap('button[aria-label="Ingresar Cama 18"]');
       await m.locator('[aria-label="Sexo"] button:text-is("Hombre")').tap();
       await m.locator('[aria-label="Vía aérea"] button:text-is("TET")').tap();
@@ -1386,135 +1390,31 @@ async function esperarServidor() {
       await cel.waitForSelector('[role=dialog][aria-label="Mi cuenta"]', { state: "detached" });
     });
 
-    console.log("Estacion (PC)");
+    console.log("Kaptus administración (PC)");
     const pc = await ctx.newPage();
     vigilar(pc);
     await pc.setViewportSize({ width: 1280, height: 900 });
     await pc.goto(URL + "#estacion");
-    await pc.waitForSelector(".cama");
 
-    await prueba("el tablero muestra la unidad con identidad, y la alerta llega desde el celular sin recargar", async () => {
-      assert.equal(await pc.locator(".cama").count(), 18);
-      assert.match(await pc.locator(".cama .nm").first().textContent(), /Paciente Prueba/);
-      await pc.waitForSelector(".cama.alerta", { timeout: 5000 });
-      assert.match(await pc.locator(".cama.alerta .pill.crit").first().textContent(), /Autoextubación/);
+    await prueba("la estación quedó solo como administración: llaves, enlace de los celulares, clave y respaldo APK", async () => {
+      await pc.waitForSelector("text=Kaptus · Administración");
+      assert.equal(await pc.locator('[role=tab]:has-text("Tablero")').count(), 0, "el tablero vive en el RCE");
+      assert.equal(await pc.locator('[role=tab]:has-text("Para ALMA")').count(), 0, "la evolución vive en el RCE");
     });
 
-    await prueba("el informe de riesgo viene pre-llenado con el evento, la identidad y el contexto previo", async () => {
-      // La autoextubacion se registro en la cama 2 desde su tarjeta.
-      await pc.click(".cama.alerta");
-      const informe = await pc.locator("pre.nota").first().textContent();
-      assert.match(informe, /Evento: Autoextubación/);
-      assert.doesNotMatch(informe, /no planificada/i);
-      assert.match(informe, /tracciona el TET/);
-      assert.match(informe, /Paciente Prueba Dos · RUT 9\.876\.543-\w/);
-      assert.match(informe, /Contexto de las horas previas/);
-      await pc.click('.cama:has-text("UCI-01")');
-    });
-
-    await prueba("la hoja APK se descarga como copia de la hoja de papel, con el RUN del paciente", async () => {
-      const [descarga] = await Promise.all([pc.waitForEvent("download"), pc.click('button:has-text("Descargar APK")')]);
-      const ruta = await descarga.path();
-      const html = require("node:fs").readFileSync(ruta, "utf8");
-      assert.match(html, /PAUTA DE COTEJO PREPARACIÓN DEL PACIENTE PARA EJECUCIÓN DE KTR/);
-      assert.match(html, /Ficha o RUN del paciente:/);
-      assert.match(html, /12\.345\.678-5/);
-      assert.match(html, /Alimentación suspendida \(\*\)/);
-    });
-
-    await prueba("la sabana bloquea los datos de mecanica invalidados por asincronia", async () => {
-      assert.ok((await pc.locator("table.sab .lockc").count()) >= 3);
-      // Plana, en el orden de la hoja: bloques Monitorizacion, Terapia ventilatoria y Kinesiologia, y la firma al final.
-      const grupos = await pc.locator(".sabana-vista tr.sv-grupo td").allTextContents();
-      assert.deepEqual(grupos, ["Monitorización", "Terapia ventilatoria", "Kinesiología"]);
-      assert.equal((await pc.locator(".sabana-vista tbody tr").last().locator("td").first().textContent()).trim(), "Firma");
-      assert.equal(await pc.locator(".spark svg").count(), 0, "sin curvas: la sabana es plana");
-      // 24 h por defecto; toda la estadia muestra al menos lo mismo.
-      const n24 = await pc.locator(".sabana-vista thead tr").nth(1).locator("th").count();
-      await pc.click('.sv-rango button:has-text("Toda la estadía")');
-      const nTodo = await pc.locator(".sabana-vista thead tr").nth(1).locator("th").count();
-      assert.ok(nTodo >= n24, `estadia ${nTodo} >= 24 h ${n24}`);
-      await pc.click('.sv-rango button:has-text("Últimas 24 h")');
-      // Los demas eventos van aparte; las evaluaciones en su pestana.
-      assert.equal(await pc.locator('.sabana-vista [aria-label="Otros eventos"]').count(), 1);
-      await pc.click('.sv-pestanas button:has-text("Evaluaciones")');
-      assert.ok((await pc.locator(".sv-evaluaciones").count()) === 1);
-      await pc.click('.sv-pestanas button:text-is("Sábana")');
-      // Las camas se pliegan con la flecha: la sabana gana el ancho; se despliegan igual.
-      const anchoAntes = (await pc.locator(".tablero-ficha").boundingBox()).width;
-      await pc.click('button[aria-label="Ocultar las camas"]');
-      assert.equal(await pc.locator(".tablero-camas").count(), 0);
-      const anchoDespues = (await pc.locator(".tablero-ficha").boundingBox()).width;
-      assert.ok(anchoDespues > anchoAntes + 150, `la sabana se ensancha (${anchoAntes} -> ${anchoDespues})`);
-      await pc.click('button[aria-label="Mostrar las camas"]');
-      assert.equal(await pc.locator(".tablero-camas").count(), 1);
-    });
-
-    await prueba("el enlace a Sinapse dice por que esta desactivado", async () => {
-      assert.match(await pc.locator('button:has-text("Abrir Sinapse")').textContent(), /VITE_SINAPSE_URL/);
-    });
-
-    await prueba("Para ALMA: paso a paso con Modelo Ventilador, y copiar deja la cama Transcrita", async () => {
-      // La fase clinica se escribe en la ficha del paciente y abre la evolucion.
-      await pc.waitForSelector("#fase-clinica");
-      await pc.fill("#fase-clinica", "En proceso de weaning");
-      await pc.press("#fase-clinica", "Enter");
-      await pc.waitForTimeout(400);
-      await pc.click('[role=tab]:has-text("Para ALMA")');
-      await pc.waitForSelector(".alma");
-      const campos = (await pc.locator(".flist li span:first-child").allTextContents()).map((s) => s.trim());
-      assert.ok(campos.includes("Modelo Ventilador") && campos.includes("Vol. Minuto") && campos.includes("I:E"));
-      await pc.click('button:has-text("Listo, siguiente")');
-      await pc.click('button:has-text("Copiar evolución para ALMA")');
-      await pc.waitForTimeout(500);
-      assert.match(await pc.locator(".alma .pill").last().textContent(), /Transcrito/);
-      const evo = await pc.evaluate(() => navigator.clipboard.readText());
-      assert.match(evo, /^Paciente en día \d+ de estadía en UCI\./, "prosa del RCE: abre con el día de estadía");
-      assert.match(evo, /\nEn proceso de weaning\.\n/, "la fase clínica va en la segunda línea");
-      assert.doesNotMatch(evo, /KINESIOLOG|Klgo\.|--/, "sin encabezado, sin firma y sin vacíos");
-    });
-
-    await prueba("una cama libre aparece en la estacion; ingresar valida el RUT y la ocupa", async () => {
-      await pc.click('[role=tab]:has-text("Tablero")');
-      assert.equal(await pc.locator('[aria-label="Camas libres"]').count(), 0, "unidad llena: sin camas libres");
-      await pc.click('.cama:has-text("UCI-17")');
-      await pc.click('button:text-is("Dar de alta")');
-      await pc.selectOption("#destino-egreso", "Medicina");
-      await pc.click('button:has-text("Confirmar alta y borrar la identidad")');
-      await pc.waitForSelector('[aria-label="Camas libres"] h3:has-text("Camas libres (1)")');
-      await pc.click('button[aria-label="Ingresar paciente en Cama 17"]');
-      assert.equal(await pc.inputValue("#in-cama"), "UCI-17", "el ingreso parte con la cama elegida");
-      await pc.fill("#in-edad", "58");
-      // Los equipos viven en la cama: el ingreso trae el ventilador que dejo el paciente anterior,
-      // en uso porque llega con TET.
-      await pc.waitForSelector('.editor-equipos b:text-is("Savina 18")');
-      assert.equal(await pc.getAttribute('.editor-equipos button[aria-pressed]', "aria-pressed"), "true");
-      await pc.click('[aria-label="Vía aérea de ingreso"] button:text-is("Natural")');
-      assert.match(await pc.textContent(".editor-equipos"), /Savina 18[\s\S]*en la sala, sin uso/, "con via natural el ventilador queda sin uso");
-      await pc.click('[aria-label="Vía aérea de ingreso"] button:text-is("TET")');
-      await pc.selectOption("#in-cat", "Enfermedades respiratorias");
-      await pc.fill("#in-talla", "175");
-      await pc.fill("#in-nombre", "Paciente Prueba Nueve");
-      await pc.fill("#in-rut", "12345678-9");
-      await pc.click('button[type=submit]:has-text("Ingresar")');
-      assert.match(await pc.locator("[role=alert]").textContent(), /RUT no es válido/);
-      await pc.fill("#in-rut", "12345678-5");
-      await pc.click('button[type=submit]:has-text("Ingresar")');
-      await pc.waitForTimeout(600);
-      assert.equal(await pc.locator(".cama").count(), 18);
-      assert.equal(await pc.locator('[aria-label="Camas libres"]').count(), 0);
-    });
-
-    await prueba("ingreso rapido a pie de cama: el celular ingresa sin nombre ni RUT y el PC completa la identidad", async () => {
-      // El PC libera la cama 18.
-      await pc.click('.cama:has-text("UCI-18")');
-      await pc.click('button:text-is("Dar de alta")');
-      await pc.selectOption("#destino-egreso", "Medicina");
-      await pc.click('button:has-text("Confirmar alta y borrar la identidad")');
-      await pc.waitForTimeout(600);
-      // El celular la ve libre y la ingresa.
+    await prueba("ingreso rapido a pie de cama: el celular ingresa; nombre y RUT opcionales van al RCE", async () => {
+      // Se libera la cama 18 desde el celular (si estaba ocupada) y se ingresa de nuevo.
       await cel.reload();
       if (await cel.locator('button:has-text("‹ Pacientes")').count()) await cel.click('button:has-text("‹ Pacientes")');
+      await cel.waitForSelector('article[aria-label="Cama UCI-18"]');
+      if (await cel.locator('article[aria-label="Cama UCI-18"] button.btn-egresar').count()) {
+        await cel.click('article[aria-label="Cama UCI-18"] button.btn-egresar');
+        await cel.waitForSelector("#evf-dest");
+        await cel.selectOption("#evf-dest", "Medicina");
+        await cel.click('button:text-is("Confirmar egreso")');
+        await cel.waitForSelector('.toast-app:has-text("dada de alta")');
+        if (await cel.locator('button:has-text("‹ Pacientes")').count()) await cel.click('button:has-text("‹ Pacientes")');
+      }
       await cel.waitForSelector("article.cama-sin");
       // Libres: la 18 y, para Diego, las 2 camas de prueba (23-nov-2026).
       assert.equal(await cel.locator("article.cama-sin").count(), 3, "la cama libre y las 2 de prueba, en su lugar de la lista");
@@ -1551,36 +1451,6 @@ async function esperarServidor() {
       await cel.waitForSelector('.toast-app:has-text("Ingresado también en el RCE")');
       assert.match(await cel.textContent(".banda .l1"), /TET 7 · 21 cm/);
       assert.match(await cel.textContent(".banda .l2"), /PI 52,4 kg/);
-      // El PC la ve sin identidad y la completa (cifrada en produccion).
-      await pc.waitForTimeout(800);
-      await pc.click('.cama:has-text("UCI-18")');
-      await pc.waitForSelector('form[aria-label="Completar identidad"]');
-      assert.match(await pc.textContent(".detail-head"), /50–54 años · Enfermedades respiratorias/, "el PC ve el tramo y el diagnóstico REM del celular");
-      assert.equal(await pc.inputValue("#ci-cat"), "Enfermedades respiratorias", "el diagnóstico REM viene del celular");
-      await pc.fill("#ci-nombre", "Paciente Prueba Dieciocho");
-      await pc.fill("#ci-edad", "50");
-      await pc.fill("#ci-dx", "Neumonía grave");
-      await pc.selectOption("#ci-cat", "Enfermedades respiratorias");
-      await pc.click('button:has-text("Guardar identidad")');
-      await pc.waitForTimeout(600);
-      assert.match(await pc.textContent(".detail-head h2"), /Paciente Prueba Dieciocho/);
-      assert.match(await pc.textContent(".detail-head"), /50 años · Neumonía grave/);
-      // El ingreso quedo grabado solo, con la hora del registro (llego ventilado: VM desde ahi).
-      assert.match(await pc.textContent(".detail-head"), /Ingreso a la UCI: \d\d-\d\d-\d{4} \d\d:\d\d · VM 0 h/);
-      // Se corrige en el PC: 30 horas antes, y la VM pasa a contarse desde ahi.
-      await pc.click('.detail-head button:has-text("Corregir")');
-      const antes = new Date(Date.now() - 30 * 3600_000);
-      const p2 = (n) => String(n).padStart(2, "0");
-      await pc.fill("#fi-ingreso", `${antes.getFullYear()}-${p2(antes.getMonth() + 1)}-${p2(antes.getDate())}T${p2(antes.getHours())}:${p2(antes.getMinutes())}`);
-      await pc.click('form[aria-label="Corregir ingreso"] button:has-text("Guardar")');
-      await pc.waitForSelector('.detail-head :text("VM 1 d")');
-      // En el futuro no se puede.
-      await pc.click('.detail-head button:has-text("Corregir")');
-      const despues = new Date(Date.now() + 3 * 3600_000);
-      await pc.fill("#fi-ingreso", `${despues.getFullYear()}-${p2(despues.getMonth() + 1)}-${p2(despues.getDate())}T${p2(despues.getHours())}:${p2(despues.getMinutes())}`);
-      await pc.click('form[aria-label="Corregir ingreso"] button:has-text("Guardar")');
-      assert.match(await pc.textContent('form[aria-label="Corregir ingreso"] [role=alert]'), /futuro/);
-      await pc.click('form[aria-label="Corregir ingreso"] button:has-text("Cancelar")');
     });
 
     console.log("Sin conexion y en pantalla de celular");
@@ -1764,14 +1634,14 @@ async function esperarServidor() {
     });
 
     await prueba("cambiar un paciente de cama: solo a camas libres, y todo lo suyo lo sigue", async () => {
-      // Se libera la 16 desde el PC (una cama libre es el unico destino posible).
-      await pc.click('[role=tab]:has-text("Tablero")');
-      await pc.click('.cama:has-text("UCI-16")');
-      await pc.click('button:text-is("Dar de alta")');
-      await pc.selectOption("#destino-egreso", "Medicina");
-      await pc.click('button:has-text("Confirmar alta y borrar la identidad")');
-      await pc.waitForTimeout(600);
+      // Se libera la 16 desde el celular (una cama libre es el unico destino posible).
       await cel.goto(URL + "#celular");
+      if (await cel.locator('button:has-text("‹ Pacientes")').count()) await cel.click('button:has-text("‹ Pacientes")');
+      await cel.click('article[aria-label="Cama UCI-16"] button.btn-egresar');
+      await cel.waitForSelector("#evf-dest");
+      await cel.selectOption("#evf-dest", "Medicina");
+      await cel.click('button:text-is("Confirmar egreso")');
+      await cel.waitForSelector('.toast-app:has-text("dada de alta")');
       if (await cel.locator('button:has-text("‹ Pacientes")').count()) await cel.click('button:has-text("‹ Pacientes")');
       await cel.waitForSelector('article[aria-label="Cama UCI-04"]');
       const antes = await cel.textContent('article[aria-label="Cama UCI-04"]');
@@ -1796,15 +1666,14 @@ async function esperarServidor() {
       // La cama que deja queda libre, y el PC muestra al paciente en la nueva.
       await cel.waitForSelector("article.cama-sin");
       assert.equal(await cel.locator('article.cama-sin:has-text("Cama 4")').count(), 1, "la cama que deja queda libre");
-      await pc.waitForTimeout(900);
-      await pc.click('.cama:has-text("UCI-16")');
-      assert.match(await pc.textContent(".detail-head"), /UCI-16 · Paciente Prueba Cuatro/);
-      // Y desde el PC vuelve a su cama.
-      await pc.click('.detail-head button[aria-label="Cambiar de cama · Cama 16"]');
-      await pc.selectOption("#tc-cama", "UCI-04");
-      await pc.click('button:text-is("Trasladar")');
-      await pc.waitForTimeout(700);
-      assert.match(await pc.textContent(".detail-head"), /UCI-04 · Paciente Prueba Cuatro/);
+      // Y vuelve a su cama, también desde el celular.
+      await cel.click('article[aria-label="Cama UCI-16"] button[aria-label="Cambiar de cama · Cama 16"]');
+      const vuelta = cel.locator('[role=dialog][aria-label="Cambiar de cama · Cama 16"]');
+      await vuelta.waitFor();
+      await vuelta.locator('.camas-destino button[data-cama="UCI-04"]').click();
+      await vuelta.locator(".pie-inf .btn.primary").click();
+      await vuelta.waitFor({ state: "detached" });
+      await cel.waitForSelector('article[aria-label="Cama UCI-04"]');
     });
 
     await prueba("kinesiterapia como evento: KTM con nivel (pide el nivel), IMT, educación y PVE no realizada con su razón", async () => {
@@ -1962,50 +1831,6 @@ async function esperarServidor() {
       await cel.waitForSelector('.toast-app:has-text("dada de alta")');
       await cel.waitForSelector('article.cama-sin:has-text("Cama 9")');
       assert.equal(await cel.locator('article[aria-label="Cama UCI-09"]:not(.cama-sin)').count(), 0, "el paciente sale de la lista");
-    });
-
-    await prueba("Estación en tres grupos: Entrega, Estadística, Indicadores y Archivados (deshacer alta)", async () => {
-      await pc.waitForTimeout(800);
-      const grupos = await pc.locator(".grupos-tabs .grupo-titulo").allTextContents();
-      assert.deepEqual(grupos, ["Turno", "Cifras", "Archivo"]);
-      const foto = async (n) => { if (process.env.FOTO_EST) { await pc.waitForTimeout(300); await pc.screenshot({ path: `${process.env.FOTO_EST}-${n}.png`, fullPage: true }); } };
-      // Entrega: la ficha de cada cama se arma con lo registrado; el pendiente se guarda.
-      await pc.click('[role=tab]:text-is("Entrega")');
-      await pc.waitForSelector(".ent-ficha");
-      assert.ok(await pc.locator(".ent-ficha").count() > 0);
-      assert.match(await pc.textContent(".ent-ficha"), /Cómo queda[\s\S]*Eventos del turno[\s\S]*Atención/);
-      await pc.locator(".ent-ficha textarea").first().fill("Vigilar trabajo respiratorio.");
-      await pc.click('button:has-text("Guardar como entregada")');
-      await pc.waitForSelector('.pill:has-text("Entregada a las")');
-      await foto("entrega");
-      // Estadística: KTR, KTM / IMT, modo ventilatorio y eventos por cama.
-      await pc.click('[role=tab]:text-is("Estadística")');
-      await pc.click('[aria-label="Periodo"] button:text-is("Este mes")');
-      const cols = await pc.locator(".est-tabla thead th").allTextContents();
-      assert.deepEqual(cols, ["Cama", "Modo ventilatorio", "KTR", "KTM / IMT", "APK", "Eventos (PVE incluida)", "Firmó"]);
-      assert.ok(await pc.locator(".est-tabla tbody tr").count() > 0, "hay camas con registros este mes");
-      await pc.waitForSelector('.est-tabla tbody tr:has-text("Cama 9"):has-text("nivel 4 · PTO · IMT")');
-      assert.match(await pc.textContent(".est-dos"), /Infección activa/);
-      await foto("estadistica");
-      // Indicadores: los cuatro principales con su meta.
-      await pc.click('[role=tab]:text-is("Indicadores")');
-      const kpis = await pc.locator(".ind-kpi .t").allTextContents();
-      assert.deepEqual(kpis, ["Fracaso de extubación (≤ 24 h)", "Autoextubaciones y accidentales", "Extubación fuera de protocolo", "PVE realizadas"]);
-      assert.match(await pc.textContent(".ind-kpis"), /meta < 15 %/);
-      assert.match(await pc.textContent('[aria-label="Indicadores"]'), /Egresos por destino[\s\S]*Medicina/);
-      await foto("indicadores");
-      // Archivados: la cama 9 recién egresada se puede deshacer.
-      await pc.click('[role=tab]:text-is("Archivados")');
-      const fila9 = pc.locator('.est-tabla tbody tr:has-text("Cama 9")');
-      await fila9.waitFor();
-      assert.match(await fila9.textContent(), /Medicina/, "el destino del egreso queda en el archivo");
-      await fila9.locator('button:has-text("Ver sábana")').click();
-      await pc.waitForSelector('[aria-label="Sábana del episodio"]');
-      await foto("archivados");
-      await fila9.locator('button:has-text("Deshacer alta")').click();
-      await fila9.locator('button:has-text("Sí, deshacer")').click();
-      await pc.waitForSelector('.est-tabla tbody tr:has-text("Cama 9")', { state: "detached" });
-      await pc.click('[role=tab]:text-is("Tablero")');
     });
 
     await prueba("extubar desde el modo: sin protocolo con su motivo; el control queda como el inmediato post extubación", async () => {

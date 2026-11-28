@@ -95,8 +95,9 @@ export function Celular() {
   const ahora = useAhora(1000);
   useCargarPacientesRce();
 
-  // Camas de prueba (23-nov-2026): solo para quien ve lo que está en prueba (columna «museo»).
-  mostrarCamasPrueba(buscarProfesional(sesion.rut)?.museo === true);
+  // Camas de prueba (23-nov-2026): solo para quien ve lo que está en prueba (columna «museo») o es tester
+  // (columna «tester», 28-nov-2026: Álvaro).
+  mostrarCamasPrueba(buscarProfesional(sesion.rut)?.museo === true || buscarProfesional(sesion.rut)?.tester === true);
   const episodios = useConsulta(() => repo.episodiosActivos(), [repo], []);
   // Médico UCI (24-nov-2026): solo lectura, ve todas las camas como si fueran suyas (orden y Entrega).
   const lectura = soloLectura(sesion.rol);

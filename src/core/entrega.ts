@@ -48,6 +48,8 @@ export interface CamaCensoRce {
   readonly sexo?: string;
   readonly talla?: number | null;
   readonly edad?: number | null;
+  /** Fecha de etiqueta de cada filtro en el RCE («yyyy-MM-dd»; vacía = sin dato). */
+  readonly filtros?: { readonly hme?: string; readonly tc?: string; readonly hepa?: string };
 }
 
 /** Direcciones de Synapse y del laboratorio (cobas), desde la CONFIG del RCE. Vacía = sin botón. */

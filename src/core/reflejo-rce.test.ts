@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { unEpisodio } from "./fixtures";
+import { unEpisodio, unEvento } from "./fixtures";
 import { camaRce } from "./para-rce";
 import { isoDeLocal, reflejoDelRce } from "./reflejo-rce";
 import type { CamaCensoRce } from "./entrega";
+import type { EventoClinico } from "./tipos";
 
 const c = (cama: number, extra: Partial<CamaCensoRce> = {}): CamaCensoRce => ({ cama, ocupada: true, pid: `pid-${cama}-aaaa`, ingreso: "2026-11-28 08:00", va: "TOT", vaDesde: "2026-11-28 08:00", ...extra });
 const libre = (cama: number): CamaCensoRce => ({ cama, ocupada: false });
@@ -34,5 +35,13 @@ describe("Lo hecho en el RCE se refleja en Kaptus (28-nov-2026)", () => {
   });
   it("sin censo no se hace nada", () => {
     expect(reflejoDelRce([], [unEpisodio({ pidRce: "x" })], camaRce)).toEqual([]);
+  });
+  it("filtros: una fecha de etiqueta del RCE más nueva se anota aquí; una igual o más vieja, no", () => {
+    const ep = unEpisodio({ cama: "UCI-04", pidRce: "pid-4-aaaa", viaAereaActual: "TET", viaDesde: isoDeLocal("2026-11-28 08:00")! });
+    const hme = unEvento<EventoClinico>({ tipo: "CAMBIO_HMEF", episodioId: ep.id, fechaEtiqueta: "2026-11-27" } as never);
+    const censo = [c(4, { filtros: { hme: "2026-11-28", tc: "2026-11-26", hepa: "" } })];
+    expect(reflejoDelRce(censo, [ep], camaRce, () => [hme])).toMatchObject([{ tipo: "FILTRO", elemento: "HME", fecha: "2026-11-28" }, { tipo: "FILTRO", elemento: "TRACHCARE", fecha: "2026-11-26" }]);
+    const igual = [c(4, { filtros: { hme: "2026-11-27" } })];
+    expect(reflejoDelRce(igual, [ep], camaRce, () => [hme])).toEqual([]);
   });
 });

@@ -1763,6 +1763,26 @@ async function esperarServidor() {
       await cel.waitForSelector(".sala8-grilla");
       // Quien tiene camas de atrás (o ninguna elegida) ve la unidad entera y los depósitos; el resto, solo sus camas.
       assert.deepEqual(await cel.locator(".sala8-secs button").allTextContents(), ["Adelante", "Medio", "Atrás", "Bodega", "Equipos médicos", "Préstamos", "Stock"]);
+      // 28-nov-2026 (Diego: «solo se queda hasta Bodega y de Bodega no puedo devolverme»): con el dedo, de
+      // Adelante a Stock y de vuelta. Toques reales por CDP (deslizar sobre la sala).
+      {
+        const cdp = await cel.context().newCDPSession(cel);
+        await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+        // Se desliza a media altura de la PANTALLA (donde cae el dedo), no sobre una tarjeta en particular.
+        const y = 560;
+        const deslizar = async (desde, hasta) => {
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: desde, y }] });
+          for (let k = 1; k <= 6; k++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: Math.round(desde + ((hasta - desde) * k) / 6), y }] });
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+          await cel.waitForTimeout(120);
+        };
+        const sel = () => cel.locator('.sala8-secs [aria-selected="true"]').textContent();
+        const orden = ["Adelante", "Medio", "Atrás", "Bodega", "Equipos médicos", "Préstamos", "Stock"];
+        for (let k = 1; k < orden.length; k++) { await deslizar(320, 60); assert.equal(await sel(), orden[k], "deslizando a la izquierda llega a " + orden[k]); }
+        for (let k = orden.length - 2; k >= 0; k--) { await deslizar(60, 320); assert.equal(await sel(), orden[k], "deslizando a la derecha vuelve a " + orden[k]); }
+        await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+        await cdp.detach();
+      }
       assert.equal(await cel.locator(".sala8-cama").count(), 6);
       await cel.click('button[aria-label="Sala · Cama 4"]');
       const sDlg = cel.locator('[role=dialog][aria-label="Equipo · Cama 4"]');

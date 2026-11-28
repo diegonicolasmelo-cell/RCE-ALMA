@@ -1,4 +1,4 @@
-import { ImageIcon } from "lucide-react";
+import { FlaskConical, ImageIcon } from "lucide-react";
 import { useState } from "react";
 import type { EnlacesRce } from "@core/index";
 
@@ -25,11 +25,12 @@ function copiar(texto: string): boolean {
   }
 }
 
-export function AbrirConRut({ rut, enlaces, cama }: { rut: string; enlaces: EnlacesRce | null; cama: string }) {
+export function AbrirConRut({ rut, enlaces, cama, conLis = false }: { rut: string; enlaces: EnlacesRce | null; cama: string; /** Solo en un PC del hospital: el laboratorio no responde fuera de esa red. */ conLis?: boolean }) {
   const [aviso, setAviso] = useState<string | null>(null);
   // cobas no va en el celular (Diego, 28-nov-2026): el laboratorio solo responde dentro de la red del
   // hospital, y el teléfono no está en ella. Synapse sí abre desde el celular.
-  if (!rut || !enlaces || !enlaces.synapse) return null;
+  const lis = conLis && enlaces?.lis ? enlaces.lis : "";
+  if (!rut || !enlaces || (!enlaces.synapse && !lis)) return null;
   const abrir = (url: string, donde: string): void => {
     const ok = copiar(rut);
     const w = window.open(url, "_blank", "noopener");
@@ -40,7 +41,12 @@ export function AbrirConRut({ rut, enlaces, cama }: { rut: string; enlaces: Enla
     <div className="abrir-rut">
       {enlaces.synapse && (
         <button type="button" className="btn" aria-label={`Synapse · ${cama}`} title="Copia el RUT y abre Synapse" onClick={() => abrir(enlaces.synapse, "Synapse")}>
-          <ImageIcon size={15} aria-hidden /> Synapse
+          <ImageIcon size={15} aria-hidden /> {conLis ? "Imágenes · Synapse" : "Synapse"}
+        </button>
+      )}
+      {lis && (
+        <button type="button" className="btn" aria-label={`Exámenes · ${cama}`} title="Copia el RUT y abre el laboratorio (solo en la red del hospital)" onClick={() => abrir(lis, "cobas")}>
+          <FlaskConical size={15} aria-hidden /> Exámenes · cobas
         </button>
       )}
       {aviso && <span className="small muted" role="status">{aviso}</span>}

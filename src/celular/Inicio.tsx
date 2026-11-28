@@ -187,11 +187,12 @@ const PESTANAS_2: readonly (readonly [VistaCelular | "evaluar", string, typeof B
 ];
 
 export function BarraInferior({ vista, oculta, soloLectura = false, onIr, onMas, onEvaluar }: { vista: VistaCelular; oculta: boolean; soloLectura?: boolean; onIr: (v: VistaCelular) => void; onMas: () => void; onEvaluar: () => void }) {
-  // Médico UCI: Pacientes, Controles y Entrega. Sin «+» ni Evaluaciones (no registra nada).
+  // Médico UCI: Pacientes y Entrega. Sin «+» ni Evaluaciones (no registra nada).
   if (soloLectura) {
     return (
       <nav className={`barra-inf solo-lectura${oculta ? " oculta" : ""}`} aria-label="Navegación">
-        {[...PESTANAS, ...PESTANAS_2.filter(([k]) => k !== "evaluar" && k !== "ronda")].map(([k, t, Icono]) => (
+        {/* 28-nov-2026 (Diego): el médico ve la sábana en sí, no «los últimos controles»: sin la pestaña Controles. */}
+        {[...PESTANAS.filter(([k]) => k !== "controles"), ...PESTANAS_2.filter(([k]) => k !== "evaluar" && k !== "ronda")].map(([k, t, Icono]) => (
           <button key={k} type="button" aria-current={vista === k ? "page" : undefined} onClick={() => onIr(k as VistaCelular)}>
             <Icono size={21} aria-hidden /> {t}
           </button>

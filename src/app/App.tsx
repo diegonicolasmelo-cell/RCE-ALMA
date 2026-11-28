@@ -12,6 +12,7 @@ import { MENSAJE_SIN_CONFIGURAR, MENSAJE_SIN_CONFIGURAR_PWA, esAppsScript } from
 import { SinConfigurar } from "../estacion/PrimerPc";
 import type { Servicios } from "../datos/servicios";
 import { Estacion } from "../estacion/Estacion";
+import { MedicoPc } from "../medico/MedicoPc";
 import { ServiciosContext } from "./contexto";
 import { CLAVE_BORRADORES, persistirBorradores, restaurarBorradores } from "./persistencia";
 import { Resguardo } from "./Resguardo";
@@ -52,6 +53,20 @@ function useCicloDeSincronia(s: Servicios | null): void {
   }, [s]);
 }
 
+/** Pantalla ancha (un PC o una tablet apaisada): el médico ve Kaptus de escritorio. */
+function useAncho(min = 900): boolean {
+  const consulta = `(min-width: ${min}px)`;
+  const [ancho, setAncho] = useState(() => typeof window !== "undefined" && window.matchMedia?.(consulta).matches === true);
+  useEffect(() => {
+    const m = window.matchMedia?.(consulta);
+    if (!m) return;
+    const f = (): void => setAncho(m.matches);
+    m.addEventListener("change", f);
+    return () => m.removeEventListener("change", f);
+  }, [consulta]);
+  return ancho;
+}
+
 export function App() {
   const [servicios, setServicios] = useState<Servicios | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,11 +74,14 @@ export function App() {
   const sesion = useApp((s) => s.sesion);
   const setSesion = useApp((s) => s.setSesion);
   const ruta = useRuta();
+  const ancho = useAncho();
+  // Médico UCI en un PC (28-nov-2026): el mismo enlace y la misma cuenta abren Kaptus de escritorio.
+  const medicoPc = ruta === "celular" && sesion?.rol === "MEDICO" && ancho;
   useFavicon(ruta === "estacion" ? "estacion" : "csv");
   // El celular es una app de pantalla fija (igual en iPhone y Android); la estacion es una pagina normal.
   useEffect(() => {
-    document.documentElement.classList.toggle("celular", ruta === "celular");
-  }, [ruta]);
+    document.documentElement.classList.toggle("celular", ruta === "celular" && !medicoPc);
+  }, [ruta, medicoPc]);
 
   useEffect(() => {
     iniciarServicios().then(setServicios).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
@@ -92,6 +110,8 @@ export function App() {
     <ServiciosContext.Provider value={servicios}>
       {ruta === "estacion" ? (
         <Estacion />
+      ) : medicoPc ? (
+        <MedicoPc />
       ) : sesion ? (
         <ProveedorFranja>
           <Resguardo

@@ -21,6 +21,8 @@ export const esSoporteRespiratorio = (t: TipoEquipo): boolean => TIPOS_DE_SOPORT
 
 export function etiquetaEquipo(e: EquipoEnSala): string {
   if (e.numero === null) return e.modelo;
+  // Numerado pero sin número (28-nov-2026): «Savina S/N».
+  if (e.numero === 0) return `${e.modelo} S/N`;
   // "Airvo 2 3" se lee mal: con un modelo que termina en numero, "Airvo 2 n.º 3".
   return /\s\d+$/.test(e.modelo) ? `${e.modelo} n.º ${e.numero}` : `${e.modelo} ${e.numero}`;
 }
@@ -30,7 +32,7 @@ export function equipoEsValido(modelo: string, numero: number | null): boolean {
   const def = CATALOGO_EQUIPOS.find((d) => d.modelo === modelo);
   if (!def) return false;
   if (!def.numerado) return numero === null;
-  return numero !== null && Number.isInteger(numero) && numero >= 1;
+  return numero !== null && Number.isInteger(numero) && numero >= 0;   // 0 = S/N (sin número)
 }
 
 const mismo = (a: EquipoEnSala, b: EquipoEnSala): boolean => a.modelo === b.modelo && a.numero === b.numero;

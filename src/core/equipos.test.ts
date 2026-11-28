@@ -28,7 +28,7 @@ describe("nombres de equipos", () => {
   it("los demás modelos exigen un número entero positivo", () => {
     expect(equipoEsValido("Savina", 1)).toBe(true);
     expect(equipoEsValido("Savina", null)).toBe(false);
-    expect(equipoEsValido("Savina", 0)).toBe(false);
+    expect(equipoEsValido("Savina", 0)).toBe(true);   // 0 = S/N (28-nov-2026)
     expect(equipoEsValido("Savina", 1.5)).toBe(false);
   });
 

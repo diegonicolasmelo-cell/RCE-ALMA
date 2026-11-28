@@ -72,6 +72,8 @@ export interface ClienteApi {
   leerHistorias(camas: readonly number[]): Promise<Resultado<{ historias: readonly HistoriaEntrega[]; estado?: string; pacientes?: readonly PacienteRce[]; enlaces?: EnlacesRce }>>;
   /** Mueve equipos en el RCE sin paciente de por medio: cama libre, bodega, equipos médicos, préstamo. */
   ubicarEquipos(correo: string, movimientos: readonly MovimientoEquipo[]): Promise<Resultado<{ movidos: number; avisos: readonly string[] }>>;
+  /** Ficha de un equipo (28-nov-2026): n.º de serie y «está donde dice». No crea equipos. */
+  fichaEquipo(correo: string, equipo: string, cambios: { readonly serie?: string; readonly confirmar?: boolean }): Promise<Resultado<{ serie: string; confirmado: boolean }>>;
   /** Inventario de equipos del RCE (25-nov-2026): la sala en 8 bits elige de aquí. */
   leerInventario(): Promise<Resultado<{ equipos: readonly EquipoRce[]; estado?: string }>>;
   /** «Mis camas» del turno (25-nov-2026, Diego): las mismas quedan pintadas a su firma en el reparto del RCE. */
@@ -249,6 +251,11 @@ export function crearApiRemota(t: Transporte, cfg: { readonly appToken: string; 
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       return { ok: true, movidos: Number(r["movidos"]) || 0, avisos: Array.isArray(r["avisos"]) ? (r["avisos"] as unknown[]).map(String) : [] };
     },
+    async fichaEquipo(correo, equipo, cambios) {
+      const r = await post({ token: cfg.appToken, accion: "fichaEquipo", correo, equipo, ...(cambios.serie !== undefined ? { serie: cambios.serie } : {}), confirmar: cambios.confirmar === true });
+      if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
+      return { ok: true, serie: String(r["serie"] ?? ""), confirmado: r["confirmado"] === true };
+    },
     async guardarHistoria(correo, cama, texto) {
       const r = await post({ token: cfg.appToken, accion: "guardarHistoria", correo, cama, texto });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
@@ -268,7 +275,8 @@ export function crearApiRemota(t: Transporte, cfg: { readonly appToken: string; 
         ...(typeof r["estado"] === "string" ? { estado: r["estado"] } : {}),
         equipos: lista.filter((e) => typeof e["nombre"] === "string" && e["nombre"]).map((e): EquipoRce => ({
           nombre: String(e["nombre"]).slice(0, 40), categoria: String(e["categoria"] ?? "VM"), ubicacion: String(e["ubicacion"] ?? "BODEGA"),
-          cama: Number.isFinite(Number(e["cama"])) && e["cama"] !== null ? Number(e["cama"]) : null, enUso: e["enUso"] === true, estado: String(e["estado"] ?? "")
+          cama: Number.isFinite(Number(e["cama"])) && e["cama"] !== null ? Number(e["cama"]) : null, enUso: e["enUso"] === true, estado: String(e["estado"] ?? ""),
+          detalle: String(e["detalle"] ?? "").slice(0, 40), serie: String(e["serie"] ?? "").slice(0, 40), marca: String(e["marca"] ?? "").slice(0, 40), modelo: String(e["modelo"] ?? "").slice(0, 40)
         }))
       };
     },
@@ -337,6 +345,10 @@ export function crearApiLocal(): ClienteApi {
     async ubicarEquipos(_correo, movimientos) {
       // Sin servidor (demo): se da por hecho; el inventario de ejemplo se ajusta en la pantalla.
       return { ok: true, movidos: movimientos.length, avisos: [] };
+    },
+    async fichaEquipo(_correo, _equipo, cambios) {
+      // Sin servidor (demo): se da por guardado.
+      return { ok: true, serie: cambios.serie ?? "", confirmado: cambios.confirmar === true };
     },
     async guardarHistoria(_correo, cama, texto) {
       // Sin servidor (demo): se muestra como guardada, sin RCE detrás.

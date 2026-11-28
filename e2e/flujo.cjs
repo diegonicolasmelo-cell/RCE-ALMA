@@ -1868,7 +1868,7 @@ async function esperarServidor() {
       // en uso o mueve, y «sigue igual» confirma la ronda. Cada toque se guarda (la cola los sube).
       await cel.waitForSelector(".sala8-grilla");
       // Quien tiene camas de atrás (o ninguna elegida) ve la unidad entera y los depósitos; el resto, solo sus camas.
-      assert.deepEqual(await cel.locator(".sala8-secs button").allTextContents(), ["Adelante", "Medio", "Atrás", "Bodega", "Equipos médicos", "Préstamos"]);
+      assert.deepEqual(await cel.locator(".sala8-secs button").allTextContents(), ["Adelante", "Medio", "Atrás", "Bodega", "Equipos médicos", "Préstamos", "Stock"]);
       assert.equal(await cel.locator(".sala8-cama").count(), 6);
       await cel.click('button[aria-label="Sala · Cama 4"]');
       const sDlg = cel.locator('[role=dialog][aria-label="Equipo · Cama 4"]');
@@ -1905,6 +1905,36 @@ async function esperarServidor() {
         libreOk = true; break;
       }
       assert.ok(libreOk, "hay al menos una cama libre para probar");
+      // 28-nov-2026: cargar la bodega a mano, prestar con su unidad y la ficha con n.º de serie (Stock).
+      await cel.click('.sala8-secs button:text-is("Bodega")');
+      await cel.click('button[aria-label="Agregar a bodega"]');
+      const bDlg = cel.locator('[role=dialog][aria-label="Agregar a bodega"]');
+      await bDlg.waitFor();
+      // Ofrece lo que NO está en bodega (el Savina 3 está en la cama 4, en uso: no se puede llevar sin cambiarlo allá).
+      await bDlg.locator('button[aria-label="Llevar a bodega · Savina 3"]').click();
+      assert.match(await bDlg.locator('[role=alert]').textContent(), /en uso en Cama 4/);
+      await bDlg.locator('button[aria-label="Volver a la sala"]').click();
+      await cel.click('.sala8-secs button:text-is("Préstamos")');
+      await cel.click('button[aria-label="Agregar a préstamos"]');
+      const pDlg = cel.locator('[role=dialog][aria-label="Agregar a préstamos"]');
+      await pDlg.waitFor();
+      assert.ok(await pDlg.locator('button[aria-label^="Llevar a préstamos · "]').first().isDisabled(), "sin unidad no se presta");
+      await pDlg.locator("input").fill("Intermedio");
+      await pDlg.locator('button[aria-label="Llevar a préstamos · Savina 4"]').click();
+      await cel.waitForSelector('.toast-app:has-text("Savina 4 queda en préstamos · Intermedio")');
+      await pDlg.locator('button[aria-label="Volver a la sala"]').click();
+      await cel.waitForSelector('button[aria-label="Préstamos · Savina 4"]');
+      await cel.click('.sala8-secs button:text-is("Stock")');
+      await cel.click('button[aria-label="Ficha · Savina 4"]');
+      const fDlg = cel.locator('[aria-label="Ficha · Savina 4"].ficha-equipo');
+      await fDlg.waitFor();
+      assert.match(await fDlg.textContent(), /Préstamo · Intermedio/);
+      await fDlg.locator("input").fill("SV-12345");
+      await fDlg.locator('button:text-is("Guardar n.º de serie")').click();
+      await cel.waitForSelector('.toast-app:has-text("n.º de serie guardado")');
+      await fDlg.locator('button:has-text("Está aquí")').click();
+      await fDlg.waitFor({ state: "detached" });
+      assert.match(await cel.textContent('button[aria-label="Ficha · Savina 4"]'), /SV-12345/);
       await cel.click('.sala8-secs button:text-is("Adelante")');
       if (process.env.FOTO_SALA) await cel.screenshot({ path: process.env.FOTO_SALA });
       await cel.click('nav[aria-label="Navegación"] button:has-text("Pacientes")');

@@ -34,9 +34,13 @@ export function rangoNumeroEquipo(modelo: string): { readonly min: number; reado
   return { min: 1, max: modelo === "Meckis" ? 20 : 10 };
 }
 
+/** «S/N» (28-nov-2026, Diego: «tenemos un VM sin número»): un equipo numerado que no tiene número. */
+export const SIN_NUMERO = 0;
+
 export function numeroValido(modelo: string, numero: number | null): boolean {
   const r = rangoNumeroEquipo(modelo);
   if (r === null) return numero === null && CATALOGO_EQUIPOS.some((d) => d.modelo === modelo);
+  if (numero === SIN_NUMERO) return true;
   return numero !== null && Number.isInteger(numero) && numero >= r.min && numero <= r.max;
 }
 
@@ -88,7 +92,7 @@ export function equipoDeInventario(e: EquipoRce, enUso = false): EquipoEnSala {
   return { tipo, modelo: e.nombre, numero: null, enUso: esSoporteRespiratorio(tipo) ? enUso : true };
 }
 
-const mismoNombre = (a: EquipoEnSala, nombre: string): boolean => (a.numero === null ? a.modelo : `${a.modelo} ${a.numero}`).toLowerCase() === nombre.toLowerCase();
+const mismoNombre = (a: EquipoEnSala, nombre: string): boolean => nombreRce(a).toLowerCase() === nombre.toLowerCase();
 
 /**
  * Deja un equipo en la sala (Diego: «hacer click, seleccionar y dejarlo en la sala»). Entra SIN USO,
@@ -108,7 +112,7 @@ export function usarEnSala(lista: readonly EquipoEnSala[], equipo: EquipoEnSala)
 }
 
 /** El nombre con que el RCE conoce a un equipo de la sala. */
-export const nombreRce = (e: EquipoEnSala): string => (e.numero === null ? e.modelo : `${e.modelo} ${e.numero}`);
+export const nombreRce = (e: EquipoEnSala): string => (e.numero === null ? e.modelo : e.numero === SIN_NUMERO ? `${e.modelo} S/N` : `${e.modelo} ${e.numero}`);
 
 /** Hasta 4 equipos por cama (Diego, 25-nov): el cuadro de la cama se parte en 1, 2 o 4. */
 export const MAX_EQUIPOS_SALA = 4;

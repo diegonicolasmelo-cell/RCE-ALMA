@@ -14,15 +14,20 @@ interface EstadoInventario {
   poner: (lista: readonly EquipoRce[]) => void;
   ubicar: (nombre: string, cama: number | null, enUso: boolean) => void;
   /** Ubica un equipo en un depósito o en una cama (sin uso), tal como lo dejó el RCE. */
-  ubicarEn: (nombre: string, tipo: string, cama: number | null) => void;
+  ubicarEn: (nombre: string, tipo: string, cama: number | null, detalle?: string) => void;
+  /** El n.º de serie recién guardado (28-nov-2026), antes de que vuelva a leerse el inventario. */
+  ponerSerie: (nombre: string, serie: string) => void;
 }
 
 export const useInventarioRce = create<EstadoInventario>((set) => ({
   equipos: [],
   cargado: false,
   poner: (lista) => set({ equipos: lista, cargado: true }),
-  ubicarEn: (nombre, tipo, cama) => set((s) => ({
-    equipos: s.equipos.map((e) => (e.nombre.toLowerCase() === nombre.toLowerCase() ? { ...e, ubicacion: tipo, cama: tipo === "CAMA" ? cama : null, enUso: false } : e))
+  ubicarEn: (nombre, tipo, cama, detalle) => set((s) => ({
+    equipos: s.equipos.map((e) => (e.nombre.toLowerCase() === nombre.toLowerCase() ? { ...e, ubicacion: tipo, cama: tipo === "CAMA" ? cama : null, enUso: false, detalle: tipo === "PRESTAMO" ? (detalle ?? "") : "" } : e))
+  })),
+  ponerSerie: (nombre, serie) => set((s) => ({
+    equipos: s.equipos.map((e) => (e.nombre.toLowerCase() === nombre.toLowerCase() ? { ...e, serie } : e))
   })),
   ubicar: (nombre, cama, enUso) => set((s) => ({
     equipos: s.equipos.map((e) => (e.nombre.toLowerCase() === nombre.toLowerCase() ? { ...e, ubicacion: cama === null ? "PASILLO" : "CAMA", cama, enUso } : e))

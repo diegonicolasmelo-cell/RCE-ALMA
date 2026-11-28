@@ -97,7 +97,7 @@ describe("inventario de equipos del RCE para la sala en 8 bits (25-nov-2026)", (
     ] } }));
     const r = s.inventarioDesdeRce();
     expect(s.llamadas[0]).toMatchObject({ accion: "inventarioEquipos", token: "LLAVE" });
-    expect(r).toEqual({ ok: true, equipos: [{ nombre: "Mek 12", categoria: "VM", ubicacion: "CAMA", cama: 3, enUso: true, estado: "Operativo" }] });
+    expect(r).toEqual({ ok: true, equipos: [{ nombre: "Mek 12", categoria: "VM", ubicacion: "CAMA", cama: 3, enUso: true, estado: "Operativo", detalle: "", serie: "", marca: "", modelo: "" }] });
   });
   it("sin enlace no llama a nadie", () => {
     const s = servidorKaptus({}, () => ({ code: 200 }));

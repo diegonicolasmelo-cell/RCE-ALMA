@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SECCIONES_SALA, dejarEnSala, equipoDeInventario, equipoParaDibujar, nombreRce, numeroValido, rangoNumeroEquipo, salaAlElegir, tipoDeCategoria, usarEnSala } from "./sala";
+import { SECCIONES_SALA, SIN_NUMERO, dejarEnSala, equipoDeInventario, equipoParaDibujar, nombreRce, numeroValido, rangoNumeroEquipo, salaAlElegir, tipoDeCategoria, usarEnSala } from "./sala";
 import type { EquipoEnSala } from "./tipos";
 import { aplicarEventoAEpisodio } from "./eventos";
 import { unEpisodio, unEvento } from "./fixtures";
@@ -83,5 +83,10 @@ describe("anular un evento (coordinación, 25-nov-2026)", () => {
     const otra = unEvento({ id: "ev-k", tipo: "IMT" } as never);
     const anula = unEvento({ id: "ev-a", tipo: "ANULACION_EVENTO", anulaId: "ev-r", motivo: "anotada por error" } as never);
     expect(sinAnulados([reint, otra, anula]).map((e) => e.id)).toEqual(["ev-k"]);
+  });
+  it("S/N: un ventilador numerado sin número se anota y se llama «Savina S/N» (28-nov-2026)", () => {
+    expect(numeroValido("Savina", SIN_NUMERO)).toBe(true);
+    const r = salaAlElegir([], "Savina", SIN_NUMERO, "TET");
+    expect(r.map(nombreRce)).toEqual(["Savina S/N"]);
   });
 });

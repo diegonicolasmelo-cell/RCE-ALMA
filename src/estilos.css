@@ -180,7 +180,7 @@ details.crit-list ul{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(-
 .scroll-x{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
 table.sab{border-collapse:collapse;width:100%;font-size:13px;min-width:560px}
 table.sab th,table.sab td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
-table.sab th:first-child,table.sab td:first-child{text-align:left;position:sticky;left:0;background:var(--panel);font-weight:600;color:var(--ink-2)}
+table.sab th:first-child,table.sab td:first-child{text-align:left;position:sticky;left:0;z-index:3;background:var(--panel);font-weight:600;color:var(--ink-2)}
 table.sab thead th{background:var(--panel-2);font-family:var(--font-data)}
 table.sab td.v{font-family:var(--font-data);font-variant-numeric:tabular-nums}
 .lockc{color:var(--crit-ink);display:inline-flex;gap:4px;align-items:center;font-size:12px;font-weight:600}
@@ -596,7 +596,12 @@ table.sab-plana th{font-weight:600}
 table.sab-plana .sv-dia{font-family:var(--font-ui);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
 table.sab-plana th.dia,table.sab-plana td.dia{border-left:3px solid var(--ink-2)}
 /* Evento que monitoriza el control: escrito de lado, en rojo, sobre su columna. */
-table.sab-plana .sv-evento{writing-mode:vertical-rl;transform:rotate(180deg);margin:0 auto 6px;color:var(--crit-ink);font:700 12px var(--font-ui);white-space:nowrap;max-height:180px;overflow:hidden;text-overflow:ellipsis}
+/* El evento baja en vertical por toda la columna, atravesando las casillas, sin ensanchar ni correr la hora
+   (28-nov-2026). Va en una franja propia al borde izquierdo de la columna: los valores no quedan debajo. */
+table.sab-plana thead th{position:relative}
+table.sab-plana th.con-evento,table.sab-plana td.con-evento{padding-left:22px}
+table.sab-plana .sv-evento{position:absolute;top:calc(100% + 6px);left:3px;width:16px;max-height:calc(var(--alto-cuerpo,600px) - 12px);writing-mode:vertical-rl;
+  color:var(--crit-ink);font:700 11.5px/16px var(--font-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;z-index:2}
 table.sab-plana th.con-evento,table.sab-plana td.con-evento{border-left:2px solid var(--crit)}
 table.sab-plana tr.sv-grupo td{background:var(--accent-soft);color:var(--accent);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left;position:static}
 table.sab-plana tr.sv-firma td{border-top:2px solid var(--line);font-weight:700}
@@ -817,7 +822,7 @@ table.sab-plana th,table.sab-plana td{padding:3px 8px;line-height:1.3}
 table.sab-plana tbody td:first-child,table.sab-plana thead tr:first-child th:first-child{width:176px}
 table.sab-plana td.v{min-width:48px;max-width:112px;line-height:1.3}
 table.sab-plana tr.sv-grupo td{padding:3px 8px}
-table.sab-plana .sv-evento{max-height:140px;font-size:11.5px}
+table.sab-plana .sv-evento{font-size:11.5px}
 table.sab-plana th.sel,table.sab-plana td.sel{background:var(--accent-soft)}
 .sabana-cel{overflow:hidden}
 .sabana-cel-cuerpo,.sabana-cel .sabana-vista,.sabana-cel .scroll-x{min-width:0;max-width:100%}

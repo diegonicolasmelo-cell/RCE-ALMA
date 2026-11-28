@@ -1096,6 +1096,24 @@ async function esperarServidor() {
         await sig.click();
         assert.notEqual(await capa.locator(".sabana-cel-cab h2").textContent(), `Sábana · ${cama}`, "la flecha pasa a otra cama");
       }
+      // 28-nov-2026: el evento baja en VERTICAL por la columna, atravesando las casillas: la hora no se corre.
+      for (let i = 0; i < 18 && !(await capa.locator(".sv-evento").count()); i++) {
+        const s2 = capa.locator('button[aria-label^="Cama siguiente"]');
+        if (!(await s2.isEnabled())) break;
+        await s2.click();
+        await cel.waitForTimeout(150);
+      }
+      if (await capa.locator(".sv-evento").count()) {
+        const m = await capa.evaluate((c) => {
+          const ev = c.querySelector(".sv-evento"), th = ev.closest("th"), fila = c.querySelector("thead tr:last-child th:not(.con-evento)");
+          const cs = getComputedStyle(ev);
+          return { alto: Math.round(th.getBoundingClientRect().height), altoOtra: fila ? Math.round(fila.getBoundingClientRect().height) : null, largo: Math.round(ev.getBoundingClientRect().height),
+            var: ev.closest("table").style.getPropertyValue("--alto-cuerpo"), maxH: cs.maxHeight, scrollH: ev.scrollHeight, txt: ev.textContent };
+        });
+        assert.ok(m.altoOtra === null || Math.abs(m.alto - m.altoOtra) <= 2, `la columna con evento mide lo mismo que las otras: ${JSON.stringify(m)}`);
+        assert.ok(m.largo > 100, `el evento baja por las casillas: ${JSON.stringify(m)}`);
+        if (process.env.FOTO_SABANA) { console.log(JSON.stringify(m)); await capa.screenshot({ path: process.env.FOTO_SABANA }); }
+      }
       await capa.locator('button[aria-label="Volver"]').click();
       await capa.waitFor({ state: "detached" });
     });

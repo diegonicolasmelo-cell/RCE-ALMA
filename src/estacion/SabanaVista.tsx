@@ -43,6 +43,14 @@ export function SabanaVista({ ep, controles, eventos, ahora, resaltar, fija }: {
     const caja = tabla.current;
     if (th && caja) caja.scrollLeft = Math.max(0, th.offsetLeft - caja.clientWidth / 2 + th.offsetWidth / 2);
   }, [resaltar, rango, pestana, columnas.length]);
+  // El nombre del evento baja en vertical a lo largo de toda la columna (28-nov-2026, Diego: «atravesando
+  // las casillas… para que el horario no se desplace»): se le da el alto del cuerpo de la tabla. Después de
+  // cada pintado (cambiar de cama, de rango o de pestaña cambia el alto).
+  useEffect(() => {
+    const t = tabla.current?.querySelector<HTMLElement>("table");
+    const cuerpo = t?.querySelector<HTMLElement>("tbody");
+    if (t && cuerpo) t.style.setProperty("--alto-cuerpo", `${cuerpo.offsetHeight}px`);
+  });
 
   return (
     <section className="sabana-vista" aria-label="Sábana">
@@ -74,8 +82,8 @@ export function SabanaVista({ ep, controles, eventos, ahora, resaltar, fija }: {
                   <tr>
                     {columnas.map((c) => (
                       <th key={c.control.id} className={clase(c)}>
-                        {c.hitos.length > 0 && <div className="sv-evento" title={c.hitos.join(" · ")}>{c.hitos.join(" · ")}</div>}
                         {c.control.hora}
+                        {c.hitos.length > 0 && <div className="sv-evento" title={c.hitos.join(" · ")} aria-label={`Evento: ${c.hitos.join(" · ")}`}>{c.hitos.join(" · ")}</div>}
                       </th>
                     ))}
                   </tr>

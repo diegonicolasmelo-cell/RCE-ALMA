@@ -46,14 +46,10 @@ export function RondaCel({ resumen, ahora, rutAutor }: { resumen: readonly Resum
     .map((f) => ({ r, f })));
 
   return (
-    <div className="cel-cuerpo ronda-cel fija" aria-label="Ronda de equipos">
+    <div className="cel-cuerpo ronda-cel" aria-label="Ronda de equipos">
       <p className="small muted" style={{ margin: 0 }}>
         {revisadas} de {orden.length} camas revisadas en este turno. Toca una cama para anotar su equipo, o revisar filtros y hallazgos.
       </p>
-      {/* 25-nov-2026 (Diego: «en reemplazo de la ronda que ya está»): la ronda ES la sala en 8 bits.
-          28-nov-2026 (Diego): los ventiladores PRIMERO y la pantalla fija; deslizar a los lados cambia de
-          sector. «Vence hoy en la unidad» va debajo, siempre plegado, y al abrirlo se desplaza por dentro. */}
-      <SalaOchoBits resumen={orden} ahora={ahora} rutAutor={rutAutor} onRevisar={setAbierta} />
       <details className="card vence-hoy">
         <summary><b>Vence hoy en la unidad</b> <span className="small muted">{vencen.length ? `${vencen.length} por cambiar` : "nada por cambiar"}</span></summary>
         {vencen.length > 0 && (
@@ -67,6 +63,10 @@ export function RondaCel({ resumen, ahora, rutAutor }: { resumen: readonly Resum
           </ul>
         )}
       </details>
+      {/* 25-nov-2026 (Diego: «en reemplazo de la ronda que ya está»): la ronda ES la sala en 8 bits.
+          28-nov-2026 (Diego): deslizar a los lados cambia de sector. La pantalla fija se probó y se retiró: el
+          «Vence hoy» quedaba montado sobre los ventiladores. «Vence hoy» va arriba y parte plegado. */}
+      <SalaOchoBits resumen={orden} ahora={ahora} rutAutor={rutAutor} onRevisar={setAbierta} />
       {actual && (
         <RondaCama
           key={actual.ep.id}

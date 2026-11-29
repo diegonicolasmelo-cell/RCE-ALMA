@@ -1493,3 +1493,6 @@ html:not(.celular) .mpc{min-height:100vh}
 .sala8-casilla-hora{font:700 9.5px/1 var(--font-ui);color:var(--good-ink)}
 .sala8-sector{width:100%;min-height:46px;margin-top:4px}
 .ronda-contador b{color:var(--accent)}
+/* Posición en la monitorización (29-nov-2026): mientras el paciente está en prono, con «Supinar» al lado. */
+.posicion-mon{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.posicion-mon .chip-prono{background:var(--panel-2);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;font-variant-numeric:tabular-nums}

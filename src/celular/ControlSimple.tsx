@@ -44,12 +44,15 @@ import {
   titularDosis,
   titularPorEscalon,
   transicionSoporte,
-  volumenObjetivoMl
+  volumenObjetivoMl,
+  estadoProno,
 } from "@core/index";
+import type { EventoClinico } from "@core/index";
 import type { BorradorControl, CampoVent, GrupoInfusion, IdInfusion, Modalidad, MotivoExtubacionSinPve, ValorSas } from "@core/index";
 import { useApp } from "../app/store";
 import { useServicios } from "../app/contexto";
 import { horaDe, textoNum } from "../app/util";
+import { baseEvento } from "./eventos-ui";
 import type { ContextoCama } from "./contextoCama";
 import { PanelEquipos, PesoIdeal } from "./TabControl";
 import { TECLADO_PROPIO, tecladoRango } from "./TecladoPropio";
@@ -516,6 +519,7 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
         </section>
       )}
       {/* 29-nov-2026 (Diego): el ventilador también se anota desde aquí; va a la ronda, no a la sábana. */}
+      <PosicionMonitorizacion ctx={ctx} />
       {<VentiladorMonitorizacion ep={ep} ultimo={ultimo} />}
       {local && (
         <div className="row" style={{ justifyContent: "space-between" }}>
@@ -524,5 +528,50 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Posición en la monitorización (29-nov-2026, Diego: «cuando uno inicia el evento de prono… me aparecería prono
+ * de forma predeterminada y lo podría supinar desde el monitoreo, y eso se debería registrar como evento»).
+ * Solo aparece mientras el paciente está en prono. «Supinar» registra el evento SUPINACION con la hora real.
+ */
+function PosicionMonitorizacion({ ctx }: { ctx: ContextoCama }) {
+  const { ep, eventos, ahora, rutAutor } = ctx;
+  const { repo } = useServicios();
+  const avisar = useApp((s) => s.avisar);
+  const [confirmar, setConfirmar] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const p = estadoProno(eventos, ahora);
+  if (!p.enProno) return null;
+  const desde = p.inicioCicloActual ? horaDe(new Date(p.inicioCicloActual)) : "";
+  const supinar = async (): Promise<void> => {
+    if (ocupado) return;
+    setOcupado(true);
+    try {
+      await repo.registrarEvento({ ...baseEvento(ep, rutAutor, new Date()), tipo: "SUPINACION" } as EventoClinico);
+      avisar(`Supinado a las ${horaDe(new Date())}. Quedó registrado como evento.`);
+      setConfirmar(false);
+    } finally { setOcupado(false); }
+  };
+  return (
+    <section aria-label="Posición">
+      <h2>Posición</h2>
+      <Fila etiqueta="Posición">
+        <div className="posicion-mon">
+          <span className="chip-prono"><b>Prono</b>{desde ? ` desde ${desde}` : ""} · {textoNum(Math.round(p.horasAcumuladas * 10) / 10)} h</span>
+          {!confirmar && <button type="button" className="btn sm" onClick={() => setConfirmar(true)}>Supinar</button>}
+        </div>
+      </Fila>
+      {confirmar && (
+        <div className="mover-aviso" role="alertdialog" aria-label="Supinar">
+          <p style={{ margin: "0 0 8px" }}>¿Supinar ahora? Se registra el evento con la hora actual.</p>
+          <div className="row" style={{ gap: 8 }}>
+            <button type="button" className="btn primary" disabled={ocupado} onClick={() => void supinar()}>Supinar</button>
+            <button type="button" className="btn" onClick={() => setConfirmar(false)}>Cancelar</button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

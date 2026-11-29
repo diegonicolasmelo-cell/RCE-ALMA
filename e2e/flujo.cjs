@@ -679,6 +679,21 @@ async function esperarServidor() {
       assert.ok((await cel.locator(".notice.good").count()) >= 1, "la APK del turno sigue vigente");
     });
 
+    await prueba("prono: al iniciarlo, la monitorización muestra la posición; «Supinar» desde ahí registra el evento", async () => {
+      await cel.click('button:has-text("‹ Pacientes")');
+      await cel.click('article[aria-label="Cama UCI-01"] button:has-text("Eventos")');
+      await cel.waitForSelector('.ctl-cabeza h1:text-is("Eventos · Cama 1")');
+      await cel.click('button:has-text("Iniciar prono")');
+      await cel.click('button:has-text("Registrar")');
+      await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 1")');
+      await cel.waitForSelector('section[aria-label="Posición"]');
+      assert.match(await cel.textContent('section[aria-label="Posición"] .chip-prono'), /Prono desde \d\d:\d\d/);
+      await cel.click('section[aria-label="Posición"] button:text-is("Supinar")');
+      await cel.click('[role=alertdialog][aria-label="Supinar"] button:text-is("Supinar")');
+      await cel.waitForSelector('.toast-app:has-text("Supinado a las")');
+      await cel.waitForSelector('section[aria-label="Posición"]', { state: "detached" });
+    });
+
     await prueba("Eventos desde la tarjeta: una autoextubacion cambia la via aerea y lleva al control post evento", async () => {
       await cel.click('button:has-text("‹ Pacientes")');
       await cel.click('article[aria-label="Cama UCI-02"] button:has-text("Eventos")');

@@ -54,6 +54,7 @@ export function textoErrorSync(codigo: string): string {
     case "REGISTRO_CERRADO":
       return "El registro de llaves está cerrado.";
     default:
+      if (codigo.startsWith("FALLA_SERVIDOR: ")) return `El servidor de Kaptus falló al responder: «${codigo.slice(16)}». Revisa «Ejecuciones» en el editor de Kaptus.`;
       return codigo.startsWith("El servidor rechazó") ? codigo : `Error del servidor (${codigo}).`;
   }
 }

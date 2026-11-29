@@ -1498,3 +1498,9 @@ html:not(.celular) .mpc{min-height:100vh}
 .posicion-mon .chip-prono{background:var(--panel-2);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;font-variant-numeric:tabular-nums}
 /* Historia libre (29-nov-2026): el cuadro crece hasta media pantalla y desde ahí se recorre con scroll. */
 .ent-hist-txt{min-height:180px;max-height:55vh;overflow-y:auto;resize:vertical}
+/* Cambio de filtro desde el aviso (29-nov-2026): un toque con la etiqueta de hoy. */
+.aviso-con-cambio{display:flex;flex-direction:column;gap:6px}
+.cambio-rapido{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2)}
+.cambio-rapido .btn{min-height:44px}
+.cambio-otra{display:flex;gap:6px;align-items:center}
+.cambio-otra input{flex:1;min-height:40px}

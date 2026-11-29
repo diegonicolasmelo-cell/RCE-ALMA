@@ -1780,6 +1780,13 @@ async function esperarServidor() {
       await cel.click('button.bt-cab[aria-label^="Avisos"]');
       await cel.waitForSelector('[role=dialog][aria-label="Avisos"]');
       assert.match(await cel.textContent('[role=dialog][aria-label="Avisos"]'), /Cama 2 · Ronda[\s\S]*Filtro HME vencido/);
+      // 29-nov-2026 (Diego): en un filtro el aviso dice «Cambiar»; un toque registra el cambio con la etiqueta de hoy.
+      const avHme = cel.locator('.aviso-con-cambio:has-text("Cama 2 · Ronda"):has-text("Filtro HME vencido")');
+      assert.match(await avHme.locator(".ir").textContent(), /Cambiar/);
+      await avHme.locator(".fila-aviso").click();
+      await avHme.locator('button:has-text("Cambiado hoy")').click();
+      await cel.waitForSelector('.toast-app:has-text("cambio de filtro HME registrado")');
+      await cel.waitForFunction(() => !/Filtro HME vencido/.test(document.querySelector('[role=dialog][aria-label="Avisos"]')?.textContent || ""));
       await cel.click(".velo-inicio", { position: { x: 20, y: 20 } });
       // La sala en 8 bits con el inventario del RCE (25-nov-2026): tocar deja en la sala, otro toque pone
       // en uso o mueve, y «sigue igual» confirma la ronda. Cada toque se guarda (la cola los sube).

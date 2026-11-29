@@ -94,7 +94,15 @@ describe("columnas por control y eventos aparte", () => {
   it("el evento de vía aérea se marca en la columna del control que generó", () => {
     const cols = columnasSabana(controles, eventos, "24H", ahora);
     expect(cols.find((c) => c.control.id === "d")?.hitos).toEqual([`Extubación · ${eventos[0]!.hora}`]);
-    expect(cols.filter((c) => c.hitos.length > 0)).toHaveLength(1);
+    // 29-nov-2026: el cultivo también rotula su columna (verde); la extubación en rojo.
+    expect(cols.filter((c) => c.hitos.length > 0)).toHaveLength(2);
+    expect(cols.find((c) => c.control.id === "d")?.categoria).toBe("crit");
+    expect(cols.find((c) => c.control.id === "c")?.categoria).toBe("cult");
+  });
+  it("29-nov: un cambio de equipos ligado al control no rotula la columna", () => {
+    const eq = ev({ tipo: "CAMBIO_EQUIPOS", equipos: [] }, 11, 12);
+    const conEq = controles.map((c) => (c.id === "e" ? { ...c, eventoId: eq.id } : c));
+    expect(columnasSabana(conEq, [...eventos, eq], "24H", ahora).find((c) => c.control.id === "e")?.hitos).toEqual([]);
   });
   it("el evento ligado a un control va en su columna y sale de «Otros eventos»", () => {
     const cultivo = eventos[2]!;
@@ -102,14 +110,15 @@ describe("columnas por control y eventos aparte", () => {
     const cols = columnasSabana(conVinculo, eventos, "24H", ahora);
     expect(cols.find((c) => c.control.id === "b")?.hitos).toEqual([`Cultivo Aspirado traqueal · ${cultivo.hora}`]);
     expect(otrosEventos(eventos, "24H", ahora, conVinculo).some((e) => e.id === cultivo.id)).toBe(false);
-    expect(otrosEventos(eventos, "24H", ahora, controles).some((e) => e.id === cultivo.id)).toBe(true);
+    // 29-nov-2026: el cultivo ya no va a «Otros eventos»: siempre rotula su columna.
+    expect(otrosEventos(eventos, "24H", ahora, controles).some((e) => e.id === cultivo.id)).toBe(false);
   });
   it("una línea marca el cambio de día", () => {
     const cols = columnasSabana(controles, eventos, "24H", ahora);
     expect(cols.map((c) => c.nuevoDia)).toEqual([false, true, false, false]);
   });
-  it("filtros, cultivos y demás van en la lista aparte, del más nuevo al más antiguo", () => {
-    expect(otrosEventos(eventos, "24H", ahora).map((e) => e.tipo)).toEqual(["CAMBIO_HMEF", "TOMA_CULTIVO"]);
+  it("filtros y demás van en la lista aparte (el cultivo va en su columna)", () => {
+    expect(otrosEventos(eventos, "24H", ahora).map((e) => e.tipo)).toEqual(["CAMBIO_HMEF"]);
   });
 });
 

@@ -1134,7 +1134,9 @@ async function esperarServidor() {
             var: ev.closest("table").style.getPropertyValue("--alto-cuerpo"), maxH: cs.maxHeight, scrollH: ev.scrollHeight, txt: ev.textContent };
         });
         assert.ok(m.altoOtra === null || Math.abs(m.alto - m.altoOtra) <= 2, `la columna con evento mide lo mismo que las otras: ${JSON.stringify(m)}`);
-        assert.ok(m.largo > 100, `el evento baja por las casillas: ${JSON.stringify(m)}`);
+        { const r = await capa.evaluate((c) => { const ev = c.querySelector('.sv-evento'), th = ev.closest('th'); const a = ev.getBoundingClientRect(), b = th.getBoundingClientRect(); return [a.left - b.left, a.top - b.bottom]; }); assert.ok(r[0] >= 0 && r[0] < 10 && r[1] >= 0 && r[1] < 12, 'el rótulo queda pegado a su columna: ' + r); }
+        // 29-nov-2026: el primer rótulo puede ser corto («Prono · 18:06»): lo que importa es que se lea entero.
+        assert.ok(m.largo >= Math.min(m.scrollH, 100) - 1 && m.largo > 40, `el evento baja por las casillas: ${JSON.stringify(m)}`);
         if (process.env.FOTO_SABANA) { console.log(JSON.stringify(m)); await capa.screenshot({ path: process.env.FOTO_SABANA }); }
       }
       await capa.locator('button[aria-label="Volver"]').click();

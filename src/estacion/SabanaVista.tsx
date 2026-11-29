@@ -35,7 +35,7 @@ export function SabanaVista({ ep, controles, eventos, ahora, resaltar, fija }: {
   }, []);
   const borde = (nuevoDia: boolean): string => (nuevoDia ? "dia" : "");
   // La columna de un control que monitoriza un evento lleva una linea roja a la izquierda.
-  const clase = (c: { nuevoDia: boolean; hitos: readonly string[]; control: Control }): string => `${borde(c.nuevoDia)}${c.hitos.length ? " con-evento" : ""}${c.control.id === resaltar ? " sel" : ""}`;
+  const clase = (c: { nuevoDia: boolean; hitos: readonly string[]; categoria: string | null; control: Control }): string => `${borde(c.nuevoDia)}${c.hitos.length ? ` con-evento ev-${c.categoria ?? "otro"}` : ""}${c.control.id === resaltar ? " sel" : ""}`;
   // El control destacado queda a la vista (en el celular la tabla se desplaza de lado).
   const tabla = useRef<HTMLDivElement>(null);
   useEffect(() => {

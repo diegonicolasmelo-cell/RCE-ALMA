@@ -112,7 +112,7 @@ export function avisosDe(resumen: readonly ResumenCama[], sync: EstadoSync, esMi
       }
       if (esViaAereaArtificial(r.ep.viaAereaActual)) for (const h of hallazgosSugeridos(r.eventos, ahora, contextoFiltros(r.ep, r.controles))) {
         if (h.elemento && vistos.has(h.elemento)) continue;
-        lista.push({ id: `filtro-${r.ep.id}-${h.elemento}`, tipo: "warn", titulo: `${nombreCama(r.ep.cama)} · Cambiar insumo VA`, detalle: h.texto, episodioId: r.ep.id, ...(h.elemento ? { filtro: h.elemento } : {}) });
+        lista.push({ id: `filtro-${r.ep.id}-${h.elemento}`, tipo: "warn", titulo: `${nombreCama(r.ep.cama)} · Cambiar invasivo VAA`, detalle: h.texto, episodioId: r.ep.id, ...(h.elemento ? { filtro: h.elemento } : {}) });
       }
     }
   }

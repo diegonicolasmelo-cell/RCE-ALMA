@@ -232,12 +232,15 @@ export function columnasSabana(controles: readonly Control[], eventos: readonly 
  * Los demas eventos del rango (filtros, cultivos, prono, PVE, procedimientos…): no forman
  * parte del control y van en una lista aparte. Las evaluaciones tienen su propia pestana.
  */
+/** Los equipos de la cama viven en la ronda, no en la sábana (Diego, 29-nov-2026). */
+const FUERA_DE_SABANA = new Set<EventoClinico["tipo"]>(["CAMBIO_EQUIPOS", "RONDA_EQUIPOS"]);
+
 export function otrosEventos(eventos: readonly EventoClinico[], rango: RangoSabana, ahora: Date, controles: readonly Control[] = []): readonly EventoClinico[] {
   const desde = rango === "24H" ? new Date(ahora.getTime() - 24 * 3_600_000).toISOString() : "";
   // Los que ya estan en la columna de su control no se repiten aqui.
   const ligados = new Set(controles.map((c) => c.eventoId).filter(Boolean));
   return eventos
-    .filter((e) => !TIPOS_VIA.has(e.tipo) && !ligados.has(e.id) && e.tipo !== "EVALUACION_PUNTUAL" && e.registradoEn >= desde)
+    .filter((e) => !TIPOS_VIA.has(e.tipo) && !ligados.has(e.id) && e.tipo !== "EVALUACION_PUNTUAL" && !FUERA_DE_SABANA.has(e.tipo) && e.registradoEn >= desde)
     .sort((a, b) => b.registradoEn.localeCompare(a.registradoEn));
 }
 

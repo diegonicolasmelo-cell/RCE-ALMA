@@ -275,7 +275,7 @@ async function esperarServidor() {
     });
 
     await prueba("el control es el registro simple: dos tarjetas, CSV y terapia ventilatoria, una fila por dato", async () => {
-      assert.deepEqual(await cel.locator(".hoja-simple > section > h2").evaluateAll((l) => l.map((x) => x.firstChild.textContent.trim())), ["CSV", "Terapia ventilatoria", "Secreciones, tos y deglución"]);
+      assert.deepEqual(await cel.locator(".hoja-simple > section > h2").evaluateAll((l) => l.map((x) => x.firstChild.textContent.trim())), ["CSV", "Terapia ventilatoria", "Secreciones, tos y deglución", "Ventilador de la cama"]);
       const csv = (await cel.locator('section[aria-label="CSV"] > .fila > .et').allTextContents()).map((t) => t.split(/\s{2,}|Se guarda|lpm|mmHg|%|O · V · M|1-7/)[0].trim());
       assert.deepEqual(csv.slice(0, 6), ["Hora del control", "Frec. cardiaca", "P. arterial", "PAM", "SpO₂", "Glasgow"], csv.join(" | "));
       // SAS (o vigilia) va despues de las infusiones: la sedacion en curso decide cual se mide.
@@ -644,6 +644,14 @@ async function esperarServidor() {
       assert.deepEqual(await cel.locator(".ph-tabs [role=tab]").allTextContents(), ["Control", "APK"], "sin pestaña Eventos");
       await cel.selectOption("#in-secreciones", "MUCOPURULENTA_TINTE_HEMATICO");
       await cel.selectOption("#in-cantidad", "MODERADA");
+      // 29-nov-2026: bajo las secreciones, el ventilador de la cama; se anota en la ronda, no en la sábana.
+      await cel.waitForFunction(() => document.querySelectorAll("#in-ventilador option").length > 2);
+      const deBodega = await cel.locator("#in-ventilador option").evaluateAll((o) => o.map((x) => [x.value, x.textContent]).find(([, t]) => / · Bodega$/.test(t))?.[0]);
+      assert.ok(deBodega, "la lista ofrece los ventiladores de bodega");
+      await cel.selectOption("#in-ventilador", deBodega);
+      await cel.waitForSelector(`.toast-app:has-text("${deBodega} queda en Cama 1 en uso")`);
+      assert.match((await cel.locator(".toast-app").allTextContents()).join(" "), /Se ve en la ronda/);
+      assert.equal(await cel.inputValue("#in-ventilador"), deBodega);
       await cel.click('[role=tab]:has-text("APK")');
       assert.match(await cel.textContent(".notice.good"), /APK firmada · \d\d\/\d\d\/\d{4} \d\d:\d\d · DM/, "la firmó al guardar, con fecha, hora y siglas");
       await cel.click('[role=tab]:has-text("Control")');

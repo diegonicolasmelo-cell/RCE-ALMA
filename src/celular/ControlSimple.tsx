@@ -4,6 +4,7 @@
  * teclado numerico propio (TecladoPropio). Nada mas que lo que se anota en la cama.
  */
 
+import { VentiladorMonitorizacion } from "./SalaOchoBits";
 import { Mic, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, MouseEvent, PointerEvent, ReactNode } from "react";
@@ -514,6 +515,8 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
           </Fila>
         </section>
       )}
+      {/* 29-nov-2026 (Diego): el ventilador también se anota desde aquí; va a la ronda, no a la sábana. */}
+      {<VentiladorMonitorizacion ep={ep} ultimo={ultimo} />}
       {local && (
         <div className="row" style={{ justifyContent: "space-between" }}>
           <span className="small muted">Modo demostración:</span>

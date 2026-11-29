@@ -889,3 +889,79 @@ function UbicarSheet({ cama, unidad, resumen, inv, rutAutor, onCerrar }: {
     document.querySelector(".app-cel") ?? document.body
   );
 }
+
+/**
+ * El ventilador de la cama desde la monitorización (29-nov-2026, Diego: «otra vía para anotar», que se refleje en
+ * la ronda y no en la sábana). Es el mismo CAMBIO_EQUIPOS de la ronda: el elegido entra a la sala en uso (si la cama
+ * está conectada) y el anterior queda en la sala sin uso. Si estaba en otra cama, se pregunta antes de traerlo.
+ */
+export function VentiladorMonitorizacion({ ep, ultimo }: { ep: ResumenCama["ep"]; ultimo: ResumenCama["controles"][number] | null }) {
+  useCargarInventarioRce();
+  const inv = useInventarioRce((x) => x.equipos);
+  const ubicar = useInventarioRce((x) => x.ubicar);
+  const { repo } = useServicios();
+  const avisar = useApp((x) => x.avisar);
+  const rutAutor = useApp((x) => x.sesion?.rut ?? "");
+  const [pendiente, setPendiente] = useState<EquipoRce | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const n = camaRce(ep.cama);
+  const vms = inv.filter((e) => e.categoria.toUpperCase() === "VM").sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { numeric: true }));
+  const sala = ep.equipos.length ? salaConVmDelRce(ep.equipos, inv, n) : inv.filter((e) => e.cama === n).map((e) => equipoDeInventario(e, e.enUso));
+  const actual = sala.find((e) => e.tipo === "VENTILADOR" && e.enUso) ?? sala.find((e) => e.tipo === "VENTILADOR") ?? null;
+  const conectado = ep.viaAereaActual !== "NATURAL" && (ultimo ? conSoporte(ultimo.ventilacion.modalidad) : ep.viaAereaActual === "TET");
+  const dondeEsta = (e: EquipoRce): string => (e.cama !== null ? `Cama ${e.cama}` : DEPOSITOS.find((d) => d.tipo === e.ubicacion)?.nombre ?? "Pasillo");
+
+  const traer = async (e: EquipoRce): Promise<void> => {
+    if (ocupado) return;
+    setOcupado(true); setError(null); setPendiente(null);
+    try {
+      // Si está en la sala de otro paciente, sale de ahí (salvo que le esté dando soporte).
+      for (const otro of await repo.episodiosActivos()) {
+        if (otro.id === ep.id) continue;
+        const suyo = otro.equipos.find((x) => nombreRce(x).toLowerCase() === e.nombre.toLowerCase());
+        if (!suyo) continue;
+        if (suyo.enUso && esSoporteRespiratorio(suyo.tipo)) { setError(`${e.nombre} está en uso en ${nombreCama(otro.cama)}: cámbialo allá primero.`); return; }
+        const resto = otro.equipos.filter((x) => x !== suyo);
+        await repo.registrarEvento({ ...baseEvento(otro, rutAutor, new Date()), tipo: "CAMBIO_EQUIPOS", equipos: resto });
+      }
+      let lista = dejarEnSala(sala, e, ep.viaAereaActual, conectado);
+      if (lista === sala) { setError(`Caben hasta ${MAX_EQUIPOS_SALA} equipos por cama: saca uno en la ronda primero.`); return; }
+      const nuevo = lista.find((x) => nombreRce(x).toLowerCase() === e.nombre.toLowerCase());
+      if (nuevo && conectado) lista = usarEnSala(lista, nuevo);
+      const p = problemaEquipos(lista, ep.viaAereaActual, conectado);
+      if (p) { setError(p); return; }
+      await repo.registrarEvento({ ...baseEvento(ep, rutAutor, new Date()), tipo: "CAMBIO_EQUIPOS", equipos: lista });
+      lista.forEach((x) => ubicar(nombreRce(x), n, x.enUso));
+      avisar(`${e.nombre} queda en ${nombreCama(ep.cama)}${conectado ? " en uso" : ""}. Se ve en la ronda.`);
+    } finally { setOcupado(false); }
+  };
+  const elegir = (nombre: string): void => {
+    const e = vms.find((x) => x.nombre === nombre);
+    if (!e) return;
+    if ((e.cama !== null && e.cama !== n) || e.ubicacion === "PRESTAMO") { setPendiente(e); setError(null); return; }
+    void traer(e);
+  };
+
+  return (
+    <section aria-label="Ventilador de la cama">
+      <h2>Ventilador de la cama</h2>
+      <p className="small muted" style={{ margin: "0 0 6px" }}>Se anota en la ronda de equipos, no en la sábana.</p>
+      <select id="in-ventilador" aria-label="Ventilador de la cama" value={actual ? nombreRce(actual) : ""} disabled={ocupado || !vms.length} onChange={(ev) => elegir(ev.target.value)}>
+        <option value="">{vms.length ? "— sin ventilador —" : "Cargando ventiladores…"}</option>
+        {actual && !vms.some((v) => v.nombre.toLowerCase() === nombreRce(actual).toLowerCase()) && <option value={nombreRce(actual)}>{nombreRce(actual)}</option>}
+        {vms.map((v) => <option key={v.nombre} value={v.nombre}>{v.nombre}{v.cama === n ? "" : ` · ${dondeEsta(v)}`}</option>)}
+      </select>
+      {pendiente && (
+        <div className="mover-aviso" role="alertdialog" aria-label={`Mover ${pendiente.nombre}`}>
+          <p style={{ margin: "0 0 8px" }}><b>{pendiente.nombre}</b> está en {dondeEsta(pendiente)}. ¿Moverlo a {nombreCama(ep.cama)}?</p>
+          <div className="row" style={{ gap: 8 }}>
+            <button type="button" className="btn primary" onClick={() => void traer(pendiente)}>Mover</button>
+            <button type="button" className="btn" onClick={() => setPendiente(null)}>Cancelar</button>
+          </div>
+        </div>
+      )}
+      {error && <p className="small" role="alert" style={{ color: "var(--rojo, #b42318)", margin: "6px 0 0" }}>{error}</p>}
+    </section>
+  );
+}

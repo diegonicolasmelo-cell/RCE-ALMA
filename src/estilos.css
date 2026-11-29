@@ -1496,3 +1496,5 @@ html:not(.celular) .mpc{min-height:100vh}
 /* Posición en la monitorización (29-nov-2026): mientras el paciente está en prono, con «Supinar» al lado. */
 .posicion-mon{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .posicion-mon .chip-prono{background:var(--panel-2);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;font-variant-numeric:tabular-nums}
+/* Historia libre (29-nov-2026): el cuadro crece hasta media pantalla y desde ahí se recorre con scroll. */
+.ent-hist-txt{min-height:180px;max-height:55vh;overflow-y:auto;resize:vertical}

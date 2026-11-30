@@ -328,6 +328,7 @@ describe("correcciones de hora de coordinación (26-nov-2026)", async () => {
     const ep = unEpisodio({ cama: "UCI-03" } as never);
     expect(eventoParaRce(corr("c1", "2026-11-13T11:00:00.000Z", "2026-11-13T16:00:00.000Z"), ep)?.evento).toBe("CORRECCION");
     expect(eventoParaRce(corr("c3", "2026-11-13T11:00:00.000Z", "2026-11-13T16:00:00.000Z", { origen: "RCE" }), ep)).toBeNull();
-    expect(eventoParaRce(unEvento({ tipo: "NOTA_ENTREGA", texto: "pendiente GSA" } as never), ep)).toBeNull();
+    // 30-nov-2026 (Diego: «que llegue pre-rellenado»): lo anotado al recibir ahora viaja al RCE como anotación del turno.
+    expect(eventoParaRce(unEvento({ tipo: "NOTA_ENTREGA", texto: "pendiente GSA" } as never), ep)).toMatchObject({ evento: "NOTA_ENTREGA", datos: { descripcion: "pendiente GSA" } });
   });
 });

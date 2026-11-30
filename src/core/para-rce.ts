@@ -207,7 +207,7 @@ export function eventoRceDe(e: EventoClinico): string | null {
     // Corrección de hora (26-nov-2026). La que vino del RCE no se le devuelve.
     case "CORRECCION_EVENTO": return e.origen === "RCE" ? null : "CORRECCION";
     // Lo que anota quien recibe la entrega: es del celular, no va al RCE.
-    case "NOTA_ENTREGA": return null;
+    case "NOTA_ENTREGA": return "NOTA_ENTREGA";
     // Cambio de cama (23-nov-2026): el RCE mueve al paciente igual que «mover a cama vacía».
     case "TRASLADO_CAMA": return "TRASLADO";
     // Cambio de ventilador u otro equipo de la sala (23-nov-2026): el RCE lo pone en la cama.
@@ -237,7 +237,7 @@ export function eventoParaRce(e: EventoClinico, ep: Episodio): ItemParaRce | nul
     hora: e.hora, dispositivo: simple("dispositivo"), sinPve: simple("sinPve"), accidental: simple("accidental"),
     exitosa: simple("exitosa"), realizada: simple("realizada"), nivel: simple("nivel"), muestra: simple("muestra"),
     destino: simple("destino"), escala: simple("escala"), total: simple("total"), razon: simple("razon"), motivo: simple("motivo"),
-    desde: simple("desde"), hasta: simple("hasta"), descripcion: simple("descripcion"),
+    desde: simple("desde"), hasta: simple("hasta"), descripcion: e.tipo === "NOTA_ENTREGA" ? e.texto.slice(0, 140) : simple("descripcion"),
     // Prellenado de la evolución del RCE (24-nov-2026): el detalle que pide cada bloque del formulario.
     duracionMin: simple("duracionMin"), via: simple("via"), calibre: simple("calibre"), fijacionCm: simple("fijacionCm"),
     dirigidaA: simple("dirigidaA"), ems: simple("ems"), procedimiento: simple("procedimiento"),

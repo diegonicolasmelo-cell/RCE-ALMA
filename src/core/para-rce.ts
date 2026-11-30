@@ -13,7 +13,7 @@
 import { calcularDerivados, calcularGlasgow } from "./fisiologia";
 import { infusionesActivas, semaforoDva } from "./infusiones";
 import { calcularPbw } from "./fisiologia";
-import { ASPECTOS_SECRECIONES } from "./catalogos";
+import { ASPECTOS_SECRECIONES, ESTADOS_VIGILIA } from "./catalogos";
 import { etiquetaEquipo } from "./equipos";
 import { describirEvento } from "./nota-alma";
 import type { Control, Episodio, EquipoEnSala, EventoClinico, Modalidad, ValidacionApk, ViaAerea } from "./tipos";
@@ -139,6 +139,8 @@ export function controlParaRce(c: Control, ep: Episodio, eventos: readonly Event
     KAP_DVA_DETALLE: dva.length ? dva.map(bomba).join(" · ").slice(0, 200) : null,
     KAP_DVA_NIVEL: dva.length ? semaforoDva(c.infusiones) : null,
     KAP_SED_DETALLE: sed.length ? sed.map(bomba).join(" · ").slice(0, 200) : null,
+    // 30-nov-2026 (Diego): sin sedantes, el RCE muestra el estado de conciencia (vigil, somnoliento…) en vez del SAS.
+    KAP_VIGILIA: c.vigilia ? (ESTADOS_VIGILIA.find((x) => x.val === c.vigilia)?.label ?? null) : null,
     KAP_FC: c.fc, KAP_PAS: c.pas, KAP_PAD: c.pad, KAP_PAM: d.pam,
     RESP_SECR_CAR: aspecto || null, RESP_SECR_REOL: c.kineResp.reologia?.toLowerCase() ?? null, RESP_SECR_QTY: c.kineResp.cantidad?.toLowerCase() ?? null,
     // 28-nov-2026 (Diego: «que los datos que guardo sean los que realmente viajan»): lo que el celular

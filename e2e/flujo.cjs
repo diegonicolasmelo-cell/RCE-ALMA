@@ -1212,17 +1212,8 @@ async function esperarServidor() {
       } else {
         assert.equal(await sig.count(), 0, "con una sola cama controlada no se ofrece avanzar");
       }
-      // La sábana sigue a un toque, con el control destacado.
-      await hoja.locator('[role=tab]:has-text("Sábana")').click();
-      const sab = cel.locator(`[role=dialog][aria-label="Sábana · ${cama}"]`);
-      await sab.waitFor();
-      // La columna puede llevar arriba el evento que ese control monitoriza (p. ej. «Extubación s/PVE · 15:09»).
-      { const t = (await sab.locator("thead th.sel").textContent()); assert.ok(t.includes(hora), "la columna del control tocado va destacada: " + t); }
-      const ancho = await cel.evaluate(() => document.documentElement.scrollWidth);
-      const culpables = await cel.evaluate(() => [...document.querySelectorAll(".sabana-cel *")].filter((e) => e.getBoundingClientRect().right > 392 && !e.closest(".scroll-x")).slice(0, 5).map((e) => e.tagName + "." + e.className + " " + Math.round(e.getBoundingClientRect().right)).join(" | ") + " · padre " + (document.querySelector(".sabana-cel").offsetParent?.className) + " " + Math.round(document.querySelector(".sabana-cel").offsetParent?.getBoundingClientRect().width) + " · body " + document.body.scrollWidth + " app " + Math.round(document.querySelector(".app-cel").getBoundingClientRect().width));
-      assert.ok(ancho <= 391, `la sabana no desborda la pantalla (${ancho}px): ${culpables}`);
-      await sab.locator('[role=tab]:text-is("Control")').click();
-      await hoja.waitFor();
+      // 30-nov-2026 (Diego): la sábana se abre desde la tarjeta; dentro del control no hay pestaña «Sábana».
+      assert.equal(await hoja.locator('[role=tab]:has-text("Sábana")').count(), 0, "sin pestaña de sábana dentro del control");
       await hoja.locator('button[aria-label="Volver"]').click();
       await hoja.waitFor({ state: "detached" });
       // Panel de la cuenta: se cierra deslizando el dedo hacia la derecha.

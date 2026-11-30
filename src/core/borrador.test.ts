@@ -65,7 +65,7 @@ describe("regla anti-sesgo: lo que se lee del monitor nace en blanco", () => {
   });
 
   it("cubre exactamente lo observado", () => {
-    expect([...CAMPOS_VENT_OBSERVADOS].sort()).toEqual(["autoPeep", "compliance", "frTotal", "fuga", "ie", "pMedia", "pPico", "pPlateau", "volMinuto", "vtEspirado"]);
+    expect([...CAMPOS_VENT_OBSERVADOS].sort()).toEqual(["autoPeep", "compliance", "frTotal", "fuga", "ie", "pMedia", "pOclusion", "pPico", "pPlateau", "volMinuto", "vtEspirado"]);
   });
 
   it("el S5Q nace en blanco", () => {
@@ -327,7 +327,7 @@ describe("materializarControl", () => {
 
   it("auscultación y secreciones se guardan tal cual en el control", () => {
     const c = materializarControl(completo({ auscultacion: "  Crépitos bibasales, roncus  ", aspecto: "PURULENTA" }), datos);
-    expect(c.kineResp).toEqual({ auscultacion: "Crépitos bibasales, roncus", aspecto: "PURULENTA", reologia: null, cantidad: null, tos: null, flujoPicoTos: null, deglucion: null });
+    expect(c.kineResp).toEqual({ auscultacion: "Crépitos bibasales, roncus", aspecto: "PURULENTA", reologia: null, cantidad: null, tos: null, flujoPicoTos: null, deglucion: null, testAzul: null });
   });
 
 
@@ -476,7 +476,7 @@ describe("secreciones y manejo de secreciones", () => {
     const { ASPECTOS_SECRECIONES } = await import("./catalogos");
     expect(ASPECTOS_SECRECIONES.map((a) => a.label)).toEqual([
       "Sin secreciones", "Mucosas", "Mucosas rosadas", "Mucopurulentas", "Purulentas", "Hemáticas", "Mucohemáticas",
-      "Mucopurulentas con tinte hemático", "Hemopurulentas", "Herrumbrosas", "Carbonizadas", "Biliosas", "Contenido alimenticio"
+      "Mucopurulentas con tinte hemático", "Hemopurulentas", "Herrumbrosas", "Carbonizadas", "Biliosas", "Mucosas con tinte azul", "Mucopurulentas con tinte azul", "Contenido alimenticio"
     ]);
   });
 

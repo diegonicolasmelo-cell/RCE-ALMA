@@ -252,7 +252,7 @@ const ETIQUETA: Record<Exclude<CampoDictado, `inf:${IdInfusion}`>, string> = {
   gcsO: "Glasgow ocular", gcsV: "Glasgow verbal", gcsM: "Glasgow motor",
   frProgramada: "FR programada", vtProgramado: "Vt programado", flujo: "Flujo", ti: "TI", presion: "P. soporte / control", peep: "PEEP",
   fio2: "FiO₂", frTotal: "FR total", vtEspirado: "Vt espirado", pPico: "P. pico", pPlateau: "P. plateau", pMedia: "P. media",
-  autoPeep: "Auto PEEP", volMinuto: "Vol. minuto", temperatura: "Temperatura", fuga: "Fuga", presionMax: "IPAP máx.", ie: "I:E", compliance: "Compliance estática"
+  autoPeep: "Auto PEEP", volMinuto: "Vol. minuto", temperatura: "Temperatura", fuga: "Fuga", presionMax: "IPAP máx.", ie: "I:E", compliance: "Compliance estática", pOclusion: "P. vía aérea ocluida"
 };
 
 /** Nombre del dato como se ve en el control de ese modo («EPAP» en BiPAP, «P. soporte» en CPAP+PS). */

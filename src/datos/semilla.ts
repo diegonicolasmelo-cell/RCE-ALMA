@@ -46,6 +46,7 @@ function vent(over: Partial<Ventilacion> = {}): Ventilacion {
     presionMax: null,
     ie: null,
     compliance: 43,
+    pOclusion: null,
     musculaturaAccesoria: null,
     ...over
   };

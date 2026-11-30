@@ -208,6 +208,8 @@ function parametrosVmi(c: Control, pbw: number): string[] {
   if (controlada && v.autoPeep !== null) p.push(`autoPEEP ${coma(v.autoPeep)} cmH₂O`);
   if (d.drivingPressure === null && d.compliance === null && mecanicaBloqueadaPorAsincronia(v)) p.push("mecánica estática no valorable por asincronía");
   if (d.tobin !== null) p.push(`índice de Tobin ${Math.round(d.tobin)}`);
+  // 30-nov-2026 (Diego): con válvula de fonación, la presión ocluida y su lectura (corte 12 cmH₂O).
+  n(v.pOclusion ?? null, (y) => `P vía aérea ocluida ${coma(y)} cmH₂O (${y <= 12 ? "tolera" : "no tolera"})`);
   return p;
 }
 
@@ -276,6 +278,7 @@ function textoTos(c: Control): string {
   const p: string[] = [];
   if (k.tos) p.push(`tos ${k.tos === "EFICIENTE" ? "eficiente" : "deficiente"}`);
   if (k.flujoPicoTos !== null) p.push(`flujo pico de tos ${k.flujoPicoTos} L/min`);
+  if (k.testAzul) p.push(`test de azul ${k.testAzul.toLowerCase()}`);
   if (k.deglucion) p.push(`deglución ${OPCIONES_DEGLUCION.find((d) => d.val === k.deglucion)?.label.toLowerCase() ?? ""}`.trim());
   return p.join(", ");
 }

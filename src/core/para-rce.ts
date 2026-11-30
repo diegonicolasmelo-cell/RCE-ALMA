@@ -153,6 +153,8 @@ export function controlParaRce(c: Control, ep: Episodio, eventos: readonly Event
     KAP_DVE_ALT: c.neuro?.dveAlturaCmH2O ?? null,
     KAP_TOS: c.kineResp.tos ? c.kineResp.tos.toLowerCase() : null, KAP_PFT: c.kineResp.flujoPicoTos ?? null,
     KAP_DEGLUCION: c.kineResp.deglucion ? c.kineResp.deglucion.toLowerCase() : null,
+    // 30-nov-2026 (Diego): válvula de fonación con TQT: presión ocluida (corte 12 cmH₂O) y test de azul.
+    KAP_POCL: c.ventilacion.pOclusion ?? null, KAP_TEST_AZUL: c.kineResp.testAzul ? c.kineResp.testAzul.toLowerCase() : null,
     KAP_ASINCRONICO: s.soporte === "VM" ? v.asincronico === true : null,
     VENT_IPAP_MAX: vni ? v.presionMax ?? null : null,
     KAP_OBS: c.observaciones && c.observaciones.trim() ? c.observaciones.trim().slice(0, 300) : null
@@ -237,7 +239,8 @@ export function eventoParaRce(e: EventoClinico, ep: Episodio): ItemParaRce | nul
     desde: simple("desde"), hasta: simple("hasta"), descripcion: simple("descripcion"),
     // Prellenado de la evolución del RCE (24-nov-2026): el detalle que pide cada bloque del formulario.
     duracionMin: simple("duracionMin"), via: simple("via"), calibre: simple("calibre"), fijacionCm: simple("fijacionCm"),
-    dirigidaA: simple("dirigidaA"), ems: simple("ems"), procedimiento: simple("procedimiento")
+    dirigidaA: simple("dirigidaA"), ems: simple("ems"), procedimiento: simple("procedimiento"),
+    estado: simple("estado"), borg: simple("borg"), minutos: simple("minutos"), asistencia: simple("asistencia"), ims: simple("ims")
   });
   // La misma frase que se lee en el celular (28-nov-2026, «unificar»): el RCE la muestra tal cual en la sábana
   // y en la evolución, así un evento se llama igual en los dos lados. Sin RUT ni nombres (el RCE lo revisa).

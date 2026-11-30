@@ -234,6 +234,7 @@ export function normalizarControl(c: Control): Control {
       presionMax: v.presionMax ?? null,
       ie: v.ie ?? null,
       compliance: v.compliance ?? null,
+      pOclusion: v.pOclusion ?? null,
       musculaturaAccesoria: v.musculaturaAccesoria ?? null
     },
     kineResp: {
@@ -244,7 +245,8 @@ export function normalizarControl(c: Control): Control {
       cantidad: k.cantidad ?? null,
       tos: k.tos ?? null,
       flujoPicoTos: k.flujoPicoTos ?? null,
-      deglucion: k.deglucion ?? null
+      deglucion: k.deglucion ?? null,
+      testAzul: k.testAzul ?? null
     },
     infusiones: c.infusiones ?? {}
   };

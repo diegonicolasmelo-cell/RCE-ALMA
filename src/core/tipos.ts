@@ -84,7 +84,9 @@ export type CampoVent =
   /** Relacion I:E leida del ventilador, como el numero despues de «1:» (p. ej. 2,5 = 1:2,5). */
   | "ie"
   /** Compliance estatica leida del ventilador (ml/cmH2O). Se anota; no se calcula. */
-  | "compliance";
+  | "compliance"
+  /** 30-nov-2026 (Diego): presión de vía aérea con la válvula ocluida (cmH₂O); corte 12 para la tolerancia. */
+  | "pOclusion";
 
 export const CAMPOS_VENT: readonly CampoVent[] = [
   "frProgramada",
@@ -105,7 +107,8 @@ export const CAMPOS_VENT: readonly CampoVent[] = [
   "fuga",
   "presionMax",
   "ie",
-  "compliance"
+  "compliance",
+  "pOclusion"
 ];
 
 /**
@@ -192,7 +195,9 @@ export type AspectoSecreciones =
   | "HERRUMBROSA"
   | "CARBONIZADA"
   | "BILIOSA"
-  | "CONTENIDO_ALIMENTICIO";
+  | "CONTENIDO_ALIMENTICIO"
+  | "MUCOSA_TINTE_AZUL"
+  | "MUCOPURULENTA_TINTE_AZUL";
 export type EficienciaTos = "EFICIENTE" | "DEFICIENTE";
 export type Deglucion = "PRESENTE" | "ESPORADICA" | "AUSENTE";
 export type ReologiaSecreciones = "FLUIDA" | "ESPESA" | "ADHERENTE";
@@ -213,6 +218,8 @@ export interface KineRespiratoria {
   readonly tos: EficienciaTos | null;
   readonly flujoPicoTos: Medicion;
   readonly deglucion: Deglucion | null;
+  /** 30-nov-2026: test de azul de metileno en el aspirado (con TQT). */
+  readonly testAzul?: "POSITIVO" | "NEGATIVO" | null;
 }
 
 export type EstadoTerapiaFisica = "REALIZADA" | "NO" | "CONTRAINDICADA";
@@ -555,6 +562,11 @@ export type EventoClinico =
       readonly ems: boolean;
       readonly ims: Medicion;
       readonly motivo: string | null;
+      /** 30-nov-2026 (Diego): acceso rápido desde la monitorización, con descripción opcional. */
+      readonly estado?: "REALIZADA" | "SUSPENDIDA" | "CONTRAINDICADA";
+      readonly borg?: number | null;
+      readonly minutos?: number | null;
+      readonly asistencia?: string | null;
     })
   /** Entrenamiento muscular inspiratorio: va solo al REM (102501 y terapia respiratoria). */
   | (EventoBase & { readonly tipo: "IMT" })

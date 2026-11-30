@@ -245,6 +245,8 @@ export function eventoParaRce(e: EventoClinico, ep: Episodio): ItemParaRce | nul
   if (texto && !/\b\d{1,2}\.?\d{3}\.?\d{3}-?[\dkK]\b/.test(texto)) datos["texto"] = texto;
   if (e.tipo === "ANULACION_EVENTO") Object.assign(datos, { anula: e.anulaId, motivo: e.motivo.slice(0, 200) });
   if (e.tipo === "CORRECCION_EVENTO") Object.assign(datos, { corrige: e.corrigeId, en: horaLocal(e.en), motivo: e.motivo.slice(0, 200) });
+  // 30-nov-2026: la gasometría lleva sus valores (el RCE los pone en sus casillas de GSA y la PaFi).
+  if (e.tipo === "EVALUACION_PUNTUAL" && e.escala === "GSA") for (const [k, val] of Object.entries(e.valores)) if (typeof val === "number") datos[`gsa_${k}`] = val;
   if (e.tipo === "SUSPENSION_SEDACION" || e.tipo === "SUSPENSION_DVA") Object.assign(datos, { farmacos: e.farmacos.join(", ").slice(0, 200) });
   if (e.tipo === "RONDA_EQUIPOS") Object.assign(datos, { hallazgos: e.hallazgos.map((h) => h.texto).join("; ").slice(0, 300) });
   if (e.tipo === "CAMBIO_HMEF" || e.tipo === "CAMBIO_FILTRO") {

@@ -31,6 +31,10 @@ describe("CAM-ICU (25-nov-2026)", () => {
     expect(calcularEscala("S5Q", { q1: 1, q2: 1, q3: 1, q4: 0, q5: 0 })).toMatchObject({ total: 3, interpretacion: "Coopera", completa: true });
     expect(calcularEscala("S5Q", { q1: 1, q2: 0, q3: 0, q4: 0, q5: 0 })).toMatchObject({ total: 1, interpretacion: "No coopera" });
     expect(calcularEscala("S5Q", { q1: 1 }).completa).toBe(false);
+    // 30-nov-2026: gasometría; basta un valor (a veces solo la PaFi).
+    expect(calcularEscala("GSA", { pafi: 180 })).toMatchObject({ total: 180, completa: true, lineas: ["PaFi 180"] });
+    expect(calcularEscala("GSA", { ph: 7.32, pao2: 78, paco2: 48 }).lineas[0]).toBe("pH 7,32 · PaO₂ 78 · PaCO₂ 48");
+    expect(calcularEscala("GSA", {}).completa).toBe(false);
     expect(calcularEscala("CAM_ICU", { ne: 0, r1: 1, r2: 1 }).completa).toBe(false);
   });
 });

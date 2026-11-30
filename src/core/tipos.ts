@@ -470,6 +470,8 @@ export type IdEscala =
   | "CAM_ICU"
   /** Cooperación S5Q (29-nov-2026, Diego: «S5Q vuelve al celular»): 5 órdenes, 0 a 5; ≥3 coopera. */
   | "S5Q"
+  /** Gasometría arterial (30-nov-2026, Diego: «anotar una gasometría… y que se traspase al RCE»). */
+  | "GSA"
   /** De una version anterior: se leen, ya no se ofrecen. */
   | "FLUJO_PICO_TOS"
   | "DEGLUCION";

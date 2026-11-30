@@ -16,12 +16,13 @@
 import type { IdEscala, Sexo, ViaAerea } from "./tipos";
 
 /** Las cuatro pestanas de Evaluaciones: cada bloque cabe en la pantalla, sin scroll. */
-export type PestanaEval = "PREVIA" | "CONCIENCIA" | "FUERZA" | "PVE" | "IMAGEN";
+export type PestanaEval = "PREVIA" | "CONCIENCIA" | "FUERZA" | "PVE" | "GASES" | "IMAGEN";
 export const PESTANAS_EVAL: readonly { readonly id: PestanaEval; readonly nombre: string }[] = [
   { id: "PREVIA", nombre: "Previa a la UCI" },
   { id: "CONCIENCIA", nombre: "Conciencia" },
   { id: "FUERZA", nombre: "Fuerza y función" },
   { id: "PVE", nombre: "PVE y extubación" },
+  { id: "GASES", nombre: "Gases" },
   { id: "IMAGEN", nombre: "Imagen" }
 ];
 
@@ -184,6 +185,11 @@ export const ESCALAS: readonly DefEscala[] = [
       { id: "q4", etiqueta: "4. Asienta con la cabeza", tipo: "ops", opciones: SINO },
       { id: "q5", etiqueta: "5. Levante las cejas cuando yo cuente hasta 5", tipo: "ops", opciones: SINO }
     ] },
+  // --- Gasometría (30-nov-2026): se anota a mano; la PaFi se ANOTA (a veces solo hay PaFi), no se calcula ---
+  { id: "GSA", nombre: "Gasometría arterial", corto: "GSA", pestana: "GASES",
+    campos: [num("ph", "pH", "", { min: 6.5, max: 8 }), num("pao2", "PaO₂", "mmHg", { max: 700 }), num("paco2", "PaCO₂", "mmHg", { max: 200 }),
+      num("hco3", "HCO₃⁻", "mEq/L", { max: 80 }), num("eb", "Exceso de base", "mEq/L", { min: -40, max: 40 }), num("lact", "Lactato", "mmol/L", { max: 40 }),
+      num("sao2", "SaO₂", "%", { max: 100 }), num("fio2", "FiO₂ al momento", "%", { min: 21, max: 100 }), num("pafi", "PaFi", "", { max: 700 })] },
   // --- Fuerza y funcion ---
   { id: "MRC_SS", nombre: "Fuerza muscular MRC-ss", corto: "MRC-ss", pestana: "FUERZA",
     campos: MRC_MOV.flatMap((m, i) => [
@@ -321,6 +327,13 @@ export function calcularEscala(id: IdEscala, valores: Valores, ctx: ContextoEsca
       if (c === 1 || d === 1) return r({ total: 1, lineas: ["CAM-ICU positivo"], interpretacion: "Delirio", nivel: "crit" });
       if (c === 0 && d === 0) return neg;
       return incompleto("los rasgos 3 y 4");
+    }
+    case "GSA": {
+      const f = (id: string, et: string): string | null => { const x = v(id); return x === null ? null : `${et} ${String(x).replace(".", ",")}`; };
+      const partes = [f("ph", "pH"), f("pao2", "PaO₂"), f("paco2", "PaCO₂"), f("hco3", "HCO₃"), f("eb", "EB"), f("lact", "Lactato"), f("sao2", "SaO₂"), f("fio2", "FiO₂"), f("pafi", "PaFi")].filter((x): x is string => !!x);
+      if (!partes.length) return incompleto("al menos un valor (puede ser solo la PaFi)");
+      const pafi = v("pafi");
+      return r({ total: pafi, lineas: [partes.join(" · ")], interpretacion: pafi !== null ? (pafi < 100 ? "PaFi < 100" : pafi < 200 ? "PaFi < 200" : pafi < 300 ? "PaFi < 300" : "PaFi ≥ 300") : "", nivel: pafi !== null && pafi < 200 ? "crit" : pafi !== null && pafi < 300 ? "warn" : "good" });
     }
     case "S5Q": {
       // De Jonghe: una orden cumplida = 1 punto; 3 o más = coopera (puede evaluarse MRC/FSS).

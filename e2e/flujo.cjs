@@ -941,8 +941,8 @@ async function esperarServidor() {
       await cel.waitForSelector('article[aria-label="Cama UCI-03"]');
       assert.ok((await cel.evaluate(() => document.documentElement.scrollWidth)) <= 391, "la lista de camas no desborda");
       await cel.click('article[aria-label="Cama UCI-03"] button:has-text("Evaluaciones")');
-      assert.deepEqual(await cel.locator(".pestanas-ev button").allTextContents(), ["Previa a la UCI", "Conciencia", "Fuerza y función", "PVE y extubación", "Imagen"]);
-      for (const p of ["Previa a la UCI", "Conciencia", "Fuerza y función", "PVE y extubación", "Imagen"]) {
+      assert.deepEqual(await cel.locator(".pestanas-ev button").allTextContents(), ["Previa a la UCI", "Conciencia", "Fuerza y función", "PVE y extubación", "Gases", "Imagen"]);
+      for (const p of ["Previa a la UCI", "Conciencia", "Fuerza y función", "PVE y extubación", "Gases", "Imagen"]) {
         await cel.click(`.pestanas-ev button:text-is("${p}")`);
         const sobra = await cel.evaluate(() => { const c = document.querySelector(".cel-cuerpo"); return c ? c.scrollHeight - c.clientHeight : 0; });
         assert.ok(sobra <= 4, `${p}: el bloque cabe sin scroll (sobran ${sobra} px)`);
@@ -998,6 +998,14 @@ async function esperarServidor() {
       await cel.click('button:has-text("Guardar S5Q")');
       await cel.waitForTimeout(400);
       assert.match(await cel.textContent('[data-escala="S5Q"]'), /S5Q 3\/5/);
+      // 30-nov-2026 (Diego): la gasometría se anota a mano; basta la PaFi.
+      await cel.click('.pestanas-ev button:text-is("Gases")');
+      await cel.click('[data-escala="GSA"]');
+      await cel.fill('[aria-label="PaFi"] input, input[aria-label="PaFi"]', "180").catch(async () => { await cel.locator('label:has-text("PaFi")').locator('xpath=..').locator("input").fill("180"); });
+      assert.match(await cel.textContent(".ev-res"), /PaFi 180/);
+      await cel.click('button:has-text("Guardar GSA")');
+      await cel.waitForTimeout(400);
+      assert.match(await cel.textContent('[data-escala="GSA"]'), /PaFi 180/);
       // Fragilidad: dato unico del episodio; volver a registrarla la corrige.
       await cel.click('.pestanas-ev button:text-is("Previa a la UCI")');
       await cel.click('[data-escala="FRAGILIDAD"]');

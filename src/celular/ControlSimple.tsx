@@ -494,11 +494,16 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
                 </select>
               </Fila>
               <Fila etiqueta="Cantidad">
-                <select id="in-cantidad" aria-label="Cantidad de secreciones" value={b.cantidad ?? ""} onChange={(e) => editar((x) => ({ ...x, cantidad: (e.target.value || null) as typeof x.cantidad }))}>
+                <select id="in-cantidad" aria-label="Cantidad de secreciones" value={b.cantidad ?? ""} onChange={(e) => editar((x) => {
+                  const cantidad = (e.target.value || null) as typeof x.cantidad;
+                  // 30-nov-2026 (Diego): «tose, moviliza y deglute» = tos eficiente y deglución presente.
+                  return cantidad === "TOSE_DEGLUTE" ? { ...x, cantidad, tos: x.tos ?? "EFICIENTE", deglucion: x.deglucion ?? "PRESENTE" } : { ...x, cantidad };
+                })}>
                   <option value="">—</option>
                   <option value="ESCASA">Escasa</option>
                   <option value="MODERADA">Moderada</option>
                   <option value="ABUNDANTE">Abundante</option>
+                  {!artificial && <option value="TOSE_DEGLUTE">Tose, moviliza y deglute</option>}
                 </select>
               </Fila>
             </>

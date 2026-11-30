@@ -264,7 +264,7 @@ function textoSecreciones(c: Control): string {
   const k = c.kineResp;
   if (!k.aspecto) return "";
   if (k.aspecto === "NINGUNA") return "sin secreciones";
-  const cant = k.cantidad ? ` en ${k.cantidad.toLowerCase()} cantidad` : "";
+  const cant = k.cantidad === "TOSE_DEGLUTE" ? ", las tose, moviliza y deglute" : k.cantidad ? ` en ${k.cantidad.toLowerCase()} cantidad` : "";
   // «secreciones mucosas fluidas»: la reologia concuerda en plural con «secreciones».
   const plural = (x: string): string => (/[aeiouáéíóú]$/.test(x) ? `${x}s` : x);
   const reo = k.reologia ? plural(k.reologia.toLowerCase()) : "";

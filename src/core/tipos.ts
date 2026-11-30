@@ -196,7 +196,8 @@ export type AspectoSecreciones =
 export type EficienciaTos = "EFICIENTE" | "DEFICIENTE";
 export type Deglucion = "PRESENTE" | "ESPORADICA" | "AUSENTE";
 export type ReologiaSecreciones = "FLUIDA" | "ESPESA" | "ADHERENTE";
-export type CantidadSecreciones = "ESCASA" | "MODERADA" | "ABUNDANTE";
+/** TOSE_DEGLUTE (30-nov-2026, Diego): sin vía aérea artificial, no se aspiran: las tose, moviliza y deglute. */
+export type CantidadSecreciones = "ESCASA" | "MODERADA" | "ABUNDANTE" | "TOSE_DEGLUTE";
 
 /**
  * Cada control ES una atencion kinesica (asi se cuenta para la estadistica): no se

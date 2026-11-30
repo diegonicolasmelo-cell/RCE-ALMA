@@ -41,6 +41,10 @@ describe("RCE by Kaptus: traducción al idioma del RCE", () => {
       KAP_TOS: "deficiente", KAP_PFT: 120, KAP_DEGLUCION: "esporadica", KAP_ASINCRONICO: true, KAP_OBS: "Queda acoplado a VMI protectora." });
   });
 
+  it("30-nov: «tose, moviliza y deglute» viaja como la cantidad 'auto' del RCE", () => {
+    const c = unControl({ kineResp: { ...unControl().kineResp, aspecto: "MUCOSA", cantidad: "TOSE_DEGLUTE" } } as never);
+    expect(controlParaRce(c, unEpisodio())!.datos.RESP_SECR_QTY).toBe("auto");
+  });
   it("la sedación viaja con los fármacos del RCE y el escalón más alto (25-nov)", () => {
     const ep = unEpisodio({ cama: "UCI-04" });
     const con = (infusiones: object) => controlParaRce(unControl({ infusiones } as never), ep)!.datos;

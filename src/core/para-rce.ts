@@ -145,7 +145,7 @@ export function controlParaRce(c: Control, ep: Episodio, eventos: readonly Event
     KAP_TQT_N: ep.viaAereaActual === "TQT" ? ep.calibreVia : null, KAP_TQT_TIPO: ep.viaAereaActual === "TQT" ? ep.tipoCanula ?? null : null,
     KAP_VIGILIA: c.vigilia ? (ESTADOS_VIGILIA.find((x) => x.val === c.vigilia)?.label ?? null) : null,
     KAP_FC: c.fc, KAP_PAS: c.pas, KAP_PAD: c.pad, KAP_PAM: d.pam,
-    RESP_SECR_CAR: aspecto || null, RESP_SECR_REOL: c.kineResp.reologia?.toLowerCase() ?? null, RESP_SECR_QTY: c.kineResp.cantidad?.toLowerCase() ?? null,
+    RESP_SECR_CAR: aspecto || null, RESP_SECR_REOL: c.kineResp.reologia?.toLowerCase() ?? null, RESP_SECR_QTY: c.kineResp.cantidad === "TOSE_DEGLUTE" ? "auto" : c.kineResp.cantidad?.toLowerCase() ?? null,
     // 28-nov-2026 (Diego: «que los datos que guardo sean los que realmente viajan»): lo que el celular
     // anotaba y no llegaba al RCE. Neuromonitoreo, manejo de secreciones, asincronía, IPAP máx. y la nota.
     KAP_PIC: c.neuro?.pic ?? null, KAP_ETCO2: c.neuro?.etco2 ?? null,

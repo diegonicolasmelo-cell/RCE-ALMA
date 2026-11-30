@@ -572,6 +572,8 @@ export type EventoClinico =
   | (EventoBase & { readonly tipo: "IMT" })
   /** Educacion al paciente, a la familia o al cuidador (REM 28, B.6 Educacion). */
   | (EventoBase & { readonly tipo: "EDUCACION"; readonly dirigidaA: DestinatarioEducacion })
+  /** Adecuación del esfuerzo terapéutico (30-nov-2026, Diego: «AET como evento»). El grupo IIIC deja sin KTM en el RCE. */
+  | (EventoBase & { readonly tipo: "AET"; readonly grupo: "I" | "II" | "IIIA" | "IIIB" | "IIIC" })
   | (EventoBase & { readonly tipo: "INICIO_PRONO" })
   | (EventoBase & { readonly tipo: "SUPINACION" })
   | (EventoBase & { readonly tipo: "INICIO_BNM"; readonly farmaco: string })

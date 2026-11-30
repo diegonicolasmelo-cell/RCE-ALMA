@@ -95,6 +95,7 @@ export function viaAereaVigente(
       case "TERAPIA_FISICA":
       case "IMT":
       case "EDUCACION":
+      case "AET":
       case "ANULACION_EVENTO":
       case "CORRECCION_EVENTO":
       case "NOTA_ENTREGA":

@@ -190,6 +190,7 @@ export function eventoRceDe(e: EventoClinico): string | null {
     case "TERAPIA_FISICA": return "KTM";
     case "IMT": return "IMT";
     case "EDUCACION": return "EDUCACION";
+    case "AET": return "AET";
     case "TOMA_CULTIVO": return "CULTIVO";
     case "TRASLADO_IMAGEN": return "IMAGEN";
     case "ASISTENCIA_PROCEDIMIENTO":
@@ -240,7 +241,7 @@ export function eventoParaRce(e: EventoClinico, ep: Episodio): ItemParaRce | nul
     // Prellenado de la evolución del RCE (24-nov-2026): el detalle que pide cada bloque del formulario.
     duracionMin: simple("duracionMin"), via: simple("via"), calibre: simple("calibre"), fijacionCm: simple("fijacionCm"),
     dirigidaA: simple("dirigidaA"), ems: simple("ems"), procedimiento: simple("procedimiento"),
-    estado: simple("estado"), borg: simple("borg"), minutos: simple("minutos"), asistencia: simple("asistencia"), ims: simple("ims")
+    grupo: simple("grupo"), estado: simple("estado"), borg: simple("borg"), minutos: simple("minutos"), asistencia: simple("asistencia"), ims: simple("ims")
   });
   // La misma frase que se lee en el celular (28-nov-2026, «unificar»): el RCE la muestra tal cual en la sábana
   // y en la evolución, así un evento se llama igual en los dos lados. Sin RUT ni nombres (el RCE lo revisa).

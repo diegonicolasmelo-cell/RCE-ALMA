@@ -67,6 +67,8 @@ describe("RCE by Kaptus: traducción al idioma del RCE", () => {
     expect(r.datos).toMatchObject({ dispositivo: "CNAF", hora: "10:40" });
     const ktm = unEvento<EventoClinico>({ tipo: "TERAPIA_FISICA", realizada: true, nivel: 3, ems: false } as never);
     expect(eventoParaRce(ktm, ep)).toMatchObject({ evento: "KTM", datos: { nivel: 3, realizada: true } });
+    // 30-nov-2026: la AET es un evento con su grupo.
+    expect(eventoParaRce(unEvento<EventoClinico>({ tipo: "AET", grupo: "IIIC" } as never), ep)).toMatchObject({ evento: "AET", datos: { grupo: "IIIC" } });
     // Desde el 23-nov los cambios de filtro sí viajan (la ronda corrige la fecha de etiqueta en el RCE).
     const filtro = unEvento<EventoClinico>({ tipo: "CAMBIO_FILTRO", elemento: "TRACHCARE", fechaEtiqueta: "2026-11-21" } as never);
     expect(eventoParaRce(filtro, ep)).toMatchObject({ evento: "FILTRO", datos: { k: "tc", fecha: "2026-11-21" } });

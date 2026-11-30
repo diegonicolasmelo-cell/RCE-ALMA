@@ -284,6 +284,12 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
         },
         { k: "imt", texto: "IMT (entrenamiento muscular inspiratorio)", crear: (_v, b) => ({ ...b, tipo: "IMT" }) },
         {
+          // 30-nov-2026 (Diego: «AET como evento»). El grupo IIIC deja al paciente sin KTM en el RCE.
+          k: "aet", texto: "Adecuación del esfuerzo terapéutico (AET)",
+          campos: [{ id: "g", etiqueta: "Grupo", valor: "", opciones: [{ valor: "", texto: "— elegir —" }, ...["I", "II", "IIIA", "IIIB", "IIIC"].map((g) => ({ valor: g, texto: `Grupo ${g}` }))] }],
+          crear: (v, b) => ({ ...b, tipo: "AET", grupo: v["g"] as "I" | "II" | "IIIA" | "IIIB" | "IIIC" })
+        },
+        {
           k: "edu", texto: "Educación",
           campos: [{ id: "a", etiqueta: "A quién", opciones: [{ valor: "FAMILIA", texto: "A la familia" }, { valor: "PACIENTE", texto: "Al paciente" }, { valor: "CUIDADOR", texto: "Al cuidador" }] }],
           crear: (v, b) => ({ ...b, tipo: "EDUCACION", dirigidaA: (v["a"] ?? "FAMILIA") as DestinatarioEducacion })
@@ -373,6 +379,7 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
       if (!libres.includes(destino)) return avisar("Elige una cama libre.");
     }
     if (it.k === "ktm" && !v["niv"]) return avisar("Elige el nivel de la terapia física.");
+    if (it.k === "aet" && !v["g"]) return avisar("Elige el grupo de la AET.");
     if (it.k === "ktm" && (v["ims"] ?? "").trim() !== "" && !numOk(v["ims"], 0, 10)) return avisar("El IMS va de 0 a 10.");
     if (it.k === "ktmNo" && !v["mot"]) return avisar("Elige el motivo por el que no se hizo.");
     if (it.k === "pveNo" && !v["raz"]) return avisar("Elige por qué no se realizó la PVE.");

@@ -27,6 +27,8 @@ import {
   MOTIVOS_KTM_NO_REALIZADA,
   RAZONES_PVE_NO_REALIZADA_GRUPOS,
   MOTIVOS_REINTUBACION,
+  CALIBRES_CANULA,
+  TIPOS_CANULA,
   contextoFiltros,
   fechaEtiquetaAhora,
   reglaFiltro,
@@ -220,7 +222,9 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
           ...(yaRetiradaVia ? [{ id: "mot", etiqueta: "Motivo de la reintubación", valor: "", opciones: [{ valor: "", texto: "— elegir —" }, ...lista(MOTIVOS_REINTUBACION)] }, { id: "hip", etiqueta: "Hipótesis (opcional)" }] : [])],
           comentarioDe: "hip",
           crear: (v, b) => ({ ...b, tipo: "REINTUBACION", via: v["via"] === "TQT" ? "TQT" : "TET", calibre: v["cal"] ?? "", fijacionCm: v["via"] === "TQT" ? "" : v["fij"] ?? "", ...(v["mot"] ? { motivo: v["mot"] } : {}) }) },
-        { k: "traq", texto: "Traqueostomía", req: "tet", campos: [{ id: "cal", etiqueta: "Calibre", num: true }], crear: (v, b) => ({ ...b, tipo: "TRAQUEOSTOMIA", calibre: v["cal"] ?? "" }) },
+        // 30-nov-2026 (Diego): todas las cánulas con balón, ID 6,5 a 8,5, y el tipo.
+        { k: "traq", texto: "Traqueostomía", req: "tet", campos: [{ id: "cal", etiqueta: "Calibre (ID)", valor: "", opciones: [{ valor: "", texto: "— elegir —" }, ...lista(CALIBRES_CANULA)] }, { id: "tipo", etiqueta: "Tipo de cánula", valor: "", opciones: [{ valor: "", texto: "— elegir —" }, ...lista(TIPOS_CANULA)] }],
+          crear: (v, b) => ({ ...b, tipo: "TRAQUEOSTOMIA", calibre: v["cal"] ?? "", ...(v["tipo"] ? { tipoCanula: v["tipo"] } : {}) }) },
         { k: "ajuste", texto: "Ajustar posición del tubo", req: "tet", campos: [{ id: "cm", etiqueta: "Centímetros en la arcada dental", valor: ep.fijacionCm ?? "", num: true }, { id: "mot", etiqueta: "Motivo", opciones: [{ valor: "DESPLAZAMIENTO_SUPERFICIAL", texto: "Desplazamiento superficial" }, { valor: "CONTROL_RADIOLOGICO", texto: "Control radiológico" }] }], crear: (v, b) => ({ ...b, tipo: "AJUSTE_TUBO", fijacionCm: v["cm"] ?? "", motivo: (v["mot"] ?? "DESPLAZAMIENTO_SUPERFICIAL") as MotivoAjusteTubo }) },
         {
           k: "cambioTubo", texto: "Cambio de tubo", req: "tet",
@@ -229,8 +233,8 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
         },
         {
           k: "cambioCanula", texto: "Cambio de cánula", req: "tqt",
-          campos: [{ id: "cal", etiqueta: "Calibre de la cánula nueva", valor: ep.calibreVia ?? "", num: true }, { id: "mot", etiqueta: "Motivo", opciones: MOTIVOS_CAMBIO }],
-          crear: (v, b) => ({ ...b, tipo: "CAMBIO_CANULA", calibre: (v["cal"] ?? "").trim(), motivo: (v["mot"] ?? "OTRO") as MotivoCambioVia })
+          campos: [{ id: "cal", etiqueta: "Calibre de la cánula nueva (ID)", valor: ep.calibreVia ?? "", opciones: [{ valor: "", texto: "— elegir —" }, ...lista(CALIBRES_CANULA)] }, { id: "tipo", etiqueta: "Tipo de cánula", valor: ep.tipoCanula ?? "", opciones: [{ valor: "", texto: "— elegir —" }, ...lista(TIPOS_CANULA)] }, { id: "mot", etiqueta: "Motivo", opciones: MOTIVOS_CAMBIO }],
+          crear: (v, b) => ({ ...b, tipo: "CAMBIO_CANULA", calibre: (v["cal"] ?? "").trim(), motivo: (v["mot"] ?? "OTRO") as MotivoCambioVia, ...(v["tipo"] ? { tipoCanula: v["tipo"] } : {}) })
         },
         {
           k: "decan", texto: "Decanulación", req: "tqt",

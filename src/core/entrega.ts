@@ -45,6 +45,10 @@ export interface CamaCensoRce {
   readonly calibre?: string;
   readonly cm?: string;
   readonly vaDesde?: string;
+  /** 30-nov-2026 (ida y vuelta): tipo de cánula, días de vía aérea previos a la UCI y cuándo el RCE cambió el tubo. */
+  readonly tqtTipo?: string;
+  readonly vaPrevDias?: number;
+  readonly tsDatosVa?: string;
   readonly sexo?: string;
   readonly talla?: number | null;
   readonly edad?: number | null;

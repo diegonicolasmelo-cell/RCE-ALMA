@@ -67,9 +67,11 @@ export function textoViaCama(ep: Episodio, h: HorasVm | null): string {
   if (ep.viaAereaActual === "NATURAL") return "Vía aérea natural";
   const via = ep.viaAereaActual === "TET"
     ? [`TET ${ep.calibreVia ?? ""}`.trim(), ep.fijacionCm ? `${ep.fijacionCm}${/\d$/.test(ep.fijacionCm) ? " cm" : ""}` : null]
-    : [`TQT ${ep.calibreVia ?? ""}`.trim()];
+    : [`TQT ${ep.calibreVia ?? ""}`.trim(), ep.tipoCanula || null];
   const dias = h ? `${ep.viaAereaActual === "TET" ? "TOT" : "TQT"} ${Math.floor(h.horas / 24)} d` : null;
-  return [...via, dias].filter(Boolean).join(" · ");
+  // 30-nov-2026: los días de vía aérea artificial antes de la UCI (anotados en el PC).
+  const previos = ep.diasViaPrevios ? `+${ep.diasViaPrevios} d previos` : null;
+  return [...via, dias, previos].filter(Boolean).join(" · ");
 }
 
 const p2 = (n: number): string => String(n).padStart(2, "0");

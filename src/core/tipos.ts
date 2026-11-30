@@ -285,6 +285,10 @@ export interface Episodio {
   readonly viaAereaActual: ViaAerea;
   readonly calibreVia: string | null;
   readonly fijacionCm: string | null;
+  /** Tipo de cánula de TQT (30-nov-2026): convencional, con puerto subglótico, XL proximal, XL distal, ajustable. */
+  readonly tipoCanula?: string | null;
+  /** Días de vía aérea artificial ANTES de la UCI: se anotan en el PC (RCE) y se ven aquí (30-nov-2026). */
+  readonly diasViaPrevios?: number;
   /**
    * Cuándo cambió la vía aérea por última vez (el `registradoEn` del evento que la cambió). 25-nov-2026:
    * un teléfono con la ficha vieja, al guardar cualquier cosa, pisaba la intubación de otro (Scarlett:
@@ -526,13 +530,13 @@ export type EventoClinico =
   | (EventoBase & { readonly tipo: "AUTOEXTUBACION"; readonly dispositivo: DispositivoPosterior; readonly accidental?: boolean })
   /** `motivo`: de MOTIVOS_REINTUBACION (la lista del RCE); la hipótesis libre va en el comentario. */
   | (EventoBase & { readonly tipo: "REINTUBACION"; readonly via: "TET" | "TQT"; readonly calibre: string; readonly fijacionCm: string; readonly motivo?: string })
-  | (EventoBase & { readonly tipo: "TRAQUEOSTOMIA"; readonly calibre: string })
+  | (EventoBase & { readonly tipo: "TRAQUEOSTOMIA"; readonly calibre: string; /** 30-nov-2026: tipo de cánula (todas con balón). */ readonly tipoCanula?: string })
   /** Cambio de centimetros a la comisura. NO cuenta como intubacion. */
   | (EventoBase & { readonly tipo: "AJUSTE_TUBO"; readonly fijacionCm: string; readonly motivo: MotivoAjusteTubo })
   /** Recambio del TET por otro: sigue la misma VM, no cuenta como reintubacion. */
   | (EventoBase & { readonly tipo: "CAMBIO_TUBO"; readonly calibre: string; readonly fijacionCm: string; readonly motivo: MotivoCambioVia })
   /** Recambio de la canula de TQT. */
-  | (EventoBase & { readonly tipo: "CAMBIO_CANULA"; readonly calibre: string; readonly motivo: MotivoCambioVia })
+  | (EventoBase & { readonly tipo: "CAMBIO_CANULA"; readonly calibre: string; readonly motivo: MotivoCambioVia; readonly tipoCanula?: string })
   /** Retiro de la TQT: queda con via aerea natural. Accidental si no fue planificada. */
   | (EventoBase & { readonly tipo: "DECANULACION"; readonly dispositivo: Exclude<DispositivoPosterior, "REINTUBACION_INMEDIATA">; readonly accidental: boolean })
   /** No se hizo la PVE en este turno: siempre con razon (las mismas 9 del RCE). No es una extubacion. */

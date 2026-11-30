@@ -17,6 +17,9 @@
 import type { CamaCensoRce } from "./entrega";
 import type { ElementoFiltro, Episodio, EventoClinico, ViaAerea } from "./tipos";
 
+/** Eventos que cambian el tubo o la cánula: lo más nuevo entre ellos y la corrección del PC manda. */
+const TIPOS_TUBO: ReadonlySet<EventoClinico["tipo"]> = new Set(["REINTUBACION", "TRAQUEOSTOMIA", "CAMBIO_TUBO", "CAMBIO_CANULA", "AJUSTE_TUBO"]);
+
 /** Los tres elementos del circuito con fecha de etiqueta, con su llave en el censo del RCE. */
 const FILTROS_RCE: readonly { readonly k: "hme" | "tc" | "hepa"; readonly elemento: "HME" | ElementoFiltro }[] = [
   { k: "hme", elemento: "HME" }, { k: "tc", elemento: "TRACHCARE" }, { k: "hepa", elemento: "HEPA" }
@@ -43,6 +46,8 @@ export type AccionReflejo =
   | { readonly tipo: "MOVER"; readonly ep: Episodio; readonly cama: string }
   | { readonly tipo: "EGRESAR"; readonly ep: Episodio }
   | { readonly tipo: "VIA"; readonly ep: Episodio; readonly via: ViaAerea; readonly calibre: string | null; readonly cm: string | null; readonly desde: string }
+  /** Corrección del PC al tubo/cánula (misma vía) o a los días previos a la UCI: no es evento clínico. */
+  | { readonly tipo: "DATOS_VIA"; readonly ep: Episodio; readonly calibre: string | null; readonly cm: string | null; readonly tipoCanula: string | null; readonly diasPrevios: number }
   | { readonly tipo: "FILTRO"; readonly ep: Episodio; readonly elemento: "HME" | ElementoFiltro; readonly fecha: string };
 
 /** «yyyy-MM-dd HH:mm» (hora local) → ISO. */
@@ -88,6 +93,20 @@ export function reflejoDelRce(
     const ultimoAqui = ep.viaDesde ?? ep.ingresadoEn ?? "";
     if (via !== ep.viaAereaActual && desde && desde > ultimoAqui) {
       acciones.push({ tipo: "VIA", ep, via, calibre: via === "NATURAL" ? null : enRce.calibre || null, cm: via === "TET" ? enRce.cm || null : null, desde });
+    }
+    // 30-nov-2026 (ida y vuelta): con la MISMA vía, el tubo/cánula corregido en el PC vuelve al celular solo si la
+    // corrección es más nueva que el último evento de tubo del celular; los días previos a la UCI vienen siempre del PC.
+    if (via === ep.viaAereaActual && via !== "NATURAL") {
+      const tsPc = isoDeLocal(enRce.tsDatosVa) ?? "";
+      const ultTubo = eventosDe(ep.id).filter((e) => TIPOS_TUBO.has(e.tipo)).reduce((m, e) => (e.registradoEn > m ? e.registradoEn : m), ep.viaDesde ?? "");
+      const pcManda = !!tsPc && tsPc > ultTubo;
+      const cal = pcManda && enRce.calibre ? enRce.calibre : ep.calibreVia;
+      const cm = pcManda && via === "TET" && enRce.cm ? enRce.cm : ep.fijacionCm;
+      const tipoCanula = pcManda && via === "TQT" && enRce.tqtTipo ? enRce.tqtTipo : ep.tipoCanula ?? null;
+      const diasPrevios = enRce.vaPrevDias ?? 0;
+      const mismo = (a: string | null | undefined, b: string | null | undefined): boolean => String(a ?? "").replace(",", ".") === String(b ?? "").replace(",", ".");
+      if (!mismo(cal, ep.calibreVia) || !mismo(cm, ep.fijacionCm) || !mismo(tipoCanula, ep.tipoCanula) || diasPrevios !== (ep.diasViaPrevios ?? 0))
+        acciones.push({ tipo: "DATOS_VIA", ep, calibre: cal, cm, tipoCanula, diasPrevios });
     }
     // FILTROS: una fecha de etiqueta del RCE más nueva que la última del celular se anota aquí (con vía artificial).
     if (via !== "NATURAL" && enRce.filtros) {

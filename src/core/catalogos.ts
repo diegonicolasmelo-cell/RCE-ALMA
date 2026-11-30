@@ -31,6 +31,10 @@ export const ESCALA_SAS: readonly OpcionEscala<ValorSas>[] = [
   { val: 7, label: "Agitación peligrosa", desc: "Tracciona TET o catéteres" }
 ];
 
+/** Cánulas de TQT de la unidad (30-nov-2026, Diego): todas con balón, ID 6,5 a 8,5. */
+export const CALIBRES_CANULA: readonly string[] = ["6,5", "7,0", "7,5", "8,0", "8,5"];
+export const TIPOS_CANULA: readonly string[] = ["Convencional", "Con puerto subglótico", "XL proximal", "XL distal", "Ajustable"];
+
 export const ESTADOS_VIGILIA: readonly OpcionEscala<EstadoVigilia>[] = [
   { val: "VIGIL_ALERTA", label: "Vigil / Alerta" },
   { val: "SOMNOLIENTO", label: "Somnoliento / Sopor superficial" },

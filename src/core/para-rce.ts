@@ -140,6 +140,9 @@ export function controlParaRce(c: Control, ep: Episodio, eventos: readonly Event
     KAP_DVA_NIVEL: dva.length ? semaforoDva(c.infusiones) : null,
     KAP_SED_DETALLE: sed.length ? sed.map(bomba).join(" · ").slice(0, 200) : null,
     // 30-nov-2026 (Diego): sin sedantes, el RCE muestra el estado de conciencia (vigil, somnoliento…) en vez del SAS.
+    // 30-nov-2026 (Diego: «TOT N° y cm desde el celular; se pueden corregir en el PC»): el tubo y la cánula vigentes.
+    KAP_TOT_N: ep.viaAereaActual === "TET" ? ep.calibreVia : null, KAP_TOT_CM: ep.viaAereaActual === "TET" ? ep.fijacionCm : null,
+    KAP_TQT_N: ep.viaAereaActual === "TQT" ? ep.calibreVia : null, KAP_TQT_TIPO: ep.viaAereaActual === "TQT" ? ep.tipoCanula ?? null : null,
     KAP_VIGILIA: c.vigilia ? (ESTADOS_VIGILIA.find((x) => x.val === c.vigilia)?.label ?? null) : null,
     KAP_FC: c.fc, KAP_PAS: c.pas, KAP_PAD: c.pad, KAP_PAM: d.pam,
     RESP_SECR_CAR: aspecto || null, RESP_SECR_REOL: c.kineResp.reologia?.toLowerCase() ?? null, RESP_SECR_QTY: c.kineResp.cantidad?.toLowerCase() ?? null,

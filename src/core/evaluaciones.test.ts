@@ -6,7 +6,7 @@ const todos = (id: Parameters<typeof escalaDe>[0], v: number) => Object.fromEntr
 describe("pestañas", () => {
   it("cinco bloques: previa a la UCI, delirio, fuerza y función, PVE y extubación, imagen", () => {
     expect(escalasDePestana("PREVIA").map((e) => e.id)).toEqual(["FRAGILIDAD", "BARTHEL", "CHARLSON"]);
-    expect(escalasDePestana("CONCIENCIA").map((e) => e.id)).toEqual(["CAM_ICU"]);
+    expect(escalasDePestana("CONCIENCIA").map((e) => e.id)).toEqual(["CAM_ICU", "S5Q"]);
     expect(escalasDePestana("FUERZA").map((e) => e.id)).toEqual(["MRC_SS", "FSS_ICU", "CPAX", "IMS", "DINAMOMETRIA", "FUERZA_RESPIRATORIA"]);
     expect(escalasDePestana("PVE").map((e) => e.id)).toEqual(["TOS_DEGLUCION", "VISAGE", "VIA_AEREA"]);
     expect(escalasDePestana("IMAGEN").map((e) => e.id)).toEqual(["ECOGRAFIA"]);
@@ -27,6 +27,10 @@ describe("CAM-ICU (25-nov-2026)", () => {
   it("no evaluable se guarda sin total; sin decir si se evaluó no se guarda", () => {
     expect(calcularEscala("CAM_ICU", { ne: 1 })).toMatchObject({ total: null, completa: true, interpretacion: "No evaluable" });
     expect(calcularEscala("CAM_ICU", {}).completa).toBe(false);
+    // 29-nov-2026: S5Q de vuelta en el celular; 3 o más coopera.
+    expect(calcularEscala("S5Q", { q1: 1, q2: 1, q3: 1, q4: 0, q5: 0 })).toMatchObject({ total: 3, interpretacion: "Coopera", completa: true });
+    expect(calcularEscala("S5Q", { q1: 1, q2: 0, q3: 0, q4: 0, q5: 0 })).toMatchObject({ total: 1, interpretacion: "No coopera" });
+    expect(calcularEscala("S5Q", { q1: 1 }).completa).toBe(false);
     expect(calcularEscala("CAM_ICU", { ne: 0, r1: 1, r2: 1 }).completa).toBe(false);
   });
 });

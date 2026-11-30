@@ -941,8 +941,8 @@ async function esperarServidor() {
       await cel.waitForSelector('article[aria-label="Cama UCI-03"]');
       assert.ok((await cel.evaluate(() => document.documentElement.scrollWidth)) <= 391, "la lista de camas no desborda");
       await cel.click('article[aria-label="Cama UCI-03"] button:has-text("Evaluaciones")');
-      assert.deepEqual(await cel.locator(".pestanas-ev button").allTextContents(), ["Previa a la UCI", "Delirio", "Fuerza y función", "PVE y extubación", "Imagen"]);
-      for (const p of ["Previa a la UCI", "Delirio", "Fuerza y función", "PVE y extubación", "Imagen"]) {
+      assert.deepEqual(await cel.locator(".pestanas-ev button").allTextContents(), ["Previa a la UCI", "Conciencia", "Fuerza y función", "PVE y extubación", "Imagen"]);
+      for (const p of ["Previa a la UCI", "Conciencia", "Fuerza y función", "PVE y extubación", "Imagen"]) {
         await cel.click(`.pestanas-ev button:text-is("${p}")`);
         const sobra = await cel.evaluate(() => { const c = document.querySelector(".cel-cuerpo"); return c ? c.scrollHeight - c.clientHeight : 0; });
         assert.ok(sobra <= 4, `${p}: el bloque cabe sin scroll (sobran ${sobra} px)`);
@@ -979,7 +979,7 @@ async function esperarServidor() {
       await cel.waitForTimeout(400);
       assert.match(await cel.textContent('[data-escala="MRC_SS"]'), /MRC-ss 48\/60/);
       // CAM-ICU (25-nov-2026): el delirio es una evaluación con sus cuatro rasgos.
-      await cel.click('.pestanas-ev button:text-is("Delirio")');
+      await cel.click('.pestanas-ev button:text-is("Conciencia")');
       await cel.click('[data-escala="CAM_ICU"]');
       await cel.locator('[aria-label="¿Se puede evaluar?"] button:text-is("Sí")').click();
       await cel.locator('[aria-label="1. Cambio agudo o curso fluctuante del estado mental"] button:text-is("Sí")').click();
@@ -990,6 +990,14 @@ async function esperarServidor() {
       await cel.click('button:has-text("Guardar CAM-ICU")');
       await cel.waitForTimeout(400);
       assert.match(await cel.textContent('[data-escala="CAM_ICU"]'), /CAM-ICU positivo/);
+      // 29-nov-2026 (Diego): el S5Q vuelve al celular, junto al CAM-ICU.
+      await cel.click('[data-escala="S5Q"]');
+      for (const q of ["1. Abra y cierre los ojos", "2. Míreme", "3. Abra la boca y saque la lengua"]) await cel.locator(`[aria-label="${q}"] button:text-is("Sí")`).click();
+      for (const q of ["4. Asienta con la cabeza", "5. Levante las cejas cuando yo cuente hasta 5"]) await cel.locator(`[aria-label="${q}"] button:text-is("No")`).click();
+      assert.match(await cel.textContent(".ev-res"), /S5Q 3\/5/);
+      await cel.click('button:has-text("Guardar S5Q")');
+      await cel.waitForTimeout(400);
+      assert.match(await cel.textContent('[data-escala="S5Q"]'), /S5Q 3\/5/);
       // Fragilidad: dato unico del episodio; volver a registrarla la corrige.
       await cel.click('.pestanas-ev button:text-is("Previa a la UCI")');
       await cel.click('[data-escala="FRAGILIDAD"]');

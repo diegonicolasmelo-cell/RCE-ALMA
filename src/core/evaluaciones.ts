@@ -19,7 +19,7 @@ import type { IdEscala, Sexo, ViaAerea } from "./tipos";
 export type PestanaEval = "PREVIA" | "CONCIENCIA" | "FUERZA" | "PVE" | "IMAGEN";
 export const PESTANAS_EVAL: readonly { readonly id: PestanaEval; readonly nombre: string }[] = [
   { id: "PREVIA", nombre: "Previa a la UCI" },
-  { id: "CONCIENCIA", nombre: "Delirio" },
+  { id: "CONCIENCIA", nombre: "Conciencia" },
   { id: "FUERZA", nombre: "Fuerza y función" },
   { id: "PVE", nombre: "PVE y extubación" },
   { id: "IMAGEN", nombre: "Imagen" }
@@ -175,6 +175,15 @@ export const ESCALAS: readonly DefEscala[] = [
       { id: "r3", etiqueta: "3. Nivel de conciencia alterado (SAS distinto de 4)", tipo: "ops", opciones: SINO },
       { id: "r4", etiqueta: "4. Pensamiento desorganizado", tipo: "ops", opciones: SINO }
     ] },
+  // --- Cooperación (29-nov-2026): el S5Q vuelve al celular, como evaluación junto al CAM-ICU ---
+  { id: "S5Q", nombre: "Cooperación · S5Q", corto: "S5Q", pestana: "CONCIENCIA",
+    campos: [
+      { id: "q1", etiqueta: "1. Abra y cierre los ojos", tipo: "ops", opciones: SINO },
+      { id: "q2", etiqueta: "2. Míreme", tipo: "ops", opciones: SINO },
+      { id: "q3", etiqueta: "3. Abra la boca y saque la lengua", tipo: "ops", opciones: SINO },
+      { id: "q4", etiqueta: "4. Asienta con la cabeza", tipo: "ops", opciones: SINO },
+      { id: "q5", etiqueta: "5. Levante las cejas cuando yo cuente hasta 5", tipo: "ops", opciones: SINO }
+    ] },
   // --- Fuerza y funcion ---
   { id: "MRC_SS", nombre: "Fuerza muscular MRC-ss", corto: "MRC-ss", pestana: "FUERZA",
     campos: MRC_MOV.flatMap((m, i) => [
@@ -312,6 +321,13 @@ export function calcularEscala(id: IdEscala, valores: Valores, ctx: ContextoEsca
       if (c === 1 || d === 1) return r({ total: 1, lineas: ["CAM-ICU positivo"], interpretacion: "Delirio", nivel: "crit" });
       if (c === 0 && d === 0) return neg;
       return incompleto("los rasgos 3 y 4");
+    }
+    case "S5Q": {
+      // De Jonghe: una orden cumplida = 1 punto; 3 o más = coopera (puede evaluarse MRC/FSS).
+      const vs = ["q1", "q2", "q3", "q4", "q5"].map(v);
+      if (vs.some((x) => x === null)) return incompleto("las 5 órdenes");
+      const tot = vs.reduce<number>((a, b) => a + (b ?? 0), 0);
+      return r({ total: tot, lineas: [`S5Q ${tot}/5`], interpretacion: tot >= 3 ? "Coopera" : "No coopera", nivel: tot >= 3 ? "good" : "warn" });
     }
     case "MRC_SS": {
       const d = ids(/d$/), i = ids(/i$/);

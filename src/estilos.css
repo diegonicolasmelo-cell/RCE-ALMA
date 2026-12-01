@@ -1564,3 +1564,12 @@ html:not(.celular) .mpc{min-height:100vh}
 .ld-med-fila .c{text-align:center}
 .ld-med-dx{border-top:1px solid #13262a;padding:4px 6px;font-size:13px}
 @media (max-width:640px){.ld-med-fila{grid-template-columns:44px 40px minmax(0,1fr) 44px}.ld-med-fila>span:nth-child(6){order:4;border-right:0}.ld-med-fila>span:nth-child(3){order:3}.ld-med-fila .r{order:5;grid-column:span 2;border-top:1px solid #13262a}.ld-med-fila .i{order:6;grid-column:span 2;border-top:1px solid #13262a;border-right:0}}
+
+/* Metas en cuadritos (1-dic-2026, Diego: «casilleros»). */
+.meta-grilla{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.meta-caja{display:flex;flex-direction:column;align-items:stretch;gap:3px;border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--panel)}
+.meta-caja span{font-size:11px;font-weight:700;color:var(--ink-2);text-transform:uppercase;letter-spacing:.03em}
+.meta-caja input{border:0;background:transparent;font-size:22px;font-weight:700;text-align:center;height:34px;width:100%;min-width:0;color:inherit}
+.meta-caja:focus-within{border-color:var(--accent)}
+.metas-editor select,.metas-editor textarea{width:100%;box-sizing:border-box;font-size:15px}
+.meta-chip.fase{background:#eef3fb;border-color:#c9d8ee;color:#123a5c}

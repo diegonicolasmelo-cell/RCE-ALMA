@@ -28,5 +28,7 @@ describe("metas por paciente", () => {
     const r = eventoParaRce(unEvento<EventoClinico>({ tipo: "METAS", metas: M } as never), unEpisodio({ cama: "UCI-04" }))!;
     expect(r.evento).toBe("METAS");
     expect(metasDesdeDatos(metasADatos(M), M.en)).toMatchObject({ pamMin: 65, spo2Max: 92, protPulm: true, otra: "No sentar" });
+    // 1-dic-2026: fase y plan viajan con las metas.
+    expect(metasDesdeDatos(metasADatos({ ...M, fase: "Weaning", plan: "PVE mañana" }), M.en)).toMatchObject({ fase: "Weaning", plan: "PVE mañana" });
   });
 });

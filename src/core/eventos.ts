@@ -97,6 +97,7 @@ export function viaAereaVigente(
       case "EDUCACION":
       case "AET":
       case "METAS":
+      case "SUPERVISION_SUCCION":
       case "ANULACION_EVENTO":
       case "CORRECCION_EVENTO":
       case "NOTA_ENTREGA":

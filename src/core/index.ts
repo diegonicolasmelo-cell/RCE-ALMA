@@ -40,3 +40,4 @@ export * from "./automaticos";
 export * from "./lista-dia";
 export * from "./reflejo-rce";
 export * from "./metas";
+export * from "./pauta-succion";

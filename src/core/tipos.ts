@@ -577,6 +577,8 @@ export type EventoClinico =
   /** Adecuación del esfuerzo terapéutico (30-nov-2026, Diego: «AET como evento»). El grupo IIIC deja sin KTM en el RCE. */
   /** Metas del paciente fijadas con el engranaje (30-nov-2026). No es un hecho clínico: no se narra ni cuenta. */
   | (EventoBase & { readonly tipo: "METAS"; readonly metas: import("./metas").MetasPaciente })
+  /** Pauta 22 de succión (1-dic-2026): supervisión de un colega aplicando la aspiración con circuito cerrado. Lleva el paciente (RUT) del episodio. No es un hecho clínico. */
+  | (EventoBase & { readonly tipo: "SUPERVISION_SUCCION"; readonly supervisado: string; readonly respuestas: readonly boolean[]; readonly cumple: boolean })
   | (EventoBase & { readonly tipo: "AET"; readonly grupo: "I" | "II" | "IIIA" | "IIIB" | "IIIC" })
   | (EventoBase & { readonly tipo: "INICIO_PRONO" })
   | (EventoBase & { readonly tipo: "SUPINACION" })

@@ -18,6 +18,9 @@ export interface MetasPaciente {
   readonly protPulm?: boolean;
   /** Texto libre («No sentar hasta TAC»): solo se muestra. */
   readonly otra?: string;
+  /** 1-dic-2026 (Diego: «fase y plan, ida y vuelta»): la fase clínica y el plan viajan con las metas. */
+  readonly fase?: string;
+  readonly plan?: string;
   /** ISO: cuándo se fijaron (manda la más nueva entre celular y RCE). */
   readonly en: string;
 }
@@ -40,7 +43,7 @@ const dentro = (v: number | null, min?: number | null, max?: number | null): boo
   v === null ? null : (min == null || v >= min) && (max == null || v <= max);
 
 export function hayMetas(m: MetasPaciente | null | undefined): m is MetasPaciente {
-  return !!m && (m.pamMin != null || m.spo2Min != null || m.spo2Max != null || m.sasMin != null || m.sasMax != null || m.picMax != null || !!m.protPulm || !!m.otra?.trim());
+  return !!m && (!!m.fase?.trim() || !!m.plan?.trim() || m.pamMin != null || m.spo2Min != null || m.spo2Max != null || m.sasMin != null || m.sasMax != null || m.picMax != null || !!m.protPulm || !!m.otra?.trim());
 }
 
 /** Los chips de la tarjeta, comparados con el último control (sin control, todos neutros). */
@@ -86,6 +89,8 @@ export function metasADatos(m: MetasPaciente): Record<string, string | number | 
   put("pamMin", m.pamMin); put("spo2Min", m.spo2Min); put("spo2Max", m.spo2Max); put("sasMin", m.sasMin); put("sasMax", m.sasMax); put("picMax", m.picMax);
   if (m.protPulm) o["protPulm"] = true;
   if (m.otra?.trim()) o["otra"] = m.otra.trim().slice(0, 80);
+  if (m.fase?.trim()) o["fase"] = m.fase.trim().slice(0, 80);
+  if (m.plan?.trim()) o["plan"] = m.plan.trim().slice(0, 300);
   return o;
 }
 
@@ -93,7 +98,8 @@ export function metasDesdeDatos(d: Readonly<Record<string, unknown>> | null | un
   if (!d) return null;
   const m: MetasPaciente = {
     pamMin: n(d["pamMin"]), spo2Min: n(d["spo2Min"]), spo2Max: n(d["spo2Max"]), sasMin: n(d["sasMin"]), sasMax: n(d["sasMax"]), picMax: n(d["picMax"]),
-    protPulm: d["protPulm"] === true || d["protPulm"] === "true", otra: typeof d["otra"] === "string" ? d["otra"] : "", en
+    protPulm: d["protPulm"] === true || d["protPulm"] === "true", otra: typeof d["otra"] === "string" ? d["otra"] : "",
+    fase: typeof d["fase"] === "string" ? d["fase"] : "", plan: typeof d["plan"] === "string" ? d["plan"] : "", en
   };
   return m;
 }

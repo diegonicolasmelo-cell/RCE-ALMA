@@ -1,6 +1,7 @@
 import { Settings } from "lucide-react";
 import { useState } from "react";
-import { calcularDerivados, chipsMetas, hayMetas, metasVigentes } from "@core/index";
+import { createPortal } from "react-dom";
+import { calcularDerivados, chipsMetas, hayMetas, metasVigentes, nombreCama } from "@core/index";
 import type { Control, Episodio, EventoClinico, MetasPaciente } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { useApp } from "../app/store";
@@ -61,8 +62,13 @@ function MetasEditor({ ep, actual, onCerrar }: { ep: Episodio; actual: MetasPaci
     } finally { setOcupado(false); }
   };
   return (
-    <div className="mover-aviso metas-editor" role="dialog" aria-label="Metas del paciente">
-      <b>Metas del paciente</b>
+    // 1-dic-2026 (Diego: «excede todos los límites»): hoja que sube desde abajo, sobre la pantalla y del tamaño de
+    // ésta (con scroll si no cabe), en vez de crecer dentro de la tarjeta.
+    createPortal(
+    <div className="velo-inicio" onClick={onCerrar}>
+    <div className="hoja-mas metas-editor" role="dialog" aria-label="Metas del paciente" onClick={(e) => e.stopPropagation()}>
+      <span className="asa" aria-hidden />
+      <h2>Metas · {nombreCama(ep.cama)}</h2>
       <div className="meta-fila">{campo("pamMin", "PAM ≥")}</div>
       <div className="meta-fila">{campo("spo2Min", "SpO₂ desde")}{campo("spo2Max", "hasta")}</div>
       <div className="meta-fila">{campo("sasMin", "SAS desde")}{campo("sasMax", "hasta")}</div>
@@ -76,5 +82,7 @@ function MetasEditor({ ep, actual, onCerrar }: { ep: Episodio; actual: MetasPaci
         <button type="button" className="btn" onClick={onCerrar}>Cancelar</button>
       </div>
     </div>
+    </div>,
+    document.querySelector(".app-cel") ?? document.body)
   );
 }

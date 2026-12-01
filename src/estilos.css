@@ -1528,7 +1528,9 @@ html:not(.celular) .mpc{min-height:100vh}
 .meta-chip.ok{border-color:#9fd3b2;background:#e5f3ea;color:#2f7d4f}
 .meta-chip.mal{border-color:#f3c4bd;background:#fde8e6;color:#b42318}
 .meta-chip.otra{background:#fff;font-style:italic}
-.metas-editor{display:flex;flex-direction:column;gap:8px}
+.metas-editor .row{justify-content:flex-end}
+.metas-editor .meta-campo input{width:100%;min-width:0;box-sizing:border-box}
+.metas-editor .meta-fila .meta-campo{min-width:0}
 .meta-fila{display:flex;gap:8px}
 .meta-campo{display:flex;flex-direction:column;gap:2px;font-size:12px;flex:1}
 .meta-campo input{height:36px;font-size:15px}

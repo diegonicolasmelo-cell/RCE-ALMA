@@ -13,7 +13,7 @@
 import { calcularDerivados, calcularGlasgow } from "./fisiologia";
 import { infusionesActivas, semaforoDva } from "./infusiones";
 import { calcularPbw } from "./fisiologia";
-import { ASPECTOS_SECRECIONES, ESTADOS_VIGILIA } from "./catalogos";
+import { ASPECTOS_SECRECIONES, ESTADOS_VIGILIA, MODALIDAD_POR_DISPOSITIVO } from "./catalogos";
 import { etiquetaEquipo } from "./equipos";
 import { describirEvento } from "./nota-alma";
 import { metasADatos } from "./metas";
@@ -259,6 +259,10 @@ export function eventoParaRce(e: EventoClinico, ep: Episodio): ItemParaRce | nul
   // 30-nov-2026: la gasometría lleva sus valores (el RCE los pone en sus casillas de GSA y la PaFi).
   if (e.tipo === "EVALUACION_PUNTUAL" && e.escala === "GSA") for (const [k, val] of Object.entries(e.valores)) if (typeof val === "number") datos[`gsa_${k}`] = val;
   if (e.tipo === "METAS") Object.assign(datos, metasADatos(e.metas));
+  // 1-dic-2026 (Diego: «se reintubó y en el RCE seguía con CNAF»): los eventos de vía aérea dicen con qué QUEDA el
+  // paciente, en los términos del RCE; el RCE cambia la cama al tiro (la cifra oficial sigue en la evolución).
+  const queda = quedaConRce(e);
+  if (queda) Object.assign(datos, queda);
   if (e.tipo === "SUSPENSION_SEDACION" || e.tipo === "SUSPENSION_DVA") Object.assign(datos, { farmacos: e.farmacos.join(", ").slice(0, 200) });
   if (e.tipo === "RONDA_EQUIPOS") Object.assign(datos, { hallazgos: e.hallazgos.map((h) => h.texto).join("; ").slice(0, 300) });
   if (e.tipo === "CAMBIO_HMEF" || e.tipo === "CAMBIO_FILTRO") {
@@ -285,4 +289,21 @@ export function apkParaRce(a: ValidacionApk, ep: Episodio): ItemParaRce | null {
     siglas: a.siglas.slice(0, 8), version: a.versionPauta.slice(0, 40), descripcion: a.observacion ? a.observacion.slice(0, 140) : null
   });
   return { id: a.id, tipo: "EVENTO", cama, horaToma: fechaHora, autor: a.rutAutor, evento: "APK", datos };
+}
+
+/** Vía aérea, soporte y modo con que queda el paciente tras un evento de vía aérea (null si no cambia la vía). */
+export function quedaConRce(e: EventoClinico): { vaFin: string; sopFin: string; modoFin: string } | null {
+  switch (e.tipo) {
+    case "REINTUBACION": return { vaFin: e.via === "TQT" ? "TQT" : "TOT", sopFin: "VM", modoFin: "" };
+    case "TRAQUEOSTOMIA": return { vaFin: "TQT", sopFin: "", modoFin: "" };
+    case "EXTUBACION_PROGRAMADA":
+    case "AUTOEXTUBACION":
+    case "DECANULACION": {
+      const m = MODALIDAD_POR_DISPOSITIVO[e.dispositivo];
+      if (!m) return null;   // reintubación inmediata: la vía la fija el evento que sigue
+      const r = soporteRce("NATURAL", m, null);
+      return { vaFin: r.va, sopFin: r.soporte, modoFin: r.modo };
+    }
+    default: return null;
+  }
 }

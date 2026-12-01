@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { unControl, unEpisodio, unEvento, unaVentilacion } from "./fixtures";
-import { apkParaRce, camaRce, controlParaRce, eventoParaRce, horaLocal, soporteRce } from "./para-rce";
+import { apkParaRce, camaRce, controlParaRce, eventoParaRce, horaLocal, quedaConRce, soporteRce } from "./para-rce";
 import type { EventoClinico, ValidacionApk } from "./tipos";
 
 describe("RCE by Kaptus: traducción al idioma del RCE", () => {
@@ -67,6 +67,10 @@ describe("RCE by Kaptus: traducción al idioma del RCE", () => {
     expect(r.datos).toMatchObject({ dispositivo: "CNAF", hora: "10:40" });
     const ktm = unEvento<EventoClinico>({ tipo: "TERAPIA_FISICA", realizada: true, nivel: 3, ems: false } as never);
     expect(eventoParaRce(ktm, ep)).toMatchObject({ evento: "KTM", datos: { nivel: 3, realizada: true } });
+    // 1-dic-2026: los eventos de vía aérea dicen con qué queda el paciente (el RCE cambia la cama al tiro).
+    expect(quedaConRce(unEvento<EventoClinico>({ tipo: "REINTUBACION", via: "TET", calibre: "7.5", fijacionCm: "22" } as never))).toEqual({ vaFin: "TOT", sopFin: "VM", modoFin: "" });
+    expect(quedaConRce(unEvento<EventoClinico>({ tipo: "EXTUBACION_PROGRAMADA", dispositivo: "CNAF" } as never))).toEqual({ vaFin: "Natural", sopFin: "Oxigenoterapia/OAF", modoFin: "CNAF" });
+    expect(eventoParaRce(unEvento<EventoClinico>({ tipo: "REINTUBACION", via: "TET", calibre: "7.5", fijacionCm: "22" } as never), ep)!.datos).toMatchObject({ vaFin: "TOT", sopFin: "VM" });
     // 30-nov-2026: la AET es un evento con su grupo.
     expect(eventoParaRce(unEvento<EventoClinico>({ tipo: "AET", grupo: "IIIC" } as never), ep)).toMatchObject({ evento: "AET", datos: { grupo: "IIIC" } });
     // Desde el 23-nov los cambios de filtro sí viajan (la ronda corrige la fecha de etiqueta en el RCE).

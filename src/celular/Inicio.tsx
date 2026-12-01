@@ -33,7 +33,8 @@ import {
   WifiOff,
   X } from "lucide-react";
 import { CAMAS_UNIDAD, contextoFiltros, ETIQUETA_MODALIDAD, describirEvento, esViaAereaArtificial, hallazgosPendientes, hallazgosSugeridos, etiquetaTurno, etiquetaRol, eventosSinMonitorizar, nombreCama, turnoDe, turnosVisiblesMisControles, HORAS_GRACIA_MIS_CONTROLES } from "@core/index";
-import type { Control, Episodio, EventoClinico, TurnoGuardia } from "@core/index";
+import type { Control, ElementoCircuito, Episodio, EventoClinico, TurnoGuardia } from "@core/index";
+import { baseEvento } from "./eventos-ui";
 import { ACENTOS, useApp } from "../app/store";
 import { FichaAlma } from "./FichaAlma";
 import { useServicios } from "../app/contexto";
@@ -88,6 +89,8 @@ export interface Aviso {
   readonly titulo: string;
   readonly detalle: string;
   readonly episodioId?: string;
+  /** Aviso de filtro (29-nov-2026): el botón dice «Cambiar» y registra el cambio ahí mismo. */
+  readonly filtro?: ElementoCircuito;
 }
 
 /** Lo pendiente: eventos sin su control de monitorización y lo que no sube. Nada que decida el clínico. */
@@ -105,11 +108,11 @@ export function avisosDe(resumen: readonly ResumenCama[], sync: EstadoSync, esMi
       const vistos = new Set<string>();
       if (p) for (const h of p.hallazgos) {
         if (h.elemento) vistos.add(h.elemento);
-        lista.push({ id: `ronda-${p.ronda.id}-${h.texto}`, tipo: "warn", titulo: `${nombreCama(r.ep.cama)} · Ronda ${p.ronda.hora}`, detalle: h.texto, episodioId: r.ep.id });
+        lista.push({ id: `ronda-${p.ronda.id}-${h.texto}`, tipo: "warn", titulo: `${nombreCama(r.ep.cama)} · Ronda ${p.ronda.hora}`, detalle: h.texto, episodioId: r.ep.id, ...(h.elemento ? { filtro: h.elemento } : {}) });
       }
       if (esViaAereaArtificial(r.ep.viaAereaActual)) for (const h of hallazgosSugeridos(r.eventos, ahora, contextoFiltros(r.ep, r.controles))) {
         if (h.elemento && vistos.has(h.elemento)) continue;
-        lista.push({ id: `filtro-${r.ep.id}-${h.elemento}`, tipo: "warn", titulo: `${nombreCama(r.ep.cama)} · Cambiar filtro`, detalle: h.texto, episodioId: r.ep.id });
+        lista.push({ id: `filtro-${r.ep.id}-${h.elemento}`, tipo: "warn", titulo: `${nombreCama(r.ep.cama)} · Cambiar invasivo VAA`, detalle: h.texto, episodioId: r.ep.id, ...(h.elemento ? { filtro: h.elemento } : {}) });
       }
     }
   }
@@ -367,17 +370,21 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
         </div>
         <div className="pc-turno">{etiquetaTurno(turno)}</div>
         <div className="pc-lista">
+          {/* 30-nov-2026 (Diego): el médico tiene un solo botón, «Monitoreo» (tarjetas → sábana); el resto es configuración. */}
+          {rol === "MEDICO" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); useApp.getState().setMedicoVista("monitoreo"); }}>
+            <Activity size={22} aria-hidden /><span>Monitoreo</span><ChevronRight size={18} aria-hidden />
+          </button>}
           {rol !== "MEDICO" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("elegir"); }}>
             <BedDouble size={22} aria-hidden /><span>Mis camas de hoy</span><ChevronRight size={18} aria-hidden />
           </button>}
-          <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("ayuda"); }}>
+          {rol !== "MEDICO" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("ayuda"); }}>
             <CircleHelp size={22} aria-hidden /><span>Ayuda y tutorial</span><ChevronRight size={18} aria-hidden />
-          </button>
-          <div className="pc-fila bloque">
+          </button>}
+          {rol !== "MEDICO" && <div className="pc-fila bloque">
             <Mic size={22} aria-hidden />
             <span>Dictado por voz<small>{!vozOk ? motivoSinVoz() : dictado ? "Activado: el micrófono aparece en el control" : "Desactivado · en prueba"}</small></span>
             <button type="button" role="switch" className="sw-voz" aria-label="Dictado por voz" aria-checked={dictado && vozOk} disabled={!vozOk} onClick={() => (dictado ? setDictado(false) : avisoVozLeido() ? setDictado(true) : setAvisoVoz(true))} />
-          </div>
+          </div>}
           {avisoVoz && (
             <div className="aviso-voz" role="dialog" aria-label="Antes de activar el dictado">
               <b>Antes de activar el dictado</b>
@@ -430,6 +437,7 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
 /** La campana: lo pendiente, y con un toque a la cama. */
 export function PanelAvisos({ avisos, onCerrar }: { avisos: readonly Aviso[]; onCerrar: () => void }) {
   const irA = useApp((s) => s.irA);
+  const [cambiando, setCambiando] = useState<Aviso | null>(null);
   return (
     <div className="velo-inicio" onClick={onCerrar}>
       <section className="hoja-mas" role="dialog" aria-label="Avisos" onClick={(e) => e.stopPropagation()}>
@@ -438,14 +446,63 @@ export function PanelAvisos({ avisos, onCerrar }: { avisos: readonly Aviso[]; on
         {avisos.length === 0 && <p className="muted" style={{ textAlign: "center" }}>Nada pendiente.</p>}
         <div className="elige-cama">
           {avisos.map((a) => (
-            <button key={a.id} type="button" className={`fila-aviso ${a.tipo}`} disabled={!a.episodioId} onClick={() => { if (a.episodioId) { onCerrar(); irA("cama", a.episodioId); } }}>
-              <span className="marca" aria-hidden />
-              <span><b>{a.titulo}</b><small>{a.detalle}</small></span>
-              {a.episodioId && <span className="ir">Monitorizar ›</span>}
-            </button>
+            <div key={a.id} className="aviso-con-cambio">
+              {/* 29-nov-2026 (Diego): en un filtro, el botón es «Cambiar» y el aviso se va al registrarlo. */}
+              <button type="button" className={`fila-aviso ${a.tipo}`} disabled={!a.episodioId}
+                onClick={() => { if (!a.episodioId) return; if (a.filtro) { setCambiando(cambiando?.id === a.id ? null : a); return; } onCerrar(); irA("cama", a.episodioId); }}>
+                <span className="marca" aria-hidden />
+                <span><b>{a.titulo}</b><small>{a.detalle}</small></span>
+                {a.episodioId && <span className="ir">{a.filtro ? "Cambiar ›" : "Monitorizar ›"}</span>}
+              </button>
+              {cambiando?.id === a.id && a.filtro && a.episodioId && <CambioFiltroRapido episodioId={a.episodioId} elemento={a.filtro} onListo={() => setCambiando(null)} />}
+            </div>
           ))}
         </div>
       </section>
+    </div>
+  );
+}
+
+const NOMBRE_FILTRO: Readonly<Record<ElementoCircuito, string>> = { HME: "filtro HME", TRACHCARE: "TrachCare", HEPA: "filtro HEPA" };
+const isoLocal = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/**
+ * Cambio de filtro desde el aviso (29-nov-2026, Diego: «aparece el mensaje, pongo cambiar y cambio… la fecha se
+ * tiene que poner de forma manual… queda extraño»). Un toque registra el cambio con la etiqueta de HOY; «Otra
+ * fecha» solo si se cambió antes y no se anotó. Es el mismo evento que el de Eventos: el aviso se va solo.
+ */
+function CambioFiltroRapido({ episodioId, elemento, onListo }: { episodioId: string; elemento: ElementoCircuito; onListo: () => void }) {
+  const { repo } = useServicios();
+  const avisar = useApp((s) => s.avisar);
+  const rut = useApp((s) => s.sesion?.rut ?? "");
+  const hoy = isoLocal(new Date());
+  const [otra, setOtra] = useState(false);
+  const [fecha, setFecha] = useState(hoy);
+  const [ocupado, setOcupado] = useState(false);
+  const registrar = async (fe: string): Promise<void> => {
+    if (ocupado || !fe) return;
+    setOcupado(true);
+    try {
+      const ep = (await repo.episodiosActivos()).find((x) => x.id === episodioId);
+      if (!ep) { avisar("No encontré la cama: vuelve a abrir los avisos."); return; }
+      const base = baseEvento(ep, rut, new Date());
+      const ev = (elemento === "HME" ? { ...base, tipo: "CAMBIO_HMEF", fechaEtiqueta: fe } : { ...base, tipo: "CAMBIO_FILTRO", elemento, fechaEtiqueta: fe }) as EventoClinico;
+      await repo.registrarEvento(ev);
+      avisar(`${nombreCama(ep.cama)}: cambio de ${NOMBRE_FILTRO[elemento]} registrado (etiqueta ${fe.slice(8, 10)}-${fe.slice(5, 7)}).`);
+      onListo();
+    } finally { setOcupado(false); }
+  };
+  return (
+    <div className="cambio-rapido" role="group" aria-label={`Cambiar ${NOMBRE_FILTRO[elemento]}`}>
+      <button type="button" className="btn primary" disabled={ocupado} onClick={() => void registrar(hoy)}>
+        Cambiado hoy · etiqueta {hoy.slice(8, 10)}-{hoy.slice(5, 7)}
+      </button>
+      {!otra
+        ? <button type="button" className="linkbtn" onClick={() => setOtra(true)}>Se cambió otro día</button>
+        : <span className="cambio-otra">
+            <input type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} aria-label="Fecha de la etiqueta" />
+            <button type="button" className="btn" disabled={ocupado || !fecha} onClick={() => void registrar(fecha)}>Registrar</button>
+          </span>}
     </div>
   );
 }

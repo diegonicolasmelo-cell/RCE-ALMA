@@ -95,6 +95,8 @@ export function viaAereaVigente(
       case "TERAPIA_FISICA":
       case "IMT":
       case "EDUCACION":
+      case "AET":
+      case "METAS":
       case "ANULACION_EVENTO":
       case "CORRECCION_EVENTO":
       case "NOTA_ENTREGA":
@@ -345,7 +347,7 @@ function aplicarEventoBase(ep: Episodio, ev: EventoClinico): Episodio {
     case "CAMBIO_TUBO":
       return { ...ep, calibreVia: ev.calibre, fijacionCm: ev.fijacionCm };
     case "CAMBIO_CANULA":
-      return { ...ep, calibreVia: ev.calibre };
+      return { ...ep, calibreVia: ev.calibre, tipoCanula: ev.tipoCanula ?? ep.tipoCanula ?? null };
     case "REINTUBACION": {
       // Se vuelve a conectar al ventilador de la sala.
       const equipos = equiposParaVia(ep.equipos, ev.via);
@@ -353,7 +355,7 @@ function aplicarEventoBase(ep: Episodio, ev: EventoClinico): Episodio {
       return { ...ep, viaAereaActual: ev.via, calibreVia: ev.calibre, fijacionCm: ev.fijacionCm, equipos: vent ? ponerEnUso(equipos, vent) : equipos };
     }
     case "TRAQUEOSTOMIA":
-      return { ...ep, viaAereaActual: "TQT", calibreVia: ev.calibre, fijacionCm: "Collarín" };
+      return { ...ep, viaAereaActual: "TQT", calibreVia: ev.calibre, fijacionCm: "Collarín", tipoCanula: ev.tipoCanula ?? null };
     case "AJUSTE_TUBO":
       return { ...ep, fijacionCm: ev.fijacionCm };
     case "CAMBIO_EQUIPOS":

@@ -275,7 +275,7 @@ async function esperarServidor() {
     });
 
     await prueba("el control es el registro simple: dos tarjetas, CSV y terapia ventilatoria, una fila por dato", async () => {
-      assert.deepEqual(await cel.locator(".hoja-simple > section > h2").evaluateAll((l) => l.map((x) => x.firstChild.textContent.trim())), ["CSV", "Terapia ventilatoria", "Secreciones, tos y deglución"]);
+      assert.deepEqual(await cel.locator(".hoja-simple > section > h2").evaluateAll((l) => l.map((x) => x.firstChild.textContent.trim())), ["CSV", "Terapia ventilatoria", "Secreciones, tos y deglución", "KTM", "Ventilador de la cama"]);
       const csv = (await cel.locator('section[aria-label="CSV"] > .fila > .et').allTextContents()).map((t) => t.split(/\s{2,}|Se guarda|lpm|mmHg|%|O · V · M|1-7/)[0].trim());
       assert.deepEqual(csv.slice(0, 6), ["Hora del control", "Frec. cardiaca", "P. arterial", "PAM", "SpO₂", "Glasgow"], csv.join(" | "));
       // SAS (o vigilia) va despues de las infusiones: la sedacion en curso decide cual se mide.
@@ -644,6 +644,14 @@ async function esperarServidor() {
       assert.deepEqual(await cel.locator(".ph-tabs [role=tab]").allTextContents(), ["Control", "APK"], "sin pestaña Eventos");
       await cel.selectOption("#in-secreciones", "MUCOPURULENTA_TINTE_HEMATICO");
       await cel.selectOption("#in-cantidad", "MODERADA");
+      // 29-nov-2026: bajo las secreciones, el ventilador de la cama; se anota en la ronda, no en la sábana.
+      await cel.waitForFunction(() => document.querySelectorAll("#in-ventilador option").length > 2);
+      const deBodega = await cel.locator("#in-ventilador option").evaluateAll((o) => o.map((x) => [x.value, x.textContent]).find(([, t]) => / · Bodega$/.test(t))?.[0]);
+      assert.ok(deBodega, "la lista ofrece los ventiladores de bodega");
+      await cel.selectOption("#in-ventilador", deBodega);
+      await cel.waitForSelector(`.toast-app:has-text("${deBodega} queda en Cama 1 en uso")`);
+      assert.match((await cel.locator(".toast-app").allTextContents()).join(" "), /Se ve en la ronda/);
+      assert.equal(await cel.inputValue("#in-ventilador"), deBodega);
       await cel.click('[role=tab]:has-text("APK")');
       assert.match(await cel.textContent(".notice.good"), /APK firmada · \d\d\/\d\d\/\d{4} \d\d:\d\d · DM/, "la firmó al guardar, con fecha, hora y siglas");
       await cel.click('[role=tab]:has-text("Control")');
@@ -669,6 +677,21 @@ async function esperarServidor() {
       assert.equal(await cel.inputValue("#in-inf-noradrenalina-dosis"), "0.03", "▼ baja un paso");
       await cel.click('[role=tab]:has-text("APK")');
       assert.ok((await cel.locator(".notice.good").count()) >= 1, "la APK del turno sigue vigente");
+    });
+
+    await prueba("prono: al iniciarlo, la monitorización muestra la posición; «Supinar» desde ahí registra el evento", async () => {
+      await cel.click('button:has-text("‹ Pacientes")');
+      await cel.click('article[aria-label="Cama UCI-01"] button:has-text("Eventos")');
+      await cel.waitForSelector('.ctl-cabeza h1:text-is("Eventos · Cama 1")');
+      await cel.click('button:has-text("Iniciar prono")');
+      await cel.click('button:has-text("Registrar")');
+      await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 1")');
+      await cel.waitForSelector('section[aria-label="Posición"]');
+      assert.match(await cel.textContent('section[aria-label="Posición"] .chip-prono'), /Prono desde \d\d:\d\d/);
+      await cel.click('section[aria-label="Posición"] button:text-is("Supinar")');
+      await cel.click('[role=alertdialog][aria-label="Supinar"] button:text-is("Supinar")');
+      await cel.waitForSelector('.toast-app:has-text("Supinado a las")');
+      await cel.waitForSelector('section[aria-label="Posición"]', { state: "detached" });
     });
 
     await prueba("Eventos desde la tarjeta: una autoextubacion cambia la via aerea y lleva al control post evento", async () => {
@@ -918,8 +941,8 @@ async function esperarServidor() {
       await cel.waitForSelector('article[aria-label="Cama UCI-03"]');
       assert.ok((await cel.evaluate(() => document.documentElement.scrollWidth)) <= 391, "la lista de camas no desborda");
       await cel.click('article[aria-label="Cama UCI-03"] button:has-text("Evaluaciones")');
-      assert.deepEqual(await cel.locator(".pestanas-ev button").allTextContents(), ["Previa a la UCI", "Delirio", "Fuerza y función", "PVE y extubación", "Imagen"]);
-      for (const p of ["Previa a la UCI", "Delirio", "Fuerza y función", "PVE y extubación", "Imagen"]) {
+      assert.deepEqual(await cel.locator(".pestanas-ev button").allTextContents(), ["Previa a la UCI", "Conciencia", "Fuerza y función", "PVE y extubación", "Gases", "Imagen"]);
+      for (const p of ["Previa a la UCI", "Conciencia", "Fuerza y función", "PVE y extubación", "Gases", "Imagen"]) {
         await cel.click(`.pestanas-ev button:text-is("${p}")`);
         const sobra = await cel.evaluate(() => { const c = document.querySelector(".cel-cuerpo"); return c ? c.scrollHeight - c.clientHeight : 0; });
         assert.ok(sobra <= 4, `${p}: el bloque cabe sin scroll (sobran ${sobra} px)`);
@@ -956,7 +979,7 @@ async function esperarServidor() {
       await cel.waitForTimeout(400);
       assert.match(await cel.textContent('[data-escala="MRC_SS"]'), /MRC-ss 48\/60/);
       // CAM-ICU (25-nov-2026): el delirio es una evaluación con sus cuatro rasgos.
-      await cel.click('.pestanas-ev button:text-is("Delirio")');
+      await cel.click('.pestanas-ev button:text-is("Conciencia")');
       await cel.click('[data-escala="CAM_ICU"]');
       await cel.locator('[aria-label="¿Se puede evaluar?"] button:text-is("Sí")').click();
       await cel.locator('[aria-label="1. Cambio agudo o curso fluctuante del estado mental"] button:text-is("Sí")').click();
@@ -967,6 +990,22 @@ async function esperarServidor() {
       await cel.click('button:has-text("Guardar CAM-ICU")');
       await cel.waitForTimeout(400);
       assert.match(await cel.textContent('[data-escala="CAM_ICU"]'), /CAM-ICU positivo/);
+      // 29-nov-2026 (Diego): el S5Q vuelve al celular, junto al CAM-ICU.
+      await cel.click('[data-escala="S5Q"]');
+      for (const q of ["1. Abra y cierre los ojos", "2. Míreme", "3. Abra la boca y saque la lengua"]) await cel.locator(`[aria-label="${q}"] button:text-is("Sí")`).click();
+      for (const q of ["4. Asienta con la cabeza", "5. Levante las cejas cuando yo cuente hasta 5"]) await cel.locator(`[aria-label="${q}"] button:text-is("No")`).click();
+      assert.match(await cel.textContent(".ev-res"), /S5Q 3\/5/);
+      await cel.click('button:has-text("Guardar S5Q")');
+      await cel.waitForTimeout(400);
+      assert.match(await cel.textContent('[data-escala="S5Q"]'), /S5Q 3\/5/);
+      // 30-nov-2026 (Diego): la gasometría se anota a mano; basta la PaFi.
+      await cel.click('.pestanas-ev button:text-is("Gases")');
+      await cel.click('[data-escala="GSA"]');
+      await cel.fill('[aria-label="PaFi"] input, input[aria-label="PaFi"]', "180").catch(async () => { await cel.locator('label:has-text("PaFi")').locator('xpath=..').locator("input").fill("180"); });
+      assert.match(await cel.textContent(".ev-res"), /PaFi 180/);
+      await cel.click('button:has-text("Guardar GSA")');
+      await cel.waitForTimeout(400);
+      assert.match(await cel.textContent('[data-escala="GSA"]'), /PaFi 180/);
       // Fragilidad: dato unico del episodio; volver a registrarla la corrige.
       await cel.click('.pestanas-ev button:text-is("Previa a la UCI")');
       await cel.click('[data-escala="FRAGILIDAD"]');
@@ -1111,7 +1150,9 @@ async function esperarServidor() {
             var: ev.closest("table").style.getPropertyValue("--alto-cuerpo"), maxH: cs.maxHeight, scrollH: ev.scrollHeight, txt: ev.textContent };
         });
         assert.ok(m.altoOtra === null || Math.abs(m.alto - m.altoOtra) <= 2, `la columna con evento mide lo mismo que las otras: ${JSON.stringify(m)}`);
-        assert.ok(m.largo > 100, `el evento baja por las casillas: ${JSON.stringify(m)}`);
+        { const r = await capa.evaluate((c) => { const ev = c.querySelector('.sv-evento'), th = ev.closest('th'); const a = ev.getBoundingClientRect(), b = th.getBoundingClientRect(); return [a.left - b.left, a.top - b.bottom]; }); assert.ok(r[0] >= 0 && r[0] < 10 && r[1] >= 0 && r[1] < 12, 'el rótulo queda pegado a su columna: ' + r); }
+        // 29-nov-2026: el primer rótulo puede ser corto («Prono · 18:06»): lo que importa es que se lea entero.
+        assert.ok(m.largo >= Math.min(m.scrollH, 100) - 1 && m.largo > 40, `el evento baja por las casillas: ${JSON.stringify(m)}`);
         if (process.env.FOTO_SABANA) { console.log(JSON.stringify(m)); await capa.screenshot({ path: process.env.FOTO_SABANA }); }
       }
       await capa.locator('button[aria-label="Volver"]').click();
@@ -1171,17 +1212,8 @@ async function esperarServidor() {
       } else {
         assert.equal(await sig.count(), 0, "con una sola cama controlada no se ofrece avanzar");
       }
-      // La sábana sigue a un toque, con el control destacado.
-      await hoja.locator('[role=tab]:has-text("Sábana")').click();
-      const sab = cel.locator(`[role=dialog][aria-label="Sábana · ${cama}"]`);
-      await sab.waitFor();
-      // La columna puede llevar arriba el evento que ese control monitoriza (p. ej. «Extubación s/PVE · 15:09»).
-      assert.ok((await sab.locator("thead th.sel").textContent()).endsWith(hora), "la columna del control tocado va destacada");
-      const ancho = await cel.evaluate(() => document.documentElement.scrollWidth);
-      const culpables = await cel.evaluate(() => [...document.querySelectorAll(".sabana-cel *")].filter((e) => e.getBoundingClientRect().right > 392 && !e.closest(".scroll-x")).slice(0, 5).map((e) => e.tagName + "." + e.className + " " + Math.round(e.getBoundingClientRect().right)).join(" | ") + " · padre " + (document.querySelector(".sabana-cel").offsetParent?.className) + " " + Math.round(document.querySelector(".sabana-cel").offsetParent?.getBoundingClientRect().width) + " · body " + document.body.scrollWidth + " app " + Math.round(document.querySelector(".app-cel").getBoundingClientRect().width));
-      assert.ok(ancho <= 391, `la sabana no desborda la pantalla (${ancho}px): ${culpables}`);
-      await sab.locator('[role=tab]:text-is("Control")').click();
-      await hoja.waitFor();
+      // 30-nov-2026 (Diego): la sábana se abre desde la tarjeta; dentro del control no hay pestaña «Sábana».
+      assert.equal(await hoja.locator('[role=tab]:has-text("Sábana")').count(), 0, "sin pestaña de sábana dentro del control");
       await hoja.locator('button[aria-label="Volver"]').click();
       await hoja.waitFor({ state: "detached" });
       // Panel de la cuenta: se cierra deslizando el dedo hacia la derecha.
@@ -1575,82 +1607,42 @@ async function esperarServidor() {
       await c.close();
     });
 
-    await prueba("Médico UCI: ve todas las camas, la sábana y la Entrega; no registra nada", async () => {
-      const c = await navegador.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
-      const m = await c.newPage();
-      vigilar(m);
-      await m.goto(URL + "#celular");
-      await m.fill("#rut", "medico.uci@demo.upc");
-      await m.fill("#pin", "kine");
-      await m.click("button[type=submit]");
-      // No pregunta «sus camas»: las ve todas.
-      await m.waitForSelector('article[aria-label^="Cama"]');
-      assert.equal(await m.locator("text=¿Cuáles son tus camas hoy?").count(), 0);
-      // Sin «+», sin Evaluaciones; con Pacientes, Controles y Entrega.
-      assert.equal(await m.locator('nav[aria-label="Navegación"] button.mas').count(), 0, "sin +");
-      // 28-nov-2026: el médico ve la sábana en sí, no «los últimos controles».
-      assert.deepEqual((await m.locator('nav[aria-label="Navegación"] button').allTextContents()).map((t) => t.trim()), ["Pacientes", "Entrega"]);
-      assert.ok(await m.locator(".ficha-medico").first().textContent().then((t) => /Ingreso \d\d-\d\d-\d{4}/.test(t ?? "")), "fecha de ingreso en la tarjeta");
-      // Las tarjetas no ofrecen registrar: ni monitorización, ni eventos, ni alta, ni ingresar.
-      for (const t of ["Monitorización", "Eventos", "Dar de alta", "Ingresar"]) assert.equal(await m.locator(`article button:has-text("${t}")`).count(), 0, "sin " + t);
-      assert.ok(await m.locator('article button:has-text("Sábana")').count() > 0, "con sábana");
-      // 28-nov-2026: la lista del día para imprimir (con la columna de notas en blanco) y la APK de cada cama.
-      await m.click('button:has-text("Lista del día para imprimir")');
-      const marco = m.frameLocator(".visor-hoja-marco");
-      await marco.locator("text=Pacientes UCI").waitFor();
-      assert.ok(await marco.locator("td.nota").count() > 0, "una fila por cama ocupada, con notas en blanco");
-      await m.click('.visor-hoja [aria-label="Cerrar"]');
-      const verApk = m.locator('button[aria-label^="Ver APK"]').first();
-      if (await verApk.count()) {
-        await verApk.click();
-        await m.frameLocator(".visor-hoja-marco").locator("text=PAUTA DE COTEJO").waitFor();
+    await prueba("Médico UCI: una sola pantalla (camas en una línea, sábana al tocar), sin menú ni registro", async () => {
+      // 30-nov-2026 (Diego): «que no sea el acceso enredado de antes». La misma vista en el celular y en el PC.
+      for (const viewport of [{ width: 390, height: 844 }, { width: 1366, height: 820 }]) {
+        const c = await navegador.newContext({ viewport, hasTouch: viewport.width < 500 });
+        const m = await c.newPage();
+        vigilar(m);
+        await m.goto(URL + "#celular");
+        await m.fill("#rut", "medico.uci@demo.upc");
+        await m.fill("#pin", "kine");
+        await m.click("button[type=submit]");
+        // 30-nov-2026 (Diego): parte en el listado de los pacientes actuales (como el Registro del RCE), con la fecha arriba.
+        await m.waitForSelector(".ld-med .ld-med-pac");
+        assert.match(await m.textContent(".ld-med-h2"), /FECHA \d\d\/\d\d\/\d{4}/);
+        assert.ok(await m.locator(".ld-med-fila .c small:text-is('DÍAS')").count() > 0, "con los días de estadía");
+        assert.equal(await m.locator("text=¿Cuáles son tus camas hoy?").count(), 0, "no pregunta sus camas");
+        assert.equal(await m.locator('nav[aria-label="Navegación"]').count(), 0, "sin barra de navegación");
+        for (const t of ["Monitorización", "Eventos", "Dar de alta", "Ingresar"]) assert.equal(await m.locator(`button:has-text("${t}")`).count(), 0, "sin " + t);
+        // El único botón del menú lateral: «Monitoreo» (las tarjetas; cada una abre su sábana).
+        await m.click('[aria-label="Mi cuenta"]');
+        for (const t of ["Mis camas de hoy", "Ayuda y tutorial", "Dictado por voz"]) assert.equal(await m.locator(`aside[aria-label="Mi cuenta"] :text("${t}")`).count(), 0, "sin " + t);
+        await m.click('aside[aria-label="Mi cuenta"] button:has-text("Monitoreo")');
+        await m.waitForSelector(".vista-medico .vm-cama");
+        assert.match(await m.locator(".vm-extra").first().textContent(), /Ingreso \d\d-\d\d-\d{4}/, "fecha de ingreso a la vista");
+        // La lista del día para imprimir sigue.
+        await m.click('button:has-text("Lista del día para imprimir")');
+        await m.frameLocator(".visor-hoja-marco").locator("text=Pacientes UCI").waitFor();
         await m.click('.visor-hoja [aria-label="Cerrar"]');
+        // Tocar una cama abre su sábana.
+        await m.locator(".vm-abrir:not([disabled])").first().click();
+        await m.waitForSelector('[role=dialog][aria-label^="Sábana"]');
+        await m.click('[role=dialog][aria-label^="Sábana"] [aria-label="Volver"]');
+        await m.click('[aria-label="Mi cuenta"]');
+        assert.match(await m.textContent('aside[aria-label="Mi cuenta"]'), /Médico UCI · solo lectura/);
+        await c.close();
       }
-      await m.click('nav[aria-label="Navegación"] button:has-text("Entrega")');
-      await m.waitForSelector('.ctl-cabeza h1:text-is("Entrega")');
-      assert.ok(await m.locator(".ent-tarjeta").count() > 0, "la Entrega de todas las camas");
-      assert.equal(await m.locator(".ent-escribir").count(), 0, "el médico no escribe la historia");
-      await m.click('[aria-label="Mi cuenta"]');
-      assert.match(await m.textContent('aside[aria-label="Mi cuenta"]'), /Médico UCI · solo lectura/);
-      await c.close();
     });
-
-    await prueba("Médico UCI en el PC: la unidad, la sábana de cada paciente, ↑ ↓ para cambiar, la APK y la lista del día", async () => {
-      const c = await navegador.newContext({ viewport: { width: 1366, height: 820 } });
-      const m = await c.newPage();
-      vigilar(m);
-      await m.goto(URL + "#celular");
-      await m.fill("#rut", "medico.uci@demo.upc");
-      await m.fill("#pin", "kine");
-      await m.click("button[type=submit]");
-      // El mismo enlace y la misma cuenta: en pantalla ancha, Kaptus de escritorio (no la app del celular).
-      await m.waitForSelector(".mpc .mpc-grilla");
-      assert.equal(await m.locator(".app-cel").count(), 0, "no es la app del celular");
-      const n = await m.locator(".mpc-tarjeta").count();
-      assert.ok(n > 0, "una tarjeta por cama ocupada");
-      await m.click('.mpc-filtros button:has-text("En VM")');
-      assert.ok(await m.locator(".mpc-tarjeta").count() <= n, "el filtro En VM acota");
-      await m.click('.mpc-filtros button:has-text("Todas")');
-      await m.locator(".mpc-tarjeta").first().click();
-      await m.waitForSelector(".mpc-detalle .sabana-vista");
-      const primera = await m.locator(".mpc-detalle").getAttribute("aria-label");
-      assert.match(await m.textContent(".mpc-ficha"), /Ingreso \d\d-\d\d-\d{4}/, "fecha de ingreso a la vista");
-      // Sin evoluciones ni botones de registrar.
-      for (const t of ["Monitorización", "Guardar", "Dar de alta"]) assert.equal(await m.locator(`.mpc button:has-text("${t}")`).count(), 0, "sin " + t);
-      await m.keyboard.press("ArrowDown");
-      await m.waitForFunction((a) => document.querySelector(".mpc-detalle")?.getAttribute("aria-label") !== a, primera);
-      await m.click('.mpc-pestanas [role=tab]:has-text("APK")');
-      await m.waitForSelector(".mpc-apk-vista");
-      await m.click('button:has-text("Lista del día para imprimir")');
-      await m.frameLocator(".visor-hoja-marco").locator("text=Pacientes UCI").waitFor();
-      await m.click('.visor-hoja [aria-label="Cerrar"]');
-      await m.click(".mpc-marca");
-      await m.waitForSelector(".mpc-grilla");
-      await m.click('button:has-text("Salir")');
-      await m.waitForSelector("#rut");
-      await c.close();
-    });
-
     await prueba("cambiar un paciente de cama: solo a camas libres, y todo lo suyo lo sigue", async () => {
       // Se libera la 16 desde el celular (una cama libre es el unico destino posible).
       await cel.goto(URL + "#celular");
@@ -1752,11 +1744,18 @@ async function esperarServidor() {
       await dlg.locator('.ronda-hall:has-text("Filtro HME vencido")').waitFor();
       await dlg.locator('button:has-text("Revisada y volver")').click();
       await dlg.waitFor({ state: "detached" });
-      assert.match(await cel.textContent('button[aria-label="Sala · Cama 2"] .sala8-n'), /✓/);
+      assert.equal(await cel.getAttribute('.sala8-celda:has(button[aria-label="Sala · Cama 2"]) .sala8-casilla', "aria-pressed"), "true");
       // Cama 2 es de Diego (01–06): la campana le avisa.
       await cel.click('button.bt-cab[aria-label^="Avisos"]');
       await cel.waitForSelector('[role=dialog][aria-label="Avisos"]');
       assert.match(await cel.textContent('[role=dialog][aria-label="Avisos"]'), /Cama 2 · Ronda[\s\S]*Filtro HME vencido/);
+      // 29-nov-2026 (Diego): en un filtro el aviso dice «Cambiar»; un toque registra el cambio con la etiqueta de hoy.
+      const avHme = cel.locator('.aviso-con-cambio:has-text("Cama 2 · Ronda"):has-text("Filtro HME vencido")');
+      assert.match(await avHme.locator(".ir").textContent(), /Cambiar/);
+      await avHme.locator(".fila-aviso").click();
+      await avHme.locator('button:has-text("Cambiado hoy")').click();
+      await cel.waitForSelector('.toast-app:has-text("cambio de filtro HME registrado")');
+      await cel.waitForFunction(() => !/Filtro HME vencido/.test(document.querySelector('[role=dialog][aria-label="Avisos"]')?.textContent || ""));
       await cel.click(".velo-inicio", { position: { x: 20, y: 20 } });
       // La sala en 8 bits con el inventario del RCE (25-nov-2026): tocar deja en la sala, otro toque pone
       // en uso o mueve, y «sigue igual» confirma la ronda. Cada toque se guarda (la cola los sube).
@@ -1800,10 +1799,23 @@ async function esperarServidor() {
       await sDlg.locator('.sala8-destinos button:text-is("Cama 5")').click();
       await cel.waitForTimeout(300);
       assert.equal(await sDlg.locator('button[aria-label="En la sala · V60 Nº1"]').count(), 0, "el V60 salió de la cama 4");
+      // 28-nov-2026: traerlo de vuelta desde OTRA cama pide confirmar («¿Moverlo a Cama 4?»).
+      await sDlg.locator('.sala8-secs button:text-is("VNI")').click();
+      assert.equal(await sDlg.locator('button[aria-label="Agregar · V60 Nº1"] small').textContent(), "Cama 5", "el celular lo anota en la cama nueva, no en el pasillo");
+      await sDlg.locator('button[aria-label="Agregar · V60 Nº1"]').click();
+      await sDlg.locator('[role=alertdialog][aria-label="Mover V60 Nº1"]').waitFor({ timeout: 4000 });
+      assert.match(await sDlg.locator(".mover-aviso").textContent(), /está en Cama 5[\s\S]*¿Moverlo a Cama 4\?/);
+      await sDlg.locator('.mover-aviso button:text-is("Cancelar")').click();
+      assert.equal(await sDlg.locator('button[aria-label="En la sala · V60 Nº1"]').count(), 0, "cancelar no lo mueve");
       await sDlg.locator('button:has-text("Sigue igual")').click();
       await sDlg.waitFor({ state: "detached" });
       assert.match(await cel.textContent('button[aria-label="Sala · Cama 4"]'), /Savina 3/);
-      assert.match(await cel.textContent('button[aria-label="Sala · Cama 4"] .sala8-n'), /✓/);
+      assert.equal(await cel.getAttribute('.sala8-celda:has(button[aria-label="Sala · Cama 4"]) .sala8-casilla', "aria-pressed"), "true", "confirmada desde adentro: la casilla queda marcada");
+      // 28-nov-2026: la casilla confirma desde afuera, sin entrar; el botón del sector confirma las que faltan.
+      await cel.click('button[aria-label="Confirmar que sigue igual · Cama 1"]');
+      await cel.waitForSelector('.sala8-celda:has(button[aria-label="Sala · Cama 1"]) .sala8-casilla[aria-pressed="true"]');
+      assert.equal(await cel.locator('[role=dialog][aria-label="Equipo · Cama 1"]').count(), 0, "la casilla no entra a la cama");
+      await cel.click(".sala8-sector");
       // Cama libre (25-nov-2026): los ventiladores habitan la cama aunque no haya paciente.
       let libreOk = false;
       for (const secc of ["Adelante", "Medio", "Atrás"]) {
@@ -1838,6 +1850,17 @@ async function esperarServidor() {
       await cel.waitForSelector('.toast-app:has-text("Savina 4 queda en préstamos · Intermedio")');
       await pDlg.locator('button[aria-label="Volver a la sala"]').click();
       await cel.waitForSelector('button[aria-label="Préstamos · Savina 4"]');
+      // 28-nov-2026: en bodega, un equipo NUEVO desde la grilla en 8 bits (modelo + número) se carga al stock.
+      await cel.click('.sala8-secs button:text-is("Bodega")');
+      await cel.click('button[aria-label="Agregar a bodega"]');
+      const nDlg = cel.locator('[role=dialog][aria-label="Agregar a bodega"]');
+      await nDlg.locator('button:has-text("Equipo nuevo")').click();
+      await nDlg.locator('button[aria-label="Modelo · Vela"]').click();
+      await nDlg.locator('[aria-label="Número del equipo nuevo"] button[aria-label="9"]').click();
+      await nDlg.locator('button:has-text("Agregar a bodega: Vela 9")').click();
+      await cel.waitForSelector('.toast-app:has-text("Vela 9 agregado a la bodega")');
+      await nDlg.locator('button[aria-label="Volver a la sala"]').click();
+      await cel.waitForSelector('button[aria-label="Bodega · Vela 9"]');
       await cel.click('.sala8-secs button:text-is("Stock")');
       await cel.click('button[aria-label="Ficha · Savina 4"]');
       const fDlg = cel.locator('[aria-label="Ficha · Savina 4"].ficha-equipo');

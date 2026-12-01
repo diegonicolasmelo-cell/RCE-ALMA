@@ -40,7 +40,10 @@ describe("la app servida por Apps Script", () => {
   it("si Google falla o no contesta, es 'sin conexión' y la cola reintenta", async () => {
     const falla = googleFalso(() => ({ falla: new Error("x") }));
     const api = crearApiRemota(transporteAppsScript(falla.gs), { appToken: "APP", stationToken: null });
-    expect(await api.sincronizar({ episodios: [], controles: [], eventos: [], apk: [] })).toEqual({ ok: false, error: "SIN_CONEXION" });
+    // Un error de Apps Script con texto se muestra tal cual (29-nov-2026); la cola lo reintenta igual.
+    expect(await api.sincronizar({ episodios: [], controles: [], eventos: [], apk: [] })).toEqual({ ok: false, error: "FALLA_SERVIDOR: x" });
+    const red = googleFalso(() => ({ falla: new Error("NetworkError: connection failure") }));
+    expect(await crearApiRemota(transporteAppsScript(red.gs), { appToken: "APP", stationToken: null }).sincronizar({ episodios: [], controles: [], eventos: [], apk: [] })).toEqual({ ok: false, error: "SIN_CONEXION" });
 
     vi.useFakeTimers();
     const mudo = googleFalso(() => null);

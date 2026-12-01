@@ -20,6 +20,7 @@ import {
   eventosSinMonitorizar,
   columnasApk,
   documentoApkHtml,
+  calcularPbw,
 } from "@core/index";
 import type { Control, Episodio, EventoClinico, ValidacionApk } from "@core/index";
 import { useServicios } from "../app/contexto";
@@ -32,6 +33,7 @@ import { useAtras } from "./Inicio";
 import { FichaAlma } from "./FichaAlma";
 import { VisorHoja } from "./VisorHoja";
 import { AbrirConRut } from "./AbrirConRut";
+import { MetasChips, MetasEngranaje } from "./MetasCama";
 import { fechaIngreso, htmlListaDelDia, textoViaCama } from "./listaDia";
 import { CompletarRce, PreguntaMismo, esNombreProvisorio } from "./ingresoRce";
 import { useReflejoRce } from "./reflejoRce";
@@ -199,6 +201,8 @@ export function ListaCamas() {
                 >
                   <ArrowLeftRight size={17} aria-hidden />
                 </button>}
+                {/* 30-nov-2026 (Diego): las metas del paciente se fijan con el engranaje (no el médico). */}
+                {!lectura && <MetasEngranaje ep={ep} eventos={eventos} />}
               </span>
               {/* Egreso rapido (Diego, 22-nov-2026): en todas las tarjetas, mias y de otros colegas. Abre el
                   egreso de Eventos, que pide el destino y la confirmacion: un toque no da de alta a nadie. */}
@@ -235,6 +239,7 @@ export function ListaCamas() {
                 Falta para el REM: {[ep.rangoEdad === null ? "edad" : null, ep.categoriaRem === null ? "diagnóstico" : null].filter(Boolean).join(" y ")} ›
               </button>
             )}
+            <MetasChips ep={ep} eventos={eventos} ultimo={ultimo} pbw={calcularPbw(ep.tallaCm, ep.sexo)} />
             <div className="row" style={{ gap: 6 }}>
               {/* La pauta APK se abre al tocarla (28-nov-2026, Diego: el médico «solo mira el APK»). */}
               {apks.length > 0 ? (

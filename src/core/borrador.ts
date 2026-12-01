@@ -76,7 +76,8 @@ export const CAMPOS_VENT_OBSERVADOS: readonly CampoVent[] = [
   "volMinuto",
   "fuga",
   "ie",
-  "compliance"
+  "compliance",
+  "pOclusion"
 ];
 
 export interface BorradorInfusion {
@@ -139,6 +140,7 @@ export interface BorradorControl {
   tos: EficienciaTos | null;
   flujoPicoTos: string;
   deglucion: Deglucion | null;
+  testAzul: "POSITIVO" | "NEGATIVO" | null;
 
   terapiaFisica: EstadoTerapiaFisica | null;
   actividades: string[];
@@ -246,6 +248,7 @@ export function crearBorradorNuevoControl(
     tos: null,
     flujoPicoTos: "",
     deglucion: null,
+    testAzul: null,
 
     terapiaFisica: null,
     actividades: [],
@@ -428,7 +431,8 @@ export function materializarControl(b: BorradorControl, datos: DatosMaterializac
     musculaturaAccesoria: pideMusculaturaAccesoria(b.modalidad) ? b.musculaturaAccesoria : null,
     volMinuto: campo("volMinuto"),
     ie: campo("ie"),
-    compliance: campo("compliance")
+    compliance: campo("compliance"),
+    pOclusion: campo("pOclusion")
   };
 
   const m = datos.monitoreo;
@@ -494,7 +498,8 @@ export function materializarControl(b: BorradorControl, datos: DatosMaterializac
       cantidad: hayAspectoDeSecreciones(b.aspecto) ? b.cantidad : null,
       tos: b.tos,
       flujoPicoTos: medicionDe(b.flujoPicoTos),
-      deglucion: b.deglucion
+      deglucion: b.deglucion,
+      testAzul: b.testAzul ?? null
     },
     terapiaFisica: {
       estado: tf,

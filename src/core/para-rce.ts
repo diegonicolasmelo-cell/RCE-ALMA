@@ -13,9 +13,10 @@
 import { calcularDerivados, calcularGlasgow } from "./fisiologia";
 import { infusionesActivas, semaforoDva } from "./infusiones";
 import { calcularPbw } from "./fisiologia";
-import { ASPECTOS_SECRECIONES } from "./catalogos";
+import { ASPECTOS_SECRECIONES, ESTADOS_VIGILIA } from "./catalogos";
 import { etiquetaEquipo } from "./equipos";
 import { describirEvento } from "./nota-alma";
+import { metasADatos } from "./metas";
 import type { Control, Episodio, EquipoEnSala, EventoClinico, Modalidad, ValidacionApk, ViaAerea } from "./tipos";
 
 /** Un control o un evento listo para el RCE. */
@@ -139,8 +140,13 @@ export function controlParaRce(c: Control, ep: Episodio, eventos: readonly Event
     KAP_DVA_DETALLE: dva.length ? dva.map(bomba).join(" · ").slice(0, 200) : null,
     KAP_DVA_NIVEL: dva.length ? semaforoDva(c.infusiones) : null,
     KAP_SED_DETALLE: sed.length ? sed.map(bomba).join(" · ").slice(0, 200) : null,
+    // 30-nov-2026 (Diego): sin sedantes, el RCE muestra el estado de conciencia (vigil, somnoliento…) en vez del SAS.
+    // 30-nov-2026 (Diego: «TOT N° y cm desde el celular; se pueden corregir en el PC»): el tubo y la cánula vigentes.
+    KAP_TOT_N: ep.viaAereaActual === "TET" ? ep.calibreVia : null, KAP_TOT_CM: ep.viaAereaActual === "TET" ? ep.fijacionCm : null,
+    KAP_TQT_N: ep.viaAereaActual === "TQT" ? ep.calibreVia : null, KAP_TQT_TIPO: ep.viaAereaActual === "TQT" ? ep.tipoCanula ?? null : null,
+    KAP_VIGILIA: c.vigilia ? (ESTADOS_VIGILIA.find((x) => x.val === c.vigilia)?.label ?? null) : null,
     KAP_FC: c.fc, KAP_PAS: c.pas, KAP_PAD: c.pad, KAP_PAM: d.pam,
-    RESP_SECR_CAR: aspecto || null, RESP_SECR_REOL: c.kineResp.reologia?.toLowerCase() ?? null, RESP_SECR_QTY: c.kineResp.cantidad?.toLowerCase() ?? null,
+    RESP_SECR_CAR: aspecto || null, RESP_SECR_REOL: c.kineResp.reologia?.toLowerCase() ?? null, RESP_SECR_QTY: c.kineResp.cantidad === "TOSE_DEGLUTE" ? "auto" : c.kineResp.cantidad?.toLowerCase() ?? null,
     // 28-nov-2026 (Diego: «que los datos que guardo sean los que realmente viajan»): lo que el celular
     // anotaba y no llegaba al RCE. Neuromonitoreo, manejo de secreciones, asincronía, IPAP máx. y la nota.
     KAP_PIC: c.neuro?.pic ?? null, KAP_ETCO2: c.neuro?.etco2 ?? null,
@@ -148,6 +154,8 @@ export function controlParaRce(c: Control, ep: Episodio, eventos: readonly Event
     KAP_DVE_ALT: c.neuro?.dveAlturaCmH2O ?? null,
     KAP_TOS: c.kineResp.tos ? c.kineResp.tos.toLowerCase() : null, KAP_PFT: c.kineResp.flujoPicoTos ?? null,
     KAP_DEGLUCION: c.kineResp.deglucion ? c.kineResp.deglucion.toLowerCase() : null,
+    // 30-nov-2026 (Diego): válvula de fonación con TQT: presión ocluida (corte 12 cmH₂O) y test de azul.
+    KAP_POCL: c.ventilacion.pOclusion ?? null, KAP_TEST_AZUL: c.kineResp.testAzul ? c.kineResp.testAzul.toLowerCase() : null,
     KAP_ASINCRONICO: s.soporte === "VM" ? v.asincronico === true : null,
     VENT_IPAP_MAX: vni ? v.presionMax ?? null : null,
     KAP_OBS: c.observaciones && c.observaciones.trim() ? c.observaciones.trim().slice(0, 300) : null
@@ -183,6 +191,8 @@ export function eventoRceDe(e: EventoClinico): string | null {
     case "TERAPIA_FISICA": return "KTM";
     case "IMT": return "IMT";
     case "EDUCACION": return "EDUCACION";
+    case "AET": return "AET";
+    case "METAS": return "METAS";
     case "TOMA_CULTIVO": return "CULTIVO";
     case "TRASLADO_IMAGEN": return "IMAGEN";
     case "ASISTENCIA_PROCEDIMIENTO":
@@ -199,7 +209,7 @@ export function eventoRceDe(e: EventoClinico): string | null {
     // Corrección de hora (26-nov-2026). La que vino del RCE no se le devuelve.
     case "CORRECCION_EVENTO": return e.origen === "RCE" ? null : "CORRECCION";
     // Lo que anota quien recibe la entrega: es del celular, no va al RCE.
-    case "NOTA_ENTREGA": return null;
+    case "NOTA_ENTREGA": return "NOTA_ENTREGA";
     // Cambio de cama (23-nov-2026): el RCE mueve al paciente igual que «mover a cama vacía».
     case "TRASLADO_CAMA": return "TRASLADO";
     // Cambio de ventilador u otro equipo de la sala (23-nov-2026): el RCE lo pone en la cama.
@@ -229,10 +239,11 @@ export function eventoParaRce(e: EventoClinico, ep: Episodio): ItemParaRce | nul
     hora: e.hora, dispositivo: simple("dispositivo"), sinPve: simple("sinPve"), accidental: simple("accidental"),
     exitosa: simple("exitosa"), realizada: simple("realizada"), nivel: simple("nivel"), muestra: simple("muestra"),
     destino: simple("destino"), escala: simple("escala"), total: simple("total"), razon: simple("razon"), motivo: simple("motivo"),
-    desde: simple("desde"), hasta: simple("hasta"), descripcion: simple("descripcion"),
+    desde: simple("desde"), hasta: simple("hasta"), descripcion: e.tipo === "NOTA_ENTREGA" ? e.texto.slice(0, 140) : simple("descripcion"),
     // Prellenado de la evolución del RCE (24-nov-2026): el detalle que pide cada bloque del formulario.
     duracionMin: simple("duracionMin"), via: simple("via"), calibre: simple("calibre"), fijacionCm: simple("fijacionCm"),
-    dirigidaA: simple("dirigidaA"), ems: simple("ems"), procedimiento: simple("procedimiento")
+    dirigidaA: simple("dirigidaA"), ems: simple("ems"), procedimiento: simple("procedimiento"),
+    grupo: simple("grupo"), estado: simple("estado"), borg: simple("borg"), minutos: simple("minutos"), asistencia: simple("asistencia"), ims: simple("ims")
   });
   // La misma frase que se lee en el celular (28-nov-2026, «unificar»): el RCE la muestra tal cual en la sábana
   // y en la evolución, así un evento se llama igual en los dos lados. Sin RUT ni nombres (el RCE lo revisa).
@@ -240,6 +251,9 @@ export function eventoParaRce(e: EventoClinico, ep: Episodio): ItemParaRce | nul
   if (texto && !/\b\d{1,2}\.?\d{3}\.?\d{3}-?[\dkK]\b/.test(texto)) datos["texto"] = texto;
   if (e.tipo === "ANULACION_EVENTO") Object.assign(datos, { anula: e.anulaId, motivo: e.motivo.slice(0, 200) });
   if (e.tipo === "CORRECCION_EVENTO") Object.assign(datos, { corrige: e.corrigeId, en: horaLocal(e.en), motivo: e.motivo.slice(0, 200) });
+  // 30-nov-2026: la gasometría lleva sus valores (el RCE los pone en sus casillas de GSA y la PaFi).
+  if (e.tipo === "EVALUACION_PUNTUAL" && e.escala === "GSA") for (const [k, val] of Object.entries(e.valores)) if (typeof val === "number") datos[`gsa_${k}`] = val;
+  if (e.tipo === "METAS") Object.assign(datos, metasADatos(e.metas));
   if (e.tipo === "SUSPENSION_SEDACION" || e.tipo === "SUSPENSION_DVA") Object.assign(datos, { farmacos: e.farmacos.join(", ").slice(0, 200) });
   if (e.tipo === "RONDA_EQUIPOS") Object.assign(datos, { hallazgos: e.hallazgos.map((h) => h.texto).join("; ").slice(0, 300) });
   if (e.tipo === "CAMBIO_HMEF" || e.tipo === "CAMBIO_FILTRO") {

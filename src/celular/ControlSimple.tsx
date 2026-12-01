@@ -4,6 +4,7 @@
  * teclado numerico propio (TecladoPropio). Nada mas que lo que se anota en la cama.
  */
 
+import { VentiladorMonitorizacion } from "./SalaOchoBits";
 import { Mic, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, MouseEvent, PointerEvent, ReactNode } from "react";
@@ -43,12 +44,19 @@ import {
   titularDosis,
   titularPorEscalon,
   transicionSoporte,
-  volumenObjetivoMl
+  volumenObjetivoMl,
+  estadoProno,
+  NIVELES_KTM,
+  fueraDeMeta,
+  metasVigentes,
+  MOTIVOS_KTM_NO_REALIZADA,
 } from "@core/index";
-import type { BorradorControl, CampoVent, GrupoInfusion, IdInfusion, Modalidad, MotivoExtubacionSinPve, ValorSas } from "@core/index";
+import type { EventoClinico } from "@core/index";
+import type { BorradorControl, CampoVent, GrupoInfusion, IdInfusion, Modalidad, MotivoExtubacionSinPve, NivelKtm, ValorSas, ClaveMeta } from "@core/index";
 import { useApp } from "../app/store";
 import { useServicios } from "../app/contexto";
 import { horaDe, textoNum } from "../app/util";
+import { baseEvento } from "./eventos-ui";
 import type { ContextoCama } from "./contextoCama";
 import { PanelEquipos, PesoIdeal } from "./TabControl";
 import { TECLADO_PROPIO, tecladoRango } from "./TecladoPropio";
@@ -164,6 +172,14 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ieSug]);
   const d = calcularDerivados(materializarControl(b, { id: "tmp", numero: 0, ahora: new Date(0), viaAerea: ep.viaAereaActual, monitoreo: ep.monitoreo }), pbw);
+  // 30-nov-2026 (Diego): fuera de meta la casilla solo cambia de COLOR (sin texto, para no ocupar espacio).
+  const metas = metasVigentes(ep, ctx.eventos);
+  useEffect(() => {
+    const pinta = (id: string, clave: ClaveMeta, v: unknown): void => { document.getElementById(id)?.classList.toggle("fuera-meta", fueraDeMeta(metas, clave, v)); };
+    pinta("calc-pam", "pam", d.pam); pinta("in-spo2", "spo2", b.spo2); pinta("in-sas", "sas", b.sas); pinta("in-neuro-pic", "pic", b.neuro.pic);
+    pinta("in-vent-pPlateau", "pplat", b.vent.pPlateau);
+    pinta("in-vent-vtEspirado", "vt", d.vtEspiradoPorKg); pinta("in-vent-vtProgramado", "vt", d.vtProgramadoPorKg);
+  });
   const mlKg = (v: string): string => {
     const n = medicionDe(v);
     return n === null ? `6 ml/kg ${volumenObjetivoMl(pbw, 6)} · 8 ml/kg ${volumenObjetivoMl(pbw, 8)} (PI ${String(pbw).replace(".", ",")} kg)` : `${String(Math.round((n / pbw) * 10) / 10).replace(".", ",")} ml/kg de peso ideal`;
@@ -260,7 +276,7 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
           </div>
         </Fila>
         <Fila etiqueta="PAM" unidad="mmHg">
-          <div className="calc" aria-live="polite">{textoNum(pam)}</div>
+          <div id="calc-pam" className="calc" aria-live="polite">{textoNum(pam)}</div>
         </Fila>
         <Fila etiqueta="SpO₂" unidad="%" {...vz("spo2")}>
           <Num id="in-spo2" campo="spo2" etiqueta="Saturación" valor={b.spo2} onCambio={set("spo2")} />
@@ -476,7 +492,7 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
                 return { ...x, aspecto, ...(hayAspectoDeSecreciones(aspecto) ? {} : { reologia: null, cantidad: null }) };
               })}>
               <option value="">—</option>
-              {ASPECTOS_SECRECIONES.map((a) => <option key={a.val} value={a.val}>{a.label}</option>)}
+              {ASPECTOS_SECRECIONES.filter((a) => ep.viaAereaActual === "TQT" || !/TINTE_AZUL/.test(a.val)).map((a) => <option key={a.val} value={a.val}>{a.label}</option>)}
             </select>
           </Fila>
           {hayAspectoDeSecreciones(b.aspecto) && (
@@ -490,11 +506,16 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
                 </select>
               </Fila>
               <Fila etiqueta="Cantidad">
-                <select id="in-cantidad" aria-label="Cantidad de secreciones" value={b.cantidad ?? ""} onChange={(e) => editar((x) => ({ ...x, cantidad: (e.target.value || null) as typeof x.cantidad }))}>
+                <select id="in-cantidad" aria-label="Cantidad de secreciones" value={b.cantidad ?? ""} onChange={(e) => editar((x) => {
+                  const cantidad = (e.target.value || null) as typeof x.cantidad;
+                  // 30-nov-2026 (Diego): «tose, moviliza y deglute» = tos eficiente y deglución presente.
+                  return cantidad === "TOSE_DEGLUTE" ? { ...x, cantidad, tos: x.tos ?? "EFICIENTE", deglucion: x.deglucion ?? "PRESENTE" } : { ...x, cantidad };
+                })}>
                   <option value="">—</option>
                   <option value="ESCASA">Escasa</option>
                   <option value="MODERADA">Moderada</option>
                   <option value="ABUNDANTE">Abundante</option>
+                  {(!artificial || b.modalidad === "VALVULA_FONACION") && <option value="TOSE_DEGLUTE">Tose, moviliza y deglute</option>}
                 </select>
               </Fila>
             </>
@@ -506,6 +527,15 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
               <option value="DEFICIENTE">Deficiente</option>
             </select>
           </Fila>
+          {ep.viaAereaActual === "TQT" && (
+            <Fila etiqueta="Test de azul">
+              <select id="in-test-azul" aria-label="Test de azul de metileno" value={b.testAzul ?? ""} onChange={(e) => editar((x) => ({ ...x, testAzul: (e.target.value || null) as typeof x.testAzul }))}>
+                <option value="">—</option>
+                <option value="NEGATIVO">Negativo (no se aspira azul)</option>
+                <option value="POSITIVO">Positivo (se aspira azul)</option>
+              </select>
+            </Fila>
+          )}
           <Fila etiqueta="Deglución">
             <select id="in-deglucion" aria-label="Deglución" value={b.deglucion ?? ""} onChange={(e) => editar((x) => ({ ...x, deglucion: (e.target.value || null) as typeof x.deglucion }))}>
               <option value="">—</option>
@@ -514,6 +544,11 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
           </Fila>
         </section>
       )}
+      {/* 30-nov-2026 (Diego): acceso rápido a la KTM, debajo de las secreciones. Queda como evento. */}
+      <KtmMonitorizacion ctx={ctx} />
+      {/* 29-nov-2026 (Diego): el ventilador también se anota desde aquí; va a la ronda, no a la sábana. */}
+      <PosicionMonitorizacion ctx={ctx} />
+      {<VentiladorMonitorizacion ep={ep} ultimo={ultimo} />}
       {local && (
         <div className="row" style={{ justifyContent: "space-between" }}>
           <span className="small muted">Modo demostración:</span>
@@ -521,5 +556,131 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Posición en la monitorización (29-nov-2026, Diego: «cuando uno inicia el evento de prono… me aparecería prono
+ * de forma predeterminada y lo podría supinar desde el monitoreo, y eso se debería registrar como evento»).
+ * Solo aparece mientras el paciente está en prono. «Supinar» registra el evento SUPINACION con la hora real.
+ */
+/**
+ * 🦵 KTM rápida desde la monitorización (30-nov-2026, Diego): «realizada con su nivel; si quiero la describo (Borg, IMS,
+ * tiempo, asistencia); si no, suspendida o contraindicada con su motivo». Se registra como el evento de siempre
+ * (TERAPIA_FISICA), con la hora actual: va a la estadística, al REM y a la evolución del RCE.
+ */
+function KtmMonitorizacion({ ctx }: { ctx: ContextoCama }) {
+  const { ep, rutAutor } = ctx;
+  const { repo } = useServicios();
+  const avisar = useApp((s) => s.avisar);
+  const [estado, setEstado] = useState<"" | "REALIZADA" | "SUSPENDIDA" | "CONTRAINDICADA">("");
+  const [nivel, setNivel] = useState("");
+  const [describir, setDescribir] = useState(false);
+  const [d, setD] = useState({ borg: "", ims: "", min: "", asis: "" });
+  const [motivo, setMotivo] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const num = (t: string): number | null => (t.trim() === "" || Number.isNaN(Number(t.replace(",", "."))) ? null : Number(t.replace(",", ".")));
+  const listo = estado === "REALIZADA" ? nivel !== "" : estado !== "" && motivo !== "";
+  const registrar = async (): Promise<void> => {
+    if (!listo || ocupado) return;
+    setOcupado(true);
+    try {
+      const real = estado === "REALIZADA";
+      await repo.registrarEvento({
+        ...baseEvento(ep, rutAutor, new Date()), tipo: "TERAPIA_FISICA", realizada: real, estado,
+        nivel: real ? (Number(nivel) as NivelKtm) : null, ems: false, ims: real && describir ? num(d.ims) : null, motivo: real ? null : motivo,
+        borg: real && describir ? num(d.borg) : null, minutos: real && describir ? num(d.min) : null, asistencia: real && describir && d.asis ? d.asis : null
+      } as EventoClinico);
+      avisar(real ? `KTM nivel ${nivel} registrada a las ${horaDe(new Date())}.` : `KTM ${estado.toLowerCase()} registrada.`);
+      setEstado(""); setNivel(""); setMotivo(""); setDescribir(false); setD({ borg: "", ims: "", min: "", asis: "" });
+    } finally { setOcupado(false); }
+  };
+  return (
+    <section aria-label="KTM">
+      <h2>KTM</h2>
+      <Fila etiqueta="KTM">
+        <select id="in-ktm" aria-label="KTM" value={estado} onChange={(e) => setEstado(e.target.value as typeof estado)}>
+          <option value="">—</option>
+          <option value="REALIZADA">Realizada</option>
+          <option value="SUSPENDIDA">Suspendida</option>
+          <option value="CONTRAINDICADA">Contraindicada</option>
+        </select>
+      </Fila>
+      {estado === "REALIZADA" && (
+        <>
+          <Fila etiqueta="Nivel">
+            <select id="in-ktm-nivel" aria-label="Nivel KTM" value={nivel} onChange={(e) => setNivel(e.target.value)}>
+              <option value="">—</option>
+              {NIVELES_KTM.map((n) => <option key={n.nivel} value={String(n.nivel)}>{n.titulo}</option>)}
+            </select>
+          </Fila>
+          <label className="small" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            <input type="checkbox" checked={describir} onChange={(e) => setDescribir(e.target.checked)} /> Describir (Borg, IMS, tiempo, asistencia)
+          </label>
+          {describir && (
+            <>
+              <Fila etiqueta="Borg (0-10)"><input inputMode="decimal" aria-label="Borg" value={d.borg} onChange={(e) => setD({ ...d, borg: e.target.value })} /></Fila>
+              <Fila etiqueta="IMS (0-10)"><input inputMode="numeric" aria-label="IMS" value={d.ims} onChange={(e) => setD({ ...d, ims: e.target.value })} /></Fila>
+              <Fila etiqueta="Tiempo (min)"><input inputMode="numeric" aria-label="Tiempo en minutos" value={d.min} onChange={(e) => setD({ ...d, min: e.target.value })} /></Fila>
+              <Fila etiqueta="Asistencia">
+                <select aria-label="Nivel de asistencia" value={d.asis} onChange={(e) => setD({ ...d, asis: e.target.value })}>
+                  <option value="">—</option>
+                  {["Independiente", "Supervisado", "Mínima", "Moderada", "Máxima", "Total"].map((x) => <option key={x}>{x}</option>)}
+                </select>
+              </Fila>
+            </>
+          )}
+        </>
+      )}
+      {(estado === "SUSPENDIDA" || estado === "CONTRAINDICADA") && (
+        <Fila etiqueta="Motivo">
+          <select id="in-ktm-motivo" aria-label="Motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)}>
+            <option value="">—</option>
+            {MOTIVOS_KTM_NO_REALIZADA.map((m) => <option key={m}>{m}</option>)}
+          </select>
+        </Fila>
+      )}
+      {estado && <button type="button" className="btn primary" disabled={!listo || ocupado} onClick={() => void registrar()}>Registrar KTM</button>}
+    </section>
+  );
+}
+
+function PosicionMonitorizacion({ ctx }: { ctx: ContextoCama }) {
+  const { ep, eventos, ahora, rutAutor } = ctx;
+  const { repo } = useServicios();
+  const avisar = useApp((s) => s.avisar);
+  const [confirmar, setConfirmar] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const p = estadoProno(eventos, ahora);
+  if (!p.enProno) return null;
+  const desde = p.inicioCicloActual ? horaDe(new Date(p.inicioCicloActual)) : "";
+  const supinar = async (): Promise<void> => {
+    if (ocupado) return;
+    setOcupado(true);
+    try {
+      await repo.registrarEvento({ ...baseEvento(ep, rutAutor, new Date()), tipo: "SUPINACION" } as EventoClinico);
+      avisar(`Supinado a las ${horaDe(new Date())}. Quedó registrado como evento.`);
+      setConfirmar(false);
+    } finally { setOcupado(false); }
+  };
+  return (
+    <section aria-label="Posición">
+      <h2>Posición</h2>
+      <Fila etiqueta="Posición">
+        <div className="posicion-mon">
+          <span className="chip-prono"><b>Prono</b>{desde ? ` desde ${desde}` : ""} · {textoNum(Math.round(p.horasAcumuladas * 10) / 10)} h</span>
+          {!confirmar && <button type="button" className="btn sm" onClick={() => setConfirmar(true)}>Supinar</button>}
+        </div>
+      </Fila>
+      {confirmar && (
+        <div className="mover-aviso" role="alertdialog" aria-label="Supinar">
+          <p style={{ margin: "0 0 8px" }}>¿Supinar ahora? Se registra el evento con la hora actual.</p>
+          <div className="row" style={{ gap: 8 }}>
+            <button type="button" className="btn primary" disabled={ocupado} onClick={() => void supinar()}>Supinar</button>
+            <button type="button" className="btn" onClick={() => setConfirmar(false)}>Cancelar</button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

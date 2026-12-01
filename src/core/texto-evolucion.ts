@@ -208,6 +208,8 @@ function parametrosVmi(c: Control, pbw: number): string[] {
   if (controlada && v.autoPeep !== null) p.push(`autoPEEP ${coma(v.autoPeep)} cmH₂O`);
   if (d.drivingPressure === null && d.compliance === null && mecanicaBloqueadaPorAsincronia(v)) p.push("mecánica estática no valorable por asincronía");
   if (d.tobin !== null) p.push(`índice de Tobin ${Math.round(d.tobin)}`);
+  // 30-nov-2026 (Diego): con válvula de fonación, la presión ocluida y su lectura (corte 12 cmH₂O).
+  n(v.pOclusion ?? null, (y) => `P vía aérea ocluida ${coma(y)} cmH₂O (${y <= 12 ? "tolera" : "no tolera"})`);
   return p;
 }
 
@@ -264,7 +266,7 @@ function textoSecreciones(c: Control): string {
   const k = c.kineResp;
   if (!k.aspecto) return "";
   if (k.aspecto === "NINGUNA") return "sin secreciones";
-  const cant = k.cantidad ? ` en ${k.cantidad.toLowerCase()} cantidad` : "";
+  const cant = k.cantidad === "TOSE_DEGLUTE" ? ", las tose, moviliza y deglute" : k.cantidad ? ` en ${k.cantidad.toLowerCase()} cantidad` : "";
   // «secreciones mucosas fluidas»: la reologia concuerda en plural con «secreciones».
   const plural = (x: string): string => (/[aeiouáéíóú]$/.test(x) ? `${x}s` : x);
   const reo = k.reologia ? plural(k.reologia.toLowerCase()) : "";
@@ -276,6 +278,7 @@ function textoTos(c: Control): string {
   const p: string[] = [];
   if (k.tos) p.push(`tos ${k.tos === "EFICIENTE" ? "eficiente" : "deficiente"}`);
   if (k.flujoPicoTos !== null) p.push(`flujo pico de tos ${k.flujoPicoTos} L/min`);
+  if (k.testAzul) p.push(`test de azul ${k.testAzul.toLowerCase()}`);
   if (k.deglucion) p.push(`deglución ${OPCIONES_DEGLUCION.find((d) => d.val === k.deglucion)?.label.toLowerCase() ?? ""}`.trim());
   return p.join(", ");
 }
@@ -340,7 +343,7 @@ function controlTras(ev: EventoClinico, controles: readonly Control[]): Control 
 const CAMBIAN_SOPORTE = new Set<EventoClinico["tipo"]>(["EXTUBACION_PROGRAMADA", "AUTOEXTUBACION", "REINTUBACION", "TRAQUEOSTOMIA", "DECANULACION", "DESVINCULACION", "RECONEXION"]);
 
 /** Los eventos que no se narran: pasos internos de un flujo, filtros y cambios administrativos. */
-const SIN_NARRAR = new Set<EventoClinico["tipo"]>(["CONTROL_PVE", "EVALUACION_PVE", "REEVAL_POST_EXTUB", "CAMBIO_HMEF", "CAMBIO_FILTRO", "CAMBIO_EQUIPOS", "TERAPIA_FISICA", "IMT", "EDUCACION", "EVALUACION_PUNTUAL"]);
+const SIN_NARRAR = new Set<EventoClinico["tipo"]>(["CONTROL_PVE", "EVALUACION_PVE", "REEVAL_POST_EXTUB", "CAMBIO_HMEF", "CAMBIO_FILTRO", "CAMBIO_EQUIPOS", "TERAPIA_FISICA", "IMT", "EDUCACION", "EVALUACION_PUNTUAL", "METAS"]);
 
 /** Narra los eventos del periodo, en orden, juntando la PVE con su extubacion. */
 export function narrarEventos(eventosPeriodo: readonly EventoClinico[], todosEventos: readonly EventoClinico[], controles: readonly Control[], pbw: number): string[] {

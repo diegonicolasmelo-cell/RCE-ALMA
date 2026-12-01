@@ -41,6 +41,10 @@ describe("RCE by Kaptus: traducción al idioma del RCE", () => {
       KAP_TOS: "deficiente", KAP_PFT: 120, KAP_DEGLUCION: "esporadica", KAP_ASINCRONICO: true, KAP_OBS: "Queda acoplado a VMI protectora." });
   });
 
+  it("30-nov: «tose, moviliza y deglute» viaja como la cantidad 'auto' del RCE", () => {
+    const c = unControl({ kineResp: { ...unControl().kineResp, aspecto: "MUCOSA", cantidad: "TOSE_DEGLUTE" } } as never);
+    expect(controlParaRce(c, unEpisodio())!.datos.RESP_SECR_QTY).toBe("auto");
+  });
   it("la sedación viaja con los fármacos del RCE y el escalón más alto (25-nov)", () => {
     const ep = unEpisodio({ cama: "UCI-04" });
     const con = (infusiones: object) => controlParaRce(unControl({ infusiones } as never), ep)!.datos;
@@ -63,6 +67,8 @@ describe("RCE by Kaptus: traducción al idioma del RCE", () => {
     expect(r.datos).toMatchObject({ dispositivo: "CNAF", hora: "10:40" });
     const ktm = unEvento<EventoClinico>({ tipo: "TERAPIA_FISICA", realizada: true, nivel: 3, ems: false } as never);
     expect(eventoParaRce(ktm, ep)).toMatchObject({ evento: "KTM", datos: { nivel: 3, realizada: true } });
+    // 30-nov-2026: la AET es un evento con su grupo.
+    expect(eventoParaRce(unEvento<EventoClinico>({ tipo: "AET", grupo: "IIIC" } as never), ep)).toMatchObject({ evento: "AET", datos: { grupo: "IIIC" } });
     // Desde el 23-nov los cambios de filtro sí viajan (la ronda corrige la fecha de etiqueta en el RCE).
     const filtro = unEvento<EventoClinico>({ tipo: "CAMBIO_FILTRO", elemento: "TRACHCARE", fechaEtiqueta: "2026-11-21" } as never);
     expect(eventoParaRce(filtro, ep)).toMatchObject({ evento: "FILTRO", datos: { k: "tc", fecha: "2026-11-21" } });

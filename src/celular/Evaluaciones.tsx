@@ -1,4 +1,5 @@
 import { Timer } from "lucide-react";
+import { LectorInforme } from "./LectorInforme";
 import { useState } from "react";
 import type { MouseEvent } from "react";
 import {
@@ -247,6 +248,13 @@ export function Evaluaciones({ ctx }: { ctx: ContextoCama }) {
         {corrige && <div className="notice good small">Ya está registrado. Lo que guardes ahora lo reemplaza: es un dato único del episodio.</div>}
         <section aria-label={def.nombre}>
           <h2>{titulo[def.id] ?? def.nombre}</h2>
+          {def.id === "GSA" && (
+            <LectorInforme onLeido={(vals, h) => {
+              setV((x) => ({ ...x, ...vals }));
+              setTextos((x) => ({ ...x, ...Object.fromEntries(Object.entries(vals).map(([k, n]) => [k, String(n)])) }));
+              if (h) setHora(h);
+            }} />
+          )}
           {def.id === "MRC_SS" ? (
             <>
               <div className="lado"><span /><span><span>Der.</span><span>Izq.</span></span></div>

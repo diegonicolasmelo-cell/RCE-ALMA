@@ -33,6 +33,18 @@ describe("Lo hecho en el RCE se refleja en Kaptus (28-nov-2026)", () => {
     expect(reflejoDelRce([c(4, { va: "TOT", vaDesde: "2026-11-28 08:00" })], [ep], camaRce)).toEqual([]);
     expect(reflejoDelRce([c(4, { va: "TQT", calibre: "8", vaDesde: "2026-11-28 11:00" })], [ep], camaRce)).toMatchObject([{ tipo: "VIA", via: "TQT", calibre: "8" }]);
   });
+  it("30-nov: tubo corregido en el PC vuelve al celular solo si es más nuevo que su último evento de tubo; los días previos siempre", () => {
+    const ep = unEpisodio({ cama: "UCI-04", pidRce: "pid-4-aaaa", viaAereaActual: "TET", calibreVia: "7,5", fijacionCm: "22", viaDesde: isoDeLocal("2026-11-28 08:00")! });
+    // El PC corrigió a las 12:00: vuelve al celular.
+    expect(reflejoDelRce([c(4, { calibre: "8.0", cm: "24", tsDatosVa: "2026-11-28 12:00" })], [ep], camaRce)).toMatchObject([{ tipo: "DATOS_VIA", calibre: "8.0", cm: "24" }]);
+    // Pero si el celular cambió el tubo después (13:00), la corrección vieja del PC no lo pisa.
+    const cambio = unEvento({ tipo: "CAMBIO_TUBO", episodioId: ep.id, registradoEn: isoDeLocal("2026-11-28 13:00")!, calibre: "7,5", fijacionCm: "22", motivo: "OTRO" } as never);
+    expect(reflejoDelRce([c(4, { calibre: "8.0", cm: "24", tsDatosVa: "2026-11-28 12:00" })], [ep], camaRce, () => [cambio])).toEqual([]);
+    // Mismo valor con coma o punto: no hay nada que corregir.
+    expect(reflejoDelRce([c(4, { calibre: "7.5", cm: "22", tsDatosVa: "2026-11-28 12:00" })], [ep], camaRce)).toEqual([]);
+    // Los días previos a la UCI vienen del PC.
+    expect(reflejoDelRce([c(4, { vaPrevDias: 3 })], [ep], camaRce)).toMatchObject([{ tipo: "DATOS_VIA", diasPrevios: 3, calibre: "7,5" }]);
+  });
   it("sin censo no se hace nada", () => {
     expect(reflejoDelRce([], [unEpisodio({ pidRce: "x" })], camaRce)).toEqual([]);
   });

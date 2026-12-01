@@ -89,7 +89,8 @@ export function FichaAlma({ pacientes, inicial, ahora, onCerrar, vistaInicial = 
   const pestanas = (
     <div className="fa-pestanas" role="tablist" aria-label="Qué ver">
       <button type="button" role="tab" aria-selected={vista === "control"} onClick={() => setVista("control")}>Control</button>
-      <button type="button" role="tab" aria-selected={vista === "sabana"} onClick={() => setVista("sabana")}>Sábana</button>
+      {/* 30-nov-2026 (Diego): la sábana se abre con el botón de la tarjeta; dentro del control ya no hay pestaña. */}
+      {vistaInicial === "sabana" && <button type="button" role="tab" aria-selected={vista === "sabana"} onClick={() => setVista("sabana")}>Sábana</button>}
       <button type="button" role="tab" aria-selected={vista === "evaluaciones"} onClick={() => setVista("evaluaciones")}>Evaluaciones</button>
     </div>
   );

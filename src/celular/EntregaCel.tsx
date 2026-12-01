@@ -14,7 +14,8 @@ const fechaHora = (iso: string): string => { const d = new Date(iso); return `${
 const ddmm = (yyyymmdd: string): string => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(yyyymmdd); return m ? `${m[3]}-${m[2]}` : yyyymmdd; };
 
 type EstadoHistorias = "cargando" | { readonly error: string } | ReadonlyMap<number, HistoriaEntrega>;
-const HISTORIA_MAX = 1000;
+// 29-nov-2026 (Diego: «mil palabras es muy poco, que sea texto libre»): el tope solo protege la celda (50 000).
+const HISTORIA_MAX = 20000;
 const NOTA_MAX = 300;
 const RE_RUT = /\b\d{1,2}\.?\d{3}\.?\d{3}-?[\dkK]\b/g;
 /** Las notas de quien recibe valen para el turno que empieza: se muestran las de las últimas 14 horas. */
@@ -88,10 +89,10 @@ function EditorHistoria({ cama, inicial, onGuardada, onCerrar }: {
   return (
     <div className="ent-editor" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       <label className="small" htmlFor={`hist-${cama}`}><b>Historia clínica</b> · toca el micrófono del teclado para dictar</label>
-      <textarea id={`hist-${cama}`} value={texto} maxLength={HISTORIA_MAX} rows={7} onChange={(e) => setTexto(e.target.value)}
+      <textarea id={`hist-${cama}`} value={texto} maxLength={HISTORIA_MAX} rows={10} className="ent-hist-txt" onChange={(e) => setTexto(e.target.value)}
         placeholder="Ej.: ingresa por neumonía grave con falla respiratoria; intubado el 23-10; dos PVE fracasadas por taquipnea." />
       <div className="ent-editor-pie">
-        <span className="small muted">{texto.length} / {HISTORIA_MAX}</span>
+        <span className="small muted">{texto.length} letras</span>
         <button type="button" className="btn" onClick={onCerrar} disabled={guardando}>Cancelar</button>
         <button type="button" className="btn primary" onClick={() => void guardar()} disabled={guardando || !texto.trim()}>{guardando ? "Guardando…" : "Guardar"}</button>
       </div>

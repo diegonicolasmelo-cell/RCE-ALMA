@@ -83,6 +83,8 @@ export interface ClienteApi {
   ingresoRce(correo: string, datos: DatosIngresoRce): Promise<Resultado<{ estado: string; pid?: string; paciente: PacienteRce; avisos: readonly string[] }>>;
   /** El alta del celular también en el RCE (28-nov-2026), solo si es el mismo episodio (pid). */
   egresoRce(correo: string, cama: number, pid: string, destino: string): Promise<Resultado<{ estado: string }>>;
+  /** Carga un equipo nuevo a la bodega del RCE (28-nov-2026). Si ya existe con ese nombre, no lo duplica. */
+  altaEquipo(correo: string, nombre: string, categoria: string, modelo: string): Promise<Resultado<{ estado: string; ubicacion: string }>>;
   /** Ficha de un equipo (28-nov-2026): n.º de serie y «está donde dice». No crea equipos. */
   fichaEquipo(correo: string, equipo: string, cambios: { readonly serie?: string; readonly confirmar?: boolean }): Promise<Resultado<{ serie: string; confirmado: boolean }>>;
   /** Inventario de equipos del RCE (25-nov-2026): la sala en 8 bits elige de aquí. */
@@ -277,6 +279,11 @@ export function crearApiRemota(t: Transporte, cfg: { readonly appToken: string; 
       const p = (r["paciente"] ?? {}) as Obj;
       return { ok: true, estado: String(r["estado"] ?? ""), pid: String(r["pid"] ?? ""), paciente: { cama: Number(p["cama"]) || datos.cama, nombre: String(p["nombre"] ?? ""), edad: Number(p["edad"]) || null, ...(p["rut"] ? { rut: String(p["rut"]) } : {}) }, avisos: Array.isArray(r["avisos"]) ? (r["avisos"] as unknown[]).map(String) : [] };
     },
+    async altaEquipo(correo, nombre, categoria, modelo) {
+      const r = await post({ token: cfg.appToken, accion: "altaEquipo", correo, nombre, categoria, modelo });
+      if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
+      return { ok: true, estado: String(r["estado"] ?? ""), ubicacion: String(r["ubicacion"] ?? "") };
+    },
     async egresoRce(correo, cama, pid, destino) {
       const r = await post({ token: cfg.appToken, accion: "egresoRce", correo, cama, pid, destino });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
@@ -380,6 +387,10 @@ export function crearApiLocal(): ClienteApi {
     async ingresoRce(_correo, datos) {
       // Sin servidor (demo): no hay RCE; se da por recibido para probar la pantalla.
       return { ok: true, estado: "ingresado", paciente: { cama: datos.cama, nombre: datos.nombre ?? "", edad: datos.edad ?? null, ...(datos.rut ? { rut: datos.rut } : {}) }, avisos: [] };
+    },
+    async altaEquipo() {
+      // Sin servidor (demo): se da por creado.
+      return { ok: true, estado: "creado", ubicacion: "BODEGA" };
     },
     async egresoRce() {
       // Sin servidor (demo): no hay RCE.

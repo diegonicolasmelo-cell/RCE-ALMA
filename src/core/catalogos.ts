@@ -31,6 +31,10 @@ export const ESCALA_SAS: readonly OpcionEscala<ValorSas>[] = [
   { val: 7, label: "Agitación peligrosa", desc: "Tracciona TET o catéteres" }
 ];
 
+/** Cánulas de TQT de la unidad (30-nov-2026, Diego): todas con balón, ID 6,5 a 8,5. */
+export const CALIBRES_CANULA: readonly string[] = ["6,5", "7,0", "7,5", "8,0", "8,5"];
+export const TIPOS_CANULA: readonly string[] = ["Convencional", "Con puerto subglótico", "XL proximal", "XL distal", "Ajustable"];
+
 export const ESTADOS_VIGILIA: readonly OpcionEscala<EstadoVigilia>[] = [
   { val: "VIGIL_ALERTA", label: "Vigil / Alerta" },
   { val: "SOMNOLIENTO", label: "Somnoliento / Sopor superficial" },
@@ -243,7 +247,7 @@ export const CAMPOS_POR_MODALIDAD: Readonly<Record<Modalidad, readonly CampoVent
   CNAF_TQT: [p("flujo", "Flujo", "L/min"), p("temperatura", "Temperatura", "°C"), p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm")],
   TUBO_T: [p("flujo", "Flujo O₂", "L/min"), p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm")],
   // Valvula de fonacion: solo con TQT; el O2 adicional (L/min) es opcional.
-  VALVULA_FONACION: [p("flujo", "O₂ adicional", "L/min"), o("frTotal", "FR", "rpm")],
+  VALVULA_FONACION: [p("flujo", "O₂ adicional", "L/min"), o("frTotal", "FR", "rpm"), o("pOclusion", "P. vía aérea ocluida (tolera ≤ 12)", "cmH₂O")],
   O2_NARICERA: [p("flujo", "Flujo O₂", "L/min"), o("frTotal", "FR", "rpm")],
   O2_MASCARILLA: [p("flujo", "Flujo O₂", "L/min"), o("frTotal", "FR", "rpm")],
   O2_RESERVORIO: [p("flujo", "Flujo O₂", "L/min"), o("frTotal", "FR", "rpm")],
@@ -411,6 +415,9 @@ export const ASPECTOS_SECRECIONES: readonly { readonly val: import("./tipos").As
   { val: "HERRUMBROSA", label: "Herrumbrosas" },
   { val: "CARBONIZADA", label: "Carbonizadas" },
   { val: "BILIOSA", label: "Biliosas" },
+  // 30-nov-2026 (Diego): con TQT y test de azul.
+  { val: "MUCOSA_TINTE_AZUL", label: "Mucosas con tinte azul" },
+  { val: "MUCOPURULENTA_TINTE_AZUL", label: "Mucopurulentas con tinte azul" },
   { val: "CONTENIDO_ALIMENTICIO", label: "Contenido alimenticio" }
 ];
 export const etiquetaAspecto = (v: import("./tipos").AspectoSecreciones): string => ASPECTOS_SECRECIONES.find((a) => a.val === v)?.label ?? v;
@@ -439,7 +446,7 @@ export const MODALIDAD_POR_DISPOSITIVO: Readonly<Record<import("./tipos").Dispos
 
 /** La musculatura accesoria se observa con via aerea natural (oxigeno, CNAF o VNI) y con alto flujo por TQT. */
 export function pideMusculaturaAccesoria(m: Modalidad): boolean {
-  return GRUPO_MODALIDAD[m] === "OXIGENOTERAPIA" || GRUPO_MODALIDAD[m] === "VNI" || GRUPO_MODALIDAD[m] === "SIN_SOPORTE" || m === "CNAF_TQT";
+  return GRUPO_MODALIDAD[m] === "OXIGENOTERAPIA" || GRUPO_MODALIDAD[m] === "VNI" || GRUPO_MODALIDAD[m] === "SIN_SOPORTE" || m === "CNAF_TQT" || m === "VALVULA_FONACION";
 }
 
 /** Sugerencias para escribir la auscultacion (el campo es texto libre). Provisorias. */

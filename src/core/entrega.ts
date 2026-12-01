@@ -31,6 +31,10 @@ export interface PacienteRce {
   readonly edad: number | null;
   /** RUT (28-nov-2026): solo en memoria, solo para que Synapse y cobas lo copien. Nunca se guarda ni se sube. */
   readonly rut?: string;
+  /** 30-nov-2026 (lista del médico, igual al Listado del RCE): diagnóstico, ingreso «yyyy-MM-dd HH:mm» y días como el RCE. */
+  readonly diagnostico?: string;
+  readonly ingreso?: string;
+  readonly dias?: number;
 }
 
 /** Una cama del RCE en el censo (28-nov-2026): lo necesario para reflejar aquí lo hecho allá. Sin nombre ni RUT. */
@@ -45,6 +49,13 @@ export interface CamaCensoRce {
   readonly calibre?: string;
   readonly cm?: string;
   readonly vaDesde?: string;
+  /** 30-nov-2026 (ida y vuelta): tipo de cánula, días de vía aérea previos a la UCI y cuándo el RCE cambió el tubo. */
+  readonly tqtTipo?: string;
+  readonly vaPrevDias?: number;
+  readonly tsDatosVa?: string;
+  /** 30-nov-2026: metas del paciente fijadas en el RCE y cuándo («yyyy-MM-dd HH:mm»). */
+  readonly metas?: Readonly<Record<string, unknown>>;
+  readonly tsMetas?: string;
   readonly sexo?: string;
   readonly talla?: number | null;
   readonly edad?: number | null;

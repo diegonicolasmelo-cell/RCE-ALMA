@@ -27,6 +27,8 @@ import {
   MOTIVOS_KTM_NO_REALIZADA,
   RAZONES_PVE_NO_REALIZADA_GRUPOS,
   MOTIVOS_REINTUBACION,
+  CALIBRES_CANULA,
+  TIPOS_CANULA,
   contextoFiltros,
   fechaEtiquetaAhora,
   reglaFiltro,
@@ -220,7 +222,9 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
           ...(yaRetiradaVia ? [{ id: "mot", etiqueta: "Motivo de la reintubación", valor: "", opciones: [{ valor: "", texto: "— elegir —" }, ...lista(MOTIVOS_REINTUBACION)] }, { id: "hip", etiqueta: "Hipótesis (opcional)" }] : [])],
           comentarioDe: "hip",
           crear: (v, b) => ({ ...b, tipo: "REINTUBACION", via: v["via"] === "TQT" ? "TQT" : "TET", calibre: v["cal"] ?? "", fijacionCm: v["via"] === "TQT" ? "" : v["fij"] ?? "", ...(v["mot"] ? { motivo: v["mot"] } : {}) }) },
-        { k: "traq", texto: "Traqueostomía", req: "tet", campos: [{ id: "cal", etiqueta: "Calibre", num: true }], crear: (v, b) => ({ ...b, tipo: "TRAQUEOSTOMIA", calibre: v["cal"] ?? "" }) },
+        // 30-nov-2026 (Diego): todas las cánulas con balón, ID 6,5 a 8,5, y el tipo.
+        { k: "traq", texto: "Traqueostomía", req: "tet", campos: [{ id: "cal", etiqueta: "Calibre (ID)", valor: "", opciones: [{ valor: "", texto: "— elegir —" }, ...lista(CALIBRES_CANULA)] }, { id: "tipo", etiqueta: "Tipo de cánula", valor: "", opciones: [{ valor: "", texto: "— elegir —" }, ...lista(TIPOS_CANULA)] }],
+          crear: (v, b) => ({ ...b, tipo: "TRAQUEOSTOMIA", calibre: v["cal"] ?? "", ...(v["tipo"] ? { tipoCanula: v["tipo"] } : {}) }) },
         { k: "ajuste", texto: "Ajustar posición del tubo", req: "tet", campos: [{ id: "cm", etiqueta: "Centímetros en la arcada dental", valor: ep.fijacionCm ?? "", num: true }, { id: "mot", etiqueta: "Motivo", opciones: [{ valor: "DESPLAZAMIENTO_SUPERFICIAL", texto: "Desplazamiento superficial" }, { valor: "CONTROL_RADIOLOGICO", texto: "Control radiológico" }] }], crear: (v, b) => ({ ...b, tipo: "AJUSTE_TUBO", fijacionCm: v["cm"] ?? "", motivo: (v["mot"] ?? "DESPLAZAMIENTO_SUPERFICIAL") as MotivoAjusteTubo }) },
         {
           k: "cambioTubo", texto: "Cambio de tubo", req: "tet",
@@ -229,8 +233,8 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
         },
         {
           k: "cambioCanula", texto: "Cambio de cánula", req: "tqt",
-          campos: [{ id: "cal", etiqueta: "Calibre de la cánula nueva", valor: ep.calibreVia ?? "", num: true }, { id: "mot", etiqueta: "Motivo", opciones: MOTIVOS_CAMBIO }],
-          crear: (v, b) => ({ ...b, tipo: "CAMBIO_CANULA", calibre: (v["cal"] ?? "").trim(), motivo: (v["mot"] ?? "OTRO") as MotivoCambioVia })
+          campos: [{ id: "cal", etiqueta: "Calibre de la cánula nueva (ID)", valor: ep.calibreVia ?? "", opciones: [{ valor: "", texto: "— elegir —" }, ...lista(CALIBRES_CANULA)] }, { id: "tipo", etiqueta: "Tipo de cánula", valor: ep.tipoCanula ?? "", opciones: [{ valor: "", texto: "— elegir —" }, ...lista(TIPOS_CANULA)] }, { id: "mot", etiqueta: "Motivo", opciones: MOTIVOS_CAMBIO }],
+          crear: (v, b) => ({ ...b, tipo: "CAMBIO_CANULA", calibre: (v["cal"] ?? "").trim(), motivo: (v["mot"] ?? "OTRO") as MotivoCambioVia, ...(v["tipo"] ? { tipoCanula: v["tipo"] } : {}) })
         },
         {
           k: "decan", texto: "Decanulación", req: "tqt",
@@ -279,6 +283,12 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
           crear: (v, b) => ({ ...b, tipo: "TERAPIA_FISICA", realizada: false, nivel: null, ems: false, ims: null, motivo: v["mot"] ?? "" })
         },
         { k: "imt", texto: "IMT (entrenamiento muscular inspiratorio)", crear: (_v, b) => ({ ...b, tipo: "IMT" }) },
+        {
+          // 30-nov-2026 (Diego: «AET como evento»). El grupo IIIC deja al paciente sin KTM en el RCE.
+          k: "aet", texto: "Adecuación del esfuerzo terapéutico (AET)",
+          campos: [{ id: "g", etiqueta: "Grupo", valor: "", opciones: [{ valor: "", texto: "— elegir —" }, ...["I", "II", "IIIA", "IIIB", "IIIC"].map((g) => ({ valor: g, texto: `Grupo ${g}` }))] }],
+          crear: (v, b) => ({ ...b, tipo: "AET", grupo: v["g"] as "I" | "II" | "IIIA" | "IIIB" | "IIIC" })
+        },
         {
           k: "edu", texto: "Educación",
           campos: [{ id: "a", etiqueta: "A quién", opciones: [{ valor: "FAMILIA", texto: "A la familia" }, { valor: "PACIENTE", texto: "Al paciente" }, { valor: "CUIDADOR", texto: "Al cuidador" }] }],
@@ -369,6 +379,7 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
       if (!libres.includes(destino)) return avisar("Elige una cama libre.");
     }
     if (it.k === "ktm" && !v["niv"]) return avisar("Elige el nivel de la terapia física.");
+    if (it.k === "aet" && !v["g"]) return avisar("Elige el grupo de la AET.");
     if (it.k === "ktm" && (v["ims"] ?? "").trim() !== "" && !numOk(v["ims"], 0, 10)) return avisar("El IMS va de 0 a 10.");
     if (it.k === "ktmNo" && !v["mot"]) return avisar("Elige el motivo por el que no se hizo.");
     if (it.k === "pveNo" && !v["raz"]) return avisar("Elige por qué no se realizó la PVE.");

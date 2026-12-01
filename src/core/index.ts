@@ -39,3 +39,4 @@ export * from "./ronda";
 export * from "./automaticos";
 export * from "./lista-dia";
 export * from "./reflejo-rce";
+export * from "./metas";

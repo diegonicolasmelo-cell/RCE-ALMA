@@ -79,6 +79,7 @@ export interface EpisodioNube {
   readonly horaTranscripcion: string | null;
   readonly pendienteEntrega: string;
   readonly faseClinica?: string;
+  readonly metas?: import("./metas").MetasPaciente | null;
   readonly activo: boolean;
   readonly egreso?: { readonly motivo: MotivoEgreso; readonly en: string; readonly destino?: string };
   /** Huella cifrada de la persona (no es el RUT ni se revierte sin la clave de la unidad). */
@@ -114,6 +115,7 @@ export function serializarEpisodioParaNube(e: Episodio): EpisodioNube {
     horaTranscripcion: e.horaTranscripcion,
     pendienteEntrega: e.pendienteEntrega,
     ...(e.faseClinica ? { faseClinica: e.faseClinica } : {}),
+    ...(e.metas ? { metas: { ...e.metas } } : {}),
     activo: e.activo,
     ...(e.egreso ? { egreso: { ...e.egreso } } : {}),
     ...(e.huellaPersona ? { huellaPersona: e.huellaPersona } : {}),
@@ -234,6 +236,7 @@ export function normalizarControl(c: Control): Control {
       presionMax: v.presionMax ?? null,
       ie: v.ie ?? null,
       compliance: v.compliance ?? null,
+      pOclusion: v.pOclusion ?? null,
       musculaturaAccesoria: v.musculaturaAccesoria ?? null
     },
     kineResp: {
@@ -244,7 +247,8 @@ export function normalizarControl(c: Control): Control {
       cantidad: k.cantidad ?? null,
       tos: k.tos ?? null,
       flujoPicoTos: k.flujoPicoTos ?? null,
-      deglucion: k.deglucion ?? null
+      deglucion: k.deglucion ?? null,
+      testAzul: k.testAzul ?? null
     },
     infusiones: c.infusiones ?? {}
   };

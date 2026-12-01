@@ -128,7 +128,7 @@ export function filasSabana(pbw: number, monitoreo: MonitoreoEpisodio): readonly
     { grupo: V, etiqueta: "Temperatura (CNAF)", celda: (c) => t(c.ventilacion.modalidad === "CNAF" || c.ventilacion.modalidad === "CNAF_TQT" ? n(c.ventilacion.temperatura) : "—") },
     { grupo: V, etiqueta: "Musc. accesoria", celda: (c) => t(c.ventilacion.musculaturaAccesoria === null ? "--" : c.ventilacion.musculaturaAccesoria ? "Sí" : "No") },
     { grupo: K, etiqueta: "Auscultación", celda: (c) => t(c.kineResp.auscultacion.trim() === "" ? "--" : c.kineResp.auscultacion) },
-    { grupo: K, etiqueta: "Secreciones", celda: (c) => { const k = c.kineResp; if (!k.aspecto) return t("--"); if (k.aspecto === "NINGUNA") return t("sin secreciones"); return t([etiquetaAspecto(k.aspecto).toLowerCase(), k.cantidad?.toLowerCase(), k.reologia?.toLowerCase()].filter(Boolean).join(", ")); } },
+    { grupo: K, etiqueta: "Secreciones", celda: (c) => { const k = c.kineResp; if (!k.aspecto) return t("--"); if (k.aspecto === "NINGUNA") return t("sin secreciones"); return t([etiquetaAspecto(k.aspecto).toLowerCase(), k.cantidad === "TOSE_DEGLUTE" ? "tose, moviliza y deglute" : k.cantidad?.toLowerCase(), k.reologia?.toLowerCase()].filter(Boolean).join(", ")); } },
     { grupo: K, etiqueta: "Tos / PEF", celda: (c) => t(c.kineResp.tos === null && c.kineResp.flujoPicoTos === null ? "--" : `${c.kineResp.tos === "EFICIENTE" ? "eficiente" : c.kineResp.tos === "DEFICIENTE" ? "deficiente" : "—"}${c.kineResp.flujoPicoTos !== null ? ` · ${c.kineResp.flujoPicoTos} L/min` : ""}`) },
     { grupo: K, etiqueta: "Deglución", celda: (c) => t(OPCIONES_DEGLUCION.find((d) => d.val === c.kineResp.deglucion)?.label ?? "--") },
     { grupo: K, etiqueta: "Terapia física", celda: (c) => t(c.terapiaFisica.estado === "REALIZADA" ? `Sí${c.terapiaFisica.ims !== null ? ` · IMS ${c.terapiaFisica.ims}` : ""}` : c.terapiaFisica.estado === "CONTRAINDICADA" ? "Contraind." : "--") },
@@ -141,10 +141,35 @@ export function filasSabana(pbw: number, monitoreo: MonitoreoEpisodio): readonly
 // Columnas: una por control, con los hitos de via aerea que lo generaron
 // ---------------------------------------------------------------------------
 
-/** Eventos que cambian la via aerea: generan un control y se marcan en su columna. */
+/**
+ * Eventos que se marcan en su columna. Los de vía aérea (generan un control) y, desde el 29-nov-2026 (Diego:
+ * «lo importante para el clínico son los eventos clínicos… KTM nivel 1, nivel 2»), también prono/supino, KTM,
+ * cultivo, traslado, paro y asistencias. Los cambios de equipos y la ronda NO van: quedan en la ronda/bodega.
+ */
 const TIPOS_VIA: ReadonlySet<EventoClinico["tipo"]> = new Set([
-  "REINTUBACION", "EXTUBACION_PROGRAMADA", "AUTOEXTUBACION", "TRAQUEOSTOMIA", "DECANULACION", "CAMBIO_TUBO", "CAMBIO_CANULA"
+  "REINTUBACION", "EXTUBACION_PROGRAMADA", "AUTOEXTUBACION", "TRAQUEOSTOMIA", "DECANULACION", "CAMBIO_TUBO", "CAMBIO_CANULA",
+  "INICIO_PRONO", "SUPINACION", "TERAPIA_FISICA", "TOMA_CULTIVO", "TRASLADO_IMAGEN", "PCR", "ASISTENCIA_FBC", "ASISTENCIA_PROCEDIMIENTO"
 ]);
+
+/** Color del evento en la sábana: rojo lo crítico, azul la KTM, verde el cultivo, ámbar el destete, gris lo demás. */
+export type CategoriaHito = "crit" | "ktm" | "cult" | "pve" | "otro";
+export function categoriaHito(ev: EventoClinico): CategoriaHito {
+  switch (ev.tipo) {
+    case "REINTUBACION": case "EXTUBACION_PROGRAMADA": case "AUTOEXTUBACION": case "TRAQUEOSTOMIA": case "DECANULACION":
+    case "INICIO_PRONO": case "SUPINACION": case "PCR": case "TRASLADO_IMAGEN": case "FALLA_POST_EXTUB": case "EVENTO_CENTINELA":
+      return "crit";
+    case "TERAPIA_FISICA": case "IMT": case "EDUCACION":
+      return "ktm";
+    case "TOMA_CULTIVO":
+      return "cult";
+    case "INICIO_PVE": case "FIN_PVE": case "PVE_NO_REALIZADA": case "PVE_SIN_EXTUBAR": case "DESVINCULACION": case "RECONEXION":
+      return "pve";
+    default:
+      return "otro";
+  }
+}
+/** El color que manda en una columna con varios eventos: el más importante. */
+const PESO: Readonly<Record<CategoriaHito, number>> = { crit: 4, pve: 3, ktm: 2, cult: 1, otro: 0 };
 
 /** Rotulo corto para el encabezado de la columna. */
 export function hitoCorto(ev: EventoClinico, eventos: readonly EventoClinico[]): string {
@@ -173,6 +198,8 @@ export function hitoCorto(ev: EventoClinico, eventos: readonly EventoClinico[]):
       return "Fibrobroncoscopía";
     case "ASISTENCIA_PROCEDIMIENTO":
       return ev.procedimiento || "Procedimiento";
+    case "TERAPIA_FISICA":
+      return ev.realizada ? `KTM${ev.nivel ? ` nivel ${ev.nivel}` : ""}` : "KTM no realizada";
     case "TOMA_CULTIVO":
       return `Cultivo${ev.muestra ? ` ${ev.muestra}` : ""}`;
     case "TRASLADO_IMAGEN":
@@ -197,6 +224,8 @@ export interface ColumnaSabana {
    * aerea anteriores al vinculo que ocurrieron desde el control anterior hasta este.
    */
   readonly hitos: readonly string[];
+  /** Color de la columna (el del evento más importante). */
+  readonly categoria: CategoriaHito | null;
   /** Primera columna de un dia nuevo (se marca con una linea gruesa). */
   readonly nuevoDia: boolean;
   /** «Mié 11-11»: el dia del control. */
@@ -219,11 +248,15 @@ export function columnasSabana(controles: readonly Control[], eventos: readonly 
   todos.forEach((c, i) => {
     if (c.registradoEn < desde) return;
     const anterior = todos[i - 1]?.registradoEn ?? "";
-    const ligado = c.eventoId ? eventos.find((e) => e.id === c.eventoId) : undefined;
+    const lig = c.eventoId ? eventos.find((e) => e.id === c.eventoId) : undefined;
+    // Un cambio de equipos o la ronda no son eventos clínicos: no rotulan la columna (29-nov-2026).
+    const ligado = lig && !FUERA_DE_SABANA.has(lig.tipo) ? lig : undefined;
     const porHora = via.filter((e) => !ligados.has(e.id) && e.registradoEn > anterior && e.registradoEn <= c.registradoEn);
-    const hitos = [...(ligado ? [ligado] : []), ...porHora].map((e) => `${hitoCorto(e, eventos)} · ${e.hora}`);
+    const evs = [...(ligado ? [ligado] : []), ...porHora].filter((e) => hitoCorto(e, eventos));
+    const hitos = evs.map((e) => `${hitoCorto(e, eventos)} · ${e.hora}`);
+    const categoria = evs.length ? evs.map(categoriaHito).reduce((a, b) => (PESO[b] > PESO[a] ? b : a)) : null;
     const dia = diaDe(c.registradoEn);
-    columnas.push({ control: c, hitos, dia, nuevoDia: columnas.length > 0 && columnas[columnas.length - 1]!.dia !== dia });
+    columnas.push({ control: c, hitos, categoria, dia, nuevoDia: columnas.length > 0 && columnas[columnas.length - 1]!.dia !== dia });
   });
   return columnas;
 }
@@ -232,12 +265,15 @@ export function columnasSabana(controles: readonly Control[], eventos: readonly 
  * Los demas eventos del rango (filtros, cultivos, prono, PVE, procedimientos…): no forman
  * parte del control y van en una lista aparte. Las evaluaciones tienen su propia pestana.
  */
+/** Los equipos de la cama viven en la ronda, no en la sábana (Diego, 29-nov-2026). */
+const FUERA_DE_SABANA = new Set<EventoClinico["tipo"]>(["CAMBIO_EQUIPOS", "RONDA_EQUIPOS", "METAS"]);
+
 export function otrosEventos(eventos: readonly EventoClinico[], rango: RangoSabana, ahora: Date, controles: readonly Control[] = []): readonly EventoClinico[] {
   const desde = rango === "24H" ? new Date(ahora.getTime() - 24 * 3_600_000).toISOString() : "";
   // Los que ya estan en la columna de su control no se repiten aqui.
   const ligados = new Set(controles.map((c) => c.eventoId).filter(Boolean));
   return eventos
-    .filter((e) => !TIPOS_VIA.has(e.tipo) && !ligados.has(e.id) && e.tipo !== "EVALUACION_PUNTUAL" && e.registradoEn >= desde)
+    .filter((e) => !TIPOS_VIA.has(e.tipo) && !ligados.has(e.id) && e.tipo !== "EVALUACION_PUNTUAL" && !FUERA_DE_SABANA.has(e.tipo) && e.registradoEn >= desde)
     .sort((a, b) => b.registradoEn.localeCompare(a.registradoEn));
 }
 

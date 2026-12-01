@@ -16,13 +16,15 @@ const INFORME = `  Nombre : PACIENTE , DE PRUEBA
   Saturacion de O2  *  98.1  %
  Na+   142.00  mmol/L
  K+   3.20  mmol/L
-  Lactato  *  0.70  mmol/L`;
+  Lactato  *  0.70  mmol/L
+  Proteina C Reactiva  *  175.0  mg/l
+  Recuento de Leucocitos  14.20  x10³/µL`;
 
 describe("leerInformeLab", () => {
   it("se queda con la gasometría, Hb y K, y la hora de la toma (sin nombre ni RUT)", () => {
     const r = leerInformeLab(INFORME);
     expect(r.hora).toBe("03:40");
-    expect(r.valores).toMatchObject({ PH: 7.482, PACO2: 31.6, PAO2: 93.7, HCO3: 25.1, EB: 0.8, FIO2: 40, PAFI: 234, SATO2: 98.1, LACTATO: 0.7, HB: 6.8, HTO: 20.2, K: 3.2, NA: 142 });
+    expect(r.valores).toMatchObject({ PH: 7.482, PACO2: 31.6, PAO2: 93.7, HCO3: 25.1, EB: 0.8, FIO2: 40, PAFI: 234, SATO2: 98.1, LACTATO: 0.7, HB: 6.8, HTO: 20.2, K: 3.2, NA: 142, PCR: 175, LEUCOCITOS: 14.2 });
     expect(JSON.stringify(r)).not.toMatch(/11111111|PACIENTE/);
   });
   it("texto sin valores: nada", () => { expect(leerInformeLab("hola").valores).toEqual({}); });

@@ -191,7 +191,8 @@ export const ESCALAS: readonly DefEscala[] = [
       num("hco3", "HCO₃⁻", "mEq/L", { max: 80 }), num("eb", "Exceso de base", "mEq/L", { min: -40, max: 40 }), num("lact", "Lactato", "mmol/L", { max: 40 }),
       num("sao2", "SaO₂", "%", { max: 100 }), num("fio2", "FiO₂ al momento", "%", { min: 21, max: 100 }), num("pafi", "PaFi", "", { max: 700 }),
       // 30-nov-2026 (Diego): del informe pegado o fotografiado vienen también Hb y K⁺ (opcionales).
-      num("hb", "Hemoglobina", "g/dL", { max: 25 }), num("k", "Potasio (K⁺)", "mmol/L", { max: 10 })] },
+      num("hb", "Hemoglobina", "g/dL", { max: 25 }), num("k", "Potasio (K⁺)", "mmol/L", { max: 10 }),
+      num("pcr", "PCR", "mg/L", { max: 800 }), num("leuco", "Leucocitos", "x10³/µL", { max: 200 })] },
   // --- Fuerza y funcion ---
   { id: "MRC_SS", nombre: "Fuerza muscular MRC-ss", corto: "MRC-ss", pestana: "FUERZA",
     campos: MRC_MOV.flatMap((m, i) => [
@@ -332,7 +333,7 @@ export function calcularEscala(id: IdEscala, valores: Valores, ctx: ContextoEsca
     }
     case "GSA": {
       const f = (id: string, et: string): string | null => { const x = v(id); return x === null ? null : `${et} ${String(x).replace(".", ",")}`; };
-      const partes = [f("ph", "pH"), f("pao2", "PaO₂"), f("paco2", "PaCO₂"), f("hco3", "HCO₃"), f("eb", "EB"), f("lact", "Lactato"), f("sao2", "SaO₂"), f("fio2", "FiO₂"), f("pafi", "PaFi"), f("hb", "Hb"), f("k", "K")].filter((x): x is string => !!x);
+      const partes = [f("ph", "pH"), f("pao2", "PaO₂"), f("paco2", "PaCO₂"), f("hco3", "HCO₃"), f("eb", "EB"), f("lact", "Lactato"), f("sao2", "SaO₂"), f("fio2", "FiO₂"), f("pafi", "PaFi"), f("hb", "Hb"), f("k", "K"), f("pcr", "PCR"), f("leuco", "Leucocitos")].filter((x): x is string => !!x);
       if (!partes.length) return incompleto("al menos un valor (puede ser solo la PaFi)");
       const pafi = v("pafi");
       return r({ total: pafi, lineas: [partes.join(" · ")], interpretacion: pafi !== null ? (pafi < 100 ? "PaFi < 100" : pafi < 200 ? "PaFi < 200" : pafi < 300 ? "PaFi < 300" : "PaFi ≥ 300") : "", nivel: pafi !== null && pafi < 200 ? "crit" : pafi !== null && pafi < 300 ? "warn" : "good" });

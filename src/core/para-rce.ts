@@ -34,6 +34,11 @@ export interface ItemParaRce {
    * sábana pero no lo aplica (no mueve camas, equipos ni filtros con datos viejos).
    */
   readonly relleno?: boolean;
+  /**
+   * El episodio del RCE al que pertenece (1-dic-2026). Con él el RCE no asigna el dato por el NÚMERO de cama:
+   * si mientras tanto movieron al paciente en el RCE, lo busca donde esté, y si no lo encuentra lo rechaza.
+   */
+  readonly pid?: string;
   /** Solo eventos: el código del RCE (EXTUBACION, PVE, KTM…). */
   readonly evento?: string;
   /** Valores simples con los nombres del RCE. */

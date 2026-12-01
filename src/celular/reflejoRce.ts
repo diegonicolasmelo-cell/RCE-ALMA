@@ -25,13 +25,16 @@ export async function aplicarReflejoRce(censo: readonly CamaCensoRce[], repo: Re
   const acciones = reflejoDelRce(censo, ultimos, camaRce, (id) => porEp.get(id) ?? []);
   const dudas = new Map<string, CamaCensoRce>();
   let hechas = 0;
+  // 1-dic-2026: cada guardado parte de la ficha ACTUAL, no de la que se leyó al empezar. Antes, si el RCE movía
+  // de cama a un paciente y además traía su vía o sus metas, el segundo guardado lo devolvía a la cama vieja.
+  const fresco = async (ep: Episodio): Promise<Episodio> => (await db.episodios.get(ep.id)) ?? ep;
   for (const a of acciones) {
     if (a.tipo === "PREGUNTAR") { dudas.set(a.ep.id, a.cama); continue; }
-    if (a.tipo === "VINCULAR") await repo.guardarEpisodio({ ...a.ep, pidRce: a.pid });
-    else if (a.tipo === "MOVER") await repo.guardarEpisodio({ ...a.ep, cama: a.cama });
-    else if (a.tipo === "VIA") await repo.guardarEpisodio({ ...a.ep, viaAereaActual: a.via, calibreVia: a.calibre, fijacionCm: a.cm, viaDesde: a.desde });
-    else if (a.tipo === "METAS") await repo.guardarEpisodio({ ...a.ep, metas: a.metas });
-    else if (a.tipo === "DATOS_VIA") await repo.guardarEpisodio({ ...a.ep, calibreVia: a.calibre, fijacionCm: a.cm, tipoCanula: a.tipoCanula, diasViaPrevios: a.diasPrevios });
+    if (a.tipo === "VINCULAR") await repo.guardarEpisodio({ ...(await fresco(a.ep)), pidRce: a.pid });
+    else if (a.tipo === "MOVER") await repo.guardarEpisodio({ ...(await fresco(a.ep)), cama: a.cama });
+    else if (a.tipo === "VIA") await repo.guardarEpisodio({ ...(await fresco(a.ep)), viaAereaActual: a.via, calibreVia: a.calibre, fijacionCm: a.cm, viaDesde: a.desde });
+    else if (a.tipo === "METAS") await repo.guardarEpisodio({ ...(await fresco(a.ep)), metas: a.metas });
+    else if (a.tipo === "DATOS_VIA") await repo.guardarEpisodio({ ...(await fresco(a.ep)), calibreVia: a.calibre, fijacionCm: a.cm, tipoCanula: a.tipoCanula, diasViaPrevios: a.diasPrevios });
     else if (a.tipo === "EGRESAR") await repo.darAlta(a.ep.id, "ALTA", "Alta registrada en el RCE");
     else if (a.tipo === "FILTRO") {
       // Id fijo por cama, elemento y fecha: en todos los teléfonos es el mismo evento (no se duplica).

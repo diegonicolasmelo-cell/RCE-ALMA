@@ -78,7 +78,16 @@ export function reflejoDelRce(
   const activos = episodios.filter((e) => e.activo);
   const pidsOcupados = new Map(censo.filter((c) => c.ocupada && c.pid).map((c) => [c.pid!, c] as const));
   const camasCenso = new Set(censo.map((c) => c.cama));
-  const ocupadaAqui = new Set(activos.map((e) => camaRceDe(e.cama)));
+  // 1-dic-2026: una cama ocupada aquí se puede usar si su ocupante también se va (el RCE lo tiene en otra cama
+  // o ya no lo tiene). Así se resuelven los intercambios (3↔5) y las cadenas, que antes quedaban trabados.
+  const ocupanteAqui = new Map(activos.map((e) => [camaRceDe(e.cama), e] as const));
+  const seLibera = (n: number): boolean => {
+    const o = ocupanteAqui.get(n);
+    if (!o) return true;
+    if (!o.pidRce) return false;
+    const r = pidsOcupados.get(o.pidRce);
+    return !r || r.cama !== n;
+  };
 
   // Altas y cambios de cama de los episodios ya vinculados.
   for (const ep of activos) {
@@ -90,7 +99,7 @@ export function reflejoDelRce(
       if (nAqui !== null && camasCenso.has(nAqui)) acciones.push({ tipo: "EGRESAR", ep });
       continue;
     }
-    if (enRce.cama !== nAqui && !ocupadaAqui.has(enRce.cama)) acciones.push({ tipo: "MOVER", ep, cama: camaKaptus(enRce.cama) });
+    if (enRce.cama !== nAqui && seLibera(enRce.cama)) acciones.push({ tipo: "MOVER", ep, cama: camaKaptus(enRce.cama) });
     const via = viaDeRce(enRce.va);
     const desde = isoDeLocal(enRce.vaDesde);
     const ultimoAqui = ep.viaDesde ?? ep.ingresadoEn ?? "";

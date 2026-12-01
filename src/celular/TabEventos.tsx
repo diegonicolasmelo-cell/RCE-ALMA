@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   buscarProfesional,
+  dotacion,
+  inicialesDe,
+  PAUTA_SUCCION,
+  cumpleSuccion,
   DESTINOS_IMAGEN,
   MUESTRAS_CULTIVO,
   PROCEDIMIENTOS_MEDICOS,
@@ -186,6 +190,8 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
   useEffect(() => () => clearTimeout(salida.current), []);
   useAtras(abierto !== null, cerrar);
 
+  // Colegas que se pueden supervisar: todos menos médicos y quien aplica la pauta.
+  const colegasParaSupervisar = dotacion().filter((p) => p.rol !== "MEDICO" && p.correo !== rutAutor.trim().toLowerCase());
   const prono = estadoProno(eventos, ahora);
   const irA = useApp((s) => s.irA);
   // PVE: el mismo acceso que en la tarjeta de la cama (solo TET con el ultimo control en CPAP+PS).
@@ -284,6 +290,17 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
         },
         { k: "imt", texto: "IMT (entrenamiento muscular inspiratorio)", crear: (_v, b) => ({ ...b, tipo: "IMT" }) },
         {
+          // 1-dic-2026 (Diego): pauta 22 de supervisión de la aspiración con circuito cerrado. Firma el que la aplica
+          // (la sesión); el supervisado es otro colega; el paciente es esta cama; «Cumple» sale solo.
+          k: "succion", texto: "Supervisión de aspiración (pauta 22)",
+          campos: [
+            { id: "sup", etiqueta: "Iniciales del supervisado (colega evaluado)", valor: "", opciones: [{ valor: "", texto: "— elegir —" }, ...colegasParaSupervisar.map((p) => ({ valor: inicialesDe(p.nombre), texto: `${p.nombre} (${inicialesDe(p.nombre)})` }))] },
+            ...PAUTA_SUCCION.requisitos.map((t, i) => ({ id: `r${i}`, etiqueta: `${i + 1}. ${t}`, valor: "", opciones: [{ valor: "", texto: "— elegir —" }, { valor: "1", texto: "Sí" }, { valor: "0", texto: "No" }] }))
+          ],
+          crear: (v, b) => { const respuestas = PAUTA_SUCCION.requisitos.map((_, i) => v[`r${i}`] === "1");
+            return { ...b, tipo: "SUPERVISION_SUCCION", supervisado: v["sup"] ?? "", respuestas, cumple: cumpleSuccion(respuestas) === true }; }
+        },
+        {
           // 30-nov-2026 (Diego: «AET como evento»). El grupo IIIC deja al paciente sin KTM en el RCE.
           k: "aet", texto: "Adecuación del esfuerzo terapéutico (AET)",
           campos: [{ id: "g", etiqueta: "Grupo", valor: "", opciones: [{ valor: "", texto: "— elegir —" }, ...["I", "II", "IIIA", "IIIB", "IIIC"].map((g) => ({ valor: g, texto: `Grupo ${g}` }))] }],
@@ -379,6 +396,10 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
       if (!libres.includes(destino)) return avisar("Elige una cama libre.");
     }
     if (it.k === "ktm" && !v["niv"]) return avisar("Elige el nivel de la terapia física.");
+    if (it.k === "succion") {
+      if (!v["sup"]) return avisar("Elige al colega supervisado.");
+      if (PAUTA_SUCCION.requisitos.some((_, i) => !v[`r${i}`])) return avisar("Marca Sí o No en cada requisito.");
+    }
     if (it.k === "aet" && !v["g"]) return avisar("Elige el grupo de la AET.");
     if (it.k === "ktm" && (v["ims"] ?? "").trim() !== "" && !numOk(v["ims"], 0, 10)) return avisar("El IMS va de 0 a 10.");
     if (it.k === "ktmNo" && !v["mot"]) return avisar("Elige el motivo por el que no se hizo.");

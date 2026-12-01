@@ -17,6 +17,7 @@ import { ASPECTOS_SECRECIONES, ESTADOS_VIGILIA, MODALIDAD_POR_DISPOSITIVO } from
 import { etiquetaEquipo } from "./equipos";
 import { describirEvento } from "./nota-alma";
 import { metasADatos } from "./metas";
+import { respuestasATexto } from "./pauta-succion";
 import type { Control, Episodio, EquipoEnSala, EventoClinico, Modalidad, ValidacionApk, ViaAerea } from "./tipos";
 
 /** Un control o un evento listo para el RCE. */
@@ -198,6 +199,7 @@ export function eventoRceDe(e: EventoClinico): string | null {
     case "EDUCACION": return "EDUCACION";
     case "AET": return "AET";
     case "METAS": return "METAS";
+    case "SUPERVISION_SUCCION": return "SUPERVISION_SUCCION";
     case "TOMA_CULTIVO": return "CULTIVO";
     case "TRASLADO_IMAGEN": return "IMAGEN";
     case "ASISTENCIA_PROCEDIMIENTO":
@@ -259,6 +261,7 @@ export function eventoParaRce(e: EventoClinico, ep: Episodio): ItemParaRce | nul
   // 30-nov-2026: la gasometría lleva sus valores (el RCE los pone en sus casillas de GSA y la PaFi).
   if (e.tipo === "EVALUACION_PUNTUAL" && e.escala === "GSA") for (const [k, val] of Object.entries(e.valores)) if (typeof val === "number") datos[`gsa_${k}`] = val;
   if (e.tipo === "METAS") Object.assign(datos, metasADatos(e.metas));
+  if (e.tipo === "SUPERVISION_SUCCION") Object.assign(datos, { supervisado: e.supervisado.slice(0, 8), resp: respuestasATexto(e.respuestas), cumple: e.cumple });
   // 1-dic-2026 (Diego: «se reintubó y en el RCE seguía con CNAF»): los eventos de vía aérea dicen con qué QUEDA el
   // paciente, en los términos del RCE; el RCE cambia la cama al tiro (la cifra oficial sigue en la evolución).
   const queda = quedaConRce(e);

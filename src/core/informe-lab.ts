@@ -3,13 +3,15 @@
  * me deje solo la gasometría y lo importante»). Espejo de gsaParsear (svc_gsa.gs del RCE).
  * El texto de entrada trae nombre y RUT: aquí NO se buscan, y quien llama descarta el texto apenas lo lee.
  */
-export type ClaveLab = "PH" | "PACO2" | "PAO2" | "HCO3" | "EB" | "LACTATO" | "SATO2" | "FIO2" | "PAFI" | "HB" | "HTO" | "K" | "NA";
+export type ClaveLab = "PH" | "PACO2" | "PAO2" | "HCO3" | "EB" | "LACTATO" | "SATO2" | "FIO2" | "PAFI" | "HB" | "HTO" | "K" | "NA" | "PCR" | "LEUCOCITOS";
 
 const CAMPOS: readonly (readonly [ClaveLab, RegExp])[] = [
   ["PH", /^\s*\*?\s*pH\s/m], ["PACO2", /Presi[oó]n\s+CO2|\bpCO2\b|PaCO2/i], ["PAO2", /Presi[oó]n\s+O2|\bpO2\b(?!\s*\/)|PaO2/i],
   ["HCO3", /Bicarbonato|HCO3/i], ["EB", /Exceso de Base|\bBE\b/i], ["LACTATO", /^\s*\*?\s*Lactato\b/im],
   ["SATO2", /Saturaci[oó]n de O2|\bsO2\b/i], ["FIO2", /^\s*FIO2\b/im], ["PAFI", /PO2\s*\/\s*FIO2/i],
-  ["HB", /^\s*\*?\s*Hemoglobina\b/im], ["HTO", /^\s*\*?\s*Hematocrito\b/im], ["NA", /^\s*Na\+/m], ["K", /^\s*K\+/m]
+  ["HB", /^\s*\*?\s*Hemoglobina\b/im], ["HTO", /^\s*\*?\s*Hematocrito\b/im], ["NA", /^\s*Na\+/m], ["K", /^\s*K\+/m],
+  // 1-dic-2026 (Diego): PCR y leucocitos.
+  ["PCR", /Prote[ií]na C Reactiva|^\s*\*?\s*PCR\b/im], ["LEUCOCITOS", /Recuento de Leucocitos|^\s*\*?\s*Leucocitos\b|^\s*\*?\s*Gl[oó]bulos blancos/im]
 ];
 
 /** «9.99.9» → «9.9»: el PDF repite lo que va en negrita (los críticos, marcados «**»). */
@@ -47,5 +49,5 @@ export function leerInformeLab(texto: string): InformeLeido {
 
 /** De lo leído a los campos de la evaluación GSA del celular. */
 export const LAB_A_GSA: Readonly<Partial<Record<ClaveLab, string>>> = {
-  PH: "ph", PAO2: "pao2", PACO2: "paco2", HCO3: "hco3", EB: "eb", LACTATO: "lact", SATO2: "sao2", FIO2: "fio2", PAFI: "pafi", HB: "hb", K: "k"
+  PH: "ph", PAO2: "pao2", PACO2: "paco2", HCO3: "hco3", EB: "eb", LACTATO: "lact", SATO2: "sao2", FIO2: "fio2", PAFI: "pafi", HB: "hb", K: "k", PCR: "pcr", LEUCOCITOS: "leuco"
 };

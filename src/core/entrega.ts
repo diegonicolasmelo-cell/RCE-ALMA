@@ -31,6 +31,10 @@ export interface PacienteRce {
   readonly edad: number | null;
   /** RUT (28-nov-2026): solo en memoria, solo para que Synapse y cobas lo copien. Nunca se guarda ni se sube. */
   readonly rut?: string;
+  /** 30-nov-2026 (lista del médico, igual al Listado del RCE): diagnóstico, ingreso «yyyy-MM-dd HH:mm» y días como el RCE. */
+  readonly diagnostico?: string;
+  readonly ingreso?: string;
+  readonly dias?: number;
 }
 
 /** Una cama del RCE en el censo (28-nov-2026): lo necesario para reflejar aquí lo hecho allá. Sin nombre ni RUT. */

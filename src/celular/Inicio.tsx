@@ -370,17 +370,21 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
         </div>
         <div className="pc-turno">{etiquetaTurno(turno)}</div>
         <div className="pc-lista">
+          {/* 30-nov-2026 (Diego): el médico tiene un solo botón, «Monitoreo» (tarjetas → sábana); el resto es configuración. */}
+          {rol === "MEDICO" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); useApp.getState().setMedicoVista("monitoreo"); }}>
+            <Activity size={22} aria-hidden /><span>Monitoreo</span><ChevronRight size={18} aria-hidden />
+          </button>}
           {rol !== "MEDICO" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("elegir"); }}>
             <BedDouble size={22} aria-hidden /><span>Mis camas de hoy</span><ChevronRight size={18} aria-hidden />
           </button>}
-          <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("ayuda"); }}>
+          {rol !== "MEDICO" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("ayuda"); }}>
             <CircleHelp size={22} aria-hidden /><span>Ayuda y tutorial</span><ChevronRight size={18} aria-hidden />
-          </button>
-          <div className="pc-fila bloque">
+          </button>}
+          {rol !== "MEDICO" && <div className="pc-fila bloque">
             <Mic size={22} aria-hidden />
             <span>Dictado por voz<small>{!vozOk ? motivoSinVoz() : dictado ? "Activado: el micrófono aparece en el control" : "Desactivado · en prueba"}</small></span>
             <button type="button" role="switch" className="sw-voz" aria-label="Dictado por voz" aria-checked={dictado && vozOk} disabled={!vozOk} onClick={() => (dictado ? setDictado(false) : avisoVozLeido() ? setDictado(true) : setAvisoVoz(true))} />
-          </div>
+          </div>}
           {avisoVoz && (
             <div className="aviso-voz" role="dialog" aria-label="Antes de activar el dictado">
               <b>Antes de activar el dictado</b>

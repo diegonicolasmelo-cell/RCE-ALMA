@@ -1617,10 +1617,18 @@ async function esperarServidor() {
         await m.fill("#rut", "medico.uci@demo.upc");
         await m.fill("#pin", "kine");
         await m.click("button[type=submit]");
-        await m.waitForSelector(".vista-medico .vm-cama");
+        // 30-nov-2026 (Diego): parte en el listado de los pacientes actuales (como el Registro del RCE), con la fecha arriba.
+        await m.waitForSelector(".ld-med .ld-med-pac");
+        assert.match(await m.textContent(".ld-med-h2"), /FECHA \d\d\/\d\d\/\d{4}/);
+        assert.ok(await m.locator(".ld-med-fila .c small:text-is('DÍAS')").count() > 0, "con los días de estadía");
         assert.equal(await m.locator("text=¿Cuáles son tus camas hoy?").count(), 0, "no pregunta sus camas");
         assert.equal(await m.locator('nav[aria-label="Navegación"]').count(), 0, "sin barra de navegación");
         for (const t of ["Monitorización", "Eventos", "Dar de alta", "Ingresar"]) assert.equal(await m.locator(`button:has-text("${t}")`).count(), 0, "sin " + t);
+        // El único botón del menú lateral: «Monitoreo» (las tarjetas; cada una abre su sábana).
+        await m.click('[aria-label="Mi cuenta"]');
+        for (const t of ["Mis camas de hoy", "Ayuda y tutorial", "Dictado por voz"]) assert.equal(await m.locator(`aside[aria-label="Mi cuenta"] :text("${t}")`).count(), 0, "sin " + t);
+        await m.click('aside[aria-label="Mi cuenta"] button:has-text("Monitoreo")');
+        await m.waitForSelector(".vista-medico .vm-cama");
         assert.match(await m.locator(".vm-extra").first().textContent(), /Ingreso \d\d-\d\d-\d{4}/, "fecha de ingreso a la vista");
         // La lista del día para imprimir sigue.
         await m.click('button:has-text("Lista del día para imprimir")');

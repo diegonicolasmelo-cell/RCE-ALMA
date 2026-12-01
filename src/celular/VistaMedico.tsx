@@ -14,6 +14,7 @@ import { useAtras } from "./Inicio";
 import { fechaIngreso, htmlListaDelDia, textoViaCama } from "./listaDia";
 import { resumenControl } from "./listaDia";
 import { usePacientesRce } from "./pacientesRce";
+import { useApp } from "../app/store";
 
 interface FilaMed { readonly ep: Episodio; readonly controles: readonly Control[]; readonly eventos: readonly EventoClinico[]; readonly apks: readonly ValidacionApk[] }
 
@@ -28,6 +29,8 @@ export function VistaMedico() {
   const pacientesRce = usePacientesRce((s) => s.porCama);
   const enlaces = usePacientesRce((s) => s.enlaces);
   const [hoja, setHoja] = useState<{ titulo: string; html: string } | null>(null);
+  const vistaMed = useApp((s) => s.medicoVista);
+  const setVistaMed = useApp((s) => s.setMedicoVista);
   const [sabana, setSabana] = useState<{ episodioId: string; controlId: string } | null>(null);
   useAtras(sabana !== null || hoja !== null, () => { setSabana(null); setHoja(null); });
   const filas = useConsulta<readonly FilaMed[] | null>(
@@ -44,8 +47,44 @@ export function VistaMedico() {
   const pacientes: PacienteFicha[] = ocupadas.map((c) => porCama.get(c)!).map((f) => ({ ep: f.ep, controles: f.controles, eventos: f.eventos }));
   const fmt = (x: number): string => String(Math.round(x * 10) / 10).replace(".", ",");
 
+  if (vistaMed === "listado") {
+    // 30-nov-2026 (Diego): la misma lista del «Listado de pacientes» del Registro del RCE: los pacientes ACTUALES,
+    // con la fecha arriba y los días de estadía. El «Monitoreo» (tarjetas → sábana) está en el menú lateral.
+    const dd = (n: number): string => String(n).padStart(2, "0");
+    const fecha = `${dd(ahora.getDate())}/${dd(ahora.getMonth() + 1)}/${ahora.getFullYear()}`;
+    const hora = `${dd(ahora.getHours())}:${dd(ahora.getMinutes())}`;
+    const ingresoTxt = (t?: string): string => (t ? t.slice(0, 10).split("-").reverse().join("-") + (t.length > 10 ? ` ${t.slice(11, 16)}` : "") : "");
+    return (
+      <div className="cel-cuerpo vista-medico">
+        <div className="ld-med">
+          <div className="ld-med-h1">CUIDADOS RESPIRATORIOS — PACIENTES DEL DÍA</div>
+          <div className="ld-med-h2"><span>Unidad de Paciente Crítico Adulto</span><b>FECHA {fecha} · {hora} h</b><span>{ocupadas.length} pacientes</span></div>
+          {ocupadas.map((cama) => {
+            const { ep } = porCama.get(cama)!;
+            const pac = pacientesRce.get(Number(camaRce(cama)));
+            const dias = pac?.dias ?? (diaDeEstadia(ep.ingresadoEn, ahora) !== null ? (diaDeEstadia(ep.ingresadoEn, ahora) ?? 1) - 1 : null);
+            return (
+              <div key={cama} className="ld-med-pac">
+                <div className="ld-med-fila">
+                  <span className="c"><small>CAMA</small><b>{camaRce(cama)}</b></span>
+                  <span className="c"><small>EDAD</small><b>{pac?.edad ?? ""}</b></span>
+                  <span className="n"><small>NOMBRE DE PACIENTE</small><b>{(pac?.nombre ?? "").toUpperCase()}</b></span>
+                  <span className="r"><small>RUT</small><b>{pac?.rut ?? ""}</b></span>
+                  <span className="i"><small>INGRESO</small><b>{ingresoTxt(pac?.ingreso) || fechaIngreso(ep.ingresadoEn)}</b></span>
+                  <span className="c"><small>DÍAS</small><b>{dias ?? ""}</b></span>
+                </div>
+                <div className="ld-med-dx"><b>DIAGNÓSTICO:</b> {pac?.diagnostico || "—"}</div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="cel-cuerpo vista-medico">
+      <button type="button" className="linkbtn" style={{ justifySelf: "start" }} onClick={() => setVistaMed("listado")}>‹ Listado de pacientes</button>
       <p className="small muted" style={{ margin: 0 }}>{ocupadas.length} pacientes · toca una cama para ver su sábana. En rojo, lo que está fuera de la meta fijada por kinesiología.</p>
       <button type="button" className="btn imprimir-lista" onClick={() => setHoja({ titulo: "Lista de pacientes del día", html: htmlListaDelDia(filas.map((f) => ({ ep: f.ep, ultimo: f.controles.at(-1) ?? null, eventos: f.eventos, apks: f.apks })), pacientesRce, ahora) })}>
         <Printer size={15} aria-hidden /> Lista del día para imprimir

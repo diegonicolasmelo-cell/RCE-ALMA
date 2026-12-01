@@ -1547,3 +1547,18 @@ html:not(.celular) .mpc{min-height:100vh}
 .vm-l1{font-size:15px}.vm-l2{font-size:13.5px}.vm-l3{font-size:12.5px}
 .vm-l4{font-size:12.5px;font-weight:700;color:#b42318}
 .app-cel.medico{max-width:1200px}
+
+/* 🩺 Lista del médico = «Listado de pacientes» del Registro del RCE (30-nov-2026). Tema claro. */
+.ld-med{background:#fff;color:#13262a;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.ld-med-h1{font-weight:800;font-size:15px;text-align:center}
+.ld-med-h2{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:12.5px;color:#5a6d70;border-bottom:2px solid #13262a;padding-bottom:6px}
+.ld-med-h2 b{color:#13262a}
+.ld-med-pac{border:1px solid #13262a;border-radius:4px}
+.ld-med-fila{display:grid;grid-template-columns:52px 48px minmax(0,1fr) 110px 120px 48px}
+.ld-med-fila>span{display:flex;flex-direction:column;padding:4px 6px;border-right:1px solid #13262a;min-width:0}
+.ld-med-fila>span:last-child{border-right:0}
+.ld-med-fila small{font-size:10px;font-weight:700;color:#5a6d70}
+.ld-med-fila b{font-size:14px;overflow-wrap:anywhere}
+.ld-med-fila .c{text-align:center}
+.ld-med-dx{border-top:1px solid #13262a;padding:4px 6px;font-size:13px}
+@media (max-width:640px){.ld-med-fila{grid-template-columns:44px 40px minmax(0,1fr) 44px}.ld-med-fila>span:nth-child(6){order:4;border-right:0}.ld-med-fila>span:nth-child(3){order:3}.ld-med-fila .r{order:5;grid-column:span 2;border-top:1px solid #13262a}.ld-med-fila .i{order:6;grid-column:span 2;border-top:1px solid #13262a;border-right:0}}

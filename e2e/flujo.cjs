@@ -1607,82 +1607,34 @@ async function esperarServidor() {
       await c.close();
     });
 
-    await prueba("Médico UCI: ve todas las camas, la sábana y la Entrega; no registra nada", async () => {
-      const c = await navegador.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
-      const m = await c.newPage();
-      vigilar(m);
-      await m.goto(URL + "#celular");
-      await m.fill("#rut", "medico.uci@demo.upc");
-      await m.fill("#pin", "kine");
-      await m.click("button[type=submit]");
-      // No pregunta «sus camas»: las ve todas.
-      await m.waitForSelector('article[aria-label^="Cama"]');
-      assert.equal(await m.locator("text=¿Cuáles son tus camas hoy?").count(), 0);
-      // Sin «+», sin Evaluaciones; con Pacientes, Controles y Entrega.
-      assert.equal(await m.locator('nav[aria-label="Navegación"] button.mas').count(), 0, "sin +");
-      // 28-nov-2026: el médico ve la sábana en sí, no «los últimos controles».
-      assert.deepEqual((await m.locator('nav[aria-label="Navegación"] button').allTextContents()).map((t) => t.trim()), ["Pacientes", "Entrega"]);
-      assert.ok(await m.locator(".ficha-medico").first().textContent().then((t) => /Ingreso \d\d-\d\d-\d{4}/.test(t ?? "")), "fecha de ingreso en la tarjeta");
-      // Las tarjetas no ofrecen registrar: ni monitorización, ni eventos, ni alta, ni ingresar.
-      for (const t of ["Monitorización", "Eventos", "Dar de alta", "Ingresar"]) assert.equal(await m.locator(`article button:has-text("${t}")`).count(), 0, "sin " + t);
-      assert.ok(await m.locator('article button:has-text("Sábana")').count() > 0, "con sábana");
-      // 28-nov-2026: la lista del día para imprimir (con la columna de notas en blanco) y la APK de cada cama.
-      await m.click('button:has-text("Lista del día para imprimir")');
-      const marco = m.frameLocator(".visor-hoja-marco");
-      await marco.locator("text=Pacientes UCI").waitFor();
-      assert.ok(await marco.locator("td.nota").count() > 0, "una fila por cama ocupada, con notas en blanco");
-      await m.click('.visor-hoja [aria-label="Cerrar"]');
-      const verApk = m.locator('button[aria-label^="Ver APK"]').first();
-      if (await verApk.count()) {
-        await verApk.click();
-        await m.frameLocator(".visor-hoja-marco").locator("text=PAUTA DE COTEJO").waitFor();
+    await prueba("Médico UCI: una sola pantalla (camas en una línea, sábana al tocar), sin menú ni registro", async () => {
+      // 30-nov-2026 (Diego): «que no sea el acceso enredado de antes». La misma vista en el celular y en el PC.
+      for (const viewport of [{ width: 390, height: 844 }, { width: 1366, height: 820 }]) {
+        const c = await navegador.newContext({ viewport, hasTouch: viewport.width < 500 });
+        const m = await c.newPage();
+        vigilar(m);
+        await m.goto(URL + "#celular");
+        await m.fill("#rut", "medico.uci@demo.upc");
+        await m.fill("#pin", "kine");
+        await m.click("button[type=submit]");
+        await m.waitForSelector(".vista-medico .vm-cama");
+        assert.equal(await m.locator("text=¿Cuáles son tus camas hoy?").count(), 0, "no pregunta sus camas");
+        assert.equal(await m.locator('nav[aria-label="Navegación"]').count(), 0, "sin barra de navegación");
+        for (const t of ["Monitorización", "Eventos", "Dar de alta", "Ingresar"]) assert.equal(await m.locator(`button:has-text("${t}")`).count(), 0, "sin " + t);
+        assert.match(await m.locator(".vm-extra").first().textContent(), /Ingreso \d\d-\d\d-\d{4}/, "fecha de ingreso a la vista");
+        // La lista del día para imprimir sigue.
+        await m.click('button:has-text("Lista del día para imprimir")');
+        await m.frameLocator(".visor-hoja-marco").locator("text=Pacientes UCI").waitFor();
         await m.click('.visor-hoja [aria-label="Cerrar"]');
+        // Tocar una cama abre su sábana.
+        await m.locator(".vm-abrir:not([disabled])").first().click();
+        await m.waitForSelector('[role=dialog][aria-label^="Sábana"]');
+        await m.click('[role=dialog][aria-label^="Sábana"] [aria-label="Volver"]');
+        await m.click('[aria-label="Mi cuenta"]');
+        assert.match(await m.textContent('aside[aria-label="Mi cuenta"]'), /Médico UCI · solo lectura/);
+        await c.close();
       }
-      await m.click('nav[aria-label="Navegación"] button:has-text("Entrega")');
-      await m.waitForSelector('.ctl-cabeza h1:text-is("Entrega")');
-      assert.ok(await m.locator(".ent-tarjeta").count() > 0, "la Entrega de todas las camas");
-      assert.equal(await m.locator(".ent-escribir").count(), 0, "el médico no escribe la historia");
-      await m.click('[aria-label="Mi cuenta"]');
-      assert.match(await m.textContent('aside[aria-label="Mi cuenta"]'), /Médico UCI · solo lectura/);
-      await c.close();
     });
-
-    await prueba("Médico UCI en el PC: la unidad, la sábana de cada paciente, ↑ ↓ para cambiar, la APK y la lista del día", async () => {
-      const c = await navegador.newContext({ viewport: { width: 1366, height: 820 } });
-      const m = await c.newPage();
-      vigilar(m);
-      await m.goto(URL + "#celular");
-      await m.fill("#rut", "medico.uci@demo.upc");
-      await m.fill("#pin", "kine");
-      await m.click("button[type=submit]");
-      // El mismo enlace y la misma cuenta: en pantalla ancha, Kaptus de escritorio (no la app del celular).
-      await m.waitForSelector(".mpc .mpc-grilla");
-      assert.equal(await m.locator(".app-cel").count(), 0, "no es la app del celular");
-      const n = await m.locator(".mpc-tarjeta").count();
-      assert.ok(n > 0, "una tarjeta por cama ocupada");
-      await m.click('.mpc-filtros button:has-text("En VM")');
-      assert.ok(await m.locator(".mpc-tarjeta").count() <= n, "el filtro En VM acota");
-      await m.click('.mpc-filtros button:has-text("Todas")');
-      await m.locator(".mpc-tarjeta").first().click();
-      await m.waitForSelector(".mpc-detalle .sabana-vista");
-      const primera = await m.locator(".mpc-detalle").getAttribute("aria-label");
-      assert.match(await m.textContent(".mpc-ficha"), /Ingreso \d\d-\d\d-\d{4}/, "fecha de ingreso a la vista");
-      // Sin evoluciones ni botones de registrar.
-      for (const t of ["Monitorización", "Guardar", "Dar de alta"]) assert.equal(await m.locator(`.mpc button:has-text("${t}")`).count(), 0, "sin " + t);
-      await m.keyboard.press("ArrowDown");
-      await m.waitForFunction((a) => document.querySelector(".mpc-detalle")?.getAttribute("aria-label") !== a, primera);
-      await m.click('.mpc-pestanas [role=tab]:has-text("APK")');
-      await m.waitForSelector(".mpc-apk-vista");
-      await m.click('button:has-text("Lista del día para imprimir")');
-      await m.frameLocator(".visor-hoja-marco").locator("text=Pacientes UCI").waitFor();
-      await m.click('.visor-hoja [aria-label="Cerrar"]');
-      await m.click(".mpc-marca");
-      await m.waitForSelector(".mpc-grilla");
-      await m.click('button:has-text("Salir")');
-      await m.waitForSelector("#rut");
-      await c.close();
-    });
-
     await prueba("cambiar un paciente de cama: solo a camas libres, y todo lo suyo lo sigue", async () => {
       // Se libera la 16 desde el celular (una cama libre es el unico destino posible).
       await cel.goto(URL + "#celular");

@@ -12,7 +12,6 @@ import { MENSAJE_SIN_CONFIGURAR, MENSAJE_SIN_CONFIGURAR_PWA, esAppsScript } from
 import { SinConfigurar } from "../estacion/PrimerPc";
 import type { Servicios } from "../datos/servicios";
 import { Estacion } from "../estacion/Estacion";
-import { MedicoPc } from "../medico/MedicoPc";
 import { ServiciosContext } from "./contexto";
 import { CLAVE_BORRADORES, persistirBorradores, restaurarBorradores } from "./persistencia";
 import { Resguardo } from "./Resguardo";
@@ -76,6 +75,7 @@ export function App() {
   const ruta = useRuta();
   const ancho = useAncho();
   // Médico UCI en un PC (28-nov-2026): el mismo enlace y la misma cuenta abren Kaptus de escritorio.
+  // 30-nov-2026 (Diego): el médico en el PC ve la MISMA vista simple que en el celular (no la estación).
   const medicoPc = ruta === "celular" && sesion?.rol === "MEDICO" && ancho;
   useFavicon(ruta === "estacion" ? "estacion" : "csv");
   // El celular es una app de pantalla fija (igual en iPhone y Android); la estacion es una pagina normal.
@@ -110,8 +110,6 @@ export function App() {
     <ServiciosContext.Provider value={servicios}>
       {ruta === "estacion" ? (
         <Estacion />
-      ) : medicoPc ? (
-        <MedicoPc />
       ) : sesion ? (
         <ProveedorFranja>
           <Resguardo

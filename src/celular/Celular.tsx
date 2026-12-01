@@ -59,6 +59,7 @@ import { EntregaCel } from "./EntregaCel";
 import { RondaCel } from "./RondaCel";
 import { ElegirCamas, claveMisCamas } from "./ElegirCamas";
 import { Evaluaciones } from "./Evaluaciones";
+import { VistaMedico } from "./VistaMedico";
 import { ListaCamas } from "./ListaCamas";
 import { CLAVE_CODIGO_PCR, CodigoPcr } from "./CodigoPcr";
 import { TabKine } from "./TabKine";
@@ -350,14 +351,14 @@ export function Celular() {
   /** Las vistas del inicio: saludo arriba, barra abajo, y encima la hoja del «+» y los paneles. */
   const marcoInicio = (contenido: JSX.Element, v: typeof vista = vista): JSX.Element => (
     <div
-      className="app-cel inicio"
+      className={`app-cel inicio${lectura ? " medico" : ""}`}
       onTouchStart={(e) => { const x = e.touches[0]?.clientX ?? 0; toque.current = x > window.innerWidth - 28 ? x : null; }}
       onTouchMove={(e) => { if (toque.current !== null && toque.current - (e.touches[0]?.clientX ?? 0) > 44) { toque.current = null; setPanel("cuenta"); } }}
     >
       {cabeceraInicio}
       {avisoLlave}
       {contenido}
-      <BarraInferior vista={v} oculta={barraOculta} soloLectura={lectura} onIr={(x) => irA(x)} onMas={() => setHojaMas("menu")} onEvaluar={() => setHojaMas("evaluacion")} />
+      {!lectura && <BarraInferior vista={v} oculta={barraOculta} soloLectura={lectura} onIr={(x) => irA(x)} onMas={() => setHojaMas("menu")} onEvaluar={() => setHojaMas("evaluacion")} />}
       {hojaMas && !lectura && <HojaMas key={hojaMas} accionInicial={hojaMas === "menu" ? null : hojaMas} episodios={episodios} esMia={esMia} onCerrar={() => setHojaMas(null)} />}
       {panel === "cuenta" && <PanelCuenta nombre={sesion.nombre} rol={sesion.rol} turno={turno} nMias={mias.length} sync={estadoSync} onCerrar={() => setPanel(null)} onSalir={() => setSesion(null)} />}
       {panel === "avisos" && <PanelAvisos avisos={avisos} onCerrar={() => setPanel(null)} />}
@@ -379,7 +380,8 @@ export function Celular() {
   // Sin pacientes (o con la cama elegida ya dada de alta): las camas de la unidad, con las
   // libres listas para ingresar a pie de cama. Nunca una pantalla sin salida.
   // Solo lectura: ninguna vista que registre (control, eventos, evaluaciones, PVE, ronda, código PCR).
-  if (lectura && !(vista === "camas" || vista === "controles" || vista === "ayuda" || vista === "entrega")) return marcoInicio(<ListaCamas />, "camas");
+  // 30-nov-2026 (Diego): el médico ve UNA pantalla (camas en una línea, la sábana al tocar), sin menú.
+  if (lectura) return marcoInicio(<VistaMedico />, "camas");
   if (buscandoElegido && vista === "cama") return <div className="app-cel">{cabecera}<p className="muted" style={{ padding: 16 }}>Cargando…</p></div>;
   if (vista === "pcr") return <div className="app-cel"><CodigoPcr /><TecladoPropio /></div>;
   if (vista === "elegir") return <div className="app-cel inicio elegir"><CabeceraMarca mini />{cabeceraInicio}<ElegirCamas /><PaisajeCoquimbo />{panel === "cuenta" && <PanelCuenta nombre={sesion.nombre} rol={sesion.rol} turno={turno} nMias={mias.length} sync={estadoSync} onCerrar={() => setPanel(null)} onSalir={() => setSesion(null)} />}</div>;

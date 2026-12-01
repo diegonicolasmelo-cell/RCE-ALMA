@@ -295,7 +295,7 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
           k: "succion", texto: "Supervisión de aspiración (pauta 22)",
           campos: [
             { id: "sup", etiqueta: "Iniciales del supervisado (colega evaluado)", valor: "", opciones: [{ valor: "", texto: "— elegir —" }, ...colegasParaSupervisar.map((p) => ({ valor: inicialesDe(p.nombre), texto: `${p.nombre} (${inicialesDe(p.nombre)})` }))] },
-            ...PAUTA_SUCCION.requisitos.map((t, i) => ({ id: `r${i}`, etiqueta: `${i + 1}. ${t}`, valor: "", opciones: [{ valor: "", texto: "— elegir —" }, { valor: "1", texto: "Sí" }, { valor: "0", texto: "No" }] }))
+            ...PAUTA_SUCCION.requisitos.map((t, i) => ({ id: `r${i}`, etiqueta: `${i + 1}. ${t}`, valor: "0" }))
           ],
           crear: (v, b) => { const respuestas = PAUTA_SUCCION.requisitos.map((_, i) => v[`r${i}`] === "1");
             return { ...b, tipo: "SUPERVISION_SUCCION", supervisado: v["sup"] ?? "", respuestas, cumple: cumpleSuccion(respuestas) === true }; }
@@ -398,7 +398,6 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
     if (it.k === "ktm" && !v["niv"]) return avisar("Elige el nivel de la terapia física.");
     if (it.k === "succion") {
       if (!v["sup"]) return avisar("Elige al colega supervisado.");
-      if (PAUTA_SUCCION.requisitos.some((_, i) => !v[`r${i}`])) return avisar("Marca Sí o No en cada requisito.");
     }
     if (it.k === "aet" && !v["g"]) return avisar("Elige el grupo de la AET.");
     if (it.k === "ktm" && (v["ims"] ?? "").trim() !== "" && !numOk(v["ims"], 0, 10)) return avisar("El IMS va de 0 a 10.");
@@ -602,6 +601,32 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
                     </button>
                   ))}
                 </div>
+              </div>
+            ) : item.k === "succion" ? (
+              // 1-dic-2026 (Diego: «con checkbox sería más fácil, es dicotómico»): marcado = Sí, sin marcar = No.
+              <div className="pf-cuerpo">
+                <div className="f">
+                  <label htmlFor="evf-sup">Colega supervisado</label>
+                  <select id="evf-sup" value={valores["sup"] ?? ""} onChange={(e) => setValores((x) => ({ ...x, sup: e.target.value }))}>
+                    {opcionesConGrupos(item.campos?.find((c) => c.id === "sup")?.opciones ?? [])}
+                  </select>
+                </div>
+                <p className="small muted" style={{ margin: "4px 0" }}>Marca lo que el colega SÍ cumple. Lo que dejes sin marcar cuenta como No.</p>
+                <div className="chk-lista">
+                  {PAUTA_SUCCION.requisitos.map((t, i) => (
+                    <label key={i} className={`chk-fila${valores[`r${i}`] === "1" ? " si" : ""}`}>
+                      <input type="checkbox" checked={valores[`r${i}`] === "1"} onChange={(e) => setValores((x) => ({ ...x, [`r${i}`]: e.target.checked ? "1" : "0" }))} />
+                      <span>{t}</span>
+                    </label>
+                  ))}
+                </div>
+                {(() => { const n = PAUTA_SUCCION.requisitos.filter((_, i) => valores[`r${i}`] === "1").length; const ok = n === PAUTA_SUCCION.requisitos.length;
+                  return (
+                    <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
+                      <b className={ok ? "cumple-si" : "cumple-no"}>{ok ? "Cumple" : "No cumple"} · {n} de {PAUTA_SUCCION.requisitos.length}</b>
+                      <button type="button" className="btn sm" onClick={() => setValores((x) => ({ ...x, ...Object.fromEntries(PAUTA_SUCCION.requisitos.map((_, i) => [`r${i}`, ok ? "0" : "1"])) }))}>{ok ? "Quitar todo" : "Marcar todo Sí"}</button>
+                    </div>
+                  ); })()}
               </div>
             ) : (
             <div className="pf-cuerpo">

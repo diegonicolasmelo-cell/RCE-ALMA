@@ -30,6 +30,7 @@ export async function aplicarReflejoRce(censo: readonly CamaCensoRce[], repo: Re
     if (a.tipo === "VINCULAR") await repo.guardarEpisodio({ ...a.ep, pidRce: a.pid });
     else if (a.tipo === "MOVER") await repo.guardarEpisodio({ ...a.ep, cama: a.cama });
     else if (a.tipo === "VIA") await repo.guardarEpisodio({ ...a.ep, viaAereaActual: a.via, calibreVia: a.calibre, fijacionCm: a.cm, viaDesde: a.desde });
+    else if (a.tipo === "METAS") await repo.guardarEpisodio({ ...a.ep, metas: a.metas });
     else if (a.tipo === "DATOS_VIA") await repo.guardarEpisodio({ ...a.ep, calibreVia: a.calibre, fijacionCm: a.cm, tipoCanula: a.tipoCanula, diasViaPrevios: a.diasPrevios });
     else if (a.tipo === "EGRESAR") await repo.darAlta(a.ep.id, "ALTA", "Alta registrada en el RCE");
     else if (a.tipo === "FILTRO") {

@@ -1520,3 +1520,16 @@ html:not(.celular) .mpc{min-height:100vh}
 .sabana-vista table.sab-plana .con-evento.ev-pve{border-left:2px solid #b26b00} .sabana-vista table.sab-plana .ev-pve .sv-evento{color:#9a5b00}
 .sabana-vista table.sab-plana .con-evento.ev-otro{border-left:2px solid #6b7676} .sabana-vista table.sab-plana .ev-otro .sv-evento{color:#4f5a5a}
 .sabana-vista table.sab-plana th.sel{background:#eef5ff}
+
+/* 🎯 Metas por paciente (30-nov-2026) */
+.btn-metas{border:0;background:transparent;color:var(--ink2,#5a6d70);padding:4px;border-radius:8px;cursor:pointer;display:inline-flex}
+.metas-chips{display:flex;flex-wrap:wrap;gap:5px}
+.meta-chip{font-size:12px;border:1px solid #d8e2e0;background:#f6f8f8;border-radius:999px;padding:2px 9px}
+.meta-chip.ok{border-color:#9fd3b2;background:#e5f3ea;color:#2f7d4f}
+.meta-chip.mal{border-color:#f3c4bd;background:#fde8e6;color:#b42318}
+.meta-chip.otra{background:#fff;font-style:italic}
+.metas-editor{display:flex;flex-direction:column;gap:8px}
+.meta-fila{display:flex;gap:8px}
+.meta-campo{display:flex;flex-direction:column;gap:2px;font-size:12px;flex:1}
+.meta-campo input{height:36px;font-size:15px}
+.fuera-meta{background:#fde8e6 !important;border-color:#b42318 !important;color:#b42318 !important}

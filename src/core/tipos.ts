@@ -297,6 +297,8 @@ export interface Episodio {
   readonly tipoCanula?: string | null;
   /** Días de vía aérea artificial ANTES de la UCI: se anotan en el PC (RCE) y se ven aquí (30-nov-2026). */
   readonly diasViaPrevios?: number;
+  /** Metas por paciente (30-nov-2026): se fijan con el engranaje de la tarjeta, en el celular o en el RCE. */
+  readonly metas?: import("./metas").MetasPaciente | null;
   /**
    * Cuándo cambió la vía aérea por última vez (el `registradoEn` del evento que la cambió). 25-nov-2026:
    * un teléfono con la ficha vieja, al guardar cualquier cosa, pisaba la intubación de otro (Scarlett:
@@ -573,6 +575,8 @@ export type EventoClinico =
   /** Educacion al paciente, a la familia o al cuidador (REM 28, B.6 Educacion). */
   | (EventoBase & { readonly tipo: "EDUCACION"; readonly dirigidaA: DestinatarioEducacion })
   /** Adecuación del esfuerzo terapéutico (30-nov-2026, Diego: «AET como evento»). El grupo IIIC deja sin KTM en el RCE. */
+  /** Metas del paciente fijadas con el engranaje (30-nov-2026). No es un hecho clínico: no se narra ni cuenta. */
+  | (EventoBase & { readonly tipo: "METAS"; readonly metas: import("./metas").MetasPaciente })
   | (EventoBase & { readonly tipo: "AET"; readonly grupo: "I" | "II" | "IIIA" | "IIIB" | "IIIC" })
   | (EventoBase & { readonly tipo: "INICIO_PRONO" })
   | (EventoBase & { readonly tipo: "SUPINACION" })

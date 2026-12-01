@@ -343,7 +343,7 @@ function controlTras(ev: EventoClinico, controles: readonly Control[]): Control 
 const CAMBIAN_SOPORTE = new Set<EventoClinico["tipo"]>(["EXTUBACION_PROGRAMADA", "AUTOEXTUBACION", "REINTUBACION", "TRAQUEOSTOMIA", "DECANULACION", "DESVINCULACION", "RECONEXION"]);
 
 /** Los eventos que no se narran: pasos internos de un flujo, filtros y cambios administrativos. */
-const SIN_NARRAR = new Set<EventoClinico["tipo"]>(["CONTROL_PVE", "EVALUACION_PVE", "REEVAL_POST_EXTUB", "CAMBIO_HMEF", "CAMBIO_FILTRO", "CAMBIO_EQUIPOS", "TERAPIA_FISICA", "IMT", "EDUCACION", "EVALUACION_PUNTUAL"]);
+const SIN_NARRAR = new Set<EventoClinico["tipo"]>(["CONTROL_PVE", "EVALUACION_PVE", "REEVAL_POST_EXTUB", "CAMBIO_HMEF", "CAMBIO_FILTRO", "CAMBIO_EQUIPOS", "TERAPIA_FISICA", "IMT", "EDUCACION", "EVALUACION_PUNTUAL", "METAS"]);
 
 /** Narra los eventos del periodo, en orden, juntando la PVE con su extubacion. */
 export function narrarEventos(eventosPeriodo: readonly EventoClinico[], todosEventos: readonly EventoClinico[], controles: readonly Control[], pbw: number): string[] {

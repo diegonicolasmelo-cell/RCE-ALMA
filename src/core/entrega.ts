@@ -49,6 +49,9 @@ export interface CamaCensoRce {
   readonly tqtTipo?: string;
   readonly vaPrevDias?: number;
   readonly tsDatosVa?: string;
+  /** 30-nov-2026: metas del paciente fijadas en el RCE y cuándo («yyyy-MM-dd HH:mm»). */
+  readonly metas?: Readonly<Record<string, unknown>>;
+  readonly tsMetas?: string;
   readonly sexo?: string;
   readonly talla?: number | null;
   readonly edad?: number | null;

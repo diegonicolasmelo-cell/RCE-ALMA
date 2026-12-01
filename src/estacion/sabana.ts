@@ -266,7 +266,7 @@ export function columnasSabana(controles: readonly Control[], eventos: readonly 
  * parte del control y van en una lista aparte. Las evaluaciones tienen su propia pestana.
  */
 /** Los equipos de la cama viven en la ronda, no en la sábana (Diego, 29-nov-2026). */
-const FUERA_DE_SABANA = new Set<EventoClinico["tipo"]>(["CAMBIO_EQUIPOS", "RONDA_EQUIPOS"]);
+const FUERA_DE_SABANA = new Set<EventoClinico["tipo"]>(["CAMBIO_EQUIPOS", "RONDA_EQUIPOS", "METAS"]);
 
 export function otrosEventos(eventos: readonly EventoClinico[], rango: RangoSabana, ahora: Date, controles: readonly Control[] = []): readonly EventoClinico[] {
   const desde = rango === "24H" ? new Date(ahora.getTime() - 24 * 3_600_000).toISOString() : "";

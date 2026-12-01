@@ -129,6 +129,8 @@ export function describirEvento(ev: EventoClinico, eventos?: readonly EventoClin
       return "Entrenamiento muscular inspiratorio (IMT)";
     case "EDUCACION":
       return `Educación ${ETIQUETA_EDUCACION[ev.dirigidaA]}`;
+    case "METAS":
+      return "Metas del paciente actualizadas";
     case "AET":
       return `Adecuación del esfuerzo terapéutico, grupo ${ev.grupo}`;
     case "PVE_SIN_EXTUBAR":

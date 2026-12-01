@@ -47,10 +47,12 @@ import {
   volumenObjetivoMl,
   estadoProno,
   NIVELES_KTM,
+  fueraDeMeta,
+  metasVigentes,
   MOTIVOS_KTM_NO_REALIZADA,
 } from "@core/index";
 import type { EventoClinico } from "@core/index";
-import type { BorradorControl, CampoVent, GrupoInfusion, IdInfusion, Modalidad, MotivoExtubacionSinPve, NivelKtm, ValorSas } from "@core/index";
+import type { BorradorControl, CampoVent, GrupoInfusion, IdInfusion, Modalidad, MotivoExtubacionSinPve, NivelKtm, ValorSas, ClaveMeta } from "@core/index";
 import { useApp } from "../app/store";
 import { useServicios } from "../app/contexto";
 import { horaDe, textoNum } from "../app/util";
@@ -170,6 +172,14 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ieSug]);
   const d = calcularDerivados(materializarControl(b, { id: "tmp", numero: 0, ahora: new Date(0), viaAerea: ep.viaAereaActual, monitoreo: ep.monitoreo }), pbw);
+  // 30-nov-2026 (Diego): fuera de meta la casilla solo cambia de COLOR (sin texto, para no ocupar espacio).
+  const metas = metasVigentes(ep, ctx.eventos);
+  useEffect(() => {
+    const pinta = (id: string, clave: ClaveMeta, v: unknown): void => { document.getElementById(id)?.classList.toggle("fuera-meta", fueraDeMeta(metas, clave, v)); };
+    pinta("calc-pam", "pam", d.pam); pinta("in-spo2", "spo2", b.spo2); pinta("in-sas", "sas", b.sas); pinta("in-neuro-pic", "pic", b.neuro.pic);
+    pinta("in-vent-pPlateau", "pplat", b.vent.pPlateau);
+    pinta("in-vent-vtEspirado", "vt", d.vtEspiradoPorKg); pinta("in-vent-vtProgramado", "vt", d.vtProgramadoPorKg);
+  });
   const mlKg = (v: string): string => {
     const n = medicionDe(v);
     return n === null ? `6 ml/kg ${volumenObjetivoMl(pbw, 6)} · 8 ml/kg ${volumenObjetivoMl(pbw, 8)} (PI ${String(pbw).replace(".", ",")} kg)` : `${String(Math.round((n / pbw) * 10) / 10).replace(".", ",")} ml/kg de peso ideal`;
@@ -266,7 +276,7 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
           </div>
         </Fila>
         <Fila etiqueta="PAM" unidad="mmHg">
-          <div className="calc" aria-live="polite">{textoNum(pam)}</div>
+          <div id="calc-pam" className="calc" aria-live="polite">{textoNum(pam)}</div>
         </Fila>
         <Fila etiqueta="SpO₂" unidad="%" {...vz("spo2")}>
           <Num id="in-spo2" campo="spo2" etiqueta="Saturación" valor={b.spo2} onCambio={set("spo2")} />

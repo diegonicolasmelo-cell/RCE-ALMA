@@ -14,6 +14,8 @@
  *  · FILTROS: una fecha de etiqueta del RCE más nueva que la del celular se anota aquí (manda la última).
  */
 
+import { metasDesdeDatos, metasVigentes } from "./metas";
+import type { MetasPaciente } from "./metas";
 import type { CamaCensoRce } from "./entrega";
 import type { ElementoFiltro, Episodio, EventoClinico, ViaAerea } from "./tipos";
 
@@ -47,6 +49,7 @@ export type AccionReflejo =
   | { readonly tipo: "EGRESAR"; readonly ep: Episodio }
   | { readonly tipo: "VIA"; readonly ep: Episodio; readonly via: ViaAerea; readonly calibre: string | null; readonly cm: string | null; readonly desde: string }
   /** Corrección del PC al tubo/cánula (misma vía) o a los días previos a la UCI: no es evento clínico. */
+  | { readonly tipo: "METAS"; readonly ep: Episodio; readonly metas: MetasPaciente }
   | { readonly tipo: "DATOS_VIA"; readonly ep: Episodio; readonly calibre: string | null; readonly cm: string | null; readonly tipoCanula: string | null; readonly diasPrevios: number }
   | { readonly tipo: "FILTRO"; readonly ep: Episodio; readonly elemento: "HME" | ElementoFiltro; readonly fecha: string };
 
@@ -107,6 +110,15 @@ export function reflejoDelRce(
       const mismo = (a: string | null | undefined, b: string | null | undefined): boolean => String(a ?? "").replace(",", ".") === String(b ?? "").replace(",", ".");
       if (!mismo(cal, ep.calibreVia) || !mismo(cm, ep.fijacionCm) || !mismo(tipoCanula, ep.tipoCanula) || diasPrevios !== (ep.diasViaPrevios ?? 0))
         acciones.push({ tipo: "DATOS_VIA", ep, calibre: cal, cm, tipoCanula, diasPrevios });
+    }
+    // METAS (30-nov-2026): las fijadas en el RCE vuelven al celular si son más nuevas que las de aquí.
+    {
+      const tsPc = isoDeLocal(enRce.tsMetas) ?? "";
+      const aqui = metasVigentes(ep, eventosDe(ep.id));
+      if (tsPc && enRce.metas && (!aqui || tsPc > aqui.en)) {
+        const m = metasDesdeDatos(enRce.metas, tsPc);
+        if (m) acciones.push({ tipo: "METAS", ep, metas: m });
+      }
     }
     // FILTROS: una fecha de etiqueta del RCE más nueva que la última del celular se anota aquí (con vía artificial).
     if (via !== "NATURAL" && enRce.filtros) {

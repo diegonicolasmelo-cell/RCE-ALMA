@@ -16,6 +16,7 @@ import { calcularPbw } from "./fisiologia";
 import { ASPECTOS_SECRECIONES, ESTADOS_VIGILIA } from "./catalogos";
 import { etiquetaEquipo } from "./equipos";
 import { describirEvento } from "./nota-alma";
+import { metasADatos } from "./metas";
 import type { Control, Episodio, EquipoEnSala, EventoClinico, Modalidad, ValidacionApk, ViaAerea } from "./tipos";
 
 /** Un control o un evento listo para el RCE. */
@@ -191,6 +192,7 @@ export function eventoRceDe(e: EventoClinico): string | null {
     case "IMT": return "IMT";
     case "EDUCACION": return "EDUCACION";
     case "AET": return "AET";
+    case "METAS": return "METAS";
     case "TOMA_CULTIVO": return "CULTIVO";
     case "TRASLADO_IMAGEN": return "IMAGEN";
     case "ASISTENCIA_PROCEDIMIENTO":
@@ -251,6 +253,7 @@ export function eventoParaRce(e: EventoClinico, ep: Episodio): ItemParaRce | nul
   if (e.tipo === "CORRECCION_EVENTO") Object.assign(datos, { corrige: e.corrigeId, en: horaLocal(e.en), motivo: e.motivo.slice(0, 200) });
   // 30-nov-2026: la gasometría lleva sus valores (el RCE los pone en sus casillas de GSA y la PaFi).
   if (e.tipo === "EVALUACION_PUNTUAL" && e.escala === "GSA") for (const [k, val] of Object.entries(e.valores)) if (typeof val === "number") datos[`gsa_${k}`] = val;
+  if (e.tipo === "METAS") Object.assign(datos, metasADatos(e.metas));
   if (e.tipo === "SUSPENSION_SEDACION" || e.tipo === "SUSPENSION_DVA") Object.assign(datos, { farmacos: e.farmacos.join(", ").slice(0, 200) });
   if (e.tipo === "RONDA_EQUIPOS") Object.assign(datos, { hallazgos: e.hallazgos.map((h) => h.texto).join("; ").slice(0, 300) });
   if (e.tipo === "CAMBIO_HMEF" || e.tipo === "CAMBIO_FILTRO") {

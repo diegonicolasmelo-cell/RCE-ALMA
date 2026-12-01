@@ -28,6 +28,14 @@ describe("Lo hecho en el RCE se refleja en Kaptus (28-nov-2026)", () => {
     // Una lectura que no cubrió su cama no lo da de alta.
     expect(reflejoDelRce([libre(7)], [ep], camaRce)).toEqual([]);
   });
+  it("1-dic: intercambio de camas en el RCE (3↔5): se mueven los dos; si el ocupante se queda, no", () => {
+    const x = unEpisodio({ id: "x", cama: "UCI-03", pidRce: "pid-X", viaAereaActual: "TET", viaDesde: isoDeLocal("2026-11-28 08:00")! });
+    const y = unEpisodio({ id: "y", cama: "UCI-05", pidRce: "pid-Y", viaAereaActual: "TET", viaDesde: isoDeLocal("2026-11-28 08:00")! });
+    const swap = reflejoDelRce([c(3, { pid: "pid-Y" }), c(5, { pid: "pid-X" })], [x, y], camaRce).filter((a) => a.tipo === "MOVER");
+    expect(swap.map((a) => [(a as { ep: { id: string } }).ep.id, (a as { cama: string }).cama])).toEqual([["x", "UCI-05"], ["y", "UCI-03"]]);
+    // Y sigue en la 5 según el RCE: X no se mete encima.
+    expect(reflejoDelRce([c(5, { pid: "pid-Y" }), c(3, { pid: "pid-X" }), c(7, { pid: "pid-X" })].slice(0, 2), [x, y], camaRce).filter((a) => a.tipo === "MOVER")).toEqual([]);
+  });
   it("vía aérea: manda el cambio más reciente; uno viejo del RCE no pisa al celular", () => {
     const ep = unEpisodio({ cama: "UCI-04", pidRce: "pid-4-aaaa", viaAereaActual: "NATURAL", viaDesde: isoDeLocal("2026-11-28 10:00")! });
     expect(reflejoDelRce([c(4, { va: "TOT", vaDesde: "2026-11-28 08:00" })], [ep], camaRce)).toEqual([]);

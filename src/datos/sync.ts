@@ -141,7 +141,7 @@ export class Sincronizador {
           const a = await this.db.apk.get(e.registroId);
           const ep = a ? await this.db.episodios.get(a.episodioId) : undefined;
           const it = a && ep ? apkParaRce(a, ep) : null;
-          if (it) paraRce.push(it);
+          if (it) paraRce.push(ep?.pidRce ? { ...it, pid: ep.pidRce } : it);
           continue;
         }
         if (e.tipo !== "control" && e.tipo !== "evento") continue;
@@ -150,12 +150,12 @@ export class Sincronizador {
           const ep = c ? await this.db.episodios.get(c.episodioId) : undefined;
           const evs = ep ? await this.db.eventos.where("episodioId").equals(ep.id).toArray() : [];
           const it = c && ep ? controlParaRce(normalizarControl(c), ep, evs) : null;
-          if (it) paraRce.push(it);
+          if (it) paraRce.push(ep?.pidRce ? { ...it, pid: ep.pidRce } : it);
         } else {
           const ev = await this.db.eventos.get(e.registroId);
           const ep = ev ? await this.db.episodios.get(ev.episodioId) : undefined;
           const it = ev && ep ? eventoParaRce(ev, ep) : null;
-          if (it) paraRce.push(it);
+          if (it) paraRce.push(ep?.pidRce ? { ...it, pid: ep.pidRce } : it);
         }
       }
       if (paraRce.length) lote.paraRce = paraRce;

@@ -11,9 +11,9 @@
  * se decida cómo se anotan los equipos que no están en una cama.
  */
 import { CATALOGO_EQUIPOS, CAMAS_UNIDAD } from "./catalogos";
-import { esSoporteRespiratorio, puedeEstarEnUso, quitarEquipo } from "./equipos";
+import { esSoporteRespiratorio, equipoEnUso, ponerEnUso, puedeEstarEnUso, quitarEquipo, tipoParaModalidad } from "./equipos";
 import type { EquipoRce } from "./entrega";
-import type { EquipoEnSala, TipoEquipo, ViaAerea } from "./tipos";
+import type { EquipoEnSala, Modalidad, TipoEquipo, ViaAerea } from "./tipos";
 
 export interface SeccionSala {
   readonly id: string;
@@ -118,3 +118,18 @@ export const nombreRce = (e: EquipoEnSala): string => (e.numero === null ? e.mod
 export const MAX_EQUIPOS_SALA = 4;
 /** Cuántos segmentos dibuja el cuadro: 1 → 1, 2 → 2, 3 o 4 → 4. */
 export const segmentosSala = (n: number): 1 | 2 | 4 => (n <= 1 ? 1 : n === 2 ? 2 : 4);
+
+/**
+ * El uso sigue al MODO (2-dic-2026, Diego: «si utiliza una modalidad ventilatoria asociada, VM, VNI o CNAF, el equipo
+ * aparece en uso»; la paciente de la 10 estaba ventilada y su ventilador figuraba sin uso). Si el modo pide un equipo
+ * que la sala tiene (VM → ventilador, VNI → V60, CNAF → Airvo) y no es el que está en uso, pasa a estar en uso. Sin
+ * modo (tubo T, oxígeno) o sin ese equipo en la sala, la lista no cambia. Devuelve la MISMA lista si nada cambia.
+ */
+export function usoPorModo(lista: readonly EquipoEnSala[], via: ViaAerea, modalidad: Modalidad | null): readonly EquipoEnSala[] {
+  const tipo: TipoEquipo | null = modalidad ? tipoParaModalidad(modalidad) : via === "TET" ? "VENTILADOR" : null;
+  if (!tipo || !puedeEstarEnUso(tipo, via)) return lista;
+  const uso = equipoEnUso(lista);
+  if (uso && uso.tipo === tipo) return lista;   // ya hay uno de ese tipo en uso (el que se eligió): no se toca
+  const e = lista.find((x) => x.tipo === tipo);
+  return e ? ponerEnUso(lista, e) : lista;
+}

@@ -118,6 +118,20 @@ export function PreguntaMismo({ ep, ingresoRce }: { ep: Episodio; ingresoRce: { 
   const { repo, db } = useServicios();
   const avisar = useApp((s) => s.avisar);
   const [no, setNo] = useState(false);
+  // 2-dic-2026 (Diego: «vinculemos a través del RUT»): el RUT se escribe solo para comparar; va al RCE y no queda en el celular.
+  const enviar = useEnviarIngresoRce();
+  const [rut, setRut] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const porRut = async (): Promise<void> => {
+    if (!validarRut(rut)) return setMsg("Revisa el RUT: el dígito verificador no cuadra.");
+    setOcupado(true); setMsg(null);
+    try {
+      const r = await enviar({ ...datosIngresoDe(ep), rut: rut.trim() }, ep);
+      if (r.ok) avisar(`${nombreCama(ep.cama)}: vinculada con el RCE por RUT.`);
+      else { setMsg(r.texto); if (/otro paciente/.test(r.texto)) setNo(true); }
+    } finally { setOcupado(false); }
+  };
   const f = ingresoRce.ingreso ? `${ingresoRce.ingreso.slice(8, 10)}-${ingresoRce.ingreso.slice(5, 7)} ${ingresoRce.ingreso.slice(11, 16)}` : "otra fecha";
   if (no) return <p className="small notice warn" style={{ margin: 0 }}>Si el paciente del RCE ya se fue, dale el alta en el RCE: así esta cama queda vinculada sola.</p>;
   return (
@@ -131,6 +145,11 @@ export function PreguntaMismo({ ep, ingresoRce }: { ep: Episodio; ingresoRce: { 
         })()}>Sí, es el mismo</button>
         <button type="button" className="btn sm" onClick={() => setNo(true)}>No</button>
       </span>
+      <span className="row" style={{ gap: 6, marginTop: 6, flexWrap: "nowrap" }}>
+        <input aria-label="RUT del paciente para confirmar" autoComplete="off" inputMode="text" maxLength={12} placeholder="o confirma con su RUT" value={rut} onChange={(e) => { setRut(e.target.value); setMsg(null); }} style={{ flex: 1, minWidth: 0 }} />
+        <button type="button" className="btn sm" disabled={ocupado || !rut.trim()} onClick={() => void porRut()}>Confirmar</button>
+      </span>
+      {msg && <span role="alert" style={{ display: "block", marginTop: 4 }}>{msg}</span>}
     </div>
   );
 }

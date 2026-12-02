@@ -58,7 +58,7 @@ import { useServicios } from "../app/contexto";
 import { horaDe, textoNum } from "../app/util";
 import { baseEvento } from "./eventos-ui";
 import type { ContextoCama } from "./contextoCama";
-import { PanelEquipos, PesoIdeal } from "./TabControl";
+import { PesoIdeal } from "./TabControl";
 import { TECLADO_PROPIO, tecladoRango } from "./TecladoPropio";
 import { DictadoVoz } from "./DictadoVoz";
 import { vozDisponible } from "./voz";
@@ -479,7 +479,6 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
           </Fila>
         )}
         <div className="guia-pi"><PesoIdeal ctx={ctx} /></div>
-        <div className="equipos-simple"><PanelEquipos ctx={ctx} /></div>
       </section>
       {/* 25-nov-2026 (Diego): siempre al final del control, también con vía aérea artificial (Don Arturo, VM). */}
       {(

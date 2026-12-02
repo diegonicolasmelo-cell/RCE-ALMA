@@ -48,6 +48,8 @@ export function IngresoRapido({ cama, onCancelar }: { cama: string; onCancelar: 
   const [nombre, setNombre] = useState("");
   const [rut, setRut] = useState("");
   const [dx, setDx] = useState("");
+  const [cod, setCod] = useState("");
+  const [res, setRes] = useState("");
   const enviarRce = useEnviarIngresoRce();
   const [error, setError] = useState<string | null>(null);
   // Los equipos viven en la cama: se parte de lo que dejo el ultimo paciente de esta sala.
@@ -118,7 +120,7 @@ export function IngresoRapido({ cama, onCancelar }: { cama: string; onCancelar: 
     avisar(`${nombreCama(cama)} ingresada. Sigue con el control de ingreso.`);
     irA("cama", ep.id);
     // También en el RCE (28-nov-2026): abre la cama allá con lo anotado aquí; el nombre y el RUT, si se escribieron.
-    void enviarRce({ ...datosIngresoDe(ep, e), nombre: nombre.trim(), rut: rut.trim(), diagnostico: dx.trim() }, ep)
+    void enviarRce({ ...datosIngresoDe(ep, e), nombre: nombre.trim(), rut: rut.trim(), diagnostico: dx.trim(), codHospital: cod.trim(), residente: res }, ep)
       .then((r) => avisar(`${nombreCama(cama)}: ${r.texto}`));
   };
 
@@ -147,7 +149,7 @@ export function IngresoRapido({ cama, onCancelar }: { cama: string; onCancelar: 
           )}
           {via === "NATURAL" && <p className="small muted" style={{ margin: 0 }}>Con vía aérea natural se ofrecen oxigenoterapia y VNI.</p>}
           <CamposRem idBase="ir" edad={edad} categoria={categoria} onEdad={setEdad} onCategoria={setCategoria} />
-          <CamposIdentidad idBase="ir" nombre={nombre} rut={rut} diagnostico={dx} onNombre={setNombre} onRut={setRut} onDiagnostico={setDx} />
+          <CamposIdentidad idBase="ir" nombre={nombre} rut={rut} diagnostico={dx} onNombre={setNombre} onRut={setRut} onDiagnostico={setDx} codigo={cod} onCodigo={setCod} residente={res} onResidente={setRes} />
           {error && <div className="notice crit small" role="alert">{error}</div>}
         </div>
         <div className="pie-inf">

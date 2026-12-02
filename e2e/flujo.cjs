@@ -1213,7 +1213,7 @@ async function esperarServidor() {
         assert.equal(await sig.count(), 0, "con una sola cama controlada no se ofrece avanzar");
       }
       // 30-nov-2026 (Diego): la sábana se abre desde la tarjeta; dentro del control no hay pestaña «Sábana».
-      assert.equal(await hoja.locator('[role=tab]:has-text("Sábana")').count(), 0, "sin pestaña de sábana dentro del control");
+      assert.equal(await hoja.locator('[role=tab]:has-text("Sábana")').count(), 1, "dentro del control hay acceso a la sábana (2-dic-2026)");
       await hoja.locator('button[aria-label="Volver"]').click();
       await hoja.waitFor({ state: "detached" });
       // Panel de la cuenta: se cierra deslizando el dedo hacia la derecha.

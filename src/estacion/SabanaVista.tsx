@@ -20,7 +20,8 @@ const fechaHora = (iso: string): string => {
 export function SabanaVista({ ep, controles, eventos, ahora, resaltar, fija }: { ep: Episodio; controles: readonly Control[]; eventos: readonly EventoClinico[]; ahora: Date; /** Control a destacar y mostrar (p. ej. el que se toco en el celular). */ resaltar?: string; /** Muestra solo esa pestana (el celular pone las suyas arriba). */ fija?: "sabana" | "evaluaciones" }) {
   const [estaPestana, setPestana] = useState<"sabana" | "evaluaciones">("sabana");
   const pestana = fija ?? estaPestana;
-  const [rango, setRango] = useState<RangoSabana>("24H");
+  // 2-dic-2026 (Diego): «saca la visión de últimas 24 horas y deja solo la de toda la estadía».
+  const rango: RangoSabana = "ESTADIA";
   const pbw = calcularPbw(ep.tallaCm, ep.sexo);
   const filas = useMemo(() => filasSabana(pbw, ep.monitoreo), [pbw, ep.monitoreo]);
   const columnas = columnasSabana(controles, eventos, rango, ahora);
@@ -59,18 +60,12 @@ export function SabanaVista({ ep, controles, eventos, ahora, resaltar, fija }: {
           <button type="button" role="tab" aria-selected={pestana === "sabana"} onClick={() => setPestana("sabana")}>Sábana</button>
           <button type="button" role="tab" aria-selected={pestana === "evaluaciones"} onClick={() => setPestana("evaluaciones")}>Evaluaciones ({evaluaciones.length})</button>
         </div>}
-        {pestana === "sabana" && (
-          <div className="sv-rango" role="group" aria-label="Rango">
-            <button type="button" aria-pressed={rango === "24H"} onClick={() => setRango("24H")}>Últimas 24 h</button>
-            <button type="button" aria-pressed={rango === "ESTADIA"} onClick={() => setRango("ESTADIA")}>Toda la estadía</button>
-          </div>
-        )}
       </div>
 
       {pestana === "sabana" ? (
         <>
           {columnas.length === 0 ? (
-            <p className="muted" style={{ padding: "10px 14px", margin: 0 }}>{rango === "24H" ? "Sin controles en las últimas 24 h." : "Todavía no hay controles de esta cama."}</p>
+            <p className="muted" style={{ padding: "10px 14px", margin: 0 }}>Todavía no hay controles de esta cama.</p>
           ) : (
             <div className="scroll-x" ref={tabla}>
               <table className="sab sab-plana">
@@ -113,8 +108,9 @@ export function SabanaVista({ ep, controles, eventos, ahora, resaltar, fija }: {
           )}
           <p className="small muted" style={{ margin: 0, padding: "6px 14px" }}>«--» sin dato · «bloq.» mecánica invalidada por asincronía en modo controlado · * Glasgow bajo sedación · La línea gruesa separa los días.</p>
 
+          <TendenciaGsa eventos={eventos} />
           <div className="sv-otros" aria-label="Otros eventos">
-            <h3>Otros eventos {rango === "24H" ? "· últimas 24 h" : "· toda la estadía"}</h3>
+            <h3>Otros eventos · toda la estadía</h3>
             {otros.length === 0 ? (
               <p className="small muted" style={{ margin: 0 }}>Sin otros eventos.</p>
             ) : (
@@ -165,5 +161,59 @@ export function SabanaVista({ ep, controles, eventos, ahora, resaltar, fija }: {
         </div>
       )}
     </section>
+  );
+}
+
+/** Filas de la tendencia: [clave de la GSA, etiqueta, decimales, fuera de rango]. */
+const FILAS_GSA: readonly (readonly [string, string, number, (x: number) => boolean])[] = [
+  ["ph", "pH", 2, (x) => x < 7.3 || x > 7.5], ["paco2", "PaCO₂", 1, (x) => x > 50], ["pao2", "PaO₂", 0, () => false], ["hco3", "HCO₃⁻", 1, () => false],
+  ["eb", "EB", 1, () => false], ["sao2", "SaO₂", 0, () => false], ["fio2", "FiO₂", 0, () => false], ["pafi", "PaFi", 0, (x) => x < 200],
+  ["lact", "Lactato", 1, (x) => x > 2], ["hb", "Hb", 1, (x) => x < 7], ["k", "K⁺", 1, (x) => x < 3.5 || x > 5.5], ["pcr", "PCR", 0, () => false], ["leuco", "Leucocitos", 1, () => false]
+];
+
+/** Curva mínima de una fila (sin ejes): solo la forma de la tendencia. */
+function Curva({ vals }: { vals: readonly (number | null)[] }) {
+  const v = vals.filter((x): x is number => x !== null);
+  if (v.length < 2) return null;
+  const mn = Math.min(...v), mx = Math.max(...v), r = mx - mn || 1, W = 64, H = 16;
+  const pts = vals.map((x, i) => (x === null ? null : `${((i / Math.max(1, vals.length - 1)) * W).toFixed(1)},${(H - 2 - ((x - mn) / r) * (H - 4)).toFixed(1)}`)).filter(Boolean).join(" ");
+  return <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true"><polyline fill="none" stroke="currentColor" strokeWidth={1.5} points={pts} /></svg>;
+}
+
+/**
+ * La tendencia de la gasometría y los exámenes en la sábana (2-dic-2026, Diego: «para la GSA igual la tendencia me debe
+ * aparecer en Kaptus al meterme en la sábana»). Una columna por GSA anotada en el episodio, con ↑↓ respecto de la anterior,
+ * en negrita lo fuera de rango y una curva al final.
+ */
+export function TendenciaGsa({ eventos }: { eventos: readonly EventoClinico[] }) {
+  const gsa = eventos.filter((e): e is Extract<EventoClinico, { tipo: "EVALUACION_PUNTUAL" }> => e.tipo === "EVALUACION_PUNTUAL" && e.escala === "GSA")
+    .slice().sort((a, b) => a.registradoEn.localeCompare(b.registradoEn));
+  if (gsa.length === 0) return null;
+  const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
+  const fmt = (x: number, d: number): string => x.toFixed(d).replace(".", ",");
+  const filas = FILAS_GSA.map(([k, et, d, fuera]) => ({ k, et, d, fuera, vals: gsa.map((e) => num((e.valores as Record<string, unknown>)[k])) })).filter((f) => f.vals.some((x) => x !== null));
+  return (
+    <div className="sv-otros" aria-label="Gasometría y exámenes">
+      <h3>Gasometría y exámenes · tendencia</h3>
+      <div className="scroll-x">
+        <table className="sab sab-plana">
+          <thead><tr><th>Examen</th>{gsa.map((e) => <th key={e.id}>{fechaHora(e.registradoEn)}</th>)}<th>Tendencia</th></tr></thead>
+          <tbody>
+            {filas.map((f) => (
+              <tr key={f.k}>
+                <td>{f.et}</td>
+                {f.vals.map((x, i) => {
+                  if (x === null) return <td key={i} className="v">--</td>;
+                  const ant = f.vals.slice(0, i).reverse().find((y) => y !== null);
+                  const fl = ant === undefined || ant === null ? "" : x > ant ? " ↑" : x < ant ? " ↓" : "";
+                  return <td key={i} className="v">{f.fuera(x) ? <b>{fmt(x, f.d)}{fl}</b> : `${fmt(x, f.d)}${fl}`}</td>;
+                })}
+                <td className="v"><Curva vals={f.vals} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }

@@ -5,7 +5,7 @@
  * modo que nunca queda un dato guardado sin su subida pendiente (ni al reves).
  */
 
-import { aplicarEventoAEpisodio, equiposDeLaCama, equiposDelTraslado, eventosAutomaticosDelControl, sinAnulados } from "@core/index";
+import { aplicarEventoAEpisodio, usoPorModo, equiposDeLaCama, equiposDelTraslado, eventosAutomaticosDelControl, sinAnulados } from "@core/index";
 import { camasPruebaVisibles, esCamaPrueba, normalizarControl } from "@core/index";
 import type { Control, Episodio, EventoClinico, MotivoEgreso, ValidacionApk } from "@core/index";
 import type { BaseLocal } from "./db";
@@ -51,6 +51,20 @@ export class Repositorio {
         await this.db.eventos.add(ev);
         filas.push(filaDeEvento(ev));
         auto.push(ev);
+      }
+      // El uso del equipo sigue al modo (2-dic-2026): con VM, VNI o CNAF queda en uso el equipo de ese modo.
+      const epc = await this.db.episodios.get(c.episodioId);
+      if (epc && epc.equipos.length) {
+        const eq = usoPorModo(epc.equipos, epc.viaAereaActual, c.ventilacion.modalidad);
+        if (eq !== epc.equipos) {
+          const ev: EventoClinico = { id: `auto-eq-${c.id}`, episodioId: epc.id, hora: c.registradoEn.slice(11, 16), registradoEn: c.registradoEn, rutAutor: c.rutAutor, comentario: "El equipo en uso sigue al modo ventilatorio", tipo: "CAMBIO_EQUIPOS", equipos: eq } as EventoClinico;
+          if (!(await this.db.eventos.get(ev.id))) {
+            await this.db.eventos.add(ev);
+            filas.push(filaDeEvento(ev));
+            filas.push(await this.poner({ ...epc, equipos: eq }));
+            auto.push(ev);
+          }
+        }
       }
       await this.sync.encolar(filas);
       return auto;

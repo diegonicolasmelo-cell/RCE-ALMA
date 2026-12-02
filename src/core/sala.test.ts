@@ -90,3 +90,29 @@ describe("anular un evento (coordinación, 25-nov-2026)", () => {
     expect(r.map(nombreRce)).toEqual(["Savina S/N"]);
   });
 });
+
+describe("el uso sigue al modo ventilatorio (2-dic-2026)", () => {
+  const v60: EquipoEnSala = { tipo: "VMNI", modelo: "V60", numero: null, enUso: false };
+  it("con VM, el ventilador de la sala pasa a estar en uso", async () => {
+    const { usoPorModo } = await import("./sala");
+    const r = usoPorModo([savina(3, false), v60], "TET", "ACVC");
+    expect(r.find((e) => e.tipo === "VENTILADOR")?.enUso).toBe(true);
+  });
+  it("con VNI queda en uso el V60 y el ventilador sin uso", async () => {
+    const { usoPorModo } = await import("./sala");
+    const r = usoPorModo([savina(3, true), v60], "NATURAL", "VNI_CPAP");
+    expect(r.find((e) => e.tipo === "VMNI")?.enUso).toBe(true);
+    expect(r.find((e) => e.tipo === "VENTILADOR")?.enUso).toBe(false);
+  });
+  it("sin modo (tubo T) o sin ese equipo en la sala, no cambia nada", async () => {
+    const { usoPorModo } = await import("./sala");
+    const l = [savina(3, false)];
+    expect(usoPorModo(l, "TQT", "TUBO_T")).toBe(l);
+    expect(usoPorModo(l, "NATURAL", "VNI_CPAP")).toBe(l);
+  });
+  it("si ya está en uso, devuelve la misma lista", async () => {
+    const { usoPorModo } = await import("./sala");
+    const l = [savina(3, true)];
+    expect(usoPorModo(l, "TET", "ACVC")).toBe(l);
+  });
+});

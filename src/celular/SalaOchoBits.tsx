@@ -23,8 +23,8 @@ import {
   hallazgosSugeridos,
   salaAlElegir
 } from "@core/index";
-import { MAX_EQUIPOS_SALA, SIN_NUMERO, camaRce, dejarEnSala, equipoDeInventario, nombreRce, segmentosSala, usarEnSala } from "@core/index";
-import type { EquipoEnSala, EquipoRce, MotivoCambioEquipo } from "@core/index";
+import { MAX_EQUIPOS_SALA, SIN_NUMERO, camaRce, dejarEnSala, usoPorModo, equipoDeInventario, nombreRce, segmentosSala, usarEnSala } from "@core/index";
+import type { EquipoEnSala, EquipoRce, Modalidad, MotivoCambioEquipo, ViaAerea } from "@core/index";
 import { useCargarInventarioRce, useInventarioRce } from "./inventarioRce";
 import { buscarProfesional } from "@core/index";
 
@@ -239,7 +239,8 @@ export function SalaOchoBits({ resumen, ahora, rutAutor, onRevisar, onRegistrado
           // haya anotado, el ventilador que el RCE tiene en la cama y el paciente no usa se ve SIN USO (28-nov-2026,
           // Diego: «el ventilador queda ahí»): no es una cama «sin ventilador».
           const delRce = r.ep.equipos.length ? [] : inv.filter((e) => e.cama === camaRce(cama)).map((e) => equipoDeInventario(e, e.enUso));
-          const base = r.ep.equipos.length ? salaConVmDelRce(r.ep.equipos, inv, camaRce(cama)) : delRce;
+          const modo = r.controles[r.controles.length - 1]?.ventilacion.modalidad ?? null;
+          const base = r.ep.equipos.length ? salaConVmDelRce(r.ep.equipos, inv, camaRce(cama), r.ep.viaAereaActual, modo) : usoPorModo(delRce, r.ep.viaAereaActual, modo);
           const eq = equipoParaDibujar(base);
           // La cama se parte en 1, 2 o 4 (Diego, 25-nov): hasta 4 equipos a la vista, el que está en uso resaltado.
           const lista = base.slice(0, MAX_EQUIPOS_SALA);
@@ -423,10 +424,11 @@ async function confirmarCama(r: ResumenCama, inv: readonly EquipoRce[], repo: Re
 }
 
 /** La sala del paciente más el VM que el RCE tiene en esa cama y no está en la lista (queda sin uso). */
-function salaConVmDelRce(lista: readonly EquipoEnSala[], inv: readonly EquipoRce[], cama: number | null): readonly EquipoEnSala[] {
-  if (cama === null || lista.some((e) => e.tipo === "VENTILADOR")) return lista;
+function salaConVmDelRce(lista: readonly EquipoEnSala[], inv: readonly EquipoRce[], cama: number | null, via: ViaAerea = "NATURAL", modalidad: Modalidad | null = null): readonly EquipoEnSala[] {
+  // El uso sigue al modo (2-dic-2026): con VM el ventilador de la cama figura EN USO aunque el paciente no lo tuviera anotado.
+  if (cama === null || lista.some((e) => e.tipo === "VENTILADOR")) return usoPorModo(lista, via, modalidad);
   const vm = inv.find((e) => e.cama === cama && e.categoria.toUpperCase() === "VM");
-  return vm && lista.length < MAX_EQUIPOS_SALA ? [...lista, equipoDeInventario(vm, false)] : lista;
+  return usoPorModo(vm && lista.length < MAX_EQUIPOS_SALA ? [...lista, equipoDeInventario(vm, false)] : lista, via, modalidad);
 }
 
 /**
@@ -578,7 +580,7 @@ function SalaCama({ r, resumen, inv, ahora, rutAutor, onCerrar, onRevisar }: {
   const { ep, controles, eventos } = r;
   const n = camaRce(ep.cama);
   const delRce = inv.filter((e) => e.cama === n).map((e) => equipoDeInventario(e, e.enUso));
-  const [sala, setSala] = useState<readonly EquipoEnSala[]>(ep.equipos.length ? salaConVmDelRce(ep.equipos, inv, n) : delRce);
+  const [sala, setSala] = useState<readonly EquipoEnSala[]>(ep.equipos.length ? salaConVmDelRce(ep.equipos, inv, n, ep.viaAereaActual, controles[controles.length - 1]?.ventilacion.modalidad ?? null) : usoPorModo(delRce, ep.viaAereaActual, controles[controles.length - 1]?.ventilacion.modalidad ?? null));
   const [sel, setSel] = useState<string | null>(null);
   const [moviendo, setMoviendo] = useState(false);
   const [cat, setCat] = useState("VM");
@@ -907,7 +909,7 @@ export function VentiladorMonitorizacion({ ep, ultimo }: { ep: ResumenCama["ep"]
   const [ocupado, setOcupado] = useState(false);
   const n = camaRce(ep.cama);
   const vms = inv.filter((e) => e.categoria.toUpperCase() === "VM").sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { numeric: true }));
-  const sala = ep.equipos.length ? salaConVmDelRce(ep.equipos, inv, n) : inv.filter((e) => e.cama === n).map((e) => equipoDeInventario(e, e.enUso));
+  const sala = ep.equipos.length ? salaConVmDelRce(ep.equipos, inv, n, ep.viaAereaActual, ultimo?.ventilacion.modalidad ?? null) : usoPorModo(inv.filter((e) => e.cama === n).map((e) => equipoDeInventario(e, e.enUso)), ep.viaAereaActual, ultimo?.ventilacion.modalidad ?? null);
   const actual = sala.find((e) => e.tipo === "VENTILADOR" && e.enUso) ?? sala.find((e) => e.tipo === "VENTILADOR") ?? null;
   const conectado = ep.viaAereaActual !== "NATURAL" && (ultimo ? conSoporte(ultimo.ventilacion.modalidad) : ep.viaAereaActual === "TET");
   const dondeEsta = (e: EquipoRce): string => (e.cama !== null ? `Cama ${e.cama}` : DEPOSITOS.find((d) => d.tipo === e.ubicacion)?.nombre ?? "Pasillo");
@@ -946,12 +948,13 @@ export function VentiladorMonitorizacion({ ep, ultimo }: { ep: ResumenCama["ep"]
   return (
     <section aria-label="Ventilador de la cama">
       <h2>Ventilador de la cama</h2>
-      <p className="small muted" style={{ margin: "0 0 6px" }}>Se anota en la ronda de equipos, no en la sábana.</p>
+      <p className="small muted" style={{ margin: "0 0 6px" }}>Elige el equipo de la cama: queda en uso según el modo ventilatorio (VM, VNI o CNAF). Se ve en la ronda, no en la sábana.</p>
       <select id="in-ventilador" aria-label="Ventilador de la cama" value={actual ? nombreRce(actual) : ""} disabled={ocupado || !vms.length} onChange={(ev) => elegir(ev.target.value)}>
         <option value="">{vms.length ? "— sin ventilador —" : "Cargando ventiladores…"}</option>
         {actual && !vms.some((v) => v.nombre.toLowerCase() === nombreRce(actual).toLowerCase()) && <option value={nombreRce(actual)}>{nombreRce(actual)}</option>}
         {vms.map((v) => <option key={v.nombre} value={v.nombre}>{v.nombre}{v.cama === n ? "" : ` · ${dondeEsta(v)}`}</option>)}
       </select>
+      {actual && <p className="small muted" style={{ margin: "6px 0 0" }}>{actual.enUso ? "En uso" : "En la sala, sin uso (el modo actual no lo usa)"}</p>}
       {pendiente && (
         <div className="mover-aviso" role="alertdialog" aria-label={`Mover ${pendiente.nombre}`}>
           <p style={{ margin: "0 0 8px" }}><b>{pendiente.nombre}</b> está en {dondeEsta(pendiente)}. ¿Moverlo a {nombreCama(ep.cama)}?</p>

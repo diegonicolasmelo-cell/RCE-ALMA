@@ -176,7 +176,7 @@ async function esperarServidor() {
       // El «+» abre la hoja con iconos; elegir «Control» pide la cama y abre su control.
       await cel.click('nav[aria-label="Navegación"] button[aria-label="Registrar"]');
       const hoja = cel.locator('[role=dialog][aria-label="¿Qué quieres registrar?"]');
-      assert.deepEqual(await hoja.locator(".tile").allTextContents(), ["Código PCR", "Ingresar", "Control", "Cambio de cama", "Evento", "PVE", "Evaluación", "Ronda de equipos"]);
+      assert.deepEqual(await hoja.locator(".tile").allTextContents(), ["Código PCR", "Pauta 22 · Aspiración", "Ingresar", "Control", "Cambio de cama", "Evento", "PVE", "Evaluación", "Ronda de equipos"]);
       await hoja.locator('.tile:has-text("Control")').click();
       await cel.click('[role=dialog][aria-label="¿De qué paciente es el control?"] .fila-cama:has-text("Cama 3")');
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 3")');

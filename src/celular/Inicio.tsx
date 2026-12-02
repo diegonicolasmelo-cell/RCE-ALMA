@@ -220,10 +220,10 @@ export function BarraInferior({ vista, oculta, soloLectura = false, onIr, onMas,
   );
 }
 
-export type AccionMas = "ingresar" | "control" | "traslado" | "evento" | "pve" | "evaluacion" | "ronda" | "pcr";
+export type AccionMas = "ingresar" | "control" | "traslado" | "evento" | "pve" | "evaluacion" | "ronda" | "pcr" | "pauta22";
 
 const ACCIONES: readonly { grupo: string; items: readonly (readonly [AccionMas, string, typeof BedDouble])[] }[] = [
-  { grupo: "Urgente", items: [["pcr", "Código PCR", HeartPulse]] },
+  { grupo: "Urgente", items: [["pcr", "Código PCR", HeartPulse], ["pauta22", "Pauta 22 · Aspiración", ClipboardList]] },
   { grupo: "Pacientes", items: [["ingresar", "Ingresar", UserPlus], ["control", "Control", Activity], ["traslado", "Cambio de cama", ArrowLeftRight]] },
   { grupo: "Eventos y evaluaciones", items: [["evento", "Evento", Flag], ["pve", "PVE", Timer], ["evaluacion", "Evaluación", ClipboardList]] },
   // Ronda de equipos (23-nov-2026): sala por sala, ventiladores y fechas de los filtros.
@@ -237,7 +237,8 @@ const TITULO_ACCION: Record<AccionMas, string> = {
   evento: "¿De qué paciente es el evento?",
   pve: "¿A qué paciente le haces la PVE?",
   evaluacion: "¿A qué paciente evalúas?",
-  pcr: ""
+  pcr: "",
+  pauta22: "¿A qué paciente le aplicas la pauta 22?"
 };
 
 /** Hoja del «+»: qué registrar y, después, en qué cama. Se cierra tocando fuera. */
@@ -255,6 +256,7 @@ export function HojaMas({ accionInicial, episodios, esMia, onCerrar }: { accionI
     onCerrar();
     if (accion === "control") irA("cama", ep.id);
     else if (accion === "evento") irA("eventos", ep.id);
+    else if (accion === "pauta22") { useApp.getState().pedirEvento("succion"); irA("eventos", ep.id); }
     else if (accion === "pve") irA("pve", ep.id);
     else if (accion === "evaluacion") irA("evaluacion", ep.id);
     else if (accion === "traslado") {

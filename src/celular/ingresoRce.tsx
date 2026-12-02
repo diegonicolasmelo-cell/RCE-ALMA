@@ -52,8 +52,9 @@ export function useEnviarIngresoRce(): (datos: DatosIngresoRce, ep?: Episodio) =
 }
 
 /** Campos de identificación (opcionales): van directo al RCE y no quedan en el celular. */
-export function CamposIdentidad({ idBase, nombre, rut, diagnostico, onNombre, onRut, onDiagnostico }: {
+export function CamposIdentidad({ idBase, nombre, rut, diagnostico, onNombre, onRut, onDiagnostico, codigo = "", onCodigo, residente = "", onResidente }: {
   idBase: string; nombre: string; rut: string; diagnostico: string; onNombre: (v: string) => void; onRut: (v: string) => void; onDiagnostico: (v: string) => void;
+  codigo?: string; onCodigo?: (v: string) => void; residente?: string; onResidente?: (v: string) => void;
 }) {
   return (
     <fieldset className="ident-rce">
@@ -61,6 +62,8 @@ export function CamposIdentidad({ idBase, nombre, rut, diagnostico, onNombre, on
       <div className="f"><label htmlFor={`${idBase}-nom`}>Nombre</label><input id={`${idBase}-nom`} autoComplete="off" autoCapitalize="words" maxLength={80} value={nombre} onChange={(e) => onNombre(e.target.value)} /></div>
       <div className="f"><label htmlFor={`${idBase}-rut`}>RUT</label><input id={`${idBase}-rut`} autoComplete="off" inputMode="text" maxLength={12} placeholder="12.345.678-5" value={rut} onChange={(e) => onRut(e.target.value)} /></div>
       {rut.trim() && !validarRut(rut) && <p className="aviso-etiqueta" role="alert">Revisa el RUT: el dígito verificador no cuadra.</p>}
+      {onCodigo && <div className="f"><label htmlFor={`${idBase}-cod`}>Código paciente</label><input id={`${idBase}-cod`} autoComplete="off" maxLength={20} placeholder="CP (también para NN)" value={codigo} onChange={(e) => onCodigo(e.target.value)} /></div>}
+      {onResidente && <div className="f"><label htmlFor={`${idBase}-res`}>Residente a cargo</label><select id={`${idBase}-res`} value={residente} onChange={(e) => onResidente(e.target.value)}><option value="">—</option>{["R1", "R2", "R3", "R4"].map((r) => <option key={r} value={r}>{r}</option>)}</select></div>}
       <div className="f"><label htmlFor={`${idBase}-dx`}>Diagnóstico</label><input id={`${idBase}-dx`} autoComplete="off" maxLength={200} value={diagnostico} onChange={(e) => onDiagnostico(e.target.value)} /></div>
     </fieldset>
   );
@@ -77,13 +80,15 @@ export function CompletarRce({ ep, onCerrar }: { ep: Episodio; onCerrar: () => v
   const [nombre, setNombre] = useState(esNombreProvisorio(pac?.nombre) ? "" : pac?.nombre ?? "");
   const [rut, setRut] = useState(pac?.rut ?? "");
   const [dx, setDx] = useState("");
+  const [cod, setCod] = useState("");
+  const [res, setRes] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const guardar = async (): Promise<void> => {
     if (rut.trim() && !validarRut(rut)) return setError("Revisa el RUT: el dígito verificador no cuadra.");
     setOcupado(true); setError(null);
     try {
-      const r = await enviar({ ...datosIngresoDe(ep, pac?.edad ?? null), nombre: nombre.trim(), rut: rut.trim(), diagnostico: dx.trim() }, ep);
+      const r = await enviar({ ...datosIngresoDe(ep, pac?.edad ?? null), nombre: nombre.trim(), rut: rut.trim(), diagnostico: dx.trim(), codHospital: cod.trim(), residente: res }, ep);
       if (!r.ok) return setError(r.texto);
       avisar(`${nombreCama(ep.cama)}: ${r.texto}`);
       onCerrar();
@@ -97,7 +102,7 @@ export function CompletarRce({ ep, onCerrar }: { ep: Episodio; onCerrar: () => v
           <button type="button" className="pf-cerrar" aria-label="Cerrar" onClick={onCerrar}><X size={20} aria-hidden /></button>
         </header>
         <div className="pf-cuerpo">
-          <CamposIdentidad idBase="cr" nombre={nombre} rut={rut} diagnostico={dx} onNombre={setNombre} onRut={setRut} onDiagnostico={setDx} />
+          <CamposIdentidad idBase="cr" nombre={nombre} rut={rut} diagnostico={dx} onNombre={setNombre} onRut={setRut} onDiagnostico={setDx} codigo={cod} onCodigo={setCod} residente={res} onResidente={setRes} />
           <p className="small muted" style={{ margin: 0 }}>Si el RCE ya tiene otro nombre o RUT en esta cama, no se pisa: se corrige en el RCE. Si el RCE aún no tiene al paciente, se ingresa con lo anotado en el celular.</p>
           {error && <div className="notice crit small" role="alert">{error}</div>}
         </div>

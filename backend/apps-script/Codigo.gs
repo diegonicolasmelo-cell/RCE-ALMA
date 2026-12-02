@@ -777,6 +777,8 @@ function ingresoHaciaRce(correo, datos) {
     sexo: String(d.sexo || "").slice(0, 1), talla: Number(d.talla) || "", edad: Number(d.edad) || "",
     calibre: String(d.calibre || "").slice(0, 6), fijacionCm: String(d.fijacionCm || "").slice(0, 6),
     nombre: String(d.nombre || "").slice(0, 80), rut: rut, diagnostico: String(d.diagnostico || "").slice(0, 200),
+    // 2-dic-2026: código del paciente del hospital y residente a cargo (van al RCE y no quedan aquí).
+    codHospital: String(d.codHospital || "").slice(0, 20), residente: /^R\d$/.test(String(d.residente || "")) ? String(d.residente) : "",
     pid: /^[A-Za-z0-9-]{8,64}$/.test(String(d.pid || "")) ? String(d.pid) : ""
   };
   try { var u = leerDotacion().filter(function (x) { return x.correo === normalizarCorreo(correo); })[0]; if (u) cuerpo.firma = inicialesRce_(u.nombre); } catch (e) { /* sin firma */ }

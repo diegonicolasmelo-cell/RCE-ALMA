@@ -5,6 +5,8 @@ export interface DatosIngresoRce {
   readonly cama: number; readonly ts?: string; readonly via?: string; readonly soporte?: string; readonly modo?: string;
   readonly sexo?: string; readonly talla?: number | null; readonly edad?: number | null; readonly calibre?: string; readonly fijacionCm?: string;
   readonly nombre?: string; readonly rut?: string; readonly diagnostico?: string;
+  /** 2-dic-2026: código del paciente del hospital (también para los NN) y residente a cargo (R1, R2, R3…). */
+  readonly codHospital?: string; readonly residente?: string;
   /** El episodio del RCE, si ya está vinculado: en una cama ocupada solo se completa ESE paciente. */
   readonly pid?: string;
 }

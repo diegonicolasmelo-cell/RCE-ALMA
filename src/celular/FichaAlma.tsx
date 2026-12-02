@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { BotonHorizontal } from "./Horizontal";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -102,6 +103,7 @@ export function FichaAlma({ pacientes, inicial, ahora, onCerrar, vistaInicial = 
         <div className="sabana-cel-cab">
           <button type="button" className="fa-flecha fa-cerrar" aria-label="Volver" onClick={onCerrar}><X size={18} aria-hidden /></button>
           <h2>{titulo} · {nombreCama(ep.cama)}</h2>
+          <BotonHorizontal />
         </div>
         {extraSabana && <div className="sabana-cel-extra">{extraSabana(ep)}</div>}
         {pestanas}

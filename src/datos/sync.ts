@@ -12,7 +12,7 @@
 import { borrarMeta, leerMeta, guardarMeta } from "./db";
 import type { BaseLocal, EntradaCola } from "./db";
 import type { ClienteApi, LoteSync } from "./api";
-import { apkParaRce, controlParaRce, conViaDe, eventoParaRce, normalizarControl, viaMasReciente } from "@core/index";
+import { apkParaRce, controlParaRce, conViaDe, egresoParaRce, eventoParaRce, normalizarControl, viaMasReciente } from "@core/index";
 import type { ItemParaRce } from "@core/index";
 import {
   apkDeNube,
@@ -142,6 +142,13 @@ export class Sincronizador {
           const ep = a ? await this.db.episodios.get(a.episodioId) : undefined;
           const it = a && ep ? apkParaRce(a, ep) : null;
           if (it) paraRce.push(ep?.pidRce ? { ...it, pid: ep.pidRce } : it);
+          continue;
+        }
+        if (e.tipo === "episodio") {
+          // 2-dic-2026: el alta dada en el celular va al RCE, que da el alta oficial y archiva el episodio.
+          const ep = await this.db.episodios.get(e.registroId);
+          const it = ep && ep.pidRce ? egresoParaRce(ep) : null;
+          if (it && ep && ep.pidRce) paraRce.push({ ...it, pid: ep.pidRce });
           continue;
         }
         if (e.tipo !== "control" && e.tipo !== "evento") continue;

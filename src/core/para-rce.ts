@@ -310,3 +310,18 @@ export function quedaConRce(e: EventoClinico): { vaFin: string; sopFin: string; 
     default: return null;
   }
 }
+
+/** El RCE ya dio el alta y el celular solo la reflejó: ese egreso no se devuelve al RCE. */
+export const ALTA_DESDE_RCE = "Alta registrada en el RCE";
+
+/**
+ * El egreso dado en el celular, en el idioma del RCE (2-dic-2026, Diego: «que cualquier colega dé el alta desde el
+ * celular, pero que el RCE archive igual la información»). El RCE da el alta oficial de ESE episodio (archiva, libera
+ * la cama y borra lo del paciente). Null si el episodio sigue activo, no tiene cama o el alta vino del RCE.
+ */
+export function egresoParaRce(ep: Episodio): ItemParaRce | null {
+  const cama = camaRce(ep.cama);
+  if (cama === null || ep.activo || !ep.egreso || ep.egreso.destino === ALTA_DESDE_RCE) return null;
+  return { id: `alta-${ep.id}`.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64), tipo: "EVENTO", cama, horaToma: horaLocal(ep.egreso.en), autor: "", evento: "EGRESO",
+    datos: limpio({ motivo: ep.egreso.motivo, destino: ep.egreso.destino ?? "" }) };
+}

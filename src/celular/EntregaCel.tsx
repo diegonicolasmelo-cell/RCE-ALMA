@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BotonHorizontal } from "./Horizontal";
 import { buscarProfesional, camaRce, hitosDelEpisodio, horasDeVm, nombreCama, soloLectura } from "@core/index";
 import type { EventoClinico, HistoriaEntrega } from "@core/index";
 import { baseEvento } from "./eventos-ui";
@@ -169,7 +170,10 @@ export function EntregaCel({ resumen, ahora }: { resumen: readonly ResumenCama[]
 
   return (
     <div className="cel-cuerpo entrega-cel" aria-label="Entrega">
-      <p className="small muted" style={{ margin: 0 }}>Toca una tarjeta para ver la historia y los hitos del paciente.</p>
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+        <p className="small muted" style={{ margin: 0 }}>Toca una tarjeta para ver la historia y los hitos del paciente.</p>
+        <BotonHorizontal />
+      </div>
       {orden.map(({ ep, controles, eventos }) => {
         const f = fichaDe(ep, controles, eventos, undefined, ahora);
         const n = camaRce(ep.cama);

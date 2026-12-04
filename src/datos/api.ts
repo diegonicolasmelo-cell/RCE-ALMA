@@ -148,13 +148,13 @@ export function crearApiHttp(cfg: ConfigHttp, fetchImpl: typeof fetch = fetch): 
         signal,
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(cuerpo),
+        body: JSON.stringify({ ...cuerpo, canal: "kaptus-movil-v2" }),
         redirect: "follow"
       })
     );
 
   const get = (params: Record<string, string>): Promise<Obj> =>
-    pedir((signal) => fetchImpl(`${cfg.url}?${new URLSearchParams(params).toString()}`, { redirect: "follow", signal }));
+    pedir((signal) => fetchImpl(`${cfg.url}?${new URLSearchParams({ ...params, canal: "kaptus-movil-v2" }).toString()}`, { redirect: "follow", signal }));
 
   return crearApiRemota({ post, get }, cfg);
 }

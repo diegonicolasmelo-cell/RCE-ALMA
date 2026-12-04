@@ -29,6 +29,7 @@ describe("cliente HTTP de Apps Script", () => {
     const cuerpo = JSON.parse(String(llamadas[0]?.init?.body)) as Record<string, unknown>;
     expect(cuerpo["token"]).toBe("APP");
     expect(cuerpo["accion"]).toBe("sincronizar");
+    expect(cuerpo["canal"]).toBe("kaptus-movil-v2");
   });
 
   it("las referencias (identidad cifrada) solo se piden con el token de estación y con nombre neutro", async () => {
@@ -76,6 +77,7 @@ describe("cliente HTTP de Apps Script", () => {
     const api = crearApiHttp(cfg, fetchFalso({ ok: true, controles: [], servidorEn: "z" }, llamadas));
     await api.leer("2026-11-03T00:00:00.000Z");
     expect(llamadas[0]?.url).toContain("desde=2026-11-03");
+    expect(llamadas[0]?.url).toContain("canal=kaptus-movil-v2");
   });
 });
 

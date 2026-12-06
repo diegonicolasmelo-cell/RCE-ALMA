@@ -101,6 +101,7 @@ export function viaAereaVigente(
       case "ANULACION_EVENTO":
       case "CORRECCION_EVENTO":
       case "NOTA_ENTREGA":
+      case "HISTORIA_MEDICA":
         break;
       default: {
         const _exhaustivo: never = ev;

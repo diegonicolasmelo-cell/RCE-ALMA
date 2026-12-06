@@ -61,6 +61,19 @@ export interface CamaCensoRce {
   readonly edad?: number | null;
   /** Fecha de etiqueta de cada filtro en el RCE («yyyy-MM-dd»; vacía = sin dato). */
   readonly filtros?: { readonly hme?: string; readonly tc?: string; readonly hepa?: string };
+  /** 6-dic-2026: residente a cargo de ESTE episodio en el RCE (R1, R2…); vacío si no se asignó. */
+  readonly residente?: string;
+}
+
+/** Una toma de exámenes (6-dic-2026): gases y laboratorio, del RCE (laboratorio, pegado, evolución) o del celular. */
+export interface TomaExamen {
+  /** «yyyy-MM-dd». */
+  readonly fecha: string;
+  /** «HH:MM» o vacío. */
+  readonly hora: string;
+  readonly origen: "lab" | "pegado" | "evolucion" | "celular";
+  /** ph, paco2, pao2, hco3, eb, sao2, fio2, pafi, lact, hb, hto, leuco, plaq, pcr, inr, k, na, glic. */
+  readonly v: Readonly<Record<string, number>>;
 }
 
 /** Direcciones de Synapse y del laboratorio (cobas), desde la CONFIG del RCE. Vacía = sin botón. */

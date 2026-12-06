@@ -115,7 +115,7 @@ export function tituloProfesional(p: Profesional): string {
 
 /** Como se nombra el rol en la cuenta. */
 export function etiquetaRol(rol: Profesional["rol"]): string {
-  return rol === "COORDINACION" ? "Kinesiólogo · Coordinación" : rol === "INTERNO" ? "Interno de kinesiología" : rol === "MEDICO" ? "Médico UCI · solo lectura" : "Kinesiólogo clínico";
+  return rol === "COORDINACION" ? "Kinesiólogo · Coordinación" : rol === "INTERNO" ? "Interno de kinesiología" : rol === "MEDICO" ? "Médico UCI · consulta, historia clínica y escalas de gravedad" : "Kinesiólogo clínico";
 }
 
 /**
@@ -125,4 +125,15 @@ export function etiquetaRol(rol: Profesional["rol"]): string {
  */
 export function soloLectura(rol: Profesional["rol"] | undefined | null): boolean {
   return rol === "MEDICO";
+}
+
+
+/**
+ * Qué puede REGISTRAR cada perfil (6-dic-2026). El médico consulta todo y solo registra su historia clínica y sus
+ * tres escalas (APACHE II, SOFA, Charlson); la kinesiología registra todo lo demás, menos esas tres y la historia
+ * médica. El mismo candado vive en el servidor (Codigo.gs → svc_movil.gs del RCE).
+ */
+export function puedeRegistrar(rol: Profesional["rol"] | undefined | null, ev: { readonly tipo: string; readonly escala?: string }): boolean {
+  const soloMedico = ev.tipo === "HISTORIA_MEDICA" || (ev.tipo === "EVALUACION_PUNTUAL" && ["APACHE_II", "SOFA", "CHARLSON"].includes(String(ev.escala ?? "")));
+  return rol === "MEDICO" ? soloMedico : !soloMedico;
 }

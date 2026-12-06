@@ -1,18 +1,75 @@
 import { describe, expect, it } from "vitest";
-import { ESCALAS, NE, calcularEscala, camposVisibles, claveChk, escalaDe, escalasDePestana, momentoDeEvaluacion, momentoPreciso, resumenEvaluacion } from "./evaluaciones";
+import { ESCALAS, NE, calcularEscala, camposVisibles, claveChk, escalaDe, escalasDePestana, esEscalaSoloMedico, momentoDeEvaluacion, momentoPreciso, pestanasDePerfil, puntosApache, puntosSofa, resumenEvaluacion } from "./evaluaciones";
 
 const todos = (id: Parameters<typeof escalaDe>[0], v: number) => Object.fromEntries(escalaDe(id).campos.map((c) => [c.id, v]));
 
 describe("pestañas", () => {
   it("cinco bloques: previa a la UCI, delirio, fuerza y función, PVE y extubación, imagen", () => {
-    expect(escalasDePestana("PREVIA").map((e) => e.id)).toEqual(["FRAGILIDAD", "BARTHEL", "CHARLSON"]);
+    expect(escalasDePestana("PREVIA").map((e) => e.id)).toEqual(["FRAGILIDAD", "BARTHEL"]);
+    // 6-dic-2026: Charlson pasa al médico, con APACHE II y SOFA.
+    expect(escalasDePestana("MEDICA").map((e) => e.id)).toEqual(["CHARLSON", "APACHE_II", "SOFA"]);
     expect(escalasDePestana("CONCIENCIA").map((e) => e.id)).toEqual(["CAM_ICU", "S5Q"]);
     expect(escalasDePestana("FUERZA").map((e) => e.id)).toEqual(["MRC_SS", "FSS_ICU", "CPAX", "IMS", "DINAMOMETRIA", "FUERZA_RESPIRATORIA"]);
     expect(escalasDePestana("PVE").map((e) => e.id)).toEqual(["TOS_DEGLUCION", "VISAGE", "VIA_AEREA"]);
     expect(escalasDePestana("IMAGEN").map((e) => e.id)).toEqual(["ECOGRAFIA"]);
   });
   it("fragilidad, Barthel y Charlson son datos únicos del episodio", () => {
-    expect(ESCALAS.filter((e) => e.unico).map((e) => e.id)).toEqual(["FRAGILIDAD", "BARTHEL", "CHARLSON"]);
+    expect(ESCALAS.filter((e) => e.unico).map((e) => e.id)).toEqual(["FRAGILIDAD", "BARTHEL", "CHARLSON", "APACHE_II"]);
+  });
+  it("6-dic-2026: el médico ve solo su pestaña; la kinesiología, todas menos esa", () => {
+    expect(pestanasDePerfil(true).map((p) => p.id)).toEqual(["MEDICA"]);
+    expect(pestanasDePerfil(false).map((p) => p.id)).not.toContain("MEDICA");
+    expect(["APACHE_II", "SOFA", "CHARLSON", "MRC_SS"].map(esEscalaSoloMedico)).toEqual([true, true, true, false]);
+  });
+});
+
+describe("APACHE II (Knaus 1985), 6-dic-2026", () => {
+  const normal = { temp: 37, pam: 85, fc: 80, fr: 16, fio2: 30, pao2: 95, paco2: 40, ph: 7.4, na: 140, k: 4, crea: 1, ira: 0, hto: 40, leu: 8, gcs: 15, edad: 40, cronica: 0 };
+  it("todo normal, joven y sin salud crónica: 0", () => {
+    expect(calcularEscala("APACHE_II", normal)).toMatchObject({ total: 0, completa: true });
+  });
+  it("suma por variable: fiebre 39,5 (3), PAM 55 (2), FC 145 (3), Glasgow 10 (5), 70 años (5), crónico no operado (5) = 23", () => {
+    expect(calcularEscala("APACHE_II", { ...normal, temp: 39.5, pam: 55, fc: 145, gcs: 10, edad: 70, cronica: 5 })).toMatchObject({ total: 23, completa: true });
+  });
+  it("FiO₂ ≥ 50 %: puntúa el gradiente A-a; con FiO₂ < 50 %, la PaO₂", () => {
+    // FiO2 60 %: A-aDO2 = 0,6·713 − 40/0,8 − 70 = 307,8 → 2 puntos.
+    expect(puntosApache({ ...normal, fio2: 60, pao2: 70, paco2: 40 }).puntos["oxi"]).toBe(2);
+    expect(puntosApache({ ...normal, fio2: 40, pao2: 58 }).puntos["oxi"]).toBe(3);
+  });
+  it("la creatinina duplica sus puntos con insuficiencia renal aguda", () => {
+    expect(puntosApache({ ...normal, crea: 2.5, ira: 0 }).puntos["crea"]).toBe(3);
+    expect(puntosApache({ ...normal, crea: 2.5, ira: 1 }).puntos["crea"]).toBe(6);
+  });
+  it("con un dato que falta NO hay total y dice cuál falta", () => {
+    const { leu: _l, ...sin } = normal; void _l;
+    const r = calcularEscala("APACHE_II", sin);
+    expect(r.completa).toBe(false);
+    expect(r.total).toBeNull();
+    expect(r.falta).toContain("leucocitos");
+  });
+});
+
+describe("SOFA (Vincent 1996), 6-dic-2026", () => {
+  const base = { pafi: 450, sop: 0, plaq: 200, bili: 0.8, cv: 0, gcs: 15, crea: 0.9 };
+  it("sin disfunción: 0", () => {
+    expect(calcularEscala("SOFA", base)).toMatchObject({ total: 0, completa: true });
+  });
+  it("PaFi < 200 da 3 o 4 SOLO con soporte ventilatorio; sin soporte queda en 2", () => {
+    expect(puntosSofa({ ...base, pafi: 150, sop: 1 }).sistemas.resp).toBe(3);
+    expect(puntosSofa({ ...base, pafi: 80, sop: 1 }).sistemas.resp).toBe(4);
+    expect(puntosSofa({ ...base, pafi: 150, sop: 0 }).sistemas.resp).toBe(2);
+  });
+  it("un caso completo: PaFi 180 con VM (3), plaquetas 90 (2), bilirrubina 2,5 (2), noradrenalina > 0,1 (4), Glasgow 9 (3), creatinina 2,1 (2) = 16", () => {
+    expect(calcularEscala("SOFA", { pafi: 180, sop: 1, plaq: 90, bili: 2.5, cv: 4, gcs: 9, crea: 2.1 })).toMatchObject({ total: 16, completa: true });
+  });
+  it("la diuresis de 24 h sube el renal si es peor que la creatinina", () => {
+    expect(puntosSofa({ ...base, crea: 1, diu: 350 }).sistemas.renal).toBe(3);
+    expect(puntosSofa({ ...base, crea: 1, diu: 150 }).sistemas.renal).toBe(4);
+  });
+  it("con un dato que falta NO hay total", () => {
+    const r = calcularEscala("SOFA", { ...base, bili: null });
+    expect(r).toMatchObject({ completa: false, total: null });
+    expect(r.falta).toContain("bilirrubina");
   });
 });
 

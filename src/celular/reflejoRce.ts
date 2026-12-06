@@ -1,8 +1,9 @@
 import { create } from "zustand";
-import { ALTA_DESDE_RCE, camaRce, equiposDeLaCama, isoDeLocal, rangoDeEdad, reflejoDelRce } from "@core/index";
+import { ALTA_DESDE_RCE, DUPLICADO_CERRADO, camaRce, equiposDeLaCama, isoDeLocal, rangoDeEdad, reflejoDelRce } from "@core/index";
 import type { CamaCensoRce, Episodio, EventoClinico } from "@core/index";
 import type { Repositorio } from "../datos/repositorio";
 import type { BaseLocal } from "../datos/db";
+import { leerMeta } from "../datos/db";
 
 /**
  * Aplica en el celular lo que el RCE hizo (28-nov-2026): ingresos, altas, cambios de cama y de vía aérea.
@@ -17,6 +18,10 @@ interface EstadoReflejo {
 export const useReflejoRce = create<EstadoReflejo>((set) => ({ dudas: new Map(), poner: (dudas) => set({ dudas }) }));
 
 export async function aplicarReflejoRce(censo: readonly CamaCensoRce[], repo: Repositorio, db: BaseLocal, ahora: Date): Promise<number> {
+  // 6-dic-2026 (duplicados en las camas): un celular recién instalado, o con la caché borrada, aún no bajó los
+  // episodios del servidor; si reflejaba antes, creaba un `rce-<pid>` por cama aunque el paciente ya tuviera el suyo,
+  // y ese repetido viajaba a todos los teléfonos. Se refleja solo después de la primera bajada completa.
+  if ((await leerMeta<number>(db, "ultimaLectura")) === undefined) return 0;
   const episodios = await db.episodios.toArray();
   const ultimos = [...new Map(episodios.map((e) => [e.id, e] as const)).values()];
   const todosEv = await db.eventos.toArray();
@@ -36,6 +41,13 @@ export async function aplicarReflejoRce(censo: readonly CamaCensoRce[], repo: Re
     else if (a.tipo === "METAS") await repo.guardarEpisodio({ ...(await fresco(a.ep)), metas: a.metas, ...(a.metas.fase ? { faseClinica: a.metas.fase } : {}) });
     else if (a.tipo === "DATOS_VIA") await repo.guardarEpisodio({ ...(await fresco(a.ep)), calibreVia: a.calibre, fijacionCm: a.cm, tipoCanula: a.tipoCanula, diasViaPrevios: a.diasPrevios });
     else if (a.tipo === "EGRESAR") await repo.darAlta(a.ep.id, "ALTA", ALTA_DESDE_RCE);
+    else if (a.tipo === "DUPLICADO") {
+      // Solo si está vacío: si alguien ya registró en el repetido, no se pierde nada; queda para unirlo a mano.
+      const [nc, na] = await Promise.all([db.controles.where("episodioId").equals(a.ep.id).count(), db.apk.where("episodioId").equals(a.ep.id).count()]);
+      const ne = (porEp.get(a.ep.id) ?? []).filter((e) => !("origen" in e && e.origen === "RCE")).length;
+      if (nc + na + ne > 0) continue;
+      await repo.darAlta(a.ep.id, "ALTA", DUPLICADO_CERRADO);
+    }
     else if (a.tipo === "FILTRO") {
       // Id fijo por cama, elemento y fecha: en todos los teléfonos es el mismo evento (no se duplica).
       const base = { id: `rce-f-${a.ep.pidRce ?? a.ep.id}-${a.elemento}-${a.fecha}`, episodioId: a.ep.id, hora: `${String(ahora.getHours()).padStart(2, "0")}:${String(ahora.getMinutes()).padStart(2, "0")}`,

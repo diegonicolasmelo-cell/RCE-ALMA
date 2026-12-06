@@ -1,27 +1,34 @@
 import { Printer } from "lucide-react";
 import { useState } from "react";
 import {
-  CAMAS_UNIDAD, apkVigente, columnasApk, documentoApkHtml, bnmEnCurso, bnmVigente, calcularDerivados, calcularPbw, camaRce, chipsMetas, diaDeEstadia, estadoProno, horasDeVm, metasVigentes, nombreCama
+  CAMAS_UNIDAD, ordenPorResidente, apkVigente, columnasApk, documentoApkHtml, bnmEnCurso, bnmVigente, calcularDerivados, calcularPbw, camaRce, chipsMetas, diaDeEstadia, estadoProno, horasDeVm, metasVigentes, nombreCama
 } from "@core/index";
 import type { Control, Episodio, EventoClinico, ValidacionApk } from "@core/index";
 import { AbrirConRut } from "./AbrirConRut";
 import { VisorHoja } from "./VisorHoja";
 import { useServicios } from "../app/contexto";
 import { useAhora, useConsulta } from "../app/hooks";
-import { FichaAlma } from "./FichaAlma";
-import type { PacienteFicha } from "./FichaAlma";
+import { X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ConsultaCama } from "./ConsultaCama";
+import type { PacienteConsulta, PestanaConsulta } from "./ConsultaCama";
+import { Evaluaciones } from "./Evaluaciones";
 import { useAtras } from "./Inicio";
 import { fechaIngreso, htmlListaDelDia, textoViaCama } from "./listaDia";
 import { resumenControl } from "./listaDia";
 import { usePacientesRce } from "./pacientesRce";
 import { useApp } from "../app/store";
 
+/** Asignación del médico (R1, R2, R3): se elige al entrar y se puede cambiar; vive solo en este equipo. */
+const RS = ["R1", "R2", "R3"];
+const CLAVE_R = "kaptus:medico:r";
+
 interface FilaMed { readonly ep: Episodio; readonly controles: readonly Control[]; readonly eventos: readonly EventoClinico[]; readonly apks: readonly ValidacionApk[] }
 
 /**
- * 🩺 Vista médica (30-nov-2026, Diego: «que no sea el acceso enredado de antes»). Una sola pantalla, en el celular
- * y en el PC: todas las camas, una línea cada una, con lo fuera de meta en rojo. Tocar una cama abre la sábana.
- * Sin menú, sin entrega, sin ronda: el médico no registra nada.
+ * 🩺 Vista médica (30-nov-2026; tarjetas por cama el 6-dic-2026). Todas las camas, con las del R elegido arriba. Cada
+ * tarjeta abre la Hoja de registro, los Exámenes y la Historia clínica, y deja registrar APACHE II, SOFA y Charlson.
+ * Sin control, sin eventos, sin entrega ni ronda: el médico no toca nada del registro de kinesiología ni de ALMA.
  */
 export function VistaMedico() {
   const { repo } = useServicios();
@@ -31,8 +38,12 @@ export function VistaMedico() {
   const [hoja, setHoja] = useState<{ titulo: string; html: string } | null>(null);
   const vistaMed = useApp((s) => s.medicoVista);
   const setVistaMed = useApp((s) => s.setMedicoVista);
-  const [sabana, setSabana] = useState<{ episodioId: string; controlId: string } | null>(null);
-  useAtras(sabana !== null || hoja !== null, () => { setSabana(null); setHoja(null); });
+  const residentePorPid = usePacientesRce((s) => s.residentePorPid);
+  const sesion = useApp((s) => s.sesion);
+  const [consultaAbierta, setConsulta] = useState<{ episodioId: string; pestana: PestanaConsulta } | null>(null);
+  const [evaluando, setEvaluando] = useState<string | null>(null);
+  const [miR, setMiR] = useState<string | null>(() => { try { const r = localStorage.getItem(CLAVE_R); return r && RS.includes(r) ? r : null; } catch { return null; } });
+  useAtras(consultaAbierta !== null || hoja !== null || evaluando !== null, () => { setConsulta(null); setHoja(null); setEvaluando(null); });
   const filas = useConsulta<readonly FilaMed[] | null>(
     async () => {
       const eps = await repo.episodiosActivos();
@@ -44,7 +55,6 @@ export function VistaMedico() {
   if (!filas) return <div className="cel-cuerpo"><p className="muted">Cargando camas…</p></div>;
   const porCama = new Map(filas.map((f) => [f.ep.cama, f] as const));
   const ocupadas = CAMAS_UNIDAD.filter((c) => porCama.has(c));
-  const pacientes: PacienteFicha[] = ocupadas.map((c) => porCama.get(c)!).map((f) => ({ ep: f.ep, controles: f.controles, eventos: f.eventos }));
   const fmt = (x: number): string => String(Math.round(x * 10) / 10).replace(".", ",");
 
   if (vistaMed === "listado") {
@@ -82,16 +92,31 @@ export function VistaMedico() {
     );
   }
 
+  // --- Tarjetas por cama (6-dic-2026) ---
+  // Prioridad visual por el R elegido; se ven TODAS las camas. El R de cada cama es la asignación vigente del RCE
+  // para ESE episodio (por pid): sin asignación no se inventa nada.
+  const rDe = (f: FilaMed): string | undefined => (f.ep.pidRce ? residentePorPid.get(f.ep.pidRce) : undefined);
+  const ordenadas = ordenPorResidente(ocupadas.map((c) => porCama.get(c)!), rDe, miR);
+  const deMiR = miR ? ordenadas.filter((f) => rDe(f) === miR).length : 0;
+  const consulta: PacienteConsulta[] = ordenadas.map((f) => ({ ep: f.ep, controles: f.controles, eventos: f.eventos }));
+  const elegirR = (r: string | null): void => { setMiR(r); try { if (r) localStorage.setItem(CLAVE_R, r); else localStorage.removeItem(CLAVE_R); } catch { /* sin almacenamiento */ } };
+  const fEval = evaluando ? porCama.get(evaluando) : undefined;
   return (
     <div className="cel-cuerpo vista-medico">
       <button type="button" className="linkbtn" style={{ justifySelf: "start" }} onClick={() => setVistaMed("listado")}>‹ Listado de pacientes</button>
-      <p className="small muted" style={{ margin: 0 }}>{ocupadas.length} pacientes · toca una cama para ver su sábana. En rojo, lo que está fuera de la meta fijada por kinesiología.</p>
+      <div className="mi-r" role="group" aria-label="Mi asignación de hoy">
+        <span className="small"><b>Hoy soy</b></span>
+        {RS.map((r) => <button key={r} type="button" className={`btn sm${miR === r ? " primary" : ""}`} aria-pressed={miR === r} onClick={() => elegirR(miR === r ? null : r)}>{r}</button>)}
+        {miR && <span className="small muted">{deMiR ? `${deMiR} cama${deMiR === 1 ? "" : "s"} tuya${deMiR === 1 ? "" : "s"} arriba` : "Sin camas asignadas a " + miR + " en el RCE"} · ves todas</span>}
+      </div>
       <button type="button" className="btn imprimir-lista" onClick={() => setHoja({ titulo: "Lista de pacientes del día", html: htmlListaDelDia(filas.map((f) => ({ ep: f.ep, ultimo: f.controles.at(-1) ?? null, eventos: f.eventos, apks: f.apks })), pacientesRce, ahora) })}>
         <Printer size={15} aria-hidden /> Lista del día para imprimir
       </button>
       <div className="vm-lista">
-        {ocupadas.map((cama) => {
-          const { ep, controles, eventos, apks } = porCama.get(cama)!;
+        {ordenadas.map((f) => {
+          const { ep, controles, eventos, apks } = f;
+          const cama = ep.cama;
+          const r = rDe(f);
           const apk = apkVigente(apks, ep.id, ahora);
           const ultimo = controles.at(-1) ?? null;
           const pac = pacientesRce.get(Number(camaRce(cama)));
@@ -101,27 +126,40 @@ export function VistaMedico() {
           const prono = estadoProno(eventos, ahora);
           const bnm = bnmVigente(eventos) || bnmEnCurso(ultimo?.infusiones);
           return (
-            <div key={cama} className={`vm-cama${fuera.length ? " fuera" : ""}`}>
-            <button type="button" className="vm-abrir" disabled={!ultimo} aria-label={`Sábana · ${nombreCama(cama)}`}
-              onClick={() => ultimo && setSabana({ episodioId: ep.id, controlId: ultimo.id })}>
-              <span className="vm-l1"><b>{nombreCama(cama)}</b>{pac?.nombre ? <span> · {pac.nombre}{pac.edad ? `, ${pac.edad} a` : ""}</span> : null}{dia !== null ? <span className="muted"> · día {dia}</span> : null}</span>
-              <span className="vm-l2">{textoViaCama(ep, horasDeVm(ep, eventos, null, ahora))}{bnm ? " · BNM" : ""}{prono.enProno ? ` · prono ${prono.horasAcumuladas} h` : ""}</span>
-              <span className="vm-l3 muted">{resumenControl(ultimo)}</span>
-              {fuera.length > 0 && <span className="vm-l4">{fuera.map((c) => `${c.etiqueta}: ${c.valor !== null ? fmt(c.valor) : "—"}`).join(" · ")}</span>}
-            </button>
-            {/* Lo que el médico pidió el 28-nov: RUT, ingreso, la APK, y Synapse/cobas con el RUT copiado. */}
-            <div className="vm-extra small">
-              <span className="muted">{[pac?.rut ? `RUT ${pac.rut}` : null, `Ingreso ${fechaIngreso(ep.ingresadoEn)}`].filter(Boolean).join(" · ")}</span>
-              {apks.length > 0 && <button type="button" className="linkbtn" aria-label={`Ver APK · ${nombreCama(cama)}`} onClick={() => setHoja({ titulo: `APK · ${nombreCama(cama)}`, html: documentoApkHtml({ apks: columnasApk(apks, ep.id), runPaciente: "", servicio: "UCI Adulto" }) })}>{apk ? (apk.resultado === "CUMPLE" ? "APK firmada" : "APK no cumple") : "APK"} ›</button>}
-              <AbrirConRut rut={pac?.rut ?? ""} enlaces={enlaces} cama={nombreCama(cama)} />
-            </div>
-            </div>
+            <article key={ep.id} className={`vm-cama tarjeta-medico${fuera.length ? " fuera" : ""}${miR && r === miR ? " mia" : ""}`} aria-label={`Cama ${camaRce(cama)}`}>
+              <div className="vm-l1"><b>{nombreCama(cama)}</b>{r ? <span className="chip-r" title="Residente a cargo (asignación del RCE)">{r}</span> : null}{pac?.nombre ? <span> · {pac.nombre}{pac.edad ? `, ${pac.edad} a` : ""}</span> : null}{dia !== null ? <span className="muted"> · día {dia}</span> : null}</div>
+              <div className="vm-l2">{textoViaCama(ep, horasDeVm(ep, eventos, null, ahora))}{bnm ? " · BNM" : ""}{prono.enProno ? ` · prono ${prono.horasAcumuladas} h` : ""}</div>
+              <div className="vm-l3 muted">{ultimo ? resumenControl(ultimo) : "Sin controles todavía"}</div>
+              {fuera.length > 0 && <div className="vm-l4">{fuera.map((c) => `${c.etiqueta}: ${c.valor !== null ? fmt(c.valor) : "—"}`).join(" · ")}</div>}
+              <div className="vm-botones">
+                <button type="button" className="btn sm primary" aria-label={`Hoja de registro · ${nombreCama(cama)}`} onClick={() => setConsulta({ episodioId: ep.id, pestana: "hoja" })}>Hoja de registro</button>
+                <button type="button" className="btn sm" aria-label={`Exámenes · ${nombreCama(cama)}`} onClick={() => setConsulta({ episodioId: ep.id, pestana: "examenes" })}>Exámenes</button>
+                <button type="button" className="btn sm" aria-label={`Evaluaciones · ${nombreCama(cama)}`} onClick={() => setEvaluando(cama)}>APACHE II · SOFA · Charlson</button>
+                <button type="button" className="btn sm" aria-label={`Historia clínica · ${nombreCama(cama)}`} onClick={() => setConsulta({ episodioId: ep.id, pestana: "historia" })}>Historia clínica</button>
+              </div>
+              {/* Lo que el médico pidió el 28-nov: RUT, ingreso, la APK, y Synapse/cobas con el RUT copiado. */}
+              <div className="vm-extra small">
+                <span className="muted">{[pac?.rut ? `RUT ${pac.rut}` : null, `Ingreso ${fechaIngreso(ep.ingresadoEn)}`].filter(Boolean).join(" · ")}</span>
+                {apks.length > 0 && <button type="button" className="linkbtn" aria-label={`Ver APK · ${nombreCama(cama)}`} onClick={() => setHoja({ titulo: `APK · ${nombreCama(cama)}`, html: documentoApkHtml({ apks: columnasApk(apks, ep.id), runPaciente: "", servicio: "UCI Adulto" }) })}>{apk ? (apk.resultado === "CUMPLE" ? "APK firmada" : "APK no cumple") : "APK"} ›</button>}
+                <AbrirConRut rut={pac?.rut ?? ""} enlaces={enlaces} cama={nombreCama(cama)} />
+              </div>
+            </article>
           );
         })}
       </div>
       {hoja && <VisorHoja titulo={hoja.titulo} html={hoja.html} onCerrar={() => setHoja(null)} />}
-      {sabana && (
-        <FichaAlma pacientes={pacientes} inicial={sabana} ahora={ahora} vistaInicial="sabana" onCerrar={() => setSabana(null)} />
+      {consultaAbierta && (
+        <ConsultaCama pacientes={consulta} inicial={consultaAbierta.episodioId} pestanaInicial={consultaAbierta.pestana} ahora={ahora} medico onCerrar={() => setConsulta(null)} />
+      )}
+      {fEval && sesion && createPortal(
+        <div className="sabana-cel fa-capa" role="dialog" aria-label={`Evaluaciones del médico · ${nombreCama(fEval.ep.cama)}`}>
+          <div className="sabana-cel-cab">
+            <button type="button" className="fa-flecha fa-cerrar" aria-label="Volver" onClick={() => setEvaluando(null)}><X size={18} aria-hidden /></button>
+            <h2>{nombreCama(fEval.ep.cama)} · APACHE II, SOFA y Charlson</h2>
+          </div>
+          <Evaluaciones medico ctx={{ ep: fEval.ep, eventos: fEval.eventos, rutAutor: sesion.rut, ultimo: fEval.controles.at(-1) ?? null, ahora }} />
+        </div>,
+        document.querySelector(".app-cel") ?? document.body
       )}
     </div>
   );

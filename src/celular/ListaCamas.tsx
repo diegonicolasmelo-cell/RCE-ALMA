@@ -30,7 +30,7 @@ import { Pildora } from "./componentes";
 import { CompletarRem, IngresoRapido } from "./IngresoRapido";
 import { TrasladoCama } from "./TrasladoCama";
 import { useAtras } from "./Inicio";
-import { FichaAlma } from "./FichaAlma";
+import { ConsultaCama } from "./ConsultaCama";
 import { VisorHoja } from "./VisorHoja";
 import { AbrirConRut } from "./AbrirConRut";
 import { MetasChips, MetasEngranaje } from "./MetasCama";
@@ -39,7 +39,7 @@ import { CompletarRce, PreguntaMismo, esNombreProvisorio } from "./ingresoRce";
 import { useReflejoRce } from "./reflejoRce";
 export { textoViaCama };
 import { usePacientesRce } from "./pacientesRce";
-import type { PacienteFicha } from "./FichaAlma";
+import type { PacienteConsulta } from "./ConsultaCama";
 
 interface Fila {
   readonly ep: Episodio;
@@ -69,7 +69,8 @@ export function ListaCamas() {
   const [remDe, setRemDe] = useState<Episodio | null>(null);
   const pedirEvento = useApp((s) => s.pedirEvento);
   /** Sabana abierta desde la tarjeta de una cama (Diego, 21-nov-2026: la de CUALQUIER cama, para la entrega). */
-  const [sabana, setSabana] = useState<{ pacientes: readonly PacienteFicha[]; episodioId: string; controlId: string } | null>(null);
+  // 6-dic-2026: la «sábana» se llama «Hoja de registro» y se abre en la consulta por cama (con Exámenes), aunque no haya controles.
+  const [sabana, setSabana] = useState<{ pacientes: readonly PacienteConsulta[]; episodioId: string } | null>(null);
   /** Hoja abierta para mirar e imprimir: la APK de un paciente o la lista del día (28-nov-2026). */
   const [hoja, setHoja] = useState<{ titulo: string; html: string } | null>(null);
   /** «Completar en el RCE» (28-nov-2026): nombre, RUT y diagnóstico, o abrir la cama allá. */
@@ -79,10 +80,7 @@ export function ListaCamas() {
     const episodios = await repo.episodiosActivos();
     const pacientes = (await Promise.all(episodios.map(async (e) => ({ ep: e, controles: await repo.controlesDe(e.id), eventos: await repo.eventosDe(e.id) }))))
       .sort((a, b) => a.ep.cama.localeCompare(b.ep.cama, "es", { numeric: true }));
-    const propio = pacientes.find((p) => p.ep.id === ep.id);
-    const ultimo = propio?.controles.at(-1);
-    if (!ultimo) return;
-    setSabana({ pacientes, episodioId: ep.id, controlId: ultimo.id });
+    setSabana({ pacientes, episodioId: ep.id });
   };
   // Pedidos del «+» de la barra: ingresar en una cama libre o cambiar a un paciente de cama.
   const ingresoPedido = useApp((s) => s.ingresoPedido);
@@ -143,7 +141,7 @@ export function ListaCamas() {
       {hoja && <VisorHoja titulo={hoja.titulo} html={hoja.html} onCerrar={() => setHoja(null)} />}
       {lectura ? (
         <>
-        <p className="small muted" style={{ margin: 0 }}>Camas de la unidad. Toca «Sábana» para ver los signos vitales y la ventilación, y la APK para ver la pauta; la historia y el plan están en Entrega.</p>
+        <p className="small muted" style={{ margin: 0 }}>Camas de la unidad. Toca «Hoja de registro» para ver los signos vitales y la ventilación, y la APK para ver la pauta; la historia y el plan están en Entrega.</p>
         <button type="button" className="btn imprimir-lista" onClick={() => setHoja({ titulo: "Lista de pacientes del día", html: listaDelDia() })}>
           <Printer size={15} aria-hidden /> Lista del día para imprimir
         </button>
@@ -263,11 +261,9 @@ export function ListaCamas() {
                   {minutos !== null && minutos >= 60 && <span className="hace"> · hace {haceTexto(minutos)}</span>}
                 </b>
               ) : <b className="muted">sin controles</b>}
-              {ultimo && (
-                <button type="button" className={lectura ? "btn primary ver-sabana-cama" : "linkbtn ver-sabana-cama"} aria-label={`Sábana · ${nombreCama(ep.cama)}`} onClick={() => void abrirSabana(ep)}>
-                  <Sheet size={14} aria-hidden /> Sábana
-                </button>
-              )}
+              <button type="button" className={lectura ? "btn primary ver-sabana-cama" : "linkbtn ver-sabana-cama"} aria-label={`Hoja de registro · ${nombreCama(ep.cama)}`} onClick={() => void abrirSabana(ep)}>
+                <Sheet size={14} aria-hidden /> Hoja de registro
+              </button>
             </div>
             {!lectura && <div className="botones-cama">
               <button type="button" className="btn primary" onClick={() => irA("cama", ep.id)}>
@@ -295,8 +291,8 @@ export function ListaCamas() {
         );
       })}
       {sabana && (
-        <FichaAlma pacientes={sabana.pacientes} inicial={{ episodioId: sabana.episodioId, controlId: sabana.controlId }} ahora={ahora} vistaInicial="sabana" onCerrar={() => setSabana(null)}
-          extraSabana={(e) => {
+        <ConsultaCama pacientes={sabana.pacientes} inicial={sabana.episodioId} ahora={ahora} medico={false} onCerrar={() => setSabana(null)}
+          extra={(e) => {
             const pr = pacientesRce.get(Number(camaRce(e.cama)));
             return (
               <>

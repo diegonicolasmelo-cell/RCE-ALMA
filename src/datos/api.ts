@@ -1,4 +1,4 @@
-import type { CamaCensoRce, EnlacesRce, EquipoRce, HistoriaEntrega, ItemParaRce, PacienteRce } from "@core/index";
+import type { CamaCensoRce, EnlacesRce, EquipoRce, HistoriaEntrega, ItemParaRce, PacienteRce, TomaExamen } from "@core/index";
 
 /** Un movimiento de equipo hacia el RCE. tipo: CAMA (con `detalle` = n° de cama), BODEGA, EQUIPOS, PRESTAMO, PASILLO. */
 export interface DatosIngresoRce {
@@ -95,6 +95,8 @@ export interface ClienteApi {
   informarMisCamas(correo: string, camas: readonly number[]): Promise<Resultado<{ firma: string; turno: string }>>;
   /** Historia clínica escrita o dictada en el celular (26-nov-2026): va al RCE y no se guarda aquí. */
   guardarHistoria(correo: string, cama: number, texto: string): Promise<Resultado<{ historia: HistoriaEntrega }>>;
+  /** 6-dic-2026: exámenes de UN episodio del RCE (por su pid, nunca por cama). No se guardan en el teléfono. */
+  leerExamenes(pid: string): Promise<Resultado<{ tomas: readonly TomaExamen[]; estado?: string }>>;
 }
 
 // ---------------------------------------------------------------------------
@@ -231,6 +233,21 @@ export function crearApiRemota(t: Transporte, cfg: { readonly appToken: string; 
       };
     },
 
+    async leerExamenes(pid) {
+      const r = await post({ token: cfg.appToken, accion: "examenes", pid });
+      if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
+      const or = (x: unknown): TomaExamen["origen"] => (x === "pegado" || x === "evolucion" ? x : "lab");
+      const tomas: TomaExamen[] = Array.isArray(r["tomas"])
+        ? (r["tomas"] as Obj[]).filter((t) => typeof t["fecha"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(t["fecha"] as string)).map((t) => {
+            const v: Record<string, number> = {};
+            const vv = (t["v"] ?? {}) as Obj;
+            for (const [k, x] of Object.entries(vv)) if (typeof x === "number" && Number.isFinite(x)) v[k] = x;
+            return { fecha: String(t["fecha"]), hora: typeof t["hora"] === "string" ? t["hora"].slice(0, 5) : "", origen: or(t["origen"]), v };
+          })
+        : [];
+      return { ok: true, tomas, ...(typeof r["estado"] === "string" ? { estado: r["estado"] } : {}) };
+    },
+
     async leerHistorias(camas) {
       const r = await post({ token: cfg.appToken, accion: "historias", camas });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
@@ -251,6 +268,7 @@ export function crearApiRemota(t: Transporte, cfg: { readonly appToken: string; 
         ? (r["censo"] as Obj[]).filter((c) => Number.isFinite(Number(c["cama"]))).map((c) => (c["ocupada"] === true && typeof c["pid"] === "string"
           ? { cama: Number(c["cama"]), ocupada: true, pid: txt(c["pid"], 64), ingreso: txt(c["ingreso"], 16), va: txt(c["va"], 12), calibre: txt(c["calibre"], 6), cm: txt(c["cm"], 6),
               vaDesde: txt(c["vaDesde"], 16), sexo: txt(c["sexo"], 1), talla: Number(c["talla"]) || null, edad: Number.isFinite(Number(c["edad"])) && c["edad"] !== null ? Number(c["edad"]) : null,
+              residente: /^R\d{1,2}$/.test(txt(c["residente"], 3)) ? txt(c["residente"], 3) : "",
               filtros: (() => { const f = (c["filtros"] ?? {}) as Obj; const d = (x: unknown): string => (typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : ""); return { hme: d(f["hme"]), tc: d(f["tc"]), hepa: d(f["hepa"]) }; })() }
           : { cama: Number(c["cama"]), ocupada: false }))
         : [];
@@ -381,6 +399,10 @@ export function crearApiLocal(): ClienteApi {
     async leerHistorias() {
       // Sin servidor no hay RCE al que pedirle historias.
       return { ok: true, historias: [] };
+    },
+    async leerExamenes() {
+      // Sin servidor no hay exámenes del RCE: solo los gases anotados en el celular.
+      return { ok: true, tomas: [] };
     },
     async ubicarEquipos(_correo, movimientos) {
       // Sin servidor (demo): se da por hecho; el inventario de ejemplo se ajusta en la pantalla.

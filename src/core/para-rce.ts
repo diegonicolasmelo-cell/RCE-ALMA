@@ -313,6 +313,8 @@ export function quedaConRce(e: EventoClinico): { vaFin: string; sopFin: string; 
 
 /** El RCE ya dio el alta y el celular solo la reflejó: ese egreso no se devuelve al RCE. */
 export const ALTA_DESDE_RCE = "Alta registrada en el RCE";
+/** 6-dic-2026: episodio repetido del mismo paciente que el celular cerró solo. No es un egreso: ni va al RCE ni cuenta. */
+export const DUPLICADO_CERRADO = "Episodio repetido (se cerró solo)";
 
 /**
  * El egreso dado en el celular, en el idioma del RCE (2-dic-2026, Diego: «que cualquier colega dé el alta desde el
@@ -321,7 +323,7 @@ export const ALTA_DESDE_RCE = "Alta registrada en el RCE";
  */
 export function egresoParaRce(ep: Episodio): ItemParaRce | null {
   const cama = camaRce(ep.cama);
-  if (cama === null || ep.activo || !ep.egreso || ep.egreso.destino === ALTA_DESDE_RCE) return null;
+  if (cama === null || ep.activo || !ep.egreso || ep.egreso.destino === ALTA_DESDE_RCE || ep.egreso.destino === DUPLICADO_CERRADO) return null;
   return { id: `alta-${ep.id}`.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64), tipo: "EVENTO", cama, horaToma: horaLocal(ep.egreso.en), autor: "", evento: "EGRESO",
     datos: limpio({ motivo: ep.egreso.motivo, destino: ep.egreso.destino ?? "" }) };
 }

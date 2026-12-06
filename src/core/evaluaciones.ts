@@ -16,15 +16,28 @@
 import type { IdEscala, Sexo, ViaAerea } from "./tipos";
 
 /** Las cuatro pestanas de Evaluaciones: cada bloque cabe en la pantalla, sin scroll. */
-export type PestanaEval = "PREVIA" | "CONCIENCIA" | "FUERZA" | "PVE" | "GASES" | "IMAGEN";
+export type PestanaEval = "PREVIA" | "CONCIENCIA" | "FUERZA" | "PVE" | "GASES" | "IMAGEN" | "MEDICA";
 export const PESTANAS_EVAL: readonly { readonly id: PestanaEval; readonly nombre: string }[] = [
   { id: "PREVIA", nombre: "Previa a la UCI" },
   { id: "CONCIENCIA", nombre: "Conciencia" },
   { id: "FUERZA", nombre: "Fuerza y función" },
   { id: "PVE", nombre: "PVE y extubación" },
   { id: "GASES", nombre: "Gases" },
-  { id: "IMAGEN", nombre: "Imagen" }
+  { id: "IMAGEN", nombre: "Imagen" },
+  /** 6-dic-2026: gravedad y comorbilidad. Solo el perfil médico las completa (ver ESCALAS_SOLO_MEDICO). */
+  { id: "MEDICA", nombre: "Gravedad y comorbilidad" }
 ];
+
+/**
+ * Escalas que SOLO completa el perfil médico (6-dic-2026, pedido de Diego). Los demás perfiles clínicos las consultan.
+ * El candado vive también en el servidor (svc_movil / Codigo.gs).
+ */
+export const ESCALAS_SOLO_MEDICO: readonly IdEscala[] = ["APACHE_II", "SOFA", "CHARLSON"];
+export const esEscalaSoloMedico = (id: IdEscala | string): boolean => (ESCALAS_SOLO_MEDICO as readonly string[]).includes(String(id));
+/** Las pestañas que ve cada perfil al registrar: el médico solo la suya; la kinesiología, todas menos esa. */
+export function pestanasDePerfil(medico: boolean): readonly { readonly id: PestanaEval; readonly nombre: string }[] {
+  return PESTANAS_EVAL.filter((p) => (medico ? p.id === "MEDICA" : p.id !== "MEDICA"));
+}
 
 export interface OpcionCampo {
   /** Lo que se guarda. En `chk`, el peso de la opcion (Charlson) o 1. */
@@ -165,9 +178,35 @@ export const ESCALAS: readonly DefEscala[] = [
     campos: [{ id: "nivel", etiqueta: "Nivel de fragilidad previo a la UCI", tipo: "lista", min: 1, max: 9, opciones: ECF_NIVELES.map((n) => ({ val: n.nivel, label: n.nombre, desc: n.desc })) }] },
   { id: "BARTHEL", nombre: "Barthel previo", corto: "Barthel", pestana: "PREVIA", unico: true,
     campos: BARTHEL.map(([l, ops], i) => ({ id: `b${i + 1}`, etiqueta: `${i + 1}. ${l}`, tipo: "ops" as const, opciones: ops.map(([v, t]) => ({ val: v, label: String(v), desc: t })) })) },
-  { id: "CHARLSON", nombre: "Comorbilidad de Charlson", corto: "Charlson", pestana: "PREVIA", unico: true,
+  { id: "CHARLSON", nombre: "Comorbilidad de Charlson", corto: "Charlson", pestana: "MEDICA", unico: true,
     campos: [{ id: "c", etiqueta: "Comorbilidades (tocar las que tiene)", tipo: "chk", opciones: CHARLSON }] },
   // --- Delirio (25-nov-2026): CAM-ICU como evaluación, no como casilla del turno ---
+  // --- Gravedad (6-dic-2026, solo el perfil médico) ---
+  // APACHE II (Knaus 1985): peores valores de las PRIMERAS 24 h en UCI. 12 variables fisiológicas + edad + salud crónica.
+  { id: "APACHE_II", nombre: "APACHE II (primeras 24 h en UCI)", corto: "APACHE II", pestana: "MEDICA", unico: true,
+    campos: [
+      num("temp", "Temperatura (rectal o central)", "°C", { min: 25, max: 45 }), num("pam", "Presión arterial media", "mmHg", { min: 10, max: 250 }),
+      num("fc", "Frecuencia cardíaca", "lpm", { min: 0, max: 300 }), num("fr", "Frecuencia respiratoria", "rpm", { min: 0, max: 80 }),
+      num("fio2", "FiO₂", "%", { min: 21, max: 100 }), num("pao2", "PaO₂", "mmHg", { min: 10, max: 700 }), num("paco2", "PaCO₂", "mmHg", { min: 5, max: 200 }),
+      num("ph", "pH arterial", "", { min: 6.5, max: 8 }), num("na", "Sodio", "mEq/L", { min: 90, max: 200 }), num("k", "Potasio", "mEq/L", { min: 1, max: 10 }),
+      num("crea", "Creatinina", "mg/dL", { min: 0, max: 25 }), { id: "ira", etiqueta: "¿Insuficiencia renal aguda? (duplica los puntos de creatinina)", tipo: "ops", opciones: SINO },
+      num("hto", "Hematocrito", "%", { min: 5, max: 80 }), num("leu", "Leucocitos", "x10³/µL", { min: 0, max: 200 }),
+      num("gcs", "Glasgow (15 si sedado: el previo a la sedación)", "", { min: 3, max: 15 }), num("edad", "Edad", "años", { min: 15, max: 110 }),
+      { id: "cronica", etiqueta: "Insuficiencia orgánica severa o inmunocompromiso previo", tipo: "ops", opciones: [
+        { val: 0, label: "No" }, { val: 5, label: "Sí · no operado o cirugía de urgencia" }, { val: 2, label: "Sí · posoperatorio electivo" }] }
+    ] },
+  // SOFA (Vincent 1996): peor valor de las ÚLTIMAS 24 h, 6 sistemas de 0 a 4.
+  { id: "SOFA", nombre: "SOFA (peores valores de las últimas 24 h)", corto: "SOFA", pestana: "MEDICA",
+    campos: [
+      num("pafi", "PaO₂/FiO₂", "mmHg", { min: 20, max: 700 }), { id: "sop", etiqueta: "¿Con soporte ventilatorio (VM o VNI)?", tipo: "ops", opciones: SINO },
+      num("plaq", "Plaquetas", "x10³/µL", { min: 0, max: 2000 }), num("bili", "Bilirrubina", "mg/dL", { min: 0, max: 60 }),
+      { id: "cv", etiqueta: "Cardiovascular (dosis en µg/kg/min, al menos 1 h)", tipo: "lista", min: 0, max: 4, opciones: [
+        { val: 0, label: "PAM ≥ 70 mmHg, sin drogas" }, { val: 1, label: "PAM < 70 mmHg" },
+        { val: 2, label: "Dopamina ≤ 5 o dobutamina (cualquier dosis)" }, { val: 3, label: "Dopamina > 5, o adrenalina ≤ 0,1, o noradrenalina ≤ 0,1" },
+        { val: 4, label: "Dopamina > 15, o adrenalina > 0,1, o noradrenalina > 0,1" }] },
+      num("gcs", "Glasgow (el previo a la sedación si está sedado)", "", { min: 3, max: 15 }),
+      num("crea", "Creatinina", "mg/dL", { min: 0, max: 25 }), num("diu", "Diuresis de 24 h (opcional)", "mL/día", { min: 0, max: 15000 })
+    ] },
   { id: "CAM_ICU", nombre: "Delirio · CAM-ICU", corto: "CAM-ICU", pestana: "CONCIENCIA",
     campos: [
       { id: "ne", etiqueta: "¿Se puede evaluar?", tipo: "ops", opciones: [{ val: 0, label: "Sí" }, { val: 1, label: "No evaluable", desc: "Sedación profunda o coma (SAS 1-2)" }] },
@@ -318,6 +357,22 @@ export function calcularEscala(id: IdEscala, valores: Valores, ctx: ContextoEsca
       const n = sel.filter((x) => x > 0).length;
       const ip: [string, NivelInterpretacion] = tot <= 1 ? ["Sin comorbilidad relevante", "good"] : tot === 2 ? ["Comorbilidad baja", "warn"] : ["Comorbilidad alta", "crit"];
       return r({ total: tot, lineas: [`Charlson ${tot} ${tot === 1 ? "pt" : "pts"} sin edad`, `${n} ${n === 1 ? "comorbilidad" : "comorbilidades"}; la edad suma +1 por década desde los 50 y se agrega en el PC`], interpretacion: ip[0], nivel: ip[1] });
+    }
+    case "APACHE_II": {
+      const det = puntosApache({ temp: v("temp"), pam: v("pam"), fc: v("fc"), fr: v("fr"), fio2: v("fio2"), pao2: v("pao2"), paco2: v("paco2"), ph: v("ph"),
+        na: v("na"), k: v("k"), crea: v("crea"), ira: v("ira"), hto: v("hto"), leu: v("leu"), gcs: v("gcs"), edad: v("edad"), cronica: v("cronica") });
+      if (det.faltan.length) return incompleto(det.faltan.join(", "));
+      const t = det.total!;
+      return r({ total: t, lineas: [`APACHE II ${t}`, `Fisiológico ${det.aps} · edad ${det.edad} · crónico ${det.cronica}`],
+        interpretacion: t < 10 ? "Gravedad baja" : t < 20 ? "Gravedad moderada" : t < 30 ? "Gravedad alta" : "Gravedad muy alta", nivel: t < 10 ? "good" : t < 20 ? "warn" : "crit" });
+    }
+    case "SOFA": {
+      const det = puntosSofa({ pafi: v("pafi"), sop: v("sop"), plaq: v("plaq"), bili: v("bili"), cv: v("cv"), gcs: v("gcs"), crea: v("crea"), diu: v("diu") });
+      if (det.faltan.length) return incompleto(det.faltan.join(", "));
+      const t = det.total!;
+      const s = det.sistemas;
+      return r({ total: t, lineas: [`SOFA ${t}`, `Resp ${s.resp} · Coag ${s.coag} · Hígado ${s.higado} · CV ${s.cv} · SNC ${s.snc} · Renal ${s.renal}`],
+        interpretacion: t < 6 ? "Disfunción leve" : t < 12 ? "Disfunción moderada" : "Disfunción severa", nivel: t < 6 ? "good" : t < 12 ? "warn" : "crit" });
     }
     case "CAM_ICU": {
       // Positivo = rasgo 1 Y rasgo 2 Y (rasgo 3 O rasgo 4). Total: 1 positivo, 0 negativo.
@@ -506,4 +561,88 @@ export function momentoDeEvaluacion(hora: string, ahora: Date, maxHorasAtras = 1
 export function momentoPreciso(real: Date, ahora: Date): Date {
   const t = new Date(real.getTime() + ahora.getSeconds() * 1000 + ahora.getMilliseconds());
   return t.getTime() > ahora.getTime() ? ahora : t;
+}
+
+
+// ---------------------------------------------------------------------------
+// APACHE II y SOFA (6-dic-2026). Funciones puras, una por escala: con un dato que falta NO hay total
+// (el registro se rechaza: una puntuación incompleta no se guarda como resultado válido).
+// ---------------------------------------------------------------------------
+
+type DatoN = number | null | undefined;
+const tramo = (x: number, cortes: readonly (readonly [number, number])[], resto: number): number => {
+  for (const [desde, pts] of cortes) if (x >= desde) return pts;
+  return resto;
+};
+
+/** Presión atmosférica de Coquimbo (nivel del mar) para el gradiente alvéolo-arterial. */
+export const PATM_MMHG = 760;
+
+export interface DetalleApache { readonly total: number | null; readonly aps: number; readonly edad: number; readonly cronica: number; readonly faltan: readonly string[]; readonly puntos: Readonly<Record<string, number>> }
+
+/** APACHE II (Knaus WA et al., Crit Care Med 1985). Peores valores de las primeras 24 h en UCI. */
+export function puntosApache(d: Readonly<Record<string, DatoN>>): DetalleApache {
+  const faltan: string[] = [];
+  const nom: Record<string, string> = { temp: "temperatura", pam: "PAM", fc: "frecuencia cardíaca", fr: "frecuencia respiratoria", fio2: "FiO₂", pao2: "PaO₂",
+    paco2: "PaCO₂", ph: "pH", na: "sodio", k: "potasio", crea: "creatinina", ira: "si hay insuficiencia renal aguda", hto: "hematocrito", leu: "leucocitos",
+    gcs: "Glasgow", edad: "edad", cronica: "salud crónica" };
+  for (const k of Object.keys(nom)) { const x = d[k]; if (x === null || x === undefined || !Number.isFinite(x)) faltan.push(nom[k]!); }
+  // Con FiO2 < 50 % no se necesita la PaCO2 (se puntúa la PaO2): no se pide como faltante.
+  const fio2 = d["fio2"];
+  if (typeof fio2 === "number" && fio2 < 50) { const i = faltan.indexOf("PaCO₂"); if (i >= 0) faltan.splice(i, 1); }
+  if (faltan.length) return { total: null, aps: 0, edad: 0, cronica: 0, faltan, puntos: {} };
+  const n = (k: string): number => d[k] as number;
+  const p: Record<string, number> = {};
+  const t = n("temp");
+  p["temp"] = t >= 41 ? 4 : t >= 39 ? 3 : t >= 38.5 ? 1 : t >= 36 ? 0 : t >= 34 ? 1 : t >= 32 ? 2 : t >= 30 ? 3 : 4;
+  p["pam"] = tramo(n("pam"), [[160, 4], [130, 3], [110, 2], [70, 0], [50, 2]], 4);
+  p["fc"] = tramo(n("fc"), [[180, 4], [140, 3], [110, 2], [70, 0], [55, 2], [40, 3]], 4);
+  p["fr"] = tramo(n("fr"), [[50, 4], [35, 3], [25, 1], [12, 0], [10, 1], [6, 2]], 4);
+  if (n("fio2") >= 50) {
+    const aado2 = (n("fio2") / 100) * (PATM_MMHG - 47) - n("paco2") / 0.8 - n("pao2");
+    p["oxi"] = tramo(aado2, [[500, 4], [350, 3], [200, 2]], 0);
+  } else {
+    p["oxi"] = tramo(n("pao2"), [[71, 0], [61, 1], [55, 3]], 4);
+  }
+  const ph = n("ph");
+  p["ph"] = ph >= 7.7 ? 4 : ph >= 7.6 ? 3 : ph >= 7.5 ? 1 : ph >= 7.33 ? 0 : ph >= 7.25 ? 2 : ph >= 7.15 ? 3 : 4;
+  p["na"] = tramo(n("na"), [[180, 4], [160, 3], [155, 2], [150, 1], [130, 0], [120, 2], [111, 3]], 4);
+  p["k"] = tramo(n("k"), [[7, 4], [6, 3], [5.5, 1], [3.5, 0], [3, 1], [2.5, 2]], 4);
+  const pc = tramo(n("crea"), [[3.5, 4], [2, 3], [1.5, 2], [0.6, 0]], 2);
+  p["crea"] = n("ira") === 1 ? pc * 2 : pc;
+  p["hto"] = tramo(n("hto"), [[60, 4], [50, 2], [46, 1], [30, 0], [20, 2]], 4);
+  p["leu"] = tramo(n("leu"), [[40, 4], [20, 2], [15, 1], [3, 0], [1, 2]], 4);
+  p["gcs"] = 15 - Math.round(n("gcs"));
+  const aps = Object.values(p).reduce((a, b) => a + b, 0);
+  const e = n("edad");
+  const pe = e >= 75 ? 6 : e >= 65 ? 5 : e >= 55 ? 3 : e >= 45 ? 2 : 0;
+  const cr = n("cronica");
+  return { total: aps + pe + cr, aps, edad: pe, cronica: cr, faltan: [], puntos: p };
+}
+
+export interface DetalleSofa { readonly total: number | null; readonly faltan: readonly string[]; readonly sistemas: { readonly resp: number; readonly coag: number; readonly higado: number; readonly cv: number; readonly snc: number; readonly renal: number } }
+
+/** SOFA (Vincent JL et al., Intensive Care Med 1996). Peor valor de las últimas 24 h. */
+export function puntosSofa(d: Readonly<Record<string, DatoN>>): DetalleSofa {
+  const nom: Record<string, string> = { pafi: "PaO₂/FiO₂", sop: "si tiene soporte ventilatorio", plaq: "plaquetas", bili: "bilirrubina", cv: "cardiovascular", gcs: "Glasgow", crea: "creatinina" };
+  const faltan = Object.keys(nom).filter((k) => { const x = d[k]; return x === null || x === undefined || !Number.isFinite(x); }).map((k) => nom[k]!);
+  const vacio = { resp: 0, coag: 0, higado: 0, cv: 0, snc: 0, renal: 0 };
+  if (faltan.length) return { total: null, faltan, sistemas: vacio };
+  const n = (k: string): number => d[k] as number;
+  const pafi = n("pafi");
+  let resp = pafi >= 400 ? 0 : pafi >= 300 ? 1 : 2;
+  // 3 y 4 exigen soporte ventilatorio; sin él, una PaFi < 200 queda en 2.
+  if (n("sop") === 1 && pafi < 200) resp = pafi < 100 ? 4 : 3;
+  const coag = tramo(n("plaq"), [[150, 0], [100, 1], [50, 2], [20, 3]], 4);
+  const b = n("bili");
+  const higado = b >= 12 ? 4 : b >= 6 ? 3 : b >= 2 ? 2 : b >= 1.2 ? 1 : 0;
+  const cv = Math.max(0, Math.min(4, Math.round(n("cv"))));
+  const g = n("gcs");
+  const snc = g >= 15 ? 0 : g >= 13 ? 1 : g >= 10 ? 2 : g >= 6 ? 3 : 4;
+  const c = n("crea");
+  let renal = c >= 5 ? 4 : c >= 3.5 ? 3 : c >= 2 ? 2 : c >= 1.2 ? 1 : 0;
+  const diu = d["diu"];
+  if (typeof diu === "number" && Number.isFinite(diu)) renal = Math.max(renal, diu < 200 ? 4 : diu < 500 ? 3 : 0);
+  const sistemas = { resp, coag, higado, cv, snc, renal };
+  return { total: resp + coag + higado + cv + snc + renal, faltan: [], sistemas };
 }

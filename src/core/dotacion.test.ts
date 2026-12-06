@@ -72,7 +72,7 @@ describe("perfil Médico UCI (24-nov-2026)", () => {
     const d = fijarDotacion([{ correo: "a@x.cl", nombre: "A", rol: "MEDICO" }, { correo: "b@x.cl", nombre: "B", rol: "Médico UCI" }, { correo: "c@x.cl", nombre: "C", rol: "" }]);
     expect(d.map((p) => p.rol)).toEqual(["MEDICO", "MEDICO", "KINE_CLINICO"]);
     expect(d.map((p) => soloLectura(p.rol))).toEqual([true, true, false]);
-    expect(etiquetaRol("MEDICO")).toBe("Médico UCI · solo lectura");
+    expect(etiquetaRol("MEDICO")).toBe("Médico UCI · consulta, historia clínica y escalas de gravedad");
     fijarDotacion(DOTACION_DEMO);
   });
 });

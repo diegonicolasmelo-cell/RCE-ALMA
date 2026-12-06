@@ -146,6 +146,8 @@ export function describirEvento(ev: EventoClinico, eventos?: readonly EventoClin
       return `Hora de un evento corregida por coordinación: ${ev.motivo}`;
     case "NOTA_ENTREGA":
       return `Anotado en la entrega: ${ev.texto}`;
+    case "HISTORIA_MEDICA":
+      return `Historia clínica (médico): ${ev.texto.length > 120 ? `${ev.texto.slice(0, 120)}…` : ev.texto}`;
     default: {
       const _exhaustivo: never = ev;
       return String(_exhaustivo);

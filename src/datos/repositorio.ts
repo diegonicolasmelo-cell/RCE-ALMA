@@ -6,7 +6,8 @@
  */
 
 import { aplicarEventoAEpisodio, usoPorModo, equiposDeLaCama, equiposDelTraslado, eventosAutomaticosDelControl, sinAnulados } from "@core/index";
-import { camasPruebaVisibles, esCamaPrueba, normalizarControl } from "@core/index";
+import { camasPruebaVisibles, esCamaPrueba, juntarPorCama, normalizarControl } from "@core/index";
+import type { CamaJuntada } from "@core/index";
 import type { Control, Episodio, EventoClinico, MotivoEgreso, ValidacionApk } from "@core/index";
 import type { BaseLocal } from "./db";
 import { filaDeApk, filaDeControl, filaDeEpisodio, filaDeEvento } from "./nube";
@@ -135,6 +136,15 @@ export class Repositorio {
   }
 
   // ---- lectura ----
+
+  /**
+   * Las camas ocupadas, una vez cada una y con todos los registros de su paciente (juntarPorCama): lo que
+   * muestran la lista de camas, la hoja de registro, el control y la vista del medico.
+   */
+  async camasActivas(): Promise<CamaJuntada<Episodio, Control, EventoClinico, ValidacionApk>[]> {
+    const eps = await this.episodiosActivos();
+    return juntarPorCama(await Promise.all(eps.map(async (ep) => ({ ep, controles: await this.controlesDe(ep.id), eventos: await this.eventosDe(ep.id), apks: await this.apkDe(ep.id) }))));
+  }
 
   async episodiosActivos(): Promise<readonly Episodio[]> {
     const todos = await this.db.episodios.toArray();

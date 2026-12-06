@@ -3,7 +3,6 @@ import { Fragment, useState } from "react";
 import {
   CAMAS_UNIDAD, ordenPorResidente, apkVigente, columnasApk, documentoApkHtml, bnmEnCurso, bnmVigente, calcularPbw, camaRce, diaDeEstadia, estadoProno, horasDeVm, nombreCama
 } from "@core/index";
-import { unEpisodioPorCama } from "@core/index";
 import type { Control, Episodio, EventoClinico, ValidacionApk } from "@core/index";
 import { AbrirConRut } from "./AbrirConRut";
 import { VisorHoja } from "./VisorHoja";
@@ -47,8 +46,7 @@ export function VistaMedico() {
   useAtras(consultaAbierta !== null || hoja !== null || evaluando !== null, () => { setConsulta(null); setHoja(null); setEvaluando(null); });
   const filas = useConsulta<readonly FilaMed[] | null>(
     async () => {
-      const eps = unEpisodioPorCama(await repo.episodiosActivos());
-      return Promise.all(eps.map(async (ep) => ({ ep, controles: await repo.controlesDe(ep.id), eventos: await repo.eventosDe(ep.id), apks: await repo.apkDe(ep.id) })));
+      return (await repo.camasActivas()).map((c) => ({ ep: c.ep, controles: c.controles, eventos: c.eventos, apks: c.apks ?? [] }));
     },
     [repo],
     null

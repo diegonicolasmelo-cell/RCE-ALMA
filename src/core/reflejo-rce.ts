@@ -12,6 +12,8 @@
  *  · Un episodio vinculado que el RCE ya no tiene en ninguna cama → se da de ALTA aquí.
  *  · VÍA AÉREA: si el RCE cambió la vía DESPUÉS del último cambio de aquí, se toma la del RCE.
  *  · FILTROS: una fecha de etiqueta del RCE más nueva que la del celular se anota aquí (manda la última).
+ *  · DUPLICADO (6-dic-2026): si el mismo paciente del RCE tiene DOS episodios activos aquí y uno es el `rce-<pid>`
+ *    que creó un celular recién instalado antes de bajar los datos, ese sobra: se cierra (si no tiene registros).
  */
 
 import { metasDesdeDatos, metasVigentes } from "./metas";
@@ -47,6 +49,8 @@ export type AccionReflejo =
   | { readonly tipo: "PREGUNTAR"; readonly ep: Episodio; readonly cama: CamaCensoRce }
   | { readonly tipo: "MOVER"; readonly ep: Episodio; readonly cama: string }
   | { readonly tipo: "EGRESAR"; readonly ep: Episodio }
+  /** El `rce-<pid>` sobrante cuando el mismo paciente ya tiene otro episodio activo aquí. Se cierra solo si está vacío. */
+  | { readonly tipo: "DUPLICADO"; readonly ep: Episodio }
   | { readonly tipo: "VIA"; readonly ep: Episodio; readonly via: ViaAerea; readonly calibre: string | null; readonly cm: string | null; readonly desde: string }
   /** Corrección del PC al tubo/cánula (misma vía) o a los días previos a la UCI: no es evento clínico. */
   | { readonly tipo: "METAS"; readonly ep: Episodio; readonly metas: MetasPaciente }
@@ -89,8 +93,17 @@ export function reflejoDelRce(
     return !r || r.cama !== n;
   };
 
+  // 6-dic-2026: un paciente, dos episodios activos. El `rce-<pid>` es el que sobra (lo creó un teléfono que aún no
+  // había bajado el episodio original); el resto de la pasada lo ignora para no moverlo ni egresarlo dos veces.
+  const sobrantes = new Set<string>();
+  for (const ep of activos) {
+    if (!ep.pidRce || ep.id !== `rce-${ep.pidRce}`) continue;
+    if (activos.some((o) => o.id !== ep.id && o.pidRce === ep.pidRce)) { sobrantes.add(ep.id); acciones.push({ tipo: "DUPLICADO", ep }); }
+  }
+
   // Altas y cambios de cama de los episodios ya vinculados.
   for (const ep of activos) {
+    if (sobrantes.has(ep.id)) continue;
     if (!ep.pidRce) continue;
     const enRce = pidsOcupados.get(ep.pidRce);
     const nAqui = camaRceDe(ep.cama);

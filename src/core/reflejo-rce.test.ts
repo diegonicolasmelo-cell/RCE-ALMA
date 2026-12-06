@@ -15,6 +15,15 @@ describe("Lo hecho en el RCE se refleja en Kaptus (28-nov-2026)", () => {
     const ya = unEpisodio({ id: "rce-pid-4-aaaa", cama: "UCI-04", activo: false });
     expect(reflejoDelRce([c(4)], [ya], camaRce)).toEqual([]);
   });
+  it("6-dic: el rce-<pid> repetido de un paciente que ya tiene su episodio se marca DUPLICADO y no se mueve ni egresa", () => {
+    const orig = unEpisodio({ id: "local-1", cama: "UCI-04", pidRce: "pid-4-aaaa", viaAereaActual: "TET", viaDesde: isoDeLocal("2026-11-28 08:00")! });
+    const rep = unEpisodio({ id: "rce-pid-4-aaaa", cama: "UCI-04", pidRce: "pid-4-aaaa", viaAereaActual: "TET", viaDesde: isoDeLocal("2026-11-28 08:00")! });
+    expect(reflejoDelRce([c(4)], [orig, rep], camaRce)).toMatchObject([{ tipo: "DUPLICADO", ep: { id: "rce-pid-4-aaaa" } }]);
+    // El original se mueve con el RCE; el repetido no lo sigue.
+    expect(reflejoDelRce([libre(4), c(9, { pid: "pid-4-aaaa" })], [orig, rep], camaRce).map((a) => `${a.tipo}:${"ep" in a ? a.ep.id : ""}`)).toEqual(["DUPLICADO:rce-pid-4-aaaa", "MOVER:local-1"]);
+    // Sin otro episodio activo del mismo paciente, el rce-<pid> es el legítimo.
+    expect(reflejoDelRce([c(4)], [rep], camaRce)).toEqual([]);
+  });
   it("un episodio de aquí en esa cama se vincula si las horas calzan; si no, se pregunta", () => {
     const ep = unEpisodio({ cama: "UCI-04", ingresadoEn: isoDeLocal("2026-11-28 09:00")! });
     expect(reflejoDelRce([c(4)], [ep], camaRce)).toMatchObject([{ tipo: "VINCULAR", pid: "pid-4-aaaa" }]);

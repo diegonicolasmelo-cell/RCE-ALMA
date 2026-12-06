@@ -54,10 +54,10 @@ export function SabanaVista({ ep, controles, eventos, ahora, resaltar, fija }: {
   });
 
   return (
-    <section className="sabana-vista" aria-label="Sábana">
+    <section className="sabana-vista" aria-label="Hoja de registro">
       <div className="sv-barra">
-        {!fija && <div className="sv-pestanas" role="tablist" aria-label="Sábana o evaluaciones">
-          <button type="button" role="tab" aria-selected={pestana === "sabana"} onClick={() => setPestana("sabana")}>Sábana</button>
+        {!fija && <div className="sv-pestanas" role="tablist" aria-label="Hoja de registro o evaluaciones">
+          <button type="button" role="tab" aria-selected={pestana === "sabana"} onClick={() => setPestana("sabana")}>Hoja de registro</button>
           <button type="button" role="tab" aria-selected={pestana === "evaluaciones"} onClick={() => setPestana("evaluaciones")}>Evaluaciones ({evaluaciones.length})</button>
         </div>}
       </div>
@@ -108,7 +108,7 @@ export function SabanaVista({ ep, controles, eventos, ahora, resaltar, fija }: {
           )}
           <p className="small muted" style={{ margin: 0, padding: "6px 14px" }}>«--» sin dato · «bloq.» mecánica invalidada por asincronía en modo controlado · * Glasgow bajo sedación · La línea gruesa separa los días.</p>
 
-          <TendenciaGsa eventos={eventos} />
+          {/* 6-dic-2026: la tendencia de gases y laboratorio pasó a la pestaña «Exámenes» (ConsultaCama). */}
           <div className="sv-otros" aria-label="Otros eventos">
             <h3>Otros eventos · toda la estadía</h3>
             {otros.length === 0 ? (

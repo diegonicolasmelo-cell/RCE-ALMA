@@ -482,6 +482,9 @@ export type IdEscala =
   | "S5Q"
   /** Gasometría arterial (30-nov-2026, Diego: «anotar una gasometría… y que se traspase al RCE»). */
   | "GSA"
+  /** Gravedad (6-dic-2026): solo las completa el perfil médico; todos los perfiles clínicos las consultan. */
+  | "APACHE_II"
+  | "SOFA"
   /** De una version anterior: se leen, ya no se ofrecen. */
   | "FLUJO_PICO_TOS"
   | "DEGLUCION";
@@ -604,6 +607,8 @@ export type EventoClinico =
    * a ninguna cifra. `hora`/`realizadaEn` son la hora en que ocurrió, que puede ser antes de anotarlo.
    */
   | (EventoBase & { readonly tipo: "EVENTO_LIBRE"; readonly descripcion: string; readonly realizadaEn?: string })
+  /** Historia clínica del médico (6-dic-2026): ligada al episodio, con autor y fecha. Solo la escribe el perfil médico. */
+  | (EventoBase & { readonly tipo: "HISTORIA_MEDICA"; readonly texto: string })
   | (EventoBase & { readonly tipo: "ASISTENCIA_FBC" })
   | (EventoBase & { readonly tipo: "ASISTENCIA_PROCEDIMIENTO"; readonly procedimiento: string })
   | (EventoBase & { readonly tipo: "TOMA_CULTIVO"; readonly muestra: string })

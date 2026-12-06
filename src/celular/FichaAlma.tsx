@@ -91,13 +91,13 @@ export function FichaAlma({ pacientes, inicial, ahora, onCerrar, vistaInicial = 
     <div className="fa-pestanas" role="tablist" aria-label="Qué ver">
       <button type="button" role="tab" aria-selected={vista === "control"} onClick={() => setVista("control")}>Control</button>
       {/* 2-dic-2026 (Diego: «cuando me meto a controles debe aparecer un acceso a la sábana igual»). */}
-      <button type="button" role="tab" aria-selected={vista === "sabana"} onClick={() => setVista("sabana")}>Sábana</button>
+      <button type="button" role="tab" aria-selected={vista === "sabana"} onClick={() => setVista("sabana")}>Hoja de registro</button>
       <button type="button" role="tab" aria-selected={vista === "evaluaciones"} onClick={() => setVista("evaluaciones")}>Evaluaciones</button>
     </div>
   );
 
   if (vista !== "control") {
-    const titulo = vista === "sabana" ? "Sábana" : "Evaluaciones";
+    const titulo = vista === "sabana" ? "Hoja de registro" : "Evaluaciones";
     return capa(
       <div className="sabana-cel fa-capa" role="dialog" aria-label={`${titulo} · ${nombreCama(ep.cama)}`}>
         <div className="sabana-cel-cab">

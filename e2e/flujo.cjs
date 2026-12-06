@@ -1021,14 +1021,9 @@ async function esperarServidor() {
       await cel.click('button:has-text("Guardar corrección")');
       await cel.waitForTimeout(400);
       assert.match(await aviso(), /Corregido: Fragilidad: ECF 6/);
-      // Charlson: cada toque baja la pantalla un renglon.
-      await cel.click('[data-escala="CHARLSON"]');
-      const y0 = await cel.evaluate(() => document.querySelector("#cuerpo").scrollTop);
-      await cel.locator(".ev-chk").nth(2).click();
-      await cel.waitForTimeout(500);
-      assert.ok((await cel.evaluate(() => document.querySelector("#cuerpo").scrollTop)) > y0, "al marcar, la pantalla avanza sola");
-      assert.match(await cel.textContent(".ev-res"), /Charlson 1 pt sin edad/);
-      await cel.click('button:text-is("Cancelar")');
+      // 6-dic-2026: Charlson, APACHE II y SOFA los completa solo el médico: la kinesiología no los ve para registrar.
+      assert.equal(await cel.locator('[data-escala="CHARLSON"]').count(), 0, "el kinesiólogo no registra Charlson");
+      assert.equal(await cel.locator('.pestanas-ev button:has-text("Gravedad")').count(), 0, "ni la pestaña del médico");
     });
 
     await prueba("el cambio de HME queda registrado y el bloqueo neuromuscular vive en las infusiones en curso", async () => {
@@ -1105,19 +1100,21 @@ async function esperarServidor() {
       await cel.click('nav[aria-label="Navegación"] button:has-text("Pacientes")');
     });
 
-    await prueba("la sábana se abre desde la tarjeta de cualquier cama, en 24 h, y pasa de cama en cama", async () => {
+    await prueba("la hoja de registro (antes «sábana») se abre desde la tarjeta de cualquier cama y pasa de cama en cama", async () => {
       // Diego, 21-nov-2026: para la entrega, aunque yo no haya controlado esa cama.
       if (await cel.locator('button:has-text("‹ Pacientes")').count()) await cel.click('button:has-text("‹ Pacientes")');
-      const boton = cel.locator('article[aria-label^="Cama"] button[aria-label^="Sábana · "]').first();
+      const boton = cel.locator('article[aria-label^="Cama"] button[aria-label^="Hoja de registro · "]').first();
       await boton.waitFor();
       // Día de estadía en la tarjeta (25-nov-2026): el día del ingreso es el día 1.
       assert.match(await cel.locator('article[aria-label^="Cama"] .dia-estadia').first().textContent(), /^Día \d+ · $/);
-      const cama = (await boton.getAttribute("aria-label")).replace("Sábana · ", "");
+      const cama = (await boton.getAttribute("aria-label")).replace("Hoja de registro · ", "");
       await boton.click();
       const capa = cel.locator(".sabana-cel[role=dialog]");
       await capa.waitFor();
-      assert.equal(await capa.locator(".sabana-cel-cab h2").textContent(), `Sábana · ${cama}`);
-      assert.equal(await capa.locator('[role=tab][aria-selected="true"]').textContent(), "Sábana");
+      assert.equal(await capa.locator(".sabana-cel-cab h2").textContent(), `Hoja de registro · ${cama}`);
+      assert.equal(await capa.locator('[role=tab][aria-selected="true"]').textContent(), "Hoja de registro");
+      // 6-dic-2026: la consulta por cama trae también Exámenes, Evaluaciones e Historia clínica.
+      assert.deepEqual(await capa.locator("[role=tab]").allTextContents(), ["Hoja de registro", "Exámenes", "Evaluaciones", "Historia clínica"]);
       // 25-nov-2026: el tamaño se cambia con dos dedos o con − / +; el resto de la app no tiene zoom.
       await capa.locator('button[aria-label="Acercar"]').click();
       assert.equal(await capa.locator('button[aria-label="Tamaño normal"]').textContent(), "125 %");
@@ -1133,7 +1130,7 @@ async function esperarServidor() {
       const sig = capa.locator('button[aria-label^="Cama siguiente"]');
       if (await sig.isEnabled()) {
         await sig.click();
-        assert.notEqual(await capa.locator(".sabana-cel-cab h2").textContent(), `Sábana · ${cama}`, "la flecha pasa a otra cama");
+        assert.notEqual(await capa.locator(".sabana-cel-cab h2").textContent(), `Hoja de registro · ${cama}`, "la flecha pasa a otra cama");
       }
       // 28-nov-2026: el evento baja en VERTICAL por la columna, atravesando las casillas: la hora no se corre.
       for (let i = 0; i < 18 && !(await capa.locator(".sv-evento").count()); i++) {
@@ -1213,7 +1210,7 @@ async function esperarServidor() {
         assert.equal(await sig.count(), 0, "con una sola cama controlada no se ofrece avanzar");
       }
       // 30-nov-2026 (Diego): la sábana se abre desde la tarjeta; dentro del control no hay pestaña «Sábana».
-      assert.equal(await hoja.locator('[role=tab]:has-text("Sábana")').count(), 1, "dentro del control hay acceso a la sábana (2-dic-2026)");
+      assert.equal(await hoja.locator('[role=tab]:has-text("Hoja de registro")').count(), 1, "dentro del control hay acceso a la hoja de registro (2-dic-2026)");
       await hoja.locator('button[aria-label="Volver"]').click();
       await hoja.waitFor({ state: "detached" });
       // Panel de la cuenta: se cierra deslizando el dedo hacia la derecha.
@@ -1607,7 +1604,7 @@ async function esperarServidor() {
       await c.close();
     });
 
-    await prueba("Médico UCI: una sola pantalla (camas en una línea, sábana al tocar), sin menú ni registro", async () => {
+    await prueba("Médico UCI: tarjetas por cama con R1/R2/R3, hoja de registro, exámenes, historia y sus tres escalas; nada de kinesiología", async () => {
       // 30-nov-2026 (Diego): «que no sea el acceso enredado de antes». La misma vista en el celular y en el PC.
       for (const viewport of [{ width: 390, height: 844 }, { width: 1366, height: 820 }]) {
         const c = await navegador.newContext({ viewport, hasTouch: viewport.width < 500 });
@@ -1634,12 +1631,54 @@ async function esperarServidor() {
         await m.click('button:has-text("Lista del día para imprimir")');
         await m.frameLocator(".visor-hoja-marco").locator("text=Pacientes UCI").waitFor();
         await m.click('.visor-hoja [aria-label="Cerrar"]');
-        // Tocar una cama abre su sábana.
-        await m.locator(".vm-abrir:not([disabled])").first().click();
-        await m.waitForSelector('[role=dialog][aria-label^="Sábana"]');
-        await m.click('[role=dialog][aria-label^="Sábana"] [aria-label="Volver"]');
+        // 6-dic-2026: tarjetas por cama. Cada tarjeta tiene sus cuatro accesos y nada de la kinesiología ni de ALMA.
+        const tarjeta = m.locator(".tarjeta-medico").first();
+        for (const t of ["Hoja de registro", "Exámenes", "APACHE II · SOFA · Charlson", "Historia clínica"]) assert.equal(await tarjeta.locator(`button:text-is("${t}")`).count(), 1, "con " + t);
+        for (const t of ["Monitorización", "Eventos", "Dar de alta", "Ingresar"]) assert.equal(await m.locator(`button:has-text("${t}")`).count(), 0, "sin " + t);
+        // R1/R2/R3: se elige y se puede cambiar; se siguen viendo TODAS las camas.
+        const total = await m.locator(".tarjeta-medico").count();
+        await m.click('.mi-r button:text-is("R2")');
+        assert.equal(await m.locator('.mi-r button[aria-pressed="true"]').textContent(), "R2");
+        assert.equal(await m.locator(".tarjeta-medico").count(), total, "el R no esconde camas");
+        await m.click('.mi-r button:text-is("R1")');
+        assert.equal(await m.locator('.mi-r button[aria-pressed="true"]').textContent(), "R1");
+        // La hoja de registro se abre aunque la cama no tenga controles (estado vacío claro).
+        await tarjeta.locator('button:text-is("Hoja de registro")').click();
+        const capa = m.locator('[role=dialog][aria-label^="Consulta"]');
+        await capa.waitFor();
+        assert.deepEqual(await capa.locator("[role=tab]").allTextContents(), ["Hoja de registro", "Exámenes", "Evaluaciones", "Historia clínica"]);
+        assert.ok((await capa.locator(".sabana-vista, .consulta-vacia").count()) > 0, "hoja de registro o estado vacío");
+        assert.equal(await capa.locator('[role=tab]:has-text("Control")').count(), 0, "sin «control para ALMA»");
+        await capa.locator('[role=tab]:text-is("Exámenes")').click();
+        await capa.locator(".examenes-cama").waitFor();
+        if (viewport.width < 500) {
+          // Historia clínica: la escribe el médico, queda con su nombre y la hora.
+          await capa.locator('[role=tab]:text-is("Historia clínica")').click();
+          await capa.locator("textarea").fill("Ingresa por neumonía grave; plan: ventilación protectora.");
+          await capa.locator('button:text-is("Guardar")').click();
+          await capa.locator(".historia-entrada").first().waitFor();
+          assert.match(await capa.locator(".historia-entrada").first().textContent(), /Ingresa por neumonía grave/);
+          await capa.locator('textarea').fill("RUT 12.345.678-5");
+          await capa.locator('button:text-is("Guardar")').click();
+          assert.match(await capa.locator('[role=alert]').textContent(), /Sin RUT/);
+        }
+        await capa.locator('[aria-label="Volver"]').click();
+        await capa.waitFor({ state: "detached" });
+        if (viewport.width < 500) {
+          // Sus tres escalas, y solo esas. Una puntuación incompleta no se guarda.
+          await tarjeta.locator('button:text-is("APACHE II · SOFA · Charlson")').click();
+          const ev = m.locator('[role=dialog][aria-label^="Evaluaciones del médico"]');
+          await ev.waitFor();
+          assert.deepEqual(await ev.locator(".pestanas-ev button").allTextContents(), ["Gravedad y comorbilidad"]);
+          assert.deepEqual(await ev.locator(".ev-item[data-escala]").evaluateAll((xs) => xs.map((x) => x.getAttribute("data-escala"))), ["CHARLSON", "APACHE_II", "SOFA"]);
+          await ev.locator('[data-escala="SOFA"]').click();
+          await ev.locator('button:has-text("Guardar SOFA")').click();
+          assert.match(await ev.locator("[role=alert]").textContent(), /Falta:/);
+          await ev.locator('button:text-is("Cancelar")').click();
+          await ev.locator('[aria-label="Volver"]').click();
+        }
         await m.click('[aria-label="Mi cuenta"]');
-        assert.match(await m.textContent('aside[aria-label="Mi cuenta"]'), /Médico UCI · solo lectura/);
+        assert.match(await m.textContent('aside[aria-label="Mi cuenta"]'), /Médico UCI/);
         await c.close();
       }
     });

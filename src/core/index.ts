@@ -36,6 +36,7 @@ export * from "./logros";
 export * from "./para-rce";
 export * from "./entrega";
 export * from "./ronda";
+export * from "./consulta";
 export * from "./automaticos";
 export * from "./lista-dia";
 export * from "./reflejo-rce";

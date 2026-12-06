@@ -50,7 +50,9 @@ export function textoErrorSync(codigo: string): string {
     case "OCUPADO_REINTENTAR":
       return "El servidor estaba ocupado: se reintenta solo.";
     case "SOLO_LECTURA":
-      return "Este perfil es de solo lectura: no se guardan registros.";
+      return "Este perfil no registra eso: el médico solo guarda su historia clínica y APACHE II, SOFA y Charlson.";
+    case "SOLO_MEDICO":
+      return "La historia clínica médica, APACHE II, SOFA y Charlson los registra solo el perfil médico.";
     case "REGISTRO_CERRADO":
       return "El registro de llaves está cerrado.";
     default:
@@ -181,9 +183,9 @@ export class Sincronizador {
       return this.resumen(ids.length, null);
     }
 
-    if (r.error === "SOLO_LECTURA") {
-      // Perfil médico: el servidor no guarda nada suyo. Reintentar no lo cambia.
-      const detalle = "Este perfil es de solo lectura: el servidor no guarda registros suyos.";
+    if (r.error === "SOLO_LECTURA" || r.error === "SOLO_MEDICO") {
+      // 6-dic-2026: un registro fuera de lo que su perfil puede registrar. Reintentar no lo cambia.
+      const detalle = textoErrorSync(r.error);
       await Promise.all(ids.map((id) => this.db.cola.update(id, { estado: "bloqueada", ultimoError: detalle })));
       return this.resumen(0, detalle);
     }

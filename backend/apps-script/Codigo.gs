@@ -154,6 +154,8 @@ function procesarPost(cuerpo) {
       return fichaEquipoEnRce(cuerpo.correo, cuerpo.equipo, cuerpo.serie, cuerpo.confirmar);
     case "misCamas":
       return misCamasEnRce(cuerpo.correo, cuerpo.camas);
+    case "examenes":
+      return examenesDesdeRce(cuerpo.pid);
     case "guardarHistoria":
       return historiaHaciaRce(cuerpo.correo, cuerpo.cama, cuerpo.texto);
     default:
@@ -482,6 +484,48 @@ function autorSoloLectura_(cuerpo) {
   return "";
 }
 
+/** Escalas que solo completa el médico. Espejo de ESCALAS_SOLO_MEDICO en src/core/evaluaciones.ts. */
+var ESCALAS_SOLO_MEDICO = ["APACHE_II", "SOFA", "CHARLSON"];
+/** Desde aquí, una de esas escalas firmada por otro perfil se rechaza (lo anterior queda como estaba). */
+var CORTE_SOLO_MEDICO = "2026-12-07T00:00:00.000Z";
+
+function esSoloMedico_(ev) {
+  return !!ev && (ev.tipo === "HISTORIA_MEDICA" || (ev.tipo === "EVALUACION_PUNTUAL" && ESCALAS_SOLO_MEDICO.indexOf(String(ev.escala || "")) !== -1));
+}
+
+/**
+ * Qué puede subir cada perfil (6-dic-2026). Médico: solo eventos de su historia clínica y de sus tres escalas (y su
+ * traducción al RCE como «EVALUACION»); ni episodios, ni controles, ni APK. Los demás: todo, menos esas cuatro cosas.
+ * Devuelve null si el lote vale; si no, { error, autor, detalle }.
+ */
+function rechazoPorPerfil_(cuerpo) {
+  var medicos = {};
+  var d = [];
+  try { d = leerDotacion(); } catch (e) { d = []; }
+  for (var i = 0; i < d.length; i++) if (d[i].rol.indexOf("MED") === 0 || d[i].rol.indexOf("MÉD") === 0) medicos[d[i].correo] = true;
+  var autorDe = function (f) { return normalizarCorreo(f.rutAutor || f.rutTitular || f.autor || ""); };
+  var tablas = ["episodios", "controles", "apk"];
+  for (var t = 0; t < tablas.length; t++) {
+    var filas = cuerpo[tablas[t]] || [];
+    for (var j = 0; j < filas.length; j++) { var a = autorDe(filas[j] || {}); if (a && medicos[a]) return { error: "SOLO_LECTURA", autor: a, detalle: tablas[t] }; }
+  }
+  var evs = cuerpo.eventos || [];
+  for (var k = 0; k < evs.length; k++) {
+    var ev = evs[k] || {};
+    var au = autorDe(ev);
+    var soloMed = esSoloMedico_(ev);
+    if (au && medicos[au] && !soloMed) return { error: "SOLO_LECTURA", autor: au, detalle: String(ev.tipo || "") };
+    if (soloMed && !(au && medicos[au]) && String(ev.registradoEn || "") >= CORTE_SOLO_MEDICO) return { error: "SOLO_MEDICO", autor: au, detalle: String(ev.tipo || "") + " " + String(ev.escala || "") };
+  }
+  var rce = cuerpo.paraRce || [];
+  for (var q = 0; q < rce.length; q++) {
+    var it = rce[q] || {};
+    var ar = normalizarCorreo(it.autor || "");
+    if (ar && medicos[ar] && String(it.evento || "") !== "EVALUACION") return { error: "SOLO_LECTURA", autor: ar, detalle: "paraRce " + String(it.evento || it.tipo || "") };
+  }
+  return null;
+}
+
 function sincronizar(cuerpo) {
   var hallazgos = validarSinIdentidad({
     episodios: cuerpo.episodios,
@@ -498,10 +542,12 @@ function sincronizar(cuerpo) {
 
   // Médico UCI (24-nov-2026): perfil de SOLO LECTURA. La app no le muestra cómo registrar, pero el
   // candado vive aquí: un registro firmado por un médico no se guarda.
-  var medico = autorSoloLectura_(cuerpo);
-  if (medico) {
-    registrarAuditoria(medico, "rechazo_solo_lectura", "");
-    return { ok: false, error: "SOLO_LECTURA" };
+  // 6-dic-2026: el médico ya no es solo lectura en todo. Registra su historia clínica y sus tres escalas
+  // (APACHE II, SOFA, Charlson); nada más. Y esas cuatro cosas solo las registra el médico.
+  var perfil = rechazoPorPerfil_(cuerpo);
+  if (perfil) {
+    registrarAuditoria(perfil.autor, perfil.error === "SOLO_MEDICO" ? "rechazo_solo_medico" : "rechazo_solo_lectura", perfil.detalle || "");
+    return { ok: false, error: perfil.error };
   }
 
   var resultado;
@@ -992,7 +1038,9 @@ function historiasDesdeRce(camas) {
     censo.push({ cama: nc, ocupada: true, pid: pidC, ingreso: tsOk(c.ingreso), va: String(c.va || "").slice(0, 12), calibre: String(c.calibre || "").slice(0, 6),
       cm: String(c.cm || "").slice(0, 6), vaDesde: tsOk(c.vaDesde), sexo: c.sexo === "M" || c.sexo === "F" ? c.sexo : "",
       talla: tallaC >= 100 && tallaC <= 230 ? tallaC : null, edad: edadC >= 0 && edadC <= 120 ? edadC : null,
-      filtros: (function (f) { f = f || {}; var d = function (x) { x = String(x || ""); return /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : ""; }; return { hme: d(f.hme), tc: d(f.tc), hepa: d(f.hepa) }; })(c.filtros) });
+      filtros: (function (f) { f = f || {}; var d = function (x) { x = String(x || ""); return /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : ""; }; return { hme: d(f.hme), tc: d(f.tc), hepa: d(f.hepa) }; })(c.filtros),
+      // 6-dic-2026: residente a cargo del episodio (R1, R2…), para ordenar las tarjetas del médico.
+      residente: /^R\d{1,2}$/.test(String(c.residente || "")) ? String(c.residente) : "" });
   }
   if (censo.length) res.censo = censo;
   // Las direcciones de Synapse y del laboratorio (cobas) viven en la CONFIG del RCE, nunca en el código.
@@ -1003,6 +1051,40 @@ function historiasDesdeRce(camas) {
 }
 
 /** Desde el editor: pide al RCE las historias de las camas 1 a 20 y muestra que contesta. */
+/**
+ * Exámenes de UN episodio del RCE (6-dic-2026): gases y laboratorio para la pestaña «Exámenes». Se piden por el
+ * identificador del episodio (pid), nunca por cama. No se guardan aquí.
+ */
+function examenesDesdeRce(pid) {
+  var enlace = enlaceRce_();
+  if (!enlace) return { ok: true, tomas: [], estado: "apagado" };
+  pid = String(pid || "");
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(pid)) return { ok: false, error: "SIN_VINCULO" };
+  var r = UrlFetchApp.fetch(enlace.url, {
+    method: "post",
+    contentType: "text/plain;charset=utf-8",
+    payload: JSON.stringify({ accion: "examenesKaptus", token: enlace.token, pid: pid }),
+    muteHttpExceptions: true,
+    followRedirects: true
+  });
+  var resp = null;
+  if (r.getResponseCode() === 200) { try { resp = JSON.parse(r.getContentText()); } catch (e) { resp = null; } }
+  if (!resp) return { ok: false, error: "RCE_SIN_RESPUESTA" };
+  if (resp.ok !== true) return { ok: false, error: "RCE_" + String(resp.error || "ERROR") };
+  var claves = ["ph", "paco2", "pao2", "hco3", "eb", "sao2", "fio2", "pafi", "lact", "hb", "hto", "leuco", "plaq", "pcr", "inr", "k", "na", "glic"];
+  var tomas = [];
+  var ts = resp.tomas || [];
+  for (var i = 0; i < ts.length && tomas.length < 200; i++) {
+    var t = ts[i] || {};
+    var f = String(t.fecha || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) continue;
+    var v = {};
+    for (var k = 0; k < claves.length; k++) { var x = Number((t.v || {})[claves[k]]); if (t.v && t.v[claves[k]] !== null && t.v[claves[k]] !== undefined && isFinite(x)) v[claves[k]] = x; }
+    tomas.push({ fecha: f, hora: /^\d{2}:\d{2}$/.test(String(t.hora || "")) ? String(t.hora) : "", origen: ["lab", "pegado", "evolucion"].indexOf(t.origen) !== -1 ? t.origen : "lab", v: v });
+  }
+  return { ok: true, tomas: tomas };
+}
+
 function probarHistoriasRce() {
   var enlace = enlaceRce_();
   if (!enlace) { Logger.log("Enlace APAGADO en Kaptus: faltan RCE_URL y/o RCE_TOKEN en Propiedades del script."); return; }

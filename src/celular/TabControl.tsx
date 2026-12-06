@@ -17,6 +17,7 @@ import {
   momentoDeEvaluacion,
   transicionSoporte,
   cambiarModalidad,
+  editarVent,
   describirEquipos,
   equipoEnUso,
   equiposIguales,
@@ -55,7 +56,7 @@ export function TabControl({ ctx, paso }: { ctx: ContextoCama; paso: SegmentoId 
   const controlada = esModalidadControlada(b.modalidad);
   const bloqueado = b.asincronico && controlada;
 
-  const setVent = (campo: CampoVent, v: string): void => editar((x) => ({ ...x, vent: { ...x.vent, [campo]: v } }));
+  const setVent = (campo: CampoVent, v: string): void => editar((x) => editarVent(x, campo, v));
 
   // Control provisorio solo para calcular lo que se muestra mientras se escribe.
   const tmp = useMemo(

@@ -274,9 +274,33 @@ export const FIO2_AIRE_AMBIENTE = "21";
 export function cambiarModalidad(b: BorradorControl, modalidad: Modalidad): BorradorControl {
   const fio2 =
     modalidad === "AIRE_AMBIENTE" ? FIO2_AIRE_AMBIENTE
-      : b.modalidad === "AIRE_AMBIENTE" && b.vent.fio2.trim() === FIO2_AIRE_AMBIENTE ? ""
-        : b.vent.fio2;
+      // Naricera: la FiO2 del dispositivo anterior no vale; se estima con el flujo, o queda en blanco.
+      : modalidad === "O2_NARICERA" && b.modalidad !== "O2_NARICERA" ? fio2Naricera(b.vent.flujo)
+        : b.modalidad === "AIRE_AMBIENTE" && b.vent.fio2.trim() === FIO2_AIRE_AMBIENTE ? ""
+          : b.vent.fio2;
   return { ...b, modalidad, vent: { ...b.vent, fio2 }, asincronico: conSoporte(modalidad) ? b.asincronico : false };
+}
+
+/**
+ * FiO2 estimada de la naricera: 21 % + 4 % por cada L/min, de 1 a 6 L/min (24 a 45 %).
+ * Fuera de ese rango, o sin flujo, devuelve "" (no se estima).
+ */
+export function fio2Naricera(flujo: string): string {
+  const l = medicionDe(flujo);
+  return l !== null && l >= 1 && l <= 6 ? String(Math.round(21 + 4 * l)) : "";
+}
+
+/**
+ * Escribe una casilla de la ventilacion. En naricera, al cambiar el flujo la FiO2 se re-estima,
+ * salvo que alguien la haya escrito a mano (es decir, si no esta vacia ni es la estimada del flujo anterior).
+ */
+export function editarVent(b: BorradorControl, campo: CampoVent, valor: string): BorradorControl {
+  const vent = { ...b.vent, [campo]: valor };
+  if (b.modalidad === "O2_NARICERA" && campo === "flujo") {
+    const actual = b.vent.fio2.trim();
+    if (actual === "" || actual === fio2Naricera(b.vent.flujo)) vent.fio2 = fio2Naricera(valor);
+  }
+  return { ...b, vent };
 }
 
 /** Iniciar: un sedante con escalones parte en la dosis del escalon 1 (se titula con ▲ / ▼). */

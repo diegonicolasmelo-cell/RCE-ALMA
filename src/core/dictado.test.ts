@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aplicarDictado, interpretarDictado, resolverDudas } from "./dictado";
-import { crearBorradorNuevoControl, iniciarInfusion } from "./borrador";
+import { cambiarModalidad, crearBorradorNuevoControl, iniciarInfusion } from "./borrador";
 import { unControl, unEpisodio } from "./fixtures";
 
 const ejemplo =
@@ -99,6 +99,13 @@ describe("dictado por voz: infusiones, SAS y Glasgow", () => {
     expect(mapa(interpretarDictado("fentanilo 1, SAS 3", "ACVC", "TET", { b: borrador() }))).toMatchObject({ sas: "3" });
     expect(mapa(interpretarDictado("SAS tres", "ACVC", "TET", { b: iniciarInfusion(borrador(), "propofol") }))).toEqual({ sas: "3" });
   });
+  it("en naricera, dictar el flujo estima la FiO2", () => {
+    const b = cambiarModalidad(borrador("NATURAL"), "O2_NARICERA");
+    const b2 = aplicarDictado(b, interpretarDictado("flujo 3", "O2_NARICERA", "NATURAL").datos);
+    expect(b2.vent.flujo).toBe("3");
+    expect(b2.vent.fio2).toBe("33");
+  });
+
   it("Glasgow: «4 5 6», con tubo «3 T 5» o «3 5», por componente, y el total solo no se aplica", () => {
     expect(mapa(interpretarDictado("glasgow 4 5 6", "O2_NARICERA", "NATURAL"))).toEqual({ gcsO: "4", gcsV: "5", gcsM: "6" });
     expect(mapa(interpretarDictado("glasgow cuatro cinco seis", "O2_NARICERA", "NATURAL"))).toEqual({ gcsO: "4", gcsV: "5", gcsM: "6" });

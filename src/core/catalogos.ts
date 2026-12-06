@@ -253,7 +253,8 @@ export const CAMPOS_POR_MODALIDAD: Readonly<Record<Modalidad, readonly CampoVent
   O2_RESERVORIO: [p("flujo", "Flujo O₂", "L/min"), o("frTotal", "FR", "rpm")],
   O2_VENTURI: [p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm")],
   // Aire ambiente: nada programado; se observa la FR (la SpO2 va en la monitorizacion).
-  AIRE_AMBIENTE: [o("frTotal", "FR", "rpm")],
+  // La FiO2 se muestra y queda en 21 % al elegir el modo (Manuel, 6-dic-2026).
+  AIRE_AMBIENTE: [p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm")],
   // En VNI la presion de la interfaz: CPAP (o EPAP) va en `peep`; IPAP en `presion`.
   VNI_CPAP: [p("peep", "CPAP", "cmH₂O"), p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm"), o("vtEspirado", "Vt espirado", "ml"), o("fuga", "Fuga", "L/min")],
   VNI_ST: [

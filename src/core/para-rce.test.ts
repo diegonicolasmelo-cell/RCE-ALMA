@@ -41,6 +41,23 @@ describe("RCE by Kaptus: traducción al idioma del RCE", () => {
       KAP_TOS: "deficiente", KAP_PFT: 120, KAP_DEGLUCION: "esporadica", KAP_ASINCRONICO: true, KAP_OBS: "Queda acoplado a VMI protectora." });
   });
 
+  it("6-dic: el alto flujo (CTAF y CNAF) lleva el flujo en VENT_FLUJO; la naricera, en litros; sin vol. minuto", () => {
+    const ep = unEpisodio({ cama: "UCI-17" });
+    const ctrl = (viaAerea: "TQT" | "NATURAL", modalidad: "CNAF_TQT" | "CNAF" | "O2_NARICERA", flujo: number) =>
+      controlParaRce(unControl({ viaAerea, ventilacion: unaVentilacion({ modalidad, flujo, fio2: 40, frTotal: 22, vtEspirado: 400, volMinuto: 9 }) }), ep)!.datos;
+    const ctaf = ctrl("TQT", "CNAF_TQT", 50);
+    expect(ctaf).toMatchObject({ VENT_SOPORTE: "Oxigenoterapia/OAF", VENT_MODO: "CTAF", VENT_FLUJO: 50, VENT_FIO2: 40 });
+    expect(ctaf).not.toHaveProperty("VENT_LITROS");
+    expect(ctaf).not.toHaveProperty("CALC_VOL_MIN");
+    const cnaf = ctrl("NATURAL", "CNAF", 40);
+    expect(cnaf).toMatchObject({ VENT_MODO: "CNAF", VENT_FLUJO: 40 });
+    expect(cnaf).not.toHaveProperty("VENT_LITROS");
+    expect(cnaf).not.toHaveProperty("CALC_VOL_MIN");
+    const nrc = ctrl("NATURAL", "O2_NARICERA", 3);
+    expect(nrc).toMatchObject({ VENT_MODO: "NRC", VENT_LITROS: 3 });
+    expect(nrc).not.toHaveProperty("VENT_FLUJO");
+  });
+
   it("30-nov: «tose, moviliza y deglute» viaja como la cantidad 'auto' del RCE", () => {
     const c = unControl({ kineResp: { ...unControl().kineResp, aspecto: "MUCOSA", cantidad: "TOSE_DEGLUTE" } } as never);
     expect(controlParaRce(c, unEpisodio())!.datos.RESP_SECR_QTY).toBe("auto");

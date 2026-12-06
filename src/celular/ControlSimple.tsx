@@ -25,6 +25,7 @@ import {
   calcularPam,
   calcularPpc,
   cambiarModalidad,
+  editarVent,
   camposSugeribles,
   ieDelAnterior,
   conSoporte,
@@ -124,7 +125,7 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
   const artificial = esViaAereaArtificial(ep.viaAereaActual);
   const sedada = sedoanalgesiaActivaEnBorrador(b);
   const set = (k: "fc" | "pas" | "pad" | "spo2") => (v: string) => editar((x) => ({ ...x, [k]: v }));
-  const setVent = (c: CampoVent, v: string): void => editar((x) => ({ ...x, vent: { ...x.vent, [c]: v } }));
+  const setVent = (c: CampoVent, v: string): void => editar((x) => editarVent(x, c, v));
   /** Acepta solo un digito dentro del rango; el resto se ignora al teclear. */
   const digito = (v: string, min: number, max: number): number | null | undefined => {
     if (v.trim() === "") return null;

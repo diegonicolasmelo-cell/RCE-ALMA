@@ -119,6 +119,9 @@ export function controlParaRce(c: Control, ep: Episodio, eventos: readonly Event
   const s = soporteRce(c.viaAerea, v.modalidad, v.flujo);
   const vni = s.soporte === "VNI" || ((v.modalidad === "VNI_ST" || v.modalidad === "AVAPS" || v.modalidad === "VNI_CPAP") && c.viaAerea === "TQT");
   const o2 = s.soporte !== "VM" && s.soporte !== "VNI";
+  // 6-dic-2026 (Manuel: «CTAF, el flujo no se carga», cama 17): el alto flujo (CNAF y CTAF) lleva su
+  // flujo en VENT_FLUJO, el campo «Flujo L/m» del RCE; VENT_LITROS es de naricera, MR, tubo T y válvula.
+  const altoFlujo = v.modalidad === "CNAF" || v.modalidad === "CNAF_TQT";
   const g = c.glasgow ? calcularGlasgow(c.glasgow, c.viaAerea) : null;
   const dva = [...infusionesActivas(c.infusiones, "DVA"), ...infusionesActivas(c.infusiones, "INOTROPO")];
   // Sedación (25-nov-2026, Diego: «que pase fármacos y escalón»): los sedantes en curso con los
@@ -132,12 +135,12 @@ export function controlParaRce(c: Control, ep: Episodio, eventos: readonly Event
     VENT_VIA_AEREA: s.va, VENT_SOPORTE: s.soporte, VENT_MODO: s.modo,
     // Vt: el programado en ACVC; en el resto, el espirado (como lo lee la hoja del RCE).
     VENT_VT: v.modalidad === "ACVC" ? v.vtProgramado : v.vtEspirado,
-    VENT_FLUJO: o2 ? null : v.flujo, VENT_TI: v.ti,
+    VENT_FLUJO: o2 && !altoFlujo ? null : v.flujo, VENT_TI: v.ti,
     VENT_FR: v.frTotal ?? v.frProgramada,
     VENT_PEEP: vni ? null : v.peep, VENT_EPAP: vni ? v.peep : null,
     VENT_PS: !vni && v.modalidad === "CPAP_PS" ? v.presion : null, VENT_IPAP: vni && v.modalidad !== "VNI_CPAP" ? v.presion : null,
     VENT_PMAX: v.pPico, VENT_PMEDIA: v.pMedia, VENT_PPL: v.pPlateau, VENT_AUTOPEEP: v.autoPeep,
-    VENT_FIO2: v.fio2, VENT_SPO2: c.spo2, VENT_LITROS: o2 ? v.flujo : null, VENT_TEMP: v.temperatura,
+    VENT_FIO2: v.fio2, VENT_SPO2: c.spo2, VENT_LITROS: o2 && !altoFlujo ? v.flujo : null, VENT_TEMP: v.temperatura,
     CALC_ML_KG: d.mlKgGuia, CALC_DP: d.drivingPressure, CALC_CESR: d.compliance, CALC_IE: d.relacionIE, CALC_TOBIN: d.tobin, CALC_VOL_MIN: d.volumenMinuto,
     SED_GCS_TOT: g ? g.display : null, SED_GCS_O: c.glasgow?.ocular, SED_GCS_V: g ? (g.intubado ? "T" : c.glasgow?.verbal) : null, SED_GCS_M: c.glasgow?.motora,
     SED_SAS: c.sas, SED_TIPO: sedTipo, SED_FARMACOS: sedFarmacos.length ? sedFarmacos.join(", ") : null,

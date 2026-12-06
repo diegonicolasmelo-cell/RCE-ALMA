@@ -29,6 +29,7 @@ import {
   marcasPorDefecto,
   mostrarCamasPrueba
 } from "@core/index";
+import { unEpisodioPorCama } from "@core/index";
 import type { BorradorControl, DispositivoPosterior, Episodio, EventoClinico } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { useAhora, useConsulta, useOnline } from "../app/hooks";
@@ -99,7 +100,9 @@ export function Celular() {
   // Camas de prueba (23-nov-2026): solo para quien ve lo que está en prueba (columna «museo») o es tester
   // (columna «tester», 28-nov-2026: Álvaro).
   mostrarCamasPrueba(buscarProfesional(sesion.rut)?.museo === true || buscarProfesional(sesion.rut)?.tester === true);
-  const episodios = useConsulta(() => repo.episodiosActivos(), [repo], []);
+  // Un paciente por cama, la misma regla que la lista: con un ingreso duplicado, «Guardar y
+  // siguiente» no debe volver a mostrar al mismo paciente.
+  const episodios = useConsulta(async () => unEpisodioPorCama(await repo.episodiosActivos()), [repo], []);
   // Médico UCI (24-nov-2026): solo lectura, ve todas las camas como si fueran suyas (orden y Entrega).
   const lectura = soloLectura(sesion.rol);
   const esMia = (e: { cama: string; rutTitular: string }): boolean => lectura || (misCamas ? misCamas.includes(e.cama) : e.rutTitular === sesion.rut);
@@ -144,7 +147,7 @@ export function Celular() {
   // Solo se calcula en las vistas del inicio: dentro de un paciente no se muestra y no debe competir con su registro.
   const enInicio = vista === "camas" || vista === "controles" || vista === "ayuda" || vista === "entrega" || vista === "ronda" || vista === "paisaje";
   const resumen = useConsulta<readonly ResumenCama[]>(
-    async () => (enInicio ? Promise.all((await repo.episodiosActivos()).map(async (e) => ({ ep: e, controles: await repo.controlesDe(e.id), eventos: await repo.eventosDe(e.id) }))) : []),
+    async () => (enInicio ? Promise.all(unEpisodioPorCama(await repo.episodiosActivos()).map(async (e) => ({ ep: e, controles: await repo.controlesDe(e.id), eventos: await repo.eventosDe(e.id) }))) : []),
     [repo, enInicio],
     []
   );

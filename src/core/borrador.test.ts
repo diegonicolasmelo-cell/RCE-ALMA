@@ -6,6 +6,8 @@ import {
   alternarDosisLibre,
   camposSugeribles,
   cambiarModalidad,
+  editarVent,
+  fio2Naricera,
   crearBorradorNuevoControl,
   dosisEfectiva,
   infusionVacia,
@@ -160,6 +162,39 @@ describe("transformaciones del borrador", () => {
     const b = { ...completo(), asincronico: true };
     expect(cambiarModalidad(b, "CNAF").asincronico).toBe(false);
     expect(cambiarModalidad(b, "PCV").asincronico).toBe(true);
+  });
+
+  it("elegir aire ambiente anota la FiO2 en 21 % y la guarda", () => {
+    const b = cambiarModalidad(completo({ vent: { ...completo().vent, fio2: "40" } }), "AIRE_AMBIENTE");
+    expect(b.vent.fio2).toBe("21");
+    expect(materializarControl(b, { id: "c", numero: 1, ahora: new Date(0), viaAerea: "NATURAL", monitoreo: { capnografia: false, pic: false, dve: false } }).ventilacion.fio2).toBe(21);
+  });
+
+  it("al salir de aire ambiente el 21 se borra, salvo que lo hayan cambiado", () => {
+    const aire = cambiarModalidad(completo(), "AIRE_AMBIENTE");
+    expect(cambiarModalidad(aire, "O2_VENTURI").vent.fio2).toBe("");
+    expect(cambiarModalidad({ ...aire, vent: { ...aire.vent, fio2: "24" } }, "O2_VENTURI").vent.fio2).toBe("24");
+    expect(cambiarModalidad(completo({ vent: { ...completo().vent, fio2: "21" } }), "PCV").vent.fio2).toBe("21");
+  });
+
+  it("naricera estima la FiO2 con el flujo (21 + 4 por L/min, de 1 a 6 L/min)", () => {
+    expect([fio2Naricera("1"), fio2Naricera("3"), fio2Naricera("6"), fio2Naricera("2,5")]).toEqual(["25", "33", "45", "31"]);
+    expect([fio2Naricera(""), fio2Naricera("0"), fio2Naricera("8")]).toEqual(["", "", ""]);
+    const nrc = cambiarModalidad(completo({ vent: { ...completo().vent, fio2: "40", flujo: "" } }), "O2_NARICERA");
+    expect(nrc.vent.fio2).toBe("");
+    const con3 = editarVent(nrc, "flujo", "3");
+    expect(con3.vent.fio2).toBe("33");
+    expect(editarVent(con3, "flujo", "4").vent.fio2).toBe("37");
+    expect(materializarControl(con3, { id: "c", numero: 1, ahora: new Date(0), viaAerea: "NATURAL", monitoreo: { capnografia: false, pic: false, dve: false } }).ventilacion.fio2).toBe(33);
+  });
+
+  it("naricera respeta la FiO2 escrita a mano y no toca la FiO2 de otros modos", () => {
+    const nrc = editarVent(cambiarModalidad(completo(), "O2_NARICERA"), "flujo", "2");
+    const aMano = editarVent(nrc, "fio2", "30");
+    expect(editarVent(aMano, "flujo", "4").vent.fio2).toBe("30");
+    expect(cambiarModalidad(completo({ vent: { ...completo().vent, flujo: "2" } }), "O2_NARICERA").vent.fio2).toBe("29");
+    const cnaf = cambiarModalidad(completo({ vent: { ...completo().vent, fio2: "50" } }), "CNAF");
+    expect(editarVent(cnaf, "flujo", "40").vent.fio2).toBe("50");
   });
 
   it("iniciar y suspender infusiones", () => {
@@ -542,6 +577,7 @@ describe("control despues de extubar o decanular", () => {
   it("nunca deja un modo de ventilacion mecanica con via aerea natural", () => {
     // Quedó a aire ambiente: desde el 19-nov-2026 es un modo propio.
     expect(crearBorradorNuevoControl(natural, previo, natural.rutTitular, [extub("AIRE_AMBIENTE")]).modalidad).toBe("AIRE_AMBIENTE");
+    expect(crearBorradorNuevoControl(natural, previo, natural.rutTitular, [extub("AIRE_AMBIENTE")]).vent.fio2).toBe("21");
     expect(crearBorradorNuevoControl(natural, previo, natural.rutTitular).modalidad).toBe("CNAF");
   });
 

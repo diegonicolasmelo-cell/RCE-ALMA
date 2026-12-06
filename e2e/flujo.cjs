@@ -1614,26 +1614,20 @@ async function esperarServidor() {
         await m.fill("#rut", "medico.uci@demo.upc");
         await m.fill("#pin", "kine");
         await m.click("button[type=submit]");
-        // 30-nov-2026 (Diego): parte en el listado de los pacientes actuales (como el Registro del RCE), con la fecha arriba.
-        await m.waitForSelector(".ld-med .ld-med-pac");
-        assert.match(await m.textContent(".ld-med-h2"), /FECHA \d\d\/\d\d\/\d{4}/);
-        assert.ok(await m.locator(".ld-med-fila .c small:text-is('DÍAS')").count() > 0, "con los días de estadía");
+        // 6-dic-2026 (Diego): parte en las tarjetas por cama, como el kinesiólogo; la lista de pacientes solo en el RCE.
+        await m.waitForSelector(".vista-medico .tarjeta-medico");
+        assert.equal(await m.locator(".ld-med").count(), 0, "sin la lista de pacientes en el celular");
+        assert.equal(await m.locator('button:has-text("Lista del día para imprimir")').count(), 0, "sin imprimir la lista");
         assert.equal(await m.locator("text=¿Cuáles son tus camas hoy?").count(), 0, "no pregunta sus camas");
         assert.equal(await m.locator('nav[aria-label="Navegación"]').count(), 0, "sin barra de navegación");
-        for (const t of ["Monitorización", "Eventos", "Dar de alta", "Ingresar"]) assert.equal(await m.locator(`button:has-text("${t}")`).count(), 0, "sin " + t);
-        // El único botón del menú lateral: «Monitoreo» (las tarjetas; cada una abre su sábana).
+        assert.match(await m.locator(".tarjeta-medico .ficha-medico").first().textContent(), /Ingreso \d\d-\d\d-\d{4}/, "fecha de ingreso a la vista");
         await m.click('[aria-label="Mi cuenta"]');
-        for (const t of ["Mis camas de hoy", "Ayuda y tutorial", "Dictado por voz"]) assert.equal(await m.locator(`aside[aria-label="Mi cuenta"] :text("${t}")`).count(), 0, "sin " + t);
-        await m.click('aside[aria-label="Mi cuenta"] button:has-text("Monitoreo")');
-        await m.waitForSelector(".vista-medico .vm-cama");
-        assert.match(await m.locator(".vm-extra").first().textContent(), /Ingreso \d\d-\d\d-\d{4}/, "fecha de ingreso a la vista");
-        // La lista del día para imprimir sigue.
-        await m.click('button:has-text("Lista del día para imprimir")');
-        await m.frameLocator(".visor-hoja-marco").locator("text=Pacientes UCI").waitFor();
-        await m.click('.visor-hoja [aria-label="Cerrar"]');
+        for (const t of ["Mis camas de hoy", "Ayuda y tutorial", "Dictado por voz", "Monitoreo"]) assert.equal(await m.locator(`aside[aria-label="Mi cuenta"] :text("${t}")`).count(), 0, "sin " + t);
+        await m.click(".velo-inicio", { position: { x: 5, y: 5 } });
+        await m.locator(".velo-inicio").waitFor({ state: "detached" });
         // 6-dic-2026: tarjetas por cama. Cada tarjeta tiene sus cuatro accesos y nada de la kinesiología ni de ALMA.
         const tarjeta = m.locator(".tarjeta-medico").first();
-        for (const t of ["Hoja de registro", "Exámenes", "APACHE II · SOFA · Charlson", "Historia clínica"]) assert.equal(await tarjeta.locator(`button:text-is("${t}")`).count(), 1, "con " + t);
+        for (const t of ["Hoja de registro", "Exámenes", "Escalas", "Historia"]) assert.equal(await tarjeta.locator(`button:has-text("${t}")`).count(), 1, "con " + t);
         for (const t of ["Monitorización", "Eventos", "Dar de alta", "Ingresar"]) assert.equal(await m.locator(`button:has-text("${t}")`).count(), 0, "sin " + t);
         // R1/R2/R3: se elige y se puede cambiar; se siguen viendo TODAS las camas.
         const total = await m.locator(".tarjeta-medico").count();
@@ -1643,7 +1637,7 @@ async function esperarServidor() {
         await m.click('.mi-r button:text-is("R1")');
         assert.equal(await m.locator('.mi-r button[aria-pressed="true"]').textContent(), "R1");
         // La hoja de registro se abre aunque la cama no tenga controles (estado vacío claro).
-        await tarjeta.locator('button:text-is("Hoja de registro")').click();
+        await tarjeta.locator('button:has-text("Hoja de registro")').click();
         const capa = m.locator('[role=dialog][aria-label^="Consulta"]');
         await capa.waitFor();
         assert.deepEqual(await capa.locator("[role=tab]").allTextContents(), ["Hoja de registro", "Exámenes", "Evaluaciones", "Historia clínica"]);
@@ -1666,7 +1660,7 @@ async function esperarServidor() {
         await capa.waitFor({ state: "detached" });
         if (viewport.width < 500) {
           // Sus tres escalas, y solo esas. Una puntuación incompleta no se guarda.
-          await tarjeta.locator('button:text-is("APACHE II · SOFA · Charlson")').click();
+          await tarjeta.locator('button:has-text("Escalas")').click();
           const ev = m.locator('[role=dialog][aria-label^="Evaluaciones del médico"]');
           await ev.waitFor();
           assert.deepEqual(await ev.locator(".pestanas-ev button").allTextContents(), ["Gravedad y comorbilidad"]);

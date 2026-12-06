@@ -47,8 +47,6 @@ interface EstadoApp {
   misCamas: readonly string[] | null;
   setMisCamas: (c: readonly string[] | null) => void;
   /** Médico (30-nov-2026): «listado» de los pacientes actuales o «monitoreo» (tarjetas → sábana). */
-  medicoVista: "listado" | "monitoreo";
-  setMedicoVista: (v: "listado" | "monitoreo") => void;
   /** Abre una cama en la vista indicada (o vuelve a las tarjetas). */
   irA: (vista: VistaCelular, camaId?: string) => void;
   /** Evento que Eventos debe abrir al mostrarse (p. ej. la extubacion fuera de protocolo desde la tarjeta). */
@@ -147,8 +145,6 @@ export const useApp = create<EstadoApp>((set) => ({
   vista: "camas",
   misCamas: null,
   setMisCamas: (misCamas) => set({ misCamas }),
-  medicoVista: "listado",
-  setMedicoVista: (medicoVista) => set({ medicoVista }),
   eventoPedido: null,
   eventoMonitorizar: null,
   monitorizarEvento: (eventoMonitorizar) => set({ eventoMonitorizar }),

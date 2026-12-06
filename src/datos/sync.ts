@@ -79,8 +79,10 @@ const prefijoVersion = (episodioId: string): string => `verEpisodio:${episodioId
 const CLAVE_EPOCA = "epocaDatos";
 const CLAVE_BORRADOS = "borradosAplicados";
 /** Una vez por equipo: el relleno de lo anterior al enlace ya se mandó al RCE. */
-export const CLAVE_RELLENO_RCE = "rellenoRce:v1";
-const CLAVE_RELLENO_INTENTO = "rellenoRce:intento";
+// v2 (6-dic-2026, un solo backend): cada celular vuelve a mandar UNA vez a la sábana del RCE lo que tiene guardado. Durante
+// el cambio de servidor quedaron registros sin pasar al RCE (la cama 10 llegaba hasta las 1:31); el RCE descarta los repetidos.
+export const CLAVE_RELLENO_RCE = "rellenoRce:v2";
+const CLAVE_RELLENO_INTENTO = "rellenoRce:intento:v2";
 const RELLENO_POR_ENVIO = 150;
 
 export class Sincronizador {

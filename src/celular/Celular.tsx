@@ -29,7 +29,6 @@ import {
   marcasPorDefecto,
   mostrarCamasPrueba
 } from "@core/index";
-import { unEpisodioPorCama } from "@core/index";
 import type { BorradorControl, DispositivoPosterior, Episodio, EventoClinico } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { useAhora, useConsulta, useOnline } from "../app/hooks";
@@ -100,9 +99,12 @@ export function Celular() {
   // Camas de prueba (23-nov-2026): solo para quien ve lo que está en prueba (columna «museo») o es tester
   // (columna «tester», 28-nov-2026: Álvaro).
   mostrarCamasPrueba(buscarProfesional(sesion.rut)?.museo === true || buscarProfesional(sesion.rut)?.tester === true);
-  // Un paciente por cama, la misma regla que la lista: con un ingreso duplicado, «Guardar y
-  // siguiente» no debe volver a mostrar al mismo paciente.
-  const episodios = useConsulta(async () => unEpisodioPorCama(await repo.episodiosActivos()), [repo], []);
+  // Un paciente por cama, la misma regla que la lista (repo.camasActivas): con un ingreso duplicado, «Guardar y
+  // siguiente» no vuelve a mostrar al mismo paciente, y el control ve los registros de todos sus episodios.
+  const camas = useConsulta(() => repo.camasActivas(), [repo], []);
+  const episodios = useMemo(() => camas.map((c) => c.ep), [camas]);
+  /** Los episodios del mismo paciente que se muestran juntos con `id` (el propio, si no tiene repetidos). */
+  const grupoDe = (id: string): readonly string[] => camas.find((c) => c.juntados.includes(id))?.juntados ?? [id];
   // Médico UCI (24-nov-2026): solo lectura, ve todas las camas como si fueran suyas (orden y Entrega).
   const lectura = soloLectura(sesion.rol);
   const esMia = (e: { cama: string; rutTitular: string }): boolean => lectura || (misCamas ? misCamas.includes(e.cama) : e.rutTitular === sesion.rut);
@@ -128,11 +130,15 @@ export function Celular() {
   const buscandoElegido = camaId !== null && elegido === "cargando" && !episodios.some((e) => e.id === camaId);
   const ep = buscandoElegido
     ? null
-    : episodios.find((e) => e.id === camaId) ?? (elegido !== "cargando" && elegido?.activo ? elegido : null) ?? mias[0] ?? episodios[0] ?? null;
+    : episodios.find((e) => e.id === camaId) ?? (camaId ? camas.find((c) => c.juntados.includes(camaId))?.ep : undefined) ?? (elegido !== "cargando" && elegido?.activo ? elegido : null) ?? mias[0] ?? episodios[0] ?? null;
 
-  const controles = useConsulta(() => (ep ? repo.controlesDe(ep.id) : []), [repo, ep?.id], []);
-  const eventos = useConsulta(() => (ep ? repo.eventosDe(ep.id) : []), [repo, ep?.id], []);
-  const apks = useConsulta(() => (ep ? repo.apkDe(ep.id) : []), [repo, ep?.id], []);
+  // De TODOS los episodios del paciente (si quedo repetido en su cama), en orden de hora.
+  const idsPaciente = ep ? grupoDe(ep.id).join(",") : "";
+  const deTodos = async <T extends { registradoEn: string }>(leer: (id: string) => Promise<readonly T[]>): Promise<readonly T[]> =>
+    idsPaciente ? (await Promise.all(idsPaciente.split(",").map(leer))).flat().sort((a, b) => a.registradoEn.localeCompare(b.registradoEn)) : [];
+  const controles = useConsulta(() => deTodos((id) => repo.controlesDe(id)), [repo, idsPaciente], []);
+  const eventos = useConsulta(() => deTodos((id) => repo.eventosDe(id)), [repo, idsPaciente], []);
+  const apks = useConsulta(() => deTodos((id) => repo.apkDe(id)), [repo, idsPaciente], []);
   const pendientes = useConsulta(() => sync.pendientes(), [sync], 0);
   const errorSync = useConsulta(() => leerMeta<ErrorSync>(db, CLAVE_ERROR_SYNC), [db], undefined);
   /** «Sincronizar ahora»: no espera el reintento programado y dice que paso. */
@@ -147,7 +153,7 @@ export function Celular() {
   // Solo se calcula en las vistas del inicio: dentro de un paciente no se muestra y no debe competir con su registro.
   const enInicio = vista === "camas" || vista === "controles" || vista === "ayuda" || vista === "entrega" || vista === "ronda" || vista === "paisaje";
   const resumen = useConsulta<readonly ResumenCama[]>(
-    async () => (enInicio ? Promise.all(unEpisodioPorCama(await repo.episodiosActivos()).map(async (e) => ({ ep: e, controles: await repo.controlesDe(e.id), eventos: await repo.eventosDe(e.id) }))) : []),
+    async () => (enInicio ? (await repo.camasActivas()).map((c) => ({ ep: c.ep, controles: c.controles, eventos: c.eventos })) : []),
     [repo, enInicio],
     []
   );

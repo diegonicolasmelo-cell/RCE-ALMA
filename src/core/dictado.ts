@@ -10,7 +10,7 @@
  */
 
 import { CAMPOS_POR_MODALIDAD, ETIQUETA_MODALIDAD, INFUSIONES, MODALIDADES_POR_VIA, RANGOS_CONTROL } from "./catalogos";
-import { cambiarModalidad, iniciarInfusion, sedoanalgesiaActivaEnBorrador, suspenderInfusion } from "./borrador";
+import { cambiarModalidad, editarVent, iniciarInfusion, sedoanalgesiaActivaEnBorrador, suspenderInfusion } from "./borrador";
 import type { BorradorControl } from "./borrador";
 import { dosisDeEscalon } from "./infusiones";
 import type { CampoVent, Control, IdInfusion, Modalidad, ViaAerea } from "./tipos";
@@ -666,7 +666,7 @@ export function aplicarDictado(b: BorradorControl, datos: readonly DatoDictado[]
         x = { ...x, glasgow: { ...x.glasgow, motora: Number(d.valor) as 1 | 2 | 3 | 4 | 5 | 6 } };
         break;
       default:
-        x = { ...x, vent: { ...x.vent, [c]: d.valor } };
+        x = editarVent(x, c, d.valor);
     }
   }
   return x;

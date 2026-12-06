@@ -248,7 +248,8 @@ export const CAMPOS_POR_MODALIDAD: Readonly<Record<Modalidad, readonly CampoVent
   TUBO_T: [p("flujo", "Flujo O₂", "L/min"), p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm")],
   // Valvula de fonacion: solo con TQT; el O2 adicional (L/min) es opcional.
   VALVULA_FONACION: [p("flujo", "O₂ adicional", "L/min"), o("frTotal", "FR", "rpm"), o("pOclusion", "P. vía aérea ocluida (tolera ≤ 12)", "cmH₂O")],
-  O2_NARICERA: [p("flujo", "Flujo O₂", "L/min"), o("frTotal", "FR", "rpm")],
+  // Naricera: la FiO2 se estima sola con el flujo (21 + 4 por L/min) y se puede corregir (Manuel, 6-dic-2026).
+  O2_NARICERA: [p("flujo", "Flujo O₂", "L/min"), p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm")],
   O2_MASCARILLA: [p("flujo", "Flujo O₂", "L/min"), o("frTotal", "FR", "rpm")],
   O2_RESERVORIO: [p("flujo", "Flujo O₂", "L/min"), o("frTotal", "FR", "rpm")],
   O2_VENTURI: [p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm")],

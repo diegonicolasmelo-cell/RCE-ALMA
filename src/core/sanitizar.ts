@@ -84,6 +84,8 @@ export interface EpisodioNube {
   readonly egreso?: { readonly motivo: MotivoEgreso; readonly en: string; readonly destino?: string };
   /** Huella cifrada de la persona (no es el RUT ni se revierte sin la clave de la unidad). */
   readonly huellaPersona?: string;
+  /** PATIENT_ID del episodio en el RCE (6-dic-2026): no es identidad; sin él, cada teléfono nuevo perdía el vínculo. */
+  readonly pidRce?: string;
   readonly apkArchivada: string | null;
 }
 
@@ -119,6 +121,7 @@ export function serializarEpisodioParaNube(e: Episodio): EpisodioNube {
     activo: e.activo,
     ...(e.egreso ? { egreso: { ...e.egreso } } : {}),
     ...(e.huellaPersona ? { huellaPersona: e.huellaPersona } : {}),
+    ...(e.pidRce ? { pidRce: e.pidRce } : {}),
     apkArchivada: e.apkArchivada
   };
 }

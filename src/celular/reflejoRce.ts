@@ -41,12 +41,19 @@ export async function aplicarReflejoRce(censo: readonly CamaCensoRce[], repo: Re
     else if (a.tipo === "METAS") await repo.guardarEpisodio({ ...(await fresco(a.ep)), metas: a.metas, ...(a.metas.fase ? { faseClinica: a.metas.fase } : {}) });
     else if (a.tipo === "DATOS_VIA") await repo.guardarEpisodio({ ...(await fresco(a.ep)), calibreVia: a.calibre, fijacionCm: a.cm, tipoCanula: a.tipoCanula, diasViaPrevios: a.diasPrevios });
     else if (a.tipo === "EGRESAR") await repo.darAlta(a.ep.id, "ALTA", ALTA_DESDE_RCE);
-    else if (a.tipo === "DUPLICADO") {
-      // Solo si está vacío: si alguien ya registró en el repetido, no se pierde nada; queda para unirlo a mano.
-      const [nc, na] = await Promise.all([db.controles.where("episodioId").equals(a.ep.id).count(), db.apk.where("episodioId").equals(a.ep.id).count()]);
-      const ne = (porEp.get(a.ep.id) ?? []).filter((e) => !("origen" in e && e.origen === "RCE")).length;
-      if (nc + na + ne > 0) continue;
-      await repo.darAlta(a.ep.id, "ALTA", DUPLICADO_CERRADO);
+    else if (a.tipo === "DUPLICADOS") {
+      // 6-dic-2026: queda el que tiene más registros (a igualdad, el original y no el `rce-<pid>`); los vacíos se
+      // cierran (no van al RCE ni cuentan como egreso). Si dos tienen registros, no se borra nada: se une a mano.
+      const conteo = async (id: string): Promise<number> => {
+        const [nc, na] = await Promise.all([db.controles.where("episodioId").equals(id).count(), db.apk.where("episodioId").equals(id).count()]);
+        return nc + na + (porEp.get(id) ?? []).filter((e) => !("origen" in e && e.origen === "RCE")).length;
+      };
+      const n = new Map<string, number>();
+      for (const e of a.eps) n.set(e.id, await conteo(e.id));
+      const orden = [...a.eps].sort((x, y) => (n.get(y.id)! - n.get(x.id)!) || (Number(x.id.startsWith("rce-")) - Number(y.id.startsWith("rce-"))) || (x.ingresadoEn ?? "").localeCompare(y.ingresadoEn ?? ""));
+      const queda = orden[0]!;
+      for (const e of orden.slice(1)) if (n.get(e.id) === 0) await repo.darAlta(e.id, "ALTA", DUPLICADO_CERRADO);
+      if (queda.pidRce !== a.pid) await repo.guardarEpisodio({ ...(await fresco(queda)), pidRce: a.pid });
     }
     else if (a.tipo === "FILTRO") {
       // Id fijo por cama, elemento y fecha: en todos los teléfonos es el mismo evento (no se duplica).

@@ -12,8 +12,10 @@
  *  · Un episodio vinculado que el RCE ya no tiene en ninguna cama → se da de ALTA aquí.
  *  · VÍA AÉREA: si el RCE cambió la vía DESPUÉS del último cambio de aquí, se toma la del RCE.
  *  · FILTROS: una fecha de etiqueta del RCE más nueva que la del celular se anota aquí (manda la última).
- *  · DUPLICADO (6-dic-2026): si el mismo paciente del RCE tiene DOS episodios activos aquí y uno es el `rce-<pid>`
- *    que creó un celular recién instalado antes de bajar los datos, ese sobra: se cierra (si no tiene registros).
+ *  · DUPLICADOS (6-dic-2026): si un paciente del RCE tiene varios episodios activos aquí (su `rce-<pid>` y el
+ *    original sin vínculo de esa cama, o dos con el mismo vínculo), se avisa con DUPLICADOS y el resto de la pasada
+ *    no los toca: el celular deja uno, cierra los vacíos y vincula el que queda.
+ *  · El vínculo de un `rce-<pid>` se lee de su propio id aunque la copia no traiga `pidRce`.
  */
 
 import { metasDesdeDatos, metasVigentes } from "./metas";
@@ -49,8 +51,8 @@ export type AccionReflejo =
   | { readonly tipo: "PREGUNTAR"; readonly ep: Episodio; readonly cama: CamaCensoRce }
   | { readonly tipo: "MOVER"; readonly ep: Episodio; readonly cama: string }
   | { readonly tipo: "EGRESAR"; readonly ep: Episodio }
-  /** El `rce-<pid>` sobrante cuando el mismo paciente ya tiene otro episodio activo aquí. Se cierra solo si está vacío. */
-  | { readonly tipo: "DUPLICADO"; readonly ep: Episodio }
+  /** Un paciente del RCE con VARIOS episodios activos aquí (6-dic-2026). El celular deja uno y cierra los vacíos. */
+  | { readonly tipo: "DUPLICADOS"; readonly pid: string; readonly eps: readonly Episodio[] }
   | { readonly tipo: "VIA"; readonly ep: Episodio; readonly via: ViaAerea; readonly calibre: string | null; readonly cm: string | null; readonly desde: string }
   /** Corrección del PC al tubo/cánula (misma vía) o a los días previos a la UCI: no es evento clínico. */
   | { readonly tipo: "METAS"; readonly ep: Episodio; readonly metas: MetasPaciente }
@@ -79,31 +81,42 @@ export function reflejoDelRce(
 ): AccionReflejo[] {
   const acciones: AccionReflejo[] = [];
   if (!censo.length) return acciones;
-  const activos = episodios.filter((e) => e.activo);
+  // 6-dic-2026: hasta hoy `pidRce` no viajaba al servidor; un teléfono nuevo bajaba los episodios sin vínculo. El de
+  // un `rce-<pid>` se recupera de su id.
+  const pidDe = (e: Episodio): string => e.pidRce || (e.id.startsWith("rce-") ? e.id.slice(4) : "");
+  const activos0 = episodios.filter((e) => e.activo);
   const pidsOcupados = new Map(censo.filter((c) => c.ocupada && c.pid).map((c) => [c.pid!, c] as const));
   const camasCenso = new Set(censo.map((c) => c.cama));
+
+  // DUPLICADOS: por cada paciente del censo, sus episodios activos aquí (con su vínculo, o sin vínculo en su cama).
+  const enGrupo = new Set<string>();
+  const camasEnGrupo = new Set<number>();
+  for (const c of pidsOcupados.values()) {
+    // El sin vínculo entra solo si su ingreso calza con el del RCE: si no, puede ser otro paciente (se pregunta, como antes).
+    const ingRce = isoDeLocal(c.ingreso);
+    const calza = (e: Episodio): boolean => !e.ingresadoEn || !ingRce || Math.abs(Date.parse(e.ingresadoEn) - Date.parse(ingRce)) <= VENTANA_VINCULO_MS;
+    const grupo = activos0.filter((e) => pidDe(e) === c.pid || (!pidDe(e) && camaRceDe(e.cama) === c.cama && calza(e)));
+    if (grupo.length < 2) continue;
+    grupo.forEach((e) => enGrupo.add(e.id));
+    camasEnGrupo.add(c.cama);
+    acciones.push({ tipo: "DUPLICADOS", pid: c.pid!, eps: grupo });
+  }
+  const activos = activos0.filter((e) => !enGrupo.has(e.id)).map((e) => (e.pidRce || !pidDe(e) ? e : { ...e, pidRce: pidDe(e) }));
+  // Un `rce-<pid>` que llegó sin vínculo lo recupera (y así viaja a los demás).
+  for (const e of activos0) if (!enGrupo.has(e.id) && !e.pidRce && pidDe(e)) acciones.push({ tipo: "VINCULAR", ep: e, pid: pidDe(e) });
   // 1-dic-2026: una cama ocupada aquí se puede usar si su ocupante también se va (el RCE lo tiene en otra cama
   // o ya no lo tiene). Así se resuelven los intercambios (3↔5) y las cadenas, que antes quedaban trabados.
-  const ocupanteAqui = new Map(activos.map((e) => [camaRceDe(e.cama), e] as const));
+  const ocupanteAqui = new Map(activos0.map((e) => [camaRceDe(e.cama), e] as const));
   const seLibera = (n: number): boolean => {
     const o = ocupanteAqui.get(n);
     if (!o) return true;
-    if (!o.pidRce) return false;
-    const r = pidsOcupados.get(o.pidRce);
+    if (!pidDe(o)) return false;
+    const r = pidsOcupados.get(pidDe(o));
     return !r || r.cama !== n;
   };
 
-  // 6-dic-2026: un paciente, dos episodios activos. El `rce-<pid>` es el que sobra (lo creó un teléfono que aún no
-  // había bajado el episodio original); el resto de la pasada lo ignora para no moverlo ni egresarlo dos veces.
-  const sobrantes = new Set<string>();
-  for (const ep of activos) {
-    if (!ep.pidRce || ep.id !== `rce-${ep.pidRce}`) continue;
-    if (activos.some((o) => o.id !== ep.id && o.pidRce === ep.pidRce)) { sobrantes.add(ep.id); acciones.push({ tipo: "DUPLICADO", ep }); }
-  }
-
   // Altas y cambios de cama de los episodios ya vinculados.
   for (const ep of activos) {
-    if (sobrantes.has(ep.id)) continue;
     if (!ep.pidRce) continue;
     const enRce = pidsOcupados.get(ep.pidRce);
     const nAqui = camaRceDe(ep.cama);
@@ -152,13 +165,14 @@ export function reflejoDelRce(
     }
   }
 
-  // Ingresos del RCE que aquí no están.
-  const vinculados = new Set(episodios.map((e) => e.pidRce).filter(Boolean));
-  const ids = new Set(episodios.map((e) => e.id));
+  // Ingresos del RCE que aquí no están. Se crea solo si ese paciente nunca tuvo episodio aquí; si tuvo y hay uno
+  // sin vínculo en su cama, se vincula (o se pregunta).
+  const vinculadosActivos = new Set(activos.map(pidDe).filter(Boolean));
+  const conocidos = new Set(episodios.map(pidDe).filter(Boolean));
   for (const c of censo) {
-    if (!c.ocupada || !c.pid || vinculados.has(c.pid) || ids.has(`rce-${c.pid}`)) continue;
+    if (!c.ocupada || !c.pid || vinculadosActivos.has(c.pid) || camasEnGrupo.has(c.cama)) continue;
     const aqui = activos.find((e) => camaRceDe(e.cama) === c.cama);
-    if (!aqui) { acciones.push({ tipo: "CREAR", cama: c }); continue; }
+    if (!aqui) { if (!conocidos.has(c.pid)) acciones.push({ tipo: "CREAR", cama: c }); continue; }
     if (aqui.pidRce) continue;   // otro episodio vinculado en esa cama: su alta o su cambio se resuelve arriba
     const ingRce = isoDeLocal(c.ingreso);
     const calzan = !aqui.ingresadoEn || !ingRce || Math.abs(Date.parse(aqui.ingresadoEn) - Date.parse(ingRce)) <= VENTANA_VINCULO_MS;

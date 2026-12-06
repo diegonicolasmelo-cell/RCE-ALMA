@@ -203,6 +203,7 @@ export function crearBorradorNuevoControl(
   // "Usar lo anterior" (sugerirAnterior) o se escribe, pero nunca queda pre-rellenado.
   // Con un dispositivo nuevo (recien extubado) la FiO2 del ventilador ya no vale.
   if (ultimo && !retiro) vent.fio2 = textoDe(ultimo.ventilacion.fio2);
+  if (modalidad === "AIRE_AMBIENTE") vent.fio2 = FIO2_AIRE_AMBIENTE;
 
   const infusiones = Object.fromEntries(
     INFUSIONES.map((def) => {
@@ -263,8 +264,19 @@ export function crearBorradorNuevoControl(
 // Transformaciones puras del borrador
 // ---------------------------------------------------------------------------
 
+/** FiO2 del aire ambiente (%), la que se anota sola al elegir ese modo. */
+export const FIO2_AIRE_AMBIENTE = "21";
+
+/**
+ * Aire ambiente anota sola la FiO2 en 21 %. Al salir de aire ambiente ese 21 se borra (si nadie
+ * lo cambio), para que el modo nuevo pida su FiO2 real y no herede la del aire.
+ */
 export function cambiarModalidad(b: BorradorControl, modalidad: Modalidad): BorradorControl {
-  return { ...b, modalidad, asincronico: conSoporte(modalidad) ? b.asincronico : false };
+  const fio2 =
+    modalidad === "AIRE_AMBIENTE" ? FIO2_AIRE_AMBIENTE
+      : b.modalidad === "AIRE_AMBIENTE" && b.vent.fio2.trim() === FIO2_AIRE_AMBIENTE ? ""
+        : b.vent.fio2;
+  return { ...b, modalidad, vent: { ...b.vent, fio2 }, asincronico: conSoporte(modalidad) ? b.asincronico : false };
 }
 
 /** Iniciar: un sedante con escalones parte en la dosis del escalon 1 (se titula con ▲ / ▼). */

@@ -162,6 +162,19 @@ describe("transformaciones del borrador", () => {
     expect(cambiarModalidad(b, "PCV").asincronico).toBe(true);
   });
 
+  it("elegir aire ambiente anota la FiO2 en 21 % y la guarda", () => {
+    const b = cambiarModalidad(completo({ vent: { ...completo().vent, fio2: "40" } }), "AIRE_AMBIENTE");
+    expect(b.vent.fio2).toBe("21");
+    expect(materializarControl(b, { id: "c", numero: 1, ahora: new Date(0), viaAerea: "NATURAL", monitoreo: { capnografia: false, pic: false, dve: false } }).ventilacion.fio2).toBe(21);
+  });
+
+  it("al salir de aire ambiente el 21 se borra, salvo que lo hayan cambiado", () => {
+    const aire = cambiarModalidad(completo(), "AIRE_AMBIENTE");
+    expect(cambiarModalidad(aire, "O2_VENTURI").vent.fio2).toBe("");
+    expect(cambiarModalidad({ ...aire, vent: { ...aire.vent, fio2: "24" } }, "O2_VENTURI").vent.fio2).toBe("24");
+    expect(cambiarModalidad(completo({ vent: { ...completo().vent, fio2: "21" } }), "PCV").vent.fio2).toBe("21");
+  });
+
   it("iniciar y suspender infusiones", () => {
     const b = iniciarInfusion(completo(), "adrenalina");
     expect(b.infusiones.adrenalina.activa).toBe(true);
@@ -542,6 +555,7 @@ describe("control despues de extubar o decanular", () => {
   it("nunca deja un modo de ventilacion mecanica con via aerea natural", () => {
     // Quedó a aire ambiente: desde el 19-nov-2026 es un modo propio.
     expect(crearBorradorNuevoControl(natural, previo, natural.rutTitular, [extub("AIRE_AMBIENTE")]).modalidad).toBe("AIRE_AMBIENTE");
+    expect(crearBorradorNuevoControl(natural, previo, natural.rutTitular, [extub("AIRE_AMBIENTE")]).vent.fio2).toBe("21");
     expect(crearBorradorNuevoControl(natural, previo, natural.rutTitular).modalidad).toBe("CNAF");
   });
 

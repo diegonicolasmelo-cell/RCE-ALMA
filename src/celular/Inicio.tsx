@@ -368,14 +368,10 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
           <span className="avatar grande" aria-hidden>{inicial(nombre)}</span>
           <b>{nombreSinTitulo(nombre)}</b>
           <span className="rol">{etiquetaRol(rol)}</span>
-          <span className="caja">{rol === "MEDICO" ? "Todas las camas · solo lectura" : nMias === 1 ? "1 cama a tu cargo" : `${nMias} camas a tu cargo`}</span>
+          <span className="caja">{rol === "MEDICO" ? "Todas las camas · consulta, historia y escalas" : nMias === 1 ? "1 cama a tu cargo" : `${nMias} camas a tu cargo`}</span>
         </div>
         <div className="pc-turno">{etiquetaTurno(turno)}</div>
         <div className="pc-lista">
-          {/* 30-nov-2026 (Diego): el médico tiene un solo botón, «Monitoreo» (tarjetas → sábana); el resto es configuración. */}
-          {rol === "MEDICO" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); useApp.getState().setMedicoVista("monitoreo"); }}>
-            <Activity size={22} aria-hidden /><span>Monitoreo</span><ChevronRight size={18} aria-hidden />
-          </button>}
           {rol !== "MEDICO" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("elegir"); }}>
             <BedDouble size={22} aria-hidden /><span>Mis camas de hoy</span><ChevronRight size={18} aria-hidden />
           </button>}

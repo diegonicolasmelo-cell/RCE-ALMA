@@ -22,6 +22,7 @@ import {
   documentoApkHtml,
   calcularPbw,
 } from "@core/index";
+import { unEpisodioPorCama } from "@core/index";
 import type { Control, Episodio, EventoClinico, ValidacionApk } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { useAhora, useConsulta } from "../app/hooks";
@@ -77,7 +78,7 @@ export function ListaCamas() {
   const [completar, setCompletar] = useState<Episodio | null>(null);
   useAtras(ingresando !== null || trasladando !== null || remDe !== null || sabana !== null || hoja !== null || completar !== null, () => { setIngresando(null); setTrasladando(null); setRemDe(null); setSabana(null); setHoja(null); setCompletar(null); });
   const abrirSabana = async (ep: Episodio): Promise<void> => {
-    const episodios = await repo.episodiosActivos();
+    const episodios = unEpisodioPorCama(await repo.episodiosActivos());
     const pacientes = (await Promise.all(episodios.map(async (e) => ({ ep: e, controles: await repo.controlesDe(e.id), eventos: await repo.eventosDe(e.id) }))))
       .sort((a, b) => a.ep.cama.localeCompare(b.ep.cama, "es", { numeric: true }));
     setSabana({ pacientes, episodioId: ep.id });
@@ -89,7 +90,7 @@ export function ListaCamas() {
   // null mientras carga: asi una cama ocupada nunca se ve un instante como «Sin ingreso».
   const filas = useConsulta<readonly Fila[] | null>(
     async () => {
-      const episodios = await repo.episodiosActivos();
+      const episodios = unEpisodioPorCama(await repo.episodiosActivos());
       return Promise.all(
         episodios.map(async (ep) => ({
           ep,

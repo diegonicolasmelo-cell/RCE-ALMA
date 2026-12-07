@@ -418,19 +418,101 @@ function hojaPorNombre(nombre) {
   return hoja;
 }
 
-/** Ids ya presentes en una hoja, para deduplicar sin releer fila por fila. */
-function idsExistentes(hoja) {
+// ---------------------------------------------------------------------------
+// Indice de ids en cache (7-dic-2026: subida mas rapida)
+// ---------------------------------------------------------------------------
+// Antes cada subida releia la columna de ids ENTERA de la hoja para deduplicar. Ahora los ids
+// conocidos viven en el cache del script, en trozos de INDICE_IDS_POR_TROZO filas, junto con
+// la ultima fila que cubren. En cada subida se lee de la hoja solo desde esa ultima fila hasta
+// el final: si esa fila ya no tiene el mismo id (alguien borro o inserto filas), o el cache
+// perdio un trozo, el indice se descarta y se relee la columna entera, como antes. Asi la
+// deduplicacion sigue siendo exacta: el cache solo evita releer lo que no cambio.
+
+var INDICE_IDS_POR_TROZO = 1000;
+var INDICE_IDS_SEGUNDOS = 21600; // 6 h, el maximo de CacheService
+var INDICE_IDS_TOPE_TROZO = 95000; // CacheService acepta hasta 100 KB por valor
+
+function cacheDelScript_() {
+  try { return CacheService.getScriptCache(); } catch (e) { return null; }
+}
+
+function claveIndiceIds_(nombreHoja) { return "idx1:" + nombreHoja; }
+
+/** El indice guardado: { n: ultima fila cubierta, lista: ids de las filas 2..n en orden } o null. */
+function leerIndiceIds_(cache, nombreHoja) {
+  var base = claveIndiceIds_(nombreHoja);
+  var meta = cache.get(base);
+  if (!meta) return null;
+  var m = JSON.parse(meta);
+  if (!(m.n >= 2) || !(m.trozos >= 1)) return null;
+  var claves = [];
+  for (var t = 0; t < m.trozos; t++) claves.push(base + ":" + t);
+  var trozos = cache.getAll(claves);
+  var lista = [];
+  for (var k = 0; k < claves.length; k++) {
+    var v = trozos[claves[k]];
+    if (v === undefined || v === null) return null;
+    lista = lista.concat(JSON.parse(v));
+  }
+  if (lista.length !== m.n - 1) return null;
+  return { n: m.n, lista: lista };
+}
+
+/** Guarda los trozos desde `desdeTrozo` y despues la cabecera. Si algo no cabe, queda sin indice. */
+function guardarIndiceIds_(cache, nombreHoja, lista, desdeTrozo) {
+  var base = claveIndiceIds_(nombreHoja);
+  try {
+    cache.remove(base);
+    if (lista.length === 0) return;
+    var trozos = Math.ceil(lista.length / INDICE_IDS_POR_TROZO);
+    var nuevos = {};
+    for (var t = Math.max(0, desdeTrozo); t < trozos; t++) {
+      var texto = JSON.stringify(lista.slice(t * INDICE_IDS_POR_TROZO, (t + 1) * INDICE_IDS_POR_TROZO));
+      if (texto.length > INDICE_IDS_TOPE_TROZO) return;
+      nuevos[base + ":" + t] = texto;
+    }
+    cache.putAll(nuevos, INDICE_IDS_SEGUNDOS);
+    cache.put(base, JSON.stringify({ n: lista.length + 1, trozos: trozos }), INDICE_IDS_SEGUNDOS);
+  } catch (e) {
+    try { cache.remove(base); } catch (e2) { /* sin cache: la proxima subida relee la hoja */ }
+  }
+}
+
+/** Se llama al borrar filas de una hoja: su indice deja de valer. */
+function olvidarIndiceIds_(hoja) {
+  var cache = cacheDelScript_();
+  if (!cache || !hoja || typeof hoja.getName !== "function") return;
+  try { cache.remove(claveIndiceIds_(hoja.getName())); } catch (e) { /* vence solo */ }
+}
+
+/**
+ * Los ids de la hoja (filas 2..ultima), en orden, leyendo de la hoja solo lo que el indice no cubre.
+ * Devuelve { lista, desdeTrozo, cambio } (desdeTrozo: primer trozo que hay que volver a guardar;
+ * cambio: si el indice guardado ya no basta).
+ */
+function idsDeLaHoja_(hoja, nombreHoja, cache) {
   var ultima = hoja.getLastRow();
-  var set = {};
-  if (ultima < 2) return set;
+  if (ultima < 2) return { lista: [], desdeTrozo: 0, cambio: true };
+  var previo = null;
+  if (cache) { try { previo = leerIndiceIds_(cache, nombreHoja); } catch (e) { previo = null; } }
+  if (previo && previo.n <= ultima) {
+    var cola = hoja.getRange(previo.n, 1, ultima - previo.n + 1, 1).getValues();
+    if (String(cola[0][0]) === previo.lista[previo.lista.length - 1]) {
+      var lista = previo.lista;
+      for (var i = 1; i < cola.length; i++) lista.push(String(cola[i][0]));
+      return { lista: lista, desdeTrozo: Math.floor((previo.n - 2) / INDICE_IDS_POR_TROZO), cambio: cola.length > 1 };
+    }
+  }
   var ids = hoja.getRange(2, 1, ultima - 1, 1).getValues();
-  for (var i = 0; i < ids.length; i++) set[String(ids[i][0])] = true;
-  return set;
+  var todos = [];
+  for (var j = 0; j < ids.length; j++) todos.push(String(ids[j][0]));
+  return { lista: todos, desdeTrozo: 0, cambio: true };
 }
 
 /**
  * Agrega registros nuevos. Los ya presentes se ignoran en silencio: eso es lo
  * que hace seguro reintentar una sincronia que fallo a medio camino.
+ * Se llama siempre bajo el candado del script (sincronizar, traerCorreccionesRce_).
  */
 function agregarRegistros(nombreHoja, registros) {
   if (!registros || registros.length === 0) return { insertados: 0, duplicados: 0 };
@@ -439,7 +521,10 @@ function agregarRegistros(nombreHoja, registros) {
   }
 
   var hoja = hojaPorNombre(nombreHoja);
-  var existentes = idsExistentes(hoja);
+  var cache = cacheDelScript_();
+  var conocidos = idsDeLaHoja_(hoja, nombreHoja, cache);
+  var existentes = {};
+  for (var e = 0; e < conocidos.lista.length; e++) existentes[conocidos.lista[e]] = true;
   var filas = [];
   var duplicados = 0;
 
@@ -458,7 +543,18 @@ function agregarRegistros(nombreHoja, registros) {
   }
 
   if (filas.length > 0) {
-    hoja.getRange(hoja.getLastRow() + 1, 1, filas.length, 4).setValues(filas);
+    var primera = hoja.getLastRow() + 1;
+    hoja.getRange(primera, 1, filas.length, 4).setValues(filas);
+    // El indice solo crece si las filas quedaron justo despues de las que ya cubria.
+    if (primera === conocidos.lista.length + 2) {
+      for (var k = 0; k < filas.length; k++) conocidos.lista.push(String(filas[k][0]));
+    } else {
+      conocidos = null;
+    }
+  }
+  if (cache) {
+    if (conocidos && (conocidos.cambio || filas.length > 0)) guardarIndiceIds_(cache, nombreHoja, conocidos.lista, conocidos.desdeTrozo);
+    else try { cache.remove(claveIndiceIds_(nombreHoja)); } catch (e2) { /* vence solo */ }
   }
 
   return { insertados: filas.length, duplicados: duplicados };
@@ -1192,24 +1288,54 @@ function purgarReferencia(episodioIds) {
 // Lectura
 // ---------------------------------------------------------------------------
 
+/** Filas que no pasan y que igual conviene leer de corrido antes de abrir otro tramo (una lectura menos). */
+var LECTURA_HUECO_FILAS = 200;
+/** Con mas tramos que esto, se lee de una vez desde el primero hasta el ultimo. */
+var LECTURA_MAX_TRAMOS = 8;
+
+/**
+ * Los registros de una hoja con registradoEn >= desde (o sin fecha). 7-dic-2026: con `desde`, primero se
+ * lee SOLO la columna de fecha y despues el JSON de las filas que pasan, en tramos seguidos. No se asume
+ * orden: un celular sin senal sube tarde registros viejos y una fila puede no tener fecha; el filtro es el
+ * mismo de siempre, fila por fila, asi que la respuesta es identica a leer la hoja entera.
+ */
 function leerHoja(nombre, desde) {
   var hoja = hojaPorNombre(nombre);
   var ultima = hoja.getLastRow();
   if (ultima < 2) return [];
-
-  var filas = hoja.getRange(2, 1, ultima - 1, 4).getValues();
   var salida = [];
-
-  for (var i = 0; i < filas.length; i++) {
-    var registradoEn = String(filas[i][2]);
-    if (desde && registradoEn && registradoEn < desde) continue;
+  var agregar = function (texto) {
     try {
-      salida.push(JSON.parse(filas[i][3]));
+      salida.push(JSON.parse(texto));
     } catch (err) {
       // Una celda editada a mano no debe tumbar la lectura completa.
     }
+  };
+
+  if (!desde) {
+    var todas = hoja.getRange(2, 4, ultima - 1, 1).getValues();
+    for (var t = 0; t < todas.length; t++) agregar(todas[t][0]);
+    return salida;
   }
 
+  var fechas = hoja.getRange(2, 3, ultima - 1, 1).getValues();
+  var pasa = [];
+  var tramos = [];
+  for (var i = 0; i < fechas.length; i++) {
+    var registradoEn = String(fechas[i][0]);
+    if (registradoEn && registradoEn < desde) continue;
+    pasa[i] = true;
+    var tramo = tramos[tramos.length - 1];
+    if (tramo && i - tramo.fin <= LECTURA_HUECO_FILAS) tramo.fin = i;
+    else tramos.push({ ini: i, fin: i });
+  }
+  if (tramos.length > LECTURA_MAX_TRAMOS) tramos = [{ ini: tramos[0].ini, fin: tramos[tramos.length - 1].fin }];
+
+  for (var k = 0; k < tramos.length; k++) {
+    var ini = tramos[k].ini;
+    var json = hoja.getRange(2 + ini, 4, tramos[k].fin - ini + 1, 1).getValues();
+    for (var j = 0; j < json.length; j++) if (pasa[ini + j]) agregar(json[j][0]);
+  }
   return salida;
 }
 
@@ -1218,12 +1344,14 @@ function leerHoja(nombre, desde) {
  * repercute en Kaptus»). Se le preguntan al RCE como mucho una vez por minuto y cada una entra aquí como un
  * evento CORRECCION_EVENTO más (de solo agregar), así que todos los teléfonos la reciben en su próxima
  * descarga. Si el RCE no responde no pasa nada: se vuelve a preguntar al minuto siguiente.
+ * 7-dic-2026: lo pregunta un disparador por tiempo (correccionesRcePorReloj) y no la descarga del celular,
+ * que antes podia quedar esperando al RCE. `forzar`: el disparador no espera el minuto.
  */
-function traerCorreccionesRce_() {
+function traerCorreccionesRce_(forzar) {
   var enlace = enlaceRce_();
   if (!enlace) return 0;
   var cache = CacheService.getScriptCache();
-  if (cache.get("rce_corr_reciente")) return 0;
+  if (!forzar && cache.get("rce_corr_reciente")) return 0;
   cache.put("rce_corr_reciente", "1", 60);
   var props = PropertiesService.getScriptProperties();
   var desde = props.getProperty("RCE_CORR_DESDE") || "";
@@ -1277,8 +1405,24 @@ function traerCorreccionesRce_() {
   return nuevos.length;
 }
 
+/** Cuanto dura la marca del disparador: si no vuelve a correr en este plazo, la descarga retoma las correcciones. */
+var RCE_CORR_RELOJ_SEGUNDOS = 900;
+
+/**
+ * Disparador por tiempo (7-dic-2026): crearlo UNA vez en el editor (Activadores -> Agregar activador ->
+ * correccionesRcePorReloj, "Segun la hora", cada 5 minutos). Ver LEEME-MONTAJE.txt. Mientras corra, la
+ * descarga de los celulares no llama al RCE. Si se borra o falla, a los 15 minutos la descarga vuelve a
+ * traer las correcciones como antes: no se pierde ninguna.
+ */
+function correccionesRcePorReloj() {
+  CacheService.getScriptCache().put("rce_corr_reloj", "1", RCE_CORR_RELOJ_SEGUNDOS);
+  traerCorreccionesRce_(true);
+}
+
 function leer(desde) {
-  try { traerCorreccionesRce_(); } catch (e) { /* el RCE no frena la descarga */ }
+  try {
+    if (!CacheService.getScriptCache().get("rce_corr_reloj")) traerCorreccionesRce_(false);
+  } catch (e) { /* el RCE no frena la descarga */ }
   var props = PropertiesService.getScriptProperties();
   var borrados = [];
   try {
@@ -1510,6 +1654,7 @@ function limpiarPaciente_(valor, escribir) {
 
 /** Borra filas (numeros de fila de la hoja) de abajo hacia arriba, juntando las seguidas. */
 function borrarFilas_(hoja, filas) {
+  if (filas.length > 0) olvidarIndiceIds_(hoja);
   var orden = filas.slice().sort(function (a, b) { return b - a; });
   var i = 0;
   while (i < orden.length) {

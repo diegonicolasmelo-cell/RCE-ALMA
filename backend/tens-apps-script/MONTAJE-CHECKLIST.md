@@ -8,7 +8,9 @@ Lista corta para montar el servicio la primera vez. El detalle de cada paso est�
   contraseñas.
 - Sin el visto bueno de la jefatura (P06 del PRD) no se cargan pacientes reales: la etapa A y la B usan el censo de
   ensayo, con datos inventados.
-- Cada comando de copiar deja el archivo en el portapapeles; después se pega en el editor de Apps Script con ⌘V.
+- Cada comando de copiar deja el archivo en el portapapeles; después se pega en el editor de Apps Script con ⌘V. El
+  `LANG=en_US.UTF-8` delante de `pbcopy` es necesario: sin él, en una terminal sin idioma UTF-8 las tildes llegan
+  dañadas («L√≥gica»). Al pegar, revisa que el editor muestre «Lógica» y «·» bien escritos.
 
 ## Etapa A · El servicio de TENS (unos 20 minutos)
 
@@ -17,13 +19,13 @@ Lista corta para montar el servicio la primera vez. El detalle de cada paso est�
 - [ ] **A3.** Copia `Codigo.gs` y pégalo en el archivo `Codigo.gs` del editor, reemplazando todo:
 
 ```bash
-cd /Users/manuelfuentes/Developer/RCE-ALMA && git fetch origin && git show origin/develop:backend/tens-apps-script/Codigo.gs | pbcopy
+cd /Users/manuelfuentes/Developer/RCE-ALMA && git fetch origin && git show origin/develop:backend/tens-apps-script/Codigo.gs | LANG=en_US.UTF-8 pbcopy
 ```
 
 - [ ] **A4.** Crea un archivo de secuencia de comandos llamado `Logica`, copia `Logica.gs` y pégalo:
 
 ```bash
-cd /Users/manuelfuentes/Developer/RCE-ALMA && git show origin/develop:backend/tens-apps-script/Logica.gs | pbcopy
+cd /Users/manuelfuentes/Developer/RCE-ALMA && git show origin/develop:backend/tens-apps-script/Logica.gs | LANG=en_US.UTF-8 pbcopy
 ```
 
 - [ ] **A5.** Guarda, vuelve a la planilla y recárgala. En el menú «Kaptus TENS» elige «Preparar hojas» y acepta los
@@ -35,15 +37,16 @@ cd /Users/manuelfuentes/Developer/RCE-ALMA && git show origin/develop:backend/te
   edad). Luego «Kaptus TENS» → «Instalar refresco del censo (cada minuto)». Al minuto la hoja CENSO debe tener esas
   camas, con rango de edad y sin la edad exacta.
 - [ ] **A9.** Implementar → Nueva implementación → Aplicación web, «Ejecutar como: Yo», «Quién tiene acceso: Cualquier
-  persona». Guarda la dirección que termina en `/exec`.
+  usuario» (en algunas pantallas dice «Cualquier persona»). Guarda la dirección que termina en `/exec`.
 
 ## Etapa B · Comprobar que responde (5 minutos)
 
-- [ ] **B1.** Prueba de humo desde la terminal. Reemplaza los dos valores en tu terminal, no en un archivo. No entra
-  con ningún PIN ni crea registros. Deben salir tres líneas `OK`:
+- [ ] **B1.** Prueba de humo desde la app Terminal (no con `!` en el chat de Claude: ahí el comando no puede pedirte
+  nada y se detiene). Reemplaza la dirección por la tuya; la llave la pide el propio comando y no se ve al pegarla ni
+  queda en el historial. No entra con ningún PIN ni crea registros. Deben salir tres líneas `OK`:
 
 ```bash
-cd /Users/manuelfuentes/Developer/RCE-ALMA && git fetch origin && git show origin/develop:scripts/tens-probar-servicio.cjs | TENS_URL='PEGA_AQUI_LA_DIRECCION_EXEC' TENS_LLAVE='PEGA_AQUI_LA_LLAVE' node -
+cd /Users/manuelfuentes/Developer/RCE-ALMA && git fetch origin -q && read -rs "TENS_LLAVE?Pega la llave y presiona Enter: " && echo && git show origin/develop:scripts/tens-probar-servicio.cjs | TENS_URL='PEGA_AQUI_LA_DIRECCION_EXEC' TENS_LLAVE="$TENS_LLAVE" node - ; unset TENS_LLAVE
 ```
 
 - [ ] **B2.** Abre la app en tu computador. El primer comando cambia el clon a `develop`; si tenías otra rama abierta
@@ -59,12 +62,13 @@ cd /Users/manuelfuentes/Developer/RCE-ALMA && npm run dev:tens
 
   En la dirección que muestre, entra a `/tens/`. Toca «Soy coordinación: armar el enlace», pega la dirección `/exec` y
   la llave, y toca «Conectar este equipo».
-- [ ] **B3.** Toca «Primer ingreso (tengo un código)» y escribe tu correo, el código de A7 y un PIN. Deben verse las camas de CENSO_ENSAYO.
+- [ ] **B3.** Toca «Primer ingreso (tengo un código)» y escribe tu correo, el código de A7 y un PIN. Si perdiste el
+  código, repite «Activar persona (código)»: sale uno nuevo y el anterior deja de servir. Deben verse las camas de CENSO_ENSAYO.
 - [ ] **B4.** Anota una diuresis de 350 mL. En la planilla, la hoja REGISTROS debe tener una fila nueva con tu correo
   como autor, y la app debe decir «Al día».
 
 Si B1 falla con `LLAVE`, la llave pegada no es la de A6. Si falla con `RED` o `RESPUESTA_NO_JSON`, la implementación de
-A9 no quedó con acceso «Cualquier persona» o la dirección no es la que termina en `/exec`.
+A9 no quedó con acceso «Cualquier usuario» o la dirección no es la que termina en `/exec`.
 
 ## Etapa C · El puente del censo real (unos 20 minutos)
 
@@ -75,7 +79,7 @@ Solo cuando A y B funcionen y tengas el visto bueno de la jefatura.
 - [ ] **C2.** Pega `Logica.gs` en un archivo `Logica` (el mismo comando de A4) y `Censo.gs` en un archivo `Censo`:
 
 ```bash
-cd /Users/manuelfuentes/Developer/RCE-ALMA && git show origin/develop:backend/tens-apps-script/Censo.gs | pbcopy
+cd /Users/manuelfuentes/Developer/RCE-ALMA && git show origin/develop:backend/tens-apps-script/Censo.gs | LANG=en_US.UTF-8 pbcopy
 ```
 
 - [ ] **C3.** En Propiedades del script carga UN camino:
@@ -85,7 +89,7 @@ cd /Users/manuelfuentes/Developer/RCE-ALMA && git show origin/develop:backend/te
 - [ ] **C4.** Ejecuta `nuevaLlaveLectura` y guarda la llave que aparece en el registro de ejecución.
 - [ ] **C5.** Ejecuta `probarCenso`. Debe decir estado `OK` y cuántas camas ocupadas hay, sin datos de pacientes.
 - [ ] **C6.** Activadores → agrega `refrescarCenso`, por tiempo, cada minuto.
-- [ ] **C7.** Implementar → Aplicación web, «Ejecutar como: Yo», «Cualquier persona». Guarda su dirección `/exec`.
+- [ ] **C7.** Implementar → Aplicación web, «Ejecutar como: Yo», «Cualquier usuario». Guarda su dirección `/exec`.
 - [ ] **C8.** En el proyecto de la planilla de TENS, Propiedades del script: `PUENTE_URL` y `PUENTE_LLAVE`. En la hoja
   CONFIG: `origenCenso` = `PUENTE`. Vuelve a instalar el refresco del censo desde el menú y publica una versión nueva.
 - [ ] **C9.** Al par de minutos, la app debe mostrar las camas reales, con sexo y rango de edad, sin nombres.

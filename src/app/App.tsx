@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useFavicon } from "./Logo";
 import { buscarProfesional, tituloProfesional } from "@core/index";
 import { Login, CLAVE_SESION, sesionVigente } from "../celular/Login";
@@ -9,15 +9,20 @@ import { leerMeta } from "../datos/db";
 import { parsearHash } from "../datos/config";
 import { iniciarServicios } from "../datos/servicios";
 import { MENSAJE_SIN_CONFIGURAR, MENSAJE_SIN_CONFIGURAR_PWA, esAppsScript } from "../datos/gas";
-import { SinConfigurar } from "../estacion/PrimerPc";
 import type { Servicios } from "../datos/servicios";
-import { Estacion } from "../estacion/Estacion";
 import { ServiciosContext } from "./contexto";
 import { CLAVE_BORRADORES, persistirBorradores, restaurarBorradores } from "./persistencia";
 import { Resguardo } from "./Resguardo";
 import { useApp } from "./store";
 import { Toast } from "./Toast";
 import { ConectarCelular } from "./ConectarCelular";
+import { repetirMientrasVisible } from "./hooks";
+
+// Pantallas que el celular no abre al iniciar: se cargan bajo demanda (chunk aparte, precacheado por el
+// service worker, asi que tambien abren sin señal). El celular parte mas liviano.
+const Estacion = lazy(() => import("../estacion/Estacion").then((m) => ({ default: m.Estacion })));
+const SinConfigurar = lazy(() => import("../estacion/PrimerPc").then((m) => ({ default: m.SinConfigurar })));
+const cargando = <div className="login"><p className="muted">Cargando…</p></div>;
 
 type Ruta = "celular" | "estacion";
 
@@ -35,18 +40,27 @@ function useRuta(): Ruta {
   return ruta;
 }
 
-/** Sube lo pendiente y baja lo de los demas cada 30 s y al recuperar la conexion. */
+/**
+ * Sube lo pendiente y baja lo de los demas cada 30 s y al recuperar la conexion. Con la app en segundo
+ * plano se pausa; al irse intenta subir lo que quede en la cola y al volver hace un ciclo enseguida.
+ */
 function useCicloDeSincronia(s: Servicios | null): void {
   useEffect(() => {
     if (!s) return;
-    const ciclo = (): void => {
-      if (navigator.onLine) void s.sync.ciclo();
+    // Un ciclo a la vez: el tic, el «online» y la vuelta a primer plano no se apilan.
+    let enCurso = false;
+    const correr = (tarea: () => Promise<unknown>): void => {
+      if (enCurso || !navigator.onLine) return;
+      enCurso = true;
+      void tarea().catch(() => {}).finally(() => { enCurso = false; });
     };
-    ciclo();
-    const t = setInterval(ciclo, 30_000);
+    const ciclo = (): void => correr(() => s.sync.ciclo());
+    // Al ocultarse: solo subir (respeta los reintentos programados); la cola sigue en IndexedDB igual.
+    const alOcultar = (): void => correr(() => s.sync.empujar());
+    const detener = repetirMientrasVisible(ciclo, 30_000, alOcultar);
     window.addEventListener("online", ciclo);
     return () => {
-      clearInterval(t);
+      detener();
       window.removeEventListener("online", ciclo);
     };
   }, [s]);
@@ -101,15 +115,15 @@ export function App() {
 
   useCicloDeSincronia(servicios);
 
-  if (error === MENSAJE_SIN_CONFIGURAR && esAppsScript()) return <SinConfigurar mensaje={error} />;
+  if (error === MENSAJE_SIN_CONFIGURAR && esAppsScript()) return <Suspense fallback={cargando}><SinConfigurar mensaje={error} /></Suspense>;
   if (error === MENSAJE_SIN_CONFIGURAR_PWA) return <ConectarCelular mensaje={error} />;
   if (error) return <div className="login"><div className="notice crit">No se pudo iniciar la aplicación: {error}</div></div>;
-  if (!servicios || !lista) return <div className="login"><p className="muted">Cargando…</p></div>;
+  if (!servicios || !lista) return cargando;
 
   return (
     <ServiciosContext.Provider value={servicios}>
       {ruta === "estacion" ? (
-        <Estacion />
+        <Suspense fallback={cargando}><Estacion /></Suspense>
       ) : sesion ? (
         <ProveedorFranja>
           <Resguardo

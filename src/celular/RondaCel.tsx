@@ -15,6 +15,7 @@ import {
 import type { ElementoCircuito, EventoClinico, HallazgoRonda } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { useApp } from "../app/store";
+import { horaDe } from "../app/util";
 import { baseEvento } from "./eventos-ui";
 import type { ContextoCama } from "./contextoCama";
 import type { ResumenCama } from "./Inicio";
@@ -120,8 +121,12 @@ function RondaCama({ r, ahora, rutAutor, onCerrar, onSiguiente, nombreSiguiente 
     if (guardando) return;
     setGuardando(true);
     try {
-      for (const c of corregidos) await repo.registrarEvento(c);
-      await repo.registrarEvento({ ...baseEvento(ep, rutAutor, new Date()), tipo: "RONDA_EQUIPOS", hallazgos });
+      // La hora se toma al guardar (el reloj de pantalla avanza cada 30 s): el cambio de filtro queda 1 s
+      // antes de la ronda, como siempre.
+      const t = Date.now();
+      const enCambio = new Date(t - 1000);
+      for (const c of corregidos) await repo.registrarEvento({ ...c, hora: horaDe(enCambio), registradoEn: enCambio.toISOString() } as EventoClinico);
+      await repo.registrarEvento({ ...baseEvento(ep, rutAutor, new Date(t)), tipo: "RONDA_EQUIPOS", hallazgos });
       avisar(hallazgos.length ? `${nombreCama(ep.cama)}: ${hallazgos.length} hallazgo(s), le llegan al colega a cargo.` : `${nombreCama(ep.cama)} revisada: todo en orden.`);
       if (ir === "siguiente" && onSiguiente) onSiguiente(); else onCerrar();
     } finally {

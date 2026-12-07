@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:tens": "vite -c vite.tens.config.ts",
     "build": "tsc --noEmit && vite build",
+    "build:tens": "vite build -c vite.tens.config.ts",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

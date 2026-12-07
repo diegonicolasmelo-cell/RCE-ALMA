@@ -2,12 +2,20 @@ name: Verificar
 
 on:
   pull_request:
+    paths-ignore: ["**/*.md", "docs/**"]
   push:
     branches-ignore: [main]
+    paths-ignore: ["**/*.md", "docs/**"]
+
+# Un solo run por rama o PR: el anterior se corta al llegar uno nuevo.
+concurrency:
+  group: verificar-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verificar:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,3 +26,5 @@ jobs:
       # Tipos y tests del nucleo clinico, de la capa de datos y de la estacion.
       - run: npm run check
       - run: npm run build
+      # Kaptus TENS (segunda PWA); después de build, que vacía dist.
+      - run: npm run build:tens

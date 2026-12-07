@@ -1,0 +1,86 @@
+KAPTUS TENS EN GOOGLE APPS SCRIPT - PASO A PASO
+================================================
+
+El servicio de Kaptus TENS es un proyecto de Apps Script ligado a una planilla PROPIA,
+separada de la del RCE y de la del Kaptus de kinesiologia. Se pegan DOS archivos:
+
+  Logica.gs  -> las reglas (PIN, sesiones, registros, sumas, censo). Probada con vitest.
+  Codigo.gs  -> el pegamento con Google: recibe los pedidos, usa las hojas, menu y reloj.
+
+ANTES DE EMPEZAR
+  - P06: sin el visto bueno de la jefatura NO se cargan datos de pacientes reales.
+  - P01: el censo se lee SOLO de la hoja CENSO_ENSAYO (datos ficticios). La lectura desde
+    el RCE no esta programada.
+  - Ningun archivo de este repositorio trae llaves: la llave de la unidad se crea en el
+    paso 6 y Google guarda solo su huella.
+
+
+PRIMERA VEZ
+-----------
+
+1. Crea una planilla NUEVA en Google Sheets, en la cuenta de Manuel. Nombrala
+   "Kaptus TENS - Datos".
+
+2. En la planilla: Extensiones -> Apps Script.
+
+3. Configuracion del proyecto (engranaje) -> Zona horaria: (GMT-03:00) Santiago
+   (America/Santiago). Los turnos y el dia de balance se calculan en esa hora.
+
+4. Archivo "Codigo.gs": borra todo y pega el contenido de Codigo.gs.
+   Boton "+" junto a Archivos -> Secuencia de comandos. Nombre: Logica
+   Pega el contenido de Logica.gs. Guarda.
+
+5. Vuelve a la planilla y recargala: aparece el menu "Kaptus TENS".
+   Kaptus TENS -> Preparar hojas. La primera vez pide permisos: aceptalos.
+   Crea las hojas REGISTROS, ARCHIVO, CENSO, CENSO_ENSAYO, DOTACION, SESIONES, CONFIG
+   y AUDITORIA, la configuracion por defecto y una "pimienta" secreta en las
+   propiedades del script.
+
+6. Kaptus TENS -> Crear llave de la unidad. Aparece la llave UNA sola vez: copiala a un
+   lugar seguro. Va dentro del enlace con que se conectan los telefonos (lo arma la app).
+   Si se pierde, se crea otra con el mismo menu y se reparte un enlace nuevo.
+
+7. Dotacion: en la hoja DOTACION escribe una fila por persona con
+     correo | nombre | turno | rol | estado
+   rol: TENS o COORDINACION. estado: ACTIVA (o vacio). Deja vacias las demas columnas
+   (sal, huella, fallos, bloqueada, codigoHuella): las llena el servicio. Sin RUT.
+
+8. Primer PIN de cada persona: Kaptus TENS -> Activar persona (codigo). Escribe su
+   correo; aparece un codigo de un solo uso. Entregalo en persona. En el telefono, la
+   persona escribe correo, codigo y un PIN de 4 a 8 digitos. El PIN no se guarda: la
+   hoja guarda solo su huella. Si alguien olvida el PIN, se le emite otro codigo.
+
+9. Censo de ensayo: en CENSO_ENSAYO escribe las camas ocupadas, DATOS FICTICIOS:
+     pid | cama | ingreso | sexo | edad
+   pid: identificador inventado (p. ej. pid-01). ingreso: fecha y hora. sexo: M o F.
+   La edad exacta se convierte a rango y no se copia al CENSO ni llega al telefono.
+   Luego: Kaptus TENS -> Instalar refresco del censo (cada minuto).
+
+10. Implementar -> Nueva implementacion -> tipo "Aplicacion web":
+      Ejecutar como:      Yo
+      Quien tiene acceso: Cualquier persona
+    Copia la URL que termina en /exec. Con esa URL y la llave del paso 6 se arma el
+    enlace de conexion de los telefonos.
+
+
+OPERACION
+---------
+
+- Bloqueo: 5 PIN errados seguidos bloquean a la persona y cierran su sesion.
+  Kaptus TENS -> Desbloquear persona.
+- Baja: Kaptus TENS -> Desactivar persona. Cierra su sesion; lo que anoto se conserva.
+- Cierre de mes: Kaptus TENS -> Archivar egresados. Mueve a ARCHIVO los registros de
+  pacientes que dejaron el censo hace mas de 7 dias. Los hospitalizados no se tocan.
+- Solo lectura ante un problema: en CONFIG pon escritura = false. Los telefonos siguen
+  leyendo y guardan lo anotado en su cola hasta que vuelva a true.
+- Horas de turno (P02) y limites (P04): en CONFIG (horaDia, horaNoche, tempMin, tempMax,
+  mlMax, minutosDoble, minutosReloj, horasAtras). No hay que publicar de nuevo.
+- Las hojas no se editan a mano salvo DOTACION (columnas correo..estado),
+  CENSO_ENSAYO y CONFIG.
+
+
+ACTUALIZAR EL CODIGO
+--------------------
+
+Pega los archivos nuevos y luego: Implementar -> Gestionar implementaciones -> editar
+(lapiz) -> Version: Nueva version -> Implementar. Asi la URL /exec no cambia.

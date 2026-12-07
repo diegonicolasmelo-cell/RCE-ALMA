@@ -26,7 +26,13 @@ const cargando = <div className="login"><p className="muted">Cargando…</p></di
 
 type Ruta = "celular" | "estacion";
 
+// La publicación de GitHub Pages pasa a ser solo la PWA móvil. La estación
+// integrada vive en RCE-KINE; las pruebas del antiguo paquete GAS conservan
+// el acceso a la estación mientras se comprueba la migración.
+const soloMovil = import.meta.env.VITE_KAPTUS_SOLO_MOVIL === "true";
+
 function rutaActual(): Ruta {
+  if (soloMovil) return "celular";
   return parsearHash(window.location.hash).ruta === "estacion" ? "estacion" : "celular";
 }
 

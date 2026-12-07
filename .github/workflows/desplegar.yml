@@ -33,6 +33,7 @@ jobs:
           VITE_BASE: /${{ github.event.repository.name }}/
           VITE_SINAPSE_URL: ${{ vars.SINAPSE_URL }}
           VITE_EXIGIR_CONFIG: "1"
+          VITE_KAPTUS_SOLO_MOVIL: "true"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

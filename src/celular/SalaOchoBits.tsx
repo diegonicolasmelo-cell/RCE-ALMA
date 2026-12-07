@@ -300,7 +300,7 @@ export function SalaOchoBits({ resumen, ahora, rutAutor, onRevisar, onRegistrado
   );
 }
 
-function ElegirEquipo({ r, ahora, rutAutor, onCerrar, onRevisar }: { r: ResumenCama; ahora: Date; rutAutor: string; onCerrar: () => void; onRevisar: () => void }) {
+function ElegirEquipo({ r, rutAutor, onCerrar, onRevisar }: { r: ResumenCama; ahora: Date; rutAutor: string; onCerrar: () => void; onRevisar: () => void }) {
   const { repo } = useServicios();
   const avisar = useApp((s) => s.avisar);
   const { ep, controles } = r;
@@ -331,7 +331,7 @@ function ElegirEquipo({ r, ahora, rutAutor, onCerrar, onRevisar }: { r: ResumenC
     if (cambiaVentilador && motivo === "") return setError("Indica por qué se cambia el ventilador.");
     setGuardando(true);
     try {
-      await repo.registrarEvento({ ...baseEvento(ep, rutAutor, ahora), tipo: "CAMBIO_EQUIPOS", equipos: nueva, ...(cambiaVentilador && motivo ? { motivo } : {}) });
+      await repo.registrarEvento({ ...baseEvento(ep, rutAutor, new Date()), tipo: "CAMBIO_EQUIPOS", equipos: nueva, ...(cambiaVentilador && motivo ? { motivo } : {}) });
       avisar(`${nombreCama(ep.cama)}: ${etiquetaEquipo(nueva[nueva.length - 1]!)} anotado.`);
       onCerrar();
     } finally {

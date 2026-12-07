@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLAVE_CONEXION, borrarConexion, leerConexion } from "./conexion";
+import { CLAVE_CONEXION, armarEnlace, borrarConexion, leerConexion } from "./conexion";
 import { almacenMemoria } from "./prueba-falsa";
 
 describe("leerConexion", () => {
@@ -39,5 +39,22 @@ describe("leerConexion", () => {
     const almacen = almacenMemoria();
     leerConexion({ hash: "#config?u=https%3A%2F%2Fs.test&a=k", almacen });
     expect([...almacen.datos.keys()].every((k) => k.startsWith("kaptus-tens:"))).toBe(true);
+  });
+});
+
+describe("armarEnlace", () => {
+  it("arma un enlace que leerConexion vuelve a leer igual, aunque la llave tenga signos", () => {
+    const c = { url: "https://script.google.com/macros/s/ABC/exec", llave: "k+1/2=&#x" };
+    const enlace = armarEnlace("https://sitio.test/app/tens/#algo-viejo", c);
+    expect(enlace).not.toBeNull();
+    expect(enlace!.startsWith("https://sitio.test/app/tens/#config?u=")).toBe(true);
+    const hash = enlace!.slice(enlace!.indexOf("#"));
+    expect(leerConexion({ hash, almacen: almacenMemoria(), limpiarHash: () => undefined })).toEqual(c);
+  });
+
+  it("no arma nada si falta la llave o una dirección no es http(s)", () => {
+    expect(armarEnlace("https://sitio.test/tens/", { url: "https://s.test/exec", llave: " " })).toBeNull();
+    expect(armarEnlace("https://sitio.test/tens/", { url: "javascript:alert(1)", llave: "k" })).toBeNull();
+    expect(armarEnlace("sitio", { url: "https://s.test/exec", llave: "k" })).toBeNull();
   });
 });

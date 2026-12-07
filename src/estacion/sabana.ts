@@ -262,6 +262,16 @@ export function columnasSabana(controles: readonly Control[], eventos: readonly 
 }
 
 /**
+ * La hoja de registro se lee del control mas nuevo al mas antiguo, de izquierda a derecha (Manuel, 7-dic-2026:
+ * «desde el control mas actual al inicial»). La linea gruesa de cada dia queda a la izquierda de su primera
+ * columna en este orden.
+ */
+export function masNuevoPrimero(columnas: readonly ColumnaSabana[]): ColumnaSabana[] {
+  const r = [...columnas].reverse();
+  return r.map((c, i) => ({ ...c, nuevoDia: i > 0 && r[i - 1]!.dia !== c.dia }));
+}
+
+/**
  * Los demas eventos del rango (filtros, cultivos, prono, PVE, procedimientos…): no forman
  * parte del control y van en una lista aparte. Las evaluaciones tienen su propia pestana.
  */

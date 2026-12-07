@@ -62,6 +62,18 @@ export function leerConexion(entorno: EntornoConexion = {}): ConexionTens | null
   return leerGuardada(almacen);
 }
 
+/**
+ * El enlace que se reparte a los telefonos. `sitio` es la direccion de la app (con o sin `#...`).
+ * La llave va en el fragmento: no viaja al servidor que sirve la app.
+ */
+export function armarEnlace(sitio: string, c: ConexionTens): string | null {
+  const base = sitio.trim().split("#")[0] ?? "";
+  const url = c.url.trim();
+  const llave = c.llave.trim();
+  if (!urlValida(base) || !urlValida(url) || llave === "") return null;
+  return `${base}#config?u=${encodeURIComponent(url)}&a=${encodeURIComponent(llave)}`;
+}
+
 export function borrarConexion(almacen: AlmacenClaves | undefined = almacenPorDefecto()): void {
   almacen?.removeItem(CLAVE_CONEXION);
 }

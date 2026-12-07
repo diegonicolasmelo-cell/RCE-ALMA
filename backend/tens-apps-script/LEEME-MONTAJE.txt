@@ -37,7 +37,8 @@ PRIMERA VEZ
    propiedades del script.
 
 6. Kaptus TENS -> Crear llave de la unidad. Aparece la llave UNA sola vez: copiala a un
-   lugar seguro. Va dentro del enlace con que se conectan los telefonos (lo arma la app).
+   lugar seguro. Va dentro del enlace con que se conectan los telefonos: se arma en la app,
+   pantalla de conexion -> "Soy coordinacion: armar el enlace" (ver MONTAJE-CHECKLIST.md).
    Si se pierde, se crea otra con el mismo menu y se reparte un enlace nuevo.
 
 7. Dotacion: en la hoja DOTACION escribe una fila por persona con
@@ -61,6 +62,8 @@ PRIMERA VEZ
       Quien tiene acceso: Cualquier persona
     Copia la URL que termina en /exec. Con esa URL y la llave del paso 6 se arma el
     enlace de conexion de los telefonos.
+    Para comprobar que quedo bien publicada sin entrar con ningun PIN:
+      TENS_URL=<la URL /exec> TENS_LLAVE=<la llave> npm run tens:probar
 
 
 OPERACION

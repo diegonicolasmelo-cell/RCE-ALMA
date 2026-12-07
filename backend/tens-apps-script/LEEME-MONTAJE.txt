@@ -9,8 +9,8 @@ separada de la del RCE y de la del Kaptus de kinesiologia. Se pegan DOS archivos
 
 ANTES DE EMPEZAR
   - P06: sin el visto bueno de la jefatura NO se cargan datos de pacientes reales.
-  - P01: el censo se lee SOLO de la hoja CENSO_ENSAYO (datos ficticios). La lectura desde
-    el RCE no esta programada.
+  - P01: por defecto el censo se lee de la hoja CENSO_ENSAYO (datos ficticios). La lectura
+    del censo real del RCE va por un puente aparte: ver la seccion CENSO REAL al final.
   - Ningun archivo de este repositorio trae llaves: la llave de la unidad se crea en el
     paso 6 y Google guarda solo su huella.
 
@@ -84,3 +84,95 @@ ACTUALIZAR EL CODIGO
 
 Pega los archivos nuevos y luego: Implementar -> Gestionar implementaciones -> editar
 (lapiz) -> Version: Nueva version -> Implementar. Asi la URL /exec no cambia.
+
+
+CENSO REAL (PUENTE DE SOLO LECTURA)
+-----------------------------------
+
+Tres capas. Ninguna le pide cambios al RCE:
+
+  capa 1  RCE-KINE (de Diego). Su planilla y su llave, tal como estan.
+  capa 2  EL PUENTE: un proyecto de Apps Script INDEPENDIENTE (Logica.gs + Censo.gs).
+          Lee el RCE, guarda SOLO pid, cama, hora de ingreso, sexo y rango de edad (nunca
+          nombre, RUT, diagnostico ni edad exacta), y los sirve con una llave de SOLO LECTURA
+          propia. No escribe en el RCE ni en ninguna planilla; no tiene accion de escritura.
+  capa 3  El servicio de TENS (esta planilla, Codigo.gs) pide esa copia cada minuto.
+
+Que llave vive donde y quien puede verla:
+  - Llave del RCE (solo camino LLAVE): en las Propiedades del script del PUENTE (RCE_LLAVE).
+    La ve solo quien pueda editar el puente: Manuel. Viaja solo en el cuerpo del POST al RCE.
+  - Llave de solo lectura del puente: el puente guarda solo su huella (LECTURA_LLAVE_HASH);
+    en claro vive solo en las Propiedades del script del servicio de TENS (PUENTE_LLAVE).
+    Quien la tenga solo puede leer la copia limpia.
+  - Llave de la unidad TENS (la de los telefonos): sin cambios. Los telefonos nunca hablan
+    con el puente ni con el RCE.
+
+Pasos:
+
+1. script.google.com -> Nuevo proyecto (NO desde una planilla). Nombre: "Kaptus TENS - Puente
+   del censo", en la cuenta de Manuel. NO lo compartas con nadie.
+   Configuracion del proyecto -> Zona horaria: (GMT-03:00) Santiago.
+
+2. Pega Logica.gs (archivo Logica) y Censo.gs (archivo Censo; borra el Codigo.gs vacio).
+
+3. Configuracion del proyecto -> Propiedades del script. Elige UN camino:
+
+   Camino PLANILLA (la cuenta que corre el puente puede abrir la planilla del RCE):
+     ORIGEN = PLANILLA
+     RCE_PLANILLA_ID = <id de la planilla del RCE: lo que va entre /d/ y /edit en su URL>
+     Lee la hoja CAMAS_ESTADO (fila 2 = nombres de columna) y solo las columnas ID_CAMA,
+     OCUPADA, PATIENT_ID, SEXO, EDAD, FECHA_INGRESO y TS_INGRESO.
+
+   Camino LLAVE (pide el censo al servicio del celular del RCE, como un telefono):
+     ORIGEN = LLAVE
+     RCE_URL = <URL /exec del RCE>
+     RCE_LLAVE = <llave de la app del celular del RCE>
+     Usa la accion "historias", de a 20 camas. La respuesta trae nombres y RUT si el RCE
+     los tiene encendidos: el puente los descarta sin guardarlos.
+
+   Opcionales: RCE_CAMAS (camas reales, por defecto 18; las de numero mayor son camas de
+   prueba del RCE y se ignoran) y RCE_ZONA (por defecto America/Santiago).
+
+4. Ejecuta nuevaLlaveLectura (selecciona la funcion y Ejecutar). Acepta los permisos. En el
+   Registro de ejecucion aparece la llave de solo lectura UNA vez: copiala. Si se pierde, se
+   ejecuta de nuevo y se carga la nueva en el servicio de TENS.
+
+5. Ejecuta probarCenso. El registro dice solo el origen, el codigo de estado, cuantas camas
+   ocupadas hay en la copia y la hora de la copia. Estado OK = funciona. Codigos posibles:
+   RCE_APAGADO (enlace del RCE apagado), SIN_ACCESO (sin permiso a la planilla o llave
+   rechazada), FORMATO_CENSO (el RCE cambio sus hojas o columnas, o una cama ocupada viene
+   incompleta), RED, CONFIG (falta una propiedad), ORIGEN, RCE_OCUPADO, RCE_ERROR, ERROR.
+   Con cualquier error se conserva la copia anterior.
+
+6. Activadores (reloj) -> Agregar activador: funcion refrescarCenso, por tiempo, cada
+   1 minuto. En LLAVE el puente igual consulta como maximo cada 2 minutos.
+
+7. Implementar -> Nueva implementacion -> Aplicacion web:
+     Ejecutar como: Yo        Quien tiene acceso: Cualquier persona
+   (sin la llave de solo lectura responde LLAVE y nada mas). Copia la URL /exec.
+
+8. En el proyecto del servicio de TENS (esta planilla) -> Propiedades del script:
+     PUENTE_URL = <URL /exec del puente>
+     PUENTE_LLAVE = <llave de solo lectura del paso 4>
+   En la hoja CONFIG: origenCenso = PUENTE.
+   Kaptus TENS -> Instalar refresco del censo (cada minuto). Pide un permiso nuevo
+   (conectarse a un servicio externo): aceptalo. Publica una version nueva (ACTUALIZAR EL
+   CODIGO). El ultimo codigo queda en las propiedades CENSO_ESTADO y CENSO_ESTADO_EN.
+
+VOLVER A ENSAYO: en CONFIG pon origenCenso = ENSAYO. El siguiente minuto el censo vuelve a
+salir de CENSO_ENSAYO. Para cortar el puente del todo: borra su activador y archiva su
+implementacion; para invalidar la llave de solo lectura, ejecuta nuevaLlaveLectura.
+
+LIMITES QUE SE ACEPTAN
+  - LLAVE: el puente guarda una llave del RCE que tambien puede ESCRIBIR en Kaptus/RCE
+    (el puente no lo hace, pero la llave lo permite) y recibe nombres y RUT que debe
+    descartar. Ademas cada consulta deja una fila en la auditoria del RCE (una cada 2 min).
+  - PLANILLA: el puente depende de que el RCE mantenga la hoja CAMAS_ESTADO y los nombres
+    de esas siete columnas. Si cambian, el refresco falla con FORMATO_CENSO y la app
+    muestra la ultima copia con su hora; no muestra camas equivocadas. La cuenta del puente
+    tiene acceso a toda la planilla del RCE, aunque el codigo lea solo esas columnas.
+  - Hora de ingreso: el RCE la guarda en hora de Chile sin desfase. En la hora que no existe
+    (septiembre, 00:00-00:59 del cambio) y en la que se repite (abril, 23:00-23:59) puede
+    quedar corrida en una hora.
+  - Retraso: hasta ~2 minutos (puente cada minuto + servicio de TENS cada minuto); en LLAVE,
+    hasta ~3 minutos.

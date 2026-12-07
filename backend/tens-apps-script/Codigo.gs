@@ -8,8 +8,10 @@
  *   - refresca la copia del censo cada minuto (disparador),
  *   - pone el menú «Kaptus TENS» para coordinación.
  *
- * P01 sin resolver: el censo se lee SOLO de la hoja CENSO_ENSAYO. La lectura desde el RCE no está
- * programada; CONFIG.origenCenso solo admite ENSAYO.
+ * Origen del censo (CONFIG.origenCenso):
+ *   ENSAYO  (por defecto) la hoja CENSO_ENSAYO, datos ficticios.
+ *   PUENTE  el puente de solo lectura (Censo.gs, proyecto aparte) que lee el RCE. Propiedades del
+ *           script: PUENTE_URL y PUENTE_LLAVE (la llave de SOLO LECTURA del puente, no la del RCE).
  */
 
 // ---------------------------------------------------------------------------
@@ -184,15 +186,47 @@ function tensConCandado(fn) {
 function tensRefrescoPorReloj() {
   var almacen = tensAlmacenHojas();
   var origen = tensLeerConfig(almacen).origenCenso;
+  if (origen === "PUENTE") {
+    // Si el puente falla o responde algo raro, la copia y su hora se conservan (R18); queda el código.
+    var censo = tensCensoDelPuente();
+    var r2 = censo.ok ? tensConCandado(function () { return tensAplicarCensoPuente(almacen, censo); }) : censo;
+    almacen.ponerProp("CENSO_ESTADO", r2.ok ? censo.estado : r2.error);
+    almacen.ponerProp("CENSO_ESTADO_EN", new Date().toISOString());
+    if (!r2.ok) console.warn("Kaptus TENS: censo no refrescado (" + r2.error + ").");
+    return;
+  }
   if (origen !== "ENSAYO") {
-    // P01: no existe contrato con el RCE. Se conserva la última copia y su hora (R18).
-    console.warn("Kaptus TENS: origenCenso «" + origen + "» no está programado; solo ENSAYO.");
+    console.warn("Kaptus TENS: origenCenso «" + origen + "» no existe; se usa ENSAYO o PUENTE.");
     return;
   }
   var r = tensConCandado(function () {
     return tensRefrescarCenso(almacen, new Date(), almacen.leer("CENSO_ENSAYO"));
   });
   if (!r.ok) console.warn("Kaptus TENS: censo no refrescado (" + r.error + ").");
+}
+
+/** Pide la copia limpia al puente. La llave del puente va solo en el cuerpo del POST. */
+function tensCensoDelPuente() {
+  var props = PropertiesService.getScriptProperties();
+  var url = props.getProperty("PUENTE_URL");
+  var llave = props.getProperty("PUENTE_LLAVE");
+  if (!url || !llave) return { ok: false, error: "PUENTE_CONFIG" };
+  var r;
+  try {
+    r = UrlFetchApp.fetch(url, {
+      method: "post",
+      contentType: "text/plain;charset=utf-8",
+      payload: JSON.stringify({ llave: llave, accion: "censo" }),
+      muteHttpExceptions: true,
+      followRedirects: true
+    });
+  } catch (err) {
+    return { ok: false, error: "RED" };
+  }
+  if (r.getResponseCode() !== 200) return { ok: false, error: "RED" };
+  var cuerpo;
+  try { cuerpo = JSON.parse(r.getContentText()); } catch (err) { return { ok: false, error: "FORMATO_CENSO" }; }
+  return tensCensoDesdePuente(cuerpo);
 }
 
 // ---------------------------------------------------------------------------
@@ -291,5 +325,7 @@ function tensMenuDisparador() {
   });
   ScriptApp.newTrigger("tensRefrescoPorReloj").timeBased().everyMinutes(1).create();
   tensRefrescoPorReloj();
-  SpreadsheetApp.getUi().alert("Refresco del censo instalado: cada minuto, desde la hoja CENSO_ENSAYO.");
+  var origen = tensLeerConfig(tensAlmacenHojas()).origenCenso;
+  SpreadsheetApp.getUi().alert("Refresco del censo instalado: cada minuto, desde " +
+    (origen === "PUENTE" ? "el puente del censo (PUENTE)." : "la hoja CENSO_ENSAYO."));
 }

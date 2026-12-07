@@ -20,5 +20,5 @@
     "resolveJsonModule": true,
     "paths": { "@core/*": ["./src/core/*"] }
   },
-  "include": ["src", "vite.config.ts", "vitest.config.ts"]
+  "include": ["src", "vite.config.ts", "vite.tens.config.ts", "vitest.config.ts"]
 }

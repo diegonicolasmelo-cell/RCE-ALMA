@@ -36,6 +36,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{js,css,html,png,svg}"],
         navigateFallback: "index.html",
+        navigateFallbackDenylist: [/\/tens\//],
         // Solo se precargan los archivos de la app. Las llamadas a Apps Script (otro dominio)
         // NO pasan por la cache: los datos clinicos viven en IndexedDB, no en la cache del navegador.
         runtimeCaching: []

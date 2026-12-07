@@ -20,6 +20,7 @@ concurrency:
 jobs:
   construir:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,6 +34,10 @@ jobs:
           VITE_BASE: /${{ github.event.repository.name }}/
           VITE_SINAPSE_URL: ${{ vars.SINAPSE_URL }}
           VITE_EXIGIR_CONFIG: "1"
+      # Kaptus TENS (segunda PWA) en dist/tens; después de build, que vacía dist.
+      - run: npm run build:tens
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -52,6 +57,7 @@ jobs:
   desplegar:
     needs: construir
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.despliegue.outputs.page_url }}

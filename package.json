@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:tens": "vite -c vite.tens.config.ts",
     "build": "tsc --noEmit && vite build",
+    "build:tens": "vite build -c vite.tens.config.ts",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -15,7 +17,9 @@
     "check": "npm run typecheck && npm test",
     "artefacto": "vite build -c vite.artefacto.config.ts && node scripts/armar-artefacto.cjs",
     "gas": "tsc --noEmit && vite build -c vite.gas.config.ts && node scripts/armar-gas.cjs",
-    "e2e:gas": "node e2e/gas.cjs"
+    "e2e:gas": "node e2e/gas.cjs",
+    "e2e:tens": "node e2e/tens.cjs",
+    "tens:servidor": "node scripts/tens-servidor-ensayo.cjs"
   },
   "dependencies": {
     "dexie": "4.0.11",

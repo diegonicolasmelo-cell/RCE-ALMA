@@ -59,7 +59,7 @@ PRIMERA VEZ
 
 10. Implementar -> Nueva implementacion -> tipo "Aplicacion web":
       Ejecutar como:      Yo
-      Quien tiene acceso: Cualquier persona
+      Quien tiene acceso: Cualquier usuario («Cualquier persona» en algunas pantallas)
     Copia la URL que termina en /exec. Con esa URL y la llave del paso 6 se arma el
     enlace de conexion de los telefonos.
     Para comprobar que quedo bien publicada sin entrar con ningun PIN:
@@ -151,7 +151,7 @@ Pasos:
    1 minuto. En LLAVE el puente igual consulta como maximo cada 2 minutos.
 
 7. Implementar -> Nueva implementacion -> Aplicacion web:
-     Ejecutar como: Yo        Quien tiene acceso: Cualquier persona
+     Ejecutar como: Yo        Quien tiene acceso: Cualquier usuario («Cualquier persona» en algunas pantallas)
    (sin la llave de solo lectura responde LLAVE y nada mas). Copia la URL /exec.
 
 8. En el proyecto del servicio de TENS (esta planilla) -> Propiedades del script:

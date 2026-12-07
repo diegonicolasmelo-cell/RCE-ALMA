@@ -93,8 +93,8 @@ Cómo se conecta con lo que existe:
   Celular kinesiólogo (Kaptus)              Celular TENS (Kaptus TENS)
         │                                         │
         ▼                                         ▼
-  Servicio del RCE KINE 3.0  ◄── pide el censo ── Servicio de TENS
-  (de Diego)                    (solo lectura)   (de Manuel)
+  Servicio del RCE KINE 3.0  ◄─ Puente del censo ◄─ Servicio de TENS
+  (de Diego)                    (privado, limpia)   (de Manuel, llave de lectura)
         │                                         │
         ▼                                         ▼
   Planilla del RCE                          Planilla de TENS
@@ -114,9 +114,10 @@ Lo que se reutiliza del Kaptus actual, sin inventar piezas nuevas:
 Lo que es nuevo:
 
 - **El servicio y la planilla de TENS,** en una cuenta de Manuel, separados de los del RCE.
-- **La copia del censo.** El servicio de TENS le pide al servicio del RCE qué camas están ocupadas y por quién, guarda
-  esa copia y la refresca cerca de una vez por minuto. Los celulares de los TENS leen la copia; nunca hablan con el
-  servicio del RCE ni conocen su llave.
+- **El puente del censo.** Un servicio aparte, privado, lee del RCE qué camas están ocupadas y por quién, y guarda una
+  copia sin nombre ni RUT. El servicio de TENS le pide esa copia con una llave de solo lectura y la refresca cerca de
+  una vez por minuto. Los celulares de los TENS leen la copia de TENS; nunca hablan con el RCE ni con el puente, ni
+  conocen sus llaves. Ver P01.
 - **La dotación de TENS** y su ingreso con PIN.
 
 Las pantallas, descritas (el diseño fino queda a quien construya):
@@ -252,22 +253,26 @@ Las pantallas, descritas (el diseño fino queda a quien construya):
 - Ningún registro se cuenta dos veces.
 - Nada se borra: se corrige o se anula, con autor.
 - El celular de un TENS nunca recibe nombre ni RUT de un paciente.
-- La llave del servicio del RCE nunca llega a un celular de TENS.
+- La llave del servicio del RCE nunca llega a un celular de TENS ni al servicio de TENS: vive, si se usa, solo en el
+  puente.
 - Kaptus TENS no escribe nada en el RCE ni en el Kaptus de kinesiología.
 - Ningún total se muestra sin su hora de frescura.
 - Si Kaptus TENS se cae, el Kaptus de kinesiología sigue igual.
 
 **Pendientes**
 
-- **P01 · Diego · Llave de solo lectura del censo.** Hoy el servicio del RCE no tiene una llave que solo lea: la llave
-  de la app sirve para leer y escribir, y con ella la consulta de pacientes devuelve nombre y RUT si los interruptores
-  del RCE están encendidos. Tampoco existe una consulta «camas ocupadas»: hay que pedir las camas una por una, hasta
-  20 por llamada. Lo pedido a Diego es una llave nueva que solo permita una consulta nueva del censo sin nombre ni RUT.
-  (Leído en `RCE-KINE` `v2/svc_movil.gs`, funciones de validación de llave y de historias, y `v2/svc_kaptus.gs`.)
-  *Mientras no exista:* Kaptus TENS no se conecta a producción; se desarrolla y se prueba contra un censo de ensayo.
-  Usar la llave de la app como puente es una decisión de Manuel y de Diego, no de quien construya: no escribiría nada
-  en el RCE, pero el servicio de TENS recibiría nombres que tendría que descartar y guardaría una llave que sí puede
-  escribir.
+- **P01 · Manuel · Montar el puente del censo.** *Resuelto en diseño el 7-dic-2026, sin pedirle cambios a Diego.* El
+  censo pasa por tres capas. La primera es Kaptus y el RCE, como hoy, con su llave. La segunda es un puente: un
+  servicio aparte, al que solo entra la cuenta de Manuel, que lee el censo del RCE, descarta nombre, RUT y edad exacta
+  y guarda una copia limpia. La tercera son las apps de Kaptus Systems, que le piden esa copia al puente con una llave
+  que solo sirve para leerla. El puente lee el RCE de una de dos formas, a elegir al montarlo: abriendo la planilla
+  del RCE con la cuenta de Manuel (no guarda ninguna llave de Kaptus) o con la llave de la app que ya existe (queda
+  guardada solo en el puente; esa llave también puede escribir en Kaptus, y cada consulta deja una fila en la
+  auditoría del RCE: unas 720 al día). El puente no tiene ninguna acción de escritura.
+  *Mientras no esté montado:* Kaptus TENS sigue con el censo de ensayo. *Sin verificar:* que la cuenta de Manuel pueda
+  abrir la planilla del RCE; que el enlace entre Kaptus y el RCE esté encendido en producción; que la hoja de camas
+  en producción use los nombres leídos en el código (`RCE-KINE` `cc8b6a3`, `v2/esquema.gs`). Conviene avisarle a
+  Diego que hay otro sistema leyendo esa hoja.
 - **P02 · Manuel · Horas de turno de los TENS.** El Kaptus de celular usa 08:00 y 20:00 (`src/core/turnos.ts`, anotado
   como «supuesto a confirmar») y el RCE usa 09:00 y 21:00 (`v2/esquema.gs`, configurable). *Mientras no se decida:* 08:00 y 20:00, configurable sin tocar
   la app.
@@ -292,8 +297,8 @@ Las pantallas, descritas (el diseño fino queda a quien construya):
 
 ## 7. Riesgos que este diseño acepta
 
-- **Retraso del censo.** Un ingreso hecho en el Kaptus actual aparece en Kaptus TENS en el siguiente refresco. La meta
-  es menos de dos minutos; el tiempo real de la consulta al RCE está sin medir.
+- **Retraso del censo.** Un ingreso hecho en el Kaptus actual aparece en Kaptus TENS tras el refresco del puente y el
+  de TENS. La meta es menos de tres minutos; el tiempo real de la consulta al RCE está sin medir.
 - **Techo de la planilla.** Se estiman entre 500 y 1.000 registros al día: 18 camas con uno o dos registros por cama
   y hora (supuesto, sin medir). El archivo mensual mantiene
   chica la hoja viva. Si Kaptus Systems suma más estamentos, habrá que cambiar de almacenamiento; por eso la app no

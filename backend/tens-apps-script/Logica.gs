@@ -617,6 +617,308 @@ function tensRefrescarCenso(almacen, ahora, filasOrigen) {
 }
 
 // ---------------------------------------------------------------------------
+// Censo real (P01): lectura del RCE-KINE por un puente de solo lectura
+// ---------------------------------------------------------------------------
+//
+// Tres capas: (1) el RCE con su llave; (2) el puente (Censo.gs, proyecto independiente y privado) que
+// lee el RCE por PLANILLA o por LLAVE, guarda solo la copia limpia y la sirve con una llave de
+// SOLO LECTURA propia; (3) el servicio de TENS (Codigo.gs, origenCenso = PUENTE) que la pide.
+// Todo lo de abajo es puro: las funciones de Google las pone el pegamento.
+//
+// Zona horaria. El RCE guarda la hora de ingreso como texto local 'yyyy-MM-dd HH:mm' en la zona de su
+// CONFIG.TIMEZONE (America/Santiago por defecto). `zona` es el desfase en minutos respecto de UTC
+// (Chile: −180 en verano, −240 en invierno) o una función `desfase(msUtc) -> minutos` que da el desfase
+// vigente en ese instante (en Apps Script, Utilities.formatDate(…, "Z")). La conversión pregunta el
+// desfase dos veces (en la hora leída como si fuera UTC y en la primera aproximación), lo que da el
+// resultado exacto todo el año. LÍMITE: en la hora que no existe (Chile adelanta el reloj de 00:00 a
+// 01:00 en septiembre) y en la hora que se repite (atrasa de 00:00 a 23:00 en abril) el resultado puede
+// quedar corrido en una hora; el texto del RCE no dice cuál de las dos 23:xx fue.
+
+/** Encabezados de la hoja CAMAS_ESTADO del RCE que el camino PLANILLA necesita (y ninguno más). */
+function tensColumnasCamasRce() {
+  return ["ID_CAMA", "OCUPADA", "PATIENT_ID", "SEXO", "EDAD", "FECHA_INGRESO", "TS_INGRESO"];
+}
+
+function tensDesfaseEn(zona, ms) {
+  if (typeof zona === "number") return isFinite(zona) ? zona : NaN;
+  if (typeof zona === "function") {
+    var d = zona(ms);
+    return typeof d === "number" && isFinite(d) ? d : NaN;
+  }
+  return NaN;
+}
+
+/** 'yyyy-MM-dd HH:mm' (o 'yyyy-MM-dd' = 00:00) en hora local de `zona` → ISO UTC, o null. */
+function tensLocalAIso(texto, zona) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?$/.exec(String(texto === null || texto === undefined ? "" : texto).trim());
+  if (!m) return null;
+  var y = +m[1], mo = +m[2], d = +m[3];
+  var h = m[4] === undefined ? 0 : +m[4], mi = m[5] === undefined ? 0 : +m[5];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return null;
+  var local = Date.UTC(y, mo - 1, d, h, mi);
+  if (new Date(local).getUTCDate() !== d) return null; // 31 de febrero y parecidos
+  var d1 = tensDesfaseEn(zona, local);
+  if (!isFinite(d1)) return null;
+  var d2 = tensDesfaseEn(zona, local - d1 * 60000);
+  if (!isFinite(d2)) return null;
+  return new Date(local - d2 * 60000).toISOString();
+}
+
+/** Una fecha (Date de Sheets) → 'yyyy-MM-dd HH:mm' en hora local de `zona`, o "". */
+function tensTextoLocal(fecha, zona) {
+  var ms = fecha.getTime();
+  var d = tensDesfaseEn(zona, ms);
+  if (!isFinite(ms) || !isFinite(d)) return "";
+  return new Date(ms + d * 60000).toISOString().slice(0, 16).replace("T", " ");
+}
+
+function tensEsFecha(v) {
+  return Object.prototype.toString.call(v) === "[object Date]";
+}
+
+/**
+ * Fila limpia del censo para tensRefrescarCenso: SOLO pid, cama, ingreso (ISO), sexo y rango de edad.
+ * null si falta lo indispensable (pid, cama o ingreso). Sexo y edad son opcionales en el RCE: un valor
+ * irreconocible queda en null / "" en vez de tumbar el refresco. La edad exacta no sale de aquí.
+ */
+function tensFilaCensoLimpia(pid, cama, ingresoTexto, sexo, edad, zona) {
+  var p = String(pid === null || pid === undefined ? "" : pid).trim();
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(p)) return null; // misma forma que acepta el RCE (svc_movil.gs)
+  if (typeof cama !== "number" || Math.floor(cama) !== cama || cama < 1 || cama > 40) return null;
+  var ingreso = tensLocalAIso(ingresoTexto, zona);
+  if (!ingreso) return null;
+  var s = String(sexo === null || sexo === undefined ? "" : sexo).trim().toUpperCase();
+  var e = typeof edad === "number" ? edad : (/^\s*\d{1,3}\s*$/.test(String(edad === null || edad === undefined ? "" : edad)) ? parseInt(edad, 10) : NaN);
+  return {
+    pid: p, cama: cama, ingreso: ingreso, sexo: s === "M" || s === "F" ? s : null,
+    rangoEdad: isFinite(e) && e >= 0 && e <= 120 ? tensRangoEdad(Math.floor(e)) : ""
+  };
+}
+
+/** Cama y pid repetidos → la lista no es confiable. */
+function tensSinRepetidos(filas) {
+  var camas = {}, pids = {};
+  for (var i = 0; i < filas.length; i++) {
+    if (camas[filas[i].cama] || pids[filas[i].pid]) return false;
+    camas[filas[i].cama] = true;
+    pids[filas[i].pid] = true;
+  }
+  return true;
+}
+
+/** Código propio para un error del RCE (nunca se copia su texto). */
+function tensCodigoErrorRce(error) {
+  var e = String(error || "").toUpperCase();
+  if (e.indexOf("ENLACE_APAGADO") >= 0) return "RCE_APAGADO";
+  if (e.indexOf("TOKEN_INVALIDO") >= 0 || e.indexOf("LLAVE") >= 0) return "SIN_ACCESO";
+  if (e.indexOf("OCUPADO") >= 0) return "RCE_OCUPADO";
+  return "RCE_ERROR";
+}
+
+/**
+ * Camino LLAVE: respuesta(s) de la acción «historias» del servicio del celular del RCE
+ * (v2/svc_movil.gs mov_historiasDesdeRce). Se usa SOLO `censo[]`; `historias[]`, `pacientes[]`
+ * (nombre, RUT), `enlaces` y todo lo demás se ignoran. `camasPedidas` (opcional): cada cama pedida
+ * debe venir exactamente una vez, porque el RCE omite en silencio una cama ocupada con pid raro.
+ */
+function tensCensoDesdeHistorias(respuesta, zona, camasPedidas) {
+  try {
+    var lista = Array.isArray(respuesta) ? respuesta : [respuesta];
+    if (!lista.length) return tensError("FORMATO_CENSO");
+    var censo = [];
+    for (var i = 0; i < lista.length; i++) {
+      var r = lista[i];
+      if (!r || typeof r !== "object") return tensError("FORMATO_CENSO");
+      if (r.ok !== true) return tensError(tensCodigoErrorRce(r.error));
+      if (r.estado === "apagado") return tensError("RCE_APAGADO"); // enlace apagado: viene sin censo
+      if (!Array.isArray(r.censo)) return tensError("FORMATO_CENSO");
+      censo = censo.concat(r.censo);
+    }
+    var filas = [];
+    var vistas = {};
+    for (var j = 0; j < censo.length; j++) {
+      var c = censo[j];
+      if (!c || typeof c !== "object") return tensError("FORMATO_CENSO");
+      var cama = c.cama;
+      if (typeof cama !== "number" || Math.floor(cama) !== cama || cama < 1 || cama > 40 || vistas[cama]) return tensError("FORMATO_CENSO");
+      vistas[cama] = true;
+      if (c.ocupada === false) continue;
+      if (c.ocupada !== true) return tensError("FORMATO_CENSO");
+      var f = tensFilaCensoLimpia(c.pid, cama, c.ingreso, c.sexo, c.edad, zona);
+      if (!f) return tensError("FORMATO_CENSO");
+      filas.push(f);
+    }
+    if (Array.isArray(camasPedidas)) {
+      for (var k = 0; k < camasPedidas.length; k++) if (!vistas[camasPedidas[k]]) return tensError("FORMATO_CENSO");
+      if (Object.keys(vistas).length !== camasPedidas.length) return tensError("FORMATO_CENSO");
+    }
+    if (!tensSinRepetidos(filas)) return tensError("FORMATO_CENSO");
+    return { ok: true, filas: filas };
+  } catch (e) {
+    return tensError("FORMATO_CENSO");
+  }
+}
+
+/**
+ * Camino PLANILLA: valores de la hoja CAMAS_ESTADO del RCE (v2/esquema.gs: fila 1 = título, fila 2 =
+ * nombres de columna, datos desde la fila 3). Las columnas se ubican por su nombre en la fila de
+ * encabezados (una de las 3 primeras que contenga ID_CAMA); si falta alguna de tensColumnasCamasRce()
+ * el refresco falla. Cama vacía = OCUPADA no verdadera o PATIENT_ID vacío (como _kaptusCenso del RCE).
+ * Ingreso = TS_INGRESO ('yyyy-MM-dd HH:mm'); si no está, FECHA_INGRESO a las 00:00 (igual que el RCE).
+ * `numCamas` (opcional): las camas sobre ese número son camas de prueba del RCE y se ignoran.
+ */
+function tensCensoDesdeHoja(filas, zona, numCamas) {
+  try {
+    if (!Array.isArray(filas)) return tensError("FORMATO_CENSO");
+    var fe = -1;
+    for (var i = 0; i < Math.min(3, filas.length); i++) {
+      if (Array.isArray(filas[i]) && filas[i].map(function (x) { return String(x).trim(); }).indexOf("ID_CAMA") >= 0) { fe = i; break; }
+    }
+    if (fe < 0) return tensError("FORMATO_CENSO");
+    var enc = filas[fe].map(function (x) { return String(x).trim(); });
+    var col = {};
+    var nombres = tensColumnasCamasRce();
+    for (var n = 0; n < nombres.length; n++) {
+      col[nombres[n]] = enc.indexOf(nombres[n]);
+      if (col[nombres[n]] < 0) return tensError("FORMATO_CENSO");
+    }
+    var tope = typeof numCamas === "number" && numCamas > 0 ? numCamas : 40;
+    var texto = function (v) {
+      if (tensEsFecha(v)) return tensTextoLocal(v, zona);
+      return v === null || v === undefined ? "" : String(v).trim();
+    };
+    var salida = [];
+    for (var r = fe + 1; r < filas.length; r++) {
+      var f = filas[r];
+      if (!Array.isArray(f)) return tensError("FORMATO_CENSO");
+      var idCama = texto(f[col.ID_CAMA]);
+      var pid = texto(f[col.PATIENT_ID]);
+      var ocupada = f[col.OCUPADA] === true || f[col.OCUPADA] === 1 ||
+        /^(TRUE|1|SI|SÍ|YES)$/.test(texto(f[col.OCUPADA]).toUpperCase());
+      if (!idCama && !pid) continue;            // fila en blanco
+      if (!ocupada || !pid) continue;           // cama vacía
+      if (!/^\d{1,2}$/.test(idCama)) return tensError("FORMATO_CENSO");
+      var cama = parseInt(idCama, 10);
+      if (cama > tope) continue;                // cama de prueba del RCE
+      var ts = texto(f[col.TS_INGRESO]).slice(0, 16);
+      var dia = texto(f[col.FECHA_INGRESO]).slice(0, 10);
+      var ingreso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(ts) ? ts : (/^\d{4}-\d{2}-\d{2}$/.test(dia) ? dia + " 00:00" : "");
+      var limpia = tensFilaCensoLimpia(pid, cama, ingreso, f[col.SEXO], f[col.EDAD], zona);
+      if (!limpia) return tensError("FORMATO_CENSO");
+      salida.push(limpia);
+    }
+    if (!tensSinRepetidos(salida)) return tensError("FORMATO_CENSO");
+    return { ok: true, filas: salida };
+  } catch (e) {
+    return tensError("FORMATO_CENSO");
+  }
+}
+
+/** Copia una fila ya limpia, solo con los campos permitidos; null si no calza. */
+function tensFilaPermitida(f) {
+  if (!f || typeof f !== "object") return null;
+  if (typeof f.pid !== "string" || !/^[A-Za-z0-9-]{8,64}$/.test(f.pid)) return null;
+  if (typeof f.cama !== "number" || Math.floor(f.cama) !== f.cama || f.cama < 1 || f.cama > 40) return null;
+  if (typeof f.ingreso !== "string" || !isFinite(Date.parse(f.ingreso))) return null;
+  if (!(f.sexo === "M" || f.sexo === "F" || f.sexo === null)) return null;
+  if (!(f.rangoEdad === "" || tensRangosEdad().indexOf(f.rangoEdad) >= 0)) return null;
+  return { pid: f.pid, cama: f.cama, ingreso: new Date(Date.parse(f.ingreso)).toISOString(), sexo: f.sexo, rangoEdad: f.rangoEdad };
+}
+
+function tensCodigoSeguro(v) {
+  var t = String(v === null || v === undefined ? "" : v).toUpperCase().replace(/[^A-Z0-9_]/g, "").slice(0, 30);
+  return t || "ERROR";
+}
+
+/** ¿Toca consultar el RCE? En LLAVE, no antes de 2 minutos desde la última consulta. */
+function tensPuenteToca(origen, ultimaConsulta, ahora) {
+  if (origen !== "LLAVE") return true;
+  var u = Date.parse(ultimaConsulta || "");
+  return !isFinite(u) || ahora.getTime() - u >= 2 * 60000;
+}
+
+/**
+ * Puente: guarda el resultado de una lectura del RCE en sus propiedades. Con error conserva la copia
+ * anterior y anota solo el código y la hora (nunca la respuesta del RCE ni su llave).
+ */
+function tensPuenteGuardar(almacen, ahora, resultado) {
+  var en = ahora.toISOString();
+  almacen.ponerProp("ESTADO_EN", en);
+  if (!resultado || resultado.ok !== true || !Array.isArray(resultado.filas)) {
+    var codigo = tensCodigoSeguro(resultado && resultado.error);
+    almacen.ponerProp("ESTADO", codigo);
+    return { ok: false, error: codigo };
+  }
+  var filas = [];
+  for (var i = 0; i < resultado.filas.length; i++) {
+    var f = tensFilaPermitida(resultado.filas[i]);
+    if (!f) { almacen.ponerProp("ESTADO", "FORMATO_CENSO"); return tensError("FORMATO_CENSO"); }
+    filas.push(f);
+  }
+  almacen.ponerProp("CENSO_FILAS", JSON.stringify(filas));
+  almacen.ponerProp("CENSO_EN", en);
+  almacen.ponerProp("ESTADO", "OK");
+  return { ok: true, ocupadas: filas.length };
+}
+
+/** Puente, entrada web: solo `{llave, accion: "censo"}`. No hay ninguna acción que escriba. */
+function tensPuenteAtender(cuerpo, almacen, util) {
+  try {
+    var huella = almacen.prop("LECTURA_LLAVE_HASH");
+    if (!huella || !cuerpo || typeof cuerpo !== "object" || typeof cuerpo.llave !== "string" || !cuerpo.llave ||
+        util.sha256(cuerpo.llave) !== huella) return tensError("LLAVE");
+    if (cuerpo.accion !== "censo") return tensError("ACCION");
+    var guardadas = [];
+    try { guardadas = JSON.parse(almacen.prop("CENSO_FILAS") || "[]"); } catch (e) { guardadas = []; }
+    var filas = [];
+    for (var i = 0; i < (Array.isArray(guardadas) ? guardadas.length : 0); i++) {
+      var f = tensFilaPermitida(guardadas[i]);
+      if (f) filas.push(f);
+    }
+    return { ok: true, filas: filas, censoEn: almacen.prop("CENSO_EN") || null, estado: tensCodigoSeguro(almacen.prop("ESTADO") || "SIN_LECTURA") };
+  } catch (e) {
+    return tensError("INTERNO");
+  }
+}
+
+/**
+ * Servicio de TENS (origenCenso = PUENTE): valida lo que respondió el puente. Solo pasan los campos
+ * permitidos; una fila mal formada invalida toda la respuesta. Sin censoEn (el puente aún no leyó
+ * nunca el RCE) tampoco hay censo que copiar.
+ */
+function tensCensoDesdePuente(respuesta) {
+  try {
+    if (!respuesta || typeof respuesta !== "object") return tensError("FORMATO_CENSO");
+    if (respuesta.ok !== true) return tensError(respuesta.error === "LLAVE" ? "PUENTE_LLAVE" : "PUENTE_" + tensCodigoSeguro(respuesta.error));
+    if (!Array.isArray(respuesta.filas)) return tensError("FORMATO_CENSO");
+    var censoEn = typeof respuesta.censoEn === "string" ? Date.parse(respuesta.censoEn) : NaN;
+    if (!isFinite(censoEn)) return tensError("PUENTE_SIN_CENSO");
+    var filas = [];
+    for (var i = 0; i < respuesta.filas.length; i++) {
+      var f = tensFilaPermitida(respuesta.filas[i]);
+      if (!f) return tensError("FORMATO_CENSO");
+      filas.push(f);
+    }
+    if (!tensSinRepetidos(filas)) return tensError("FORMATO_CENSO");
+    return { ok: true, filas: filas, censoEn: new Date(censoEn).toISOString(), estado: tensCodigoSeguro(respuesta.estado || "OK") };
+  } catch (e) {
+    return tensError("FORMATO_CENSO");
+  }
+}
+
+/**
+ * Servicio de TENS: aplica el censo del puente con la hora en que el PUENTE leyó el RCE (no la de
+ * ahora), así la frescura que ven los teléfonos es la real (R18). Si no es más nuevo que la copia, no
+ * toca nada.
+ */
+function tensAplicarCensoPuente(almacen, censo) {
+  var previo = Date.parse(almacen.prop("CENSO_EN") || "");
+  var nuevo = Date.parse(censo.censoEn);
+  if (isFinite(previo) && !(nuevo > previo)) return { ok: true, sinCambios: true };
+  return tensRefrescarCenso(almacen, new Date(nuevo), censo.filas);
+}
+
+// ---------------------------------------------------------------------------
 // Coordinación (desde el menú de la planilla)
 // ---------------------------------------------------------------------------
 

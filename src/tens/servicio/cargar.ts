@@ -38,7 +38,18 @@ export interface LogicaTens {
   tensDesbloquear(almacen: AlmacenTens, correo: string, ahora?: Date): boolean;
   tensDesactivar(almacen: AlmacenTens, correo: string, ahora?: Date): boolean;
   tensColumnas(): Record<string, [string, string][]>;
+  // Censo real (P01): puente de solo lectura. `zona` = desfase en minutos o función (msUtc) -> minutos.
+  tensLocalAIso(texto: string, zona: Zona): string | null;
+  tensCensoDesdeHistorias(respuesta: unknown, zona: Zona, camasPedidas?: number[]): RespuestaTens;
+  tensCensoDesdeHoja(filas: unknown, zona: Zona, numCamas?: number): RespuestaTens;
+  tensCensoDesdePuente(respuesta: unknown): RespuestaTens;
+  tensAplicarCensoPuente(almacen: AlmacenTens, censo: unknown): RespuestaTens;
+  tensPuenteAtender(cuerpo: unknown, almacen: AlmacenTens, util: UtilTens): RespuestaTens;
+  tensPuenteGuardar(almacen: AlmacenTens, ahora: Date, resultado: unknown): RespuestaTens;
+  tensPuenteToca(origen: string, ultimaConsulta: string | null, ahora: Date): boolean;
 }
+
+export type Zona = number | ((msUtc: number) => number);
 
 const RUTA_LOGICA = new URL("../../../backend/tens-apps-script/Logica.gs", import.meta.url);
 
@@ -50,7 +61,15 @@ const NOMBRES: readonly (keyof LogicaTens)[] = [
   "tensCodigoActivacion",
   "tensDesbloquear",
   "tensDesactivar",
-  "tensColumnas"
+  "tensColumnas",
+  "tensLocalAIso",
+  "tensCensoDesdeHistorias",
+  "tensCensoDesdeHoja",
+  "tensCensoDesdePuente",
+  "tensAplicarCensoPuente",
+  "tensPuenteAtender",
+  "tensPuenteGuardar",
+  "tensPuenteToca"
 ];
 
 function clonar<T>(v: T): T {

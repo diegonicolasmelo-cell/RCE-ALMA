@@ -47,6 +47,8 @@ export interface DatosNube {
   readonly epoca?: string;
   /** Episodios borrados uno a uno en el servidor: se quitan de la copia local. */
   readonly borrados?: readonly string[];
+  /** 7-dic-2026: estadías unidas desde 🔐 COORDINACIÓN del RCE: los registros de `de` pasan a `a`. */
+  readonly reasignados?: readonly { readonly de: string; readonly a: string }[];
 }
 
 export type ResultadoLogin =
@@ -228,7 +230,10 @@ export function crearApiRemota(t: Transporte, cfg: { readonly appToken: string; 
           apk: arr("apk"),
           servidorEn: String(r["servidorEn"] ?? ""),
           epoca: typeof r["epoca"] === "string" ? r["epoca"] : "",
-          borrados: arr("borrados").map(String)
+          borrados: arr("borrados").map(String),
+          reasignados: arr("reasignados")
+            .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null && typeof (x as Record<string, unknown>)["de"] === "string" && typeof (x as Record<string, unknown>)["a"] === "string")
+            .map((x) => ({ de: String(x["de"]), a: String(x["a"]) }))
         }
       };
     },

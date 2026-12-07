@@ -433,3 +433,34 @@ describe("la vía aérea no la pisa un teléfono desactualizado (Scarlett, cama 
     }
   });
 });
+
+describe("Estadías unidas en el RCE (7-dic-2026)", () => {
+  it("los registros de la estadía unida pasan a la que queda, también lo que aún no subía, y la otra sale", async () => {
+    const db = nuevaDb();
+    const reloj = new Date(2026, 11, 7, 10).getTime();
+    let reasignados: { de: string; a: string }[] = [];
+    const api: ClienteApi = {
+      ...crearApiLocal(), local: false,
+      async sincronizar() { return { ok: false, error: "SIN_SENAL" }; },
+      async leer() { return { ok: true, datos: { episodios: [], controles: [], eventos: [], apk: [], servidorEn: new Date(reloj).toISOString(), epoca: "", borrados: [], reasignados } }; }
+    };
+    const sync = new Sincronizador(db, api, () => reloj);
+    const repo = new Repositorio(db, sync, () => new Date(reloj));
+    await repo.guardarEpisodio(unEpisodio({ id: "orig" }));
+    await repo.guardarEpisodio(unEpisodio({ id: "rce-x" }));
+    await repo.guardarControl(unControl({ id: "c1", episodioId: "rce-x" }));
+    await repo.registrarEvento(unEvento({ tipo: "ASPIRACION", id: "e1", episodioId: "rce-x" } as never));
+    reasignados = [{ de: "rce-x", a: "orig" }];
+    await sync.traer();
+    expect(await db.episodios.get("rce-x")).toBeUndefined();
+    expect((await db.controles.get("c1"))?.episodioId).toBe("orig");
+    expect((await db.eventos.get("e1"))?.episodioId).toBe("orig");
+    const cola = await db.cola.toArray();
+    expect(cola.filter((e) => e.payload["episodioId"] === "rce-x")).toEqual([]);
+    expect(cola.some((e) => e.registroId === "c1" && e.payload["episodioId"] === "orig")).toBe(true);
+    // Se aplica una sola vez.
+    await repo.guardarControl(unControl({ id: "c2", episodioId: "orig" }));
+    await sync.traer();
+    expect((await db.controles.get("c2"))?.episodioId).toBe("orig");
+  });
+});

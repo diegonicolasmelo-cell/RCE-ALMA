@@ -80,6 +80,7 @@ const CLAVE_ULTIMA_LECTURA = "ultimaLectura";
 const prefijoVersion = (episodioId: string): string => `verEpisodio:${episodioId}`;
 const CLAVE_EPOCA = "epocaDatos";
 const CLAVE_BORRADOS = "borradosAplicados";
+const CLAVE_REASIGNADOS = "reasignadosAplicados";
 /** Una vez por equipo: el relleno de lo anterior al enlace ya se mandó al RCE. */
 // v2 (6-dic-2026, un solo backend): cada celular vuelve a mandar UNA vez a la sábana del RCE lo que tiene guardado. Durante
 // el cambio de servidor quedaron registros sin pasar al RCE (la cama 10 llegaba hasta las 1:31); el RCE descarta los repetidos.
@@ -239,6 +240,7 @@ export class Sincronizador {
       }
     }
     if (d.borrados?.length) await this.quitarBorrados(d.borrados);
+    if (d.reasignados?.length) await this.aplicarReasignados(d.reasignados);
 
     const controles = d.controles.map(controlDeNube).filter((x): x is NonNullable<typeof x> => x !== null);
     const eventos = d.eventos.map(eventoDeNube).filter((x): x is NonNullable<typeof x> => x !== null);
@@ -293,6 +295,34 @@ export class Sincronizador {
     if (viejas.length) await this.db.cola.bulkDelete(viejas);
     const marcas = (await this.db.meta.toArray()).filter((m) => m.clave.startsWith("verEpisodio:") || m.clave === CLAVE_ULTIMA_LECTURA || m.clave === CLAVE_BORRADOS);
     await this.db.meta.bulkDelete(marcas.map((m) => m.clave));
+  }
+
+  /**
+   * Estadías unidas en el RCE (7-dic-2026): lo de `de` pasa a `a` —controles, eventos, APK y lo que aún esperaba
+   * subir—, y el episodio `de` sale de la copia. Nada se borra. Cada unión se aplica una sola vez por equipo.
+   */
+  private async aplicarReasignados(pares: readonly { de: string; a: string }[]): Promise<void> {
+    const hechos = new Set((await leerMeta<string[]>(this.db, CLAVE_REASIGNADOS)) ?? []);
+    const nuevos = pares.filter((p) => p.de && p.a && p.de !== p.a && !hechos.has(`${p.de}>${p.a}`));
+    if (nuevos.length === 0) return;
+    await this.db.transaction("rw", [this.db.episodios, this.db.controles, this.db.eventos, this.db.apk, this.db.identidades, this.db.cola, this.db.meta], async () => {
+      for (const { de, a } of nuevos) {
+        await this.db.controles.where("episodioId").equals(de).modify({ episodioId: a });
+        await this.db.eventos.where("episodioId").equals(de).modify({ episodioId: a });
+        await this.db.apk.where("episodioId").equals(de).modify({ episodioId: a });
+        const cola = (await this.db.cola.toArray()).filter((e) => String(e.payload["episodioId"] ?? "") === de);
+        for (const e of cola) {
+          if (e.tipo === "episodio") await this.db.cola.delete(e.id!);
+          else await this.db.cola.update(e.id!, { payload: { ...e.payload, episodioId: a } });
+        }
+        const idDe = await this.db.identidades.get(de);
+        if (idDe && !(await this.db.identidades.get(a))) await this.db.identidades.put({ ...idDe, episodioId: a });
+        await this.db.identidades.delete(de);
+        await this.db.episodios.delete(de);
+        await this.db.meta.delete(prefijoVersion(de));
+      }
+      await guardarMeta(this.db, CLAVE_REASIGNADOS, [...hechos, ...nuevos.map((p) => `${p.de}>${p.a}`)]);
+    });
   }
 
   /** Quita de la copia local los episodios borrados en el servidor (limpiarPacienteCONFIRMAR). */

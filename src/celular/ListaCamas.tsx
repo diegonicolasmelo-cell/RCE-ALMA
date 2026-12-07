@@ -77,8 +77,8 @@ export function ListaCamas() {
   const [completar, setCompletar] = useState<Episodio | null>(null);
   useAtras(ingresando !== null || trasladando !== null || remDe !== null || sabana !== null || hoja !== null || completar !== null, () => { setIngresando(null); setTrasladando(null); setRemDe(null); setSabana(null); setHoja(null); setCompletar(null); });
   const abrirSabana = async (ep: Episodio): Promise<void> => {
-    const episodios = await repo.episodiosActivos();
-    const pacientes = (await Promise.all(episodios.map(async (e) => ({ ep: e, controles: await repo.controlesDe(e.id), eventos: await repo.eventosDe(e.id) }))))
+    // El mismo paciente con dos episodios se ve una vez, con todos sus controles (repo.camasActivas).
+    const pacientes = (await repo.camasActivas()).map(({ ep: e, controles, eventos }) => ({ ep: e, controles, eventos }))
       .sort((a, b) => a.ep.cama.localeCompare(b.ep.cama, "es", { numeric: true }));
     setSabana({ pacientes, episodioId: ep.id });
   };
@@ -89,15 +89,8 @@ export function ListaCamas() {
   // null mientras carga: asi una cama ocupada nunca se ve un instante como «Sin ingreso».
   const filas = useConsulta<readonly Fila[] | null>(
     async () => {
-      const episodios = await repo.episodiosActivos();
-      return Promise.all(
-        episodios.map(async (ep) => ({
-          ep,
-          ultimo: (await repo.controlesDe(ep.id)).at(-1) ?? null,
-          eventos: await repo.eventosDe(ep.id),
-          apks: await repo.apkDe(ep.id)
-        }))
-      );
+      // Una tarjeta por cama, con lo ultimo de TODOS los episodios del paciente (repo.camasActivas).
+      return (await repo.camasActivas()).map((c) => ({ ep: c.ep, ultimo: c.controles.at(-1) ?? null, eventos: c.eventos, apks: c.apks ?? [] }));
     },
     [repo],
     null

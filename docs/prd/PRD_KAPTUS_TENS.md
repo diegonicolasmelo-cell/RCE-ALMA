@@ -298,6 +298,11 @@ Las pantallas, descritas (el diseño fino queda a quien construya):
   y hora (supuesto, sin medir). El archivo mensual mantiene
   chica la hoja viva. Si Kaptus Systems suma más estamentos, habrá que cambiar de almacenamiento; por eso la app no
   debe depender de que detrás haya una planilla.
+- **Carga en el cambio de turno.** Un ensayo del 7-dic-2026 con datos ficticios («un servicio por estamento», 22
+  personas simuladas) dio casi cero rechazos en uso normal, 29 % de rechazos con las 22 escribiendo a la vez y, tras
+  unos 35 minutos de uso sostenido, demoras de 20 a 60 segundos en uno de cada veinte pedidos, de causa sin aclarar.
+  (Tomado del registro de hechos de Manuel; no se repitió para este documento.) Por eso la app nunca espera al
+  servidor para guardar ni para sumar.
 - **Dependencia del formato del censo.** Si el RCE cambia lo que entrega, Kaptus TENS debe notarlo y avisar, no
   mostrar camas equivocadas.
 - **El traspaso a ALMA sigue siendo a mano.** Se acorta, no desaparece.

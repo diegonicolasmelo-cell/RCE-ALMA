@@ -358,7 +358,7 @@ export function PesoIdeal({ ctx }: { ctx: ContextoCama }) {
 }
 
 export function PanelEquipos({ ctx }: { ctx: ContextoCama }) {
-  const { ep, rutAutor, ahora, ultimo } = ctx;
+  const { ep, rutAutor, ultimo } = ctx;
   const { repo } = useServicios();
   const avisar = useApp((s) => s.avisar);
   const [abierto, setAbierto] = useState(false);
@@ -382,7 +382,7 @@ export function PanelEquipos({ ctx }: { ctx: ContextoCama }) {
       const problema = problemaEquipos(lista, ep.viaAereaActual, conectado);
       if (problema) return setError(problema);
       if (cambiaVentilador && motivo === "") return setError("Indica por qué se cambia el ventilador.");
-      await repo.registrarEvento({ ...baseEvento(ep, rutAutor, ahora), tipo: "CAMBIO_EQUIPOS", equipos: lista, ...(cambiaVentilador && motivo ? { motivo } : {}) });
+      await repo.registrarEvento({ ...baseEvento(ep, rutAutor, new Date()), tipo: "CAMBIO_EQUIPOS", equipos: lista, ...(cambiaVentilador && motivo ? { motivo } : {}) });
       avisar("Equipos de la sala actualizados.");
     }
     cerrar();

@@ -63,7 +63,16 @@ export function Curva({ regs, ingreso, ahora, config }: Props) {
   for (let c = T_MIN; c <= T_MAX + 1e-9; c += 0.5) lineas.push(Math.round(c * 10) / 10);
 
   const puntos = serieTemperatura(regs, inicio, fin);
-  const etiquetarTodos = puntos.length <= 6;
+  // Rótulos: siempre el último; hacia atrás, solo los que no se enciman con el rótulo siguiente.
+  const conRotulo = new Set<number>();
+  let xRotulado = Infinity;
+  for (let i = puntos.length - 1; i >= 0 && conRotulo.size < 6; i--) {
+    const px = x(puntos[i]!.t.getTime());
+    if (xRotulado - px >= 36) {
+      conRotulo.add(i);
+      xRotulado = px;
+    }
+  }
 
   return (
     <div
@@ -120,7 +129,7 @@ export function Curva({ regs, ingreso, ahora, config }: Props) {
           const px = x(p.t.getTime());
           const py = y(p.tempC);
           const fuera = p.tempC < T_MIN || p.tempC > T_MAX;
-          const etiqueta = etiquetarTodos || i === puntos.length - 1;
+          const etiqueta = conRotulo.has(i);
           const arriba = py > M.arr + 20;
           return (
             <g key={`${p.t.getTime()}-${i}`}>

@@ -18,6 +18,7 @@
     "artefacto": "vite build -c vite.artefacto.config.ts && node scripts/armar-artefacto.cjs",
     "gas": "tsc --noEmit && vite build -c vite.gas.config.ts && node scripts/armar-gas.cjs",
     "e2e:gas": "node e2e/gas.cjs",
+    "e2e:tens": "node e2e/tens.cjs",
     "tens:servidor": "node scripts/tens-servidor-ensayo.cjs"
   },
   "dependencies": {

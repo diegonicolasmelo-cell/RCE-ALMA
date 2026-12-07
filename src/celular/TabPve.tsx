@@ -203,8 +203,9 @@ export function TabPve({ ctx }: { ctx: ContextoCama }) {
     if (!(await ev({ tipo: "EXTUBACION_PROGRAMADA", dispositivo: f["queda"] as DispositivoPosterior }))) return;
     useApp.getState().descartar(ep.id);
     limpiar();
-    setReeval("EXTUB");
-    avisar(`Extubación registrada a las ${hora}. Registra el control inmediato; después tocan 30, 60 y 120 min, cada uno con su plazo.`);
+    // 7-dic-2026 (Diego): los controles post extubación son controles normales con su hora marcada.
+    useApp.getState().irA("cama", ep.id);
+    avisar(`Extubación registrada a las ${hora}. Haz el control: queda como el inmediato post extubación. Los de 30, 60 y 120 min también son controles normales; la tarjeta avisa cuándo toca.`);
   };
   /** No corresponde PVE (AET, ventilacion domiciliaria, agitacion…): extubacion fuera de protocolo. */
   const extubarSinPve = async (): Promise<void> => {
@@ -215,8 +216,8 @@ export function TabPve({ ctx }: { ctx: ContextoCama }) {
     limpiar();
     setSinPve(false);
     useApp.getState().descartar(ep.id);
-    setReeval("EXTUB");
-    avisar("Extubación fuera de protocolo registrada. Registra el control inmediato post extubación.");
+    useApp.getState().irA("cama", ep.id);
+    avisar("Extubación fuera de protocolo registrada. Haz el control: queda como el inmediato post extubación.");
   };
   const sinExtubar = async (): Promise<void> => {
     if ((f["motivo"] ?? "").trim() === "") return setMsg("Escribe por qué no se extuba.");

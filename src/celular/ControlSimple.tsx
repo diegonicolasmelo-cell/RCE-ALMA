@@ -44,6 +44,7 @@ import {
   titularDosis,
   titularPorEscalon,
   transicionSoporte,
+  estadoFlujoPve,
   volumenObjetivoMl,
   estadoProno,
   NIVELES_KTM,
@@ -155,7 +156,13 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
   // --- Terapia ventilatoria ---
   const permitidos = MODALIDADES_POR_VIA[ep.viaAereaActual];
   const grupos = [...new Set(permitidos.map((m) => GRUPO_MODALIDAD[m]))];
-  const transicion = transicionSoporte(ultimo?.ventilacion.modalidad ?? null, b.modalidad, ep.viaAereaActual);
+  // 7-dic-2026 (Diego): extubar no es desvincular. Con la extubación elegida no se ofrece «desvinculación».
+  const transicion = b.extubar ? null : transicionSoporte(ultimo?.ventilacion.modalidad ?? null, b.modalidad, ep.viaAereaActual);
+  // PVE superada y por extubar: la extubación desde aquí es POR PROTOCOLO, sin motivo.
+  const flujoPve = estadoFlujoPve(ctx.eventos, ctx.ahora);
+  const pveSuperada = ep.viaAereaActual === "TET" && flujoPve.fase === "TERMINADA";
+  // Un control que cae en un momento post extubación queda como esa reevaluación (30, 60, 120 min).
+  const momentoPost = !b.extubar ? flujoPve.bloque?.momentos.find((m) => m.estado === "TOCA") ?? null : null;
   const horaEvento = b.horaEvento || horaDe(new Date());
   const controlada = esModalidadControlada(b.modalidad);
   const bloqueado = b.asincronico && controlada;
@@ -386,7 +393,7 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
             onChange={(e) => {
               const val = e.target.value;
               // Extubación desde el modo (28-nov-2026): con TOT, un modo de vía aérea natural abre la extubación.
-              if (val.startsWith("EXT:")) editar((x) => ({ ...cambiarModalidad(x, val.slice(4) as Modalidad), extubar: { motivo: x.extubar?.motivo ?? "", hora: x.extubar?.hora ?? "" } }));
+              if (val.startsWith("EXT:")) editar((x) => ({ ...cambiarModalidad(x, val.slice(4) as Modalidad), extubar: { motivo: x.extubar?.motivo ?? "", hora: x.extubar?.hora ?? "", conPve: pveSuperada } }));
               else editar((x) => ({ ...cambiarModalidad(x, val as Modalidad), extubar: null }));
             }}>
             {!b.extubar && !permitidos.includes(b.modalidad) && <option value={b.modalidad}>{ETIQUETA_MODALIDAD[b.modalidad]} (no corresponde)</option>}
@@ -402,7 +409,21 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
             )}
           </select>
         </Fila>
-        {b.extubar && (
+        {momentoPost && (
+          <div className="evento-soporte post-extub" role="status">
+            <b>Control post extubación · {momentoPost.etiqueta}</b>
+            <span className="small">Es un control normal: al guardarlo queda como la reevaluación de ese momento.</span>
+          </div>
+        )}
+        {b.extubar?.conPve && (
+          <div className="extubar-modo" role="group" aria-label="Extubación">
+            <b>Extubación tras PVE superada · por protocolo</b>
+            <p className="small" style={{ margin: 0 }}>Queda con {ETIQUETA_MODALIDAD[b.modalidad]}. Este control es el inmediato post extubación; los de 30, 60 y 120 min son controles normales.</p>
+            <label className="small" htmlFor="in-ext-hora">Hora real de la extubación</label>
+            <input id="in-ext-hora" type="time" value={b.extubar.hora} onChange={(e) => editar((x) => ({ ...x, extubar: { motivo: "", conPve: true, hora: e.target.value } }))} />
+          </div>
+        )}
+        {b.extubar && !b.extubar.conPve && (
           <div className="extubar-modo" role="group" aria-label="Extubación">
             <b>Extubación · queda con {ETIQUETA_MODALIDAD[b.modalidad]}</b>
             <p className="small" style={{ margin: 0 }}>¿Con protocolo (PVE) o sin protocolo? Este control queda como la monitorización inmediata post extubación.</p>

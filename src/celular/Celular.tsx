@@ -17,6 +17,7 @@ import {
   momentoDeEvaluacion,
   momentoPreciso,
   transicionSoporte,
+  estadoFlujoPve,
   nombreCama,
   volumenObjetivoMl,
   turnoDe,
@@ -442,25 +443,30 @@ export function Celular() {
     // inmediata una monitorización»): primero el evento con su motivo y su hora real; el control queda ligado a
     // él y además cuenta como el control inmediato post extubación de la vigilancia de la PVE.
     let extEv: EventoClinico | null = null;
-    if (extubando && b.extubar?.motivo) {
-      const realExt = momentoDeEvaluacion(b.extubar.hora || horaDe(t), t) ?? t;
+    const extPorProtocolo = extubando && !!b.extubar?.conPve;
+    if (extubando && (b.extubar?.motivo || extPorProtocolo)) {
+      const realExt = momentoDeEvaluacion(b.extubar?.hora || horaDe(t), t) ?? t;
       const disp: DispositivoPosterior = b.modalidad === "CNAF" ? "CNAF" : b.modalidad === "VNI_CPAP" || b.modalidad === "VNI_ST" ? "VMNI" : b.modalidad === "AIRE_AMBIENTE" ? "AIRE_AMBIENTE" : "O2_CONVENCIONAL";
-      extEv = { ...baseEvento(ep, sesion.rut, realExt), tipo: "EXTUBACION_PROGRAMADA", dispositivo: disp, sinPve: b.extubar.motivo } as EventoClinico;
+      // Tras una PVE superada la extubación es POR PROTOCOLO (Diego, 7-dic-2026): sin motivo «sin PVE».
+      extEv = { ...baseEvento(ep, sesion.rut, realExt), tipo: "EXTUBACION_PROGRAMADA", dispositivo: disp, ...(extPorProtocolo ? {} : { sinPve: b.extubar?.motivo }) } as EventoClinico;
       await repo.registrarEvento(extEv);
-      ligado = { episodioId: ep.id, eventoId: extEv.id, texto: "Extubación fuera de protocolo", hora: extEv.hora };
+      ligado = { episodioId: ep.id, eventoId: extEv.id, texto: extPorProtocolo ? "Extubación (PVE superada)" : "Extubación fuera de protocolo", hora: extEv.hora };
     }
     const enControl = extEv && realControl.getTime() <= new Date(extEv.registradoEn).getTime() ? new Date(new Date(extEv.registradoEn).getTime() + 1000) : realControl;
     const control = { ...materializarControl(b, { id: nuevoId(), numero: controles.length + 1, ahora: enControl, viaAerea: extEv ? "NATURAL" : ep.viaAereaActual, monitoreo: ep.monitoreo }), ...(ligado ? { eventoId: ligado.eventoId } : {}) };
+    // Un control normal que cae en un momento post extubación (30, 60, 120 min) queda como esa reevaluación.
+    const momentoPost = extEv ? "EXTUB" : estadoFlujoPve(eventos, realControl).bloque?.momentos.find((m) => m.estado === "TOCA")?.id ?? null;
     const automaticos = await repo.guardarControl(control);
-    if (extEv) {
+    if (momentoPost) {
       const g = control.glasgow;
-      await repo.registrarEvento({ ...baseEvento(ep, sesion.rut, new Date(new Date(control.registradoEn).getTime() + 1)), tipo: "REEVAL_POST_EXTUB", momento: "EXTUB",
+      await repo.registrarEvento({ ...baseEvento(ep, sesion.rut, new Date(new Date(control.registradoEn).getTime() + 1)), tipo: "REEVAL_POST_EXTUB", momento: momentoPost,
         fc: control.fc, pam: control.pas !== null && control.pad !== null ? Math.round((control.pas + 2 * control.pad) / 3) : null, gcs: null,
         ...(g && g.ocular !== null && g.verbal !== null && g.motora !== null ? { glasgow: `${g.ocular}-${g.verbal}-${g.motora}` } : {}),
         fr: control.ventilacion.frTotal, fio2: control.ventilacion.fio2, spo2: control.spo2, trabajoResp: "", manejoSecreciones: "" } as EventoClinico);
     }
     // Cambio de soporte (p. ej. CPAP+PS a tubo T / HME): desvinculacion o reconexion, con su hora real.
-    const tr = transicionSoporte(ultimo?.ventilacion.modalidad ?? null, b.modalidad, ep.viaAereaActual);
+    // Extubar no es desvincular (Diego, 7-dic-2026): con extubación no se registra desvinculación.
+    const tr = extubando ? null : transicionSoporte(ultimo?.ventilacion.modalidad ?? null, b.modalidad, ep.viaAereaActual);
     if (tr) {
       const real = momentoDeEvaluacion(b.horaEvento || horaDe(t), t) ?? t;
       await repo.registrarEvento({ ...baseEvento(ep, sesion.rut, t), hora: horaDe(real), realizadaEn: real.toISOString(), tipo: tr.tipo, desde: tr.desde, hasta: tr.hasta });
@@ -473,7 +479,8 @@ export function Celular() {
     const destino = ir === "siguiente" ? siguientePaciente : ir === "anterior" ? anteriorPaciente : null;
     if (destino) irA("cama", destino.id);
     else irA("camas");
-    const conEvento = (extEv ? " Extubación fuera de protocolo registrada: este control es el inmediato post extubación; los de 30, 60 y 120 min se anotan en la PVE." : tr ? ` ${tr.texto} registrada.` : ligado ? ` Ligado a: ${ligado.texto}.` : "") +
+    const etiq: Record<string, string> = { EXTUB: "inmediato", "30MIN": "de 30 min", "60MIN": "de 60 min", "120MIN": "de 120 min" };
+    const conEvento = (extEv ? ` ${extPorProtocolo ? "Extubación por protocolo" : "Extubación fuera de protocolo"} registrada: este control es el inmediato post extubación; los de 30, 60 y 120 min son controles normales.` : momentoPost ? ` Queda como el control ${etiq[momentoPost] ?? "de reevaluación"} post extubación.` : tr ? ` ${tr.texto} registrada.` : ligado ? ` Ligado a: ${ligado.texto}.` : "") +
       (automaticos.length ? ` Registrado solo: ${automaticos.map((e) => (e.tipo === "FIN_BNM" ? "suspensión de BNM" : e.tipo === "SUSPENSION_DVA" ? "suspensión de DVA" : "suspensión de sedación")).join(" y ")}.` : "");
     const sigue = destino ? ` Sigue ${nombreCama(destino.cama)}.` : "";
     const apkTxt = apkRecien ? " APK firmada." : "";

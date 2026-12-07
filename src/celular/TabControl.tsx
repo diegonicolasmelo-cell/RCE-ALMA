@@ -102,7 +102,7 @@ export function TabControl({ ctx, paso }: { ctx: ContextoCama; paso: SegmentoId 
 
   const sinFranja = (etiqueta: string) => (): DescriptorFranja => ({ etiqueta, opciones: [], onElegir: () => undefined });
   // Cambio de soporte respecto del control anterior: se registra solo, como evento, con su hora real.
-  const transicion = transicionSoporte(ultimo?.ventilacion.modalidad ?? null, b.modalidad, ep.viaAereaActual);
+  const transicion = b.extubar ? null : transicionSoporte(ultimo?.ventilacion.modalidad ?? null, b.modalidad, ep.viaAereaActual);
   const horaEvento = b.horaEvento || horaDe(new Date());
   // Hora real del control: se sugiere la de ahora y se corrige si se tomo antes.
   const horaControl = b.horaControl || horaDe(new Date());

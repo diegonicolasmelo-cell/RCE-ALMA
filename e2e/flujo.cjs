@@ -812,15 +812,18 @@ async function esperarServidor() {
       await cel.click('[aria-label="Por qué sin PVE"] button:text-is("Ventilación mecánica domiciliaria")');
       await cel.click('[aria-label="Queda con"] button:text-is("VMNI")');
       await cel.click('button:has-text("Registrar extubación fuera de protocolo")');
-      // Sigue en la PVE con el control INMEDIATO post extubacion abierto (no el control general).
-      await cel.waitForSelector('section[aria-label="Control post extubación"] h2:has-text("Inmediato")');
+      // 7-dic-2026 (Diego): los controles post extubación son controles NORMALES. Se va al control de siempre,
+      // que avisa el momento y, al guardarlo, queda como el inmediato post extubación.
+      await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 9")');
       assert.match(await cel.textContent(".banda"), /Vía aérea natural/);
-      await cel.fill("#pve-fc", "96");
-      await cel.fill("#pve-fr", "22");
-      await cel.fill("#pve-spo2", "95");
-      await cel.click('section[aria-label="Control post extubación"] button:text-is("Registrar")');
-      await cel.waitForSelector('section[aria-label="Controles post extubación"] .fila:has-text("Inmediato") .pill:has-text("Hecho")');
-      await cel.click('button:has-text("‹ Pacientes")');
+      await cel.waitForSelector('.post-extub:has-text("Control post extubación · Extubación")');
+      await cel.click('button:has-text("Rellenar signos de ejemplo")');
+      if (await cel.locator("#in-sas").count()) await cel.fill("#in-sas", "4");
+      if (await cel.locator("#in-vigilia").count()) await cel.selectOption("#in-vigilia", "VIGIL_ALERTA");
+      for (const id of ["in-vent-flujo", "in-vent-fio2", "in-vent-peep", "in-vent-ps"]) if (await cel.locator(`#${id}`).count() && !(await cel.inputValue(`#${id}`))) await cel.fill(`#${id}`, id.endsWith("fio2") ? "35" : "8");
+      await cel.click("#btn-guardar-control");
+      await cel.waitForSelector('.toast-app:has-text("Queda como el control inmediato post extubación")', { timeout: 8000 }).catch(async () => { throw new Error("no se guardó: " + (await cel.locator(".toast-app").allTextContents()).join(" | ")); });
+      if (await cel.locator('button:has-text("‹ Pacientes")').count()) await cel.click('button:has-text("‹ Pacientes")');
       await cel.click('article[aria-label="Cama UCI-09"] button:has-text("Eventos")');
       const linea = await cel.locator('[aria-label="Línea de tiempo"] li').allTextContents();
       assert.ok(linea.some((l) => /Extubación fuera de protocolo \(sin PVE: ventilación mecánica domiciliaria\), queda en/.test(l)), linea.join(" | "));
@@ -888,24 +891,18 @@ async function esperarServidor() {
       assert.match(await cel.textContent("[role=alert]"), /Indica con qué queda/);
       await cel.locator('[aria-label="Queda con"] button:text-is("CNAF")').click();
       await cel.click('button:has-text("Registrar extubación programada")');
-      await cel.waitForSelector('section[aria-label="Controles post extubación"]');
-      const lista = await cel.textContent('section[aria-label="Controles post extubación"]');
-      for (const m of ["Inmediato", "30 min", "60 min", "120 min"]) assert.ok(lista.includes(m), "falta " + m);
-      assert.ok(!lista.includes("48 h"), "el control de 48 h se eliminó (Diego, 22-nov-2026)");
-      assert.match(lista, /hasta \d\d:\d\d/, "cada control muestra su plazo");
-      // Se abre el control inmediato; con falla al tiro se pasa directo a la reintubacion.
-      await cel.waitForSelector('section[aria-label="Control post extubación"] h2:has-text("Inmediato")');
-      await cel.click('button:has-text("Hubo falla: se reintuba")');
-      assert.equal(await cel.getAttribute('[aria-label="Falla post extubación"] button:text-is("Sí")', "aria-pressed"), "true");
-      await cel.fill("#pve-hip", "Estridor laríngeo");
-      await cel.locator('[aria-label="Vía"] button:text-is("TET")').click();
-      await cel.click('button:has-text("Registrar falla y reintubación")');
-      assert.match(await cel.textContent("[role=alert]"), /Falta el calibre/);
-      await cel.fill("#pve-rcal", "7.5");
-      await cel.fill("#pve-rcm", "21");
-      await cel.click('button:has-text("Registrar falla y reintubación")');
-      await cel.waitForTimeout(500);
-      assert.match(await aviso(), /la vía aérea vuelve a TET/);
+      // 7-dic-2026 (Diego, opción A): tras la PVE superada se va al CONTROL normal; el aviso dice qué momento es.
+      await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 6")');
+      await cel.waitForSelector('.post-extub:has-text("Control post extubación · Extubación")');
+      assert.equal(await cel.locator("#in-hora-evento").count(), 0, "extubar no es una desvinculación");
+      // La falla se registra como cualquier reintubación, desde Eventos.
+      await cel.click('button:has-text("‹ Pacientes")');
+      await cel.click('article[aria-label="Cama UCI-06"] button:has-text("Eventos")');
+      await cel.click('.evgrid button:text-is("Reintubación")');
+      await cel.fill("#evf-cal", "7.5");
+      await cel.fill("#evf-fij", "21");
+      await cel.click('button:text-matches("^Registrar( y monitorizar ›)?$")');
+      await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 6")');
       await cel.click('button:has-text("‹ Pacientes")');
       assert.match(await cel.textContent('article[aria-label="Cama UCI-06"]'), /TET 7\.5 · 21 cm · TOT 0 d/);
       await cel.click('article[aria-label="Cama UCI-06"] button:has-text("Monitorización")');

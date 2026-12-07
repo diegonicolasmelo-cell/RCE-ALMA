@@ -16,7 +16,7 @@ const n = (v: number | null | undefined, u = ""): string => (v === null || v ===
 function signosAlma(c: Control, pbw: number): readonly { etiqueta: string; valor: string; extra?: string }[] {
   const d = calcularDerivados(c, pbw);
   const gcs = c.glasgow ? calcularGlasgow(c.glasgow, c.viaAerea).display : "—";
-  const sas = sedoanalgesiaActiva(c.infusiones) ? n(c.sas) : c.vigilia ? c.vigilia.toLowerCase().replace("_", " ") : "—";
+  const sas = sedoanalgesiaActiva(c.infusiones) ? n(c.sas) : c.vigilia ? ({ VIGIL_ALERTA: "vigil", SOMNOLIENTO: "somnol.", ESTUPOROSO: "estupor", COMA: "coma" } as const)[c.vigilia] : "—";
   return [
     { etiqueta: "FC", valor: n(c.fc) },
     { etiqueta: "PA", valor: c.pas !== null && c.pad !== null ? `${c.pas}/${c.pad}` : "—", ...(d.pam !== null ? { extra: `PAM ${d.pam}` } : {}) },

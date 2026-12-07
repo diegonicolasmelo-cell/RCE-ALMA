@@ -198,7 +198,7 @@ describe("entrada directa a la PVE desde la tarjeta de la cama", () => {
   it("extubado: avisa cuando toca un control post extubación, aunque ya tenga vía aérea natural", () => {
     const fin: EventoClinico = { ...base(t(10, 40), "fin"), tipo: "FIN_PVE", exitosa: true };
     const evs = [checklist(t(9)), ...inicio(t(10)), fin, extub(t(11))];
-    expect(accesoPve("NATURAL", null, evs, t(11, 31))).toEqual({ texto: "Post extubación: registrar", destacado: true });
+    expect(accesoPve("NATURAL", null, evs, t(11, 31))).toEqual({ texto: "Post extubación: hacer control", destacado: true });
   });
 });
 
@@ -238,6 +238,11 @@ describe("PVE superada sin extubar y PVE no tolerada", () => {
     const evs = [checklist(t(9)), ...inicio(t(10)), fin(t(10, 35), true), sin];
     expect(estadoFlujoPve(evs, t(11)).fase).toBe("CERRADA");
     expect(accesoPve("TET", ctl("CPAP_PS", t(10, 50)), evs, t(11))).toBeNull();
+  });
+  it("tolerada, extubada y reintubada: esa PVE ya se usó y no vuelve a «por extubar» (7-dic-2026)", () => {
+    const ext: EventoClinico = { ...base(t(10, 45), "ext"), tipo: "EXTUBACION_PROGRAMADA", dispositivo: "CNAF" } as EventoClinico;
+    const re: EventoClinico = { ...base(t(11, 30), "re"), tipo: "REINTUBACION", via: "TET", calibre: "7.5", fijacionCm: "21" } as EventoClinico;
+    expect(estadoFlujoPve([checklist(t(9)), ...inicio(t(10)), fin(t(10, 35), true), ext, re], t(12)).fase).toBe("CERRADA");
   });
   it("no tolerada: cerrada, sin ofrecer la extubación", () => {
     const evs = [checklist(t(9)), ...inicio(t(10)), fin(t(10, 20), false)];
@@ -300,7 +305,7 @@ describe("control inmediato post extubacion", () => {
     const t = new Date("2026-11-13T14:00:00");
     const ex: EventoClinico = { ...base(t, "ex1"), tipo: "EXTUBACION_PROGRAMADA", dispositivo: "CNAF", sinPve: "MENOS_24H_VM" } as EventoClinico;
     const ahora = new Date(t.getTime() + 2 * 60_000);
-    expect(accesoPve("NATURAL" as never, null, [ex], ahora)?.texto).toBe("Post extubación: registrar");
+    expect(accesoPve("NATURAL" as never, null, [ex], ahora)?.texto).toBe("Post extubación: hacer control");
     const re = { ...base(new Date(t.getTime() + 60_000), "re1"), tipo: "REEVAL_POST_EXTUB", momento: "EXTUB", fc: 90, pam: null, gcs: null, fr: 20, fio2: null, spo2: 95, trabajoResp: "", manejoSecreciones: "" } as unknown as EventoClinico;
     expect(accesoPve("NATURAL" as never, null, [ex, re], ahora)).toBeNull();
   });

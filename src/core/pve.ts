@@ -221,7 +221,8 @@ export function estadoFlujoPve(eventos: readonly EventoClinico[], ahora: Date): 
   ) {
     // Tolerada: queda por registrar la extubacion (o que se supero sin extubar). No tolerada: cerrada.
     const fin = [...desde].reverse().find((e): e is Evento<"FIN_PVE"> => e.tipo === "FIN_PVE");
-    const sinExtubar = desde.some((e) => e.tipo === "PVE_SIN_EXTUBAR");
+    // Ya se extubó (o se reintubó) después de esa PVE: quedó usada y no vuelve a «por extubar» (7-dic-2026).
+    const sinExtubar = desde.some((e) => e.tipo === "PVE_SIN_EXTUBAR" || e.tipo === "EXTUBACION_PROGRAMADA" || e.tipo === "REINTUBACION");
     fase = fin?.exitosa && !sinExtubar ? "TERMINADA" : "CERRADA";
   }
   else if (!checklist) fase = "SIN_CHECKLIST";
@@ -359,7 +360,8 @@ export function accesoPve(via: ViaAerea, ultimo: UltimoControlPve | null, evento
   const f = estadoFlujoPve(eventos, ahora);
   // Lo mas urgente primero: un control post extubacion que ya toca.
   if (f.bloque && f.bloque.momentos.some((m) => m.estado === "TOCA")) {
-    return { texto: "Post extubación: registrar", destacado: true };
+    // 7-dic-2026 (Diego): los controles post extubación son controles normales, con su hora marcada.
+    return { texto: "Post extubación: hacer control", destacado: true };
   }
   if (f.fase === "EN_CURSO") return { texto: "Continuar PVE", destacado: true };
   if (via === "TET" && f.fase === "TERMINADA") return { texto: "PVE terminada: registrar extubación", destacado: true };

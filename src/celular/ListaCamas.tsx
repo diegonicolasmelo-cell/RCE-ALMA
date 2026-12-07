@@ -277,7 +277,7 @@ export function ListaCamas() {
               </button>
             </div>}
             {!lectura && pve && (
-              <button type="button" className={pve.destacado ? "btn primary" : "btn"} onClick={() => irA("pve", ep.id)}>
+              <button type="button" className={pve.destacado ? "btn primary" : "btn"} onClick={() => irA(pve.texto.startsWith("Post extubación") ? "cama" : "pve", ep.id)}>
                 <Timer size={15} aria-hidden /> {pve.texto}
               </button>
             )}

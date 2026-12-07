@@ -462,9 +462,9 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
     // Extubacion fuera de protocolo: sigue en la PVE con el control inmediato post extubacion.
     if (ev.tipo === "EXTUBACION_PROGRAMADA") {
       useApp.getState().descartar(ep.id);
-      useApp.getState().pedirPostExtub(ep.id);
-      useApp.getState().irA("pve", ep.id);
-      avisar("Extubación fuera de protocolo registrada. Registra el control inmediato post extubación.");
+      // 7-dic-2026 (Diego): el control post extubación es un control normal; queda marcado con su momento.
+      useApp.getState().irA("cama", ep.id);
+      avisar("Extubación fuera de protocolo registrada. Haz el control: queda como el inmediato post extubación.");
       return;
     }
     if (it.k === "traslado") {

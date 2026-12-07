@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ESCALAS, calcularEscala, calcularPbw, describirEvento } from "@core/index";
 import type { Control, Episodio, EventoClinico } from "@core/index";
-import { columnasSabana, evaluacionesDe, filasSabana, otrosEventos } from "./sabana";
+import { columnasSabana, evaluacionesDe, filasSabana, masNuevoPrimero, otrosEventos } from "./sabana";
 import type { RangoSabana } from "./sabana";
 import { nombreProfesional } from "./util";
 
@@ -24,7 +24,8 @@ export function SabanaVista({ ep, controles, eventos, ahora, resaltar, fija }: {
   const rango: RangoSabana = "ESTADIA";
   const pbw = calcularPbw(ep.tallaCm, ep.sexo);
   const filas = useMemo(() => filasSabana(pbw, ep.monitoreo), [pbw, ep.monitoreo]);
-  const columnas = columnasSabana(controles, eventos, rango, ahora);
+  // El control más nuevo a la izquierda (7-dic-2026): la hoja abre en lo último, sin desplazarse.
+  const columnas = masNuevoPrimero(columnasSabana(controles, eventos, rango, ahora));
   const otros = otrosEventos(eventos, rango, ahora, controles);
   const evaluaciones = evaluacionesDe(eventos);
   // Los dias del rango, con cuantas columnas ocupa cada uno (encabezado agrupado).

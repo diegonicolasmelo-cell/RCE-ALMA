@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnasSabana, dvaCorta, bnmCorta, filasSabana, otrosEventos, sedacionCorta, ventilacionDeLaHoja } from "./sabana";
+import { columnasSabana, dvaCorta, masNuevoPrimero, bnmCorta, filasSabana, otrosEventos, sedacionCorta, ventilacionDeLaHoja } from "./sabana";
 import { unControl, unEvento, unaVentilacion } from "@core/fixtures";
 
 const SIN_MONITOREO = { capnografia: false, pic: false, dve: false };
@@ -90,6 +90,11 @@ describe("columnas por control y eventos aparte", () => {
   it("24 h por defecto; la estadía muestra todos los controles", () => {
     expect(columnasSabana(controles, eventos, "24H", ahora).map((c) => c.control.id)).toEqual(["b", "c", "d", "e"]);
     expect(columnasSabana(controles, eventos, "ESTADIA", ahora).map((c) => c.control.id)).toEqual(["a", "b", "c", "d", "e"]);
+  });
+  it("la hoja va del control más nuevo al más antiguo, y la línea del día queda al inicio de cada día", () => {
+    const cols = masNuevoPrimero(columnasSabana(controles, eventos, "ESTADIA", ahora));
+    expect(cols.map((c) => c.control.id)).toEqual(["e", "d", "c", "b", "a"]);
+    expect(cols.map((c) => c.nuevoDia)).toEqual([false, false, false, true, true]);
   });
   it("el evento de vía aérea se marca en la columna del control que generó", () => {
     const cols = columnasSabana(controles, eventos, "24H", ahora);

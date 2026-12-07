@@ -1579,3 +1579,6 @@ html:not(.celular) .mpc{min-height:100vh}
 .historia-medica{display:grid;gap:10px;padding:10px 12px}
 .historia-medica textarea{width:100%;font:inherit;padding:8px;border-radius:8px;border:1px solid #cfdad8}
 .historia-entrada{padding:10px 12px}
+/* Synapse con su logo en la esquina de la tarjeta del médico (7-dic-2026). */
+.btn-synapse{border:0;padding:0;background:#141414;border-radius:6px;line-height:0;cursor:pointer;flex:0 0 auto}
+.btn-synapse img{height:26px;width:auto;display:block;border-radius:6px}

@@ -1,11 +1,10 @@
 import { Calculator, FileText, FlaskConical, Sheet } from "lucide-react";
 import { Fragment, useState } from "react";
 import {
-  CAMAS_UNIDAD, ordenPorResidente, apkVigente, columnasApk, documentoApkHtml, bnmEnCurso, bnmVigente, calcularPbw, camaRce, diaDeEstadia, estadoProno, horasDeVm, nombreCama
+  CAMAS_UNIDAD, ordenPorResidente, bnmEnCurso, bnmVigente, calcularPbw, camaRce, diaDeEstadia, estadoProno, horasDeVm, nombreCama
 } from "@core/index";
 import type { Control, Episodio, EventoClinico, ValidacionApk } from "@core/index";
 import { AbrirConRut } from "./AbrirConRut";
-import { VisorHoja } from "./VisorHoja";
 import { useServicios } from "../app/contexto";
 import { useAhora, useConsulta } from "../app/hooks";
 import { X } from "lucide-react";
@@ -29,7 +28,7 @@ interface FilaMed { readonly ep: Episodio; readonly controles: readonly Control[
 
 /**
  * 🩺 Vista médica (30-nov-2026; tarjetas por cama el 6-dic-2026). Todas las camas, con las del R elegido arriba. Cada
- * tarjeta abre la Hoja de registro, los Exámenes y la Historia clínica, y deja registrar APACHE II, SOFA y Charlson.
+ * tarjeta abre la Hoja de registro, el Laboratorio y la Historia clínica, y Synapse con su logo (7-dic-2026), y deja registrar APACHE II, SOFA y Charlson.
  * Sin control, sin eventos, sin entrega ni ronda: el médico no toca nada del registro de kinesiología ni de ALMA.
  */
 export function VistaMedico() {
@@ -37,13 +36,12 @@ export function VistaMedico() {
   const ahora = useAhora(30_000);
   const pacientesRce = usePacientesRce((s) => s.porCama);
   const enlaces = usePacientesRce((s) => s.enlaces);
-  const [hoja, setHoja] = useState<{ titulo: string; html: string } | null>(null);
   const residentePorPid = usePacientesRce((s) => s.residentePorPid);
   const sesion = useApp((s) => s.sesion);
   const [consultaAbierta, setConsulta] = useState<{ episodioId: string; pestana: PestanaConsulta } | null>(null);
   const [evaluando, setEvaluando] = useState<string | null>(null);
   const [miR, setMiR] = useState<string | null>(() => { try { const r = localStorage.getItem(CLAVE_R); return r && RS.includes(r) ? r : null; } catch { return null; } });
-  useAtras(consultaAbierta !== null || hoja !== null || evaluando !== null, () => { setConsulta(null); setHoja(null); setEvaluando(null); });
+  useAtras(consultaAbierta !== null || evaluando !== null, () => { setConsulta(null); setEvaluando(null); });
   const filas = useConsulta<readonly FilaMed[] | null>(
     async () => {
       return (await repo.camasActivas()).map((c) => ({ ep: c.ep, controles: c.controles, eventos: c.eventos, apks: c.apks ?? [] }));
@@ -78,10 +76,9 @@ export function VistaMedico() {
       {!miR && <p className="small muted" style={{ margin: 0 }}>Elige tu R para ver primero tus camas. Las demás siguen abiertas.</p>}
       {miR && deMiR === 0 && <p className="small muted" style={{ margin: 0 }}>El RCE no tiene camas asignadas a {miR}. Se ven todas.</p>}
       {ordenadas.map((f, i) => {
-        const { ep, controles, eventos, apks } = f;
+        const { ep, controles, eventos } = f;
         const cama = ep.cama;
         const r = rDe(f);
-        const apk = apkVigente(apks, ep.id, ahora);
         const ultimo = controles.at(-1) ?? null;
         const minutos = ultimo ? Math.max(0, Math.round((ahora.getTime() - Date.parse(ultimo.registradoEn)) / 60000)) : null;
         const pac = pacientesRce.get(Number(camaRce(cama)));
@@ -97,21 +94,18 @@ export function VistaMedico() {
                 <b className="cama-num">{nombreCama(cama)}</b>
                 {r ? <span className="chip-r" title="Residente a cargo (asignación del RCE)">{r}</span> : null}
               </span>
+              {/* 7-dic-2026 (Diego): Synapse con su logo, en la esquina de la tarjeta. */}
+              <AbrirConRut logo rut={pac?.rut ?? ""} enlaces={enlaces} cama={nombreCama(cama)} />
             </header>
             {pac?.nombre && <div className="paciente-rce"><b>{pac.nombre}</b>{pac.edad ? <span className="small muted"> · {pac.edad} años</span> : null}</div>}
             <div className="small ink2 ficha-medico">{[pac?.rut ? `RUT ${pac.rut}` : null, `Ingreso ${fechaIngreso(ep.ingresadoEn)}`].filter(Boolean).join(" · ")}</div>
-            <AbrirConRut rut={pac?.rut ?? ""} enlaces={enlaces} cama={nombreCama(cama)} />
             <div className="small ink2">
               {dia !== null && <b className="dia-estadia">Día {dia} · </b>}
               {textoViaCama(ep, horasDeVm(ep, eventos, null, ahora))}
             </div>
             <MetasChips ep={ep} eventos={eventos} ultimo={ultimo} pbw={calcularPbw(ep.tallaCm, ep.sexo)} />
+            {/* La APK no va para el médico (Diego, 7-dic-2026). */}
             <div className="row" style={{ gap: 6 }}>
-              {apks.length > 0 ? (
-                <button type="button" className="pildora-btn" aria-label={`Ver APK · ${nombreCama(cama)}`} onClick={() => setHoja({ titulo: `APK · ${nombreCama(cama)}`, html: documentoApkHtml({ apks: columnasApk(apks, ep.id), runPaciente: "", servicio: "UCI Adulto" }) })}>
-                  <Pildora tipo={apk ? (apk.resultado === "CUMPLE" ? "good" : "crit") : ""}>{apk ? (apk.resultado === "CUMPLE" ? "APK firmada" : "APK no cumple") : "APK pendiente"} ›</Pildora>
-                </button>
-              ) : <Pildora tipo="">APK pendiente</Pildora>}
               {prono.enProno && <Pildora tipo="warn">Prono {prono.horasAcumuladas} h</Pildora>}
               {bnm && <Pildora tipo="crit">BNM</Pildora>}
             </div>
@@ -120,26 +114,26 @@ export function VistaMedico() {
               {ultimo ? (
                 <b>{ultimo.hora}{minutos !== null && minutos >= 60 && <span className="hace"> · hace {haceTexto(minutos)}</span>}</b>
               ) : <b className="muted">sin controles</b>}
-              <button type="button" className="linkbtn ver-sabana-cama" aria-label={`Hoja de registro · ${nombreCama(cama)}`} onClick={() => setConsulta({ episodioId: ep.id, pestana: "hoja" })}>
-                <Sheet size={14} aria-hidden /> Hoja de registro
+              {/* 7-dic-2026 (Diego): la Historia va donde estaba la Hoja de registro, que pasa a ser el primer botón. */}
+              <button type="button" className="linkbtn ver-sabana-cama" aria-label={`Historia clínica · ${nombreCama(cama)}`} onClick={() => setConsulta({ episodioId: ep.id, pestana: "historia" })}>
+                <FileText size={14} aria-hidden /> Historia
               </button>
             </div>
             <div className="botones-cama">
-              <button type="button" className="btn primary" aria-label={`Exámenes · ${nombreCama(cama)}`} onClick={() => setConsulta({ episodioId: ep.id, pestana: "examenes" })}>
-                <FlaskConical size={15} aria-hidden /> Exámenes
+              <button type="button" className="btn primary" aria-label={`Hoja de registro · ${nombreCama(cama)}`} onClick={() => setConsulta({ episodioId: ep.id, pestana: "hoja" })}>
+                <Sheet size={15} aria-hidden /> Hoja de registro
+              </button>
+              <button type="button" className="btn" aria-label={`Laboratorio · ${nombreCama(cama)}`} onClick={() => setConsulta({ episodioId: ep.id, pestana: "examenes" })}>
+                <FlaskConical size={15} aria-hidden /> Laboratorio
               </button>
               <button type="button" className="btn" aria-label={`Escalas · ${nombreCama(cama)}`} onClick={() => setEvaluando(cama)}>
                 <Calculator size={15} aria-hidden /> Escalas
-              </button>
-              <button type="button" className="btn" aria-label={`Historia clínica · ${nombreCama(cama)}`} onClick={() => setConsulta({ episodioId: ep.id, pestana: "historia" })}>
-                <FileText size={15} aria-hidden /> Historia
               </button>
             </div>
           </article>
           </Fragment>
         );
       })}
-      {hoja && <VisorHoja titulo={hoja.titulo} html={hoja.html} onCerrar={() => setHoja(null)} />}
       {consultaAbierta && (
         <ConsultaCama pacientes={consulta} inicial={consultaAbierta.episodioId} pestanaInicial={consultaAbierta.pestana} ahora={ahora} medico onCerrar={() => setConsulta(null)} />
       )}

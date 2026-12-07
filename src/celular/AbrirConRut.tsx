@@ -1,6 +1,7 @@
 import { FlaskConical, ImageIcon } from "lucide-react";
 import { useState } from "react";
 import type { EnlacesRce } from "@core/index";
+import { useApp } from "../app/store";
 
 /**
  * Synapse desde la tarjeta de la cama (28-nov-2026, Diego: «cobas y Synapse copian el RUT que
@@ -25,8 +26,9 @@ function copiar(texto: string): boolean {
   }
 }
 
-export function AbrirConRut({ rut, enlaces, cama, conLis = false }: { rut: string; enlaces: EnlacesRce | null; cama: string; /** Solo en un PC del hospital: el laboratorio no responde fuera de esa red. */ conLis?: boolean }) {
+export function AbrirConRut({ rut, enlaces, cama, conLis = false, logo = false }: { rut: string; enlaces: EnlacesRce | null; cama: string; /** Solo en un PC del hospital: el laboratorio no responde fuera de esa red. */ conLis?: boolean; /** Solo el logo de Synapse, chico, para la esquina de la tarjeta del médico (7-dic-2026); el aviso va al toast. */ logo?: boolean }) {
   const [aviso, setAviso] = useState<string | null>(null);
+  const avisar = useApp((s) => s.avisar);
   // cobas no va en el celular (Diego, 28-nov-2026): el laboratorio solo responde dentro de la red del
   // hospital, y el teléfono no está en ella. Synapse sí abre desde el celular.
   const lis = conLis && enlaces?.lis ? enlaces.lis : "";
@@ -34,9 +36,18 @@ export function AbrirConRut({ rut, enlaces, cama, conLis = false }: { rut: strin
   const abrir = (url: string, donde: string): void => {
     const ok = copiar(rut);
     const w = window.open(url, "_blank", "noopener");
-    setAviso(!w ? "El navegador bloqueó la pestaña: permite las ventanas emergentes." : ok ? `RUT copiado: pégalo en el buscador de ${donde}.` : `No se pudo copiar. El RUT es ${rut}.`);
+    const texto = !w ? "El navegador bloqueó la pestaña: permite las ventanas emergentes." : ok ? `RUT copiado: pégalo en el buscador de ${donde}.` : `No se pudo copiar. El RUT es ${rut}.`;
+    if (logo) { avisar(texto); return; }
+    setAviso(texto);
     setTimeout(() => setAviso(null), 6000);
   };
+  if (logo) {
+    return enlaces.synapse ? (
+      <button type="button" className="btn-synapse" aria-label={`Synapse · ${cama}`} title="Copia el RUT y abre Synapse" onClick={() => abrir(enlaces.synapse, "Synapse")}>
+        <img src={`${import.meta.env.BASE_URL}synapse.png`} alt="Synapse" />
+      </button>
+    ) : null;
+  }
   return (
     <div className="abrir-rut">
       {enlaces.synapse && (

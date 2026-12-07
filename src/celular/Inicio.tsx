@@ -32,7 +32,7 @@ import {
   Wrench,
   WifiOff,
   X } from "lucide-react";
-import { CAMAS_UNIDAD, contextoFiltros, ETIQUETA_MODALIDAD, describirEvento, esViaAereaArtificial, hallazgosPendientes, hallazgosSugeridos, etiquetaTurno, etiquetaRol, eventosSinMonitorizar, nombreCama, turnoDe, turnosVisiblesMisControles, HORAS_GRACIA_MIS_CONTROLES } from "@core/index";
+import { CAMAS_UNIDAD, contextoFiltros, ETIQUETA_MODALIDAD, describirEvento, esViaAereaArtificial, hallazgosPendientes, hallazgosSugeridos, sinAnulados, etiquetaTurno, etiquetaRol, eventosSinMonitorizar, nombreCama, turnoDe, turnosVisiblesMisControles, HORAS_GRACIA_MIS_CONTROLES } from "@core/index";
 import type { Control, ElementoCircuito, Episodio, EventoClinico, TurnoGuardia } from "@core/index";
 import { baseEvento } from "./eventos-ui";
 import { ACENTOS, useApp } from "../app/store";
@@ -91,6 +91,25 @@ export interface Aviso {
   readonly episodioId?: string;
   /** Aviso de filtro (29-nov-2026): el botón dice «Cambiar» y registra el cambio ahí mismo. */
   readonly filtro?: ElementoCircuito;
+}
+
+/**
+ * Las alertas del médico (Diego, 7-dic-2026): «los eventos que anoten los kinesiólogos», sacando los cambios de
+ * filtros y TrachCare y la KTM. Tampoco entran los registros de trámite (correcciones, anulaciones, ronda de
+ * equipos, notas de entrega, controles de la PVE) ni lo que anotó un médico. Las de las últimas 12 horas, lo más
+ * nuevo arriba; las graves en rojo.
+ */
+const FUERA_ALERTA_MEDICO: ReadonlySet<string> = new Set(["CAMBIO_HMEF", "CAMBIO_FILTRO", "TERAPIA_FISICA", "ANULACION_EVENTO", "CORRECCION_EVENTO", "RONDA_EQUIPOS", "CAMBIO_EQUIPOS", "NOTA_ENTREGA", "CONTROL_PVE", "REEVAL_POST_EXTUB", "HISTORIA_MEDICA"]);
+const GRAVES_MEDICO: ReadonlySet<string> = new Set(["AUTOEXTUBACION", "REINTUBACION", "FALLA_POST_EXTUB", "PCR", "EVENTO_CENTINELA", "DECANULACION"]);
+export const HORAS_ALERTA_MEDICO = 12;
+export function avisosMedico(resumen: readonly ResumenCama[], esDeMedico: (rut: string) => boolean, ahora: Date = new Date()): Aviso[] {
+  const desde = ahora.getTime() - HORAS_ALERTA_MEDICO * 3600_000;
+  return resumen
+    .flatMap((r) => sinAnulados(r.eventos)
+      .filter((e) => !FUERA_ALERTA_MEDICO.has(e.tipo) && !esDeMedico(e.rutAutor) && Date.parse(e.registradoEn) >= desde && Date.parse(e.registradoEn) <= ahora.getTime() + 60_000)
+      .map((e) => ({ e, r })))
+    .sort((a, b) => (a.e.registradoEn < b.e.registradoEn ? 1 : -1))
+    .map(({ e, r }) => ({ id: e.id, tipo: GRAVES_MEDICO.has(e.tipo) ? "crit" : "warn", titulo: `${nombreCama(r.ep.cama)} · ${e.hora}`, detalle: describirEvento(e, r.eventos) }));
 }
 
 /** Lo pendiente: eventos sin su control de monitorización y lo que no sube. Nada que decida el clínico. */
@@ -433,15 +452,15 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
 }
 
 /** La campana: lo pendiente, y con un toque a la cama. */
-export function PanelAvisos({ avisos, onCerrar }: { avisos: readonly Aviso[]; onCerrar: () => void }) {
+export function PanelAvisos({ avisos, onCerrar, medico = false }: { avisos: readonly Aviso[]; onCerrar: () => void; /** Las alertas del médico: eventos de kinesiología, solo para leer. */ medico?: boolean }) {
   const irA = useApp((s) => s.irA);
   const [cambiando, setCambiando] = useState<Aviso | null>(null);
   return (
     <div className="velo-inicio" onClick={onCerrar}>
       <section className="hoja-mas" role="dialog" aria-label="Avisos" onClick={(e) => e.stopPropagation()}>
         <div className="asa" aria-hidden />
-        <h2>Avisos</h2>
-        {avisos.length === 0 && <p className="muted" style={{ textAlign: "center" }}>Nada pendiente.</p>}
+        <h2>{medico ? "Eventos de kinesiología" : "Avisos"}</h2>
+        {avisos.length === 0 && <p className="muted" style={{ textAlign: "center" }}>{medico ? `Sin eventos de kinesiología en las últimas ${HORAS_ALERTA_MEDICO} horas.` : "Nada pendiente."}</p>}
         <div className="elige-cama">
           {avisos.map((a) => (
             <div key={a.id} className="aviso-con-cambio">

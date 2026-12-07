@@ -32,6 +32,8 @@ export function ConsultaCama({ pacientes, inicial, pestanaInicial = "hoja", ahor
 }) {
   const [idx, setIdx] = useState(() => Math.max(0, pacientes.findIndex((p) => p.ep.id === inicial)));
   const [pestana, setPestana] = useState<PestanaConsulta>(pestanaInicial);
+  // Para el médico los exámenes se llaman «Laboratorio», como el botón de su tarjeta (Diego, 7-dic-2026).
+  const etiquetaPestana = (k: PestanaConsulta, t: string): string => (medico && k === "examenes" ? "Laboratorio" : t);
   const pellizco = usePellizco<HTMLDivElement>(pestana !== "historia");
   const pac = pacientes[idx];
   if (!pac) return null;
@@ -43,12 +45,12 @@ export function ConsultaCama({ pacientes, inicial, pestanaInicial = "hoja", ahor
     <div className="sabana-cel fa-capa consulta-cama" role="dialog" aria-label={`Consulta · ${nombreCama(ep.cama)}`}>
       <div className="sabana-cel-cab">
         <button type="button" className="fa-flecha fa-cerrar" aria-label="Volver" onClick={onCerrar}><X size={18} aria-hidden /></button>
-        <h2>{PESTANAS.find(([k]) => k === pestana)?.[1]} · {nombreCama(ep.cama)}</h2>
+        <h2>{etiquetaPestana(pestana, PESTANAS.find(([k]) => k === pestana)?.[1] ?? "")} · {nombreCama(ep.cama)}</h2>
         <BotonHorizontal />
       </div>
       {extra && <div className="sabana-cel-extra">{extra(ep)}</div>}
       <div className="fa-pestanas" role="tablist" aria-label="Qué ver">
-        {PESTANAS.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={pestana === k} onClick={() => setPestana(k)}>{t}</button>)}
+        {PESTANAS.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={pestana === k} onClick={() => setPestana(k)}>{etiquetaPestana(k, t)}</button>)}
       </div>
       <div className="sabana-cel-cuerpo" ref={pellizco.ref}>
         <div className="sabana-zoom" style={{ zoom: pestana === "historia" ? 1 : pellizco.zoom }}>

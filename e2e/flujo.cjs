@@ -1628,7 +1628,19 @@ async function esperarServidor() {
         await m.locator(".velo-inicio").waitFor({ state: "detached" });
         // 6-dic-2026: tarjetas por cama. Cada tarjeta tiene sus cuatro accesos y nada de la kinesiología ni de ALMA.
         const tarjeta = m.locator(".tarjeta-medico").first();
-        for (const t of ["Hoja de registro", "Exámenes", "Escalas", "Historia"]) assert.equal(await tarjeta.locator(`button:has-text("${t}")`).count(), 1, "con " + t);
+        for (const t of ["Hoja de registro", "Laboratorio", "Escalas", "Historia"]) assert.equal(await tarjeta.locator(`button:has-text("${t}")`).count(), 1, "con " + t);
+        // 7-dic-2026 (Diego): Hoja de registro primero; la Historia donde estaba la hoja; sin APK.
+        assert.deepEqual((await tarjeta.locator(".botones-cama button").allTextContents()).map((t) => t.trim()), ["Hoja de registro", "Laboratorio", "Escalas"]);
+        assert.equal(await m.locator('.tarjeta-medico :text("APK")').count(), 0, "el médico no ve la APK");
+        if (process.env.FOTO_MEDICO && viewport.width < 500) await m.screenshot({ path: process.env.FOTO_MEDICO });
+        // Las alertas del médico: los eventos de kinesiología (sin filtros, TrachCare ni KTM).
+        await m.click('[aria-label^="Avisos"]');
+        assert.equal(await m.locator('[role=dialog][aria-label="Avisos"] h2').textContent(), "Eventos de kinesiología");
+        const alertas = await m.locator('[role=dialog][aria-label="Avisos"] .fila-aviso').allTextContents();
+        assert.ok(!alertas.some((t) => /HME|filtro|TrachCare|KTM|Terapia física/i.test(t)), alertas.join(" | "));
+        if (process.env.FOTO_MEDICO && viewport.width < 500) await m.screenshot({ path: process.env.FOTO_MEDICO.replace(".png", "-alertas.png") });
+        await m.click(".velo-inicio", { position: { x: 5, y: 5 } });
+        await m.locator(".velo-inicio").waitFor({ state: "detached" });
         for (const t of ["Monitorización", "Eventos", "Dar de alta", "Ingresar"]) assert.equal(await m.locator(`button:has-text("${t}")`).count(), 0, "sin " + t);
         // R1/R2/R3: se elige y se puede cambiar; se siguen viendo TODAS las camas.
         const total = await m.locator(".tarjeta-medico").count();
@@ -1641,10 +1653,10 @@ async function esperarServidor() {
         await tarjeta.locator('button:has-text("Hoja de registro")').click();
         const capa = m.locator('[role=dialog][aria-label^="Consulta"]');
         await capa.waitFor();
-        assert.deepEqual(await capa.locator("[role=tab]").allTextContents(), ["Hoja de registro", "Exámenes", "Evaluaciones", "Historia clínica"]);
+        assert.deepEqual(await capa.locator("[role=tab]").allTextContents(), ["Hoja de registro", "Laboratorio", "Evaluaciones", "Historia clínica"]);
         assert.ok((await capa.locator(".sabana-vista, .consulta-vacia").count()) > 0, "hoja de registro o estado vacío");
         assert.equal(await capa.locator('[role=tab]:has-text("Control")').count(), 0, "sin «control para ALMA»");
-        await capa.locator('[role=tab]:text-is("Exámenes")').click();
+        await capa.locator('[role=tab]:text-is("Laboratorio")').click();
         await capa.locator(".examenes-cama").waitFor();
         if (viewport.width < 500) {
           // Historia clínica: la escribe el médico, queda con su nombre y la hora.

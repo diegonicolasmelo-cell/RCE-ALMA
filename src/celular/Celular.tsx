@@ -39,7 +39,7 @@ import type { ErrorSync } from "../datos/sync";
 import { ReconectarCelular } from "../app/ConectarCelular";
 import { temaEfectivo, useApp } from "../app/store";
 import { AZUL_MARINO, CabeceraMarca, PaisajeCoquimbo, FONDO_DIA, FONDO_NOCHE, useColorBarras } from "../app/Marca";
-import { Ayuda, EVENTO_ATRAS, BarraInferior, CabeceraInicio, HojaMas, MisControles, PanelAvisos, PanelCuenta, TituloVista, avisosDe, useBarraOculta } from "./Inicio";
+import { Ayuda, EVENTO_ATRAS, BarraInferior, CabeceraInicio, HojaMas, MisControles, PanelAvisos, PanelCuenta, TituloVista, avisosDe, avisosMedico, useBarraOculta } from "./Inicio";
 import type { AccionMas, EstadoSync, ResumenCama } from "./Inicio";
 import { Paisaje } from "./Paisaje";
 import type { TabCelular } from "../app/store";
@@ -346,7 +346,7 @@ export function Celular() {
   const turno = turnoDe(ahora);
   const estadoSync: EstadoSync = { online, pendientes, noSube: Boolean(errorSync) && pendientes > 0, sincronizar: () => void sincronizarAhora() };
   // El médico no tiene tareas de kinesiología: sin campana de pendientes.
-  const avisos = lectura ? [] : avisosDe(resumen, estadoSync, esMia, ahora);
+  const avisos = lectura ? avisosMedico(resumen, (rut) => buscarProfesional(rut)?.rol === "MEDICO", ahora) : avisosDe(resumen, estadoSync, esMia, ahora);
   /** Franja fina de las vistas de un paciente: quien registra, el turno y la conexion. */
   const cabecera = (
       <div className="cel-top">
@@ -371,7 +371,7 @@ export function Celular() {
       {!lectura && <BarraInferior vista={v} oculta={barraOculta} soloLectura={lectura} onIr={(x) => irA(x)} onMas={() => setHojaMas("menu")} onEvaluar={() => setHojaMas("evaluacion")} />}
       {hojaMas && !lectura && <HojaMas key={hojaMas} accionInicial={hojaMas === "menu" ? null : hojaMas} episodios={episodios} esMia={esMia} onCerrar={() => setHojaMas(null)} />}
       {panel === "cuenta" && <PanelCuenta nombre={sesion.nombre} rol={sesion.rol} turno={turno} nMias={mias.length} sync={estadoSync} onCerrar={() => setPanel(null)} onSalir={() => setSesion(null)} />}
-      {panel === "avisos" && <PanelAvisos avisos={avisos} onCerrar={() => setPanel(null)} />}
+      {panel === "avisos" && <PanelAvisos avisos={avisos} medico={lectura} onCerrar={() => setPanel(null)} />}
       <TecladoPropio />
     </div>
   );

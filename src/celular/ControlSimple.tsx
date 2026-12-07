@@ -102,7 +102,7 @@ function Num(props: { id: string; campo?: string; valor: string; etiqueta: strin
   );
 }
 
-function Fila({ etiqueta, unidad, ayuda, children, clase = "", dv, fantasma, marcada }: { etiqueta: ReactNode; unidad?: string; ayuda?: ReactNode; children: ReactNode; clase?: string; /** Clave de la casilla para el dictado por voz. */ dv?: string; /** Lo oído por voz, aún sin escribir. */ fantasma?: string | undefined; /** Escrita por dictado y aún sin guardar. */ marcada?: boolean }) {
+function Fila({ etiqueta, unidad, ayuda, children, clase = "", dv, fantasma, marcada, previo }: { etiqueta: ReactNode; unidad?: string; ayuda?: ReactNode; /** Lo del control anterior («Último: x», Diego 7-dic-2026). */ previo?: string | undefined; children: ReactNode; clase?: string; /** Clave de la casilla para el dictado por voz. */ dv?: string; /** Lo oído por voz, aún sin escribir. */ fantasma?: string | undefined; /** Escrita por dictado y aún sin guardar. */ marcada?: boolean }) {
   return (
     <div className={`fila ${clase}${fantasma !== undefined ? " voz-oida" : ""}${marcada ? " voz-marcada" : ""}`} data-voz={dv}>
       <span className="et">
@@ -110,6 +110,7 @@ function Fila({ etiqueta, unidad, ayuda, children, clase = "", dv, fantasma, mar
         {unidad && <span className="u"> {unidad}</span>}
         {fantasma !== undefined && <em className="voz-fantasma">{fantasma}</em>}
         {ayuda && <span className="ayuda">{ayuda}</span>}
+        {previo !== undefined && <span className="previo">Último: {previo}</span>}
       </span>
       {children}
     </div>
@@ -118,6 +119,11 @@ function Fila({ etiqueta, unidad, ayuda, children, clase = "", dv, fantasma, mar
 
 export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
   const { ep, ultimo, b, editar, pbw } = ctx;
+  // «Último: x» junto a cada casilla (Diego, 7-dic-2026): el valor del control anterior, como referencia.
+  const previo = (v: number | string | null | undefined): { previo?: string } => (v === null || v === undefined || v === "" ? {} : { previo: String(v) });
+  const gAnt = ultimo?.glasgow;
+  const previoGcs = gAnt && (gAnt.ocular !== null || gAnt.motora !== null) ? `${gAnt.ocular ?? "–"}-${gAnt.verbal ?? "T"}-${gAnt.motora ?? "–"}` : null;
+  const ventAnt = (ultimo?.ventilacion ?? {}) as unknown as Record<string, number | string | null | undefined>;
   const eventoMonitorizar = useApp((s) => s.eventoMonitorizar);
   const evento = eventoMonitorizar?.episodioId === ep.id ? eventoMonitorizar : null;
   const { local } = useServicios();
@@ -272,10 +278,10 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
         <Fila etiqueta="Hora del control" ayuda={cuando(horaControl)}>
           <input id="in-hora-control" data-campo="horaControl" type="time" value={horaControl} onChange={(e) => editar((x) => ({ ...x, horaControl: e.target.value }))} />
         </Fila>
-        <Fila etiqueta="Frec. cardiaca" unidad="lpm" {...vz("fc")}>
+        <Fila etiqueta="Frec. cardiaca" unidad="lpm" {...vz("fc")} {...previo(ultimo?.fc)}>
           <Num id="in-fc" campo="fc" etiqueta="Frecuencia cardiaca" valor={b.fc} onCambio={set("fc")} />
         </Fila>
-        <Fila etiqueta="P. arterial" unidad="mmHg" {...vz("pa")}>
+        <Fila etiqueta="P. arterial" unidad="mmHg" {...vz("pa")} {...previo(ultimo && ultimo.pas !== null && ultimo.pad !== null ? `${ultimo.pas}/${ultimo.pad}` : null)}>
           <div className="par">
             <Num id="in-pas" campo="pas" etiqueta="Presión sistólica" valor={b.pas} onCambio={set("pas")} />
             <span>/</span>
@@ -285,10 +291,10 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
         <Fila etiqueta="PAM" unidad="mmHg">
           <div id="calc-pam" className="calc" aria-live="polite">{textoNum(pam)}</div>
         </Fila>
-        <Fila etiqueta="SpO₂" unidad="%" {...vz("spo2")}>
+        <Fila etiqueta="SpO₂" unidad="%" {...vz("spo2")} {...previo(ultimo?.spo2)}>
           <Num id="in-spo2" campo="spo2" etiqueta="Saturación" valor={b.spo2} onCambio={set("spo2")} />
         </Fila>
-        <Fila etiqueta="Glasgow" unidad="O · V · M" clase="gcs" {...vz("gcs")}>
+        <Fila etiqueta="Glasgow" unidad="O · V · M" clase="gcs" {...vz("gcs")} {...previo(previoGcs)}>
           <div className="tres">
             <label><span>O</span><Num id="in-gcs-o" campo="glasgow" etiqueta="Glasgow ocular, 1 a 4" teclado={tecladoRango(1, 4)} valor={b.glasgow.ocular === null ? "" : String(b.glasgow.ocular)} onCambio={setGlasgow("ocular", 4)} /></label>
             {artificial ? (
@@ -299,9 +305,9 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
             <label><span>M</span><Num id="in-gcs-m" campo="glasgow" etiqueta="Glasgow motor, 1 a 6" teclado={tecladoRango(1, 6)} valor={b.glasgow.motora === null ? "" : String(b.glasgow.motora)} onCambio={setGlasgow("motora", 6)} /></label>
           </div>
         </Fila>
-        {m.capnografia && <Fila etiqueta="EtCO₂" unidad="mmHg"><Num id="in-neuro-etco2" etiqueta="EtCO2" valor={b.neuro.etco2} onCambio={(v) => setNeuro({ etco2: v })} /></Fila>}
-        {m.pic && <Fila etiqueta="PIC" unidad="mmHg" ayuda={`PPC ${textoNum(calcularPpc(pam, medicionDe(b.neuro.pic)))}`}><Num id="in-neuro-pic" etiqueta="PIC" valor={b.neuro.pic} onCambio={(v) => setNeuro({ pic: v })} /></Fila>}
-        {m.dve && <Fila etiqueta="Altura DVE" unidad="cmH₂O"><Num id="in-neuro-dve" etiqueta="Altura DVE" valor={b.neuro.dveAltura} onCambio={(v) => setNeuro({ dveAltura: v })} /></Fila>}
+        {m.capnografia && <Fila etiqueta="EtCO₂" unidad="mmHg" {...previo(ultimo?.neuro?.etco2)}><Num id="in-neuro-etco2" etiqueta="EtCO2" valor={b.neuro.etco2} onCambio={(v) => setNeuro({ etco2: v })} /></Fila>}
+        {m.pic && <Fila etiqueta="PIC" unidad="mmHg" {...previo(ultimo?.neuro?.pic)} ayuda={`PPC ${textoNum(calcularPpc(pam, medicionDe(b.neuro.pic)))}`}><Num id="in-neuro-pic" etiqueta="PIC" valor={b.neuro.pic} onCambio={(v) => setNeuro({ pic: v })} /></Fila>}
+        {m.dve && <Fila etiqueta="Altura DVE" unidad="cmH₂O" {...previo(ultimo?.neuro?.dveAlturaCmH2O)}><Num id="in-neuro-dve" etiqueta="Altura DVE" valor={b.neuro.dveAltura} onCambio={(v) => setNeuro({ dveAltura: v })} /></Fila>}
 
         <div className="sub-grupo">Infusiones en curso</div>
         {activas.map((def) => {
@@ -336,7 +342,7 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
         {/* Despues de las infusiones: con sedoanalgesia en curso se mide SAS; sin ella, la vigilia. */}
         <div className="sub-grupo">{sedada ? "Sedación" : "Conciencia"}</div>
         {sedada ? (
-          <Fila etiqueta="SAS" unidad="1-7" ayuda={b.sas === null ? undefined : ESCALA_SAS.find((e) => e.val === b.sas)?.label} {...vz("sas")}>
+          <Fila etiqueta="SAS" unidad="1-7" ayuda={b.sas === null ? undefined : ESCALA_SAS.find((e) => e.val === b.sas)?.label} {...vz("sas")} {...previo(ultimo?.sas)}>
             <Num id="in-sas" campo="sas" etiqueta="SAS, 1 a 7" teclado={tecladoRango(1, 7)} valor={b.sas === null ? "" : String(b.sas)} onCambio={(v) => { const n = digito(v, 1, 7); if (n !== undefined) editar((x) => ({ ...x, sas: n as ValorSas | null })); }} />
           </Fila>
         ) : (
@@ -469,7 +475,7 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
               const bloq = bloqueado && (c.campo === "pPlateau" || c.campo === "compliance");
               const esVt = c.campo === "vtProgramado" || c.campo === "vtEspirado";
               return (
-                <Fila key={c.campo} etiqueta={c.etiqueta} {...(c.campo === "ie" ? {} : { unidad: c.unidad })} clase={bloq ? "bloq" : ""}
+                <Fila key={c.campo} etiqueta={c.etiqueta} {...(c.campo === "ie" ? {} : { unidad: c.unidad })} clase={bloq ? "bloq" : ""} {...previo(ventAnt[c.campo])}
                   ayuda={esVt ? <span className="esc">{mlKg(b.vent[c.campo])}</span> : c.campo === "ie" && ieAuto.current !== null && b.vent.ie === ieAuto.current ? "Igual al control anterior" : undefined} {...vz(c.campo)}>
                   {c.campo === "ie"
                     ? <span className="ie-par"><span className="ie-uno" aria-hidden>1 :</span><Num id="in-vent-ie" campo="ie" etiqueta="I:E, lo que va después del 1:" valor={b.vent.ie} onCambio={(v) => { ieAuto.current = null; setVent("ie", v); }} /></span>

@@ -670,6 +670,10 @@ async function esperarServidor() {
       await cel.click('[role=tab]:has-text("Control")');
       assert.equal(await cel.inputValue("#in-fc"), "");
       assert.ok(!(await cel.getAttribute("#in-fc", "placeholder")), "nada pre-rellenado");
+      // «Último: x» (Diego, 7-dic-2026): la lectura anterior se ve como referencia, sin rellenar la casilla.
+      assert.match(await cel.textContent('.fila:has(#in-fc) .previo'), /^Último: \d+$/);
+      assert.match(await cel.textContent('.fila:has(#in-pas) .previo'), /^Último: \d+\/\d+$/);
+      if (process.env.FOTO_ULTIMO) { await cel.locator('.fila:has(#in-fc)').scrollIntoViewIfNeeded(); await cel.screenshot({ path: process.env.FOTO_ULTIMO }); }
       assert.equal(await cel.inputValue("#in-inf-noradrenalina-dosis"), "0.03");
       await cel.click('button[aria-label="Subir Noradrenalina"]');
       assert.equal(await cel.inputValue("#in-inf-noradrenalina-dosis"), "0.04", "▲ sube un paso");

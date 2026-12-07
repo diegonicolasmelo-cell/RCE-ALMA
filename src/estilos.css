@@ -416,6 +416,7 @@ input.casilla{width:3.9em;min-height:42px;text-align:center;font:600 16px var(--
 .hoja-simple .fila > .et{font-weight:600;font-size:14.5px}
 .hoja-simple .fila .u{color:var(--ink-2);font-weight:400;font-size:13px}
 .hoja-simple .fila .ayuda{display:block;color:var(--ink-2);font-weight:400;font-size:12px}
+.hoja-simple .fila .previo{display:block;color:var(--ink-2);font-weight:500;font-size:12px;font-variant-numeric:tabular-nums}
 .hoja-simple .ayuda.esc,.hoja-simple .esc{color:var(--accent);font-weight:600}
 .hoja-simple .ayuda.dva.baja{color:var(--good-ink)} .hoja-simple .ayuda.dva.media{color:var(--warn-ink)} .hoja-simple .ayuda.dva.alta{color:var(--crit-ink);font-weight:600}
 .hoja-simple .fila input,.hoja-simple .fila select{width:100%;min-width:0;height:38px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);font:600 16px var(--font-data);text-align:center;padding:0 4px;box-sizing:border-box}

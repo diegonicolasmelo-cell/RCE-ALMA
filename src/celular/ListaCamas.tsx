@@ -201,10 +201,14 @@ export function ListaCamas() {
                 <LogOut size={15} aria-hidden /> Dar de alta
               </button>}
             </header>
-            {pacientesRce.get(Number(camaRce(ep.cama)))?.nombre && (
-              <div className="paciente-rce">
-                <b>{pacientesRce.get(Number(camaRce(ep.cama)))!.nombre}</b>
-                {pacientesRce.get(Number(camaRce(ep.cama)))!.edad ? <span className="small muted"> · {pacientesRce.get(Number(camaRce(ep.cama)))!.edad} años</span> : null}
+            {/* 7-dic-2026 (Diego): Synapse con su logo, al lado del nombre del paciente (también para los kines). */}
+            {(pacientesRce.get(Number(camaRce(ep.cama)))?.nombre || pacientesRce.get(Number(camaRce(ep.cama)))?.rut) && (
+              <div className="paciente-rce con-synapse">
+                <span>
+                  {pacientesRce.get(Number(camaRce(ep.cama)))?.nombre && <b>{pacientesRce.get(Number(camaRce(ep.cama)))!.nombre}</b>}
+                  {pacientesRce.get(Number(camaRce(ep.cama)))?.edad ? <span className="small muted"> · {pacientesRce.get(Number(camaRce(ep.cama)))!.edad} años</span> : null}
+                </span>
+                <AbrirConRut logo rut={pacientesRce.get(Number(camaRce(ep.cama)))?.rut ?? ""} enlaces={enlacesRce} cama={nombreCama(ep.cama)} />
               </div>
             )}
             {/* Médico UCI (28-nov-2026, Diego: «el RUT, la edad, la fecha de ingreso de cada paciente»). */}
@@ -213,7 +217,6 @@ export function ListaCamas() {
                 {[pacientesRce.get(Number(camaRce(ep.cama)))?.rut ? `RUT ${pacientesRce.get(Number(camaRce(ep.cama)))!.rut}` : null, `Ingreso ${fechaIngreso(ep.ingresadoEn)}`].filter(Boolean).join(" · ")}
               </div>
             )}
-            <AbrirConRut rut={pacientesRce.get(Number(camaRce(ep.cama)))?.rut ?? ""} enlaces={enlacesRce} cama={nombreCama(ep.cama)} />
             {!lectura && dudasRce.get(ep.id) && <PreguntaMismo ep={ep} ingresoRce={dudasRce.get(ep.id)!} />}
             {!lectura && (esNombreProvisorio(pacientesRce.get(Number(camaRce(ep.cama)))?.nombre) || !pacientesRce.get(Number(camaRce(ep.cama)))?.rut) && (
               <button type="button" className="linkbtn btn-completar-rce" onClick={() => setCompletar(ep)}>Completar en el RCE (nombre, RUT) ›</button>
@@ -290,7 +293,7 @@ export function ListaCamas() {
             return (
               <>
                 {lectura && <span className="small ink2">{[pr?.nombre || null, pr?.edad ? `${pr.edad} años` : null, pr?.rut ? `RUT ${pr.rut}` : null, `Ingreso ${fechaIngreso(e.ingresadoEn)}`].filter(Boolean).join(" · ")}</span>}
-                <AbrirConRut rut={pr?.rut ?? ""} enlaces={enlacesRce} cama={nombreCama(e.cama)} />
+                <AbrirConRut logo rut={pr?.rut ?? ""} enlaces={enlacesRce} cama={nombreCama(e.cama)} />
               </>
             );
           }} />

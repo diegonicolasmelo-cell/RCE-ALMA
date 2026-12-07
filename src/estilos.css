@@ -1582,3 +1582,5 @@ html:not(.celular) .mpc{min-height:100vh}
 /* Synapse con su logo en la esquina de la tarjeta del médico (7-dic-2026). */
 .btn-synapse{border:0;padding:0;background:#141414;border-radius:6px;line-height:0;cursor:pointer;flex:0 0 auto}
 .btn-synapse img{height:26px;width:auto;display:block;border-radius:6px}
+.paciente-rce.con-synapse{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.paciente-rce.con-synapse > span{min-width:0}

@@ -1,3 +1,4 @@
+import { Supervision } from "../supervision/Supervision";
 import { useEffect, useState } from "react";
 import { useFavicon } from "./Logo";
 import { buscarProfesional, tituloProfesional } from "@core/index";
@@ -76,7 +77,7 @@ export function App() {
   const ancho = useAncho();
   // Médico UCI en un PC (28-nov-2026): el mismo enlace y la misma cuenta abren Kaptus de escritorio.
   // 30-nov-2026 (Diego): el médico en el PC ve la MISMA vista simple que en el celular (no la estación).
-  const medicoPc = ruta === "celular" && sesion?.rol === "MEDICO" && ancho;
+  const medicoPc = ruta === "celular" && (sesion?.rol === "MEDICO" || sesion?.rol === "SUPERVISION") && ancho;
   useFavicon(ruta === "estacion" ? "estacion" : "csv");
   // El celular es una app de pantalla fija (igual en iPhone y Android); la estacion es una pagina normal.
   useEffect(() => {
@@ -110,6 +111,8 @@ export function App() {
     <ServiciosContext.Provider value={servicios}>
       {ruta === "estacion" ? (
         <Estacion />
+      ) : sesion?.rol === "SUPERVISION" ? (
+        <Supervision />
       ) : sesion ? (
         <ProveedorFranja>
           <Resguardo

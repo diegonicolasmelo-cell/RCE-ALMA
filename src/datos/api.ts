@@ -1,3 +1,5 @@
+import type { PautaAplicada, RegistroPauta } from "../supervision/tipos";
+import { VERSION_PCIAAS, cumplePauta, pautaDe } from "../supervision/catalogo";
 import type { CamaCensoRce, EnlacesRce, EquipoRce, HistoriaEntrega, ItemParaRce, PacienteRce, TomaExamen } from "@core/index";
 
 /** Un movimiento de equipo hacia el RCE. tipo: CAMA (con `detalle` = n° de cama), BODEGA, EQUIPOS, PRESTAMO, PASILLO. */
@@ -52,7 +54,7 @@ export interface DatosNube {
 }
 
 export type ResultadoLogin =
-  | { readonly ok: true; readonly correo: string }
+  | { readonly ok: true; readonly correo: string; readonly pase?: string; readonly paseVence?: string }
   | { readonly ok: false; readonly error: string };
 
 export type Resultado<T> = ({ readonly ok: true } & T) | { readonly ok: false; readonly error: string };
@@ -99,6 +101,10 @@ export interface ClienteApi {
   guardarHistoria(correo: string, cama: number, texto: string): Promise<Resultado<{ historia: HistoriaEntrega }>>;
   /** 6-dic-2026: exámenes de UN episodio del RCE (por su pid, nunca por cama). No se guardan en el teléfono. */
   leerExamenes(pid: string): Promise<Resultado<{ tomas: readonly TomaExamen[]; estado?: string }>>;
+  /** 📋 Pautas IAAS (7-dic-2026): exigen el PASE del login de Supervisión o Coordinación (el candado está en el servidor). */
+  pautaGuardar(pase: string, registro: RegistroPauta): Promise<Resultado<{ id: string; cumple?: string; repetida?: boolean }>>;
+  pautaListar(pase: string, mes: string): Promise<Resultado<{ mes: string; items: readonly PautaAplicada[]; servicio?: string }>>;
+  pautaAnular(pase: string, id: string): Promise<Resultado<{ id: string }>>;
 }
 
 // ---------------------------------------------------------------------------
@@ -187,7 +193,8 @@ export function crearApiRemota(t: Transporte, cfg: { readonly appToken: string; 
 
     async login(correo, pin) {
       const r = await post({ token: cfg.appToken, accion: "login", correo, pin });
-      return r["ok"] === true ? { ok: true, correo: String(r["correo"] ?? correo) } : { ok: false, error: errorDe(r) };
+      if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
+      return { ok: true, correo: String(r["correo"] ?? correo), ...(typeof r["pase"] === "string" ? { pase: r["pase"] as string, paseVence: String(r["paseVence"] ?? "") } : {}) };
     },
 
     async definirPin(correo, pinActual, pinNuevo) {
@@ -251,6 +258,21 @@ export function crearApiRemota(t: Transporte, cfg: { readonly appToken: string; 
           })
         : [];
       return { ok: true, tomas, ...(typeof r["estado"] === "string" ? { estado: r["estado"] } : {}) };
+    },
+
+    async pautaGuardar(pase, registro) {
+      const r = await post({ token: cfg.appToken, accion: "pautaGuardar", pase, registro });
+      return r["ok"] === true ? { ok: true, id: String(r["id"] ?? registro.id), ...(typeof r["cumple"] === "string" ? { cumple: r["cumple"] as string } : {}), ...(r["repetida"] === true ? { repetida: true } : {}) } : { ok: false, error: errorDe(r) };
+    },
+
+    async pautaListar(pase, mes) {
+      const r = await post({ token: cfg.appToken, accion: "pautaListar", pase, mes });
+      return r["ok"] === true ? { ok: true, mes: String(r["mes"] ?? mes), items: Array.isArray(r["items"]) ? (r["items"] as PautaAplicada[]) : [], ...(typeof r["servicio"] === "string" ? { servicio: r["servicio"] as string } : {}) } : { ok: false, error: errorDe(r) };
+    },
+
+    async pautaAnular(pase, id) {
+      const r = await post({ token: cfg.appToken, accion: "pautaAnular", pase, id });
+      return r["ok"] === true ? { ok: true, id } : { ok: false, error: errorDe(r) };
     },
 
     async leerHistorias(camas) {
@@ -382,11 +404,19 @@ export const PIN_DEMO = "Kine";
 
 export function crearApiLocal(): ClienteApi {
   const referencias = new Map<string, ReferenciaNube>();
+  const pautasDemo: PautaAplicada[] = [];
+  const paseDemo = (pase: string): { nombre: string } | null => {
+    const prof = pase.startsWith("demo-") ? buscarProfesional(pase.slice(5)) : undefined;
+    return prof && (prof.rol === "SUPERVISION" || prof.rol === "COORDINACION") ? { nombre: prof.nombre } : null;
+  };
   return {
     local: true,
     async login(correo, pin) {
-      if (!buscarProfesional(correo)) return { ok: false, error: "USUARIO_NO_ENCONTRADO" };
-      return pin.trim().toLowerCase() === PIN_DEMO.toLowerCase() ? { ok: true, correo } : { ok: false, error: "PIN_INCORRECTO" };
+      const prof = buscarProfesional(correo);
+      if (!prof) return { ok: false, error: "USUARIO_NO_ENCONTRADO" };
+      if (pin.trim().toLowerCase() !== PIN_DEMO.toLowerCase()) return { ok: false, error: "PIN_INCORRECTO" };
+      // Demostración: Supervisión y Coordinación reciben un pase como en el servidor real.
+      return prof.rol === "SUPERVISION" || prof.rol === "COORDINACION" ? { ok: true, correo, pase: `demo-${prof.correo}`, paseVence: new Date(Date.now() + 12 * 3600_000).toISOString() } : { ok: true, correo };
     },
     async definirPin() {
       return { ok: true };
@@ -408,6 +438,31 @@ export function crearApiLocal(): ClienteApi {
     async leerExamenes() {
       // Sin servidor no hay exámenes del RCE: solo los gases anotados en el celular.
       return { ok: true, tomas: [] };
+    },
+    // Pautas IAAS en la demostración: viven solo en la memoria de esta pestaña (mismo candado que el servidor).
+    async pautaGuardar(pase, reg) {
+      const quien = paseDemo(pase);
+      if (!quien) return { ok: false, error: "SESION_PAUTAS" };
+      if (pautasDemo.some((x) => x.id === reg.id)) return { ok: true, id: reg.id, repetida: true };
+      const p = pautaDe(reg.pagina);
+      if (!p) return { ok: false, error: "PAUTA_DESCONOCIDA" };
+      const v = cumplePauta(reg.respuestas, p.requisitos.length);
+      const cumple = v === null ? "" : v ? "SI" : "NO";
+      pautasDemo.push({ id: reg.id, fecha: reg.fecha, registrado: new Date().toISOString(), pagina: reg.pagina, version: VERSION_PCIAAS, aplico: quien.nombre,
+        supervisado: reg.supervisado ?? "", estamento: reg.estamento ?? "", cama: reg.cama ? String(reg.cama) : "", paciente: reg.cama ? `CP-${reg.cama}` : "",
+        producto: reg.producto ?? "", respuestas: [...reg.respuestas], cumple, observacion: reg.observacion ?? "", anulada: false, origen: "supervision" });
+      return { ok: true, id: reg.id, cumple };
+    },
+    async pautaListar(pase, mes) {
+      if (!paseDemo(pase)) return { ok: false, error: "SESION_PAUTAS" };
+      return { ok: true, mes, items: pautasDemo.filter((x) => x.fecha.slice(0, 7) === mes), servicio: "UCI Adulto" };
+    },
+    async pautaAnular(pase, id) {
+      if (!paseDemo(pase)) return { ok: false, error: "SESION_PAUTAS" };
+      const i = pautasDemo.findIndex((x) => x.id === id);
+      if (i < 0) return { ok: false, error: "NO_EXISTE" };
+      pautasDemo[i] = { ...pautasDemo[i]!, anulada: true };
+      return { ok: true, id };
     },
     async ubicarEquipos(_correo, movimientos) {
       // Sin servidor (demo): se da por hecho; el inventario de ejemplo se ajusta en la pantalla.

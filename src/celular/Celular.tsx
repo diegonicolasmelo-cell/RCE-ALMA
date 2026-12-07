@@ -1,3 +1,4 @@
+import { Supervision } from "../supervision/Supervision";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Lock, Wifi, WifiOff } from "lucide-react";
 import {
@@ -393,6 +394,7 @@ export function Celular() {
   // 30-nov-2026 (Diego): el médico ve UNA pantalla (camas en una línea, la sábana al tocar), sin menú.
   if (lectura) return marcoInicio(<VistaMedico />, "camas");
   if (buscandoElegido && vista === "cama") return <div className="app-cel">{cabecera}<p className="muted" style={{ padding: 16 }}>Cargando…</p></div>;
+  if (vista === "supervision" && sesion.rol === "COORDINACION") return <Supervision onVolver={() => irA("camas")} />;
   if (vista === "pcr") return <div className="app-cel"><CodigoPcr /><TecladoPropio /></div>;
   if (vista === "elegir") return <div className="app-cel inicio elegir"><CabeceraMarca mini />{cabeceraInicio}<ElegirCamas /><PaisajeCoquimbo />{panel === "cuenta" && <PanelCuenta nombre={sesion.nombre} rol={sesion.rol} turno={turno} nMias={mias.length} sync={estadoSync} onCerrar={() => setPanel(null)} onSalir={() => setSesion(null)} />}</div>;
   if (vistaInicio) return marcoInicio(vistaInicio);

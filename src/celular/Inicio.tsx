@@ -394,6 +394,9 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
           {rol !== "MEDICO" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("elegir"); }}>
             <BedDouble size={22} aria-hidden /><span>Mis camas de hoy</span><ChevronRight size={18} aria-hidden />
           </button>}
+          {rol === "COORDINACION" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("supervision"); }}>
+            <ClipboardList size={22} aria-hidden /><span>Pautas IAAS · Supervisión<small>Tablero, archivo y hojas de Enfermería</small></span><ChevronRight size={18} aria-hidden />
+          </button>}
           {rol !== "MEDICO" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("ayuda"); }}>
             <CircleHelp size={22} aria-hidden /><span>Ayuda y tutorial</span><ChevronRight size={18} aria-hidden />
           </button>}

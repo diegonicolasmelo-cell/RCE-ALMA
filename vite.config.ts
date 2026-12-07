@@ -35,6 +35,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,png,svg}"],
+        // Las 21 hojas PCIAAS (fondos de la hoja impresa, ~1 MB) solo las usa Supervisión: no se precargan en cada celular.
+        globIgnores: ["pautas/**"],
         navigateFallback: "index.html",
         // Solo se precargan los archivos de la app. Las llamadas a Apps Script (otro dominio)
         // NO pasan por la cache: los datos clinicos viven en IndexedDB, no en la cache del navegador.

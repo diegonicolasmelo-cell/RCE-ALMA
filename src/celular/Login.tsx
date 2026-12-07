@@ -1,3 +1,4 @@
+import { guardarPase } from "../supervision/pase";
 import { useEffect, useState } from "react";
 import { CORREO_DEMO, buscarProfesional, buscarUsuario, tituloProfesional } from "@core/index";
 import type { Profesional } from "@core/index";
@@ -55,7 +56,8 @@ export function Login() {
     await guardarMeta(db, CLAVE_SESION, { rut: prof.correo, desde: Date.now() } satisfies SesionGuardada);
     setSesion({ rut: prof.correo, nombre: tituloProfesional(prof), rol: prof.rol });
     // Cada ingreso pregunta cuales son hoy tus camas (el médico, de solo lectura, las ve todas).
-    useApp.setState(prof.rol === "MEDICO" ? { vista: "camas", misCamas: [] } : { vista: "elegir" });
+    // Supervisión (Enfermería) llega a sus pautas; no elige camas.
+    useApp.setState(prof.rol === "MEDICO" ? { vista: "camas", misCamas: [] } : prof.rol === "SUPERVISION" ? { vista: "camas", misCamas: [] } : { vista: "elegir" });
   };
 
   const entrarConHuella = async (h: HuellaGuardada): Promise<void> => {
@@ -113,6 +115,8 @@ export function Login() {
     const r = await api.login(prof.correo, pin);
     setCargando(false);
     if (r.ok) {
+      // Supervisión y Coordinación: el pase de las pautas IAAS (12 h) queda en este equipo.
+      if (r.pase) await guardarPase(db, { correo: prof.correo, pase: r.pase, vence: r.paseVence ?? "" });
       // En un celular con lector, se ofrece la huella una vez (salvo que ya la tenga o dijo que no).
       const yaTiene = huellas.some((h) => h.correo === prof.correo);
       const dijoNo = ((await leerMeta<string[]>(db, CLAVE_HUELLA_NO)) ?? []).includes(prof.correo);
@@ -182,14 +186,14 @@ export function Login() {
         <span className="ico"><UserRound size={28} aria-hidden /></span>
         <div>
           <h1>Acceso al sistema</h1>
-          <p>Ingresa con tu correo y contraseña</p>
+          <p>Ingresa con tu usuario y contraseña</p>
         </div>
       </div>
 
       {fase === "ingreso" ? (
         <>
           <div className="f">
-            <label htmlFor="rut"><Mail size={16} aria-hidden /> Correo</label>
+            <label htmlFor="rut"><Mail size={16} aria-hidden /> Usuario</label>
             <input
               id="rut"
               inputMode="email"
@@ -197,7 +201,7 @@ export function Login() {
               autoCapitalize="none"
               spellCheck={false}
               value={rut}
-              placeholder="tucorreo@…"
+              placeholder="tu correo o tu nombre"
               onChange={(e) => setRut(e.target.value)}
               style={{ textAlign: "left", fontFamily: "var(--font-ui)" }}
             />

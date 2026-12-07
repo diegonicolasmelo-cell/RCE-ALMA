@@ -4,8 +4,9 @@ import { CORREO_DEMO, DOTACION_DEMO, buscarProfesional, buscarUsuario, dotacion,
 afterEach(() => fijarDotacion(DOTACION_DEMO));
 
 describe("dotación de demostración", () => {
-  it("16 profesionales y un médico de solo lectura, con correos inventados, sin RUT", () => {
-    expect(DOTACION_DEMO).toHaveLength(17);
+  it("16 profesionales, un médico de solo lectura y Supervisión (2), con correos inventados, sin RUT", () => {
+    expect(DOTACION_DEMO).toHaveLength(19);
+    expect(DOTACION_DEMO.filter((p) => p.rol === "SUPERVISION").map((p) => p.nombre)).toEqual(["Jefatura UCIA", "Subrogancia UCIA"]);
     expect(DOTACION_DEMO.filter((p) => p.rol === "MEDICO").map((p) => p.correo)).toEqual(["medico.uci@demo.upc"]);
     expect(DOTACION_DEMO.every((p) => p.correo.endsWith("@demo.upc"))).toBe(true);
     expect(DOTACION_DEMO.filter((p) => p.turno === "T3").map((p) => p.nombre)).toEqual(["Eduardo Gonzalez", "Diego Melo", "Karen Gonzalez"]);

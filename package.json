@@ -11,7 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "e2e": "node e2e/flujo.cjs",
+    "e2e": "node e2e/flujo.cjs && node e2e/supervision.cjs",
     "check": "npm run typecheck && npm test",
     "artefacto": "vite build -c vite.artefacto.config.ts && node scripts/armar-artefacto.cjs",
     "gas": "tsc --noEmit && vite build -c vite.gas.config.ts && node scripts/armar-gas.cjs",

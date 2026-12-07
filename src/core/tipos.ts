@@ -736,7 +736,8 @@ export interface Profesional {
   readonly turno: IdTurno;
   /** INTERNO: estudiante en practica (Diego, 19-nov-2026). Firma como «Int.», no como «Klgo.». */
   /** MEDICO (24-nov-2026): médico de la UCI, solo lectura (sábana, signos vitales y Entrega). */
-  readonly rol: "KINE_CLINICO" | "COORDINACION" | "INTERNO" | "MEDICO";
+  /** SUPERVISION (7-dic-2026): Enfermería (Jefatura / Subrogancia). Solo aplica pautas IAAS; no registra nada clínico. */
+  readonly rol: "KINE_CLINICO" | "COORDINACION" | "INTERNO" | "MEDICO" | "SUPERVISION";
   /** Ve el Museo mientras esta en prueba (columna «museo» de la hoja «usuarios»). */
   readonly museo?: boolean;
   /** Ve las 2 camas de prueba del RCE (columna «tester», 28-nov-2026: Álvaro). Lo que haga ahí también llega al RCE. */

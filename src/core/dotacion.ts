@@ -41,7 +41,10 @@ export const DOTACION_DEMO: readonly Profesional[] = [
   demo("Aline Campos", "REEMPLAZO"),
   demo("Scarlett Tabilo", "REEMPLAZO"),
   // Perfil de solo lectura (24-nov-2026): el médico de la UCI ve, no registra.
-  demo("Medico Uci", "REEMPLAZO", "MEDICO")
+  demo("Medico Uci", "REEMPLAZO", "MEDICO"),
+  // Supervisión · Enfermería (7-dic-2026): un mismo perfil, dos usuarios; solo aplica pautas IAAS.
+  demo("Jefatura UCIA", "REEMPLAZO", "SUPERVISION"),
+  demo("Subrogancia UCIA", "REEMPLAZO", "SUPERVISION")
 ];
 
 /** Correo de demostracion de Diego, para el aviso del modo demostracion y las pruebas. */
@@ -80,7 +83,7 @@ export function fijarDotacion(lista: readonly unknown[]): readonly Profesional[]
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo) || !nombre) return [];
     const turno = TURNOS.includes(o["turno"] as IdTurno) ? (o["turno"] as IdTurno) : "REEMPLAZO";
     const r = String(o["rol"] ?? "").toUpperCase();
-    const rol: Profesional["rol"] = r.startsWith("COORD") ? "COORDINACION" : r.startsWith("INTERN") ? "INTERNO" : r.startsWith("MED") || r.startsWith("MÉD") ? "MEDICO" : "KINE_CLINICO";
+    const rol: Profesional["rol"] = r.startsWith("SUPERV") ? "SUPERVISION" : r.startsWith("COORD") ? "COORDINACION" : r.startsWith("INTERN") ? "INTERNO" : r.startsWith("MED") || r.startsWith("MÉD") ? "MEDICO" : "KINE_CLINICO";
     const museo = /^(TRUE|SI|SÍ|1)$/i.test(String(o["museo"] ?? "").trim()) || o["museo"] === true;
     const tester = /^(TRUE|SI|SÍ|1)$/i.test(String(o["tester"] ?? "").trim()) || o["tester"] === true;
     return [{ correo, nombre, turno, rol, ...(museo ? { museo: true } : {}), ...(tester ? { tester: true } : {}) }];
@@ -110,12 +113,13 @@ export function buscarUsuario(texto: string): Profesional | undefined {
 
 /** Tratamiento profesional para la nota clinica: «Klgo.», o «Int.» para el interno. */
 export function tituloProfesional(p: Profesional): string {
+  if (p.rol === "SUPERVISION") return p.nombre;
   return `${p.rol === "INTERNO" ? "Int." : p.rol === "MEDICO" ? "Dr(a)." : "Klgo."} ${p.nombre}`;
 }
 
 /** Como se nombra el rol en la cuenta. */
 export function etiquetaRol(rol: Profesional["rol"]): string {
-  return rol === "COORDINACION" ? "Kinesiólogo · Coordinación" : rol === "INTERNO" ? "Interno de kinesiología" : rol === "MEDICO" ? "Médico UCI · consulta, historia clínica y escalas de gravedad" : "Kinesiólogo clínico";
+  return rol === "SUPERVISION" ? "Supervisión · Enfermería (pautas IAAS)" : rol === "COORDINACION" ? "Kinesiólogo · Coordinación" : rol === "INTERNO" ? "Interno de kinesiología" : rol === "MEDICO" ? "Médico UCI · consulta, historia clínica y escalas de gravedad" : "Kinesiólogo clínico";
 }
 
 /**
@@ -124,7 +128,7 @@ export function etiquetaRol(rol: Profesional["rol"]): string {
  * cualquier registro suyo: esconder botones no protege.
  */
 export function soloLectura(rol: Profesional["rol"] | undefined | null): boolean {
-  return rol === "MEDICO";
+  return rol === "MEDICO" || rol === "SUPERVISION";
 }
 
 
@@ -135,5 +139,6 @@ export function soloLectura(rol: Profesional["rol"] | undefined | null): boolean
  */
 export function puedeRegistrar(rol: Profesional["rol"] | undefined | null, ev: { readonly tipo: string; readonly escala?: string }): boolean {
   const soloMedico = ev.tipo === "HISTORIA_MEDICA" || (ev.tipo === "EVALUACION_PUNTUAL" && ["APACHE_II", "SOFA", "CHARLSON"].includes(String(ev.escala ?? "")));
+  if (rol === "SUPERVISION") return false;
   return rol === "MEDICO" ? soloMedico : !soloMedico;
 }

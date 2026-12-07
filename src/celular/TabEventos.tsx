@@ -191,7 +191,7 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
   useAtras(abierto !== null, cerrar);
 
   // Colegas que se pueden supervisar: todos menos médicos y quien aplica la pauta.
-  const colegasParaSupervisar = dotacion().filter((p) => p.rol !== "MEDICO" && p.correo !== rutAutor.trim().toLowerCase());
+  const colegasParaSupervisar = dotacion().filter((p) => p.rol !== "MEDICO" && p.rol !== "SUPERVISION" && p.correo !== rutAutor.trim().toLowerCase());
   const prono = estadoProno(eventos, ahora);
   const irA = useApp((s) => s.irA);
   // PVE: el mismo acceso que en la tarjeta de la cama (solo TET con el ultimo control en CPAP+PS).

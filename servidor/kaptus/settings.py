@@ -43,6 +43,8 @@ if not ALLOWED_HOSTS:
 
 INSTALLED_APPS = ["tens"]
 MIDDLEWARE = ["django.middleware.common.CommonMiddleware"]
+# El cuerpo puede llegar a 5 000 000 de caracteres (hasta 20 MB en UTF-8); la vista aplica el tope y responde FORMATO.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 20_000_000
 ROOT_URLCONF = "kaptus.urls"
 WSGI_APPLICATION = "kaptus.wsgi.application"
 

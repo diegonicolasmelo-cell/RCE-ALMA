@@ -72,28 +72,6 @@ def persona_activa(db, llave):
     return crear
 
 
-def _procesar(cuerpo, ahora):
-    """Mismo orden que tensProcesar de Logica.gs: LLAVE → acción → ACCION; una excepción → INTERNO.
-    (El punto de entrada HTTP real lo porta la Tarea 7.)"""
-    from tens.servicio import acceso, sincronizar
-
-    acciones = {
-        "entrar": acceso.entrar,
-        "activar": acceso.activar,
-        "sincronizar": sincronizar.sincronizar,
-        "salir": acceso.salir,
-    }
-    try:
-        if not acceso.llave_valida(cuerpo):
-            return {"ok": False, "error": "LLAVE"}
-        accion = acciones.get(cuerpo.get("accion")) if isinstance(cuerpo.get("accion"), str) else None
-        if accion is None:
-            return {"ok": False, "error": "ACCION"}
-        return accion(cuerpo, ahora)
-    except Exception:  # noqa: BLE001 — como el try/catch de tensProcesar
-        return {"ok": False, "error": "INTERNO"}
-
-
 @pytest.fixture
 def pedir(db, llave):
     """pedir(cuerpo, ahora=AHORA, con_llave=True) -> dict. Con con_llave=False el cuerpo va tal cual (puede no
@@ -102,7 +80,9 @@ def pedir(db, llave):
     def hacer(cuerpo, ahora=AHORA, con_llave=True):
         if con_llave:
             cuerpo = {"llave": llave, **cuerpo}
-        return _procesar(cuerpo, ahora)
+        from tens.servicio.procesar import procesar
+
+        return procesar(cuerpo, ahora)
 
     return hacer
 

@@ -17,6 +17,7 @@ export * from "./equipos";
 export * from "./sala";
 export * from "./infusiones";
 export * from "./eventos";
+export * from "./ajustes-rce";
 export * from "./apk";
 export * from "./borrador";
 export * from "./estadistica";

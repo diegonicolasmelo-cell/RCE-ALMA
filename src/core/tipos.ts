@@ -650,6 +650,20 @@ export type EventoClinico =
    * `origen: "RCE"` = la corrección se hizo en el PC y la trajo el servidor (no se reenvía al RCE).
    */
   | (EventoBase & { readonly tipo: "CORRECCION_EVENTO"; readonly corrigeId: Uuid; readonly en: string; readonly motivo: string; readonly origen?: "RCE" })
+  /**
+   * Coordinación editó en el PC (8-dic-2026, modo edición sobre la sábana del RCE): anuló o restauró un control o
+   * un evento, o corrigió valores de un control. Solo lo crea el servidor a partir del RCE; nunca vuelve al RCE.
+   * `valores` usa los nombres del RCE (KAP_FC, VENT_PEEP…): ver core/ajustes-rce.ts. No se borra nada.
+   */
+  | (EventoBase & {
+      readonly tipo: "AJUSTE_RCE";
+      readonly objeto: "control" | "evento";
+      readonly objetoId: Uuid;
+      readonly accion: "ANULA" | "RESTAURA" | "VALORES";
+      readonly valores?: Readonly<Record<string, string | number | null>>;
+      readonly motivo: string;
+      readonly origen: "RCE";
+    })
   /** Lo que anota quien RECIBE el turno en la tarjeta de la Entrega (Diego, 26-nov-2026). Sin cifras. */
   | (EventoBase & { readonly tipo: "NOTA_ENTREGA"; readonly texto: string })
   /**

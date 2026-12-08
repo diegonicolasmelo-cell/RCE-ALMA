@@ -10,6 +10,7 @@
 import type { Control, Episodio, EventoClinico, TipoEvento, ViaAerea } from "./tipos";
 import { EVENTOS_DE_RIESGO } from "./tipos";
 import { equiposParaVia, equiposSegunModalidad, ponerEnUso } from "./equipos";
+import { idsAnulados } from "./ajustes-rce";
 
 /** Duracion de protocolo de una prueba de ventilacion espontanea. */
 export const DURACION_PVE_MIN = 30;
@@ -100,6 +101,7 @@ export function viaAereaVigente(
       case "SUPERVISION_SUCCION":
       case "ANULACION_EVENTO":
       case "CORRECCION_EVENTO":
+      case "AJUSTE_RCE":
       case "NOTA_ENTREGA":
       case "HISTORIA_MEDICA":
         break;
@@ -293,10 +295,14 @@ export function aplicarEventoAEpisodio(ep: Episodio, ev: EventoClinico): Episodi
   return r;
 }
 
-/** Los eventos que cuentan: sin los anulados por coordinación ni las marcas de anulación. */
+/**
+ * Los eventos que cuentan: sin los anulados por coordinación ni las marcas de anulación. Desde el 8-dic-2026
+ * también vale lo editado en el PC (AJUSTE_RCE): un evento restaurado en el RCE vuelve a contar.
+ */
 export function sinAnulados(eventos: readonly EventoClinico[]): readonly EventoClinico[] {
-  const anulados = new Set(eventos.filter((e) => e.tipo === "ANULACION_EVENTO").map((e) => (e as Extract<EventoClinico, { tipo: "ANULACION_EVENTO" }>).anulaId));
-  const vivos = anulados.size ? eventos.filter((e) => e.tipo !== "ANULACION_EVENTO" && !anulados.has(e.id)) : eventos;
+  if (!eventos.some((e) => e.tipo === "ANULACION_EVENTO" || e.tipo === "AJUSTE_RCE")) return conCorrecciones(eventos);
+  const anulados = idsAnulados(eventos);
+  const vivos = eventos.filter((e) => e.tipo !== "ANULACION_EVENTO" && e.tipo !== "AJUSTE_RCE" && !anulados.has(e.id));
   return conCorrecciones(vivos);
 }
 

@@ -218,6 +218,8 @@ export function eventoRceDe(e: EventoClinico): string | null {
     case "ANULACION_EVENTO": return e.origen === "RCE" ? null : "ANULACION";
     // Corrección de hora (26-nov-2026). La que vino del RCE no se le devuelve.
     case "CORRECCION_EVENTO": return e.origen === "RCE" ? null : "CORRECCION";
+    // Lo editado en el PC (8-dic-2026): vino del RCE, no se le devuelve.
+    case "AJUSTE_RCE": return null;
     // Lo que anota quien recibe la entrega: es del celular, no va al RCE.
     case "NOTA_ENTREGA": return "NOTA_ENTREGA";
     // Cambio de cama (23-nov-2026): el RCE mueve al paciente igual que «mover a cama vacía».

@@ -1,4 +1,4 @@
-import { DUPLICADO_CERRADO, normalizarControl, sinAnulados } from "@core/index";
+import { DUPLICADO_CERRADO, conAjustesRce, normalizarControl, sinAnulados } from "@core/index";
 import type { Control, Episodio, EventoClinico, IdentidadPaciente, ValidacionApk } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { useConsulta } from "../app/hooks";
@@ -55,7 +55,8 @@ export function useDatosUnidad(): DatosUnidad {
         episodios,
         // 6-dic-2026: un episodio repetido que el celular cerró solo no es un egreso: no cuenta en el REM ni en el archivo.
         todosEpisodios: ultimaVersion(todos).filter((e) => e.egreso?.destino !== DUPLICADO_CERRADO),
-        controles: agrupar(controles.map(normalizarControl)),
+        // 8-dic-2026: sin lo que Coordinación anuló en el PC y con sus valores corregidos.
+        controles: agrupar(conAjustesRce(controles.map(normalizarControl), eventos)),
         eventos: agrupar(sinAnulados(eventos)),
         apks: agrupar(apks),
         identidades: new Map(ids.map((i) => [i.episodioId, i] as const)),

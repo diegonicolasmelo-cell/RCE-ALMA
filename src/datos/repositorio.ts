@@ -6,7 +6,7 @@
  */
 
 import { aplicarEventoAEpisodio, usoPorModo, equiposDeLaCama, equiposDelTraslado, eventosAutomaticosDelControl, sinAnulados } from "@core/index";
-import { camasPruebaVisibles, esCamaPrueba, juntarPorCama, normalizarControl, esControlRepetido, sinControlesRepetidos } from "@core/index";
+import { camasPruebaVisibles, esCamaPrueba, juntarPorCama, normalizarControl, esControlRepetido, sinControlesRepetidos, conAjustesRce } from "@core/index";
 import type { CamaJuntada } from "@core/index";
 import type { Control, Episodio, EventoClinico, MotivoEgreso, ValidacionApk } from "@core/index";
 import type { BaseLocal } from "./db";
@@ -156,9 +156,10 @@ export class Repositorio {
   }
 
   async controlesDe(episodioId: string): Promise<readonly Control[]> {
-    const c = await this.db.controles.where("episodioId").equals(episodioId).toArray();
+    const [c, ev] = await Promise.all([this.db.controles.where("episodioId").equals(episodioId).toArray(), this.db.eventos.where("episodioId").equals(episodioId).toArray()]);
     // Las copias que ya se guardaron por un toque doble (antes del 8-dic-2026) no se muestran.
-    return sinControlesRepetidos(c.map(normalizarControl).sort((a, b) => a.registradoEn.localeCompare(b.registradoEn)));
+    // Lo que Coordinación anuló o corrigió en el PC (8-dic-2026) vale aquí también.
+    return conAjustesRce(sinControlesRepetidos(c.map(normalizarControl).sort((a, b) => a.registradoEn.localeCompare(b.registradoEn))), ev);
   }
 
   async eventosDe(episodioId: string): Promise<readonly EventoClinico[]> {

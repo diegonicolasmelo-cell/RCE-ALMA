@@ -1,5 +1,5 @@
 import { Supervision } from "../supervision/Supervision";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Lock, Wifi, WifiOff } from "lucide-react";
 import {
   apkVigente,
@@ -61,12 +61,14 @@ import { EntregaCel } from "./EntregaCel";
 import { RondaCel } from "./RondaCel";
 import { ElegirCamas, claveMisCamas } from "./ElegirCamas";
 import { Evaluaciones } from "./Evaluaciones";
-import { VistaMedico } from "./VistaMedico";
 import { ListaCamas } from "./ListaCamas";
 import { CLAVE_CODIGO_PCR, CodigoPcr } from "./CodigoPcr";
 import { TabKine } from "./TabKine";
 import { TabPve } from "./TabPve";
 import { useCargarPacientesRce } from "./pacientesRce";
+
+// Solo el médico la abre: se carga bajo demanda y el celular del kinesiólogo parte más liviano.
+const VistaMedico = lazy(() => import("./VistaMedico").then((m) => ({ default: m.VistaMedico })));
 
 // 25-nov-2026 (Diego): el control es SOLO control. Secreciones, tos y deglución van al final del control (también
 // en ventilados), la auscultación sale y los eventos se registran en su pantalla (tarjeta → Eventos, o el «+»).
@@ -95,7 +97,10 @@ export function Celular() {
   const setSesion = useApp((s) => s.setSesion);
   const franja = useFranja();
   const online = useOnline();
-  const ahora = useAhora(1000);
+  // Cada 30 s alineado al reloj (cambia justo al cambiar el minuto), no cada segundo: un tic por segundo
+  // re-renderizaba todo el árbol del celular. Nada de aquí muestra segundos (el cronómetro del código PCR
+  // tiene su propio reloj). Lo que se GUARDA usa la hora real del momento (new Date()), no este valor.
+  const ahora = useAhora(30_000);
   useCargarPacientesRce();
 
   // Camas de prueba (23-nov-2026): solo para quien ve lo que está en prueba (columna «museo») o es tester
@@ -392,7 +397,7 @@ export function Celular() {
   // libres listas para ingresar a pie de cama. Nunca una pantalla sin salida.
   // Solo lectura: ninguna vista que registre (control, eventos, evaluaciones, PVE, ronda, código PCR).
   // 30-nov-2026 (Diego): el médico ve UNA pantalla (camas en una línea, la sábana al tocar), sin menú.
-  if (lectura) return marcoInicio(<VistaMedico />, "camas");
+  if (lectura) return marcoInicio(<Suspense fallback={<p className="muted" style={{ padding: 16 }}>Cargando…</p>}><VistaMedico /></Suspense>, "camas");
   if (buscandoElegido && vista === "cama") return <div className="app-cel">{cabecera}<p className="muted" style={{ padding: 16 }}>Cargando…</p></div>;
   if (vista === "supervision" && sesion.rol === "COORDINACION") return <Supervision onVolver={() => irA("camas")} />;
   if (vista === "pcr") return <div className="app-cel"><CodigoPcr /><TecladoPropio /></div>;

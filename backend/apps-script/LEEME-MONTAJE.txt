@@ -109,6 +109,31 @@ Ojo: la URL /exec sirve la VERSION IMPLEMENTADA. Si se pega y no se hace "Nueva
 version", el equipo sigue viendo la anterior.
 
 
+
+ACTIVADOR DE LAS CORRECCIONES DEL RCE (una sola vez, desde el 7-dic-2026)
+-----------------------------------------------------------------------
+
+Las correcciones de hora que coordinacion hace EN EL RCE las trae un activador
+por tiempo, no la descarga de los celulares (que antes podia quedar esperando
+al RCE hasta 20 segundos). Solo hace falta si el enlace con el RCE esta
+encendido (propiedades RCE_URL y RCE_TOKEN).
+
+1. En el editor de Apps Script, a la izquierda: Activadores (icono de reloj).
+2. "Agregar activador" (abajo a la derecha):
+     Funcion que se ejecutara:          correccionesRcePorReloj
+     Implementacion:                    Principal
+     Fuente del evento:                 Segun la hora
+     Tipo de activador:                 Temporizador por minutos
+     Intervalo:                         Cada 5 minutos
+   Guardar. Si pide permisos, aceptalos.
+3. Debe quedar UNO solo. Para comprobarlo: Ejecuciones (icono de lista) muestra
+   correccionesRcePorReloj cada 5 minutos, terminada sin error.
+
+Si el activador no existe o deja de correr, a los 15 minutos la descarga vuelve
+a traer las correcciones como antes: no se pierde ninguna, solo vuelve a ser
+mas lenta. Con el activador, una correccion hecha en el RCE llega a los
+celulares en hasta 5 minutos (antes, hasta 1 minuto).
+
 LO QUE NO FUNCIONA DENTRO DE APPS SCRIPT (y por que)
 ----------------------------------------------------
 

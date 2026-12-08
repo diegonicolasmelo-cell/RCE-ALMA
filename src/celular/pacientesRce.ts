@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { CAMAS_UNIDAD, camaRce } from "@core/index";
 import type { CamaCensoRce, EnlacesRce, PacienteRce } from "@core/index";
 import { useServicios } from "../app/contexto";
+import { repetirMientrasVisible } from "../app/hooks";
 import { useApp } from "../app/store";
 import { aplicarReflejoRce } from "./reflejoRce";
 
@@ -39,7 +40,7 @@ export const usePacientesRce = create<EstadoPacientesRce>((set) => ({
 
 const CADA_MS = 3 * 60_000;
 
-/** Pide nombre y edad al abrir y cada 3 minutos mientras la app está abierta y con señal. */
+/** Pide nombre y edad al abrir y cada 3 minutos mientras la app está a la vista y con señal. */
 export function useCargarPacientesRce(): void {
   const { api, repo, db } = useServicios();
   // Solo un perfil que escribe refleja lo del RCE (el médico no sube nada al servidor).
@@ -58,8 +59,8 @@ export function useCargarPacientesRce(): void {
         if (escribe && r.censo?.length) void aplicarReflejoRce(r.censo, repo, db, new Date()).catch(() => {});
       }).catch(() => {});
     };
-    cargar();
-    const t = setInterval(cargar, CADA_MS);
-    return () => { vivo = false; clearInterval(t); };
+    // Solo con la app a la vista: en segundo plano se pausa y al volver se pide enseguida.
+    const detener = repetirMientrasVisible(cargar, CADA_MS);
+    return () => { vivo = false; detener(); };
   }, [api, repo, db, escribe]);
 }

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import type { EquipoRce } from "@core/index";
 import { useServicios } from "../app/contexto";
+import { repetirMientrasVisible } from "../app/hooks";
 
 /**
  * Inventario de equipos del RCE para la sala en 8 bits (25-nov-2026). Vive en memoria; se pide al
@@ -45,8 +46,8 @@ export function useCargarInventarioRce(): void {
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       void api.leerInventario().then((r) => { if (vivo && r.ok) useInventarioRce.getState().poner(r.equipos); }).catch(() => {});
     };
-    cargar();
-    const t = setInterval(cargar, 2 * 60_000);
-    return () => { vivo = false; clearInterval(t); };
+    // Solo con la app a la vista: en segundo plano se pausa y al volver se pide enseguida.
+    const detener = repetirMientrasVisible(cargar, 2 * 60_000);
+    return () => { vivo = false; detener(); };
   }, [api]);
 }

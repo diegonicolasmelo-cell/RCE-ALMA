@@ -1,0 +1,75 @@
+"""Validación de forma de un registro entrante (port de tensTextoCorto y tensNormalizarRegistro)."""
+import math
+
+from tens.formato import iso, leer_iso, numero_json
+from tens.logica.sumas import CLASES
+
+_INVALIDO = object()  # el `undefined` de Logica.gs: tipo equivocado
+
+
+def _numero(v: object) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def texto_corto(v: object, maximo: int) -> object:
+    """None si falta o queda vacío; _INVALIDO si no es texto; si no, recortado a `maximo` unidades UTF-16 (como JS)."""
+    if v is None:
+        return None
+    if not isinstance(v, str):
+        return _INVALIDO
+    t = v.strip()
+    if t == "":
+        return None
+    if len(t) <= maximo // 2:  # caso rápido: ni con pares sustitutos pasa del tope
+        return t
+    return t.encode("utf-16-le")[: maximo * 2].decode("utf-16-le", errors="ignore")
+
+
+def normalizar(b: object) -> "dict | None":
+    """Registro limpio con solo los campos de RegistroTens, o None si la forma no es válida."""
+    if not isinstance(b, dict):
+        return None
+    pid = b.get("pid")
+    if not isinstance(pid, str) or not pid or len(pid) > 64:
+        return None
+    cama = b.get("cama")
+    if not _numero(cama):
+        return None
+    tipo = b.get("tipo")
+    if tipo not in ("TEMPERATURA", "PERDIDA"):
+        return None
+    h = leer_iso(b.get("horaControl"))  # sin Z ni desfase → None (diferencia deliberada 5)
+    if h is None:
+        return None
+    corrige = b.get("corrige")
+    if corrige is not None and (not isinstance(corrige, str) or not corrige or len(corrige) > 64):
+        return None
+    anulado = b.get("anulado") is True
+    temp_c = b.get("tempC")
+    if temp_c is not None and not _numero(temp_c):
+        return None
+    clase = b.get("clase")
+    if clase is not None and clase not in CLASES:
+        return None
+    ml = b.get("ml")
+    if ml is not None and (not _numero(ml) or math.floor(ml) != ml or ml <= 0):
+        return None
+    no_medida = texto_corto(b.get("noMedida"), 60)
+    obs = texto_corto(b.get("obs"), 140)
+    motivo = texto_corto(b.get("motivo"), 140)
+    if _INVALIDO in (no_medida, obs, motivo):
+        return None
+    if anulado and corrige is None:
+        return None
+    if not anulado:
+        if tipo == "TEMPERATURA" and temp_c is None:
+            return None
+        if tipo == "PERDIDA" and (clase is None or (ml is None and no_medida is None)):
+            return None
+    return {
+        "id": b.get("id"), "pid": pid, "cama": numero_json(cama), "tipo": tipo, "horaControl": iso(h),
+        "tempC": None if temp_c is None else numero_json(math.floor(temp_c * 10 + 0.5) / 10),
+        "clase": clase, "ml": None if ml is None else numero_json(ml), "noMedida": no_medida, "obs": obs,
+        "autor": "", "corrige": corrige, "anulado": anulado, "motivo": motivo,
+        "recibidoEn": None, "revisar": False,
+    }

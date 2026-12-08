@@ -1,0 +1,93 @@
+"""Tablas del servidor Kaptus. Imitan las hojas de Logica.gs (tensColumnas) con las diferencias deliberadas
+del plan: dos horas por registro (recibido_en, cursor_en), PIN con hash de Django y archivado_en en el registro.
+Sin nombre, RUT, edad exacta ni diagnóstico de paciente (salvo CensoEnsayo, que imita la fuente ficticia de ensayo)."""
+from django.db import models
+from django.db.models.functions import Lower
+
+
+class Registro(models.Model):
+    id = models.CharField(primary_key=True, max_length=64)
+    pid = models.CharField(max_length=64)
+    cama = models.FloatField()
+    tipo = models.CharField(max_length=16)
+    hora_control = models.DateTimeField()
+    temp_c = models.FloatField(null=True, blank=True)
+    clase = models.CharField(max_length=16, null=True, blank=True)
+    ml = models.IntegerField(null=True, blank=True)
+    no_medida = models.CharField(max_length=200, null=True, blank=True)
+    obs = models.CharField(max_length=400, null=True, blank=True)
+    autor = models.CharField(max_length=254, blank=True, default="")
+    corrige = models.CharField(max_length=64, null=True, blank=True)
+    anulado = models.BooleanField(default=False)
+    motivo = models.CharField(max_length=400, null=True, blank=True)
+    recibido_en = models.DateTimeField()
+    cursor_en = models.DateTimeField(db_index=True)
+    revisar = models.BooleanField(default=False)
+    archivado_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["pid"])]
+
+
+class Paciente(models.Model):
+    pid = models.CharField(primary_key=True, max_length=64)
+    cama = models.FloatField()
+    ingreso = models.DateTimeField()
+    sexo = models.CharField(max_length=1, null=True, blank=True)
+    rango_edad = models.CharField(max_length=16, blank=True, default="")
+    ocupando = models.BooleanField(default=True)
+    visto_en = models.DateTimeField()
+
+
+class CensoEnsayo(models.Model):
+    """Origen ficticio del censo (imita lo que entregaría el RCE). Solo datos de ensayo."""
+    pid = models.CharField(max_length=64)
+    cama = models.FloatField()
+    ingreso = models.DateTimeField()
+    sexo = models.CharField(max_length=1, null=True, blank=True)
+    edad = models.FloatField(null=True, blank=True)
+
+
+class Persona(models.Model):
+    correo = models.EmailField(max_length=254, unique=True)
+    nombre = models.CharField(max_length=120)
+    turno = models.CharField(max_length=16)
+    rol = models.CharField(max_length=16, default="TENS")
+    estado = models.CharField(max_length=16, default="ACTIVA")
+    pin = models.CharField(max_length=256, blank=True, default="")  # hash de Django, nunca el PIN
+    fallos = models.IntegerField(default=0)
+    bloqueada = models.BooleanField(default=False)
+    codigo_huella = models.CharField(max_length=128, blank=True, default="")
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(correo=Lower("correo")), name="persona_correo_minusculas")]
+
+    def save(self, *args, **kwargs):
+        self.correo = (self.correo or "").strip().lower()
+        super().save(*args, **kwargs)
+
+
+class Sesion(models.Model):
+    huella = models.CharField(max_length=128, unique=True)
+    persona = models.ForeignKey(Persona, on_delete=models.CASCADE, related_name="sesiones")
+    abierta = models.DateTimeField()
+    vence = models.DateTimeField()
+    equipo = models.CharField(max_length=200, blank=True, default="")
+    cerrada = models.DateTimeField(null=True, blank=True)
+
+
+class Ajuste(models.Model):
+    clave = models.CharField(primary_key=True, max_length=100)
+    valor = models.TextField(blank=True, default="")
+
+
+class Auditoria(models.Model):
+    en = models.DateTimeField()
+    quien = models.CharField(max_length=254, blank=True, default="")
+    accion = models.CharField(max_length=64)
+    detalle = models.TextField(blank=True, default="")
+
+
+class Candado(models.Model):
+    """Una sola fila (id=1), creada en la migración: select_for_update().get(pk=1) serializa las escrituras."""
+    id = models.IntegerField(primary_key=True, default=1)

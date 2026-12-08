@@ -62,3 +62,43 @@ def numero_json(n: "float | int") -> "int | float":
     if isinstance(n, float) and math.isfinite(n) and n.is_integer():
         return int(n)
     return n
+
+
+def _texto_o_none(v: "str | None") -> "str | None":
+    """Una celda de texto vacía sale null, como en la hoja."""
+    return v if v else None
+
+
+def registro_a_json(r) -> dict:
+    """Las 16 claves de tensColumnas().REGISTROS, en ese orden, con los números como los da JSON de JS."""
+    return {
+        "id": r.id,
+        "pid": r.pid,
+        "cama": numero_json(r.cama),
+        "tipo": r.tipo,
+        "horaControl": iso(r.hora_control),
+        "tempC": None if r.temp_c is None else numero_json(r.temp_c),
+        "clase": _texto_o_none(r.clase),
+        "ml": None if r.ml is None else numero_json(r.ml),
+        "noMedida": _texto_o_none(r.no_medida),
+        "obs": _texto_o_none(r.obs),
+        "autor": _texto_o_none(r.autor),
+        "corrige": _texto_o_none(r.corrige),
+        "anulado": bool(r.anulado),
+        "motivo": _texto_o_none(r.motivo),
+        "recibidoEn": iso(r.recibido_en),
+        "revisar": bool(r.revisar),
+    }
+
+
+def paciente_a_json(p) -> dict:
+    """tensPacienteVisible: solo las 7 claves visibles."""
+    return {
+        "pid": p.pid,
+        "cama": numero_json(p.cama),
+        "ingreso": iso(p.ingreso),
+        "sexo": p.sexo if p.sexo in ("M", "F") else None,
+        "rangoEdad": p.rango_edad or "",
+        "ocupando": bool(p.ocupando),
+        "vistoEn": iso(p.visto_en),
+    }

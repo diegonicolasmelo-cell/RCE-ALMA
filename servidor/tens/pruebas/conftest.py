@@ -8,8 +8,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from tens.formato import iso
-from tens.logica.censo import paciente_desde_fila
-from tens.models import CensoEnsayo, Paciente, Persona
+from tens.models import CensoEnsayo, Persona
 from tens.pruebas.fabrica import AHORA, ZONA
 
 LLAVE = "ensayo"
@@ -137,20 +136,16 @@ def _censo_inicial(ahora=AHORA):
 
 @pytest.fixture
 def censo_de_seis(db):
-    """pid-01…pid-06 como el servidor de ensayo: filas de CensoEnsayo (la fuente ficticia) y su Paciente
-    (sin edad exacta: solo rango). El servicio de censo nace en la Tarea 5; aquí se escriben las filas directo."""
+    """pid-01…pid-06 como el servidor de ensayo: filas de CensoEnsayo (la fuente ficticia) y la copia que
+    deja censo.refrescar (solo rango de edad, CENSO_EN = AHORA)."""
     from tens.formato import leer_iso
-    from tens.servicio import config
+    from tens.servicio import censo
 
-    visto_en = iso(AHORA)
     filas = _censo_inicial()
     for fila in filas:
         CensoEnsayo.objects.create(pid=fila["pid"], cama=fila["cama"], ingreso=leer_iso(fila["ingreso"]),
                                    sexo=fila["sexo"], edad=fila["edad"])
-        p = paciente_desde_fila(fila, visto_en)
-        Paciente.objects.create(pid=p["pid"], cama=p["cama"], ingreso=leer_iso(p["ingreso"]), sexo=p["sexo"],
-                                rango_edad=p["rangoEdad"], ocupando=p["ocupando"], visto_en=AHORA)
-    config.poner_prop("CENSO_EN", visto_en)
+    assert censo.refrescar(AHORA, filas) == {"ok": True, "ocupadas": 6}
     return [f["pid"] for f in filas]
 
 

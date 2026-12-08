@@ -53,7 +53,7 @@ def refrescar(ahora: datetime, filas_origen: object) -> dict:
         config.poner_prop("CENSO_EN", visto_en)
         return {"ok": True, "ocupadas": len(filas_origen)}
 
-    return acceso._bajo_candado(dentro)
+    return acceso.bajo_candado(dentro)
 
 
 def visibles(ahora: datetime) -> list:

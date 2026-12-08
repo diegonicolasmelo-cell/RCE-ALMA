@@ -53,7 +53,7 @@ def base_ocupada(e: OperationalError) -> bool:
     return "locked" in texto or "lock timeout" in texto
 
 
-def _bajo_candado(hacer):
+def bajo_candado(hacer):
     try:
         with candado():
             return hacer()
@@ -87,7 +87,7 @@ def _pimienta() -> str:
     return settings.KAPTUS_PIMIENTA or ""
 
 
-def _ms(ahora: datetime) -> datetime:
+def a_ms(ahora: datetime) -> datetime:
     return ahora.replace(microsecond=ahora.microsecond // 1000 * 1000)
 
 
@@ -193,7 +193,7 @@ def _abrir_sesion(p: Persona, ahora: datetime, equipo: object) -> dict:
 
 def entrar(cuerpo: dict, ahora: datetime) -> dict:
     """tensEntrar: correo desconocido → PIN (no revela si existe); DESACTIVADA; BLOQUEADA; SIN_ACTIVAR; PIN."""
-    ahora = _ms(ahora)
+    ahora = a_ms(ahora)
     correo = normalizar_correo(cuerpo.get("correo"))
     pin = cuerpo.get("pin")
     previa = buscar_persona(correo)
@@ -220,13 +220,13 @@ def entrar(cuerpo: dict, ahora: datetime) -> dict:
             p.save(update_fields=["fallos"])
         return _abrir_sesion(p, ahora, cuerpo.get("equipo"))
 
-    return _bajo_candado(dentro)
+    return bajo_candado(dentro)
 
 
 def activar(cuerpo: dict, ahora: datetime) -> dict:
     """tensActivar: primer PIN (o PIN nuevo) con el código de un solo uso que entrega coordinación (R15).
     Orden: correo desconocido → CODIGO; DESACTIVADA; BLOQUEADA; código malo → fallo CODIGO; PIN mal formado → PIN."""
-    ahora = _ms(ahora)
+    ahora = a_ms(ahora)
     correo = normalizar_correo(cuerpo.get("correo"))
     codigo = cuerpo.get("codigo")
     pin = cuerpo.get("pin")
@@ -255,7 +255,7 @@ def activar(cuerpo: dict, ahora: datetime) -> dict:
         config.auditar(ahora, p.correo, "activar", "")
         return _abrir_sesion(p, ahora, cuerpo.get("equipo"))
 
-    return _bajo_candado(dentro)
+    return bajo_candado(dentro)
 
 
 def sesion_vigente(token: object, ahora: datetime) -> "Persona | None":
@@ -273,7 +273,7 @@ def sesion_vigente(token: object, ahora: datetime) -> "Persona | None":
 
 def salir(cuerpo: dict, ahora: datetime) -> dict:
     """tensSalir: cierra la sesión si está abierta; una sesión inventada o ya cerrada también responde ok."""
-    ahora = _ms(ahora)
+    ahora = a_ms(ahora)
     token = cuerpo.get("sesion")
     if not isinstance(token, str) or not token:
         return error("SESION")
@@ -287,4 +287,4 @@ def salir(cuerpo: dict, ahora: datetime) -> dict:
             config.auditar(ahora, s.persona.correo, "salir", "")
         return {"ok": True}
 
-    return _bajo_candado(dentro)
+    return bajo_candado(dentro)

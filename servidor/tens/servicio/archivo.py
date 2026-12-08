@@ -18,4 +18,4 @@ def archivar(ahora: datetime) -> dict:
         config.auditar(ahora, "coordinacion", "archivar", f"{n} registros")
         return {"ok": True, "movidos": n}
 
-    return acceso._bajo_candado(dentro)
+    return acceso.bajo_candado(dentro)

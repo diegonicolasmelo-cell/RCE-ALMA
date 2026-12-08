@@ -47,15 +47,23 @@ ROOT_URLCONF = "kaptus.urls"
 WSGI_APPLICATION = "kaptus.wsgi.application"
 
 
+# SQLite ignora select_for_update y por defecto abre las transacciones en modo diferido: con IMMEDIATE cada
+# transacción toma el candado de escritura al empezar, así el candado del servicio serializa de verdad (un
+# segundo escritor espera hasta `timeout` segundos y luego recibe «database is locked» → OCUPADO_REINTENTAR).
+_SQLITE_OPCIONES = {"transaction_mode": "IMMEDIATE", "timeout": 10}
+
+
 def _base_de_datos():
     url = os.environ.get("DATABASE_URL", "")
     if not url:
-        return {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}
+        return {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3",
+                "OPTIONS": dict(_SQLITE_OPCIONES)}
     from urllib.parse import urlparse
 
     u = urlparse(url)
     if u.scheme in ("sqlite", "sqlite3"):
-        return {"ENGINE": "django.db.backends.sqlite3", "NAME": u.path[1:] or BASE_DIR / "db.sqlite3"}
+        return {"ENGINE": "django.db.backends.sqlite3", "NAME": u.path[1:] or BASE_DIR / "db.sqlite3",
+                "OPTIONS": dict(_SQLITE_OPCIONES)}
     motores = {
         "postgres": "django.db.backends.postgresql",
         "postgresql": "django.db.backends.postgresql",

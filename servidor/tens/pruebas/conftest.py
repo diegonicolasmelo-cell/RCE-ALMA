@@ -75,13 +75,13 @@ def persona_activa(db, llave):
 def _procesar(cuerpo, ahora):
     """Mismo orden que tensProcesar de Logica.gs: LLAVE → acción → ACCION; una excepción → INTERNO.
     (El punto de entrada HTTP real lo porta la Tarea 7.)"""
-    from tens.servicio import acceso
+    from tens.servicio import acceso, sincronizar
 
     acciones = {
         "entrar": acceso.entrar,
         "activar": acceso.activar,
+        "sincronizar": sincronizar.sincronizar,
         "salir": acceso.salir,
-        # Tarea 6: "sincronizar": sincronizar.sincronizar,
     }
     try:
         if not acceso.llave_valida(cuerpo):
@@ -174,5 +174,16 @@ def registro():
         }
         base.update(parcial)
         return base
+
+    return hacer
+
+
+@pytest.fixture
+def sincronizar_con(pedir):
+    """sincronizar_con(sesion, registros, ahora=AHORA, desde="") -> dict, como sincronizar() de logica.test.ts
+    (pasa por el despacho de `pedir`, con la llave)."""
+
+    def hacer(sesion, registros, ahora=AHORA, desde=""):
+        return pedir({"accion": "sincronizar", "sesion": sesion, "registros": registros, "desde": desde}, ahora)
 
     return hacer

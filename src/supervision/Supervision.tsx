@@ -101,7 +101,7 @@ export function Supervision({ onVolver }: { readonly onVolver?: () => void }) {
 
   const salir = async (): Promise<void> => {
     if (onVolver) return onVolver();
-    await borrarPase(db);
+    // 8-dic-2026 (Diego): el pase NO se borra al salir, para que al volver con la huella no pida la clave.
     await db.meta.delete(CLAVE_SESION);
     setSesion(null);
   };
@@ -289,7 +289,7 @@ function PedirClave({ correo, onPase }: { correo: string; onPase: (p: string) =>
       })();
     }}>
       <b>Confirma tu clave</b>
-      <p className="muted">Las pautas son evaluaciones de personas: piden la clave cada 12 horas, aunque hayas entrado con la huella.</p>
+      <p className="muted">Se pide una sola vez en este celular; después basta con la huella.</p>
       <div className="f"><label htmlFor="sup-clave">Clave</label><input id="sup-clave" type="password" autoComplete="current-password" value={clave} onChange={(e) => setClave(e.target.value)} /></div>
       {error && <div className="notice crit" role="alert">{error}</div>}
       <button type="submit" className="btn primary" disabled={cargando || !clave}>{cargando ? "Confirmando…" : "Continuar"}</button>

@@ -1,6 +1,7 @@
 /**
- * El PASE de las pautas (7-dic-2026): lo entrega el servidor al login de Supervisión y Coordinación y vence en 12 h.
- * Vive en este equipo junto a la sesión; sin él (entró con huella o venció) la pantalla pide la clave otra vez.
+ * El PASE de las pautas (7-dic-2026): lo entrega el servidor al login de Supervisión y Coordinación y dura 90 días
+ * (8-dic-2026, Diego: «solo con la huella basta, no hay que repetir la clave»). Queda guardado en este equipo aunque se
+ * salga; la clave se pide solo la primera vez, si venció o si coordinación cambió la clave o quitó el rol.
  */
 import type { BaseLocal as Db } from "../datos/db";
 import { guardarMeta, leerMeta } from "../datos/db";

@@ -28,3 +28,6 @@ def reg(**p) -> dict:
 
 PACIENTE = {"pid": "pid-01", "cama": 1, "ingreso": iso(6, 14), "sexo": "F", "rangoEdad": "60–64",
             "ocupando": True, "vistoEn": iso(8, 10)}
+
+# 8-dic-2026 a las 10:00, hora local (turno día): el AHORA de logica.test.ts.
+AHORA = f(8, 10)

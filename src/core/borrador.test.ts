@@ -616,3 +616,12 @@ describe("el control inmediato post extubación de la PVE también es un control
     expect(c.glasgow).toEqual({ ocular: 4, verbal: 5, motora: 6 });
   });
 });
+
+describe("FiO2 estimada por dispositivo (Álvaro, 8-dic-2026)", () => {
+  it("mascarilla y reservorio con las tablas de siempre; fuera de rango no se estima", async () => {
+    const { fio2Estimada } = await import("./borrador");
+    expect(["5", "7", "10", "4"].map((l) => fio2Estimada("O2_MASCARILLA", l))).toEqual(["40", "50", "60", ""]);
+    expect(["6", "8", "10", "12"].map((l) => fio2Estimada("O2_RESERVORIO", l))).toEqual(["60", "80", "95", ""]);
+    expect(fio2Estimada("O2_NARICERA", "3")).toBe("33");
+  });
+});

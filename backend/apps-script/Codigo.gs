@@ -124,6 +124,8 @@ function procesarPost(cuerpo) {
     ? tokenEstacionValido(cuerpo.token)
     : tokenValido(cuerpo.token);
   if (!autorizado) return { ok: false, error: "TOKEN_INVALIDO" };
+  var mudado = servidorMudado_();
+  if (mudado) return mudado;
 
   switch (cuerpo.accion) {
     case "guardarReferencia":
@@ -169,9 +171,41 @@ function procesarGet(p) {
     return { ok: true, referencias: leerHoja(HOJAS.REFERENCIA, "") };
   }
   if (!tokenValido(p.token)) return { ok: false, error: "TOKEN_INVALIDO" };
+  var mudado = servidorMudado_();
+  if (mudado) return mudado;
   if (p.recurso === "dotacion") return { ok: true, dotacion: leerDotacion() };
   // `desde` es un ISO 8601; permite sincronia incremental en vez de leer todo.
   return leer(p.desde || "");
+}
+
+// ---------------------------------------------------------------------------
+// Baja de este servidor (8-dic-2026, Diego: «demoslo de baja… que ofrezca ahí mismo instalar el nuevo»)
+// ---------------------------------------------------------------------------
+// Desde el 5-dic el servidor del celular vive dentro del RCE. Mientras un celular siga con esta dirección, sus
+// registros quedan aquí y los colegas no los ven. Con la Propiedad del script MUDADO_A puesta (el «enlace para
+// celulares» completo del servidor nuevo, …#config?u=…&a=…), este servidor ya no guarda ni entrega nada: a cada
+// celular con la llave vigente le responde SERVIDOR_MUDADO con ese enlace, y la app ofrece «Cambiar ahora». Lo que
+// el celular tenía sin subir se queda en su cola y sale hacia el servidor nuevo.
+// La dirección y la llave NO van en el código (el repositorio es público): solo en la Propiedad.
+// Cómo: Configuración del proyecto (engranaje) → Propiedades del script → Agregar → MUDADO_A = el enlace. Guardar.
+// Para deshacer, borrar la Propiedad. `verBajaDelServidor()` dice en qué estado está.
+
+function servidorMudado_() {
+  var enlace = PropertiesService.getScriptProperties().getProperty("MUDADO_A") || "";
+  if (!enlace) return null;
+  return { ok: false, error: "SERVIDOR_MUDADO", enlace: enlace };
+}
+
+function verBajaDelServidor() {
+  var enlace = PropertiesService.getScriptProperties().getProperty("MUDADO_A") || "";
+  if (!enlace) {
+    Logger.log("Este servidor SIGUE ACTIVO: guarda y entrega registros. Para darlo de baja, agrega la Propiedad del script MUDADO_A con el enlace para celulares del servidor nuevo.");
+    return;
+  }
+  var bien = enlace.indexOf("#config?") >= 0 && enlace.indexOf("u=") >= 0 && enlace.indexOf("a=") >= 0;
+  Logger.log(bien
+    ? "DADO DE BAJA: ya no guarda nada. Cada celular que llegue aquí recibe el aviso para cambiarse al servidor nuevo."
+    : "OJO: MUDADO_A está puesta pero no parece un enlace para celulares (debe traer #config?u=…&a=…). Los celulares quedarían sin poder cambiarse solos: corrígela.");
 }
 
 function respuesta(obj) {

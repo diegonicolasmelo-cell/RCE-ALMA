@@ -25,6 +25,7 @@ export interface MovimientoEquipo { readonly equipo: string; readonly tipo: stri
 
 import { DOTACION_DEMO, buscarProfesional } from "@core/index";
 import type { ReferenciaNube } from "@core/index";
+import { anotarMudanza, ERROR_MUDADO, olvidarMudanza, useMudanza } from "./mudanza";
 
 export interface LoteSync {
   episodios: Record<string, unknown>[];
@@ -185,7 +186,14 @@ export async function registrarLlavesPor(t: Transporte, huellas: HuellasLlaves):
 
 /** El cliente de la API sobre cualquier transporte. Los tokens viajan en cada peticion. */
 export function crearApiRemota(t: Transporte, cfg: { readonly appToken: string; readonly stationToken: string | null }): ClienteApi {
-  const { post, get } = t;
+  // 8-dic-2026: el servidor antiguo, dado de baja, responde SERVIDOR_MUDADO con el enlace del nuevo (datos/mudanza.ts).
+  const vigilar = (r: Obj): Obj => {
+    if (r["error"] === ERROR_MUDADO && typeof r["enlace"] === "string") anotarMudanza(r["enlace"] as string);
+    else if (r["ok"] === true && useMudanza.getState().enlace) olvidarMudanza();   // ya está en el servidor bueno
+    return r;
+  };
+  const post = async (c: Obj): Promise<Obj> => vigilar(await t.post(c));
+  const get = async (p: Record<string, string>): Promise<Obj> => vigilar(await t.get(p));
   const errorDe = (r: Obj): string => (typeof r["error"] === "string" ? (r["error"] as string) : "ERROR_DESCONOCIDO");
 
   return {

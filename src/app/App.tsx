@@ -1,6 +1,7 @@
 import { Supervision } from "../supervision/Supervision";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { useFavicon } from "./Logo";
+import { AvisoMudanza } from "./AvisoMudanza";
 import { buscarProfesional, tituloProfesional } from "@core/index";
 import { Login, CLAVE_SESION, sesionVigente } from "../celular/Login";
 import type { SesionGuardada } from "../celular/Login";
@@ -142,6 +143,7 @@ export function App() {
         <Login />
       )}
       <Toast />
+      <AvisoMudanza />
     </ServiciosContext.Provider>
   );
 }

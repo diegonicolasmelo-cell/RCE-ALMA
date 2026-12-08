@@ -7,6 +7,7 @@
  */
 
 export * from "./tipos";
+export * from "./repetidos";
 export * from "./catalogos";
 export * from "./dotacion";
 export * from "./fisiologia";

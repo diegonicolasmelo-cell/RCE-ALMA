@@ -129,3 +129,33 @@ def test_flujo_completo_por_http(client, llave, persona_activa, censo_de_seis, r
     assert _post(client, {"llave": llave, "accion": "salir", "sesion": sesion}).json() == {"ok": True}
     r = _post(client, {"llave": llave, "accion": "sincronizar", "sesion": sesion, "registros": [], "desde": ""}).json()
     assert r == {"ok": False, "error": "SESION"}
+
+
+@pytest.mark.parametrize("cuerpo", ["[" * 200_000 + "]" * 200_000, '{"a":' * 100_000])
+def test_json_muy_anidado_es_formato_con_200(client, cuerpo):  # Foco 3
+    r = client.post("/exec", data=cuerpo, content_type="text/plain")
+    assert r.status_code == 200 and r.json() == {"ok": False, "error": "FORMATO"}
+
+
+def test_excepcion_al_leer_el_cuerpo_es_interno(client, monkeypatch):
+    from tens import vistas
+
+    def rompe(request):
+        raise RuntimeError("secreto")
+
+    monkeypatch.setattr(vistas, "_leer_cuerpo", rompe)
+    r = client.post("/exec", data="{}", content_type="text/plain")
+    assert r.status_code == 200 and r.json() == {"ok": False, "error": "INTERNO"}
+    assert b"secreto" not in r.content
+
+
+def test_tope_se_mide_en_unidades_utf16(client, llave):
+    envoltura = 11 + 2  # '{"llave": "' + '"}'
+    # Justo 5 000 000 unidades (los emojis valen 2): pasa a la llave.
+    relleno = "😀" * 2_499_993 + "a"
+    r = client.post("/", data='{"llave": "' + relleno + '"}', content_type="text/plain")
+    assert 11 + 2 * 2_499_993 + 1 + 2 == 5_000_000
+    assert r.json() == {"ok": False, "error": "LLAVE"}
+    # Una unidad más: FORMATO, aunque en caracteres Python quede muy por debajo de 5 000 000.
+    r = client.post("/", data='{"llave": "' + relleno + 'a"}', content_type="text/plain")
+    assert r.json() == {"ok": False, "error": "FORMATO"}

@@ -12,6 +12,7 @@ from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
 from tens import reloj
+from tens.formato import largo_utf16
 from tens.servicio import acceso
 from tens.servicio.procesar import procesar
 
@@ -53,11 +54,11 @@ def _leer_cuerpo(request) -> object:
     if len(crudo) > MAX_CARACTERES * 4:  # un carácter UTF-8 pesa a lo más 4 bytes: ni se decodifica
         return None
     texto = crudo.decode("utf-8", errors="replace")
-    if len(texto) > MAX_CARACTERES:
+    if largo_utf16(texto) > MAX_CARACTERES:  # como .length de JS
         return None
     try:
         cuerpo = json.loads(texto)
-    except ValueError:
+    except (ValueError, RecursionError):  # texto roto o anidado sin fin
         return None
     return cuerpo if isinstance(cuerpo, dict) else None
 
@@ -72,10 +73,10 @@ def entrada(request):
         return r
     if request.method != "POST":
         return _con_cors(request, HttpResponse(status=405, headers={"Allow": "POST, OPTIONS"}))
-    cuerpo = _leer_cuerpo(request)
-    if cuerpo is None:
-        return _json(request, acceso.error("FORMATO"))
     try:
+        cuerpo = _leer_cuerpo(request)
+        if cuerpo is None:
+            return _json(request, acceso.error("FORMATO"))
         return _json(request, procesar(cuerpo, reloj.ahora()))
     except Exception:  # noqa: BLE001 — la traza va al log, nunca a la respuesta
         registro_log.exception("Kaptus TENS: error interno en el punto de entrada")

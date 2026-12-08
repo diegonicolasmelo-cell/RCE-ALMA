@@ -112,3 +112,29 @@ def test_textos_se_recortan_y_vacios_son_none():
 def test_recorte_cuenta_unidades_utf16_como_js():
     r = normalizar(perdida(obs="😀" * 100))  # cada emoji pesa 2 en JS: caben 70 en 140
     assert r["obs"] == "😀" * 70
+
+
+def test_numero_gigante_es_rechazo_limpio_no_excepcion():
+    assert normalizar(perdida(cama=10 ** 400)) is None
+    assert normalizar(perdida(ml=10 ** 400)) is None
+    assert normalizar(temp(tempC=10 ** 400)) is None
+
+
+def test_hora_fuera_de_rango_es_none():
+    assert normalizar(perdida(horaControl="0001-01-01T00:00:00+01:00")) is None
+
+
+def test_largo_de_pid_y_corrige_en_unidades_utf16():
+    assert normalizar(perdida(pid="😀" * 32))["pid"] == "😀" * 32       # 64 unidades: cabe
+    assert normalizar(perdida(pid="😀" * 33)) is None                   # 66 unidades
+    assert normalizar(perdida(corrige="😀" * 33, anulado=True, ml=None)) is None
+
+
+def test_texto_se_recorta_con_trim_de_js():
+    assert normalizar(perdida(obs="﻿ x ﻿"))["obs"] == "x"
+    assert normalizar(perdida(obs="\x1cx\x1c"))["obs"] == "\x1cx\x1c"
+    assert normalizar(perdida(obs="﻿  ")) ["obs"] is None
+
+
+def test_temp_entera_enorme_no_desborda():
+    assert normalizar(temp(tempC=2 ** 1023))["tempC"] == 2 ** 1023

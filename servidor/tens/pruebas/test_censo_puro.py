@@ -67,3 +67,16 @@ def test_pid_se_recorta_e_ingreso_sale_normalizado():
 def test_ocupando_siempre_true_como_en_logica_gs():
     # El núcleo TS respeta `ocupando: false`; Logica.gs no (manda Logica.gs).
     assert paciente_desde_fila({**FILA, "ocupando": False}, VISTO)["ocupando"] is True
+
+
+def test_numero_gigante_no_lanza():
+    assert rango_edad(10 ** 400) == ""
+    assert paciente_desde_fila({**FILA, "cama": 10 ** 400}, VISTO) is None
+    assert paciente_desde_fila({**FILA, "edad": 10 ** 400}, VISTO)["rangoEdad"] == ""
+    assert paciente_desde_fila({**FILA, "ingreso": "0001-01-01T00:00:00+01:00"}, VISTO) is None
+
+
+def test_pid_se_recorta_con_trim_de_js():
+    assert paciente_desde_fila({**FILA, "pid": "﻿p1﻿"}, VISTO)["pid"] == "p1"
+    assert paciente_desde_fila({**FILA, "pid": "﻿  "}, VISTO) is None
+    assert paciente_desde_fila({**FILA, "pid": "\x1cp\x1c"}, VISTO)["pid"] == "\x1cp\x1c"

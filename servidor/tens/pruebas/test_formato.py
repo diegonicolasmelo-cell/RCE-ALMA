@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from tens.formato import iso, leer_iso, numero_json
+from tens.formato import iso, largo_utf16, leer_iso, numero_json, recortar_js
 
 UTC = timezone.utc
 
@@ -21,3 +21,28 @@ def test_numero_json_entero_si_es_entero():
     assert numero_json(1.0) == 1 and isinstance(numero_json(1.0), int)
     assert isinstance(numero_json(7), int)
     assert numero_json(36.6) == 36.6 and isinstance(numero_json(36.6), float)
+
+
+def test_leer_iso_fuera_de_rango_es_none_no_excepcion():
+    assert leer_iso("0001-01-01T00:00:00+01:00") is None
+    assert leer_iso("9999-12-31T23:59:59-03:00") is None
+
+
+def test_leer_iso_solo_forma_extendida_con_zona():
+    for malo in ("20261210T120000Z", "2026-12-10T12Z", "2026-W50-4T12:00Z", "2026-12-10", " 2026-12-10T12:00:00Z",
+                 "2026-12-10T12:00:00+0300", "2026-12-10 12:00:00Z"):
+        assert leer_iso(malo) is None, malo
+    esperado = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
+    for bueno in ("2026-12-10T12:00Z", "2026-12-10T12:00:00Z", "2026-12-10T12:00:00.000Z",
+                  "2026-12-10T09:00-03:00", "2026-12-10T12:00:00.0000000Z"):
+        assert leer_iso(bueno) == esperado, bueno
+
+
+def test_recortar_js_usa_los_espacios_de_ecmascript():
+    assert recortar_js("﻿hola﻿") == "hola"        # Python strip() no lo quita
+    assert recortar_js("\x1chola\x1f") == "\x1chola\x1f"    # Python strip() sí lo quita; JS no
+    assert recortar_js(" \t\n 　x ") == "x"
+
+
+def test_largo_utf16_cuenta_pares_sustitutos():
+    assert largo_utf16("ab") == 2 and largo_utf16("😀") == 2 and largo_utf16("á") == 1

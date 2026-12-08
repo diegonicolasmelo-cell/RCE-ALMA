@@ -1,14 +1,10 @@
 """Validación de forma de un registro entrante (port de tensTextoCorto y tensNormalizarRegistro)."""
 import math
 
-from tens.formato import iso, leer_iso, numero_json
+from tens.formato import es_numero, iso, largo_utf16, leer_iso, numero_json, recortar_js
 from tens.logica.sumas import CLASES
 
 _INVALIDO = object()  # el `undefined` de Logica.gs: tipo equivocado
-
-
-def _numero(v: object) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
 def texto_corto(v: object, maximo: int) -> object:
@@ -17,7 +13,7 @@ def texto_corto(v: object, maximo: int) -> object:
         return None
     if not isinstance(v, str):
         return _INVALIDO
-    t = v.strip()
+    t = recortar_js(v)
     if t == "":
         return None
     if len(t) <= maximo // 2:  # caso rápido: ni con pares sustitutos pasa del tope
@@ -25,15 +21,24 @@ def texto_corto(v: object, maximo: int) -> object:
     return t.encode("utf-16-le")[: maximo * 2].decode("utf-16-le", errors="ignore")
 
 
+def _redondear(t: object) -> "int | float | None":
+    """Un decimal, como Math.round(x*10)/10; un entero ya está redondeado (y evita desbordar float)."""
+    if t is None:
+        return None
+    if isinstance(t, int):
+        return t
+    return numero_json(math.floor(t * 10 + 0.5) / 10)
+
+
 def normalizar(b: object) -> "dict | None":
     """Registro limpio con solo los campos de RegistroTens, o None si la forma no es válida."""
     if not isinstance(b, dict):
         return None
     pid = b.get("pid")
-    if not isinstance(pid, str) or not pid or len(pid) > 64:
+    if not isinstance(pid, str) or not pid or largo_utf16(pid) > 64:
         return None
     cama = b.get("cama")
-    if not _numero(cama):
+    if not es_numero(cama):
         return None
     tipo = b.get("tipo")
     if tipo not in ("TEMPERATURA", "PERDIDA"):
@@ -42,17 +47,17 @@ def normalizar(b: object) -> "dict | None":
     if h is None:
         return None
     corrige = b.get("corrige")
-    if corrige is not None and (not isinstance(corrige, str) or not corrige or len(corrige) > 64):
+    if corrige is not None and (not isinstance(corrige, str) or not corrige or largo_utf16(corrige) > 64):
         return None
     anulado = b.get("anulado") is True
     temp_c = b.get("tempC")
-    if temp_c is not None and not _numero(temp_c):
+    if temp_c is not None and not es_numero(temp_c):
         return None
     clase = b.get("clase")
     if clase is not None and clase not in CLASES:
         return None
     ml = b.get("ml")
-    if ml is not None and (not _numero(ml) or math.floor(ml) != ml or ml <= 0):
+    if ml is not None and (not es_numero(ml) or math.floor(ml) != ml or ml <= 0):
         return None
     no_medida = texto_corto(b.get("noMedida"), 60)
     obs = texto_corto(b.get("obs"), 140)
@@ -68,7 +73,7 @@ def normalizar(b: object) -> "dict | None":
             return None
     return {
         "id": b.get("id"), "pid": pid, "cama": numero_json(cama), "tipo": tipo, "horaControl": iso(h),
-        "tempC": None if temp_c is None else numero_json(math.floor(temp_c * 10 + 0.5) / 10),
+        "tempC": _redondear(temp_c),
         "clase": clase, "ml": None if ml is None else numero_json(ml), "noMedida": no_medida, "obs": obs,
         "autor": "", "corrige": corrige, "anulado": anulado, "motivo": motivo,
         "recibidoEn": None, "revisar": False,

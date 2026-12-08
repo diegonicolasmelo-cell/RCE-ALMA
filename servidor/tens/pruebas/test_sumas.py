@@ -143,3 +143,12 @@ def test_config_parcial_se_completa_con_los_valores_por_defecto():
     # horaDia 10: el turno de día va de 10 a 20 y deja fuera el registro de las 09:00.
     t = totales(TRES, PACIENTE, AHORA, {"horaDia": 10}, ZONA)
     assert t["turno"]["ml"] == 550
+
+
+def test_no_medida_solo_espacios_de_js_cuenta_como_vacia():
+    t = tot([reg(id="e", ml=50, noMedida="﻿  "), reg(id="f", ml=70, noMedida="\x1c")])
+    assert t["turno"]["ml"] == 50 and t["turno"]["sinMedir"]["DIURESIS"] == 1
+
+
+def test_ml_gigante_no_lanza():
+    assert tot([reg(id="g", ml=10 ** 400)])["turno"]["ml"] == 0

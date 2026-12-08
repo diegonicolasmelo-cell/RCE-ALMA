@@ -2,7 +2,7 @@
 import math
 from datetime import datetime
 
-from tens.formato import leer_iso
+from tens.formato import es_numero, leer_iso, recortar_js
 from tens.logica.tiempo import CONFIG_POR_DEFECTO, dia_balance, turno
 from tens.logica.vigentes import vigentes
 
@@ -13,20 +13,16 @@ def suma_vacia() -> dict:
     return {"ml": 0, "porClase": {c: 0 for c in CLASES}, "sinMedir": {c: 0 for c in CLASES}}
 
 
-def _es_numero(v: object) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
-
-
 def acumular(s: dict, r: dict) -> None:
     clase = r.get("clase")
     if clase not in CLASES:
         return
     no_medida = r.get("noMedida")
-    if no_medida is not None and str(no_medida).strip() != "":
+    if no_medida is not None and recortar_js(str(no_medida)) != "":
         s["sinMedir"][clase] += 1
         return
     ml = r.get("ml")
-    if _es_numero(ml) and math.floor(ml) == ml and ml > 0:
+    if es_numero(ml) and math.floor(ml) == ml and ml > 0:
         s["ml"] += int(ml)
         s["porClase"][clase] += int(ml)
 

@@ -10,7 +10,7 @@ python3 -m venv .venv
 .venv/bin/pytest -q
 ```
 
-Sin `DEBUG=true`, el servidor exige `SECRET_KEY`, `KAPTUS_LLAVE_HASH` y `KAPTUS_PIMIENTA` (ver `.env.example`).
+Sin `DEBUG=true`, el servidor exige `SECRET_KEY`, `KAPTUS_LLAVE_HASH` y `KAPTUS_PIMIENTA`, además de `ALLOWED_HOSTS` (hosts separados por coma) (ver `.env.example`).
 
 ## Discrepancias plan vs Logica.gs
 (ninguna por ahora)

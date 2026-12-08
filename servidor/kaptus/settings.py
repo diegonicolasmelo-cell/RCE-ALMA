@@ -36,6 +36,10 @@ KAPTUS_ORIGENES = _origenes or (["*"] if KAPTUS_ENSAYO else [])
 ALLOWED_HOSTS = ["*"] if DEBUG else [
     h.strip() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()
 ]
+if not ALLOWED_HOSTS:
+    raise ImproperlyConfigured(
+        "Falta la variable de entorno ALLOWED_HOSTS (obligatoria con DEBUG apagado)."
+    )
 
 INSTALLED_APPS = ["tens"]
 MIDDLEWARE = ["django.middleware.common.CommonMiddleware"]
@@ -51,7 +55,7 @@ def _base_de_datos():
 
     u = urlparse(url)
     if u.scheme in ("sqlite", "sqlite3"):
-        return {"ENGINE": "django.db.backends.sqlite3", "NAME": u.path.lstrip("/") or BASE_DIR / "db.sqlite3"}
+        return {"ENGINE": "django.db.backends.sqlite3", "NAME": u.path[1:] or BASE_DIR / "db.sqlite3"}
     motores = {
         "postgres": "django.db.backends.postgresql",
         "postgresql": "django.db.backends.postgresql",

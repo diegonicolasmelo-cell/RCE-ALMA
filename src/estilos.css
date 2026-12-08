@@ -1587,12 +1587,6 @@ html:not(.celular) .mpc{min-height:100vh}
 
 /* ── 📋 Supervisión IAAS (7-dic-2026, PRD_PAUTAS_IAAS): celular y escritorio ── */
 .sup{min-height:100%;background:var(--bg);color:var(--ink);padding-bottom:84px}
-.sup-cabeza{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
-.sup-cabeza small{display:block;font-size:12px;color:var(--ink-2)}
-.sup-cabeza b{font-size:17px}
-.sup-acciones{display:flex;gap:8px;align-items:center}
-.sup-campana{position:relative;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--panel);display:flex;align-items:center;justify-content:center;color:var(--ink);cursor:pointer}
-.sup-campana .globo{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:var(--crit);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px}
 .sup-cuerpo{max-width:1120px;margin:0 auto;padding:14px 16px;display:flex;flex-direction:column;gap:14px}
 .sup-tarjeta{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
 .sup-fila-tit{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
@@ -1648,9 +1642,6 @@ html:not(.celular) .mpc{min-height:100vh}
 .sup-guardar{position:sticky;bottom:0;display:grid;grid-template-columns:1fr 1.4fr;gap:10px;padding:10px 0;background:var(--bg)}
 .sup-guardar .btn{min-height:52px;font-size:16px}
 .sup-aplicar-form{display:flex;flex-direction:column;gap:12px}
-.sup-nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--panel);border-top:1px solid var(--line);height:66px;padding-bottom:env(safe-area-inset-bottom)}
-.sup-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:transparent;color:var(--ink-2);font:600 12px/1 inherit;cursor:pointer}
-.sup-nav button.on{color:var(--accent)}
 .sup-panel-avisos{max-width:1120px;margin:10px auto 0;padding:12px 16px;display:flex;flex-direction:column;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
 .sup-aviso{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--crit-soft);border:1px solid var(--crit);color:var(--ink);font-size:14px}
 .sup-aviso>span{flex:1}
@@ -1688,17 +1679,23 @@ html:not(.celular) .mpc{min-height:100vh}
 @media print{
   @page{size:letter;margin:0}
   html,body,#raiz{position:static!important;height:auto!important;overflow:visible!important;background:#fff!important}
-  .sup-cabeza,.sup-nav,.no-imprimir,.sup-panel-avisos,.sup-error,.toast,.toast-app{display:none!important}
+  .sup-cabeza-ini,.sup-nav-inf,.velo-inicio,.no-imprimir,.sup-panel-avisos,.sup-error,.toast,.toast-app{display:none!important}
   .sup,.sup-cuerpo,.sup-hojas{padding:0!important;margin:0!important;max-width:none!important;gap:0!important;background:#fff!important}
   .hoja-papel{width:8.5in!important;max-width:none!important;height:11in!important;box-shadow:none!important;break-after:page;page-break-after:always;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .hoja-papel:last-child{break-after:auto;page-break-after:auto}
 }
 @media (min-width:900px){
   .sup{padding-bottom:20px}
-  .sup-nav{position:static;max-width:1120px;margin:0 auto;height:auto;grid-template-columns:repeat(3,max-content);gap:6px;padding:10px 16px 0;border:0;background:transparent}
-  .sup-nav button{flex-direction:row;gap:8px;padding:10px 16px;border-radius:10px;font-size:14px}
-  .sup-nav button.on{background:var(--accent-soft)}
   .sup-aplicar-form{max-width:760px;margin:0 auto;width:100%}
 }
 /* 8-dic-2026: aviso «Kaptus cambió de servidor», encima de todo */
 .aviso-mudanza{position:fixed;inset:0;z-index:9000;background:rgba(20,32,43,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+
+/* 8-dic-2026 (Diego): Supervisión con la misma cabecera, panel lateral y barra que kine y médico. */
+.sup{padding-bottom:96px}
+.sup-cabeza-ini{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;align-items:center}
+.sup-cabeza-ini .inicio-top{flex:1;min-width:0}
+.sup-cabeza-ini .sup-volver{margin-right:14px;flex:none}
+.sup .velo-inicio{position:fixed;z-index:50}
+.sup .barra-inf.sup-nav-inf{position:fixed;max-width:520px;margin:0 auto}
+.sup-cuerpo{max-width:1120px}

@@ -5,12 +5,15 @@
  * Coordinación entra aquí desde su cuenta. Nada de esto toca los registros clínicos.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Bell, ChevronLeft, ClipboardList, FileText, House, LogOut, Printer } from "lucide-react";
-import { nombreCama, sinAnulados } from "@core/index";
+import { AlertTriangle, ChevronLeft, ClipboardList, FileText, House, Printer } from "lucide-react";
+import { nombreCama, sinAnulados, turnoDe } from "@core/index";
 import type { EventoClinico } from "@core/index";
 import { useServicios } from "../app/contexto";
-import { useConsulta } from "../app/hooks";
-import { useApp } from "../app/store";
+import { useAhora, useConsulta, useOnline } from "../app/hooks";
+import { temaEfectivo, useApp } from "../app/store";
+import { FONDO_DIA, FONDO_NOCHE, useColorBarras } from "../app/Marca";
+import { CabeceraInicio, PanelCuenta } from "../celular/Inicio";
+import type { EstadoSync } from "../celular/Inicio";
 import { nuevoId } from "../app/util";
 import { guardarMeta, leerMeta } from "../datos/db";
 import { CLAVE_SESION } from "../celular/Login";
@@ -60,6 +63,23 @@ export function Supervision({ onVolver }: { readonly onVolver?: () => void }) {
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [verAvisos, setVerAvisos] = useState(false);
+  const [verCuenta, setVerCuenta] = useState(false);
+  // 8-dic-2026 (Diego): la misma apariencia que kine y médico — cabecera, panel lateral con día/noche y color.
+  const online = useOnline();
+  const ahora = useAhora();
+  const turno = turnoDe(ahora);
+  const tema = useApp((s) => s.tema);
+  const acento = useApp((s) => s.acento);
+  const estilo = useApp((s) => s.estilo);
+  const temaVisto = temaEfectivo(tema, turno.tipo);
+  useColorBarras(temaVisto === "dark" ? FONDO_NOCHE : FONDO_DIA);
+  // Coordinación entra desde la vista de kine (onVolver), que ya fija la apariencia: no se pisa al volver.
+  useEffect(() => {
+    if (onVolver) return;
+    const raiz = document.documentElement.dataset;
+    raiz["theme"] = temaVisto; raiz["acento"] = acento; raiz["estilo"] = estilo;
+    return () => { delete raiz["theme"]; delete raiz["acento"]; delete raiz["estilo"]; };
+  }, [onVolver, temaVisto, acento, estilo]);
 
   useEffect(() => {
     void leerPase(db, sesion.rut).then(setPase);
@@ -106,6 +126,17 @@ export function Supervision({ onVolver }: { readonly onVolver?: () => void }) {
     setSesion(null);
   };
 
+  const sync: EstadoSync = { online, pendientes: 0, noSube: false, sincronizar: () => { if (typeof pase === "string" && pase !== "cargando") void cargar(mes, pase); } };
+  const cabeza = (nAvisos: number): JSX.Element => (
+    <>
+      <div className="sup-cabeza-ini">
+        <CabeceraInicio nombre={sesion.nombre} sync={sync} nAvisos={nAvisos} onAvisos={() => setVerAvisos((v) => !v)} onCuenta={() => setVerCuenta(true)} />
+        {onVolver && <button type="button" className="btn sm sup-volver" onClick={onVolver}><ChevronLeft size={16} aria-hidden /> Kinesiología</button>}
+      </div>
+      {verCuenta && <PanelCuenta nombre={sesion.nombre} rol={sesion.rol} turno={turno} nMias={0} sync={sync} onCerrar={() => setVerCuenta(false)} onSalir={() => { setVerCuenta(false); void salir(); }} />}
+    </>
+  );
+
   const ir = (p: Pantalla, pag?: number): void => {
     setError(null);
     if (pag !== undefined) setPagina(pag);
@@ -115,7 +146,7 @@ export function Supervision({ onVolver }: { readonly onVolver?: () => void }) {
   };
 
   if (pase === "cargando") return <div className="sup"><p className="muted" style={{ padding: 16 }}>Cargando…</p></div>;
-  if (pase === null) return <div className="sup"><Cabecera nombre={sesion.nombre} avisos={0} onAvisos={() => undefined} onSalir={() => void salir()} volver={!!onVolver} /><PedirClave correo={sesion.rut} onPase={setPase} /></div>;
+  if (pase === null) return <div className="sup">{cabeza(0)}<PedirClave correo={sesion.rut} onPase={setPase} /></div>;
 
   const p = pagina !== null ? pautaDe(pagina) : undefined;
   const actual = items.filter((x) => x.fecha.slice(0, 7) === mes);
@@ -123,7 +154,7 @@ export function Supervision({ onVolver }: { readonly onVolver?: () => void }) {
 
   return (
     <div className={`sup ${pantalla === "hojas" ? "sup-modo-hojas" : ""}`}>
-      <Cabecera nombre={sesion.nombre} avisos={nuevos.length} onAvisos={() => setVerAvisos((v) => !v)} onSalir={() => void salir()} volver={!!onVolver} />
+      {cabeza(nuevos.length)}
       {verAvisos && (
         <section className="sup-panel-avisos" aria-label="Avisos">
           <b>Eventos adversos · últimas {HORAS_AVISO} h</b>
@@ -217,10 +248,10 @@ export function Supervision({ onVolver }: { readonly onVolver?: () => void }) {
         {pantalla === "hojas" && <Hojas mes={mes} items={actual} onVolver={() => ir("tablero")} />}
       </main>
       {pantalla !== "hojas" && pantalla !== "aplicar" && (
-        <nav className="sup-nav" aria-label="Navegación">
-          <button type="button" className={pantalla === "inicio" ? "on" : ""} onClick={() => ir("inicio")}><House size={22} aria-hidden />Inicio</button>
-          <button type="button" className={pantalla === "elegir" ? "on" : ""} onClick={() => ir("elegir")}><ClipboardList size={22} aria-hidden />Pautas</button>
-          <button type="button" className={pantalla === "tablero" ? "on" : ""} onClick={() => ir("tablero")}><FileText size={22} aria-hidden />Tablero</button>
+        <nav className="barra-inf solo-lectura sup-nav-inf" aria-label="Navegación">
+          <button type="button" aria-current={pantalla === "inicio" ? "page" : undefined} onClick={() => ir("inicio")}><House size={21} aria-hidden /> Inicio</button>
+          <button type="button" aria-current={pantalla === "elegir" ? "page" : undefined} onClick={() => ir("elegir")}><ClipboardList size={21} aria-hidden /> Pautas</button>
+          <button type="button" aria-current={pantalla === "tablero" ? "page" : undefined} onClick={() => ir("tablero")}><FileText size={21} aria-hidden /> Tablero</button>
         </nav>
       )}
     </div>
@@ -232,20 +263,6 @@ function horaLegible(iso: string): string {
   const hoy = new Date();
   const dia = d.toDateString() === hoy.toDateString() ? "hoy" : `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   return `${dia} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
-
-function Cabecera({ nombre, avisos, onAvisos, onSalir, volver }: { nombre: string; avisos: number; onAvisos: () => void; onSalir: () => void; volver: boolean }) {
-  return (
-    <header className="sup-cabeza">
-      <div><small>Supervisión IAAS · UCIA</small><b>{nombre}</b></div>
-      <div className="sup-acciones">
-        <button type="button" className="sup-campana" aria-label={avisos ? `Avisos: ${avisos} nuevo${avisos > 1 ? "s" : ""}` : "Avisos"} onClick={onAvisos}>
-          <Bell size={20} aria-hidden />{avisos > 0 && <span className="globo">{avisos}</span>}
-        </button>
-        <button type="button" className="btn sm" onClick={onSalir}>{volver ? <><ChevronLeft size={16} aria-hidden /> Kinesiología</> : <><LogOut size={16} aria-hidden /> Salir</>}</button>
-      </div>
-    </header>
-  );
 }
 
 function TituloVolver({ texto, onVolver, extra }: { texto: string; onVolver: () => void; extra?: React.ReactNode }) {

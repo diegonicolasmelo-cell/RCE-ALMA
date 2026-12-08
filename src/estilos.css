@@ -1584,3 +1584,5 @@ html:not(.celular) .mpc{min-height:100vh}
 .btn-synapse img{height:26px;width:auto;display:block;border-radius:6px}
 .paciente-rce.con-synapse{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .paciente-rce.con-synapse > span{min-width:0}
+/* 8-dic-2026: aviso «Kaptus cambió de servidor», encima de todo */
+.aviso-mudanza{position:fixed;inset:0;z-index:9000;background:rgba(20,32,43,.55);display:flex;align-items:center;justify-content:center;padding:16px}

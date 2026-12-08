@@ -91,6 +91,8 @@ export function Celular() {
   const [segActual, setSegActual] = useState(0);
   /** Mientras la pantalla se desplaza por un "Siguiente", el scroll no cambia el segmento marcado. */
   const navegandoHasta = useRef(0);
+  // 8-dic-2026 (Álvaro: el mismo control 07:12 cinco veces): mientras se guarda, otro toque a «Guardar» no hace nada.
+  const guardandoRef = useRef(false);
   const borradores = useApp((s) => s.borradores);
   const avisar = useApp((s) => s.avisar);
   const setSesion = useApp((s) => s.setSesion);
@@ -412,6 +414,11 @@ export function Celular() {
   const prono = estadoProno(eventos, ahora);
 
   const guardar = async (ir: "camas" | "siguiente" | "anterior" = "camas"): Promise<void> => {
+    if (guardandoRef.current) return;
+    guardandoRef.current = true;
+    try { await guardarUnaVez(ir); } finally { guardandoRef.current = false; }
+  };
+  const guardarUnaVez = async (ir: "camas" | "siguiente" | "anterior"): Promise<void> => {
     // «Guardar y firmar APK» (25-nov-2026, Diego): si quien guarda no la firmó en este turno, al guardar
     // se firma sola (todo en 1, como el botón de la APK) y se avisa «APK firmada». Una APK que NO cumple
     // se sigue marcando a mano en la pestaña APK.

@@ -153,7 +153,7 @@ describe("cola de subida", () => {
     const { api, guardado } = servidorFalso();
     const sync = new Sincronizador(db, api, () => reloj, 2);
     const repo = new Repositorio(db, sync);
-    for (let i = 1; i <= 5; i++) await repo.guardarControl(unControl({ id: `ct-${i}`, numero: i }));
+    for (let i = 1; i <= 5; i++) await repo.guardarControl(unControl({ id: `ct-${i}`, numero: i, fc: 80 + i }));
     let r = await sync.empujar();
     expect(r.enviados).toBe(2);
     expect(r.pendientes).toBe(3);
@@ -459,7 +459,7 @@ describe("Estadías unidas en el RCE (7-dic-2026)", () => {
     expect(cola.filter((e) => e.payload["episodioId"] === "rce-x")).toEqual([]);
     expect(cola.some((e) => e.registroId === "c1" && e.payload["episodioId"] === "orig")).toBe(true);
     // Se aplica una sola vez.
-    await repo.guardarControl(unControl({ id: "c2", episodioId: "orig" }));
+    await repo.guardarControl(unControl({ id: "c2", episodioId: "orig", fc: 99 }));
     await sync.traer();
     expect((await db.controles.get("c2"))?.episodioId).toBe("orig");
   });

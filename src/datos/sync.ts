@@ -47,6 +47,8 @@ export function textoErrorSync(codigo: string): string {
     case "RESPUESTA_NO_ES_LA_APP":
     case "RESPUESTA_INVALIDA":
       return "El servidor no respondió como la app: revisa que la implementación de Apps Script tenga acceso «Cualquier persona».";
+    case "SERVIDOR_MUDADO":
+      return "Este celular sigue en el servidor antiguo de Kaptus: toca «Cambiar ahora» en el aviso. Lo que no se ha subido no se pierde.";
     case "OCUPADO_REINTENTAR":
       return "El servidor estaba ocupado: se reintenta solo.";
     case "SOLO_LECTURA":

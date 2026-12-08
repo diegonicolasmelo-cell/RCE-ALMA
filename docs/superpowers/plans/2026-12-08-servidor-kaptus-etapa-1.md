@@ -481,6 +481,14 @@ def test_siembra_igual_que_el_servidor_de_node(db):     # 2 personas activadas, 
   primera recepción y cursor aparte (T3, T6), PIN con el mecanismo de Django (T4), sin nombre ni RUT (T3, T5),
   pruebas de paridad (T2, T4, T6, T8) y «la app funciona contra él sin cambios» (T9). Lo demás del diseño está
   en «Fuera de esta etapa».
-- **Sin verificar al escribir el plan:** que Django 5.2 instale en Python 3.14; que el Mac tenga Playwright
-  global para la prueba de punta a punta; la versión de Python y el motor de base del DirectAdmin de FICLI
-  (se comprueba al planificar la etapa 2 y puede obligar a fijar otra versión de Django).
+- **Requisitos comprobados en el Mac el 8-dic-2026:** Python 3.14.7 con `Django 5.2.20`, `pytest` y
+  `pytest-django` instalan, migran y pasan `manage.py check` en un venv; `zoneinfo` conoce `America/Santiago`;
+  Node 24.21 con `node_modules` instalado y `npm run check` en verde (893 pruebas); `gh` con sesión iniciada.
+  Docker no está instalado y esta etapa no lo usa.
+- **Playwright no está instalado de forma global.** Hay una copia en
+  `/Users/manuelfuentes/Developer/kaironda-demo-video/node_modules` con su Chromium ya descargado. Para la
+  Tarea 9 usar `NODE_PATH=/Users/manuelfuentes/Developer/kaironda-demo-video/node_modules` en vez de
+  `NODE_PATH=$(npm root -g)`. Si esa copia deja de servir, pedirle a Manuel que instale Playwright; no
+  instalarlo por cuenta propia.
+- **Sin verificar:** la versión de Python y el motor de base del DirectAdmin de FICLI (se comprueba al
+  planificar la etapa 2 y puede obligar a fijar otra versión de Django).

@@ -96,21 +96,31 @@ El contrato actual de TENS, que el servidor nuevo debe respetar, está leído de
 
 | Camino | Qué es | Por qué sí / por qué no |
 |---|---|---|
-| **1. Dos servidores iguales en internet + copia en la UCI** | El mismo Django en dos lugares, cada uno con su base. El teléfono habla con el que responda; los servidores intercambian registros cada minuto. | **Elegido.** Sirve con hosting compartido, no depende de permisos de la red del hospital para la continuidad y permite cambiar o sumar servidores sin rehacer nada. Cuesta programar y probar el intercambio. |
+| **1. Dos servidores iguales en internet + copia en la UCI** | El mismo Django en dos lugares, cada uno con su base (se parte con uno y la copia de la UCI; el segundo entra en la etapa 3). El teléfono habla con el que responda; los servidores intercambian registros cada minuto. | **Elegido.** Sirve con hosting compartido, no depende de permisos de la red del hospital para la continuidad y permite cambiar o sumar servidores sin rehacer nada. Cuesta programar y probar el intercambio. |
 | 2. Principal en la UCI y copia afuera | El computador de la UCI manda. | Descartado: los teléfonos usan datos móviles y no llegan a ese computador. |
 | 3. Un solo servidor arrendado con réplica de base clásica | Un VPS estable y la UCI como réplica del motor. | Descartado como diseño único: deja un solo punto de entrada para los teléfonos. Su parte buena (un principal estable) se incorpora al camino 1. |
 | Seguir en Apps Script | No cambiar nada. | Descartado por el motivo del punto 1. |
 | Reescribir todo en Django | App y servicio nuevos. | Descartado: se perdería el funcionamiento sin conexión y lo ya probado en turno. |
 
-**Dónde corre cada servidor** (propuesta; Manuel respondió «bien» a esta combinación, falta su confirmación
-explícita al aprobar este documento):
+**Dónde corre cada servidor.** Manuel prefiere partir sin gastar dinero (8-dic-2026). Como los servidores
+son intercambiables, el orden se puede cambiar después sin rehacer nada.
 
 | Papel | Dónde | Cómo corre | Costo |
 |---|---|---|---|
-| Principal | Servidor arrendado (VPS) con centro de datos en Santiago | Docker | ~US$6/mes (sin verificar precio y plan) |
-| Segundo | DirectAdmin, cuenta FICLI | Python sin contenedor | Ya pagado |
+| Principal, al partir | DirectAdmin, cuenta FICLI | Python sin contenedor | Ya pagado |
 | Copia viva | Computador de la UCI | Docker | $0 |
-| Tercera opción | Servidor de Ivaldes en Santiago | Docker | Queda como posibilidad, no se arma ahora |
+| Segundo en internet | **Se decide en la etapa 3** entre las opciones de abajo | Docker | $0 a ~US$7/mes |
+
+Opciones para el segundo servidor en internet, vistas el 8-dic-2026 en las páginas públicas de cada proveedor:
+
+| Opción | Costo | A favor | En contra |
+|---|---|---|---|
+| Servidor de Ivaldes en Santiago | $0 | En Chile, sin costo | Depende de un favor y de la disponibilidad de un tercero |
+| Oracle Cloud «Always Free» | $0 | Hasta 2 máquinas chicas gratis; existe región «Chile Central (Santiago)» | Oracle puede retirar las máquinas gratis con poco uso (menos de 20 % de CPU y red en 7 días), y un servicio de este tamaño usa poco; hay avisos de falta de cupo; el registro pide tarjeta (sin verificar el detalle) y no se comprobó que Santiago se pueda elegir como región de la cuenta |
+| Vultr, plan de 1 GB | US$5 a 6/mes, más 20 % si se activan respaldos automáticos | Tiene centro de datos en «Santiago - Chile»; estable y bajo control propio | Cuesta dinero; no se confirmó si Santiago tiene recargo ni si todos los planes baratos están allí; no incluye IVA |
+
+Con la etapa 2 andando se mide cuánto se cae de verdad el DirectAdmin. Con ese dato se decide en la etapa 3
+cuál de las tres opciones entra y cuál de los dos servidores queda de principal (propuesta).
 
 ## 6. El diseño
 
@@ -242,8 +252,8 @@ Un solo proyecto Django, el mismo código en los tres lugares. Lo que cambia ent
 |---|---|---|
 | 0 | Visto bueno de jefatura y respuesta del hospital sobre dónde pueden vivir los datos | Por escrito. Hasta entonces, solo censo de ensayo |
 | 1 | Django con el contrato de TENS, en local con Docker | Las pruebas de paridad pasan; la app de TENS funciona contra él sin cambios |
-| 2 | Principal publicado, pantalla de coordinación, respaldos | Un teléfono real anota con censo de ensayo; restauración ensayada |
-| 3 | Segundo servidor, intercambio, y la app con lista de direcciones | Se apaga el principal a propósito: el teléfono sigue anotando y no se pierde ni duplica nada al volver |
+| 2 | Principal publicado en DirectAdmin, pantalla de coordinación, respaldos y registro de sus caídas | Un teléfono real anota con censo de ensayo; restauración ensayada |
+| 3 | Elección del segundo servidor con las caídas medidas; intercambio, y la app con lista de direcciones | Se apaga el principal a propósito: el teléfono sigue anotando y no se pierde ni duplica nada al volver |
 | 4 | Copia viva en la UCI y guion de «promover» | La copia tiene lo mismo que el principal; se promueve en un ensayo |
 | 5 | Puente del censo real (etapa C de TENS) y apertura al equipo | Con el visto bueno de la etapa 0 |
 | Después | Diseño aparte para sumar Kaptus de kinesiología, con Diego | — |
@@ -260,7 +270,8 @@ Cada etapa va con su propio plan y su PR.
 
 ## 9. Preguntas abiertas para Manuel
 
-1. ¿Confirmas la combinación: arrendado en Santiago de principal y DirectAdmin de segundo?
+1. Resuelta el 8-dic-2026: se parte sin costo, con DirectAdmin de principal; el segundo servidor se elige
+   en la etapa 3.
 2. ¿Diego participa solo como informado en esta fase (TENS), o revisa?
 3. ¿Quién dentro del hospital debe autorizar que los datos, aunque sin nombre ni RUT, vivan fuera de Google?
 4. ¿Cuánto tiempo exige el hospital conservar estos registros? De eso dependen el tamaño de la base y los

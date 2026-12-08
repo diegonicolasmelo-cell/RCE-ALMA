@@ -34,7 +34,10 @@ def es_numero(v: object) -> bool:
     if isinstance(v, bool):
         return False
     if isinstance(v, int):
-        return abs(v) < 2 ** 1024
+        try:
+            return math.isfinite(float(v))  # como en JS: lo que se redondea a Infinity no es finito
+        except OverflowError:
+            return False
     return isinstance(v, float) and math.isfinite(v)
 
 

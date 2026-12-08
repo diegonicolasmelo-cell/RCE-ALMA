@@ -22,12 +22,11 @@ def texto_corto(v: object, maximo: int) -> object:
 
 
 def _redondear(t: object) -> "int | float | None":
-    """Un decimal, como Math.round(x*10)/10; un entero ya está redondeado (y evita desbordar float)."""
-    if t is None:
+    """Un decimal, como Math.round(x*10)/10. None si el resultado no es finito (JS daría Infinity)."""
+    r = float(t) * 10 + 0.5
+    if not math.isfinite(r):
         return None
-    if isinstance(t, int):
-        return t
-    return numero_json(math.floor(t * 10 + 0.5) / 10)
+    return numero_json(math.floor(r) / 10)
 
 
 def normalizar(b: object) -> "dict | None":
@@ -54,6 +53,11 @@ def normalizar(b: object) -> "dict | None":
     if temp_c is not None and not es_numero(temp_c):
         return None
     clase = b.get("clase")
+    temp_r = None
+    if temp_c is not None:
+        temp_r = _redondear(temp_c)
+        if temp_r is None:
+            return None  # Logica.gs guardaría Infinity, que no se puede serializar a JSON
     if clase is not None and clase not in CLASES:
         return None
     ml = b.get("ml")
@@ -73,7 +77,7 @@ def normalizar(b: object) -> "dict | None":
             return None
     return {
         "id": b.get("id"), "pid": pid, "cama": numero_json(cama), "tipo": tipo, "horaControl": iso(h),
-        "tempC": _redondear(temp_c),
+        "tempC": temp_r,
         "clase": clase, "ml": None if ml is None else numero_json(ml), "noMedida": no_medida, "obs": obs,
         "autor": "", "corrige": corrige, "anulado": anulado, "motivo": motivo,
         "recibidoEn": None, "revisar": False,

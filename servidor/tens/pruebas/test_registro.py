@@ -136,5 +136,14 @@ def test_texto_se_recorta_con_trim_de_js():
     assert normalizar(perdida(obs="﻿  ")) ["obs"] is None
 
 
-def test_temp_entera_enorme_no_desborda():
-    assert normalizar(temp(tempC=2 ** 1023))["tempC"] == 2 ** 1023
+def test_temp_que_redondeada_es_infinita_se_rechaza_sin_excepcion():
+    # Logica.gs daría Infinity (que JSON vuelve null); el servidor rechaza (ver LEEME).
+    assert normalizar(temp(tempC=1e308)) is None
+    assert normalizar(temp(tempC=2 ** 1023)) is None
+    assert normalizar(temp(tempC=2 ** 1024 - 1)) is None
+
+
+def test_ints_que_en_js_serian_infinity_no_son_numero():
+    assert normalizar(perdida(cama=2 ** 1024 - 1)) is None
+    assert normalizar(perdida(ml=2 ** 1024 - 1)) is None
+    assert normalizar(perdida(cama=10 ** 300))["cama"] == 10 ** 300  # cabe en double

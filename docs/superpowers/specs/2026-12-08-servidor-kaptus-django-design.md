@@ -126,7 +126,7 @@ Teléfonos (datos móviles; app instalada desde GitHub Pages)
                                    │ sale a buscar (solo salida)
                         Copia viva en el computador de la UCI
 
-Censo: RCE de Diego → puente privado (Apps Script de Manuel) → Servidor A → B y UCI
+Censo: RCE de Diego → puente privado (Apps Script de Manuel) → cada servidor lo consulta por su cuenta
 ```
 
 Un solo proyecto Django, el mismo código en los tres lugares. Lo que cambia entre ellos es configuración.
@@ -139,6 +139,14 @@ Un solo proyecto Django, el mismo código en los tres lugares. Lo que cambia ent
   que ya cubren las pruebas de TypeScript/Apps Script**.
 - Se le llama «API REST» en la conversación; en la práctica se conserva el punto único por acciones porque es
   lo que la app ya habla. Una API por recursos queda para cuando se sumen otras apps (propuesta).
+- **Una diferencia deliberada con el contrato de hoy (propuesta):** un registro bien formado cuyo paciente el
+  servidor todavía no tiene en su censo **se acepta con la marca `revisar`** en vez de rechazarse con
+  `PACIENTE`. Motivo: con dos servidores, uno puede ir un minuto atrás del otro en el censo, y la app no
+  reintenta lo rechazado; rechazar dejaría una anotación válida sin subir. La regla es la misma en todos los
+  servidores para que lleguen al mismo estado.
+- La app calcula la corrección vigente en el teléfono usando `recibidoEn` (`src/tens/core/vigentes.ts`). Por
+  eso el servidor le envía en `recibidoEn` la hora de **primera recepción** (igual en todos los servidores) y
+  lleva su cursor propio aparte, en `hasta`. Así no hay que tocar esa parte de la app.
 - La app y los servidores están en dominios distintos (GitHub Pages ↔ servidor): la sesión viaja como hoy, en
   el cuerpo de la petición, sin cookies. El servidor responde con los permisos de origen cruzado solo para el
   origen de la app.
@@ -172,8 +180,14 @@ Un solo proyecto Django, el mismo código en los tres lugares. Lo que cambia ent
   nuevo. Las sesiones (su huella, nunca el token) se intercambian igual que los registros. Si el teléfono
   cambia de servidor antes de que su sesión haya llegado, se le pide el PIN: es el único momento en que el
   cambio se nota, y dura a lo más un minuto de ventana.
-- **Censo:** lo trae el principal desde el puente cada minuto y lo reparte. Si el principal está caído, los
-  demás siguen con la última copia y su hora, que la app ya muestra.
+- **Censo:** no se reparte entre servidores. Cada servidor en internet lo consulta por su cuenta al puente
+  cada minuto, con la llave de solo lectura del puente (la misma que hoy usa el servicio de TENS). Así el
+  censo sigue al día aunque el principal esté caído. Si el puente falla, cada servidor conserva su última
+  copia y su hora, que la app ya muestra. La copia de la UCI recibe el censo desde el servidor del que se
+  alimenta.
+- **Censo de ensayo:** mientras no haya puente real, las camas ficticias se editan en la pantalla de
+  coordinación del principal y bajan a los demás como el resto de la configuración (propuesta). Se conserva
+  el interruptor de origen ENSAYO / PUENTE.
 - **Copia de la UCI:** hace lo mismo que el segundo servidor pero solo saliendo a buscar; no recibe teléfonos.
   Si más adelante informática autoriza un túnel, se agrega su dirección a la lista de los teléfonos sin
   cambiar código.
@@ -181,7 +195,8 @@ Un solo proyecto Django, el mismo código en los tres lugares. Lo que cambia ent
 ### 6.5 Si el principal queda caído mucho tiempo
 
 - Los teléfonos siguen en el segundo servidor sin intervención.
-- Lo que queda detenido: altas de personas, códigos de activación, desbloqueos y la actualización del censo.
+- Lo que queda detenido: altas de personas, códigos de activación, desbloqueos y cambios de configuración.
+  El censo no se detiene (6.4).
 - Para eso hay un guion manual de **«promover»**: convierte al segundo (o a la copia de la UCI, o a un
   servidor nuevo levantado con Docker) en principal. Es una decisión de una persona, no automática, para
   evitar que dos servidores se crean principales a la vez.
@@ -190,7 +205,11 @@ Un solo proyecto Django, el mismo código en los tres lugares. Lo que cambia ent
 
 - Se conservan las tres capas de hoy (llave de unidad, correo + PIN, sesión) y el bloqueo a los 5 fallos.
 - Se agregan: límite de intentos por tiempo y por origen; roles aplicados de verdad en el servidor
-  (coordinación administra; TENS anota); auditoría como la actual.
+  (coordinación administra; TENS anota); auditoría como la actual. **No cambia** la regla de hoy de que
+  cualquier persona con sesión puede corregir o anular un registro de otra (propuesta).
+- **Pantalla de coordinación (propuesta):** vive solo en el principal, se entra con una cuenta propia de
+  Django (correo, contraseña y segundo factor), distinta del PIN del teléfono, y se puede usar desde
+  internet. La primera cuenta la crea Manuel desde el servidor.
 - Huellas de PIN con el mecanismo de Django en vez de sha256 con sal; los PIN existentes de ensayo no se
   migran (se reactivan con código).
 - Conexión cifrada en todos los servidores. Base de datos no expuesta a internet.
@@ -203,8 +222,12 @@ Un solo proyecto Django, el mismo código en los tres lugares. Lo que cambia ent
   auditoría; más el estado del intercambio (cursor por servidor par).
 - Motor: PostgreSQL en el principal y en la UCI; en DirectAdmin, el que ofrezca la cuenta (MariaDB/MySQL es
   lo probable). El intercambio es a nivel de aplicación, así que no necesitan ser el mismo motor (propuesta).
-- Respaldo diario cifrado del principal, guardado fuera de él, con retención definida; restauración ensayada
-  sobre una copia antes de dar el sistema por listo.
+- **Datos de ensayo de la planilla actual:** no se traspasan; el servidor nuevo parte de cero (propuesta).
+- **Conservación (propuesta, sujeta a lo que exija el hospital, pregunta 4):** el servidor no borra registros
+  ni auditoría. El «archivo» sigue siendo mover a otra tabla los registros de pacientes que salieron hace más
+  de 7 días, ahora automático cada noche.
+- Respaldo diario cifrado del principal, guardado fuera de él: 30 diarios y 12 mensuales (propuesta);
+  restauración ensayada sobre una copia antes de dar el sistema por listo.
 
 ### 6.8 Operación
 
@@ -240,3 +263,7 @@ Cada etapa va con su propio plan y su PR.
 1. ¿Confirmas la combinación: arrendado en Santiago de principal y DirectAdmin de segundo?
 2. ¿Diego participa solo como informado en esta fase (TENS), o revisa?
 3. ¿Quién dentro del hospital debe autorizar que los datos, aunque sin nombre ni RUT, vivan fuera de Google?
+4. ¿Cuánto tiempo exige el hospital conservar estos registros? De eso dependen el tamaño de la base y los
+   respaldos.
+5. ¿Para qué se usará la copia de la UCI: solo como respaldo vivo, o alguien la va a consultar o imprimir
+   desde ese computador, como con FileMaker? Lo segundo agrega pantallas y cuentas locales.

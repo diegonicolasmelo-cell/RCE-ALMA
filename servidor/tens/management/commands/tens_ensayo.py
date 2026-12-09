@@ -3,7 +3,7 @@
     python manage.py tens_ensayo        (escucha en HOST=127.0.0.1, PUERTO=8791)
 
 Base SQLite temporal nueva (se borra al salir), migrada y sembrada como preparar(): llave «ensayo»,
-tens1@ensayo.cl y tens2@ensayo.cl activadas con PIN 1234, seis camas pid-01…pid-06. Modo de ensayo encendido
+tens1@ensayo.cl, tens2@ensayo.cl y tens3@ensayo.cl activadas con PIN 1234, seis camas pid-01…pid-06. Modo de ensayo encendido
 (rutas /_ensayo/*) y orígenes "*". Solo datos ficticios; se apaga limpio con SIGTERM o SIGINT."""
 import hashlib
 import os
@@ -59,7 +59,7 @@ class Command(BaseCommand):
             servidor = make_server(host, puerto, get_wsgi_application(), server_class=_Servidor,
                                    handler_class=_Silencioso)
             self.stdout.write(f"[tens-ensayo-django] http://{host}:{puerto}  llave «ensayo» · tens1@ensayo.cl / "
-                              "tens2@ensayo.cl, PIN 1234 · 6 camas")
+                              "tens2@ensayo.cl / tens3@ensayo.cl, PIN 1234 · 6 camas")
             self.stdout.flush()
             servidor.serve_forever()
         except KeyboardInterrupt:

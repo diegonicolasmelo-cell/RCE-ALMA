@@ -9,12 +9,12 @@
  * contra ambos. Antes de cada paso fija el mismo reloj en los dos (el `reloj` del escenario + 1 s por paso;
  * un paso de control /_ensayo/reloj mueve esa base). Antes de comparar reemplaza por marcadores estables, por
  * orden de aparición, los tokens de sesión y las horas que genera el servidor (servidorEn, vence, recibidoEn,
- * hasta, censoEn, vistoEn). Las claves se recorren en orden alfabético, así el orden de las claves de cada
- * servidor no cambia los marcadores.
+ * hasta, censoEn, vistoEn y el `en` de las pertenencias). Las claves se recorren en orden alfabético, así el
+ * orden de las claves de cada servidor no cambia los marcadores.
  *
  * Escenario: {"nombre", "reloj"?, "pasos": [{"control"?: ruta, "cuerpo": {...}, "guardar"?: {"campo": "S1"}}],
  *             "difiere"?: {"paso": n, "esperadoDjango": {...}} | [...]}
- *  - sin `control` el paso va a POST /exec; `control` "/_ensayo/registros" va por GET.
+ *  - sin `control` el paso va a POST /exec; `control` "/_ensayo/registros" o "/_ensayo/pertenencias" va por GET.
  *  - `guardar` toma un campo de la respuesta (la de Node y la de Django, cada una la suya) y "$NOMBRE" en un
  *    cuerpo posterior lo sustituye.
  *  - `difiere` (pasos contados desde 1) declara una diferencia deliberada: en ese paso las claves de
@@ -31,7 +31,10 @@ const RAIZ = path.join(__dirname, "..");
 const SERVIDOR = path.join(RAIZ, "servidor");
 const ESCENARIOS = path.join(SERVIDOR, "paridad", "escenarios");
 const PYTHON = path.join(SERVIDOR, ".venv", "bin", "python");
-const HORAS = new Set(["servidorEn", "vence", "recibidoEn", "hasta", "censoEn", "vistoEn"]);
+// Claves con hora del servidor: se comparan por patrón de igualdad (marcadores), no por valor. `en` hoy solo
+// sale en pertenencias; si otra respuesta la usa para algo que no sea la hora de recepción, sacarla de aquí.
+const HORAS = new Set(["servidorEn", "vence", "recibidoEn", "hasta", "censoEn", "vistoEn", "en"]);
+const RUTAS_GET = new Set(["/_ensayo/registros", "/_ensayo/pertenencias"]);
 const ZONA = "America/Santiago";
 const RELOJ_POR_DEFECTO = "2026-12-10T15:00:00.000Z";
 
@@ -48,6 +51,13 @@ function resumen(r) {
   if (Array.isArray(c.rechazados) && c.rechazados.length) partes.push(JSON.stringify(c.rechazados));
   if (Array.isArray(c.novedades)) partes.push("revisar:" + c.novedades.filter((x) => x.revisar).map((x) => x.id).join(","));
   if (Array.isArray(c.pacientes)) partes.push("sinCama:" + c.pacientes.filter((x) => !x.ocupando).map((x) => x.pid).join(","));
+  const p = c.pertenencias;
+  if (Array.isArray(p)) partes.push(`pertenencias:${p.length}`);
+  else if (p && typeof p === "object") {
+    partes.push(`pert+:${(p.aceptados || []).join(",")}`);
+    partes.push("pert-:" + (p.rechazados || []).map((x) => `${x.id}=${x.motivo}`).join(","));
+    partes.push(`pertFilas:${(p.filas || []).length}`);
+  }
   for (const k of ["ocupadas", "apagado", "censoEn", "hasta"]) if (c[k] !== undefined) partes.push(`${k}=${c[k]}`);
   return partes.join(" ");
 }
@@ -115,7 +125,7 @@ async function levantarPar() {
 }
 
 async function pedir(base, ruta, cuerpo) {
-  const get = ruta === "/_ensayo/registros";
+  const get = RUTAS_GET.has(ruta);
   const r = await fetch(base + ruta, get ? {} : {
     method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(cuerpo)
   });

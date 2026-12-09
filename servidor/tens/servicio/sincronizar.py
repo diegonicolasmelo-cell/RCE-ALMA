@@ -8,6 +8,10 @@
    reenviar su id responde «aceptado» sin duplicar.
 5. Hora sin zona: horaControl sin Z ni desfase → FORMATO (lo hace registro.normalizar con leer_iso).
 
+Pertenencias (R27–R35): solo si el cuerpo trae `pertenencias` como lista (aunque vacía) la respuesta lleva
+`pertenencias: {aceptados, rechazados, filas}`; se reciben después de los registros, en la misma transacción
+(servicio/pertenencias.py).
+
 Todo corre bajo el candado de acceso (una transacción que toma primero Candado pk=1; en SQLite la transacción es
 IMMEDIATE): así dos peticiones nunca calculan el mismo cursor. Si la base no entrega el candado a tiempo, la
 respuesta es {ok: False, error: "OCUPADO_REINTENTAR"}.
@@ -22,7 +26,7 @@ from tens.formato import cabe_en_la_base, cortar_utf16, iso, largo_utf16, leer_i
 from tens.logica import registro as forma
 from tens.logica import sumas, vigentes
 from tens.models import Paciente, Registro
-from tens.servicio import acceso, config
+from tens.servicio import acceso, config, pertenencias
 from tens.servicio.censo import visibles
 
 MAX_NOVEDADES = 500
@@ -129,7 +133,7 @@ def _novedades(desde: "datetime | None") -> list:
 
 def sincronizar(cuerpo: dict, ahora: datetime) -> dict:
     """tensSincronizar → {ok, aceptados, rechazados, novedades, hasta, pacientes, censoEn, totales, config,
-    servidorEn}, o {ok: False, error: SESION | SOLO_LECTURA | OCUPADO_REINTENTAR}."""
+    servidorEn[, pertenencias]}, o {ok: False, error: SESION | SOLO_LECTURA | OCUPADO_REINTENTAR}."""
     ahora = acceso.a_ms(ahora)
     return acceso.bajo_candado(lambda: _dentro(cuerpo, ahora))
 
@@ -140,7 +144,10 @@ def _dentro(cuerpo: dict, ahora: datetime) -> dict:
         return acceso.error("SESION")
     cfg = config.leer()
     entrantes = cuerpo.get("registros") if isinstance(cuerpo.get("registros"), list) else []
-    if entrantes and not cfg["escritura"]:
+    # Pertenencias: solo si el teléfono las manda (aunque sea vacío). Un teléfono viejo no las ve.
+    con_pertenencias = isinstance(cuerpo.get("pertenencias"), list)
+    pert_entrantes = cuerpo["pertenencias"] if con_pertenencias else []
+    if (entrantes or pert_entrantes) and not cfg["escritura"]:
         return acceso.error("SOLO_LECTURA")
 
     autor = acceso.normalizar_correo(persona.correo)
@@ -213,7 +220,7 @@ def _dentro(cuerpo: dict, ahora: datetime) -> dict:
     zona = settings.KAPTUS_ZONA
     totales = {p["pid"]: sumas.totales(por_pid.get(p["pid"], []), p, ahora, cfg["config"], zona) for p in pacientes}
 
-    return {
+    salida = {
         "ok": True,
         "aceptados": aceptados,
         "rechazados": rechazados,
@@ -225,3 +232,11 @@ def _dentro(cuerpo: dict, ahora: datetime) -> dict:
         "config": cfg["config"],
         "servidorEn": iso(ahora),
     }
+    if con_pertenencias:
+        pert = pertenencias.recibir(pert_entrantes, persona, censo_por_pid, ahora)
+        salida["pertenencias"] = {
+            "aceptados": pert["aceptados"],
+            "rechazados": pert["rechazados"],
+            "filas": pertenencias.visibles(pacientes),
+        }
+    return salida

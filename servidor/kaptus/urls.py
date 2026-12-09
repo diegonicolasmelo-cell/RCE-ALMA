@@ -13,4 +13,5 @@ urlpatterns = [
     path("_ensayo/reloj", ensayo.vista_reloj),
     path("_ensayo/apagar-censo", ensayo.vista_apagar_censo),
     path("_ensayo/registros", ensayo.vista_registros),
+    path("_ensayo/pertenencias", ensayo.vista_pertenencias),
 ]

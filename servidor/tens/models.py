@@ -108,3 +108,29 @@ class Intento(models.Model):
         # El conteo filtra por clave y rango de en: con la UCI detrás de un NAT, p:o:<ip> junta decenas de miles de
         # filas al día y el índice de clave solo no basta.
         indexes = [models.Index(fields=["clave", "en"], name="tens_intento_clave_en")]
+
+
+class Pertenencia(models.Model):
+    """Hoja PERTENENCIAS de Logica.gs (R27–R35): una fila por versión de la lista de un paciente o por la entrega al
+    egreso. Solo se agregan; nada se archiva ni se borra (Logica.gs tampoco). `correo` (normalizado) es del autor y
+    nunca sale a los teléfonos. `orden` es la posición en la hoja (orden de llegada), asignada bajo el candado."""
+    id = models.CharField(primary_key=True, max_length=64)
+    pid = models.CharField(max_length=64)
+    cama = models.FloatField()
+    version = models.IntegerField()
+    tipo = models.CharField(max_length=16)  # VERSION | ENTREGA
+    texto = models.TextField(blank=True, default="")
+    entrega = models.TextField(blank=True, default="")  # JSON.stringify de [{item, entregado, a}] o ""
+    recibe = models.CharField(max_length=40, blank=True, default="")
+    anticipada = models.BooleanField(default=False)
+    cerrada = models.BooleanField(default=False)
+    previo = models.CharField(max_length=64, null=True, blank=True)
+    autor = models.CharField(max_length=254, blank=True, default="")
+    correo = models.CharField(max_length=254, blank=True, default="")
+    escrito_en = models.DateTimeField()
+    en = models.DateTimeField()
+    orden = models.BigIntegerField(unique=True)
+
+    class Meta:
+        # Bajo el candado cada pid recibe versiones 1, 2, 3…: nunca se repiten (y sirve de índice por pid).
+        constraints = [models.UniqueConstraint(fields=["pid", "version"], name="tens_pertenencia_pid_version")]

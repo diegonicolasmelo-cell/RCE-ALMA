@@ -28,7 +28,7 @@ solo_sqlite = pytest.mark.skipif(connection.vendor != "sqlite", reason="volcado 
 
 CLAVE = "clave-secreta-de-prueba-9f3"
 TABLAS = ("tens_registro", "tens_paciente", "tens_censoensayo", "tens_persona", "tens_sesion", "tens_ajuste",
-          "tens_auditoria", "tens_candado", "tens_intento")
+          "tens_auditoria", "tens_candado", "tens_intento", "tens_pertenencia")
 VOLCADO_BUENO = (b"-- MariaDB dump 10.19\n--\n"
                  + b"".join(f"CREATE TABLE `{t}` (\n  `id` int\n);\n".encode() for t in TABLAS)
                  + b"INSERT INTO `tens_ajuste` VALUES ('a');\n-- Dump completed on 2026-12-09  3:45:01\n")

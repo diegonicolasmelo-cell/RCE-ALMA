@@ -14,6 +14,7 @@ from django.views.decorators.csrf import csrf_exempt
 from tens import ensayo, reloj
 from tens.formato import largo_utf16
 from tens.servicio import acceso
+from tens.servicio import salud as salud_servicio
 from tens.servicio.procesar import procesar
 
 MAX_CARACTERES = 5_000_000
@@ -21,7 +22,8 @@ registro_log = logging.getLogger("tens")
 
 
 def salud(request):
-    return JsonResponse({"ok": True})
+    estado = salud_servicio.estado(reloj.ahora())
+    return JsonResponse(estado, status=200 if estado["ok"] else 503)
 
 
 def origen_de(request) -> str:

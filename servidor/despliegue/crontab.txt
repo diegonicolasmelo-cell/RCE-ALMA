@@ -1,0 +1,5 @@
+# Tareas de Kaptus TENS. La zona horaria (America/Santiago) ya la define el crontab del servidor; no hace falta CRON_TZ.
+# Cada minuto: refresca el censo.
+* * * * * cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py kaptus_minuto >> ~/kaptus-data/cron.log 2>&1
+# 03:20: archiva, borra intentos viejos y sesiones vencidas.
+20 3 * * * cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py kaptus_noche >> ~/kaptus-data/cron.log 2>&1

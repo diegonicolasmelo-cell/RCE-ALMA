@@ -11,3 +11,6 @@ e2e/capturas-tens/
 servidor/.venv/
 *.sqlite3
 __pycache__/
+
+# Lo escribe empaquetar.sh; nunca se versiona
+servidor/VERSION

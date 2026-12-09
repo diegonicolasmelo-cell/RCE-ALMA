@@ -67,7 +67,12 @@ export function Login() {
     setCargando(true);
     const r = await verificarHuella(h);
     setCargando(false);
-    if (r.ok) return abrirSesion(prof);
+    if (r.ok) {
+      // 9-dic-2026 (Diego): la entrada con huella o Face ID queda en la auditoría, igual que la de contraseña. Sin
+      // señal no se frena a nadie: el registro se pierde, la sesión se abre igual.
+      void api.entradaHuella(prof.correo).catch(() => undefined);
+      return abrirSesion(prof);
+    }
     setError(r.error === "CANCELADO" ? "No se confirmó la huella. Vuelve a intentarlo o entra con tu contraseña." : "No se pudo usar la huella en este celular. Entra con tu contraseña.");
   };
 

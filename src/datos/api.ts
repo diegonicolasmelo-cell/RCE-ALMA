@@ -66,6 +66,8 @@ export interface ClienteApi {
   readonly local: boolean;
   /** El profesional se identifica por su correo; la contrasena se compara en el servidor. */
   login(correo: string, pin: string): Promise<ResultadoLogin>;
+  /** 9-dic-2026: entrar con huella o Face ID queda anotado en la auditoría del servidor (la huella no sale del teléfono). */
+  entradaHuella(correo: string): Promise<Resultado<object>>;
   definirPin(correo: string, pinActual: string, pinNuevo: string): Promise<{ ok: boolean; error?: string }>;
   /** La dotacion de la hoja «usuarios» (correo, nombre, turno, rol), sin claves. */
   leerDotacion(): Promise<Resultado<{ dotacion: readonly unknown[] }>>;
@@ -206,6 +208,11 @@ export function crearApiRemota(t: Transporte, cfg: { readonly appToken: string; 
       const r = await post({ token: cfg.appToken, accion: "login", correo, pin });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       return { ok: true, correo: String(r["correo"] ?? correo), ...(typeof r["pase"] === "string" ? { pase: r["pase"] as string, paseVence: String(r["paseVence"] ?? "") } : {}) };
+    },
+
+    async entradaHuella(correo) {
+      const r = await post({ token: cfg.appToken, accion: "entradaHuella", correo });
+      return r["ok"] === true ? { ok: true } : { ok: false, error: errorDe(r) };
     },
 
     async definirPin(correo, pinActual, pinNuevo) {
@@ -431,6 +438,9 @@ export function crearApiLocal(): ClienteApi {
   const adminDemo = (pase: string): boolean => (pase.startsWith("demo-") ? buscarProfesional(pase.slice(5))?.admin === true : false);
   return {
     local: true,
+    async entradaHuella(correo) {
+      return buscarProfesional(correo) ? { ok: true } : { ok: false, error: "USUARIO_NO_ENCONTRADO" };
+    },
     async login(correo, pin) {
       const prof = buscarProfesional(correo);
       if (!prof) return { ok: false, error: "USUARIO_NO_ENCONTRADO" };

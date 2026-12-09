@@ -20,6 +20,7 @@ describe("auditoría · textos", () => {
   });
   it("acciones: las de Coordinación se nombran como tales", () => {
     expect(accionEnPalabras("login_fallido")).toBe("Clave mal escrita");
+    expect(accionEnPalabras("login_huella")).toBe("Entró con huella o Face ID");
     expect(accionEnPalabras("COORD_ANULAR_CONTROL")).toBe("Coordinación · anular control");
   });
   it("claves mal escritas: por cuenta, la que más primero", () => {

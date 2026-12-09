@@ -14,7 +14,6 @@ var VIGIA_HOJA_CAIDAS = "Caídas";
 var VIGIA_HOJA_SONDAS = "Sondas";
 var VIGIA_PROP_ESTADO = "ESTADO_VIGIA";
 var VIGIA_DIAS_SONDAS = 90;
-var VIGIA_LIMITE_MS = 20000;
 var VIGIA_MOTIVO_MAX = 120;
 
 /** Disparador de 5 minutos. */
@@ -22,64 +21,57 @@ function vigiaSondear() {
   var props = PropertiesService.getScriptProperties();
   var url = props.getProperty("URL_SALUD");
   if (!url) throw new Error("Falta la propiedad URL_SALUD del script.");
-
-  var ahora = new Date().toISOString();
-  var sonda = vigiaSonda_(url);
-  var guardado = vigiaLeerEstado_(props);
-  var resultado = vigiaEvaluar(guardado, sonda, ahora);
-
-  var motivo = sonda.ok ? "" : vigiaMotivo_(sonda);
-  props.setProperty(
-    VIGIA_PROP_ESTADO,
-    JSON.stringify({
-      estado: resultado.estado,
-      desde: resultado.desde,
-      fallosSeguidos: resultado.fallosSeguidos,
-      // Motivo de la última fallida; se limpia con una sonda buena (la VUELTA lo lee de `guardado`).
-      motivo: motivo
-    })
-  );
-
+  if (url.indexOf("https://") !== 0 || url.charAt(url.length - 1) === "/") {
+    throw new Error("URL_SALUD debe ser https://<dominio>/salud, sin barra final (una redireccion cuenta como caida).");
+  }
   var libro = SpreadsheetApp.getActiveSpreadsheet();
-  vigiaRegistrarSonda_(libro, ahora, sonda, resultado);
-  if (resultado.evento) {
-    vigiaRegistrarEvento_(libro, resultado.evento, guardado, motivo);
-    vigiaAvisar_(resultado.evento, motivo || (guardado && guardado.motivo) || "");
+  if (!libro) throw new Error("El script debe crearse desde la planilla (Extensiones > Apps Script): no hay planilla activa.");
+
+  var candado = LockService.getScriptLock();
+  if (!candado.tryLock(5000)) {
+    console.warn("Vigia: otra ejecucion tiene el candado; se omite esta.");
+    return;
+  }
+  try {
+    // El estado se lee con el candado tomado y se guarda al final: si el correo o las hojas fallan,
+    // la proxima corrida vuelve a evaluar y reintenta el evento.
+    var guardado = vigiaLeerEstado_(props);
+    var ahora = new Date().toISOString();
+    var sonda = vigiaSonda_(url);
+    var resultado = vigiaEvaluar(guardado, sonda, ahora);
+    var motivo = sonda.ok ? "" : vigiaMotivo_(sonda);
+
+    if (resultado.evento) {
+      vigiaAvisar_(resultado.evento, motivo || (guardado && guardado.motivo) || "");
+    }
+    vigiaRegistrarSonda_(libro, ahora, sonda, resultado);
+    if (resultado.evento) vigiaRegistrarEvento_(libro, resultado.evento, guardado, motivo);
+
+    props.setProperty(
+      VIGIA_PROP_ESTADO,
+      JSON.stringify({
+        estado: resultado.estado,
+        desde: resultado.desde,
+        fallosSeguidos: resultado.fallosSeguidos,
+        // Motivo de la ultima fallida; se limpia con una sonda buena (la VUELTA lo lee de `guardado`).
+        motivo: motivo
+      })
+    );
+  } finally {
+    candado.releaseLock();
   }
 }
 
-/** Hace la sonda y la reduce a {ok, ms, codigo, error}; nunca devuelve el cuerpo completo. */
+/** Hace la sonda (red y reloj) y delega la decision en vigiaClasificar (Logica.gs). */
 function vigiaSonda_(url) {
   var inicio = Date.now();
   try {
-    // `deadline` no figura entre los parámetros documentados de UrlFetchApp.fetch (no verificado): se
-    // pasa por si lo respeta; si no, rige el límite del propio servicio y abajo se cuenta como fallida
-    // toda respuesta que tarde más de VIGIA_LIMITE_MS.
-    var resp = UrlFetchApp.fetch(url, {
-      muteHttpExceptions: true,
-      followRedirects: false,
-      deadline: 20
-    });
-    var ms = Date.now() - inicio;
-    var codigo = resp.getResponseCode();
-    var okJson = false;
-    try {
-      var cuerpo = JSON.parse(resp.getContentText());
-      okJson = !!cuerpo && cuerpo.ok === true;
-    } catch (e) {
-      okJson = false;
-    }
-    if (codigo !== 200) return { ok: false, ms: ms, codigo: codigo, error: "HTTP " + codigo };
-    if (!okJson) return { ok: false, ms: ms, codigo: codigo, error: "200 sin ok:true" };
-    if (ms > VIGIA_LIMITE_MS) return { ok: false, ms: ms, codigo: codigo, error: "Lento (>20 s)" };
-    return { ok: true, ms: ms, codigo: codigo, error: null };
+    // Sin `deadline`: UrlFetchApp no lo documenta; rige el limite del servicio y vigiaClasificar cuenta
+    // como fallida toda respuesta de mas de 20 s.
+    var resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: false });
+    return vigiaClasificar(resp.getResponseCode(), resp.getContentText(), Date.now() - inicio, null);
   } catch (err) {
-    return {
-      ok: false,
-      ms: Date.now() - inicio,
-      codigo: null,
-      error: String(err && err.message ? err.message : err).substring(0, VIGIA_MOTIVO_MAX)
-    };
+    return vigiaClasificar(null, null, Date.now() - inicio, String(err && err.message ? err.message : err));
   }
 }
 
@@ -93,6 +85,7 @@ function vigiaLeerEstado_(props) {
   try {
     return JSON.parse(texto);
   } catch (e) {
+    console.warn("Vigia: estado guardado corrupto, se arranca ARRIBA.");
     return null;
   }
 }
@@ -143,6 +136,10 @@ function vigiaRegistrarEvento_(libro, evento, guardado, motivo) {
 }
 
 /** Correo a quien instaló el vigía. Solo hora, minutos y motivo corto; sin datos de pacientes. */
+function vigiaHoraLocal_(iso) {
+  return Utilities.formatDate(new Date(iso), "America/Santiago", "dd-MM-yyyy HH:mm");
+}
+
 function vigiaAvisar_(evento, motivo) {
   var destino = Session.getEffectiveUser().getEmail();
   var asunto;
@@ -150,11 +147,11 @@ function vigiaAvisar_(evento, motivo) {
   if (evento.tipo === "CAIDA") {
     asunto = "Kaptus: servicio caído";
     cuerpo =
-      "El servicio no responde desde " + evento.inicio + " (UTC). Motivo: " + (motivo || "sin detalle") + ".";
+      "El servicio no responde desde " + vigiaHoraLocal_(evento.inicio) + " (hora de Santiago). Motivo: " + (motivo || "sin detalle") + ".";
   } else {
     asunto = "Kaptus: servicio recuperado";
     cuerpo =
-      "El servicio volvió a responder a las " + evento.fin + " (UTC), tras " + evento.minutos + " min caído.";
+      "El servicio volvió a responder a las " + vigiaHoraLocal_(evento.fin) + " (hora de Santiago), tras " + evento.minutos + " min caído (cuenta desde la primera sonda fallida).";
   }
   MailApp.sendEmail(destino, asunto, cuerpo);
 }

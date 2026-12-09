@@ -20,18 +20,24 @@ interface Sonda {
 interface Resultado extends Estado {
   evento: null | { tipo: "CAIDA" | "VUELTA"; inicio: string; fin: string | null; minutos: number | null };
 }
+type Clasificar = (codigo: number | null, cuerpo: string | null, ms: number, error: string | null) => Sonda;
 type Evaluar = (anterior: Estado | null, sonda: Sonda, ahora: string) => Resultado;
 
-function cargar(): Evaluar {
+function cargarContexto(): Record<string, unknown> {
   const contexto = vm.createContext({});
   const ruta = new URL("../../backend/kaptus-vigia/Logica.gs", import.meta.url);
   vm.runInContext(readFileSync(ruta, "utf8"), contexto, { filename: "Logica.gs" });
-  const fn: unknown = (contexto as Record<string, unknown>).vigiaEvaluar;
-  if (typeof fn !== "function") throw new Error("Logica.gs no define vigiaEvaluar");
-  return (a, s, h) => JSON.parse(JSON.stringify((fn as Evaluar)(a, s, h))) as Resultado;
+  return contexto as Record<string, unknown>;
 }
 
-const evaluar = cargar();
+function tomar<T>(nombre: string): T {
+  const fn: unknown = cargarContexto()[nombre];
+  if (typeof fn !== "function") throw new Error(`Logica.gs no define ${nombre}`);
+  return ((...args: unknown[]) => JSON.parse(JSON.stringify((fn as (...a: unknown[]) => unknown)(...args)))) as T;
+}
+
+const evaluar = tomar<Evaluar>("vigiaEvaluar");
+const clasificar = tomar<Clasificar>("vigiaClasificar");
 const buena: Sonda = { ok: true, ms: 120, codigo: 200, error: null };
 const T0 = "2026-12-09T10:00:00.000Z";
 const T5 = "2026-12-09T10:05:00.000Z";
@@ -113,5 +119,40 @@ describe("vigiaEvaluar", () => {
   it("una sonda con ok distinto de true (p. ej. indefinido) cuenta como fallida", () => {
     const rara = { ms: 1, codigo: 200, error: null } as unknown as Sonda;
     expect(evaluar(null, rara, T0).fallosSeguidos).toBe(1);
+  });
+});
+
+describe("vigiaClasificar (respuestas reales de /salud)", () => {
+  it("200 con {ok:true} es buena", () => {
+    expect(clasificar(200, '{"ok":true,"base":"ok"}', 120, null)).toEqual({ ok: true, ms: 120, codigo: 200, error: null });
+  });
+  it("200 con {ok:false} es fallida", () => {
+    const r = clasificar(200, '{"ok":false}', 80, null);
+    expect(r.ok).toBe(false);
+    expect(r.codigo).toBe(200);
+  });
+  it("200 sin JSON es fallida", () => {
+    expect(clasificar(200, "<html>Bienvenido</html>", 80, null).ok).toBe(false);
+  });
+  it("200 con JSON sin ok es fallida", () => {
+    expect(clasificar(200, '{"base":"ok"}', 80, null).ok).toBe(false);
+  });
+  it("503 es fallida aunque traiga JSON", () => {
+    const r = clasificar(503, '{"ok":false,"base":"falla"}', 90, null);
+    expect(r).toEqual({ ok: false, ms: 90, codigo: 503, error: "HTTP 503" });
+  });
+  it("una redirección (301) es fallida", () => {
+    expect(clasificar(301, "", 10, null).ok).toBe(false);
+  });
+  it("timeout o error de red: codigo null y error, fallida", () => {
+    const r = clasificar(null, null, 20000, "Timeout: https://x/salud");
+    expect(r).toEqual({ ok: false, ms: 20000, codigo: null, error: "Timeout: https://x/salud" });
+  });
+  it("una respuesta buena pero de más de 20 s es fallida", () => {
+    expect(clasificar(200, '{"ok":true}', 25000, null).ok).toBe(false);
+  });
+  it("no guarda el cuerpo: el error es corto", () => {
+    const r = clasificar(null, null, 1, "x".repeat(500));
+    expect(r.error?.length).toBeLessThanOrEqual(120);
   });
 });

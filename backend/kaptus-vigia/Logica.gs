@@ -58,3 +58,31 @@ function vigiaEvaluar(anterior, sonda, ahora) {
   }
   return { estado: "ARRIBA", desde: inicio, fallosSeguidos: fallos, evento: null };
 }
+
+var VIGIA_LIMITE_LENTO_MS = 20000;
+var VIGIA_MOTIVO_LARGO = 120;
+
+/**
+ * Reduce una respuesta de /salud a la sonda {ok, ms, codigo, error}. Pura: no guarda el cuerpo.
+ * `codigo` es null si no hubo respuesta (timeout o error de red; entonces `error` trae el motivo).
+ * Es buena solo con HTTP 200, cuerpo JSON con `ok === true` y respuesta en 20 s o menos.
+ */
+function vigiaClasificar(codigo, cuerpoTexto, ms, error) {
+  function corto(t) {
+    return String(t).substring(0, VIGIA_MOTIVO_LARGO);
+  }
+  if (codigo === null || codigo === undefined) {
+    return { ok: false, ms: ms, codigo: null, error: corto(error || "Sin respuesta") };
+  }
+  if (codigo !== 200) return { ok: false, ms: ms, codigo: codigo, error: "HTTP " + codigo };
+  var okJson = false;
+  try {
+    var cuerpo = JSON.parse(cuerpoTexto);
+    okJson = !!cuerpo && cuerpo.ok === true;
+  } catch (e) {
+    okJson = false;
+  }
+  if (!okJson) return { ok: false, ms: ms, codigo: codigo, error: "200 sin ok:true" };
+  if (ms > VIGIA_LIMITE_LENTO_MS) return { ok: false, ms: ms, codigo: codigo, error: "Lento (>20 s)" };
+  return { ok: true, ms: ms, codigo: codigo, error: null };
+}

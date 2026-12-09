@@ -59,7 +59,7 @@ La comprobación se hace después del 0.5, cuando ya existe `~/.my.cnf`. Es de s
 contraseña:
 
 ```bash
-ssh ficli-hosting "mariadb --defaults-extra-file=~/.my.cnf ficli_kaptus -N -e 'SELECT VERSION(), DATABASE(), CURRENT_USER(), @@collation_database'"
+ssh ficli-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf ficli_kaptus -N -e 'SELECT VERSION(), DATABASE(), CURRENT_USER(), @@collation_database'"
 ```
 
 Salida esperada: una línea con `11.4.x-MariaDB…`, `ficli_kaptus`, `ficli_kaptus@localhost` y la colación de la
@@ -89,7 +89,7 @@ en el panel (Setup Python App) con los mismos valores. La salida se filtra para 
 resultado:
 
 ```bash
-ssh ficli-hosting "cloudlinux-selector create --json --interpreter python --version 3.12 --app-root kaptus-app --domain kaptus.ficli.nexsecure.cl --app-uri / --app-mode production --startup-file passenger_wsgi.py --entry-point application | grep -o '\"result\": *\"[a-z]*\"'"
+ssh ficli-hosting "cloudlinux-selector create --json --interpreter python --version 3.12 --app-root kaptus-app --domain kaptus.ficli.nexsecure.cl --app-uri / --app-mode production --startup-file passenger_wsgi.py --entry-point application 2>&1 | grep -o '\"result\": *\"[a-z]*\"'"
 ```
 
 Salida esperada: `"result": "success"`.
@@ -106,7 +106,8 @@ a veces, `public`) y `Python 3.12.x`.
 ### 0.4 `~/kaptus-app/.env` — Manuel
 
 Manuel lo crea en **su** terminal. Pega el contenido y termina con `Ctrl-D`. `umask 077` deja el archivo en 600
-desde que nace, y `cat >` no guarda el contenido en el historial:
+desde que nace, y `cat >` no guarda el contenido en el historial. Lo pegado sí se ve en pantalla: se hace en
+una terminal propia (Terminal o iTerm), **no** en el panel Terminal de la app de Claude, que el agente puede leer:
 
 ```bash
 ssh -t ficli-hosting 'umask 077 && cat > ~/kaptus-app/.env'
@@ -149,11 +150,12 @@ read -rs L && printf '%s' "$L" | shasum -a 256 | cut -d' ' -f1; unset L
 Comprobación (agente). Solo se muestran los **nombres**, nunca los valores:
 
 ```bash
-ssh ficli-hosting "grep -v '^#' ~/kaptus-app/.env | grep '=' | cut -d= -f1 | sort"
+ssh ficli-hosting "grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' ~/kaptus-app/.env | tr -d '=' | sort"
 ```
 
 Salida esperada: la lista de nombres de arriba, sin repetidos. Se compara con
-`grep -v '^#' servidor/.env.example | grep '=' | cut -d= -f1 | sort` en el Mac.
+`grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' servidor/.env.example | tr -d '=' | sort` en el Mac. El filtro toma solo
+lo que tiene forma de nombre al inicio de la línea: una línea mal pegada no muestra un pedazo del valor.
 
 ### 0.5 `~/.my.cnf` — Manuel
 
@@ -322,14 +324,19 @@ Si sale con error, se detiene: sin respaldo no se despliega.
 Desde el segundo despliegue, el 1a es obligatorio, y además necesita que la llave fijada (0.6) ya esté en el
 código instalado.
 
-**1b. Código** (incluye `.env`; queda en una carpeta 700 y el archivo en 600):
+**1b. Código** (**sin** `.env`: ningún respaldo deja secretos en claro; el `.env` no se toca al desplegar ni al
+volver atrás. Queda en una carpeta 700 y el archivo en 600):
 
 ```bash
-ssh ficli-hosting "umask 077 && tar -czf ~/kaptus-data/predeploy/codigo-$F.tar.gz -C ~ kaptus-app && ls -l ~/kaptus-data/predeploy/codigo-$F.tar.gz"
+ssh ficli-hosting "umask 077 && tar --exclude=kaptus-app/.env -czf ~/kaptus-data/predeploy/codigo-$F.tar.gz -C ~ kaptus-app && ls -l ~/kaptus-data/predeploy/codigo-$F.tar.gz && tar -tzf ~/kaptus-data/predeploy/codigo-$F.tar.gz | grep -c '^kaptus-app/.env$'"
 ```
 
-Salida esperada: el archivo, con permisos `-rw-------` y tamaño mayor que 0. En el primer despliegue respalda la
-plantilla del selector y el `.env`, y también se corre.
+Salida esperada: el archivo, con permisos `-rw-------` y tamaño mayor que 0, y `0` (el `.env` no va adentro).
+**Se anota la ruta completa que imprime `ls`**: «Volver atrás» la usa tal cual, sin depender de `$F`. En el primer
+despliegue respalda solo la plantilla del selector, y también se corre.
+
+Los demás respaldos tampoco llevan secretos en claro: la base va cifrada con age (1a) y el respaldo del crontab
+(más abajo) trae solo el correo del `MAILTO`, en una carpeta 700 y con permisos 600.
 
 ### Paso 2. Subir el paquete
 
@@ -454,13 +461,35 @@ Los respaldos de `~/kaptus-data/predeploy/` se conservan (la base va cifrada). E
 
 ## Volver atrás
 
-**Código** (lo hace el agente apenas un paso del despliegue falla después del Paso 4). Se usa el tar del Paso 1b,
-que trae la versión anterior. El `.env` actual se conserva (Manuel pudo haberlo ajustado durante el despliegue);
-el que viene en el tar queda solo como respaldo:
+Si un paso del despliegue falla después del Paso 4, el agente **se detiene, avisa a Manuel y después vuelve
+atrás** (el código; la base y las migraciones, solo con su OK).
+
+**Código.** Se usa el tar del Paso 1b, que trae la versión anterior sin `.env`; el `.env` actual se conserva.
+`T` es la **ruta completa** que se anotó en el 1b (no se arma con `$F`, que puede venir vacío o de otra terminal).
+Se define y se comprueba en el Mac:
 
 ```bash
-ssh ficli-hosting "find ~/kaptus-app -mindepth 1 -maxdepth 1 ! -name .env ! -name tmp ! -name public ! -name '*.log' -exec rm -rf {} + && tar -xzf ~/kaptus-data/predeploy/codigo-$F.tar.gz -C ~ --exclude=kaptus-app/.env && cat ~/kaptus-app/VERSION && stat -c '%a %n' ~/kaptus-app/.env"
+T=/home/<usuario>/kaptus-data/predeploy/codigo-<fecha anotada>.tar.gz; echo "$T"
 ```
+
+Primero se comprueba el tar, **sin borrar nada**. Si esto no imprime `TAR_OK`, se detiene: sin un tar legible no
+se borra el código actual.
+
+```bash
+ssh ficli-hosting "test -s '$T' && tar -tzf '$T' >/dev/null && tar -tzf '$T' | grep -qx 'kaptus-app/manage.py' && echo TAR_OK"
+```
+
+Salida esperada: `TAR_OK`. Si falta `kaptus-app/manage.py`, el tar es del **primer despliegue** (solo la plantilla
+del selector): no hay versión anterior a la que volver. En ese caso no se borra ni se extrae nada; se avisa a
+Manuel y la app queda como está (o, con su OK, se detiene con `cloudlinux-selector stop`) hasta corregir.
+
+Recién con `TAR_OK`, borrar y extraer (la comprobación se repite en la misma línea, por si acaso):
+
+```bash
+ssh ficli-hosting "test -s '$T' && tar -tzf '$T' >/dev/null && find ~/kaptus-app -mindepth 1 -maxdepth 1 ! -name .env ! -name tmp ! -name public ! -name '*.log' -exec rm -rf {} + && tar -xzf '$T' -C ~ --exclude=kaptus-app/.env && cat ~/kaptus-app/VERSION && stat -c '%a %n' ~/kaptus-app/.env"
+```
+
+Salida esperada: el commit corto de la versión anterior y `600 /home/<usuario>/kaptus-app/.env`.
 
 ```bash
 ssh ficli-hosting "~/virtualenv/kaptus-app/3.12/bin/pip install -q -r ~/kaptus-app/requirements.txt && touch ~/kaptus-app/tmp/restart.txt"
@@ -491,14 +520,18 @@ Se agregan las 3 tareas de `despliegue/crontab.txt` (ya están en `~/kaptus-app/
 de desplegar). Las líneas de Kaironda, `CRON_TZ` y `MAILTO` no se tocan. El crontab nunca se imprime entero en el
 chat, porque trae el correo del `MAILTO`.
 
-**1. Respaldo del crontab actual:**
+Los conteos que siguen cuentan **tareas** (líneas que empiezan con un horario o con `@`), no variables ni
+comentarios. Se imprimen solo números.
+
+**1. Respaldo del crontab actual y piso de tareas.** Hoy hay 6 tareas de Kaironda; si el respaldo trae menos de
+6 tareas (por ejemplo, un `crontab -l` vacío sin error), el comando sale con error y **se detiene**: instalar
+encima borraría las tareas de Kaironda.
 
 ```bash
-ssh ficli-hosting "umask 077 && crontab -l > ~/kaptus-data/crontab-antes-$F.txt && grep -cv '^\s*\(#\|$\)' ~/kaptus-data/crontab-antes-$F.txt"
+ssh ficli-hosting "umask 077 && crontab -l > ~/kaptus-data/crontab-antes-$F.txt && N=\$(grep -cE '^[[:space:]]*([0-9*@])' ~/kaptus-data/crontab-antes-$F.txt) && echo tareas_antes=\$N && test \$N -ge 6 && echo PISO_OK"
 ```
 
-Salida esperada: un número, el de las líneas activas (las 6 tareas de Kaironda más `CRON_TZ`, `MAILTO` y cualquier
-otra variable). Se anota: después de agregar, tiene que ser ese número más 3.
+Salida esperada: `tareas_antes=6` (o el número que tenga hoy, nunca menos de 6) y `PISO_OK`. Se anota el número.
 
 **2. Comprobar que Kaptus no está ya:**
 
@@ -517,15 +550,25 @@ ssh ficli-hosting "(cat ~/kaptus-data/crontab-antes-$F.txt; cat ~/kaptus-app/des
 
 Salida esperada: nada.
 
-**4. Diff de antes y después:**
+**4. Conteos y diff de antes y después.** Las tareas que no son de Kaptus tienen que ser exactamente las de antes,
+y cada tarea de Kaptus tiene que estar una sola vez:
 
 ```bash
-ssh ficli-hosting "crontab -l | diff ~/kaptus-data/crontab-antes-$F.txt -"
+ssh ficli-hosting "crontab -l > ~/kaptus-data/crontab-despues-$F.txt && chmod 600 ~/kaptus-data/crontab-despues-$F.txt && echo otras_antes=\$(grep -E '^[[:space:]]*([0-9*@])' ~/kaptus-data/crontab-antes-$F.txt | grep -vc 'kaptus_') otras_despues=\$(grep -E '^[[:space:]]*([0-9*@])' ~/kaptus-data/crontab-despues-$F.txt | grep -vc 'kaptus_') && for t in kaptus_minuto kaptus_noche kaptus_respaldo; do echo \$t=\$(grep -E '^[[:space:]]*([0-9*@])' ~/kaptus-data/crontab-despues-$F.txt | grep -c \$t); done"
+```
+
+Salida esperada: `otras_antes=N otras_despues=N` con el **mismo** N que `tareas_antes`, y `kaptus_minuto=1`,
+`kaptus_noche=1`, `kaptus_respaldo=1`. Cualquier diferencia (menos tareas de otras apps, o una tarea de Kaptus
+duplicada) detiene el guion: se avisa a Manuel y después se vuelve atrás con
+`crontab ~/kaptus-data/crontab-antes-$F.txt`.
+
+```bash
+ssh ficli-hosting "diff ~/kaptus-data/crontab-antes-$F.txt ~/kaptus-data/crontab-despues-$F.txt"
 ```
 
 Salida esperada: solo líneas `>` con el contenido de `crontab.txt` (comentarios y las 3 tareas `kaptus_minuto`,
-`kaptus_noche` y `kaptus_respaldo`), y ninguna línea `<`. Si aparece una `<`, se restaura el respaldo con
-`crontab ~/kaptus-data/crontab-antes-$F.txt` y se avisa.
+`kaptus_noche` y `kaptus_respaldo`), y ninguna línea `<`. Si aparece una `<`, se avisa a Manuel y después se
+vuelve atrás con `crontab ~/kaptus-data/crontab-antes-$F.txt`.
 
 **5. El minuto corre:** a los 2 minutos,
 
@@ -604,7 +647,8 @@ Las filas `p:o:` se borran solas a las 24 h (`kaptus_noche`).
 ## Cuentas de coordinación (Paso 6 del brief)
 
 **Las corre Manuel en su terminal**, nunca el agente: la salida trae la semilla TOTP (QR y clave manual) o el
-enlace con el token de invitación, y no debe quedar en un chat, un PR ni un registro.
+enlace con el token de invitación, y no debe quedar en un chat, un PR ni un registro. Se usa una terminal propia,
+**no** el panel Terminal de la app de Claude (el agente puede leerlo).
 
 Su cuenta (pide la contraseña dos veces y muestra el QR, que escanea con su app de autenticación):
 
@@ -709,14 +753,14 @@ Con el vigía instalado y una fila en «Sondas», se detiene la app a propósito
 seguidas, más margen). La sintaxis **no se verificó** en este servidor; si falla, Manuel la detiene desde el panel:
 
 ```bash
-ssh ficli-hosting "cloudlinux-selector stop --json --interpreter python --app-root kaptus-app | grep -o '\"result\": *\"[a-z]*\"'"
+ssh ficli-hosting "cloudlinux-selector stop --json --interpreter python --app-root kaptus-app 2>&1 | grep -o '\"result\": *\"[a-z]*\"'"
 ```
 
 Salida esperada: `"result": "success"`, y `curl -sS -o /dev/null -w '%{http_code}\n'
 https://kaptus.ficli.nexsecure.cl/salud` deja de dar `200`. A los 12 minutos:
 
 ```bash
-ssh ficli-hosting "cloudlinux-selector start --json --interpreter python --app-root kaptus-app | grep -o '\"result\": *\"[a-z]*\"'"
+ssh ficli-hosting "cloudlinux-selector start --json --interpreter python --app-root kaptus-app 2>&1 | grep -o '\"result\": *\"[a-z]*\"'"
 ```
 
 ```bash

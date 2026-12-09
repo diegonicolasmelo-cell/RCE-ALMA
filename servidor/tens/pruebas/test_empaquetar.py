@@ -1,4 +1,5 @@
 """servidor/despliegue/empaquetar.sh sobre un commit real del repo (Tarea 9, Paso 2)."""
+import gzip
 import hashlib
 import re
 import shutil
@@ -55,6 +56,53 @@ def test_empaqueta_servidor_con_version_y_suma_valida(tmp_path):
         assert esperado in nombres
     assert [n for n in nombres if PROHIBIDO.search(n) and not n.endswith("/.env.example")] == []
     assert not any(Path(n).name.startswith("._") for n in nombres)
+    # Sin metadatos del Mac: el GNU tar del servidor avisaría «unknown extended header keyword» al extraer.
+    # tarfile ignora esas cabeceras, así que se buscan en los bytes y en pax_headers.
+    crudo = gzip.decompress(paquete.read_bytes())
+    for marca in (b"LIBARCHIVE.xattr", b"SCHILY.xattr", b"com.apple."):
+        assert marca not in crudo
+    with tarfile.open(paquete, "r:gz") as tar:
+        for miembro in tar.getmembers():
+            assert not any("xattr" in k for k in miembro.pax_headers), miembro.name
+
+
+def test_el_paquete_es_reproducible(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    assert _empaquetar("HEAD", str(tmp_path / "a"), cwd=tmp_path).returncode == 0
+    assert _empaquetar("HEAD", str(tmp_path / "b"), cwd=tmp_path).returncode == 0
+    nombre = f"kaptus-{_corto()}.tar.gz"
+    assert (tmp_path / "a" / nombre).read_bytes() == (tmp_path / "b" / nombre).read_bytes()
+
+
+def test_carpeta_de_salida_inexistente_falla(tmp_path):
+    r = _empaquetar("HEAD", str(tmp_path / "no-existe"), cwd=tmp_path)
+    assert r.returncode != 0
+    assert "no existe" in r.stderr
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_salida_dentro_del_repo_sin_ignorar_falla(tmp_path):
+    # Repo de juguete sin .gitignore: el guion (copiado adentro) se niega a dejar el paquete en su árbol.
+    repo = tmp_path / "repo"
+    (repo / "servidor" / "despliegue").mkdir(parents=True)
+    (repo / "servidor" / "manage.py").write_text("# juguete\n")
+    shutil.copy(GUION, repo / "servidor" / "despliegue" / "empaquetar.sh")
+    git = ["git", "-C", str(repo), "-c", "user.name=prueba", "-c", "user.email=prueba@e.test"]
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run([*git, "add", "."], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "juguete"], check=True)
+    r = subprocess.run(["bash", str(repo / "servidor" / "despliegue" / "empaquetar.sh"), "HEAD", str(repo)],
+                       cwd=tmp_path, capture_output=True, text=True)
+    assert r.returncode != 0
+    assert "dentro del repo" in r.stderr
+    assert not list(repo.glob("kaptus-*"))
+    # Fuera del repo, el mismo commit sí se empaqueta.
+    afuera = tmp_path / "afuera"
+    afuera.mkdir()
+    r = subprocess.run(["bash", str(repo / "servidor" / "despliegue" / "empaquetar.sh"), "HEAD", str(afuera)],
+                       cwd=tmp_path, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
 
 
 def test_usa_la_carpeta_de_salida_indicada(tmp_path):

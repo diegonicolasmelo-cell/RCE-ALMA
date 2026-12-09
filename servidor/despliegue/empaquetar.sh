@@ -28,7 +28,7 @@ CORTO="$(git -C "$REPO" rev-parse --short "$COMPLETO")"
 
 SALIDA="${2:-$PWD}"
 if [ ! -d "$SALIDA" ]; then
-  echo "La carpeta de salida «$SALIDA» no existe." >&2
+  echo "La carpeta de salida «${SALIDA}» no existe." >&2
   exit 1
 fi
 SALIDA="$(cd "$SALIDA" && pwd -P)"
@@ -40,7 +40,7 @@ case "$SALIDA/" in
   "$REPO_REAL"/*)
     if ! git -C "$REPO" check-ignore -q --no-index "$SALIDA/$NOMBRE" \
        || ! git -C "$REPO" check-ignore -q --no-index "$SALIDA/$NOMBRE.sha256"; then
-      echo "La salida «$SALIDA» está dentro del repo y el paquete no quedaría ignorado: usa otra carpeta." >&2
+      echo "La salida «${SALIDA}» está dentro del repo y el paquete no quedaría ignorado: usa otra carpeta." >&2
       exit 1
     fi
     ;;
@@ -57,8 +57,19 @@ trap 'rm -rf "$TRABAJO"' EXIT
 git -C "$REPO" archive --format=tar -o "$TRABAJO/paquete.tar" "$COMPLETO" servidor/
 mkdir -p "$TRABAJO/extra/servidor"
 printf '%s\n' "$CORTO" > "$TRABAJO/extra/servidor/VERSION"
-# COPYFILE_DISABLE: el tar de macOS no agrega archivos ._ de metadatos.
-COPYFILE_DISABLE=1 tar -rf "$TRABAJO/paquete.tar" -C "$TRABAJO/extra" servidor/VERSION
+chmod 644 "$TRABAJO/extra/servidor/VERSION"
+# Misma hora que el commit (el paquete no cambia entre corridas); `touch -t` vale en macOS y en Linux.
+TZ=UTC0 touch -t "$(TZ=UTC0 git -C "$REPO" log -1 --format=%cd --date=format-local:%Y%m%d%H%M.%S "$COMPLETO")" "$TRABAJO/extra/servidor/VERSION"
+# Sin metadatos del Mac: ni archivos ._ (COPYFILE_DISABLE) ni cabeceras pax de xattr (LIBARCHIVE.xattr.*), que
+# el GNU tar del servidor avisaría al extraer. Dueño numérico 0, como las entradas de git archive.
+case "$(tar --version 2>/dev/null || true)" in
+  *bsdtar*)
+    COPYFILE_DISABLE=1 tar --format ustar --no-xattrs --no-mac-metadata --no-acls --uid 0 --gid 0 --uname root \
+      --gname root -rf "$TRABAJO/paquete.tar" -C "$TRABAJO/extra" servidor/VERSION ;;
+  *)
+    tar --format=ustar --no-xattrs --no-acls --owner=0 --group=0 --numeric-owner \
+      -rf "$TRABAJO/paquete.tar" -C "$TRABAJO/extra" servidor/VERSION ;;
+esac
 gzip -n -9 "$TRABAJO/paquete.tar"
 
 # Nada que no deba viajar: secretos, bases, entornos ni cachés.

@@ -100,6 +100,7 @@ _SQLITE_OPCIONES = {"transaction_mode": "IMMEDIATE", "timeout": 10}
 _MYSQL_OPCIONES = {
     "charset": "utf8mb4",
     "isolation_level": "read committed",
+    "connect_timeout": 5,  # un MariaDB colgado no deja ocupado un proceso de Passenger (p. ej. en /salud)
     "init_command": "SET sql_mode='STRICT_TRANS_TABLES', innodb_lock_wait_timeout=10",
 }
 

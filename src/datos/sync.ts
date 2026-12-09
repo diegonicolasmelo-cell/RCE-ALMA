@@ -90,6 +90,22 @@ export const CLAVE_RELLENO_RCE = "rellenoRce:v2";
 const CLAVE_RELLENO_INTENTO = "rellenoRce:intento:v2";
 const RELLENO_POR_ENVIO = 150;
 
+/**
+ * El episodio del RCE al que pertenece lo que se manda (9-dic-2026). El RCE MANDA por episodio: con él, lo del
+ * paciente entra en su cama aunque la hora sea anterior al ingreso escrito en el PC, y lo de un paciente que ya
+ * se fue se rechaza como «ya no está» (nunca se le anota a quien ocupa hoy esa cama). Hasta hoy el relleno salía
+ * SIN el episodio y el RCE lo juzgaba solo por cama y hora: registros de noviembre rebotaban una y otra vez como
+ * ANTES_DEL_INGRESO. El vínculo de un `rce-<pid>` se lee de su propio id aunque la copia no traiga `pidRce`.
+ */
+export function pidRceDe(ep: { readonly id: string; readonly pidRce?: string | null | undefined } | undefined | null): string {
+  if (!ep) return "";
+  return ep.pidRce || (ep.id.startsWith("rce-") ? ep.id.slice(4) : "");
+}
+function conPid<T extends object>(it: T, ep: Parameters<typeof pidRceDe>[0]): T & { pid?: string } {
+  const pid = pidRceDe(ep);
+  return pid ? { ...it, pid } : it;
+}
+
 export class Sincronizador {
   constructor(
     private readonly db: BaseLocal,
@@ -148,7 +164,7 @@ export class Sincronizador {
           const a = await this.db.apk.get(e.registroId);
           const ep = a ? await this.db.episodios.get(a.episodioId) : undefined;
           const it = a && ep ? apkParaRce(a, ep) : null;
-          if (it) paraRce.push(ep?.pidRce ? { ...it, pid: ep.pidRce } : it);
+          if (it) paraRce.push(conPid(it, ep));
           continue;
         }
         if (e.tipo === "episodio") {
@@ -164,12 +180,12 @@ export class Sincronizador {
           const ep = c ? await this.db.episodios.get(c.episodioId) : undefined;
           const evs = ep ? await this.db.eventos.where("episodioId").equals(ep.id).toArray() : [];
           const it = c && ep ? controlParaRce(normalizarControl(c), ep, evs) : null;
-          if (it) paraRce.push(ep?.pidRce ? { ...it, pid: ep.pidRce } : it);
+          if (it) paraRce.push(conPid(it, ep));
         } else {
           const ev = await this.db.eventos.get(e.registroId);
           const ep = ev ? await this.db.episodios.get(ev.episodioId) : undefined;
           const it = ev && ep ? eventoParaRce(ev, ep) : null;
-          if (it) paraRce.push(ep?.pidRce ? { ...it, pid: ep.pidRce } : it);
+          if (it) paraRce.push(conPid(it, ep));
         }
       }
       if (paraRce.length) lote.paraRce = paraRce;
@@ -371,15 +387,15 @@ export class Sincronizador {
       const ctls = await this.db.controles.where("episodioId").equals(ep.id).toArray();
       for (const c of ctls) {
         const it = controlParaRce(normalizarControl(c), ep, evs);
-        if (it) { const { equipos: _sinEquipos, ...resto } = it; void _sinEquipos; items.push({ ...resto, relleno: true }); }
+        if (it) { const { equipos: _sinEquipos, ...resto } = it; void _sinEquipos; items.push({ ...conPid(resto, ep), relleno: true }); }
       }
       for (const ev of evs) {
         const it = eventoParaRce(ev, ep);
-        if (it && !SIN_RELLENO.has(String(it.evento ?? ""))) { const { equipos: _sinEquipos, ...resto } = it; void _sinEquipos; items.push({ ...resto, relleno: true }); }
+        if (it && !SIN_RELLENO.has(String(it.evento ?? ""))) { const { equipos: _sinEquipos, ...resto } = it; void _sinEquipos; items.push({ ...conPid(resto, ep), relleno: true }); }
       }
       for (const a of await this.db.apk.where("episodioId").equals(ep.id).toArray()) {
         const it = apkParaRce(a, ep);
-        if (it) items.push({ ...it, relleno: true });
+        if (it) items.push({ ...conPid(it, ep), relleno: true });
       }
     }
     for (let i = 0; i < items.length; i += RELLENO_POR_ENVIO) {

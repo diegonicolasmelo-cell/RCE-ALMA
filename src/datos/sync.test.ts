@@ -351,6 +351,20 @@ describe("eventos que mutan la vía aérea", () => {
 });
 
 describe("RCE by Kaptus: relleno de lo registrado antes del enlace", () => {
+  it("el relleno lleva el episodio del RCE (9-dic-2026: sin él rebotaba como ANTES_DEL_INGRESO)", async () => {
+    const { api, paraRce, estado } = servidorFalso();
+    estado.rce = "entregado";
+    const db = nuevaDb();
+    const sync = new Sincronizador(db, api, () => 1_000_000);
+    const vinc = unEpisodio({ id: "ep-v", cama: "UCI-02", pidRce: "pid-abc-123" });
+    const delRce = unEpisodio({ id: "rce-pid-xyz-789", cama: "UCI-03" });
+    await db.episodios.bulkPut([vinc, delRce]);
+    await db.controles.bulkPut([unControl({ id: "c-v", episodioId: vinc.id }), unControl({ id: "c-r", episodioId: delRce.id })]);
+    expect(await sync.rellenarRce()).toBe(2);
+    expect((paraRce as { id: string }[]).find((x) => x.id === "c-v")).toMatchObject({ pid: "pid-abc-123", relleno: true });
+    expect((paraRce as { id: string }[]).find((x) => x.id === "c-r")).toMatchObject({ pid: "pid-xyz-789", relleno: true });
+  });
+
   it("una vez por equipo manda los controles y eventos de los pacientes en cama, marcados como relleno y sin equipos", async () => {
     const { api, paraRce, estado } = servidorFalso();
     estado.rce = "entregado";

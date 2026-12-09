@@ -104,6 +104,45 @@ despliegue). `manage.py kaptus_huella` imprime la huella de la base en JSON. El 
   Además, exige un `CREATE TABLE` por cada tabla de la huella (un `.my.cnf` que apunta a otra base también trae la
   marca de fin).
 
+## Producción (etapa 2)
+
+Se publica en `https://kaptus.ficli.nexsecure.cl` (hosting `ficli-hosting`: CloudLinux 9, LiteSpeed y el selector
+de Python con Passenger, MariaDB 11.4). El paso a paso, con cada comando y su salida esperada, está en
+[`despliegue/GUION.md`](despliegue/GUION.md). Solo se despliega lo mergeado en `main`, con respaldo previo.
+
+| Qué | Dónde |
+|---|---|
+| Código (raíz de la app del selector) | `~/kaptus-app`; `VERSION` trae el commit corto que muestra `/salud` |
+| Secretos y ajustes | `~/kaptus-app/.env` (600, lo carga Manuel; ninguna variable en el panel del selector) |
+| Python | virtualenv del selector `~/virtualenv/kaptus-app/3.12` |
+| Base | MariaDB `ficli_kaptus` por socket local; credencial del respaldo en `~/.my.cnf` (600) |
+| Datos, log del cron y temporales | `~/kaptus-data` (`cron.log`, `tmp/`, `paquetes/`) |
+| Respaldos previos al despliegue | `~/kaptus-data/predeploy/` (base cifrada y `codigo-<fecha>.tar.gz`) |
+| Llave pública de age y `rclone.conf` | `~/kaptus-respaldo/` |
+| Tareas programadas | `despliegue/crontab.txt`, agregado al crontab sin tocar las líneas de Kaironda |
+| Vigía de caídas | Apps Script vinculado a una planilla de Manuel (`backend/kaptus-vigia/`) |
+
+```bash
+bash servidor/despliegue/empaquetar.sh <commit> [carpeta]   # kaptus-<commit>.tar.gz + .sha256 (en el Mac)
+cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py migrate --noinput   # en el servidor
+cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py check --deploy
+touch ~/kaptus-app/tmp/restart.txt                          # reinicia la app de Passenger
+curl -sS https://kaptus.ficli.nexsecure.cl/salud            # version = commit desplegado
+```
+
+`empaquetar.sh` toma `servidor/` del commit con `git archive` (solo archivos versionados) y agrega
+`servidor/VERSION`; falla si el commit no existe o si el paquete trae `.env`, `*.sqlite3`, `.venv` o
+`__pycache__`. En el servidor se extrae con `--strip-components=1`. La prueba es `tens/pruebas/test_empaquetar.py`.
+
+**Variables nuevas de la etapa 2** (todas en `.env.example`): `KAPTUS_IP_CABECERA` y `KAPTUS_HTTPS_CABECERA`
+(empiezan vacías y se fijan con las comprobaciones de `GUION.md`), `KAPTUS_URL_PUBLICA`
+(`https://kaptus.ficli.nexsecure.cl`) y las `KAPTUS_RESPALDO_*` (sección «Respaldo diario»). En producción
+`DEBUG` y `KAPTUS_ENSAYO` van vacías.
+
+**Diferencias de la etapa 2** (ver «Diferencias deliberadas con Logica.gs»): 6, límite de intentos con
+`OCUPADO_REINTENTAR`; 7, `/salud` ampliada con `503`; 8, roles `TENS`/`COORDINACION` y administrar solo en
+`/coordinacion/` con segundo factor; 9, semilla TOTP en claro en la base (**pendiente de confirmación de Manuel**).
+
 ## Ensayo y paridad con Logica.gs
 ```bash
 cd servidor
@@ -136,7 +175,9 @@ Ningún punto de la e2e depende del rechazo `PACIENTE`, así que no hay punto qu
 4. **Archivo:** el registro lleva `archivado_en` en vez de una hoja aparte; un archivado no cuenta en vigencia, sumas ni novedades, y reenviar su `id` responde «aceptado» sin duplicar.
 5. **Hora sin zona:** `horaControl` (o `ingreso` del censo) sin `Z` ni desfase se rechaza por formato (`Date.parse` la tomaría como hora local del servidor).
 6. **Límite de intentos** (etapa 2, `tens/servicio/limite.py`): con origen (la vista lo pasa siempre; `origen_de` lee `REMOTE_ADDR` o el último valor de `KAPTUS_IP_CABECERA`), toda petición cuenta para `p:o:<origen>` (600 por minuto) y las respuestas `PIN`, `CODIGO` y `SIN_ACTIVAR` de `entrar`/`activar` para `f:o:<origen>` (20 en 15 min) y `f:c:#<sha256 del correo normalizado>` (10 en 15 min; el correo nunca queda en claro en `Intento`). Pasado un límite se responde `OCUPADO_REINTENTAR` sin revisar llave, PIN ni código (no suma a los fallos de la persona) y se audita `limite` (a lo más una vez por minuto por motivo y origen, deduplicado con una fila `a:<motivo>|<origen>` en `Intento`; `quien` solo si el correo es de la dotación). Las filas (`Intento`) viven en la base, se escriben bajo el candado y se borran a las 24 h. `procesar(cuerpo, ahora)` sin origen no cuenta nada (paridad). **El límite es blando:** revisar y contar el fallo van en transacciones distintas, así que con peticiones concurrentes desde el mismo origen o correo se pueden colar unos pocos intentos de más (acotados por los procesos de Passenger), y si la base está ocupada al contar un fallo, ese fallo no se cuenta. La guardia dura sigue siendo el bloqueo de la persona a los 5 PIN errados. Logica.gs no tiene límite.
-9. **Semilla TOTP en claro en la base** (etapa 2, Tarea 4; **pendiente de confirmación de Manuel**): la clave del segundo factor de cada cuenta de coordinación queda en claro en `otp_totp_totpdevice.key`, como la diseña django-otp (la necesita para verificar el código). Se acepta porque la base vive solo en el servidor, con el `.env` en permisos 600, y el respaldo sale cifrado con `age` (Tarea 7). No hay otra copia: el QR y la clave manual se muestran una sola vez (terminal del comando o página de invitación, con `no-store`). (Las diferencias 7 y 8 están en el plan de la etapa 2.)
+7. **Salud ampliada** (etapa 2, Tarea 6): `GET /salud` responde `{ok, base, version, censoEn, respaldoEn, servidorEn}` y `503` si la base no contesta. No es parte del contrato de la app; lo usa el vigía (Tarea 8). Nunca trae pacientes, conteos ni nombres.
+8. **Roles en el servidor** (etapa 2, Tarea 4): `Persona.rol` solo admite `TENS` o `COORDINACION`; ambos anotan desde el teléfono, como hoy. Administrar se hace **solo** en `/coordinacion/`, con una cuenta de Django que tenga el permiso `tens.administrar` y el segundo factor verificado. El menú de la planilla no existe para este servidor.
+9. **Semilla TOTP en claro en la base** (etapa 2, Tarea 4; **pendiente de confirmación de Manuel**): la clave del segundo factor de cada cuenta de coordinación queda en claro en `otp_totp_totpdevice.key`, como la diseña django-otp (la necesita para verificar el código). Se acepta porque la base vive solo en el servidor, con el `.env` en permisos 600, y el respaldo sale cifrado con `age` (Tarea 7). No hay otra copia: el QR y la clave manual se muestran una sola vez (terminal del comando o página de invitación, con `no-store`).
 
 Además, todo cuerpo que no sea un objeto JSON (texto que no es JSON, JSON escalar, arreglo, `null`, vacío, anidado sin fin o de más de 5 000 000 de unidades UTF-16) responde `200 {ok:false, error:"FORMATO"}`. Lo que hacen los otros dos, caso por caso (leído en `Codigo.gs` `doPost` y `scripts/tens-servidor-ensayo.cjs`):
 

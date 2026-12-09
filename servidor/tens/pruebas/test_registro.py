@@ -114,6 +114,11 @@ def test_recorte_cuenta_unidades_utf16_como_js():
     assert r["obs"] == "😀" * 70
 
 
+def test_texto_largo_con_sustituto_suelto_no_lanza():  # revisión final, Important 1
+    r = normalizar(perdida(ml=None, noMedida="y" * 59 + "\ud83d", obs="x" * 139 + "\ud83d"))
+    assert r["obs"] == "x" * 139 + "\ud83d" and r["noMedida"] == "y" * 59 + "\ud83d"  # sincronizar lo rechaza
+
+
 def test_numero_gigante_es_rechazo_limpio_no_excepcion():
     assert normalizar(perdida(cama=10 ** 400)) is None
     assert normalizar(perdida(ml=10 ** 400)) is None

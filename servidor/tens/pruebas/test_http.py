@@ -11,7 +11,7 @@ def _post(client, cuerpo, ruta="/exec", **extra):
     return client.post(ruta, data=texto, content_type="text/plain;charset=utf-8", **extra)
 
 
-@pytest.mark.parametrize("cuerpo", ["no soy json", "[1,2]", "null", '"texto"', ""])
+@pytest.mark.parametrize("cuerpo", ["no soy json", "[1,2]", "null", '"texto"', "5", "true", ""])
 def test_cuerpo_roto_es_formato_con_200(client, cuerpo):  # Foco 3
     r = client.post("/exec", data=cuerpo, content_type="text/plain;charset=utf-8")
     assert r.status_code == 200 and r.json() == {"ok": False, "error": "FORMATO"}

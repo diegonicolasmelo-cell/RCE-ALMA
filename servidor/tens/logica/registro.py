@@ -1,7 +1,7 @@
 """Validación de forma de un registro entrante (port de tensTextoCorto y tensNormalizarRegistro)."""
 import math
 
-from tens.formato import es_numero, iso, largo_utf16, leer_iso, numero_json, recortar_js
+from tens.formato import cortar_utf16, es_numero, iso, largo_utf16, leer_iso, numero_json, recortar_js
 from tens.logica.sumas import CLASES
 
 _INVALIDO = object()  # el `undefined` de Logica.gs: tipo equivocado
@@ -16,9 +16,7 @@ def texto_corto(v: object, maximo: int) -> object:
     t = recortar_js(v)
     if t == "":
         return None
-    if len(t) <= maximo // 2:  # caso rápido: ni con pares sustitutos pasa del tope
-        return t
-    return t.encode("utf-16-le")[: maximo * 2].decode("utf-16-le", errors="ignore")
+    return cortar_utf16(t, maximo)  # un sustituto suelto se conserva: sincronizar._cabe lo rechaza con FORMATO
 
 
 def _redondear(t: object) -> "int | float | None":

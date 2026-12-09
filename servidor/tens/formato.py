@@ -29,6 +29,33 @@ def largo_utf16(s: str) -> int:
     return len(s.encode("utf-16-le", errors="surrogatepass")) // 2
 
 
+def cortar_utf16(s: str, maximo: int) -> str:
+    """s.slice(0, maximo) de JS, en unidades UTF-16. Nunca lanza: un sustituto suelto que ya venía en `s` se
+    conserva (quien guarda decide con cabe_en_la_base); un par partido justo en el corte se descarta entero."""
+    if len(s) <= maximo // 2:  # caso rápido: ni con pares sustitutos pasa del tope
+        return s
+    b = s.encode("utf-16-le", "surrogatepass")
+    if len(b) <= maximo * 2:
+        return s
+    corto = b[: maximo * 2]
+    ultima = int.from_bytes(corto[-2:], "little") if corto else 0
+    siguiente = int.from_bytes(b[maximo * 2: maximo * 2 + 2], "little")
+    if 0xD800 <= ultima <= 0xDBFF and 0xDC00 <= siguiente <= 0xDFFF:
+        corto = corto[:-2]
+    return corto.decode("utf-16-le", "surrogatepass")
+
+
+def cabe_en_la_base(texto: str) -> bool:
+    """Un texto con NUL o con un sustituto suelto no puede ir en una consulta (PostgreSQL / UTF-8)."""
+    if "\x00" in texto:
+        return False
+    try:
+        texto.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def es_numero(v: object) -> bool:
     """typeof v === "number" && isFinite(v): int/float finito, sin bool; un int que no cabe en double no cuenta."""
     if isinstance(v, bool):

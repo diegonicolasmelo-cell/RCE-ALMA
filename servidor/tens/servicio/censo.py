@@ -35,13 +35,22 @@ def refrescar(ahora: datetime, filas_origen: object) -> dict:
     visto_en = iso(ahora)
     nuevos = []
     vistos = set()
+    mala = None  # número de fila (desde 1) de la primera fila con forma inesperada o pid repetido
     for i, fila in enumerate(filas_origen):
         p = paciente_desde_fila(fila, visto_en)
         if p is None or p["pid"] in vistos:
-            config.auditar(ahora, "sistema", "censo_rechazado", f"fila {i + 1} con forma inesperada")
-            return _error()
+            mala = i + 1
+            break
         vistos.add(p["pid"])
         nuevos.append(p)
+
+    def rechazar():
+        # Bajo el candado, como Codigo.gs (tensConCandado envuelve todo tensRefrescarCenso).
+        config.auditar(ahora, "sistema", "censo_rechazado", f"fila {mala} con forma inesperada")
+        return _error()
+
+    if mala is not None:
+        return acceso.bajo_candado(rechazar)
 
     def dentro():
         anteriores = list(Paciente.objects.exclude(pid__in=vistos).order_by("orden", "pid"))

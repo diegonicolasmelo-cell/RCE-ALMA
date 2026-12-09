@@ -46,7 +46,7 @@ def _json(request, cuerpo: dict) -> JsonResponse:
 
 
 def _leer_cuerpo(request) -> object:
-    """El cuerpo como objeto JSON, o None si no es un objeto (o pasa de 5 000 000 de caracteres)."""
+    """El cuerpo como objeto JSON, o None si no es un objeto (o pasa de 5 000 000 de unidades UTF-16, como .length de JS)."""
     try:
         crudo = request.body
     except RequestDataTooBig:

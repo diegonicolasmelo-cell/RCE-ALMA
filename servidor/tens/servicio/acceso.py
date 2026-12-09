@@ -19,7 +19,7 @@ from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
 from django.db import OperationalError, transaction
 
-from tens.formato import iso, recortar_js
+from tens.formato import cabe_en_la_base, cortar_utf16, iso, recortar_js
 from tens.models import Candado, Persona, Sesion
 from tens.servicio import config
 
@@ -72,17 +72,6 @@ def sha256(texto: str) -> str:
     return hashlib.sha256(texto.encode("utf-8", "surrogatepass")).hexdigest()
 
 
-def _cabe_en_la_base(texto: str) -> bool:
-    """Un texto con NUL o con un sustituto suelto no puede ir en una consulta (PostgreSQL / UTF-8)."""
-    if "\x00" in texto:
-        return False
-    try:
-        texto.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
-
-
 def _pimienta() -> str:
     return settings.KAPTUS_PIMIENTA or ""
 
@@ -98,7 +87,7 @@ def normalizar_correo(c: object) -> str:
 
 def buscar_persona(correo: str) -> "Persona | None":
     """tensBuscarPersona: por correo ya normalizado; un correo vacío no encuentra a nadie."""
-    if not correo or not _cabe_en_la_base(correo):
+    if not correo or not cabe_en_la_base(correo):
         return None
     return Persona.objects.filter(correo=correo).first()
 
@@ -131,8 +120,8 @@ def _equipo(equipo: object) -> str:
     """typeof equipo === "string" ? equipo.slice(0, 60) : "" — sin dejar medio par sustituto ni NUL."""
     if not isinstance(equipo, str):
         return ""
-    corto = equipo.encode("utf-16-le", "surrogatepass")[: LARGO_EQUIPO * 2].decode("utf-16-le", "ignore")
-    return corto.replace("\x00", "")
+    corto = cortar_utf16(equipo, LARGO_EQUIPO)
+    return corto.encode("utf-8", "ignore").decode("utf-8").replace("\x00", "")  # sin sustitutos sueltos ni NUL
 
 
 def cerrar_sesiones(persona: Persona, cuando: datetime) -> None:

@@ -190,6 +190,8 @@ def test_equipo_se_corta_a_60_unidades_utf16_sin_dejar_medio_par(db, dotacion, p
     assert Sesion.objects.order_by("-id").first().equipo == "a" * 59
     sesion(pedir({"accion": "entrar", "correo": "tens1@ensayo.cl", "pin": PIN, "equipo": 5}))
     assert Sesion.objects.order_by("-id").first().equipo == ""
+    sesion(pedir({"accion": "entrar", "correo": "tens1@ensayo.cl", "pin": PIN, "equipo": "b\ud800" + "c" * 70}))
+    assert Sesion.objects.order_by("-id").first().equipo == "b" + "c" * 58  # slice(0, 60) y sin el sustituto suelto
 
 
 def test_se_purgan_las_sesiones_vencidas_hace_mas_de_24_horas(db, dotacion, persona_activa, pedir):

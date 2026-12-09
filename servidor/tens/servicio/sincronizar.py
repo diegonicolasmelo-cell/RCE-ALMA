@@ -16,10 +16,9 @@ import math
 from datetime import datetime, timedelta
 
 from django.conf import settings
-from django.db import connection
 from django.db.models import Max
 
-from tens.formato import es_numero, iso, largo_utf16, leer_iso, numero_json, registro_a_json
+from tens.formato import cabe_en_la_base, cortar_utf16, iso, largo_utf16, leer_iso, numero_json, registro_a_json
 from tens.logica import registro as forma
 from tens.logica import sumas, vigentes
 from tens.models import Paciente, Registro
@@ -29,6 +28,7 @@ from tens.servicio.censo import visibles
 MAX_NOVEDADES = 500
 LARGO_ID = 64
 UN_MS = timedelta(milliseconds=1)
+MAX_ML = 2 ** 31 - 1  # tope del contrato, igual en cualquier motor (cabe en el IntegerField de PostgreSQL)
 LIMITE_CAMA = 2 ** 63  # Logica.gs acepta cualquier número finito; aquí un valor así no se guarda (FORMATO)
 
 
@@ -66,18 +66,11 @@ def _texto_js(v: object) -> str:
     return "[object Object]"
 
 
-def _cortar_utf16(s: str, maximo: int) -> str:
-    """s.slice(0, maximo) en unidades UTF-16, sin dejar medio par sustituto."""
-    if len(s) <= maximo // 2:
-        return s
-    return s.encode("utf-16-le", "surrogatepass")[: maximo * 2].decode("utf-16-le", "ignore")
-
-
 def _id_rechazado(b: object) -> str:
     """b && b.id !== undefined ? String(b.id).slice(0, 64) : "" """
     if not isinstance(b, dict) or "id" not in b:
         return ""
-    return _cortar_utf16(_texto_js(b["id"]), LARGO_ID)
+    return cortar_utf16(_texto_js(b["id"]), LARGO_ID)
 
 
 def _id_valido(b: object) -> "str | None":
@@ -85,7 +78,7 @@ def _id_valido(b: object) -> "str | None":
     if not isinstance(b, dict):
         return None
     i = b.get("id")
-    if not isinstance(i, str) or not i or largo_utf16(i) > LARGO_ID or not acceso._cabe_en_la_base(i):
+    if not isinstance(i, str) or not i or largo_utf16(i) > LARGO_ID or not cabe_en_la_base(i):
         return None
     return i
 
@@ -95,14 +88,12 @@ def _cabe(r: dict) -> bool:
     fuera de rango) se rechaza con FORMATO en vez de hacer caer la petición."""
     for campo in ("pid", "corrige", "noMedida", "obs", "motivo"):
         v = r.get(campo)
-        if isinstance(v, str) and not acceso._cabe_en_la_base(v):
+        if isinstance(v, str) and not cabe_en_la_base(v):
             return False
     if not (abs(r["cama"]) < LIMITE_CAMA):
         return False
-    if r["ml"] is not None:
-        minimo, maximo = connection.ops.integer_field_range("IntegerField")
-        if not (minimo <= r["ml"] <= maximo):
-            return False
+    if r["ml"] is not None and r["ml"] > MAX_ML:  # normalizar ya exige ml > 0
+        return False
     return True
 
 

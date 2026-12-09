@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from tens.formato import iso, largo_utf16, leer_iso, numero_json, recortar_js
+from tens.formato import cabe_en_la_base, cortar_utf16, iso, largo_utf16, leer_iso, numero_json, recortar_js
 
 UTC = timezone.utc
 
@@ -46,3 +46,22 @@ def test_recortar_js_usa_los_espacios_de_ecmascript():
 
 def test_largo_utf16_cuenta_pares_sustitutos():
     assert largo_utf16("ab") == 2 and largo_utf16("😀") == 2 and largo_utf16("á") == 1
+
+
+def test_cortar_utf16_es_slice_de_js_sin_dejar_medio_par():
+    assert cortar_utf16("abc", 5) == "abc"
+    assert cortar_utf16("x" * 10, 4) == "xxxx"
+    assert cortar_utf16("😀" * 5, 4) == "😀😀"
+    assert cortar_utf16("a" + "😀" * 5, 4) == "a😀"          # el par partido en la unidad 4 se descarta entero
+
+
+def test_cortar_utf16_no_lanza_con_un_sustituto_suelto_y_lo_conserva():
+    assert cortar_utf16("x" * 139 + "\ud83d", 140) == "x" * 139 + "\ud83d"
+    assert cortar_utf16("\udfff" + "x" * 200, 140) == "\udfff" + "x" * 139
+    assert cortar_utf16("x" * 200 + "\ud83d", 140) == "x" * 140
+
+
+def test_cabe_en_la_base_sin_nul_ni_sustituto_suelto():
+    assert cabe_en_la_base("hola 😀") is True
+    assert cabe_en_la_base("a\x00b") is False
+    assert cabe_en_la_base("a\ud800") is False

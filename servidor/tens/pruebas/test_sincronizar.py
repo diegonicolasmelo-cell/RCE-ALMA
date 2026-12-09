@@ -446,11 +446,27 @@ def test_numeros_que_no_caben_en_la_base_son_formato(db, sesion_tens1, sincroniz
 
 
 @pytest.mark.parametrize("campo", [{"id": "a\x00b"}, {"id": "a\ud800"}, {"pid": "pid\x00"}, {"corrige": "\udfff"},
-                                   {"obs": "hola\x00"}, {"noMedida": "\ud83d"}])
+                                   {"obs": "hola\x00"}, {"noMedida": "\ud83d"}, {"obs": "x" * 139 + "\ud83d"},
+                                   {"noMedida": "y" * 59 + "\ud83d", "ml": None}])
 def test_textos_que_no_caben_en_la_base_son_formato(db, sesion_tens1, sincronizar_con, registro, campo):
     r = sincronizar_con(sesion_tens1, [registro(**campo)])
     assert r["ok"] is True and r["aceptados"] == []
     assert [x["motivo"] for x in r["rechazados"]] == ["FORMATO"]
+
+
+def test_texto_largo_con_sustituto_suelto_rechaza_solo_ese_registro(db, sesion_tens1, sincronizar_con, registro):
+    # Revisión final, Important 1: antes lanzaba UnicodeEncodeError y todo el lote salía INTERNO.
+    r = sincronizar_con(sesion_tens1, [registro(id="s1"), registro(id="s2", obs="x" * 139 + "\ud83d"),
+                                       registro(id="s3", ml=None, noMedida="y" * 59 + "\ud83d"), registro(id="s4")])
+    assert r["ok"] is True and r["aceptados"] == ["s1", "s4"]
+    assert r["rechazados"] == [{"id": "s2", "motivo": "FORMATO"}, {"id": "s3", "motivo": "FORMATO"}]
+    assert sorted(Registro.objects.values_list("id", flat=True)) == ["s1", "s4"]
+
+
+def test_tope_de_ml_es_del_contrato_no_del_motor(db, sesion_tens1, sincronizar_con, registro):
+    r = sincronizar_con(sesion_tens1, [registro(id="m1", ml=2 ** 31 - 1), registro(id="m2", ml=2 ** 31)])
+    assert r["aceptados"] == ["m1"] and r["rechazados"] == [{"id": "m2", "motivo": "FORMATO"}]
+    assert servicio.MAX_ML == 2 ** 31 - 1
 
 
 def test_registros_que_no_es_lista_se_lee_sin_escribir(db, sesion_tens1, sincronizar_con):

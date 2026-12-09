@@ -47,6 +47,41 @@ def test_una_fila_mala_entre_buenas_rechaza_todo(db, censo_de_seis):
     assert rechazo.detalle == "fila 2 con forma inesperada" and rechazo.quien == "sistema"
 
 
+def test_auditoria_de_censo_rechazado_corre_bajo_el_candado(db, monkeypatch):
+    # Como Codigo.gs (tensConCandado envuelve todo tensRefrescarCenso); antes se auditaba fuera del candado.
+    from contextlib import contextmanager
+
+    from tens.servicio import acceso
+    dentro = {"si": False}
+    original = acceso.candado
+
+    @contextmanager
+    def espia():
+        with original():
+            dentro["si"] = True
+            try:
+                yield
+            finally:
+                dentro["si"] = False
+
+    vistos = []
+    auditar = config.auditar
+    monkeypatch.setattr(acceso, "candado", espia)
+    monkeypatch.setattr(config, "auditar", lambda *a: (vistos.append(dentro["si"]), auditar(*a))[1])
+    assert censo.refrescar(AHORA, [{"cama": 1}]) == {"ok": False, "error": "FORMATO_CENSO"}
+    assert vistos == [True]
+
+
+def test_censo_rechazado_con_base_ocupada_responde_ocupado(db, monkeypatch):
+    from django.db import OperationalError
+
+    def ocupada(*_a):
+        raise OperationalError("database is locked")
+
+    monkeypatch.setattr(config, "auditar", ocupada)
+    assert censo.refrescar(AHORA, [{"cama": 1}]) == {"ok": False, "error": "OCUPADO_REINTENTAR"}
+
+
 def test_pid_repetido_en_el_origen_rechaza_todo_el_censo(db, censo_de_seis):
     antes = copia()
     repetido = filas("pid-01", "pid-02") + filas("pid-01", desde=9)

@@ -5,7 +5,7 @@
  * Coordinación entra aquí desde su cuenta. Nada de esto toca los registros clínicos.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ChevronLeft, ClipboardList, FileText, House, Printer } from "lucide-react";
+import { AlertTriangle, BedDouble, ChevronLeft, ClipboardList, FileText, House, Printer } from "lucide-react";
 import { nombreCama, sinAnulados, turnoDe } from "@core/index";
 import type { EventoClinico } from "@core/index";
 import { useServicios } from "../app/contexto";
@@ -50,7 +50,7 @@ const errorTexto = (e: string): string =>
 /** Autoextubaciones de las últimas 24 h (lo que registra kinesiología), sin nombre del paciente. */
 interface AvisoEA { readonly id: string; readonly cama: string; readonly hora: string }
 
-export function Supervision({ onVolver }: { readonly onVolver?: () => void }) {
+export function Supervision({ onVolver, onRegistro }: { readonly onVolver?: () => void; readonly onRegistro?: () => void }) {
   const { api, db } = useServicios();
   const sesion = useApp((s) => s.sesion)!;
   const setSesion = useApp((s) => s.setSesion);
@@ -187,6 +187,7 @@ export function Supervision({ onVolver }: { readonly onVolver?: () => void }) {
               </div>
             </section>
             <button type="button" className="btn primary sup-aplicar" onClick={() => ir("elegir")}><ClipboardList size={22} aria-hidden /> Aplicar pauta</button>
+            {onRegistro && <button type="button" className="btn sup-aplicar sup-registro" onClick={onRegistro}><BedDouble size={22} aria-hidden /> Registro de pacientes</button>}
             <section>
               <h2 className="sup-sub">Lo último aplicado</h2>
               {actual.length === 0 ? <p className="muted">Aún no hay pautas este mes.</p> : (
@@ -248,10 +249,11 @@ export function Supervision({ onVolver }: { readonly onVolver?: () => void }) {
         {pantalla === "hojas" && <Hojas mes={mes} items={actual} onVolver={() => ir("tablero")} />}
       </main>
       {pantalla !== "hojas" && pantalla !== "aplicar" && (
-        <nav className="barra-inf solo-lectura sup-nav-inf" aria-label="Navegación">
+        <nav className={`barra-inf solo-lectura sup-nav-inf${onRegistro ? " con-registro" : ""}`} aria-label="Navegación">
           <button type="button" aria-current={pantalla === "inicio" ? "page" : undefined} onClick={() => ir("inicio")}><House size={21} aria-hidden /> Inicio</button>
           <button type="button" aria-current={pantalla === "elegir" ? "page" : undefined} onClick={() => ir("elegir")}><ClipboardList size={21} aria-hidden /> Pautas</button>
           <button type="button" aria-current={pantalla === "tablero" ? "page" : undefined} onClick={() => ir("tablero")}><FileText size={21} aria-hidden /> Tablero</button>
+          {onRegistro && <button type="button" onClick={onRegistro}><BedDouble size={21} aria-hidden /> Registro</button>}
         </nav>
       )}
     </div>

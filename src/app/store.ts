@@ -43,6 +43,8 @@ interface EstadoApp {
   segPedido: SegmentoId | null;
   pedirSegmento: (s: SegmentoId | null) => void;
   vista: VistaCelular;
+  /** Supervisión (9-dic-2026): `true` mientras mira el registro de los pacientes (solo lectura) en vez de sus pautas. */
+  verRegistro: boolean;
   /** Camas (UCI-01...) que este usuario atiende hoy. `null` = aun no lo ha dicho. */
   misCamas: readonly string[] | null;
   setMisCamas: (c: readonly string[] | null) => void;
@@ -134,7 +136,7 @@ export const temaEfectivo = (tema: Tema, turno: "DIA" | "NOCHE"): "light" | "dar
 
 export const useApp = create<EstadoApp>((set) => ({
   sesion: null,
-  setSesion: (sesion) => set({ sesion, vista: "camas" }),
+  setSesion: (sesion) => set({ sesion, vista: "camas", verRegistro: false }),
 
   camaId: null,
   setCama: (camaId) => set({ camaId, tab: "control", segPedido: null }),
@@ -143,6 +145,7 @@ export const useApp = create<EstadoApp>((set) => ({
   segPedido: null,
   pedirSegmento: (segPedido) => set({ segPedido }),
   vista: "camas",
+  verRegistro: false,
   misCamas: null,
   setMisCamas: (misCamas) => set({ misCamas }),
   eventoPedido: null,

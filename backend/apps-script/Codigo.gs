@@ -599,7 +599,8 @@ function autorSoloLectura_(cuerpo) {
   var medicos = {};
   var d = [];
   try { d = leerDotacion(); } catch (e) { d = []; }
-  for (var i = 0; i < d.length; i++) if (d[i].rol.indexOf("MED") === 0 || d[i].rol.indexOf("MÉD") === 0) medicos[d[i].correo] = true;
+  // 9-dic-2026: Supervisión (enfermería) también mira el registro y tampoco ingresa, identifica ni mueve equipos.
+  for (var i = 0; i < d.length; i++) if (d[i].rol.indexOf("MED") === 0 || d[i].rol.indexOf("MÉD") === 0 || d[i].rol.indexOf("SUPERV") === 0) medicos[d[i].correo] = true;
   var tablas = ["episodios", "controles", "eventos", "apk"];
   for (var t = 0; t < tablas.length; t++) {
     var filas = cuerpo[tablas[t]] || [];
@@ -632,17 +633,24 @@ function rechazoPorPerfil_(cuerpo) {
   var medicos = {};
   var d = [];
   try { d = leerDotacion(); } catch (e) { d = []; }
-  for (var i = 0; i < d.length; i++) if (d[i].rol.indexOf("MED") === 0 || d[i].rol.indexOf("MÉD") === 0) medicos[d[i].correo] = true;
+  // 9-dic-2026: Supervisión (enfermería) abre el registro para MIRARLO. No sube nada clínico: ni lo del médico
+  // (historia, escalas) ni lo de kinesiología. Sus pautas IAAS viajan por otra acción y no pasan por aquí.
+  var soloMiran = {};
+  for (var i = 0; i < d.length; i++) {
+    if (d[i].rol.indexOf("MED") === 0 || d[i].rol.indexOf("MÉD") === 0) medicos[d[i].correo] = true;
+    if (d[i].rol.indexOf("SUPERV") === 0) soloMiran[d[i].correo] = true;
+  }
   var autorDe = function (f) { return normalizarCorreo(f.rutAutor || f.rutTitular || f.autor || ""); };
   var tablas = ["episodios", "controles", "apk"];
   for (var t = 0; t < tablas.length; t++) {
     var filas = cuerpo[tablas[t]] || [];
-    for (var j = 0; j < filas.length; j++) { var a = autorDe(filas[j] || {}); if (a && medicos[a]) return { error: "SOLO_LECTURA", autor: a, detalle: tablas[t] }; }
+    for (var j = 0; j < filas.length; j++) { var a = autorDe(filas[j] || {}); if (a && (medicos[a] || soloMiran[a])) return { error: "SOLO_LECTURA", autor: a, detalle: tablas[t] }; }
   }
   var evs = cuerpo.eventos || [];
   for (var k = 0; k < evs.length; k++) {
     var ev = evs[k] || {};
     var au = autorDe(ev);
+    if (au && soloMiran[au]) return { error: "SOLO_LECTURA", autor: au, detalle: String(ev.tipo || "") };
     var soloMed = esSoloMedico_(ev);
     if (au && medicos[au] && !soloMed) return { error: "SOLO_LECTURA", autor: au, detalle: String(ev.tipo || "") };
     if (soloMed && !(au && medicos[au]) && String(ev.registradoEn || "") >= CORTE_SOLO_MEDICO) return { error: "SOLO_MEDICO", autor: au, detalle: String(ev.tipo || "") + " " + String(ev.escala || "") };
@@ -651,6 +659,7 @@ function rechazoPorPerfil_(cuerpo) {
   for (var q = 0; q < rce.length; q++) {
     var it = rce[q] || {};
     var ar = normalizarCorreo(it.autor || "");
+    if (ar && soloMiran[ar]) return { error: "SOLO_LECTURA", autor: ar, detalle: "paraRce " + String(it.evento || it.tipo || "") };
     if (ar && medicos[ar] && String(it.evento || "") !== "EVALUACION") return { error: "SOLO_LECTURA", autor: ar, detalle: "paraRce " + String(it.evento || it.tipo || "") };
   }
   return null;

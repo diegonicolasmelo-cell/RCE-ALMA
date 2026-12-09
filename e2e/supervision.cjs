@@ -42,6 +42,23 @@ const prueba = async (nombre, fn) => {
       assert.equal(await m.locator("text=¿Cuáles son tus camas hoy?").count(), 0);
     });
 
+    await prueba("«Registro de pacientes»: abre las camas en solo lectura (sin escalas, sin «Hoy soy», sin escribir historia) y «Pautas» devuelve al tablero", async () => {
+      await m.click('button:has-text("Registro de pacientes")');
+      await m.waitForSelector("text=Camas de la unidad");
+      assert.ok(await m.locator(".tarjeta-medico").count() > 0, "se ven las camas ocupadas");
+      assert.ok(await m.locator('button:has-text("Hoja de registro")').count() > 0, "cada cama abre su hoja de registro");
+      assert.equal(await m.locator('button:has-text("Escalas")').count(), 0, "Supervisión no registra escalas");
+      assert.equal(await m.locator("text=Hoy soy").count(), 0, "no es residente");
+      assert.equal(await m.locator(".barra-inf").count(), 0, "sin barra para registrar");
+      await m.locator('button[aria-label^="Historia clínica"]').first().click();
+      await m.waitForSelector(".historia-medica");
+      assert.equal(await m.locator(".historia-medica textarea").count(), 0, "la historia se lee, no se escribe");
+      await m.goBack();
+      await m.waitForSelector(".historia-medica", { state: "detached" });
+      await m.click('button.sup-volver:has-text("Pautas")');
+      await m.waitForSelector("text=Aplicar pauta");
+    });
+
     await prueba("aplicar la pauta 26 (aspiración): obliga a responder todo y «Guardar y otro» deja la pauta en blanco", async () => {
       await m.click("button.sup-aplicar");
       await m.click('button.sup-pauta:has-text("aspiración")');
@@ -67,7 +84,7 @@ const prueba = async (nombre, fn) => {
     });
 
     await prueba("tablero: 2 aplicadas, 1 cumple = 50 %, y el requisito 4 encabeza lo que falla", async () => {
-      await m.click('.sup-nav button:has-text("Tablero")');
+      await m.click('.sup-nav-inf button:has-text("Tablero")');
       await m.waitForSelector("text=Requisitos que más fallan");
       const pct = await m.locator(".sup-cifras.grandes .sup-acento").innerText();
       assert.equal(pct.trim(), "50 %");

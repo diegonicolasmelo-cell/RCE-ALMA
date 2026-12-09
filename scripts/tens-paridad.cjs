@@ -31,6 +31,8 @@ const RAIZ = path.join(__dirname, "..");
 const SERVIDOR = path.join(RAIZ, "servidor");
 const ESCENARIOS = path.join(SERVIDOR, "paridad", "escenarios");
 const PYTHON = path.join(SERVIDOR, ".venv", "bin", "python");
+// Claves con hora del servidor: se comparan por patrón de igualdad (marcadores), no por valor. `en` hoy solo
+// sale en pertenencias; si otra respuesta la usa para algo que no sea la hora de recepción, sacarla de aquí.
 const HORAS = new Set(["servidorEn", "vence", "recibidoEn", "hasta", "censoEn", "vistoEn", "en"]);
 const RUTAS_GET = new Set(["/_ensayo/registros", "/_ensayo/pertenencias"]);
 const ZONA = "America/Santiago";

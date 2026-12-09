@@ -178,8 +178,8 @@ E2E_TENS_SERVIDOR=django NODE_PATH=/ruta/a/otro-proyecto/node_modules npm run e2
 Sin `E2E_TENS_SERVIDOR`, la misma prueba corre contra el servidor de Node (`scripts/tens-servidor-ensayo.cjs`).
 Con `django` levanta `servidor/.venv/bin/python servidor/manage.py tens_ensayo` con las mismas `PUERTO`, `HOST` y
 `TZ`, espera a que responda y lo detiene al terminar. Ambos servidores dan hoy los mismos 37 puntos OK, 0 FALLA
-(9-dic-2026, con las pertenencias de la sección «PRD §9», que entran como `tens3`).
-Ningún punto de la e2e depende del rechazo `PACIENTE`, así que no hay punto que difiera por la diferencia 1.
+(9-dic-2026, con las pertenencias de la sección «PRD §9»; la escritura de «otra persona» entra como `tens3`).
+Ningún punto de la e2e depende del rechazo `PACIENTE` de los registros (no el de las pertenencias), así que no hay punto que difiera por la diferencia 1.
 
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).

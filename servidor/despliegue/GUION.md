@@ -48,6 +48,15 @@ terminal, o se reemplazan por su valor.
 Cada ítem dice quién lo hace. «Agente con OK» significa que el agente lo corre solo después del OK de Manuel en el
 chat para esa acción.
 
+**Comprobación previa de solo lectura (compilar `mysqlclient`).** `pkg-config` está roto en el servidor; el Paso 5 usa
+`mysql_config`. Antes de empezar, confirmar que responde:
+
+```bash
+ssh ficli-hosting "mysql_config --cflags --libs"
+```
+
+Salida esperada: líneas con `-I/usr/include/mysql…` y `-L…`/`-lmariadb` (o `-lmysqlclient`). Si falla, se detiene el despliegue.
+
 ### 0.1 Base de datos y usuario — Manuel (panel)
 
 Panel de DirectAdmin → MySQL Management → crear la base `ficli_kaptus` y el usuario `ficli_kaptus` con una
@@ -302,7 +311,7 @@ Versión: <C>
 ```
 
 ```bash
-tar -tzf ~/kaptus-paquetes/kaptus-$C.tar.gz | grep -cE '(^|/)(\.env|[^/]*\.sqlite3|\.venv|__pycache__)(/|$)'
+tar -tzf ~/kaptus-paquetes/kaptus-$C.tar.gz | grep -cE '(^|/)(\.env|[^/]*\.sqlite3|\.venv|__pycache__)(/|$)' || true
 ```
 
 Salida esperada: `0`. La única coincidencia permitida sería `.env.example`, que este patrón no cuenta.
@@ -328,7 +337,7 @@ código instalado.
 volver atrás. Queda en una carpeta 700 y el archivo en 600):
 
 ```bash
-ssh ficli-hosting "umask 077 && tar --exclude=kaptus-app/.env -czf ~/kaptus-data/predeploy/codigo-$F.tar.gz -C ~ kaptus-app && ls -l ~/kaptus-data/predeploy/codigo-$F.tar.gz && tar -tzf ~/kaptus-data/predeploy/codigo-$F.tar.gz | grep -c '^kaptus-app/.env$'"
+ssh ficli-hosting "umask 077 && tar --exclude=kaptus-app/.env -czf ~/kaptus-data/predeploy/codigo-$F.tar.gz -C ~ kaptus-app && ls -l ~/kaptus-data/predeploy/codigo-$F.tar.gz && tar -tzf ~/kaptus-data/predeploy/codigo-$F.tar.gz | grep -c '^kaptus-app/.env$' || true"
 ```
 
 Salida esperada: el archivo, con permisos `-rw-------` y tamaño mayor que 0, y `0` (el `.env` no va adentro).
@@ -381,11 +390,13 @@ Salida esperada: `<C>` y `600 /home/<usuario>/kaptus-app/.env`.
 ### Paso 5. Dependencias en el virtualenv del selector
 
 ```bash
-ssh ficli-hosting "~/virtualenv/kaptus-app/3.12/bin/pip install -q -r ~/kaptus-app/requirements.txt && ~/virtualenv/kaptus-app/3.12/bin/pip check"
+ssh ficli-hosting 'MYSQLCLIENT_CFLAGS="$(mysql_config --cflags)" MYSQLCLIENT_LDFLAGS="$(mysql_config --libs)" ~/virtualenv/kaptus-app/3.12/bin/pip install -q -r ~/kaptus-app/requirements.txt && ~/virtualenv/kaptus-app/3.12/bin/pip check'
 ```
 
-Salida esperada: `No broken requirements found.` La primera vez compila `mysqlclient`, que tarda; el servidor
-tiene `mysql_config` 11.4.13 y las cabeceras.
+Salida esperada: `No broken requirements found.` La primera vez compila `mysqlclient`, que tarda. Las dos variables
+`MYSQLCLIENT_CFLAGS`/`MYSQLCLIENT_LDFLAGS` son obligatorias: el `pkg-config` del servidor está roto (es un envoltorio que
+llama a `rpm`, que no existe; comprobado el 9-dic-2026) y `mysqlclient` 2.2 solo se salta `pkg-config` si recibe ambas;
+`mysql_config` 11.4.13 y `/usr/include/mysql/mysql.h` sí existen.
 
 ### Paso 6. Migraciones y chequeo de despliegue
 
@@ -433,7 +444,10 @@ Salida esperada (las horas varían):
 ```
 
 `version` tiene que ser igual a `$C`, y `ok` tiene que ser `true`. Si sale `"version": "desconocida"`, falta
-`VERSION`. Si sale `503` o `"base": "falla"`, la base no contesta. En los dos casos se detiene. Si hay logs de
+`VERSION`. Si sale `503` o `"base": "falla"`, la base no contesta. En los dos casos se detiene.
+Si `/salud` responde `301` hacia sí misma (o `curl` informa un bucle de redirección), también se detiene: es el bucle
+de HTTPS descrito en [Comprobaciones de IP y HTTPS](#comprobaciones-de-ip-y-https-kaptus_ip_cabecera-kaptus_https_cabecera).
+Manuel ajusta `KAPTUS_HTTPS_CABECERA` en el `.env` (el agente no lo toca), se reinicia (Paso 7) y se repite este paso. Si hay logs de
 Passenger, se miran sin mostrar el `.env`: `ssh ficli-hosting "ls -l ~/kaptus-app/*.log && tail -50 ~/kaptus-app/stderr.log"`.
 El nombre del log **no se verificó**.
 
@@ -536,7 +550,7 @@ Salida esperada: `tareas_antes=6` (o el número que tenga hoy, nunca menos de 6)
 **2. Comprobar que Kaptus no está ya:**
 
 ```bash
-ssh ficli-hosting "grep -c 'kaptus_' ~/kaptus-data/crontab-antes-$F.txt"
+ssh ficli-hosting "grep -c 'kaptus_' ~/kaptus-data/crontab-antes-$F.txt || true"
 ```
 
 Salida esperada: `0`. Si da más que `0`, se detiene: ya hay tareas de Kaptus, y agregarlas otra vez las

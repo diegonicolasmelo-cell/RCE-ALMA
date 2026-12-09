@@ -68,6 +68,8 @@ export interface ClienteApi {
   login(correo: string, pin: string): Promise<ResultadoLogin>;
   /** 9-dic-2026: entrar con huella o Face ID queda anotado en la auditoría del servidor (la huella no sale del teléfono). */
   entradaHuella(correo: string): Promise<Resultado<object>>;
+  /** 9-dic-2026: un error del celular (p. ej. al guardar) queda en la auditoría. Solo un código corto, nunca datos clínicos. */
+  reportarError(correo: string, detalle: string): Promise<Resultado<object>>;
   definirPin(correo: string, pinActual: string, pinNuevo: string): Promise<{ ok: boolean; error?: string }>;
   /** La dotacion de la hoja «usuarios» (correo, nombre, turno, rol), sin claves. */
   leerDotacion(): Promise<Resultado<{ dotacion: readonly unknown[] }>>;
@@ -212,6 +214,11 @@ export function crearApiRemota(t: Transporte, cfg: { readonly appToken: string; 
 
     async entradaHuella(correo) {
       const r = await post({ token: cfg.appToken, accion: "entradaHuella", correo });
+      return r["ok"] === true ? { ok: true } : { ok: false, error: errorDe(r) };
+    },
+
+    async reportarError(correo, detalle) {
+      const r = await post({ token: cfg.appToken, accion: "errorCelular", correo, detalle: String(detalle).slice(0, 200) });
       return r["ok"] === true ? { ok: true } : { ok: false, error: errorDe(r) };
     },
 
@@ -440,6 +447,9 @@ export function crearApiLocal(): ClienteApi {
     local: true,
     async entradaHuella(correo) {
       return buscarProfesional(correo) ? { ok: true } : { ok: false, error: "USUARIO_NO_ENCONTRADO" };
+    },
+    async reportarError() {
+      return { ok: true };
     },
     async login(correo, pin) {
       const prof = buscarProfesional(correo);

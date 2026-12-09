@@ -78,8 +78,23 @@ const TABS: readonly (readonly [TabCelular, string])[] = [
   ["kine", "APK"]
 ];
 
+/** Cuánto se espera a que el celular termine de guardar antes de soltar el botón y avisar. */
+const TOPE_GUARDADO_MS = 15_000;
+
+/** El motivo de un guardado fallido, en palabras para quien está al lado de la cama, y un código corto para la auditoría. */
+export function motivoErrorGuardado(e: unknown): { codigo: string; texto: string } {
+  const nombre = e instanceof Error ? e.name : "";
+  const msj = e instanceof Error ? e.message : String(e ?? "");
+  const lo = (nombre + " " + msj).toLowerCase();
+  const sigue = " Lo escrito sigue en pantalla: no cierres el control.";
+  if (/quota|espacio|storage/.test(lo)) return { codigo: "SIN_ESPACIO", texto: "No se guardó: el celular no tiene espacio. Libera espacio (fotos, videos, apps) y vuelve a Guardar." + sigue };
+  if (msj === "TIEMPO_AGOTADO") return { codigo: "TIEMPO_AGOTADO", texto: "No se guardó: el celular no respondió. Revisa que Kaptus no esté abierto dos veces (otra pestaña o ventana), ciérrala y vuelve a Guardar." + sigue };
+  if (/blocked|versionerror|databaseclosed|invalidstate/.test(lo)) return { codigo: "BASE_TRABADA", texto: "No se guardó: Kaptus quedó abierto dos veces en este celular. Cierra las otras pestañas o ventanas de Kaptus y vuelve a Guardar." + sigue };
+  return { codigo: (nombre || "ERROR").slice(0, 40) + (msj ? ` ${msj.slice(0, 80)}` : ""), texto: `No se guardó (${(nombre || msj || "error").slice(0, 60)}). Vuelve a Guardar; si se repite, avisa a coordinación con una foto de este mensaje.` + sigue };
+}
+
 export function Celular() {
-  const { repo, sync, db } = useServicios();
+  const { repo, sync, db, api } = useServicios();
   const sesion = useApp((s) => s.sesion)!;
   const camaId = useApp((s) => s.camaId);
   const vista = useApp((s) => s.vista);
@@ -425,7 +440,24 @@ export function Celular() {
   const guardar = async (ir: "camas" | "siguiente" | "anterior" = "camas"): Promise<void> => {
     if (guardandoRef.current) return;
     guardandoRef.current = true;
-    try { await guardarUnaVez(ir); } finally { guardandoRef.current = false; }
+    // 9-dic-2026 (Diego: a una colega «aprieta guardar y no pasa nada»): guardar es LOCAL (no depende de la señal),
+    // pero si el celular falla al escribir (sin espacio, base trabada por otra ventana de Kaptus) el error se perdía
+    // en silencio y, si la escritura quedaba colgada, el botón no volvía a responder. Ahora hay tope de tiempo, el
+    // motivo se dice en pantalla y queda en la auditoría del servidor (sin datos clínicos).
+    let tope: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        guardarUnaVez(ir),
+        new Promise<never>((_, no) => { tope = setTimeout(() => no(new Error("TIEMPO_AGOTADO")), TOPE_GUARDADO_MS); })
+      ]);
+    } catch (e) {
+      const motivo = motivoErrorGuardado(e);
+      avisar(motivo.texto);
+      void api.reportarError(sesion.rut, `guardar_control: ${motivo.codigo}`).catch(() => undefined);
+    } finally {
+      if (tope) clearTimeout(tope);
+      guardandoRef.current = false;
+    }
   };
   const guardarUnaVez = async (ir: "camas" | "siguiente" | "anterior"): Promise<void> => {
     // «Guardar y firmar APK» (25-nov-2026, Diego): si quien guarda no la firmó en este turno, al guardar

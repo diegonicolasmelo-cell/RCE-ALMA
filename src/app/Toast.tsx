@@ -8,7 +8,8 @@ export function Toast() {
 
   useEffect(() => {
     if (!aviso) return;
-    const t = setTimeout(cerrar, aviso.deshacer ? 6000 : 3800);
+    // 9-dic-2026: un aviso largo (un error al guardar) dura lo que toma leerlo; antes todos se iban a los 3,8 s.
+    const t = setTimeout(cerrar, aviso.deshacer ? 6000 : Math.min(12000, Math.max(3800, aviso.texto.length * 60)));
     return () => clearTimeout(t);
   }, [aviso, cerrar]);
 

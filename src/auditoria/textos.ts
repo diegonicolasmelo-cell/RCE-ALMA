@@ -44,7 +44,7 @@ export function fechaCorta(t: string): string {
 }
 
 const ACCIONES: Readonly<Record<string, string>> = {
-  login: "Entró con contraseña", login_huella: "Entró con huella o Face ID", login_fallido: "Clave mal escrita", pin_definido: "Definió su clave", rce_rechazo: "El RCE rechazó registros",
+  login: "Entró con contraseña", login_huella: "Entró con huella o Face ID", error_celular: "Error en el celular", login_fallido: "Clave mal escrita", pin_definido: "Definió su clave", rce_rechazo: "El RCE rechazó registros",
   rce_perdido: "Registros vencidos sin entregar", rce_sin_candado: "Entrega al RCE sin candado (se reintenta)",
   rechazo_identidad: "Envío con datos de identidad rechazado", limpieza_paciente: "Limpieza de un paciente",
   limpieza_episodios: "Limpieza de estadías", limpieza_total: "Limpieza total", llaves_registradas: "Llaves de la unidad cambiadas",

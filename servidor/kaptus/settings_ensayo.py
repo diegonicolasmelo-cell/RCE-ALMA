@@ -11,3 +11,10 @@ os.environ["ALLOWED_HOSTS"] = "127.0.0.1,localhost,[::1]"
 os.environ["DATABASE_URL"] = ""  # nunca la base real: el comando abre una temporal
 
 from .settings import *  # noqa: E402,F401,F403
+
+# El servidor de ensayo es local y en http: sin redirección a HTTPS, HSTS ni cookies «solo HTTPS»
+# (en producción rigen las de settings.py con DEBUG apagado).
+SECURE_SSL_REDIRECT = False
+SECURE_HSTS_SECONDS = 0
+SESSION_COOKIE_SECURE = False
+CSRF_COOKIE_SECURE = False

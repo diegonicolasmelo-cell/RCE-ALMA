@@ -106,7 +106,10 @@ function tensAlmacenHojas() {
 
   function aCelda(v) {
     if (v === null || v === undefined) return "";
-    return String(v);
+    var s = String(v);
+    // Un texto que empieza con = + - @ Sheets lo toma como fórmula aunque la celda sea «@». El
+    // apóstrofo lo deja como texto y getValues() lo devuelve sin él (obs, pertenencias, motivo).
+    return /^[=+\-@]/.test(s) ? "'" + s : s;
   }
 
   function leer(nombre) {

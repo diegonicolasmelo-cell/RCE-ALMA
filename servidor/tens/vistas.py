@@ -76,7 +76,7 @@ def _leer_cuerpo(request) -> object:
     return cuerpo if isinstance(cuerpo, dict) else None
 
 
-@csrf_exempt
+@csrf_exempt  # foco 2: la app manda text/plain sin cookies; la protegen la llave y la sesión del cuerpo
 def entrada(request):
     if request.method == "OPTIONS":
         r = _con_cors(request, HttpResponse(status=204))

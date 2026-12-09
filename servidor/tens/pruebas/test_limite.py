@@ -262,8 +262,8 @@ def test_la_vista_pasa_el_origen(client, llave, db, settings):
 # ---------------------------------------------------------------------------
 
 def test_persona_declara_el_permiso_administrar():
-    """django.contrib.auth aún no está instalado (llega con la pantalla de coordinación): aquí se fija la
-    declaración; la fila de Permission la crea post_migrate cuando auth esté en INSTALLED_APPS."""
+    """Aquí se fija la declaración; la fila de Permission (post_migrate de django.contrib.auth, Tarea 4) la prueba
+    coordinacion/pruebas/test_cuentas.py::test_existe_el_permiso_tens_administrar_despues_de_migrar."""
     assert ("administrar", "Administrar dotación, códigos y configuración") in Persona._meta.permissions
 
 

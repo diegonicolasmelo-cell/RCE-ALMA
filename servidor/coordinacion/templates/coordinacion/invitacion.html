@@ -1,0 +1,23 @@
+{% extends "coordinacion/base.html" %}
+{% block titulo %}Invitación{% endblock %}
+{% block contenido %}
+<h1>Coordinación · Activar tu cuenta</h1>
+<p>Cuenta: <strong>{{ correo }}</strong>. Este enlace sirve una sola vez y vence a las 24 horas.</p>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<p>1. Escanea este código con tu aplicación de autenticación (por ejemplo Google Authenticator o Microsoft
+Authenticator). Es solo tuyo: no lo compartas ni le saques foto.</p>
+<div class="qr">{{ qr }}</div>
+<p>Si no puedes escanearlo, escribe esta clave en la aplicación: <code>{{ clave_manual }}</code></p>
+<p>2. Elige tu contraseña (12 caracteres o más) y escribe el código de 6 dígitos que muestra la aplicación.</p>
+<form method="post">
+  {% csrf_token %}
+  <label for="id_contrasena">Contraseña nueva</label>
+  <input type="password" name="contrasena" id="id_contrasena" maxlength="128" autocomplete="new-password" required>
+  <label for="id_contrasena2">Repite la contraseña</label>
+  <input type="password" name="contrasena2" id="id_contrasena2" maxlength="128" autocomplete="new-password" required>
+  <label for="id_codigo">Código de la aplicación</label>
+  <input type="text" name="codigo" id="id_codigo" maxlength="6" inputmode="numeric" pattern="[0-9]{6}"
+         autocomplete="one-time-code" required>
+  <button type="submit">Activar</button>
+</form>
+{% endblock %}

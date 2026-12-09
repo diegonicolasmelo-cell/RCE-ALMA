@@ -48,6 +48,31 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `KAPTUS_PRUEBAS_DB` | solo pytest: base de pruebas `mysql://…`; sin ella, SQLite en memoria |
 | `HOST`, `PUERTO` | dónde escucha `tens_ensayo` (por defecto `127.0.0.1:8791`) |
 | `TZ` | zona del proceso; la e2e fija `America/Santiago` |
+| `KAPTUS_URL_PUBLICA` | dirección pública con `https://` (sin barra final) para el enlace de invitación de coordinación; sin ella `kaptus_coordinacion_crear --invitar` falla |
+
+## Cuentas de coordinación (etapa 2, Tarea 4)
+Administrar se hace solo en `/coordinacion/` (diferencia 8), con una cuenta de Django que tenga el permiso
+`tens.administrar` y el segundo factor TOTP verificado (`@coordinacion_requerida` en `coordinacion/permisos.py`). No
+hay `django.contrib.admin`. Entrar es en dos pasos: correo y contraseña en `/coordinacion/entrar`, código de 6 dígitos
+en `/coordinacion/segundo-factor` (un mismo código no sirve dos veces: `TOTPDevice.last_t`). Límite: 5 contraseñas
+o códigos errados por cuenta y 20 por origen en 15 min (claves `c:c:#<sha256 del correo>` y `c:o:<origen>` en
+`Intento`); se audita `coord_entrar` y `coord_fallo` sin contraseña ni código. Sesión de 8 h; con `DEBUG` apagado la
+cookie es `Secure`, `HttpOnly` y `SameSite=Strict`. La API del teléfono (`POST /`, `/exec`) y `/_ensayo/*` siguen
+sin CSRF ni cookie (foco 2).
+
+```bash
+cd servidor
+.venv/bin/python manage.py kaptus_coordinacion_crear --correo persona@dominio            # pide la contraseña 2 veces e imprime el QR
+.venv/bin/python manage.py kaptus_coordinacion_crear --correo persona@dominio --invitar  # imprime un enlace de un solo uso (24 h)
+```
+La contraseña nunca va por argumento. El QR, la clave manual y el enlace salen solo por la terminal, una vez; del
+token de invitación la base guarda solo su sha256. En la invitación la persona pone su contraseña, escanea **su**
+QR y confirma un código; recién ahí el dispositivo queda confirmado y la invitación usada.
+
+**Quién lo corre:** `kaptus_coordinacion_crear` lo corre Manuel en su propia terminal por SSH, nunca un agente: su
+salida trae la semilla TOTP (QR y clave manual) o el enlace con el token, y no debe quedar en un chat, un PR ni un
+registro. El token de invitación va en la URL, así que puede quedar en el log de acceso de LiteSpeed mientras no se
+use: conviene usar el enlace pronto (vence a las 24 h y sirve una sola vez; usado o vencido responde 404).
 
 ## Ensayo y paridad con Logica.gs
 ```bash
@@ -81,6 +106,7 @@ Ningún punto de la e2e depende del rechazo `PACIENTE`, así que no hay punto qu
 4. **Archivo:** el registro lleva `archivado_en` en vez de una hoja aparte; un archivado no cuenta en vigencia, sumas ni novedades, y reenviar su `id` responde «aceptado» sin duplicar.
 5. **Hora sin zona:** `horaControl` (o `ingreso` del censo) sin `Z` ni desfase se rechaza por formato (`Date.parse` la tomaría como hora local del servidor).
 6. **Límite de intentos** (etapa 2, `tens/servicio/limite.py`): con origen (la vista lo pasa siempre; `origen_de` lee `REMOTE_ADDR` o el último valor de `KAPTUS_IP_CABECERA`), toda petición cuenta para `p:o:<origen>` (600 por minuto) y las respuestas `PIN`, `CODIGO` y `SIN_ACTIVAR` de `entrar`/`activar` para `f:o:<origen>` (20 en 15 min) y `f:c:#<sha256 del correo normalizado>` (10 en 15 min; el correo nunca queda en claro en `Intento`). Pasado un límite se responde `OCUPADO_REINTENTAR` sin revisar llave, PIN ni código (no suma a los fallos de la persona) y se audita `limite` (a lo más una vez por minuto por motivo y origen, deduplicado con una fila `a:<motivo>|<origen>` en `Intento`; `quien` solo si el correo es de la dotación). Las filas (`Intento`) viven en la base, se escriben bajo el candado y se borran a las 24 h. `procesar(cuerpo, ahora)` sin origen no cuenta nada (paridad). **El límite es blando:** revisar y contar el fallo van en transacciones distintas, así que con peticiones concurrentes desde el mismo origen o correo se pueden colar unos pocos intentos de más (acotados por los procesos de Passenger), y si la base está ocupada al contar un fallo, ese fallo no se cuenta. La guardia dura sigue siendo el bloqueo de la persona a los 5 PIN errados. Logica.gs no tiene límite.
+9. **Semilla TOTP en claro en la base** (etapa 2, Tarea 4; **pendiente de confirmación de Manuel**): la clave del segundo factor de cada cuenta de coordinación queda en claro en `otp_totp_totpdevice.key`, como la diseña django-otp (la necesita para verificar el código). Se acepta porque la base vive solo en el servidor, con el `.env` en permisos 600, y el respaldo sale cifrado con `age` (Tarea 7). No hay otra copia: el QR y la clave manual se muestran una sola vez (terminal del comando o página de invitación, con `no-store`). (Las diferencias 7 y 8 están en el plan de la etapa 2.)
 
 Además, todo cuerpo que no sea un objeto JSON (texto que no es JSON, JSON escalar, arreglo, `null`, vacío, anidado sin fin o de más de 5 000 000 de unidades UTF-16) responde `200 {ok:false, error:"FORMATO"}`. Lo que hacen los otros dos, caso por caso (leído en `Codigo.gs` `doPost` y `scripts/tens-servidor-ensayo.cjs`):
 

@@ -44,11 +44,43 @@ if not ALLOWED_HOSTS:
         "Falta la variable de entorno ALLOWED_HOSTS (obligatoria con DEBUG apagado)."
     )
 
-INSTALLED_APPS = ["tens"]
+# Sin django.contrib.admin: administrar se hace solo en la pantalla de coordinación (diferencia 8).
+INSTALLED_APPS = [
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django_otp",
+    "django_otp.plugins.otp_totp",
+    "tens",
+    "coordinacion",
+]
 # SecurityMiddleware aplica la redirección a HTTPS, HSTS, nosniff y la política de referencia (sin él no valen).
+# Sesión, CSRF, usuario y segundo factor son para la pantalla de coordinación; la API del teléfono (POST / y
+# /exec) y /_ensayo/* llevan @csrf_exempt y no leen la sesión, así que siguen sin cookie (foco 2).
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django_otp.middleware.OTPMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
 ]
 # El cuerpo puede llegar a 5 000 000 de caracteres (hasta 20 MB en UTF-8); la vista aplica el tope y responde FORMATO.
 DATA_UPLOAD_MAX_MEMORY_SIZE = 20_000_000
@@ -123,6 +155,23 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 USE_TZ = True
 TIME_ZONE = "UTC"
 LANGUAGE_CODE = "es"
+
+
+# Pantalla de coordinación (Tarea 4): sesión de 8 h, contraseñas de 12 o más caracteres y segundo factor TOTP.
+SESSION_COOKIE_AGE = 8 * 60 * 60
+LOGIN_URL = "/coordinacion/entrar"
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 12}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+OTP_TOTP_ISSUER = "Kaptus TENS"
+# Dirección pública del servidor (p. ej. https://kaptus.ejemplo.cl), para el enlace de invitación de coordinación.
+KAPTUS_URL_PUBLICA = os.environ.get("KAPTUS_URL_PUBLICA", "").strip()
+# Límite de la pantalla de coordinación: contraseñas o códigos errados por cuenta y por origen.
+KAPTUS_LIMITE_COORD_CUENTA = (5, timedelta(minutes=15))
+KAPTUS_LIMITE_COORD_ORIGEN = (20, timedelta(minutes=15))
 
 
 def _ip_cabecera(texto):

@@ -12,7 +12,7 @@ python3 -m venv .venv          # si Django 5.2 no instala con el Python 3.14 del
 Python siempre dentro de `servidor/.venv`, nunca el del sistema.
 
 `requirements.txt` trae `mysqlclient`, que se compila: en local hacen falta las cabeceras de MySQL/MariaDB y
-`pkg-config` (solo el trabajo `pruebas-mariadb` de CI instala `libmysqlclient-dev`). Sin ellas, para SQLite basta
+`pkg-config` (solo el trabajo `pruebas-mariadb` de CI compila `mysqlclient`, con las cabeceras que ya trae ubuntu-latest). Sin ellas, para SQLite basta
 todo menos `mysqlclient`, igual que el trabajo `pruebas` de CI:
 ```bash
 cd servidor

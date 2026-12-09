@@ -67,8 +67,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      # mysqlclient no trae rueda para Linux: se compila con las cabeceras de MySQL (solo en este trabajo).
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libmysqlclient-dev pkg-config
+      # mysqlclient no trae rueda para Linux: se compila con las cabeceras de MySQL, que ubuntu-latest ya trae
+      # (libmysqlclient-dev y pkg-config). Sin apt-get: actualizarlas reconfigura el mysql-server del runner y falla.
+      - run: pkg-config --exists mysqlclient || pkg-config --exists libmariadb
       - run: pip install -r requirements-dev.txt
       # -rs muestra las saltadas: en este trabajo no debe saltarse ninguna de test_mariadb.py.
       - run: pytest -q -rs

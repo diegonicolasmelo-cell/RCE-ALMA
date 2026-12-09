@@ -145,6 +145,14 @@ ssh -o BatchMode=yes ficli-hosting 'mysql -V; ls -l /var/lib/mysql/mysql.sock; q
 Esperado: se anotan los valores en este plan. La versión del servidor MariaDB se lee con
 `SELECT VERSION();` cuando exista la base (Paso 4); se acepta ≥ 10.5 (mínimo de Django 5.2).
 
+Resultados (8-dic-2026, solo lectura):
+- ✅ `ulimit -u` 761017, `ulimit -n` 1024, `ulimit -v` ilimitado; 32 núcleos visibles.
+- ❌ Límite de memoria y de procesos del LVE: `memory.max`/`pids.max` del cgroup `lve1766` no son legibles para el usuario. Sin verificar.
+- ✅ Cliente MariaDB 11.4.13; socket `/var/lib/mysql/mysql.sock` presente. Versión del **servidor**: pendiente hasta que exista la base.
+- ❌ `quota` no está instalado en el host; `du -sh ~` = 3,3 G usados. Cuota de la cuenta sin verificar.
+- ✅ `/usr/include/mysql/mysql.h` y `mysql_config` 11.4.13 presentes: indicio fuerte de que `mysqlclient` compila (Paso 2 sigue pendiente del OK de Manuel).
+- En CI (`mariadb:11.4`): la batería completa pasa sobre MariaDB (corrida 48214569029); sin la 0004 fallan 6 pruebas (corrida 48214383910).
+
 - [ ] **Paso 2 (agente, con OK de Manuel porque crea una carpeta temporal): ¿compila `mysqlclient`?**
 
 ```bash

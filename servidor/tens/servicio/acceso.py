@@ -47,8 +47,15 @@ def candado():
         yield
 
 
+# MariaDB/MySQL: 1205 «Lock wait timeout exceeded» y 1213 «Deadlock found» (InnoDB deshace la transacción entera).
+_MYSQL_OCUPADA = (1205, 1213)
+
+
 def base_ocupada(e: OperationalError) -> bool:
-    """La base no entregó el candado a tiempo (SQLite: «database is locked»; PostgreSQL: «lock timeout»)."""
+    """La base no entregó el candado a tiempo (SQLite: «database is locked»; PostgreSQL: «lock timeout»;
+    MariaDB: errores 1205 y 1213)."""
+    if e.args and e.args[0] in _MYSQL_OCUPADA:
+        return True
     texto = str(e).lower()
     return "locked" in texto or "lock timeout" in texto
 

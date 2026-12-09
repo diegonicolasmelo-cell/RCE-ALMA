@@ -1,0 +1,41 @@
+{% extends "coordinacion/base.html" %}
+{% block titulo %}Dotación{% endblock %}
+{% block contenido %}
+<h1>Dotación</h1>
+<p>Sesión de <strong>{{ user.get_username }}</strong>.</p>
+<div class="tabla">
+<table>
+  <thead><tr><th>Persona</th><th>Correo</th><th>Turno</th><th>Rol</th><th>Estado</th></tr></thead>
+  <tbody>
+  {% for f in filas %}
+  <tr>
+    <td><a href="/coordinacion/persona/{{ f.p.pk }}">{{ f.p.nombre }}</a></td>
+    <td>{{ f.p.correo }}</td>
+    <td>{{ f.p.turno }}</td>
+    <td>{{ f.p.rol }}</td>
+    <td>{% if f.desactivada %}Desactivada{% elif f.p.bloqueada %}Bloqueada{% elif f.con_pin %}Activa{% else %}Sin activar{% endif %}</td>
+  </tr>
+  {% empty %}
+  <tr><td colspan="5">Aún no hay personas registradas.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<h2>Nueva persona</h2>
+<form method="post" action="/coordinacion/">
+  {% csrf_token %}
+  <label for="id_correo">Correo</label>
+  <input type="text" name="correo" id="id_correo" maxlength="254" required>
+  <label for="id_nombre">Nombre</label>
+  <input type="text" name="nombre" id="id_nombre" maxlength="120" required>
+  <label for="id_turno">Turno</label>
+  <select name="turno" id="id_turno">{% for v, e in formulario.fields.turno.choices %}<option value="{{ v }}">{{ e }}</option>{% endfor %}</select>
+  <label for="id_rol">Rol</label>
+  <select name="rol" id="id_rol">{% for v, e in formulario.fields.rol.choices %}<option value="{{ v }}">{{ e }}</option>{% endfor %}</select>
+  <button type="submit">Dar de alta</button>
+</form>
+<form method="post" action="/coordinacion/salir">
+  {% csrf_token %}
+  <button type="submit" class="secundario">Salir</button>
+</form>
+{% endblock %}

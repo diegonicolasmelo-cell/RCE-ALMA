@@ -1,0 +1,36 @@
+{% extends "coordinacion/base.html" %}
+{% block titulo %}{{ p.nombre }}{% endblock %}
+{% block contenido %}
+<h1>{{ p.nombre }}</h1>
+<p>{{ p.correo }} · {% if desactivada %}Desactivada{% elif p.bloqueada %}Bloqueada{% elif con_pin %}Activa{% else %}Sin activar (aún no define su PIN){% endif %}</p>
+<form method="post" action="/coordinacion/persona/{{ p.pk }}">
+  {% csrf_token %}
+  <label for="id_nombre">Nombre</label>
+  <input type="text" name="nombre" id="id_nombre" maxlength="120" value="{{ formulario.nombre.value|default_if_none:'' }}" required>
+  <label for="id_turno">Turno</label>
+  <select name="turno" id="id_turno">{% for v, e in formulario.fields.turno.choices %}<option value="{{ v }}"{% if formulario.turno.value == v %} selected{% endif %}>{{ e }}</option>{% endfor %}</select>
+  <label for="id_rol">Rol</label>
+  <select name="rol" id="id_rol">{% for v, e in formulario.fields.rol.choices %}<option value="{{ v }}"{% if formulario.rol.value == v %} selected{% endif %}>{{ e }}</option>{% endfor %}</select>
+  <button type="submit">Guardar cambios</button>
+</form>
+<h2>Acceso</h2>
+{% if not desactivada %}
+<form method="post" action="/coordinacion/persona/{{ p.pk }}/codigo">
+  {% csrf_token %}
+  <button type="submit">Emitir código de activación</button>
+</form>
+{% endif %}
+{% if p.bloqueada or p.fallos %}
+<form method="post" action="/coordinacion/persona/{{ p.pk }}/desbloquear">
+  {% csrf_token %}
+  <button type="submit" class="secundario">Desbloquear</button>
+</form>
+{% endif %}
+{% if not desactivada %}
+<form method="post" action="/coordinacion/persona/{{ p.pk }}/desactivar">
+  {% csrf_token %}
+  <button type="submit" class="peligro">Desactivar</button>
+</form>
+{% endif %}
+<p><a href="/coordinacion/">Volver a la dotación</a></p>
+{% endblock %}

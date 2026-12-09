@@ -427,7 +427,8 @@ contraseña ni código).
   `censo.refrescar`, `config.leer`, `config.poner_prop`, `@coordinacion_requerida`.
 - Produces (todas con `quien: str` = correo de la cuenta de coordinación, para la auditoría):
   `alta_persona(correo, nombre, turno, rol, quien, ahora) -> Persona | str` (str = código de error
-  `CORREO_REPETIDO | ROL | TURNO | FORMATO`); `editar_persona(id, nombre, turno, rol, quien, ahora) -> bool`;
+  `CORREO_REPETIDO | ROL | TURNO | FORMATO`); `editar_persona(id, nombre, turno, rol, quien, ahora) -> bool | str` (False si no existe; str = código
+  `FORMATO | ROL | TURNO`; turnos válidos `T1`..`T4`);
   `poner_escritura(activa: bool, quien, ahora) -> None`;
   `guardar_censo_ensayo(filas: list[dict], quien, ahora) -> dict` (mismo resultado que `reemplazar_censo`, y
   refresca); `auditoria_reciente(n: int = 200) -> list[Auditoria]`. Las tres funciones de la etapa 1 suman el

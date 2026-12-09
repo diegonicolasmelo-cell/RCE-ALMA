@@ -7,18 +7,21 @@ from base64 import b32encode
 
 import segno
 from django.contrib.auth import authenticate, login as auth_login, logout
+from django.contrib import messages
 from django.http import Http404
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_http_methods, require_POST
 from django_otp import login as otp_login, verify_token
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from coordinacion import cuentas
-from coordinacion.formularios import CodigoFormulario, EntrarFormulario, InvitacionFormulario
+from coordinacion.formularios import (AltaFormulario, CodigoFormulario, EdicionFormulario, EntrarFormulario,
+                                      EscrituraFormulario, InvitacionFormulario, MAX_TEXTO_CENSO, filas_de_texto)
 from coordinacion.permisos import ENTRAR, SEGUNDO_FACTOR, coordinacion_requerida, verificado
 from tens import reloj
-from tens.models import Persona
+from tens.models import Paciente, Persona
+from tens.servicio import config, coordinacion
 from tens.vistas import origen_de
 
 INICIO = "/coordinacion/"
@@ -104,9 +107,144 @@ def salir(request):
     return redirect(ENTRAR)
 
 
+ERRORES_PERSONA = {
+    "CORREO_REPETIDO": "Ya existe una persona con ese correo.",
+    "ROL": "El rol debe ser TENS o COORDINACION.",
+    "TURNO": "El turno debe ser T1, T2, T3 o T4.",
+    "FORMATO": "Revisa el correo y el nombre (el nombre no puede quedar vacío).",
+}
+
+
+def _quien(request) -> str:
+    return request.user.get_username()
+
+
+def _persona_o_404(id) -> Persona:
+    return get_object_or_404(Persona, pk=id)
+
+
 @coordinacion_requerida
+@require_http_methods(["GET", "POST"])
 def inicio(request):
-    return _pagina(request, "coordinacion/inicio.html", {"personas": Persona.objects.count()})
+    """Dotación: lista (sin PIN, huellas ni códigos) y alta de personas."""
+    formulario = AltaFormulario(request.POST or None) if request.method == "POST" else AltaFormulario()
+    if request.method == "POST":
+        if formulario.is_valid():
+            d = formulario.cleaned_data
+            r = coordinacion.alta_persona(d["correo"], d["nombre"], d["turno"], d["rol"], _quien(request))
+            if isinstance(r, str):
+                messages.error(request, ERRORES_PERSONA.get(r, "No se pudo dar de alta."))
+            else:
+                messages.success(request, "Persona dada de alta. Emite su código de activación para que defina su PIN.")
+                return redirect(f"/coordinacion/persona/{r.pk}")
+        else:
+            messages.error(request, ERRORES_PERSONA["FORMATO"])
+    personas = Persona.objects.order_by("nombre", "correo")
+    filas = [{"p": p, "con_pin": bool(p.pin), "desactivada": p.estado == "DESACTIVADA"} for p in personas]
+    return _pagina(request, "coordinacion/dotacion.html",
+                   {"filas": filas, "formulario": formulario, "seccion": "dotacion"})
+
+
+@coordinacion_requerida
+@require_http_methods(["GET", "POST"])
+def persona(request, id):
+    p = _persona_o_404(id)
+    if request.method == "POST":
+        formulario = EdicionFormulario(request.POST)
+        if formulario.is_valid():
+            d = formulario.cleaned_data
+            r = coordinacion.editar_persona(p.pk, d["nombre"], d["turno"], d["rol"], _quien(request))
+            if r is True:
+                messages.success(request, "Cambios guardados.")
+                return redirect(f"/coordinacion/persona/{p.pk}")
+            messages.error(request, ERRORES_PERSONA.get(r, "No se pudo guardar.") if isinstance(r, str)
+                           else "La persona ya no existe.")
+        else:
+            messages.error(request, ERRORES_PERSONA["FORMATO"])
+    else:
+        formulario = EdicionFormulario(initial={"nombre": p.nombre, "turno": p.turno, "rol": p.rol})
+    return _pagina(request, "coordinacion/persona.html",
+                   {"p": p, "formulario": formulario, "con_pin": bool(p.pin), "desactivada": p.estado == "DESACTIVADA",
+                    "seccion": "dotacion"})
+
+
+@coordinacion_requerida
+@require_POST
+def codigo(request, id):
+    """Emite el código y lo muestra una sola vez, en esta misma respuesta (nada en sesión ni en mensajes)."""
+    p = _persona_o_404(id)
+    c = coordinacion.codigo_activacion(p.correo, quien=_quien(request))
+    if c is None:
+        messages.error(request, "No se puede emitir un código: la persona está desactivada.")
+        return redirect(f"/coordinacion/persona/{p.pk}")
+    return _pagina(request, "coordinacion/codigo.html", {"p": p, "codigo": c, "seccion": "dotacion"})
+
+
+@coordinacion_requerida
+@require_POST
+def desbloquear(request, id):
+    p = _persona_o_404(id)
+    coordinacion.desbloquear(p.correo, quien=_quien(request))
+    messages.success(request, "Persona desbloqueada.")
+    return redirect(f"/coordinacion/persona/{p.pk}")
+
+
+@coordinacion_requerida
+@require_POST
+def desactivar(request, id):
+    p = _persona_o_404(id)
+    coordinacion.desactivar(p.correo, quien=_quien(request))
+    messages.success(request, "Persona desactivada. Sus sesiones se cerraron.")
+    return redirect(f"/coordinacion/persona/{p.pk}")
+
+
+@coordinacion_requerida
+@require_http_methods(["GET", "POST"])
+def configuracion(request):
+    if request.method == "POST":
+        formulario = EscrituraFormulario(request.POST)
+        if formulario.is_valid():
+            activa = formulario.cleaned_data["escritura"] == "si"
+            coordinacion.poner_escritura(activa, _quien(request))
+            messages.success(request, "Escritura activada." if activa else "Quedó en solo lectura.")
+        else:
+            messages.error(request, "Valor no válido.")
+        return redirect("/coordinacion/configuracion")
+    cfg = config.leer()
+    return _pagina(request, "coordinacion/configuracion.html",
+                   {"escritura": cfg["escritura"], "origen": cfg["origenCenso"], "seccion": "configuracion"})
+
+
+@coordinacion_requerida
+@require_http_methods(["GET", "POST"])
+def censo_ensayo(request):
+    """Solo censo de ensayo (datos ficticios). Lo escrito no se devuelve en la página: ni siquiera si hay un error,
+    para que ninguna respuesta repita una edad."""
+    if request.method == "POST":
+        texto = request.POST.get("filas", "")
+        filas = None if len(texto) > MAX_TEXTO_CENSO else filas_de_texto(texto)
+        if len(texto) > MAX_TEXTO_CENSO:
+            messages.error(request, f"No se guardó nada: el texto supera los {MAX_TEXTO_CENSO:,} caracteres.".replace(",", "."))
+        elif filas is None:
+            messages.error(request, "No se guardó nada: cada línea debe ser pid;cama;ingreso;sexo;edad y debe haber al menos una.")
+        else:
+            r = coordinacion.guardar_censo_ensayo(filas, _quien(request))
+            if r.get("ok"):
+                messages.success(request, f"Censo de ensayo guardado: {r['ocupadas']} camas ocupadas.")
+            elif r.get("error") == "FORMATO_CENSO":
+                messages.error(request, "No se guardó nada: alguna fila tiene un formato inválido o repite un pid.")
+            else:
+                messages.error(request, "No se guardó: el censo de ensayo está apagado o el servicio está ocupado.")
+        return redirect("/coordinacion/censo-ensayo")
+    camas = Paciente.objects.filter(ocupando=True).order_by("cama", "pid")
+    return _pagina(request, "coordinacion/censo_ensayo.html", {"camas": camas, "seccion": "censo"})
+
+
+@coordinacion_requerida
+def auditoria(request):
+    eventos = [{"a": a, "detalle": a.detalle[:200] if a.accion in coordinacion.DETALLE_VISIBLE else ""}
+               for a in coordinacion.auditoria_reciente(200)]
+    return _pagina(request, "coordinacion/auditoria.html", {"eventos": eventos, "seccion": "auditoria"})
 
 
 def _qr(dispositivo) -> dict:

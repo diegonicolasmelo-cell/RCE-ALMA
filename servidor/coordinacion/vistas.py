@@ -1,0 +1,159 @@
+"""Pantalla de coordinación: inicio de sesión en dos pasos (correo + contraseña, luego código TOTP) e invitación.
+
+Sin JavaScript; toda acción es POST con CSRF. Las páginas llevan `Cache-Control: no-store`. Nunca se registra ni
+se audita una contraseña ni un código (ver coordinacion/cuentas.py)."""
+import re
+from base64 import b32encode
+
+import segno
+from django.contrib.auth import authenticate, login as auth_login, logout
+from django.http import Http404
+from django.shortcuts import redirect, render
+from django.utils.safestring import mark_safe
+from django.views.decorators.http import require_http_methods, require_POST
+from django_otp import login as otp_login, verify_token
+from django_otp.plugins.otp_totp.models import TOTPDevice
+
+from coordinacion import cuentas
+from coordinacion.formularios import CodigoFormulario, EntrarFormulario, InvitacionFormulario
+from coordinacion.permisos import ENTRAR, SEGUNDO_FACTOR, coordinacion_requerida, verificado
+from tens import reloj
+from tens.models import Persona
+from tens.vistas import origen_de
+
+INICIO = "/coordinacion/"
+TOKEN = re.compile(r"[A-Za-z0-9_-]{20,100}")
+DEMASIADOS = "Demasiados intentos. Espera 15 minutos antes de volver a intentar."
+OCUPADO = "El servicio está ocupado. Intenta de nuevo en unos segundos."
+
+
+def _pagina(request, plantilla, contexto, status=200):
+    r = render(request, plantilla, contexto, status=status)
+    r["Cache-Control"] = "no-store"
+    return r
+
+
+def _origen(request) -> str:
+    return origen_de(request) or "?"
+
+
+@require_http_methods(["GET", "POST"])
+def entrar(request):
+    if verificado(request.user):
+        return redirect(INICIO)
+    formulario = EntrarFormulario(request.POST or None)
+    error = ""
+    if request.method == "POST":
+        error = "Correo o contraseña incorrectos."
+        if formulario.is_valid():
+            correo = cuentas.normalizar(formulario.cleaned_data["correo"])
+            origen, ahora = _origen(request), reloj.ahora()
+            try:
+                if cuentas.cortado(correo, origen, ahora):
+                    error = DEMASIADOS
+                else:
+                    usuario = authenticate(request, username=correo,
+                                           password=formulario.cleaned_data["contrasena"])
+                    if usuario is None:
+                        cuentas.fallo(correo, origen, ahora, "contraseña")
+                    else:
+                        auth_login(request, usuario)
+                        return redirect(SEGUNDO_FACTOR)
+            except cuentas.Ocupado:
+                error = OCUPADO
+        formulario = EntrarFormulario(initial={"correo": request.POST.get("correo", "")[:254]})
+    return _pagina(request, "coordinacion/entrar.html", {"formulario": formulario, "error": error})
+
+
+@require_http_methods(["GET", "POST"])
+def segundo_factor(request):
+    usuario = request.user
+    if not usuario.is_authenticated:
+        return redirect(ENTRAR)
+    if verificado(usuario):
+        return redirect(INICIO)
+    dispositivo = TOTPDevice.objects.filter(user=usuario, confirmed=True).order_by("id").first()
+    formulario = CodigoFormulario(request.POST or None)
+    error = ""
+    if dispositivo is None:
+        error = "Esta cuenta no tiene segundo factor. Pide una invitación nueva."
+    elif request.method == "POST":
+        error = "Código incorrecto."
+        correo, origen, ahora = usuario.get_username(), _origen(request), reloj.ahora()
+        try:
+            if cuentas.cortado(correo, origen, ahora):
+                error = DEMASIADOS
+            elif formulario.is_valid() and (d := verify_token(usuario, dispositivo.persistent_id,
+                                                              formulario.cleaned_data["codigo"])):
+                otp_login(request, d)
+                request.session.cycle_key()
+                cuentas.entro(correo, origen, ahora)
+                return redirect(INICIO)
+            else:
+                cuentas.fallo(correo, origen, ahora, "código")
+        except cuentas.Ocupado:
+            error = OCUPADO
+        formulario = CodigoFormulario()
+    return _pagina(request, "coordinacion/segundo_factor.html",
+                   {"formulario": formulario, "error": error, "con_dispositivo": dispositivo is not None})
+
+
+@require_POST
+def salir(request):
+    logout(request)
+    return redirect(ENTRAR)
+
+
+@coordinacion_requerida
+def inicio(request):
+    return _pagina(request, "coordinacion/inicio.html", {"personas": Persona.objects.count()})
+
+
+def _qr(dispositivo) -> dict:
+    url = dispositivo.config_url
+    return {"qr": mark_safe(segno.make(url, error="m").svg_inline(scale=5, dark="#000", light="#fff")),
+            "clave_manual": b32encode(dispositivo.bin_key).decode("ascii")}
+
+
+@require_http_methods(["GET", "POST"])
+def invitacion(request, token):
+    """GET muestra el QR propio de la persona invitada (se crea una vez); POST pone la contraseña y confirma el
+    dispositivo con un código TOTP válido. Invitación desconocida, vencida o usada → 404."""
+    if not TOKEN.fullmatch(token):
+        raise Http404()
+    ahora = reloj.ahora()
+    inv = cuentas.invitacion_vigente(token, ahora)
+    if inv is None:
+        raise Http404()
+    usuario = inv.usuario
+    formulario = InvitacionFormulario(request.POST or None, usuario=usuario)
+    error = ""
+    if request.method == "POST":
+        correo, origen = usuario.get_username(), _origen(request)
+        try:
+            if cuentas.cortado(correo, origen, ahora):
+                error = DEMASIADOS
+            elif formulario.is_valid():
+                try:
+                    d = cuentas.usar_invitacion(token, formulario.cleaned_data["contrasena"],
+                                                formulario.cleaned_data["codigo"], ahora)
+                except LookupError:
+                    raise Http404() from None
+                if d is not None:
+                    usuario.refresh_from_db()  # con la contraseña nueva: la sesión guarda su huella
+                    auth_login(request, usuario, backend="django.contrib.auth.backends.ModelBackend")
+                    otp_login(request, d)
+                    cuentas.entro(correo, origen, ahora, "invitación confirmada")
+                    return redirect(INICIO)
+                cuentas.fallo(correo, origen, ahora, "código de invitación")
+                error = "Código incorrecto. Revisa que escaneaste este QR y vuelve a intentar."
+            else:
+                error = " ".join(m for lista in formulario.errors.values() for m in lista)
+        except cuentas.Ocupado:
+            error = OCUPADO
+        formulario = InvitacionFormulario(usuario=usuario)  # vacío: ni la contraseña ni el código vuelven
+    dispositivo = cuentas.dispositivo_por_confirmar(usuario)
+    r = _pagina(request, "coordinacion/invitacion.html",
+                {"formulario": formulario, "error": error, "correo": usuario.get_username(), **_qr(dispositivo)})
+    r["Referrer-Policy"] = "no-referrer"
+    return r

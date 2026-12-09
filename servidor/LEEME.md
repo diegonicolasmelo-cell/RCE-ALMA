@@ -48,6 +48,26 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `KAPTUS_PRUEBAS_DB` | solo pytest: base de pruebas `mysql://…`; sin ella, SQLite en memoria |
 | `HOST`, `PUERTO` | dónde escucha `tens_ensayo` (por defecto `127.0.0.1:8791`) |
 | `TZ` | zona del proceso; la e2e fija `America/Santiago` |
+| `KAPTUS_URL_PUBLICA` | dirección pública con `https://` (sin barra final) para el enlace de invitación de coordinación; sin ella `kaptus_coordinacion_crear --invitar` falla |
+
+## Cuentas de coordinación (etapa 2, Tarea 4)
+Administrar se hace solo en `/coordinacion/` (diferencia 8), con una cuenta de Django que tenga el permiso
+`tens.administrar` y el segundo factor TOTP verificado (`@coordinacion_requerida` en `coordinacion/permisos.py`). No
+hay `django.contrib.admin`. Entrar es en dos pasos: correo y contraseña en `/coordinacion/entrar`, código de 6 dígitos
+en `/coordinacion/segundo-factor` (un mismo código no sirve dos veces: `TOTPDevice.last_t`). Límite: 5 contraseñas
+o códigos errados por cuenta y 20 por origen en 15 min (claves `c:c:#<sha256 del correo>` y `c:o:<origen>` en
+`Intento`); se audita `coord_entrar` y `coord_fallo` sin contraseña ni código. Sesión de 8 h; con `DEBUG` apagado la
+cookie es `Secure`, `HttpOnly` y `SameSite=Strict`. La API del teléfono (`POST /`, `/exec`) y `/_ensayo/*` siguen
+sin CSRF ni cookie (foco 2).
+
+```bash
+cd servidor
+.venv/bin/python manage.py kaptus_coordinacion_crear --correo persona@dominio            # pide la contraseña 2 veces e imprime el QR
+.venv/bin/python manage.py kaptus_coordinacion_crear --correo persona@dominio --invitar  # imprime un enlace de un solo uso (24 h)
+```
+La contraseña nunca va por argumento. El QR, la clave manual y el enlace salen solo por la terminal, una vez; del
+token de invitación la base guarda solo su sha256. En la invitación la persona pone su contraseña, escanea **su**
+QR y confirma un código; recién ahí el dispositivo queda confirmado y la invitación usada.
 
 ## Ensayo y paridad con Logica.gs
 ```bash

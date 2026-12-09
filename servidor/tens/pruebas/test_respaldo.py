@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import connection
 
 from tens import reloj
 from tens.formato import iso
@@ -21,6 +22,9 @@ from tens.models import Registro
 from tens.pruebas.fabrica import f
 from tens.servicio import config, respaldo
 from tens.servicio.respaldo import que_borrar
+
+# El volcado de SQLite (alternativa B) solo se prueba sobre SQLite; en MariaDB lo cubren los programas falsos.
+solo_sqlite = pytest.mark.skipif(connection.vendor != "sqlite", reason="volcado de SQLite: solo con base SQLite")
 
 CLAVE = "clave-secreta-de-prueba-9f3"
 TABLAS = ("tens_registro", "tens_paciente", "tens_censoensayo", "tens_persona", "tens_sesion", "tens_ajuste",
@@ -476,6 +480,7 @@ def test_solo_local_no_necesita_remoto(programas_falsos, settings):
 
 # --------------------------------------------------------------------------------------------- SQLite y huella
 
+@solo_sqlite
 def test_sqlite_vuelca_sql_completo(db, tmp_path):
     destino = tmp_path / "volcado.sql"
     destino.touch(mode=0o600)
@@ -486,6 +491,7 @@ def test_sqlite_vuelca_sql_completo(db, tmp_path):
     assert texto.rstrip().endswith("COMMIT;")
 
 
+@solo_sqlite
 def test_sqlite_de_punta_a_punta_sin_mariadb_dump(programas_falsos, monkeypatch):
     p = programas_falsos
     monkeypatch.setattr(respaldo, "_motor", lambda: "sqlite")

@@ -95,18 +95,24 @@ curl -sS -o /dev/null -w '%{http_code} ssl=%{ssl_verify_result}\n' https://kaptu
 Salida esperada: `ssl=0`, que significa que el certificado es válido. El código HTTP puede ser cualquiera
 mientras no exista la app.
 
+Visto el 9-dic-2026: recién creado el subdominio, el DNS del Mac puede no resolverlo por un rato (caché negativa),
+aunque `dig +short @8.8.8.8 kaptus.ficli.nexsecure.cl` ya dé la IP. Mientras tanto se prueba con
+`curl --resolve kaptus.ficli.nexsecure.cl:443:<IP> …`. Si el certificado todavía no incluye el subdominio, el
+servidor entrega el suyo (`CN=da006.servidoresph.com`) y `curl` da `ssl=1`: se espera y se vuelve a comprobar.
+
 ### 0.3 App del selector de Python — agente con OK, **sin variables en el panel**
 
 Python 3.12, raíz `kaptus-app`, URL `kaptus.ficli.nexsecure.cl/`, archivo de entrada `passenger_wsgi.py` y punto
 de entrada `application`. **No se carga ninguna variable de entorno en el panel**: los ajustes los lee
 `passenger_wsgi.py` desde `~/kaptus-app/.env`.
 
-La sintaxis sale de la documentación de CloudLinux y **no se verificó en este servidor**. Si falla, Manuel la crea
-en el panel («Setup Python App» → «CREATE APPLICATION») con los mismos valores. La salida se filtra para no mostrar nada más que el
-resultado:
+Comando probado en este servidor el 9-dic-2026. **No lleva `--app-mode production`**: con esa opción el selector
+responde «option is requires only for interpreter nodejs» y no crea nada (para Python no aplica). Si falla, Manuel
+la crea en el panel («Setup Python App» → «CREATE APPLICATION») con los mismos valores. La salida se filtra para
+no mostrar nada más que el resultado:
 
 ```bash
-ssh ficli-hosting "cloudlinux-selector create --json --interpreter python --version 3.12 --app-root kaptus-app --domain kaptus.ficli.nexsecure.cl --app-uri / --app-mode production --startup-file passenger_wsgi.py --entry-point application 2>&1 | grep -o '\"result\": *\"[a-z]*\"'"
+ssh ficli-hosting "cloudlinux-selector create --json --interpreter python --version 3.12 --app-root kaptus-app --domain kaptus.ficli.nexsecure.cl --app-uri / --startup-file passenger_wsgi.py --entry-point application 2>&1 | grep -o '\"result\": *\"[a-z]*\"'"
 ```
 
 Salida esperada: `"result": "success"`.

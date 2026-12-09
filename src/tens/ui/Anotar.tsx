@@ -2,21 +2,25 @@
  * Anotar una temperatura o una pérdida (también corregir: la misma pantalla precargada, R12).
  * Teclado numérico propio, hora por defecto ahora y editable, clase, «medida en mL / sin medir»,
  * aviso de doble anotación (R24) y confirmación de valores fuera de rango (R10, R11).
+ * Las reglas viven en `anotacion.ts`, compartidas con las casillas directas de la ficha.
+ * `claseFija`: la pérdida llega con su clase ya elegida (Diuresis u «Otras pérdidas») y no se muestra el selector.
  */
 
 import { useState } from "react";
 import { ChevronLeft, Delete } from "lucide-react";
-import { CLASES_PERDIDA, posibleDoble, validar } from "../core";
+import { CLASES_PERDIDA } from "../core";
 import type { ClasePerdida, PacienteTens, RegistroTens } from "../core";
 import type { BaseTens, BorradorTens } from "../datos/db";
 import { anotar } from "../datos/db";
+import { ERROR_GUARDAR, armarBorrador, revisarBorrador, textoDoble } from "./anotacion";
 import type { DatosTens } from "./formato";
-import { NOMBRE_CLASE, autorCorto, hhmm, temp, valorRegistro } from "./formato";
+import { NOMBRE_CLASE, hhmm, temp, valorRegistro } from "./formato";
 
 interface Props {
   paciente: PacienteTens;
   tipo: "TEMPERATURA" | "PERDIDA";
   corrige: RegistroTens | null;
+  claseFija?: ClasePerdida | null;
   datos: DatosTens;
   yo: string | null;
   db: BaseTens;
@@ -35,14 +39,14 @@ function resolverHora(texto: string, base: Date, ahora: Date): Date | null {
   return d;
 }
 
-export function Anotar({ paciente, tipo, corrige, datos, yo, db, alVolver, alGuardado }: Props) {
+export function Anotar({ paciente, tipo, corrige, claseFija = null, datos, yo, db, alVolver, alGuardado }: Props) {
   const esTemp = tipo === "TEMPERATURA";
   const [valor, setValor] = useState(() => {
     if (!corrige) return "";
     if (esTemp) return corrige.tempC !== null ? temp(corrige.tempC) : "";
     return corrige.ml !== null ? String(corrige.ml) : "";
   });
-  const [clase, setClase] = useState<ClasePerdida>(corrige?.clase ?? "DIURESIS");
+  const [clase, setClase] = useState<ClasePerdida>(corrige?.clase ?? claseFija ?? "DIURESIS");
   const [medida, setMedida] = useState(!(corrige?.noMedida));
   const [noMedida, setNoMedida] = useState(corrige?.noMedida ?? "");
   const [base, setBase] = useState(() => (corrige ? new Date(corrige.horaControl) : new Date()));
@@ -73,25 +77,9 @@ export function Anotar({ paciente, tipo, corrige, datos, yo, db, alVolver, alGua
     const ahora = new Date();
     const h = resolverHora(hora, base, ahora);
     if (!h) return "La hora no es válida.";
-    const comun = {
-      pid: paciente.pid,
-      cama: paciente.cama,
-      horaControl: h.toISOString(),
-      obs: conObs && obs.trim() !== "" ? obs.trim() : null,
-      corrige: corrige?.id ?? null,
-      anulado: false,
-      motivo: null
-    };
-    if (esTemp) {
-      if (valor === "") return "Anota la temperatura.";
-      return { ...comun, tipo: "TEMPERATURA", tempC: Number(valor.replace(",", ".")), clase: null, ml: null, noMedida: null };
-    }
-    if (medida) {
-      if (valor === "") return "Anota los mL.";
-      return { ...comun, tipo: "PERDIDA", tempC: null, clase, ml: Number(valor), noMedida: null };
-    }
-    if (noMedida.trim() === "") return "Describe la cantidad o el aspecto.";
-    return { ...comun, tipo: "PERDIDA", tempC: null, clase, ml: null, noMedida: noMedida.trim() };
+    return armarBorrador({
+      paciente, tipo, valor, clase, medida, noMedida, hora: h, obs: conObs ? obs : null, corrige: corrige?.id ?? null
+    });
   };
 
   const guardar = async (b: BorradorTens) => {
@@ -100,7 +88,7 @@ export function Anotar({ paciente, tipo, corrige, datos, yo, db, alVolver, alGua
       await anotar(db, b, yo ?? "");
       alGuardado();
     } catch {
-      setError("No se pudo guardar en el teléfono. Intenta de nuevo.");
+      setError(ERROR_GUARDAR);
       setGuardando(false);
     }
   };
@@ -108,15 +96,14 @@ export function Anotar({ paciente, tipo, corrige, datos, yo, db, alVolver, alGua
   const intentar = () => {
     const b = armar();
     if (typeof b === "string") return setError(b);
-    const v = validar(b, new Date(), datos.config);
-    if (v.tipo === "RECHAZO") return setError(v.motivo);
-    const avisos = v.tipo === "CONFIRMAR" ? v.avisos : [];
-    const doble = !esTemp && !corrige ? posibleDoble(datos.registros, b, yo ?? "", datos.config) : null;
-    if (avisos.length > 0 || doble) return setConfirmar({ avisos, doble, borrador: b });
-    void guardar(b);
+    const r = revisarBorrador(b, datos, yo);
+    if (r.tipo === "ERROR") return setError(r.motivo);
+    if (r.tipo === "CONFIRMAR") return setConfirmar({ avisos: r.avisos, doble: r.doble, borrador: r.borrador });
+    void guardar(r.borrador);
   };
 
-  const titulo = `${corrige ? "Corregir" : esTemp ? "Temperatura" : "Pérdida"} · Cama ${paciente.cama}`;
+  const nombre = esTemp ? "Temperatura" : claseFija ? NOMBRE_CLASE[claseFija] : "Pérdida";
+  const titulo = `${corrige ? "Corregir" : nombre} · Cama ${paciente.cama}`;
   const listo = esTemp || medida ? valor !== "" : noMedida.trim() !== "";
 
   return (
@@ -130,13 +117,13 @@ export function Anotar({ paciente, tipo, corrige, datos, yo, db, alVolver, alGua
 
         {!esTemp && (
           <>
-            <div className="t-clases" role="group" aria-label="Clase de pérdida">
+            {!claseFija && <div className="t-clases" role="group" aria-label="Clase de pérdida">
               {CLASES_PERDIDA.map((c) => (
                 <button key={c} type="button" className="t-opcion" aria-pressed={clase === c} onClick={() => setClase(c)}>
                   {NOMBRE_CLASE[c]}
                 </button>
               ))}
-            </div>
+            </div>}
             <div className="t-conmutador" role="group" aria-label="Cómo se registra">
               <button type="button" aria-pressed={medida} onClick={() => { setMedida(true); setError(null); }}>Medida en mL</button>
               <button type="button" aria-pressed={!medida} onClick={() => { setMedida(false); setError(null); }}>Sin medir</button>
@@ -204,10 +191,7 @@ export function Anotar({ paciente, tipo, corrige, datos, yo, db, alVolver, alGua
             <h3 id="titulo-confirmar">Revisa antes de guardar</h3>
             <ul>
               {confirmar.doble && (
-                <li>
-                  {autorCorto(confirmar.doble.autor, yo)} anotó {valorRegistro(confirmar.doble)} a las {hhmm(confirmar.doble.horaControl)} en
-                  este paciente. ¿Es otra pérdida?
-                </li>
+                <li>{textoDoble(confirmar.doble, yo)}</li>
               )}
               {confirmar.avisos.map((a) => <li key={a}>{a}</li>)}
             </ul>

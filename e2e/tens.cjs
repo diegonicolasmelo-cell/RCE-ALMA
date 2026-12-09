@@ -250,15 +250,32 @@ const hhmmCl = (iso) =>
     async function teclear(pg, valor) {
       for (const k of String(valor)) await pg.click(`.t-teclado button:text-is("${k}")`);
     }
+    /** Abre la pantalla Anotar desde la ficha: Temperatura y Diuresis por su enlace «Otra hora»; el resto por «Otras pérdidas». */
+    async function abrirAnotar(pg, tipo, clase) {
+      if (tipo === "T") await pg.click('section.t-casilla[aria-label="Temperatura °C"] .t-enlace');
+      else if (clase === "Diuresis") await pg.click('section.t-casilla[aria-label="Diuresis mL"] .t-enlace');
+      else {
+        await pg.click('.t-pie button:has-text("Otras pérdidas")');
+        await pg.click(`.t-hoja .t-fila:has-text("${clase}")`);
+      }
+      await pg.waitForSelector(".t-teclado, #nomedida");
+      assert.equal(await pg.locator(".t-clases").count(), 0, "la clase ya viene elegida: no debe verse el selector");
+    }
+    /** Anota en una casilla directa de la ficha («Temperatura °C» o «Diuresis mL») con la hora de ahora. */
+    async function anotarCasilla(pg, titulo, valor) {
+      const sec = pg.locator(`section.t-casilla[aria-label="${titulo}"]`);
+      await sec.locator("input").fill(String(valor));
+      await sec.locator('button:has-text("Guardar")').click();
+      await esperar(async () => (await sec.locator("[role=status], [role=alert], [role=group]").count()) > 0, 5_000);
+      return sec;
+    }
     /**
      * Anota desde la pantalla Paciente. `dialogo`: null = no debe aparecer; "confirmar" = aparece y se acepta;
      * "cancelar" = aparece y se cierra sin guardar. Devuelve el texto del diálogo, si lo hubo.
      */
     async function anotar(pg, { tipo, clase, ml, sinMedir, temp, hora, dialogo = null, captura }) {
-      await pg.click(`.t-pie button:has-text("${tipo === "T" ? "Temperatura" : "Pérdida"}")`);
-      await pg.waitForSelector(".t-teclado, #nomedida");
+      await abrirAnotar(pg, tipo, clase);
       if (tipo === "P") {
-        await pg.click(`.t-clases button:text-is("${clase}")`);
         if (sinMedir) {
           await pg.click('.t-conmutador button:has-text("Sin medir")');
           await pg.click(`.t-rapidas button:text-is("${sinMedir}")`);
@@ -619,18 +636,87 @@ const hhmmCl = (iso) =>
     });
     await ctl("/_ensayo/apagar-censo", { apagado: false });
 
+    // ── Ficha rápida: casillas directas, «Otras pérdidas» y curva oculta en el teléfono ──
+    await punto("Ficha-foco", "al abrir la ficha la casilla «Temperatura °C» tiene el foco y teclado decimal", async () => {
+      await sincronizar(a, "A");
+      await abrirCama(a, 2);
+      await esperar(async () => (await a.evaluate(() => document.activeElement?.id)) === "casilla-temp", 3_000);
+      assert.equal(await a.getAttribute("#casilla-temp", "inputmode"), "decimal");
+      assert.equal(await a.getAttribute("#casilla-diuresis", "inputmode"), "numeric");
+    });
+    await punto("Ficha-temp", "la casilla de temperatura guarda con la hora de ahora, se vacía, confirma y rechaza 50 °C con el texto de Anotar", async () => {
+      await abrirCama(a, 2);
+      let sec = await anotarCasilla(a, "Temperatura °C", "50");
+      assert.equal(await sec.locator(".t-aviso.crit[role=alert]").textContent(), "La temperatura debe estar entre 25 y 45 °C.");
+      assert.equal(await item(a, "50,0 °C").count(), 0);
+      sec = await anotarCasilla(a, "Temperatura °C", "37,6");
+      const horaTel = await a.evaluate(() => new Date().toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hour12: false }));
+      const guardado = await sec.locator("[role=status]").textContent();
+      assert.match(guardado, /^Guardado: 37,6 °C a las \d\d:\d\d\.$/);
+      assert.ok(Math.abs(Date.parse(`2026-01-01T${guardado.slice(-6, -1)}`) - Date.parse(`2026-01-01T${horaTel}`)) <= 60_000, `hora ${guardado} ≠ ahora ${horaTel}`);
+      assert.equal(await sec.locator("input").inputValue(), "");
+      await esperar(async () => (await item(a, "37,6 °C").count()) === 1, 5_000);
+      await sincronizar(a, "A");
+      const r = (await registrosServidor()).find((x) => x.pid === "pid-02" && x.tempC === 37.6);
+      assert.ok(r, "no llegó al servidor");
+      assert.equal(hhmmCl(r.horaControl), guardado.slice(-6, -1), "el servidor no tiene la hora de ahora");
+    });
+    await punto("Ficha-diuresis", "la casilla de diuresis guarda y el total del turno sube al instante", async () => {
+      await abrirCama(a, 2);
+      const antes = await total(a, "Turno");
+      const sec = await anotarCasilla(a, "Diuresis mL", "120");
+      assert.match(await sec.locator("[role=status]").textContent(), /Guardado: Diuresis 120 mL/);
+      assert.equal(await total(a, "Turno", antes + 120), antes + 120);
+      assert.equal(await item(a, "Diuresis 120 mL").count(), 1);
+      await a.evaluate(() => window.scrollTo(0, 0));
+      await a.screenshot({ path: path.join(CAPTURAS, "02c-ficha-casillas.png") });
+    });
+    await punto("Ficha-otras", "«Otras pérdidas» abre la hoja sin Diuresis; Vómito abre Anotar con la clase fija y suma", async () => {
+      await abrirCama(a, 2);
+      const antes = await total(a, "Turno");
+      await a.click('.t-pie button:has-text("Otras pérdidas")');
+      await a.waitForSelector(".t-hoja[role=dialog]");
+      const filas = (await a.locator(".t-hoja .t-fila").allTextContents()).map((t) => t.trim());
+      assert.deepEqual(filas, ["Vómito", "Deposición", "Drenaje", "SNG", "Otra"]);
+      await a.screenshot({ path: path.join(CAPTURAS, "03b-otras-perdidas.png") });
+      await a.click('.t-hoja .t-fila:has-text("Vómito")');
+      await a.waitForSelector(".t-teclado");
+      assert.match(await a.textContent("h2"), /Vómito · Cama\s*2/);
+      assert.equal(await a.locator(".t-clases").count(), 0);
+      await teclear(a, 80);
+      await a.click('.t-pie button:has-text("Guardar")');
+      await a.waitForSelector('section[aria-label="Pérdidas Turno"]');
+      assert.equal(await total(a, "Turno", antes + 80), antes + 80);
+      assert.equal(await item(a, "Vómito 80 mL").count(), 1);
+      await sincronizar(a, "A");
+      assert.ok((await registrosServidor()).some((r) => r.pid === "pid-02" && r.clase === "VOMITO" && r.ml === 80), "no llegó al servidor");
+    });
+    await punto("Ficha-curva", "en el teléfono (390 px) la curva de temperatura no se ve; en pantalla ancha (1024 px) sí", async () => {
+      await abrirCama(a, 2);
+      assert.equal(await a.locator('section[aria-label="Curva de temperatura"]').isVisible(), false, "la curva se ve en el teléfono");
+      assert.equal(await item(a, "37,6 °C").count(), 1, "la temperatura sigue en Anotaciones");
+      await a.setViewportSize({ width: 1024, height: 900 });
+      try {
+        await esperar(async () => a.locator('section[aria-label="Curva de temperatura"]').isVisible(), 3_000);
+      } finally {
+        await a.setViewportSize(MOVIL.viewport);
+      }
+    });
+
     // Capturas principales (cama 1 trae totales, curva y lista).
     await sincronizar(a, "A");
     await aCamas(a);
     await fotoPagina(a, "01-camas.png");
     await abrirCama(a, 1);
     await fotoPagina(a, "02-paciente.png");
+    await a.setViewportSize({ width: 820, height: 1180 }); // la curva solo se muestra en pantallas anchas
     await fotoElemento(a.locator('section[aria-label="Curva de temperatura"]'), "02b-paciente-curva.png");
+    await a.setViewportSize(MOVIL.viewport);
     await a.click('button:has-text("Resumen")');
     await a.waitForSelector(".t-tabla");
     await fotoPagina(a, "04-resumen.png");
     await a.click(".t-volver");
-    await a.click('.t-pie button:has-text("Pérdida")');
+    await abrirAnotar(a, "P", "Diuresis");
     await teclear(a, "350");
     await a.evaluate(() => window.scrollTo(0, 0));
     await a.screenshot({ path: path.join(CAPTURAS, "03-anotar.png") });
@@ -735,7 +821,9 @@ const hhmmCl = (iso) =>
       await esperar(async () => (await a.getAttribute(svg, "aria-label")) !== antes);
       assert.match(await a.textContent(svg), /37,8/, "tras deslizar debía verse 37,8");
       assert.doesNotMatch(await a.textContent(svg), /37,4/);
+      await a.setViewportSize({ width: 820, height: 1180 });
       await fotoElemento(a.locator('section[aria-label="Curva de temperatura"]'), "08-curva-atras.png");
+      await a.setViewportSize(MOVIL.viewport);
     });
 
     // ── C: app instalada sin señal tras recargar ──────────────────────────────

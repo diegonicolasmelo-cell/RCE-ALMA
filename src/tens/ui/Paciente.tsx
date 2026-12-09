@@ -1,15 +1,19 @@
 /**
- * Paciente: tres totales (turno, 24 h, desde el ingreso) con desglose y frescura (R4–R9), curva,
- * lo anotado (lo más reciente primero) con corregir y anular sobre el vigente (R12), lo que el
- * servidor no aceptó, y los botones «Temperatura» y «Pérdida». Fuera del censo: solo lectura (R19).
+ * Paciente: arriba, las casillas directas «Temperatura °C» (con el foco al abrir) y «Diuresis mL»;
+ * tres totales (turno, 24 h, desde el ingreso) con desglose y frescura (R4–R9), curva (oculta en
+ * teléfonos), lo anotado (lo más reciente primero) con corregir y anular sobre el vigente (R12), lo
+ * que el servidor no aceptó, y el botón «Otras pérdidas» con su hoja de clases. Fuera del censo:
+ * solo lectura (R19), sin casillas ni botones.
  */
 
 import { useState } from "react";
-import { ChevronLeft, ClipboardList, Droplet, Thermometer } from "lucide-react";
+import { ChevronLeft, ChevronRight, ClipboardList, Droplet } from "lucide-react";
 import { CLASES_PERDIDA, diaBalance, turnoTens, validar, vigentes } from "../core";
-import type { PacienteTens, RegistroTens, Suma } from "../core";
+import type { ClasePerdida, PacienteTens, RegistroTens, Suma } from "../core";
 import type { BaseTens } from "../datos/db";
 import { anotar } from "../datos/db";
+import { OTRAS_PERDIDAS } from "./anotacion";
+import { Casilla } from "./Casilla";
 import { Curva } from "./Curva";
 import type { DatosTens, TotalesMostrados } from "./formato";
 import {
@@ -23,7 +27,7 @@ interface Props {
   yo: string | null;
   db: BaseTens;
   alVolver: () => void;
-  alAnotar: (tipo: "TEMPERATURA" | "PERDIDA", corrige: RegistroTens | null) => void;
+  alAnotar: (tipo: "TEMPERATURA" | "PERDIDA", corrige: RegistroTens | null, clase?: ClasePerdida) => void;
   alResumen: () => void;
   alGuardado: () => void;
 }
@@ -66,6 +70,7 @@ export function Paciente({ paciente, datos, ahora, yo, db, alVolver, alAnotar, a
   const [anulando, setAnulando] = useState<RegistroTens | null>(null);
   const [motivo, setMotivo] = useState("");
   const [errorAnular, setErrorAnular] = useState<string | null>(null);
+  const [otras, setOtras] = useState(false);
 
   const soloLectura = !paciente.ocupando;
   const c = datos.config;
@@ -119,6 +124,21 @@ export function Paciente({ paciente, datos, ahora, yo, db, alVolver, alAnotar, a
         </div>
         {soloLectura && <div className="t-aviso warn">Este paciente ya no aparece en el censo: sus registros son de solo lectura.</div>}
 
+        {!soloLectura && (
+          <div className="t-casillas">
+            <Casilla
+              paciente={paciente} tipo="TEMPERATURA" titulo="Temperatura" unidad="°C" enlace="Otra hora"
+              datos={datos} yo={yo} db={db} enfocar alGuardado={alGuardado}
+              alOtraHora={() => alAnotar("TEMPERATURA", null)}
+            />
+            <Casilla
+              paciente={paciente} tipo="PERDIDA" clase="DIURESIS" titulo="Diuresis" unidad="mL" enlace="Otra hora / sin medir"
+              datos={datos} yo={yo} db={db} alGuardado={alGuardado}
+              alOtraHora={() => alAnotar("PERDIDA", null, "DIURESIS")}
+            />
+          </div>
+        )}
+
         {rechazados.length > 0 && (
           <section className="t-tarjeta t-rechazos" aria-label="No se guardaron">
             <h3 className="t-titulo-sec" style={{ color: "var(--crit-ink)" }}>No se guardaron</h3>
@@ -142,7 +162,7 @@ export function Paciente({ paciente, datos, ahora, yo, db, alVolver, alAnotar, a
           <Total titulo="Desde el ingreso" rango={cuando(paciente.ingreso, ahora)} suma={tm.t.ingreso} tm={tm} />
         </div>
 
-        <section className="t-tarjeta" aria-label="Curva de temperatura">
+        <section className="t-tarjeta t-sec-curva" aria-label="Curva de temperatura">
           <h3 className="t-titulo-sec" style={{ marginBottom: 6 }}>Temperatura °C</h3>
           <Curva regs={regs} ingreso={paciente.ingreso} ahora={ahora} config={c} />
         </section>
@@ -194,14 +214,28 @@ export function Paciente({ paciente, datos, ahora, yo, db, alVolver, alAnotar, a
 
       {!soloLectura && (
         <div className="t-pie">
-          <div className="t-pie-in">
-            <button type="button" className="t-btn prim" onClick={() => alAnotar("TEMPERATURA", null)}>
-              <Thermometer size={22} aria-hidden /> Temperatura
-            </button>
-            <button type="button" className="t-btn prim" onClick={() => alAnotar("PERDIDA", null)}>
-              <Droplet size={22} aria-hidden /> Pérdida
+          <div className="t-pie-in" style={{ gridTemplateColumns: "1fr" }}>
+            <button type="button" className="t-btn prim" aria-haspopup="dialog" onClick={() => setOtras(true)}>
+              <Droplet size={22} aria-hidden /> Otras pérdidas
             </button>
           </div>
+        </div>
+      )}
+
+      {otras && (
+        <div className="t-velo" onClick={() => setOtras(false)}>
+          <section className="t-dialogo t-hoja" role="dialog" aria-modal="true" aria-labelledby="titulo-otras" onClick={(e) => e.stopPropagation()}>
+            <div className="t-asa" aria-hidden />
+            <h3 id="titulo-otras">Otras pérdidas</h3>
+            <div className="t-filas">
+              {OTRAS_PERDIDAS.map((c) => (
+                <button key={c} type="button" className="t-fila" onClick={() => { setOtras(false); alAnotar("PERDIDA", null, c); }}>
+                  <b>{NOMBRE_CLASE[c]}</b><ChevronRight size={20} aria-hidden />
+                </button>
+              ))}
+            </div>
+            <button type="button" className="t-btn" onClick={() => setOtras(false)}>Cancelar</button>
+          </section>
         </div>
       )}
 

@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { FILAS_EXAMEN, LARGO_MAX_HISTORIA_MEDICA, PARECE_RUT_HISTORIA, flechaExamen, nombreCama, tomasDelCelular, unirTomas } from "@core/index";
+import { FILAS_EXAMEN, LARGO_MAX_HISTORIA_MEDICA, PARECE_RUT_HISTORIA, flechaExamen, nombreCama, puedeRegistrar, tomasDelCelular, unirTomas } from "@core/index";
 import type { Control, Episodio, EventoClinico, TomaExamen } from "@core/index";
 import { SabanaVista } from "../estacion/SabanaVista";
 import { nombreProfesional } from "../estacion/util";
@@ -158,6 +158,8 @@ export function HistoriaMedica({ ep, eventos, medico }: { ep: Episodio; eventos:
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [nuevas, setNuevas] = useState<readonly Extract<EventoClinico, { tipo: "HISTORIA_MEDICA" }>[]>([]);
+  // El candado de perfil manda sobre la bandera de la vista: Supervisión entra por la vista del médico y solo lee.
+  const escribe = medico && puedeRegistrar(sesion?.rol, { tipo: "HISTORIA_MEDICA" });
   const previas = eventos.filter((e): e is Extract<EventoClinico, { tipo: "HISTORIA_MEDICA" }> => e.tipo === "HISTORIA_MEDICA");
   const lista = [...previas, ...nuevas.filter((n) => !previas.some((p) => p.id === n.id))].sort((a, b) => b.registradoEn.localeCompare(a.registradoEn));
   const guardar = async (): Promise<void> => {
@@ -165,7 +167,7 @@ export function HistoriaMedica({ ep, eventos, medico }: { ep: Episodio; eventos:
     if (t.length < 3) return setError("Escribe la historia antes de guardar.");
     if (t.length > LARGO_MAX_HISTORIA_MEDICA) return setError(`Hasta ${LARGO_MAX_HISTORIA_MEDICA} caracteres.`);
     if (PARECE_RUT_HISTORIA.test(t)) return setError("Sin RUT en la historia: el RUT vive solo en el RCE.");
-    if (!sesion) return;
+    if (!sesion || !escribe) return;
     setGuardando(true); setError(null);
     try {
       const ev = { ...baseEvento(ep, sesion.rut, new Date()), tipo: "HISTORIA_MEDICA" as const, texto: t };
@@ -178,7 +180,7 @@ export function HistoriaMedica({ ep, eventos, medico }: { ep: Episodio; eventos:
   const fecha = (iso: string): string => { const d = new Date(iso); const p = (n: number): string => String(n).padStart(2, "0"); return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
   return (
     <section className="historia-medica" aria-label="Historia clínica">
-      {medico && (
+      {escribe && (
         <div className="card stack" style={{ gap: 8 }}>
           <label htmlFor={`hm-${ep.id}`}><b>Nueva entrada de historia clínica</b></label>
           <textarea id={`hm-${ep.id}`} rows={6} maxLength={LARGO_MAX_HISTORIA_MEDICA} value={texto} onChange={(e) => { setTexto(e.target.value); setError(null); }} placeholder="Motivo de ingreso, antecedentes, evolución, plan…" />

@@ -88,6 +88,7 @@ export function App() {
   const [lista, setLista] = useState(false);
   const sesion = useApp((s) => s.sesion);
   const setSesion = useApp((s) => s.setSesion);
+  const verRegistro = useApp((s) => s.verRegistro);
   const ruta = useRuta();
   const ancho = useAncho();
   // Médico UCI en un PC (28-nov-2026): el mismo enlace y la misma cuenta abren Kaptus de escritorio.
@@ -126,8 +127,10 @@ export function App() {
     <ServiciosContext.Provider value={servicios}>
       {ruta === "estacion" ? (
         <Suspense fallback={cargando}><Estacion /></Suspense>
-      ) : sesion?.rol === "SUPERVISION" ? (
-        <Supervision />
+      ) : sesion?.rol === "SUPERVISION" && !verRegistro ? (
+        // 9-dic-2026 (Manuel): Supervisión conserva sus pautas y además abre el registro de los pacientes, en solo
+        // lectura: la misma vista del médico, sin historia ni escalas (no registra nada clínico).
+        <Supervision onRegistro={() => useApp.setState({ verRegistro: true, vista: "camas" })} />
       ) : sesion ? (
         <ProveedorFranja>
           <Resguardo

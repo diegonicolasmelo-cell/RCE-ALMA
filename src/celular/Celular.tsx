@@ -1,6 +1,6 @@
 import { Supervision } from "../supervision/Supervision";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Lock, Wifi, WifiOff } from "lucide-react";
+import { ChevronLeft, Lock, Wifi, WifiOff } from "lucide-react";
 import {
   apkVigente,
   soloLectura,
@@ -373,7 +373,12 @@ export function Celular() {
       onTouchStart={(e) => { const x = e.touches[0]?.clientX ?? 0; toque.current = x > window.innerWidth - 28 ? x : null; }}
       onTouchMove={(e) => { if (toque.current !== null && toque.current - (e.touches[0]?.clientX ?? 0) > 44) { toque.current = null; setPanel("cuenta"); } }}
     >
-      {cabeceraInicio}
+      {sesion.rol === "SUPERVISION" ? (
+        <div className="sup-cabeza-ini">
+          {cabeceraInicio}
+          <button type="button" className="btn sm sup-volver" onClick={() => useApp.setState({ verRegistro: false })}><ChevronLeft size={16} aria-hidden /> Pautas</button>
+        </div>
+      ) : cabeceraInicio}
       {avisoLlave}
       {contenido}
       {!lectura && <BarraInferior vista={v} oculta={barraOculta} soloLectura={lectura} onIr={(x) => irA(x)} onMas={() => setHojaMas("menu")} onEvaluar={() => setHojaMas("evaluacion")} />}

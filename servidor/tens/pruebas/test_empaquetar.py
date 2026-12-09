@@ -1,5 +1,4 @@
 """servidor/despliegue/empaquetar.sh sobre un commit real del repo (Tarea 9, Paso 2)."""
-import gzip
 import hashlib
 import re
 import shutil
@@ -57,13 +56,15 @@ def test_empaqueta_servidor_con_version_y_suma_valida(tmp_path):
     assert [n for n in nombres if PROHIBIDO.search(n) and not n.endswith("/.env.example")] == []
     assert not any(Path(n).name.startswith("._") for n in nombres)
     # Sin metadatos del Mac: el GNU tar del servidor avisaría «unknown extended header keyword» al extraer.
-    # tarfile ignora esas cabeceras, así que se buscan en los bytes y en pax_headers.
-    crudo = gzip.decompress(paquete.read_bytes())
-    for marca in (b"LIBARCHIVE.xattr", b"SCHILY.xattr", b"com.apple."):
-        assert marca not in crudo
+    # tarfile deja en pax_headers las claves LIBARCHIVE.xattr.* / SCHILY.xattr.* (no se buscan en los bytes
+    # crudos: el contenido versionado, este archivo incluido, nombra esas claves).
     with tarfile.open(paquete, "r:gz") as tar:
         for miembro in tar.getmembers():
-            assert not any("xattr" in k for k in miembro.pax_headers), miembro.name
+            assert not any("xattr" in k or k in ("atime", "ctime") for k in miembro.pax_headers), \
+                (miembro.name, sorted(miembro.pax_headers))
+        version_miembro = tar.getmember("servidor/VERSION")
+    assert set(version_miembro.pax_headers) <= {"comment"}  # «comment» es la cabecera global de git archive
+    assert (version_miembro.uid, version_miembro.gid, version_miembro.mode) == (0, 0, 0o644)
 
 
 def test_el_paquete_es_reproducible(tmp_path):

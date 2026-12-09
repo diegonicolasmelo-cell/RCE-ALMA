@@ -24,6 +24,19 @@ def salud(request):
     return JsonResponse({"ok": True})
 
 
+def origen_de(request) -> str:
+    """IP del cliente para el límite de intentos (foco 3): con KAPTUS_IP_CABECERA vacío, REMOTE_ADDR; si no, el
+    último valor de esa cabecera (el que añadió el proxy de confianza; los anteriores los puede falsear el
+    cliente). Si la cabecera falta o viene vacía, REMOTE_ADDR."""
+    cabecera = getattr(settings, "KAPTUS_IP_CABECERA", "") or ""
+    if cabecera:
+        valores = [v.strip() for v in str(request.META.get(cabecera, "")).split(",")]
+        valores = [v for v in valores if v]
+        if valores:
+            return valores[-1]
+    return str(request.META.get("REMOTE_ADDR") or "")
+
+
 def _origen_permitido(request) -> "str | None":
     origenes = list(getattr(settings, "KAPTUS_ORIGENES", []) or [])
     if origenes == ["*"]:
@@ -78,7 +91,8 @@ def entrada(request):
         if cuerpo is None:
             return _json(request, acceso.error("FORMATO"))
         ensayo.refrescar_si_toca()  # solo en modo de ensayo, como el disparador de un minuto
-        return _json(request, procesar(cuerpo, reloj.ahora()))
+        # Sin IP conocida se cuenta igual, bajo un origen común: el límite nunca se apaga por falta de origen.
+        return _json(request, procesar(cuerpo, reloj.ahora(), origen=origen_de(request) or "?"))
     except Exception:  # noqa: BLE001 — la traza va al log, nunca a la respuesta
         registro_log.exception("Kaptus TENS: error interno en el punto de entrada")
         return _json(request, acceso.error("INTERNO"))

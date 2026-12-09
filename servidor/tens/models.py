@@ -64,6 +64,7 @@ class Persona(models.Model):
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(correo=Lower("correo")), name="persona_correo_minusculas")]
+        permissions = [("administrar", "Administrar dotación, códigos y configuración")]
 
     def save(self, *args, **kwargs):
         self.correo = (self.correo or "").strip().lower()
@@ -94,3 +95,11 @@ class Auditoria(models.Model):
 class Candado(models.Model):
     """Una sola fila (id=1), creada en la migración: select_for_update().get(pk=1) serializa las escrituras."""
     id = models.IntegerField(primary_key=True, default=1)
+
+
+class Intento(models.Model):
+    """Una fila por intento contado por el límite (diferencia 6): `p:o:<origen>` (toda petición), `f:o:<origen>` y
+    `f:c:<correo>` (fallos de entrar/activar). Vive en la base para valer entre procesos de Passenger; se borra a
+    las 24 h (limite.limpiar). Nunca guarda un PIN ni un código."""
+    clave = models.CharField(max_length=200, db_index=True)
+    en = models.DateTimeField(db_index=True)

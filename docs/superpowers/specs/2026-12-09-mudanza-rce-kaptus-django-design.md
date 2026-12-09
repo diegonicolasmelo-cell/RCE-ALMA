@@ -33,17 +33,34 @@ Como el RCE y el servidor del celular escriben en la misma planilla, **se mudan 
 
 1. Que el RCE de escritorio, la app de Kaptus de kinesiología y Kaptus TENS hablen con un solo servidor
    Django y una sola base, sin cambio visible para quien está en turno salvo el ingreso con PIN (6.5).
-2. Que cada número clínico (días de VM, fracaso de extubación, PVE, atenciones, REM) dé **lo mismo** que hoy, o
+2. **La base nueva sigue la lógica de la actual** (Manuel, 9-dic-2026: «la nueva base de datos de kinesiología
+   tiene que seguir la lógica de la actual»). Mismas entidades, campos, reglas clínicas e indicadores que la
+   planilla; el mismo principio que se usó con TENS. Toda diferencia se declara, se justifica y la aprueban
+   Manuel y Diego (lista en 6.2). El mapa columna por columna está en
+   `2026-12-09-mapa-datos-rce-kaptus-kine.md`.
+   **Alcance (Manuel, 9-dic-2026):** «cuando este listo deberia ser la base de datos de cada uno de los
+   elementos que guarda el RCE kine 3.0». Entra todo lo que el RCE persiste hoy: hojas, configuración, dotación,
+   llaves, auditoría, archivo, indicadores históricos y lo que vive en Drive y en Propiedades del script. Lo que
+   nombró antes (signos vitales, ventilación mecánica, oxigenoterapia, procedimientos, exámenes, pacientes y sus
+   datos) son ejemplos, no el límite. El mapa trae una **tabla de cobertura** (elemento actual → destino en
+   Django) sin filas vacías; lo que a juicio del diseño no debería mudarse figura ahí como excepción para que
+   Manuel la decida (pregunta abierta 7). Las etapas de 7 llevan hasta ese destino completo.
+3. Que cada número clínico (días de VM, fracaso de extubación, PVE, atenciones, REM) dé **lo mismo** que hoy, o
    que la diferencia esté declarada y aprobada por Diego.
-3. Mudar los datos reales desde el 1-ago-2026 sin perder ni duplicar nada, con el traslado ensayado sobre
+4. Mudar los datos reales desde el 1-ago-2026 sin perder ni duplicar nada, con el traslado ensayado sobre
    copias antes.
-4. Un corte que no interrumpa el turno y una vuelta atrás que tome minutos y no pierda nada.
-5. Que lo pueda operar alguien más que quien lo construyó: guiones de despliegue, de corte, de vuelta atrás y
+5. Un corte que no interrumpa el turno y una vuelta atrás que tome minutos y no pierda nada.
+6. Que lo pueda operar alguien más que quien lo construyó: guiones de despliegue, de corte, de vuelta atrás y
    de restauración, probados.
+
+**Diferencia de fondo con Kaptus TENS:** el servidor de TENS no guarda ningún dato que identifique al paciente.
+Este sí: «pacientes y sus datos» son nombre, RUT, edad y diagnóstico. Eso cambia la autorización del hospital,
+dónde puede vivir la base, el cifrado, los respaldos y el acceso por perfil (3, 6.3, 6.5 y preguntas 1 y 5).
 
 **Fuera de alcance**
 
-- Rediseñar pantallas o reglas clínicas. Lo que se muda se muda como está; las mejoras van después.
+- Rediseñar pantallas, reglas clínicas o el modelo de datos. Lo que se muda se muda como está; las mejoras van
+  después.
 - Reescribir la app del teléfono: sigue en React + TypeScript (diseño del 8-dic).
 - Los dos servidores en internet y la copia de la UCI del diseño del 8-dic (etapas 3 y 4 de ese diseño): se
   aplican después, sobre el servidor ya con el RCE. Este diseño parte con un solo servidor.
@@ -184,23 +201,25 @@ respaldo, un permiso o un error de una no toque la otra (propuesta).
 
 ### 6.2 Modelo de datos
 
-- **Persona** (RUT, nombre, sexo, fecha de nacimiento) y **Episodio** (persona, cama, ingreso, egreso,
-  códigos). Nombre y RUT **solo aquí**, cifrados. No se repiten en evoluciones ni reintubaciones: donde la
-  planilla copia `PAC_NOMBRE` o `NOMBRE`, Django lo obtiene del episodio. Al espejar hacia la planilla se
-  rellenan esas columnas para que Apps Script siga funcionando igual.
-- **Evolución**: una fila por (episodio, turno), con restricción de unicidad. Las columnas que usan las reglas,
-  los indicadores, el REM y la búsqueda van como campos propios; las demás de las 396 van en un campo JSON con
-  las mismas claves del esquema (propuesta). Así el contrato con la pantalla queda igual y una columna nueva de
-  Diego no exige una migración de base. Las columnas que van como campos propios se fijan con la lista
-  `_CAMPOS_INDICADORES` y las de REM, estadística y búsqueda.
-- Hojas de solo agregar (`EVALUACIONES`, `NOTIFICACIONES`, `CHECK_EQUIPOS`, `KAPTUS_*`, `MOVIL_*`,
-  `PAUTAS_APLICADAS`, `AUDIT_LOG`) → tablas de solo agregar, con el estado vigente calculado.
-- **El archivo deja de ser un traslado de filas**: `EVOLUCIONES_ARCHIVO` y las vivas son la misma tabla; el alta
-  cierra el episodio en una sola transacción. El contrato hacia la pantalla conserva la distinción.
-- `CONFIG`, `CATALOGOS`, `CAT_MATRICES` → tablas editables desde coordinación.
-- Filas huérfanas (evoluciones sin `PATIENT_ID`, episodios provisorios del celular `rce-<pid>` o «Sin nombre ·
-  cama N») se migran tal cual y quedan marcadas para que coordinación las resuelva; no se inventa a qué episodio
-  pertenecen.
+**Regla:** una tabla por hoja, una columna por columna, con los mismos nombres del esquema de Diego
+(`v2/esquema.gs`) y los mismos tipos. Las hojas de solo agregar (`EVALUACIONES`, `NOTIFICACIONES`,
+`CHECK_EQUIPOS`, `KAPTUS_*`, `MOVIL_*`, `PAUTAS_APLICADAS`, `AUDIT_LOG`) siguen siendo de solo agregar, con el estado
+vigente calculado igual que hoy. `CONFIG`, `CATALOGOS` y `CAT_MATRICES` siguen siendo tablas de configuración. Lo
+que hoy vive en Propiedades del script pasa a una tabla de configuración protegida.
+
+Sobre esa regla, el diseño **propone** estas diferencias. Cada una necesita el OK de Manuel y de Diego; la que no
+lo tenga se descarta y se copia la planilla tal cual (pregunta abierta 2):
+
+| # | Diferencia propuesta | Por qué | Si se rechaza |
+|---|---|---|---|
+| D1 | Nombre y RUT cifrados, y guardados **una sola vez** (en el episodio y en el archivo de pacientes), sin la copia de `PAC_NOMBRE` en cada evolución ni `NOMBRE` en reintubaciones. Hacia la pantalla y el espejo se entregan igual que hoy. | Menos copias de datos sensibles; lo pide la decisión de cifrar y registrar cada acceso. | Las copias se guardan cifradas en cada tabla. |
+| D2 | Las 396 columnas de `EVOLUCIONES`: las que usan reglas, indicadores, REM y búsqueda como columnas propias; el resto en un campo JSON con las mismas claves. | Diego agrega columnas seguido; así una columna nueva no exige una migración de base. | 396 columnas reales (MariaDB lo soporta). |
+| D3 | `EVOLUCIONES` y `EVOLUCIONES_ARCHIVO` en una sola tabla con una marca de archivada; el alta la cambia en una transacción. Hacia la pantalla se conserva la distinción. | Elimina la clase de errores de filas que quedaban en la hoja viva por un alta a medias (caso de la pronación, 6-ago). | Dos tablas, con traslado en el alta como hoy. |
+| D4 | Restricción de unicidad (episodio, `TURNO_KEY`) en evoluciones. | Es la clave real de hoy; la base impide un duplicado. | Sin restricción, solo la regla del código. |
+
+Filas huérfanas (evoluciones sin `PATIENT_ID`, episodios provisorios del celular `rce-<pid>` o «Sin nombre ·
+cama N») se migran tal cual y quedan marcadas para que coordinación las resuelva; no se inventa a qué episodio
+pertenecen.
 
 ### 6.3 Privacidad
 
@@ -220,7 +239,7 @@ respaldo, un permiso o un error de una no toque la otra (propuesta).
 - Logs sin nombre ni RUT; los errores no devuelven el dato al cliente. Ninguna copia real va a un LLM, al repo
   ni al Mac de desarrollo (6.7).
 - Conservación: el servidor no borra episodios ni auditoría. La ficha clínica se conserva por años según la
-  norma (sin verificar el plazo exacto; pregunta abierta 4).
+  norma (sin verificar el plazo exacto; pregunta abierta 5).
 
 ### 6.4 Contrato con la pantalla del RCE
 
@@ -242,9 +261,12 @@ respaldo, un permiso o un error de una no toque la otra (propuesta).
 - Hoy la web del RCE está abierta a quien tenga el enlace (marcha blanca). Con nombre y RUT en un servidor de
   internet **eso no se porta** (propuesta): para entrar a la pantalla se usa correo + PIN, igual que en el
   teléfono, con la dotación unificada (`KINESIOLOGOS` + `MOVIL_USUARIOS`), una sesión por turno, bloqueo a los
-  5 fallos y límite de intentos. La firma sale de la sesión, no del formulario. Es el único cambio visible para
+  5 fallos y límite de intentos. La firma sale de la sesión, no del formulario. **Equipos compartidos
+  (propuesta):** los PC y tablets los usan varias personas en el mismo turno, así que la sesión se cierra tras
+  15 minutos sin uso, hay un botón visible «Cambiar de persona», y guardar una evolución pide el PIN si la
+  sesión lleva más de 15 minutos sin uso; así una evolución nunca sale firmada por quien dejó el equipo. Es el único cambio visible para
   el turno, y por eso se activa **antes** del corte, en la etapa 3, para que el equipo se acostumbre con el
-  sistema viejo todavía detrás (pregunta abierta 2).
+  sistema viejo todavía detrás (pregunta abierta 3).
 - Modo Coordinación: cuentas de Django con segundo factor, como en TENS (`coordinacion/`).
 - Roles del teléfono iguales a los de hoy: `KINE_CLINICO`, `COORDINACION`, `INTERNO`, `MEDICO` (solo lectura),
   `SUPERVISION`, aplicados en el servidor.
@@ -281,12 +303,17 @@ interna) y las Propiedades del script.
      y por Django (sobre la base);
    - censo de camas idéntico;
    - lista de huérfanas y de diferencias declaradas.
+
+   «Lo que da Apps Script» se obtiene corriendo el simulador (`build/sim/sim_srv.js`, los `.gs` reales de Diego)
+   **en el servidor**, sobre la misma copia, con el Node que ya usa Kaironda en la cuenta (propuesta; sin
+   verificar que su versión sirva). Así los datos reales no salen del servidor.
 3. **Dónde se ensaya**: en el propio servidor, en una base de ensayo `ficli_rce_ensayo`, nunca en el Mac
    (propuesta). En el Mac solo se trabaja con datos inventados y con el simulador. La base de ensayo se borra al
    terminar cada ensayo y queda escrito que se borró.
 4. **Cuántas veces**: al menos tres corridas limpias seguidas sobre copias de días distintos antes del corte;
    la última, la noche anterior.
-5. El SQL o los comandos que cambien datos reales pasan primero por el ensayo; si el ensayo falla, no tocan
+5. **Antes del visto bueno de la jefatura** los ensayos se hacen solo con datos inventados (pregunta abierta 8).
+6. El SQL o los comandos que cambien datos reales pasan primero por el ensayo; si el ensayo falla, no tocan
    producción.
 
 ### 6.8 Etapa de lectura y espejo
@@ -303,6 +330,8 @@ interna) y las Propiedades del script.
 - **Gases del laboratorio**: siguen llegando como PDF a Drive. Un Apps Script chico (de la cuenta de Diego) los
   lee como hoy y los envía a Django con su llave; nada más (propuesta). Documentos de la unidad y fotos de
   fallas: quedan en Drive y Django guarda el enlace (propuesta).
+- **Análisis en Python de Manuel** (propuesta): deja de leer la planilla y lee una exportación sin nombre ni RUT
+  que Django genera bajo pedido, con las mismas columnas; así puede seguir corriendo en el Mac.
 - **REM 28**: Django genera la planilla Excel con la plantilla oficial para descargar, en vez de una hoja dentro
   de la planilla (propuesta).
 
@@ -334,7 +363,7 @@ interna) y las Propiedades del script.
 | Etapa | Qué se entrega | Cómo se sabe que está |
 |---|---|---|
 | 0. Acuerdos | Visto bueno escrito de Diego a este diseño; visto bueno de la jefatura para datos con nombre fuera de Google; fecha tentativa de corte | Por escrito. Sin esto, nada real entra a Django |
-| 1. Medir el hosting | Prueba de carga con datos inventados: 25 personas a la vez guardando evoluciones y sincronizando teléfonos, más Kaironda funcionando; lectura de los límites de la cuenta en el panel | Respuestas bajo 1 s en el 95 % de las peticiones y sin errores por límite de procesos o memoria. Si no, se sube de plan o se pasa a un VPS antes de seguir (7.2) |
+| 1. Medir el hosting | Desde un PC y una tablet del hospital, abrir `https://kaptus.ficli.nexsecure.cl/salud` (la red del hospital podría bloquear un dominio que no es de Google; si lo bloquea, el camino de DirectAdmin no sirve). Prueba de carga con datos inventados: 25 personas a la vez guardando evoluciones y sincronizando teléfonos, más Kaironda funcionando; lectura de los límites de la cuenta en el panel | Respuestas bajo 1 s en el 95 % de las peticiones y sin errores por límite de procesos o memoria. Si no, se sube de plan o se pasa a un VPS antes de seguir (7.2) |
 | 2. Modelo y traslado | Modelo de datos, programa de traslado y comprobaciones; tres ensayos limpios sobre copias | Comprobaciones exactas; base de ensayo borrada |
 | 3. Lectura | Copia cada minuto; censo de TENS desde Django (se retira el puente); informe diario de paridad; ingreso con PIN en la pantalla de hoy | Dos semanas de informes sin diferencias no declaradas; el equipo ya entra con PIN |
 | 4. Contrato | Acciones del RCE, del celular y de Pulse en Django; `index.html` servido por Django con el adaptador; batería de guardias contra Django; app de Kaptus lee `servidor.json`; ensayo general con una copia | Paridad completa contra el oráculo; ensayo general del corte y de la vuelta atrás sobre la copia, con Diego mirando |
@@ -352,7 +381,10 @@ disponibles. Tope: 20 minutos sin escribir.
 
 1. Día anterior: tercer ensayo limpio; respaldo completo de la planilla (copia de Google) y de la base.
 2. Hora H: Diego enciende el modo de solo lectura del RCE (un interruptor que se agrega en la etapa 4 si no
-   existe; sin verificar). La pantalla sigue mostrando todo. Los teléfonos siguen anotando y guardan en cola.
+   existe; sin verificar). Frena **todas** las escrituras: la pantalla, `svc_movil.gs` y `svc_kaptus.gs`. A los
+   teléfonos les responde `OCUPADO_REINTENTAR`, que la app ya trata como «reintentar después» y deja el registro
+   en su cola (propuesta; comprobar en la app en la etapa 4 que de verdad no lo descarta). La pantalla sigue
+   mostrando todo.
 3. Traslado final y comprobaciones. Si una no da exacto: se apaga el solo lectura y se sigue en Apps Script.
    Fin.
 4. Se publica `servidor.json` con Django y la versión que redirige los PC.
@@ -362,7 +394,10 @@ disponibles. Tope: 20 minutos sin escribir.
 
 **Vuelta atrás** (en cualquier momento de la estabilización, decisión de Diego o Manuel): poner Django en solo
 lectura, esperar la cola del espejo vacía, reponer `servidor.json` y la versión congelada del Apps Script, y
-apagar el solo lectura del RCE. Criterios para volver sin discutir: una evolución perdida o duplicada, un
+apagar el solo lectura del RCE. Lo que Django guarda fuera de las filas y en Apps Script vive en Propiedades del
+script (turnos asignados, claves de coordinación, huellas de llaves) **no vuelve solo** (propuesta): coordinación
+reasigna los turnos del día y las claves cambiadas después del corte vuelven a ser las de antes; queda en el
+guion de vuelta atrás. Criterios para volver sin discutir: una evolución perdida o duplicada, un
 indicador que cambia sin declarar, el servidor caído más de 20 minutos, o una fuga de identidad.
 
 ### 7.2 Capacidad del hosting compartido
@@ -389,8 +424,20 @@ indicador que cambia sin declarar, el servidor caído más de 20 minutos, o una 
 
 1. ¿Quién de la jefatura o del hospital autoriza que datos con nombre y RUT vivan fuera de Google, y lo dará por
    escrito? Sin eso la etapa 3 no puede copiar datos reales.
-2. El ingreso con correo + PIN en la pantalla del RCE de escritorio (6.5) cambia la rutina del equipo. ¿Lo
+2. ¿Aprueban Manuel y Diego las diferencias D1 a D4 del modelo de datos (6.2), o se copia la planilla tal
+   cual?
+3. El ingreso con correo + PIN en la pantalla del RCE de escritorio (6.5) cambia la rutina del equipo. ¿Lo
    aprueban Manuel y Diego?
-3. ¿Diego acepta el congelamiento de dos semanas antes del corte (6.9)?
-4. ¿Qué plazo de conservación exige el hospital para estos registros?
-5. ¿Pulse sigue en uso, o se retira en la mudanza?
+4. ¿Diego acepta el congelamiento de dos semanas antes del corte (6.9)?
+5. ¿Qué plazo de conservación exige el hospital para estos registros?
+6. ¿Pulse sigue en uso, o se retira en la mudanza?
+7. Las excepciones de la tabla de cobertura del mapa de datos (lo que el RCE guarda y el diseño propone no
+   mudar): ¿se mudan igual o quedan fuera?
+8. ¿Se pueden ensayar copias con datos reales en el servidor antes del visto bueno de la jefatura, o solo datos
+   inventados hasta entonces? (6.7 asume lo segundo.)
+9. ¿En qué repo vive el RCE en Django y quién lo mantiene después del corte: el fork de Manuel, el repo de
+   Diego o uno nuevo, y Diego programa en Python o pide los cambios?
+10. ¿El ingreso con PIN en la pantalla llega antes del corte (programado en el Apps Script de Diego) o junto con
+    el corte (programado solo en Django y practicado en el ensayo general)?
+11. ¿De quién es el repo nuevo de la app de Kaptus kine y en qué estado está? La etapa 4 le agrega
+    `servidor.json`, una llave nueva y la sesión con PIN.

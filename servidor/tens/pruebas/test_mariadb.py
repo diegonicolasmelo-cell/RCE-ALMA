@@ -153,6 +153,11 @@ def test_0004_convierte_todas_las_tablas_de_tens_en_mysql():
     )
 
 
+def test_0004_corre_fuera_de_transaccion():
+    """MariaDB no deshace DDL: Django lanza TransactionManagementError si el ALTER va dentro de un atomic."""
+    assert _migracion_0004().Migration.operations[0].atomic is False
+
+
 def test_0004_reactiva_las_llaves_aunque_falle_un_alter():
     from django.apps import apps
 

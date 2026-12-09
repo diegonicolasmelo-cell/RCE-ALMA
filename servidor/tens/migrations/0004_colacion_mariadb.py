@@ -34,5 +34,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RunPython(colacion_binaria, migrations.RunPython.noop),
+        # atomic=False: MariaDB no deshace DDL y Django prohíbe ejecutarlo dentro de una transacción
+        # (TransactionManagementError). Cada ALTER es idempotente: si falla a medias, se puede repetir.
+        migrations.RunPython(colacion_binaria, migrations.RunPython.noop, atomic=False),
     ]

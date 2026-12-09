@@ -1,0 +1,33 @@
+{% extends "coordinacion/base.html" %}
+{% block titulo %}Censo de ensayo{% endblock %}
+{% block contenido %}
+<h1>Censo de ensayo</h1>
+<p class="aviso">Es un censo de <strong>ensayo</strong>: solo datos ficticios. No se cargan datos reales de pacientes (nombre, RUT,
+diagnóstico) en esta etapa.</p>
+<h2>Camas ocupadas ahora</h2>
+<div class="tabla">
+<table>
+  <thead><tr><th>Cama</th><th>Identificador</th><th>Rango de edad</th></tr></thead>
+  <tbody>
+  {% for c in camas %}<tr><td>{{ c.cama|floatformat:0 }}</td><td>{{ c.pid }}</td><td>{{ c.rango_edad|default:"—" }}</td></tr>
+  {% empty %}<tr><td colspan="3">No hay camas ocupadas.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+<h2>Reemplazar el censo de ensayo</h2>
+<p>Una fila por línea, con este formato (separado por punto y coma):</p>
+<p><code>pid;cama;ingreso;sexo;edad</code></p>
+<ul>
+  <li><strong>pid</strong>: identificador ficticio, por ejemplo <code>pid-01</code> (sin repetir).</li>
+  <li><strong>cama</strong>: número entero mayor que cero.</li>
+  <li><strong>ingreso</strong>: fecha y hora con zona, por ejemplo <code>2026-12-05T10:00:00-03:00</code>.</li>
+  <li><strong>sexo</strong>: <code>M</code>, <code>F</code> o vacío. <strong>edad</strong>: años, o vacío (el servidor guarda solo el rango).</li>
+</ul>
+<p>Si una fila no calza no se guarda nada y el censo queda como estaba. Lo que escribas no se vuelve a mostrar.</p>
+<form method="post" action="/coordinacion/censo-ensayo">
+  {% csrf_token %}
+  <label for="id_filas">Filas</label>
+  <textarea name="filas" id="id_filas" spellcheck="false" required></textarea>
+  <button type="submit">Guardar censo de ensayo</button>
+</form>
+{% endblock %}

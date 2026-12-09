@@ -1,0 +1,23 @@
+{% extends "coordinacion/base.html" %}
+{% block titulo %}Configuración{% endblock %}
+{% block contenido %}
+<h1>Configuración</h1>
+<h2>Escritura</h2>
+<p>Estado: <strong>{% if escritura %}se puede anotar{% else %}solo lectura{% endif %}</strong>. En solo lectura los teléfonos ven los datos
+pero no pueden registrar controles.</p>
+<form method="post" action="/coordinacion/configuracion">
+  {% csrf_token %}
+  {% if escritura %}
+  <input type="hidden" name="escritura" value="no">
+  <button type="submit" class="peligro">Solo lectura</button>
+  {% else %}
+  <input type="hidden" name="escritura" value="si">
+  <button type="submit">Activar escritura</button>
+  {% endif %}
+</form>
+<h2>Origen del censo</h2>
+<p>Origen actual: <strong>{{ origen }}</strong>. En esta etapa el censo es solo de ensayo.</p>
+<label><input type="radio" name="origen" value="ENSAYO" checked disabled> ENSAYO (datos ficticios)</label>
+<label><input type="radio" name="origen" value="PUENTE" disabled> PUENTE</label>
+<p>Disponible en la etapa 5</p>
+{% endblock %}

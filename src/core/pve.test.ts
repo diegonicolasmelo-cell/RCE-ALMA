@@ -90,16 +90,38 @@ describe("PVE en curso: control inicial, cronómetro y 30 min", () => {
   });
 });
 
-describe("post extubación: 0, 30, 60, 120 min y 48 h", () => {
+describe("post extubación: 0, 30, 60 y 120 min, con plazos", () => {
   const evs = [checklist(t(9)), ...inicio(t(10)), { ...base(t(10, 35), "fin"), tipo: "FIN_PVE", exitosa: true } as EventoClinico, extub(t(11))];
 
-  it("tras extubar la fase es post extubación con las cinco horas calculadas", () => {
+  it("tras extubar la fase es post extubación con las cuatro horas calculadas (sin control de 48 h)", () => {
     const e = estadoFlujoPve(evs, t(11, 10));
     expect(e.fase).toBe("POST_EXTUBACION");
     const m = e.bloque!.momentos;
-    expect(m.map((x) => x.id)).toEqual(["EXTUB", "30MIN", "60MIN", "120MIN", "48H"]);
-    expect(m.map((x) => x.minutosFaltantes)).toEqual([-10, 20, 50, 110, 48 * 60 - 10]);
+    expect(m.map((x) => x.id)).toEqual(["EXTUB", "30MIN", "60MIN", "120MIN"]);
+    expect(m.map((x) => x.minutosFaltantes)).toEqual([-10, 20, 50, 110]);
     expect(m.every((x) => !x.registrado)).toBe(true);
+    expect(m.map((x) => x.estado)).toEqual(["TOCA", "PROXIMO", "PROXIMO", "PROXIMO"]);
+  });
+
+  it("cada control tiene su plazo: pasado, queda desierto y deja de pedirse (Diego, 22-nov-2026)", () => {
+    // 30 min toca desde las 11:25 hasta las 12:00; el de 120 min, hasta las 17:00 (6 h).
+    expect(estadoFlujoPve(evs, t(11, 26)).bloque!.momentos.find((x) => x.id === "30MIN")!.estado).toBe("TOCA");
+    const a12 = estadoFlujoPve(evs, t(12, 1)).bloque!.momentos;
+    expect(a12.find((x) => x.id === "EXTUB")!.estado).toBe("DESIERTO");
+    expect(a12.find((x) => x.id === "30MIN")!.estado).toBe("DESIERTO");
+    expect(a12.find((x) => x.id === "60MIN")!.estado).toBe("TOCA");
+    expect(estadoFlujoPve(evs, t(16, 59)).bloque!.momentos.find((x) => x.id === "120MIN")!.estado).toBe("TOCA");
+    expect(estadoFlujoPve(evs, t(17, 0)).bloque!.momentos.every((x) => x.estado === "DESIERTO")).toBe(true);
+    // Sin nada que anotar, la tarjeta ya no ofrece «Post extubación: registrar».
+    expect(accesoPve("NATURAL", null, evs, t(17, 0))?.texto ?? "").not.toMatch(/Post extubación/);
+  });
+
+  it("la vigilancia se cierra al terminar el turno en que se cumplen las 48 h", () => {
+    // Extubado el 4 a las 11:00: las 48 h son el 6 a las 11:00, turno día que termina a las 20:00.
+    expect(estadoFlujoPve(evs, t(19, 59, 6)).fase).toBe("POST_EXTUBACION");
+    const e = estadoFlujoPve(evs, t(20, 0, 6));
+    expect(e.bloque).toBeNull();
+    expect(e.fase).toBe("CERRADA");
   });
 
   it("marca lo ya registrado", () => {
@@ -176,7 +198,7 @@ describe("entrada directa a la PVE desde la tarjeta de la cama", () => {
   it("extubado: avisa cuando toca un control post extubación, aunque ya tenga vía aérea natural", () => {
     const fin: EventoClinico = { ...base(t(10, 40), "fin"), tipo: "FIN_PVE", exitosa: true };
     const evs = [checklist(t(9)), ...inicio(t(10)), fin, extub(t(11))];
-    expect(accesoPve("NATURAL", null, evs, t(11, 31))).toEqual({ texto: "Post extubación: registrar", destacado: true });
+    expect(accesoPve("NATURAL", null, evs, t(11, 31))).toEqual({ texto: "Post extubación: hacer control", destacado: true });
   });
 });
 
@@ -216,6 +238,11 @@ describe("PVE superada sin extubar y PVE no tolerada", () => {
     const evs = [checklist(t(9)), ...inicio(t(10)), fin(t(10, 35), true), sin];
     expect(estadoFlujoPve(evs, t(11)).fase).toBe("CERRADA");
     expect(accesoPve("TET", ctl("CPAP_PS", t(10, 50)), evs, t(11))).toBeNull();
+  });
+  it("tolerada, extubada y reintubada: esa PVE ya se usó y no vuelve a «por extubar» (7-dic-2026)", () => {
+    const ext: EventoClinico = { ...base(t(10, 45), "ext"), tipo: "EXTUBACION_PROGRAMADA", dispositivo: "CNAF" } as EventoClinico;
+    const re: EventoClinico = { ...base(t(11, 30), "re"), tipo: "REINTUBACION", via: "TET", calibre: "7.5", fijacionCm: "21" } as EventoClinico;
+    expect(estadoFlujoPve([checklist(t(9)), ...inicio(t(10)), fin(t(10, 35), true), ext, re], t(12)).fase).toBe("CERRADA");
   });
   it("no tolerada: cerrada, sin ofrecer la extubación", () => {
     const evs = [checklist(t(9)), ...inicio(t(10)), fin(t(10, 20), false)];
@@ -278,7 +305,7 @@ describe("control inmediato post extubacion", () => {
     const t = new Date("2026-11-13T14:00:00");
     const ex: EventoClinico = { ...base(t, "ex1"), tipo: "EXTUBACION_PROGRAMADA", dispositivo: "CNAF", sinPve: "MENOS_24H_VM" } as EventoClinico;
     const ahora = new Date(t.getTime() + 2 * 60_000);
-    expect(accesoPve("NATURAL" as never, null, [ex], ahora)?.texto).toBe("Post extubación: registrar");
+    expect(accesoPve("NATURAL" as never, null, [ex], ahora)?.texto).toBe("Post extubación: hacer control");
     const re = { ...base(new Date(t.getTime() + 60_000), "re1"), tipo: "REEVAL_POST_EXTUB", momento: "EXTUB", fc: 90, pam: null, gcs: null, fr: 20, fio2: null, spo2: 95, trabajoResp: "", manejoSecreciones: "" } as unknown as EventoClinico;
     expect(accesoPve("NATURAL" as never, null, [ex, re], ahora)).toBeNull();
   });

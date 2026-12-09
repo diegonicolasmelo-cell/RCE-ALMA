@@ -6,6 +6,8 @@ import {
   alternarDosisLibre,
   camposSugeribles,
   cambiarModalidad,
+  editarVent,
+  fio2Naricera,
   crearBorradorNuevoControl,
   dosisEfectiva,
   infusionVacia,
@@ -13,6 +15,8 @@ import {
   materializarControl,
   medicionDe,
   sugerirAnterior,
+  ieDelAnterior,
+  controlDesdePostExtub,
   suspenderInfusion,
   validarBorrador
 } from "./borrador";
@@ -63,7 +67,7 @@ describe("regla anti-sesgo: lo que se lee del monitor nace en blanco", () => {
   });
 
   it("cubre exactamente lo observado", () => {
-    expect([...CAMPOS_VENT_OBSERVADOS].sort()).toEqual(["autoPeep", "frTotal", "fuga", "pMedia", "pPico", "pPlateau", "volMinuto", "vtEspirado"]);
+    expect([...CAMPOS_VENT_OBSERVADOS].sort()).toEqual(["autoPeep", "compliance", "frTotal", "fuga", "ie", "pMedia", "pOclusion", "pPico", "pPlateau", "volMinuto", "vtEspirado"]);
   });
 
   it("el S5Q nace en blanco", () => {
@@ -101,6 +105,17 @@ describe("herencia deliberada de ajustes e infusiones", () => {
   it("del ventilador solo se hereda el modo y la FiO2; el resto de los ajustes nace en blanco", () => {
     expect(b.vent.fio2).toBe("40");
     for (const c of CAMPOS_VENT_PROGRAMADOS.filter((x) => x !== "fio2")) expect(b.vent[c], `"${c}" debe nacer vacio`).toBe("");
+  });
+
+  it("el I:E viene del control anterior solo si el TI, el flujo, el Vt y la FR no cambiaron (26-nov-2026)", () => {
+    const conIe = unControl({ ventilacion: unaVentilacion({ vtProgramado: 600, frProgramada: 16, ti: 1.1, flujo: 55, ie: 2.5 }) });
+    const igual = sugerirAnterior(b, conIe);
+    expect(ieDelAnterior(igual, conIe)).toBe("2.5");
+    expect(ieDelAnterior(b, conIe)).toBeNull(); // sin los ajustes escritos no se sabe si cambiaron
+    expect(ieDelAnterior({ ...igual, vent: { ...igual.vent, ti: "1.3" } }, conIe)).toBeNull();
+    expect(ieDelAnterior({ ...igual, vent: { ...igual.vent, frProgramada: "20" } }, conIe)).toBeNull();
+    expect(ieDelAnterior(igual, previo)).toBeNull(); // el anterior no tenía I:E
+    expect(ieDelAnterior(cambiarModalidad(igual, "PCV"), conIe)).toBeNull();
   });
 
   it("'Usar lo anterior' rellena solo lo que sigue vacío y solo con la misma modalidad", () => {
@@ -149,6 +164,39 @@ describe("transformaciones del borrador", () => {
     expect(cambiarModalidad(b, "PCV").asincronico).toBe(true);
   });
 
+  it("elegir aire ambiente anota la FiO2 en 21 % y la guarda", () => {
+    const b = cambiarModalidad(completo({ vent: { ...completo().vent, fio2: "40" } }), "AIRE_AMBIENTE");
+    expect(b.vent.fio2).toBe("21");
+    expect(materializarControl(b, { id: "c", numero: 1, ahora: new Date(0), viaAerea: "NATURAL", monitoreo: { capnografia: false, pic: false, dve: false } }).ventilacion.fio2).toBe(21);
+  });
+
+  it("al salir de aire ambiente el 21 se borra, salvo que lo hayan cambiado", () => {
+    const aire = cambiarModalidad(completo(), "AIRE_AMBIENTE");
+    expect(cambiarModalidad(aire, "O2_VENTURI").vent.fio2).toBe("");
+    expect(cambiarModalidad({ ...aire, vent: { ...aire.vent, fio2: "24" } }, "O2_VENTURI").vent.fio2).toBe("24");
+    expect(cambiarModalidad(completo({ vent: { ...completo().vent, fio2: "21" } }), "PCV").vent.fio2).toBe("21");
+  });
+
+  it("naricera estima la FiO2 con el flujo (21 + 4 por L/min, de 1 a 6 L/min)", () => {
+    expect([fio2Naricera("1"), fio2Naricera("3"), fio2Naricera("6"), fio2Naricera("2,5")]).toEqual(["25", "33", "45", "31"]);
+    expect([fio2Naricera(""), fio2Naricera("0"), fio2Naricera("8")]).toEqual(["", "", ""]);
+    const nrc = cambiarModalidad(completo({ vent: { ...completo().vent, fio2: "40", flujo: "" } }), "O2_NARICERA");
+    expect(nrc.vent.fio2).toBe("");
+    const con3 = editarVent(nrc, "flujo", "3");
+    expect(con3.vent.fio2).toBe("33");
+    expect(editarVent(con3, "flujo", "4").vent.fio2).toBe("37");
+    expect(materializarControl(con3, { id: "c", numero: 1, ahora: new Date(0), viaAerea: "NATURAL", monitoreo: { capnografia: false, pic: false, dve: false } }).ventilacion.fio2).toBe(33);
+  });
+
+  it("naricera respeta la FiO2 escrita a mano y no toca la FiO2 de otros modos", () => {
+    const nrc = editarVent(cambiarModalidad(completo(), "O2_NARICERA"), "flujo", "2");
+    const aMano = editarVent(nrc, "fio2", "30");
+    expect(editarVent(aMano, "flujo", "4").vent.fio2).toBe("30");
+    expect(cambiarModalidad(completo({ vent: { ...completo().vent, flujo: "2" } }), "O2_NARICERA").vent.fio2).toBe("29");
+    const cnaf = cambiarModalidad(completo({ vent: { ...completo().vent, fio2: "50" } }), "CNAF");
+    expect(editarVent(cnaf, "flujo", "40").vent.fio2).toBe("50");
+  });
+
   it("iniciar y suspender infusiones", () => {
     const b = iniciarInfusion(completo(), "adrenalina");
     expect(b.infusiones.adrenalina.activa).toBe(true);
@@ -190,6 +238,15 @@ describe("medicionDe", () => {
 describe("validarBorrador", () => {
   const sinApk: { apkVigente: ValidacionApk | null } = { apkVigente: null };
   const campos = (b: BorradorControl, ctx = sinApk) => validarBorrador(b, ctx).map((p) => p.campo);
+
+  it("en CNAF (y CNAF por TQT) pide la temperatura; en otros modos no", () => {
+    for (const m of ["CNAF", "CNAF_TQT"] as const) {
+      const b = cambiarModalidad(completo(), m);
+      expect(campos({ ...b, vent: { ...b.vent, temperatura: "" } })).toContain("temperatura");
+      expect(campos({ ...b, vent: { ...b.vent, temperatura: "37" } })).not.toContain("temperatura");
+    }
+    expect(campos(completo())).not.toContain("temperatura");
+  });
 
   it("un borrador recién creado reporta todo lo obligatorio", () => {
     const b = crearBorradorNuevoControl(episodio, unControl(), episodio.rutTitular);
@@ -242,6 +299,11 @@ describe("materializarControl", () => {
     const c = materializarControl(b, datos);
     expect(c.fc).toBeNull();
     expect(c.ventilacion.pPlateau).toBeNull();
+  });
+
+  it("la I:E anotada en el formulario se guarda (ACVC), con coma decimal", () => {
+    const b = completo({ vent: { ...completo().vent, ie: "2,5" } });
+    expect(materializarControl(b, datos).ventilacion.ie).toBe(2.5);
   });
 
   it("toma la vía aérea del episodio, no del borrador", () => {
@@ -300,7 +362,7 @@ describe("materializarControl", () => {
 
   it("auscultación y secreciones se guardan tal cual en el control", () => {
     const c = materializarControl(completo({ auscultacion: "  Crépitos bibasales, roncus  ", aspecto: "PURULENTA" }), datos);
-    expect(c.kineResp).toEqual({ auscultacion: "Crépitos bibasales, roncus", aspecto: "PURULENTA", reologia: null, cantidad: null, tos: null, flujoPicoTos: null, deglucion: null });
+    expect(c.kineResp).toEqual({ auscultacion: "Crépitos bibasales, roncus", aspecto: "PURULENTA", reologia: null, cantidad: null, tos: null, flujoPicoTos: null, deglucion: null, testAzul: null });
   });
 
 
@@ -449,7 +511,7 @@ describe("secreciones y manejo de secreciones", () => {
     const { ASPECTOS_SECRECIONES } = await import("./catalogos");
     expect(ASPECTOS_SECRECIONES.map((a) => a.label)).toEqual([
       "Sin secreciones", "Mucosas", "Mucosas rosadas", "Mucopurulentas", "Purulentas", "Hemáticas", "Mucohemáticas",
-      "Mucopurulentas con tinte hemático", "Hemopurulentas", "Herrumbrosas", "Carbonizadas", "Biliosas", "Contenido alimenticio"
+      "Mucopurulentas con tinte hemático", "Hemopurulentas", "Herrumbrosas", "Carbonizadas", "Biliosas", "Mucosas con tinte azul", "Mucopurulentas con tinte azul", "Contenido alimenticio"
     ]);
   });
 
@@ -513,7 +575,9 @@ describe("control despues de extubar o decanular", () => {
   });
 
   it("nunca deja un modo de ventilacion mecanica con via aerea natural", () => {
-    expect(crearBorradorNuevoControl(natural, previo, natural.rutTitular, [extub("AIRE_AMBIENTE")]).modalidad).toBe("CNAF");
+    // Quedó a aire ambiente: desde el 19-nov-2026 es un modo propio.
+    expect(crearBorradorNuevoControl(natural, previo, natural.rutTitular, [extub("AIRE_AMBIENTE")]).modalidad).toBe("AIRE_AMBIENTE");
+    expect(crearBorradorNuevoControl(natural, previo, natural.rutTitular, [extub("AIRE_AMBIENTE")]).vent.fio2).toBe("21");
     expect(crearBorradorNuevoControl(natural, previo, natural.rutTitular).modalidad).toBe("CNAF");
   });
 
@@ -522,5 +586,33 @@ describe("control despues de extubar o decanular", () => {
     const b = crearBorradorNuevoControl(natural, enO2, natural.rutTitular, [extub("CNAF")]);
     expect(b.modalidad).toBe("O2_NARICERA");
     expect(b.vent.fio2).toBe("28");
+  });
+});
+
+describe("valores imposibles: casi siempre un dato en la casilla equivocada (24-nov-2026)", () => {
+  const ctx = { apkVigente: firmarApkCumple({ id: "a9", episodioId: "ep-1", via: "TET", rutAutor: "x", siglas: "XX", ahora: AHORA }) };
+  const msj = (b: BorradorControl) => validarBorrador(b, ctx).map((p) => `${p.campo}: ${p.mensaje}`);
+  it("un Vt de 26 (era la FR) no se guarda, y dice por qué", () => {
+    const b = completo();
+    const m = msj({ ...b, vent: { ...b.vent, vtEspirado: "26" } });
+    expect(m.find((x) => x.startsWith("vtEspirado"))).toMatch(/26 ml no es posible \(entre 80 y 2000\): revisa si quedó en la casilla equivocada/);
+  });
+  it("una FR de 450 (era el Vt) tampoco; un control normal sí se guarda", () => {
+    const b = completo();
+    expect(msj({ ...b, vent: { ...b.vent, frTotal: "450" } }).some((x) => x.startsWith("frTotal"))).toBe(true);
+    expect(msj(b)).toEqual([]);
+  });
+  it("también los signos vitales: una SpO2 de 970", () => {
+    expect(msj(completo({ spo2: "970" })).some((x) => x.startsWith("spo2"))).toBe(true);
+  });
+});
+
+describe("el control inmediato post extubación de la PVE también es un control normal (28-nov-2026)", () => {
+  it("lleva lo anotado, la vía natural y queda ligado a la extubación", () => {
+    const ep = { ...unEpisodio(), viaAereaActual: "NATURAL" as const };
+    const c = controlDesdePostExtub(ep, null, [], "kine@demo.cl", { fc: 96, fr: 22, spo2: 95, fio2: 40, glasgow: { ocular: 4, verbal: 5, motora: 6 } },
+      { id: "ctl-x", numero: 3, ahora: new Date("2026-11-28T12:00:00Z"), viaAerea: "NATURAL", monitoreo: ep.monitoreo }, "ext-1");
+    expect([c.id, c.viaAerea, c.fc, c.spo2, c.ventilacion.frTotal, c.ventilacion.fio2, c.eventoId]).toEqual(["ctl-x", "NATURAL", 96, 95, 22, 40, "ext-1"]);
+    expect(c.glasgow).toEqual({ ocular: 4, verbal: 5, motora: 6 });
   });
 });

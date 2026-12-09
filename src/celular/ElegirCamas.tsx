@@ -1,18 +1,33 @@
 import { useEffect, useState } from "react";
 import { BedDouble, Info } from "lucide-react";
-import { CAMAS_UNIDAD } from "@core/index";
+import { CAMAS_PRUEBA, CAMAS_UNIDAD } from "@core/index";
 import type { Episodio } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { useConsulta } from "../app/hooks";
 import { useApp } from "../app/store";
 import { guardarMeta, leerMeta } from "../datos/db";
+import type { ClienteApi } from "../datos/api";
 
 export const claveMisCamas = (rut: string): string => `misCamas:${rut}`;
+
+/** "UCI-07" -> 7. Lo que el RCE entiende por cama. */
+export const numerosDeCamas = (camas: readonly string[]): number[] =>
+  camas.map((c) => Number(/(\d+)\s*$/.exec(c)?.[1])).filter((n) => Number.isInteger(n) && n > 0);
+
+/**
+ * Mis camas en Kaptus = mis camas en el RCE (Diego, 25-nov-2026: «si yo selecciono mis camas en Kaptus,
+ * debería seleccionar mis camas en RCE de forma automática»). Va por detrás: sin señal no pasa nada y el
+ * reparto del RCE se sigue pudiendo pintar a mano.
+ */
+export function avisarMisCamasRce(api: ClienteApi, correo: string, camas: readonly string[]): void {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  void api.informarMisCamas(correo, numerosDeCamas(camas)).catch(() => null);
+}
 const TAMANO_GRUPO = 6;
 
 /** "Cuales son hoy tus camas": se pregunta al ingresar y se puede reabrir desde la portada. */
 export function ElegirCamas() {
-  const { repo, db } = useServicios();
+  const { repo, db, api } = useServicios();
   const sesion = useApp((s) => s.sesion)!;
   const setMisCamas = useApp((s) => s.setMisCamas);
   const irA = useApp((s) => s.irA);
@@ -32,8 +47,17 @@ export function ElegirCamas() {
 
   const actual = new Set(sel ?? []);
   const alternar = (cama: string): void => setSel((s) => (s ?? []).includes(cama) ? (s ?? []).filter((x) => x !== cama) : [...(s ?? []), cama]);
-  const grupos: string[][] = [];
-  for (let i = 0; i < camas.length; i += TAMANO_GRUPO) grupos.push(camas.slice(i, i + TAMANO_GRUPO));
+  // Atajos (28-nov-2026): Adelante, Medio y Atrás son las 18 camas reales; «Tester», las 2 de prueba (solo
+  // las ve quien es tester o ve el museo). Lo que se haga en ellas también llega al RCE.
+  const reales = camas.filter((c) => !CAMAS_PRUEBA.includes(c));
+  const NOMBRES_GRUPO = ["Adelante", "Medio", "Atrás"];
+  const grupos: { nombre: string; camas: string[] }[] = [];
+  for (let i = 0; i < reales.length; i += TAMANO_GRUPO) {
+    const g = reales.slice(i, i + TAMANO_GRUPO);
+    grupos.push({ nombre: `${NOMBRES_GRUPO[i / TAMANO_GRUPO] ?? "Camas"} ${g[0]?.slice(-2)}–${g.at(-1)?.slice(-2)}`, camas: g });
+  }
+  const prueba = camas.filter((c) => CAMAS_PRUEBA.includes(c));
+  if (prueba.length) grupos.push({ nombre: "Tester", camas: prueba });
   const completo = (g: string[]): boolean => g.every((c) => actual.has(c));
   const alternarGrupo = (g: string[]): void => setSel((s) => (completo(g) ? (s ?? []).filter((c) => !g.includes(c)) : [...new Set([...(s ?? []), ...g])]));
 
@@ -41,6 +65,7 @@ export function ElegirCamas() {
     const lista = camas.filter((c) => actual.has(c));
     await guardarMeta(db, claveMisCamas(sesion.rut), lista);
     setMisCamas(lista);
+    avisarMisCamasRce(api, sesion.rut, lista);
     irA("camas");
   };
 
@@ -59,8 +84,8 @@ export function ElegirCamas() {
         <h3>Atajos</h3>
         <div className="atajos">
           {grupos.map((g) => (
-            <button key={g.join()} type="button" className="chip" aria-pressed={completo(g)} onClick={() => alternarGrupo(g)}>
-              {g[0]?.slice(-2)}–{g.at(-1)?.slice(-2)}
+            <button key={g.nombre} type="button" className="chip" aria-pressed={completo(g.camas)} onClick={() => alternarGrupo(g.camas)}>
+              {g.nombre}
             </button>
           ))}
           <button type="button" className="chip" onClick={() => setSel([])}>Ninguna</button>

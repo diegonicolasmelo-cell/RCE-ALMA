@@ -10,19 +10,19 @@ import type { SegmentoId } from "../celular/pasos";
 /** La PVE no es una pestana del control: se abre desde la tarjeta de la cama (vista "pve"). */
 export type TabCelular = "control" | "kine" | "motora" | "eventos";
 /** "camas": tarjetas de las camas. "cama": el control de una cama. "evaluacion": evaluaciones puntuales. "pve": la PVE directa, sin pasar por el control. "eventos": registrar un evento directo desde la tarjeta. */
-export type VistaCelular = "elegir" | "camas" | "cama" | "evaluacion" | "pve" | "eventos" | "controles" | "ayuda" | "pcr";
+export type VistaCelular = "elegir" | "camas" | "cama" | "evaluacion" | "pve" | "eventos" | "controles" | "ayuda" | "entrega" | "ronda" | "pcr" | "paisaje";
 /** Apariencia: "auto" sigue al turno (claro de dia, oscuro en turno noche). */
 export type Tema = "auto" | "dia" | "noche";
 /** Aspecto de las pantallas del paciente: "nuevo" (el diseño de Sleek) o "clasico" (el de antes). */
 export type Estilo = "nuevo" | "clasico";
 /** Color de acento que cada persona elige para su Kápta. */
-export type Acento = "azul" | "rosado" | "verde" | "amarillo";
-export const ACENTOS: readonly (readonly [Acento, string])[] = [["azul", "Azul profesional"], ["rosado", "Rosado"], ["verde", "Verde clínico"], ["amarillo", "Amarillo pato"]];
+export type Acento = "kaptus" | "azul" | "rosado" | "verde" | "amarillo";
+export const ACENTOS: readonly (readonly [Acento, string])[] = [["kaptus", "Turquesa Kaptus"], ["azul", "Azul profesional"], ["rosado", "Rosado"], ["verde", "Verde clínico"], ["amarillo", "Amarillo pato"]];
 
 export interface Sesion {
   readonly rut: string;
   readonly nombre: string;
-  readonly rol: "KINE_CLINICO" | "COORDINACION";
+  readonly rol: "KINE_CLINICO" | "COORDINACION" | "INTERNO" | "MEDICO";
 }
 
 export interface Aviso {
@@ -46,6 +46,7 @@ interface EstadoApp {
   /** Camas (UCI-01...) que este usuario atiende hoy. `null` = aun no lo ha dicho. */
   misCamas: readonly string[] | null;
   setMisCamas: (c: readonly string[] | null) => void;
+  /** Médico (30-nov-2026): «listado» de los pacientes actuales o «monitoreo» (tarjetas → sábana). */
   /** Abre una cama en la vista indicada (o vuelve a las tarjetas). */
   irA: (vista: VistaCelular, camaId?: string) => void;
   /** Evento que Eventos debe abrir al mostrarse (p. ej. la extubacion fuera de protocolo desde la tarjeta). */
@@ -104,9 +105,9 @@ const CLAVE_ACENTO = "kapta:acento";
 function leerAcento(): Acento {
   try {
     const a = globalThis.localStorage?.getItem(CLAVE_ACENTO);
-    return a === "rosado" || a === "verde" || a === "amarillo" ? a : "azul";
+    return a === "azul" || a === "rosado" || a === "verde" || a === "amarillo" ? a : "kaptus";
   } catch {
-    return "azul";
+    return "kaptus";
   }
 }
 function leerBandera(clave: string): boolean {
@@ -116,12 +117,9 @@ function leerBandera(clave: string): boolean {
     return false;
   }
 }
+/** Solo queda el diseño nuevo: lo que alguien haya elegido antes (el clásico) ya no se aplica. */
 function leerEstilo(): Estilo {
-  try {
-    return globalThis.localStorage?.getItem(CLAVE_ESTILO) === "clasico" ? "clasico" : "nuevo";
-  } catch {
-    return "nuevo";
-  }
+  return "nuevo";
 }
 function guardarTema(t: Tema): void {
   try {

@@ -37,14 +37,65 @@ export function useOnline(): boolean {
   return online;
 }
 
-/** Fecha actual que se refresca cada `ms` (cronometros, "hace X min", turno vigente). */
+/**
+ * Fecha actual que se refresca cada `ms` (cronometros, "hace X min", turno vigente).
+ * Los ritmos lentos (≥ 10 s, p. ej. 30 s) se alinean al reloj: el tic cae en :00 y :30, asi la hora
+ * HH:MM que se muestra cambia justo al cambiar el minuto. Con la app en segundo plano no se refresca
+ * y al volver se pone al dia enseguida. Los ritmos rapidos (cronometro del codigo PCR) no cambian.
+ */
 export function useAhora(ms = 1000): Date {
   const [ahora, setAhora] = useState(() => new Date());
   useEffect(() => {
-    const t = setInterval(() => setAhora(new Date()), ms);
-    return () => clearInterval(t);
+    if (ms < 10_000) {
+      const t = setInterval(() => setAhora(new Date()), ms);
+      return () => clearInterval(t);
+    }
+    const tic = (): void => { if (document.visibilityState !== "hidden") setAhora(new Date()); };
+    let t: ReturnType<typeof setInterval> | undefined;
+    const arranque = setTimeout(() => { tic(); t = setInterval(tic, ms); }, ms - (Date.now() % ms));
+    const alVolver = (): void => { if (document.visibilityState === "visible") setAhora(new Date()); };
+    document.addEventListener("visibilitychange", alVolver);
+    return () => {
+      clearTimeout(arranque);
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", alVolver);
+    };
   }, [ms]);
   return ahora;
+}
+
+/**
+ * Ejecuta `fn` ahora y luego cada `ms`, solo mientras la pagina esta visible: con la pantalla apagada
+ * o la app en segundo plano se pausa (no gasta bateria ni datos) y al volver a primer plano se ejecuta
+ * enseguida y retoma el ritmo. `alOcultar` corre al pasar a segundo plano (p. ej. un ultimo envio).
+ * Devuelve la funcion que lo detiene.
+ */
+export function repetirMientrasVisible(fn: () => void, ms: number, alOcultar?: () => void): () => void {
+  const visible = (): boolean => typeof document === "undefined" || document.visibilityState !== "hidden";
+  let t: ReturnType<typeof setInterval> | undefined;
+  const arrancar = (): void => {
+    clearInterval(t);
+    t = setInterval(fn, ms);
+  };
+  const alCambiar = (): void => {
+    if (visible()) {
+      fn();
+      arrancar();
+    } else {
+      clearInterval(t);
+      t = undefined;
+      alOcultar?.();
+    }
+  };
+  if (visible()) {
+    fn();
+    arrancar();
+  }
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", alCambiar);
+  return () => {
+    clearInterval(t);
+    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", alCambiar);
+  };
 }
 
 /**

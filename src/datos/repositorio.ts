@@ -5,8 +5,9 @@
  * modo que nunca queda un dato guardado sin su subida pendiente (ni al reves).
  */
 
-import { aplicarEventoAEpisodio, equiposDeLaCama, equiposDelTraslado } from "@core/index";
-import { normalizarControl } from "@core/index";
+import { aplicarEventoAEpisodio, usoPorModo, equiposDeLaCama, equiposDelTraslado, eventosAutomaticosDelControl, sinAnulados } from "@core/index";
+import { camasPruebaVisibles, esCamaPrueba, juntarPorCama, normalizarControl } from "@core/index";
+import type { CamaJuntada } from "@core/index";
 import type { Control, Episodio, EventoClinico, MotivoEgreso, ValidacionApk } from "@core/index";
 import type { BaseLocal } from "./db";
 import { filaDeApk, filaDeControl, filaDeEpisodio, filaDeEvento } from "./nube";
@@ -38,10 +39,36 @@ export class Repositorio {
     });
   }
 
-  async guardarControl(c: Control): Promise<void> {
-    await this.db.transaction("rw", this.tablas(), async () => {
+  /** Devuelve los eventos que se registraron solos con el control (suspensión de sedación o BNM). */
+  async guardarControl(c: Control): Promise<readonly EventoClinico[]> {
+    return this.db.transaction("rw", this.tablas(), async () => {
+      const auto: EventoClinico[] = [];
       await this.db.controles.add(c);
-      await this.sync.encolar([filaDeControl(c)]);
+      const filas: FilaNube[] = [filaDeControl(c)];
+      // Suspensión de sedación y de BNM: se registran solas al guardar el control (23-nov-2026).
+      const previos = (await this.db.controles.where("episodioId").equals(c.episodioId).toArray()).map(normalizarControl);
+      for (const ev of eventosAutomaticosDelControl(normalizarControl(c), previos)) {
+        if (await this.db.eventos.get(ev.id)) continue;
+        await this.db.eventos.add(ev);
+        filas.push(filaDeEvento(ev));
+        auto.push(ev);
+      }
+      // El uso del equipo sigue al modo (2-dic-2026): con VM, VNI o CNAF queda en uso el equipo de ese modo.
+      const epc = await this.db.episodios.get(c.episodioId);
+      if (epc && epc.equipos.length) {
+        const eq = usoPorModo(epc.equipos, epc.viaAereaActual, c.ventilacion.modalidad);
+        if (eq !== epc.equipos) {
+          const ev: EventoClinico = { id: `auto-eq-${c.id}`, episodioId: epc.id, hora: c.registradoEn.slice(11, 16), registradoEn: c.registradoEn, rutAutor: c.rutAutor, comentario: "El equipo en uso sigue al modo ventilatorio", tipo: "CAMBIO_EQUIPOS", equipos: eq } as EventoClinico;
+          if (!(await this.db.eventos.get(ev.id))) {
+            await this.db.eventos.add(ev);
+            filas.push(filaDeEvento(ev));
+            filas.push(await this.poner({ ...epc, equipos: eq }));
+            auto.push(ev);
+          }
+        }
+      }
+      await this.sync.encolar(filas);
+      return auto;
     });
   }
 
@@ -90,19 +117,39 @@ export class Repositorio {
     });
   }
 
-  async darAlta(episodioId: string, motivo: MotivoEgreso): Promise<void> {
+  async darAlta(episodioId: string, motivo: MotivoEgreso, destino?: string): Promise<void> {
     await this.db.transaction("rw", this.tablas(), async () => {
       const ep = await this.db.episodios.get(episodioId);
       if (!ep) return;
-      await this.sync.encolar([await this.poner({ ...ep, activo: false, egreso: { motivo, en: this.ahora().toISOString() } })]);
+      await this.sync.encolar([await this.poner({ ...ep, activo: false, egreso: { motivo, en: this.ahora().toISOString(), ...(destino ? { destino } : {}) } })]);
+    });
+  }
+
+  /** Deshace un alta reciente: el episodio vuelve a estar activo, sin egreso (la Estacion valida el plazo). */
+  async deshacerAlta(episodioId: string): Promise<void> {
+    await this.db.transaction("rw", this.tablas(), async () => {
+      const ep = await this.db.episodios.get(episodioId);
+      if (!ep || ep.activo) return;
+      const { egreso: _egreso, ...sinEgreso } = ep;
+      await this.sync.encolar([await this.poner({ ...sinEgreso, activo: true })]);
     });
   }
 
   // ---- lectura ----
 
+  /**
+   * Las camas ocupadas, una vez cada una y con todos los registros de su paciente (juntarPorCama): lo que
+   * muestran la lista de camas, la hoja de registro, el control y la vista del medico.
+   */
+  async camasActivas(): Promise<CamaJuntada<Episodio, Control, EventoClinico, ValidacionApk>[]> {
+    const eps = await this.episodiosActivos();
+    return juntarPorCama(await Promise.all(eps.map(async (ep) => ({ ep, controles: await this.controlesDe(ep.id), eventos: await this.eventosDe(ep.id), apks: await this.apkDe(ep.id) }))));
+  }
+
   async episodiosActivos(): Promise<readonly Episodio[]> {
     const todos = await this.db.episodios.toArray();
-    return todos.filter((e) => e.activo).sort((a, b) => a.cama.localeCompare(b.cama, "es", { numeric: true }));
+    // Las camas de prueba solo existen para quien las ve (Diego, 23-nov-2026).
+    return todos.filter((e) => e.activo && (camasPruebaVisibles() || !esCamaPrueba(e.cama))).sort((a, b) => a.cama.localeCompare(b.cama, "es", { numeric: true }));
   }
 
   async controlesDe(episodioId: string): Promise<readonly Control[]> {
@@ -112,10 +159,21 @@ export class Repositorio {
 
   async eventosDe(episodioId: string): Promise<readonly EventoClinico[]> {
     const e = await this.db.eventos.where("episodioId").equals(episodioId).toArray();
-    return e.sort((a, b) => a.registradoEn.localeCompare(b.registradoEn));
+    // Lo anulado por coordinación no cuenta en ninguna pantalla ni cifra.
+    return sinAnulados(e).slice().sort((a, b) => a.registradoEn.localeCompare(b.registradoEn));
   }
 
   async apkDe(episodioId: string): Promise<readonly ValidacionApk[]> {
     return this.db.apk.where("episodioId").equals(episodioId).toArray();
+  }
+
+  /** Todo lo que registro una persona (controles, eventos y APK), para su paisaje de logros. */
+  async registrosDe(autor: string): Promise<{ controles: readonly Control[]; eventos: readonly EventoClinico[]; apks: readonly ValidacionApk[] }> {
+    const [controles, eventos, apks] = await Promise.all([
+      this.db.controles.filter((c) => c.rutAutor === autor).toArray(),
+      this.db.eventos.filter((e) => e.rutAutor === autor).toArray(),
+      this.db.apk.filter((a) => a.rutAutor === autor).toArray()
+    ]);
+    return { controles, eventos, apks };
   }
 }

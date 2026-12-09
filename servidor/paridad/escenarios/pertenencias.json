@@ -1,0 +1,90 @@
+{
+  "nombre": "pertenencias",
+  "reloj": "2026-12-10T15:00:00.000Z",
+  "pasos": [
+    {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": "tens1@ensayo.cl", "pin": "1234", "equipo": "telefono-a"}, "guardar": {"sesion": "SA"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": "tens2@ensayo.cl", "pin": "1234", "equipo": "telefono-b"}, "guardar": {"sesion": "SB"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": "tens3@ensayo.cl", "pin": "1234", "equipo": "telefono-c"}, "guardar": {"sesion": "SC"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$SA", "desde": "", "registros": []}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$SA", "desde": "", "registros": [], "pertenencias": []}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$SA", "desde": "", "registros": [], "pertenencias": [
+      {"id": "p-01", "pid": "pid-01", "tipo": "VERSION", "texto": "Lentes\r\n- Audífonos\n• Anillo dorado  \n\n", "previo": null, "escritoEn": "2026-12-10T14:58:00.000Z"},
+      {"id": "p-02", "pid": "pid-02", "tipo": "VERSION", "texto": "  * Celular\n· Cargador", "escritoEn": "2026-12-10T14:58:30.000-03:00"},
+      {"id": "p-03", "pid": "pid-03", "tipo": "VERSION", "texto": "Billetera con carnet 12.345.678-5", "previo": null, "escritoEn": "2026-12-10T14:59:00.000Z"},
+      {"id": "p-04", "pid": "pid-03", "tipo": "VERSION", "texto": "Reloj 12345678K", "previo": null, "escritoEn": "2026-12-10T14:59:00.000Z"},
+      {"id": "p-05", "pid": "pid-03", "tipo": "VERSION", "texto": "Cuaderno con 12.345.678 – 5 anotado", "previo": null, "escritoEn": "2026-12-10T14:59:00.000Z"},
+      {"id": "p-06", "pid": "pid-03", "tipo": "VERSION", "texto": "Folio 112.345.678-5 y teléfono 9 8765 4321", "previo": null, "escritoEn": "2026-12-10T14:59:00.000Z"},
+      {"id": "p-07", "pid": "pid-01", "tipo": "VERSION", "texto": "Otra lista", "previo": null, "escritoEn": "2026-12-10T14:59:10.000Z"},
+      {"id": "p-08", "pid": "pid-99", "tipo": "VERSION", "texto": "Nada", "previo": null, "escritoEn": "2026-12-10T14:59:10.000Z"},
+      {"id": "p-09", "pid": "pid-04", "tipo": "ENTREGA", "recibe": "Hija", "entrega": [], "escritoEn": "2026-12-10T14:59:10.000Z"},
+      {"id": "p-10", "pid": "pid-01", "tipo": "ENTREGA", "recibe": "Hija", "previo": "p-01", "entrega": [], "escritoEn": "2026-12-10T14:59:10.000Z"},
+      {"id": "p-11", "pid": "pid-04", "tipo": "OTRO", "texto": "x", "escritoEn": "2026-12-10T14:59:10.000Z"},
+      {"id": "p-12", "pid": "pid-04", "tipo": "VERSION", "texto": "x", "escritoEn": "no es hora"},
+      {"id": "p-13", "pid": "pid-04", "tipo": "VERSION", "texto": 5, "escritoEn": "2026-12-10T14:59:10.000Z"},
+      {"id": "p-14", "pid": "pid-04", "tipo": "VERSION", "texto": "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\nm\nn\no\np\nq\nr\ns\nt\nu\nv\nw\nx\ny\nz\na\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\nm\nn\no\np\nq\nr\ns\nt\nu\nv\nw\nx\ny\nz\na\nb\nc\nd\ne\nf\ng\nh\ni", "escritoEn": "2026-12-10T14:59:10.000Z"},
+      {"pid": "pid-04", "tipo": "VERSION", "texto": "sin id", "escritoEn": "2026-12-10T14:59:10.000Z"},
+      {"id": 7, "pid": "pid-04", "tipo": "VERSION", "texto": "id numérico", "escritoEn": "2026-12-10T14:59:10.000Z"}
+    ]}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$SB", "desde": "", "registros": [], "pertenencias": [
+      {"id": "p-01", "pid": "pid-01", "tipo": "VERSION", "texto": "repetido", "previo": null, "escritoEn": "2026-12-10T14:58:00.000Z"},
+      {"id": "p-20", "pid": "pid-01", "tipo": "VERSION", "texto": "Lentes\nAudífonos\nAnillo dorado\nBastón", "previo": "p-01", "escritoEn": "2026-12-10T15:00:00.000Z"}
+    ]}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$SC", "desde": "", "registros": [], "pertenencias": [
+      {"id": "p-21", "pid": "pid-01", "tipo": "VERSION", "texto": "Lentes", "previo": "p-01", "escritoEn": "2026-12-10T15:00:01.000Z"}
+    ]}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$SA", "desde": "", "registros": [], "pertenencias": [
+      {"id": "p-30", "pid": "pid-01", "tipo": "ENTREGA", "recibe": "Hija", "previo": "p-20", "entrega": [
+        {"item": "Lentes", "entregado": true, "a": ""},
+        {"item": "Audífonos", "entregado": false}
+      ], "escritoEn": "2026-12-10T15:01:00.000Z"},
+      {"id": "p-31", "pid": "pid-01", "tipo": "ENTREGA", "recibe": "Hija", "previo": "p-20", "anticipada": true, "entrega": [
+        {"item": "Lentes", "entregado": true, "a": ""},
+        {"item": "Audífonos", "entregado": false},
+        {"item": "Bastón", "entregado": true, "a": "Nieto"},
+        {"item": "Anillo dorado", "entregado": true}
+      ], "escritoEn": "2026-12-10T15:01:00.000Z"},
+      {"id": "p-32", "pid": "pid-01", "tipo": "ENTREGA", "recibe": "  ", "previo": "p-20", "anticipada": true, "entrega": [], "escritoEn": "2026-12-10T15:01:00.000Z"},
+      {"id": "p-33", "pid": "pid-01", "tipo": "ENTREGA", "recibe": "Hija 12345678-5", "previo": "p-20", "anticipada": true, "entrega": [], "escritoEn": "2026-12-10T15:01:00.000Z"},
+      {"id": "p-34", "pid": "pid-01", "tipo": "ENTREGA", "recibe": "Hija", "previo": "p-20", "anticipada": true, "entrega": [
+        {"item": "Lentes", "entregado": true, "a": "Hijo 12.345.678-5"},
+        {"item": "Audífonos", "entregado": false},
+        {"item": "Anillo dorado", "entregado": true},
+        {"item": "Bastón", "entregado": true}
+      ], "escritoEn": "2026-12-10T15:01:00.000Z"},
+      {"id": "p-35", "pid": "pid-01", "tipo": "ENTREGA", "recibe": "Hija", "previo": "p-20", "anticipada": true, "entrega": [
+        {"item": "Lentes", "entregado": true, "a": ""},
+        {"item": "Audífonos", "entregado": false, "a": "Hijo"},
+        {"item": "Anillo dorado", "entregado": true, "a": "  "},
+        {"item": "Bastón", "entregado": false}
+      ], "escritoEn": "2026-12-10T15:01:00.000Z"}
+    ]}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$SB", "desde": "", "registros": [], "pertenencias": [
+      {"id": "p-35", "pid": "pid-01", "tipo": "ENTREGA", "recibe": "Otra", "previo": "p-20", "anticipada": true, "entrega": [], "escritoEn": "2026-12-10T15:01:00.000Z"},
+      {"id": "p-36", "pid": "pid-01", "tipo": "VERSION", "texto": "Tarde", "previo": "p-35", "escritoEn": "2026-12-10T15:02:00.000Z"},
+      {"id": "p-37", "pid": "pid-01", "tipo": "ENTREGA", "recibe": "Hija", "previo": "p-35", "anticipada": true, "entrega": [], "escritoEn": "2026-12-10T15:02:00.000Z"}
+    ]}},
+    {"control": "/_ensayo/censo", "cuerpo": {"filas": [
+      {"pid": "pid-01", "cama": 1, "ingreso": "2026-12-07T13:00:00.000Z", "sexo": "F", "edad": 67},
+      {"pid": "pid-03", "cama": 3, "ingreso": "2026-12-05T12:00:00.000Z", "sexo": "M", "edad": 71},
+      {"pid": "pid-04", "cama": 4, "ingreso": "2026-12-10T01:00:00.000Z", "sexo": "F", "edad": 38},
+      {"pid": "pid-05", "cama": 5, "ingreso": "2026-12-03T14:00:00.000Z", "sexo": "F", "edad": 82},
+      {"pid": "pid-06", "cama": 6, "ingreso": "2026-12-10T06:00:00.000Z", "sexo": "M", "edad": 45}
+    ]}},
+    {"control": "/_ensayo/reloj", "cuerpo": {"iso": "2026-12-10T18:00:00.000Z"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$SC", "desde": "", "registros": [], "pertenencias": [
+      {"id": "p-40", "pid": "pid-02", "tipo": "VERSION", "texto": "Escrita después de la salida", "previo": "p-02", "escritoEn": "2026-12-10T17:59:00.000Z"},
+      {"id": "p-41", "pid": "pid-02", "tipo": "ENTREGA", "recibe": "Esposa", "previo": "p-02", "entrega": [
+        {"item": "Celular", "entregado": true, "a": ""},
+        {"item": "Cargador", "entregado": false, "a": ""}
+      ], "escritoEn": "2026-12-10T17:59:00.000Z"},
+      {"id": "p-42", "pid": "pid-04", "tipo": "VERSION", "texto": "Mochila", "previo": null, "escritoEn": "2026-12-10T17:59:00.000Z"},
+      {"id": "p-43", "pid": "pid-04", "tipo": "ENTREGA", "recibe": "Hermano", "previo": "p-42", "anticipada": true, "entrega": [
+        {"item": "Mochila", "entregado": true, "a": ""}
+      ], "escritoEn": "2026-12-10T17:59:30.000Z"},
+      {"id": "p-44", "pid": "pid-05", "tipo": "VERSION", "texto": "   \n\n  ", "previo": null, "escritoEn": "2026-12-10T17:59:30.000Z"},
+      {"id": "p-45", "pid": "pid-05", "tipo": "ENTREGA", "recibe": "Hija", "previo": "p-44", "anticipada": true, "entrega": [], "escritoEn": "2026-12-10T17:59:40.000Z"}
+    ]}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$SA", "desde": "", "registros": [], "pertenencias": []}},
+    {"control": "/_ensayo/pertenencias"}
+  ]
+}

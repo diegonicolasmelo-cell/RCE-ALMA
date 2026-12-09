@@ -17,6 +17,7 @@ import {
   momentoDeEvaluacion,
   transicionSoporte,
   cambiarModalidad,
+  editarVent,
   describirEquipos,
   equipoEnUso,
   equiposIguales,
@@ -55,7 +56,7 @@ export function TabControl({ ctx, paso }: { ctx: ContextoCama; paso: SegmentoId 
   const controlada = esModalidadControlada(b.modalidad);
   const bloqueado = b.asincronico && controlada;
 
-  const setVent = (campo: CampoVent, v: string): void => editar((x) => ({ ...x, vent: { ...x.vent, [campo]: v } }));
+  const setVent = (campo: CampoVent, v: string): void => editar((x) => editarVent(x, campo, v));
 
   // Control provisorio solo para calcular lo que se muestra mientras se escribe.
   const tmp = useMemo(
@@ -102,7 +103,7 @@ export function TabControl({ ctx, paso }: { ctx: ContextoCama; paso: SegmentoId 
 
   const sinFranja = (etiqueta: string) => (): DescriptorFranja => ({ etiqueta, opciones: [], onElegir: () => undefined });
   // Cambio de soporte respecto del control anterior: se registra solo, como evento, con su hora real.
-  const transicion = transicionSoporte(ultimo?.ventilacion.modalidad ?? null, b.modalidad, ep.viaAereaActual);
+  const transicion = b.extubar ? null : transicionSoporte(ultimo?.ventilacion.modalidad ?? null, b.modalidad, ep.viaAereaActual);
   const horaEvento = b.horaEvento || horaDe(new Date());
   // Hora real del control: se sugiere la de ahora y se corrige si se tomo antes.
   const horaControl = b.horaControl || horaDe(new Date());
@@ -128,8 +129,8 @@ export function TabControl({ ctx, paso }: { ctx: ContextoCama; paso: SegmentoId 
           previo={ultimo && ultimo.ventilacion.modalidad === b.modalidad ? ultimo.ventilacion[def.campo] : null}
           onCambio={(v) => setVent(def.campo, v)}
           franja={franjaVent(def)}
-          placeholder={def.campo === "pPlateau" && bloqueado ? "bloqueado" : ""}
-          deshabilitado={def.campo === "pPlateau" && bloqueado}
+          placeholder={(def.campo === "pPlateau" || def.campo === "compliance") && bloqueado ? "bloqueado" : ""}
+          deshabilitado={(def.campo === "pPlateau" || def.campo === "compliance") && bloqueado}
         />
       ));
 
@@ -303,7 +304,7 @@ function Resultantes({ ctx, d, bloqueado }: { ctx: ContextoCama; d: ReturnType<t
         {esModalidadControlada(b.modalidad) ? (
           <>
             <Celda valor={d.drivingPressure} etiqueta={d.origenDriving === "PICO" ? "ΔP (con pico)" : "ΔP"} bloqueado={bloqueado} />
-            <Celda valor={d.compliance} etiqueta={d.origenDriving === "PICO" ? "Cest (con pico)" : "Cest"} bloqueado={bloqueado} />
+            <Celda valor={d.compliance} etiqueta="Cest" bloqueado={bloqueado} />
             <Celda valor={d.relacionIE} etiqueta="I:E" />
           </>
         ) : (
@@ -357,7 +358,7 @@ export function PesoIdeal({ ctx }: { ctx: ContextoCama }) {
 }
 
 export function PanelEquipos({ ctx }: { ctx: ContextoCama }) {
-  const { ep, rutAutor, ahora, ultimo } = ctx;
+  const { ep, rutAutor, ultimo } = ctx;
   const { repo } = useServicios();
   const avisar = useApp((s) => s.avisar);
   const [abierto, setAbierto] = useState(false);
@@ -381,7 +382,7 @@ export function PanelEquipos({ ctx }: { ctx: ContextoCama }) {
       const problema = problemaEquipos(lista, ep.viaAereaActual, conectado);
       if (problema) return setError(problema);
       if (cambiaVentilador && motivo === "") return setError("Indica por qué se cambia el ventilador.");
-      await repo.registrarEvento({ ...baseEvento(ep, rutAutor, ahora), tipo: "CAMBIO_EQUIPOS", equipos: lista, ...(cambiaVentilador && motivo ? { motivo } : {}) });
+      await repo.registrarEvento({ ...baseEvento(ep, rutAutor, new Date()), tipo: "CAMBIO_EQUIPOS", equipos: lista, ...(cambiaVentilador && motivo ? { motivo } : {}) });
       avisar("Equipos de la sala actualizados.");
     }
     cerrar();

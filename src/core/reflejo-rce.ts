@@ -1,0 +1,182 @@
+/**
+ * Lo hecho en el RCE se refleja en Kaptus (28-nov-2026, Diego: «cosas que yo hago en el RCE deberían
+ * reflejarse en Kaptus, y cosas que hago en Kaptus deberían reflejarse en el RCE… salvo la evolución y los
+ * signos vitales, que el colega corrobora»).
+ *
+ * Función pura: compara el censo de camas del RCE con los episodios del celular y dice qué hacer. Reglas:
+ *  · INGRESO en el RCE sin episodio aquí → se crea con id `rce-<pid>` (el mismo en todos los teléfonos:
+ *    nunca se duplica). Si ya existió uno con ese vínculo (aunque se haya dado de alta aquí), no se recrea.
+ *  · Un episodio de aquí en esa cama, sin vínculo y con horas de ingreso que calzan (± 36 h) → se VINCULA.
+ *    Si no calzan, no se adivina: se PREGUNTA (puede ser un paciente viejo que nadie egresó en el RCE).
+ *  · Un episodio vinculado que el RCE tiene en OTRA cama → se MUEVE a esa cama (si está libre aquí).
+ *  · Un episodio vinculado que el RCE ya no tiene en ninguna cama → se da de ALTA aquí.
+ *  · VÍA AÉREA: si el RCE cambió la vía DESPUÉS del último cambio de aquí, se toma la del RCE.
+ *  · FILTROS: una fecha de etiqueta del RCE más nueva que la del celular se anota aquí (manda la última).
+ *  · DUPLICADOS (6-dic-2026): si un paciente del RCE tiene varios episodios activos aquí (su `rce-<pid>` y el
+ *    original sin vínculo de esa cama, o dos con el mismo vínculo), se avisa con DUPLICADOS y el resto de la pasada
+ *    no los toca: el celular deja uno, cierra los vacíos y vincula el que queda.
+ *  · El vínculo de un `rce-<pid>` se lee de su propio id aunque la copia no traiga `pidRce`.
+ */
+
+import { metasDesdeDatos, metasVigentes } from "./metas";
+import type { MetasPaciente } from "./metas";
+import type { CamaCensoRce } from "./entrega";
+import type { ElementoFiltro, Episodio, EventoClinico, ViaAerea } from "./tipos";
+
+/** Eventos que cambian el tubo o la cánula: lo más nuevo entre ellos y la corrección del PC manda. */
+const TIPOS_TUBO: ReadonlySet<EventoClinico["tipo"]> = new Set(["REINTUBACION", "TRAQUEOSTOMIA", "CAMBIO_TUBO", "CAMBIO_CANULA", "AJUSTE_TUBO"]);
+
+/** Los tres elementos del circuito con fecha de etiqueta, con su llave en el censo del RCE. */
+const FILTROS_RCE: readonly { readonly k: "hme" | "tc" | "hepa"; readonly elemento: "HME" | ElementoFiltro }[] = [
+  { k: "hme", elemento: "HME" }, { k: "tc", elemento: "TRACHCARE" }, { k: "hepa", elemento: "HEPA" }
+];
+
+const p2 = (n: number): string => String(n).padStart(2, "0");
+const diaLocal = (iso: string): string => { const d = new Date(iso); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
+/** La última fecha de etiqueta que conoce el celular para ese elemento (o "" si nunca se anotó). */
+export function ultimaEtiqueta(eventos: readonly EventoClinico[], elemento: "HME" | ElementoFiltro): string {
+  let ult = "";
+  for (const e of eventos) {
+    const es = elemento === "HME" ? e.tipo === "CAMBIO_HMEF" : e.tipo === "CAMBIO_FILTRO" && e.elemento === elemento;
+    if (!es) continue;
+    const f = "fechaEtiqueta" in e && typeof e.fechaEtiqueta === "string" && e.fechaEtiqueta ? e.fechaEtiqueta : diaLocal(e.registradoEn);
+    if (f > ult) ult = f;
+  }
+  return ult;
+}
+
+export type AccionReflejo =
+  | { readonly tipo: "CREAR"; readonly cama: CamaCensoRce }
+  | { readonly tipo: "VINCULAR"; readonly ep: Episodio; readonly pid: string }
+  | { readonly tipo: "PREGUNTAR"; readonly ep: Episodio; readonly cama: CamaCensoRce }
+  | { readonly tipo: "MOVER"; readonly ep: Episodio; readonly cama: string }
+  | { readonly tipo: "EGRESAR"; readonly ep: Episodio }
+  /** Un paciente del RCE con VARIOS episodios activos aquí (6-dic-2026). El celular deja uno y cierra los vacíos. */
+  | { readonly tipo: "DUPLICADOS"; readonly pid: string; readonly eps: readonly Episodio[] }
+  | { readonly tipo: "VIA"; readonly ep: Episodio; readonly via: ViaAerea; readonly calibre: string | null; readonly cm: string | null; readonly desde: string }
+  /** Corrección del PC al tubo/cánula (misma vía) o a los días previos a la UCI: no es evento clínico. */
+  | { readonly tipo: "METAS"; readonly ep: Episodio; readonly metas: MetasPaciente }
+  | { readonly tipo: "DATOS_VIA"; readonly ep: Episodio; readonly calibre: string | null; readonly cm: string | null; readonly tipoCanula: string | null; readonly diasPrevios: number }
+  | { readonly tipo: "FILTRO"; readonly ep: Episodio; readonly elemento: "HME" | ElementoFiltro; readonly fecha: string };
+
+/** «yyyy-MM-dd HH:mm» (hora local) → ISO. */
+export function isoDeLocal(t: string | undefined): string | null {
+  if (!t || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(t)) return null;
+  const d = new Date(`${t.replace(" ", "T")}:00`);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+export function viaDeRce(va: string | undefined): ViaAerea {
+  return va === "TOT" ? "TET" : va === "TQT" ? "TQT" : "NATURAL";
+}
+
+const VENTANA_VINCULO_MS = 36 * 3600 * 1000;
+const n2 = (n: number): string => String(n).padStart(2, "0");
+/** «UCI-07» a partir del número de cama del RCE (las de prueba van aparte y no se reflejan). */
+export const camaKaptus = (n: number): string => `UCI-${n2(n)}`;
+
+export function reflejoDelRce(
+  censo: readonly CamaCensoRce[], episodios: readonly Episodio[], camaRceDe: (cama: string) => number | null,
+  eventosDe: (episodioId: string) => readonly EventoClinico[] = () => []
+): AccionReflejo[] {
+  const acciones: AccionReflejo[] = [];
+  if (!censo.length) return acciones;
+  // 6-dic-2026: hasta hoy `pidRce` no viajaba al servidor; un teléfono nuevo bajaba los episodios sin vínculo. El de
+  // un `rce-<pid>` se recupera de su id.
+  const pidDe = (e: Episodio): string => e.pidRce || (e.id.startsWith("rce-") ? e.id.slice(4) : "");
+  const activos0 = episodios.filter((e) => e.activo);
+  const pidsOcupados = new Map(censo.filter((c) => c.ocupada && c.pid).map((c) => [c.pid!, c] as const));
+  const camasCenso = new Set(censo.map((c) => c.cama));
+
+  // DUPLICADOS: por cada paciente del censo, sus episodios activos aquí (con su vínculo, o sin vínculo en su cama).
+  const enGrupo = new Set<string>();
+  const camasEnGrupo = new Set<number>();
+  for (const c of pidsOcupados.values()) {
+    // El sin vínculo entra solo si su ingreso calza con el del RCE: si no, puede ser otro paciente (se pregunta, como antes).
+    const ingRce = isoDeLocal(c.ingreso);
+    const calza = (e: Episodio): boolean => !e.ingresadoEn || !ingRce || Math.abs(Date.parse(e.ingresadoEn) - Date.parse(ingRce)) <= VENTANA_VINCULO_MS;
+    const grupo = activos0.filter((e) => pidDe(e) === c.pid || (!pidDe(e) && camaRceDe(e.cama) === c.cama && calza(e)));
+    if (grupo.length < 2) continue;
+    grupo.forEach((e) => enGrupo.add(e.id));
+    camasEnGrupo.add(c.cama);
+    acciones.push({ tipo: "DUPLICADOS", pid: c.pid!, eps: grupo });
+  }
+  const activos = activos0.filter((e) => !enGrupo.has(e.id)).map((e) => (e.pidRce || !pidDe(e) ? e : { ...e, pidRce: pidDe(e) }));
+  // Un `rce-<pid>` que llegó sin vínculo lo recupera (y así viaja a los demás).
+  for (const e of activos0) if (!enGrupo.has(e.id) && !e.pidRce && pidDe(e)) acciones.push({ tipo: "VINCULAR", ep: e, pid: pidDe(e) });
+  // 1-dic-2026: una cama ocupada aquí se puede usar si su ocupante también se va (el RCE lo tiene en otra cama
+  // o ya no lo tiene). Así se resuelven los intercambios (3↔5) y las cadenas, que antes quedaban trabados.
+  const ocupanteAqui = new Map(activos0.map((e) => [camaRceDe(e.cama), e] as const));
+  const seLibera = (n: number): boolean => {
+    const o = ocupanteAqui.get(n);
+    if (!o) return true;
+    if (!pidDe(o)) return false;
+    const r = pidsOcupados.get(pidDe(o));
+    return !r || r.cama !== n;
+  };
+
+  // Altas y cambios de cama de los episodios ya vinculados.
+  for (const ep of activos) {
+    if (!ep.pidRce) continue;
+    const enRce = pidsOcupados.get(ep.pidRce);
+    const nAqui = camaRceDe(ep.cama);
+    if (!enRce) {
+      // Solo si el censo cubrió su cama (no se da de alta por una lectura parcial).
+      if (nAqui !== null && camasCenso.has(nAqui)) acciones.push({ tipo: "EGRESAR", ep });
+      continue;
+    }
+    if (enRce.cama !== nAqui && seLibera(enRce.cama)) acciones.push({ tipo: "MOVER", ep, cama: camaKaptus(enRce.cama) });
+    const via = viaDeRce(enRce.va);
+    const desde = isoDeLocal(enRce.vaDesde);
+    const ultimoAqui = ep.viaDesde ?? ep.ingresadoEn ?? "";
+    if (via !== ep.viaAereaActual && desde && desde > ultimoAqui) {
+      acciones.push({ tipo: "VIA", ep, via, calibre: via === "NATURAL" ? null : enRce.calibre || null, cm: via === "TET" ? enRce.cm || null : null, desde });
+    }
+    // 30-nov-2026 (ida y vuelta): con la MISMA vía, el tubo/cánula corregido en el PC vuelve al celular solo si la
+    // corrección es más nueva que el último evento de tubo del celular; los días previos a la UCI vienen siempre del PC.
+    if (via === ep.viaAereaActual && via !== "NATURAL") {
+      const tsPc = isoDeLocal(enRce.tsDatosVa) ?? "";
+      const ultTubo = eventosDe(ep.id).filter((e) => TIPOS_TUBO.has(e.tipo)).reduce((m, e) => (e.registradoEn > m ? e.registradoEn : m), ep.viaDesde ?? "");
+      const pcManda = !!tsPc && tsPc > ultTubo;
+      const cal = pcManda && enRce.calibre ? enRce.calibre : ep.calibreVia;
+      const cm = pcManda && via === "TET" && enRce.cm ? enRce.cm : ep.fijacionCm;
+      const tipoCanula = pcManda && via === "TQT" && enRce.tqtTipo ? enRce.tqtTipo : ep.tipoCanula ?? null;
+      const diasPrevios = enRce.vaPrevDias ?? 0;
+      const mismo = (a: string | null | undefined, b: string | null | undefined): boolean => String(a ?? "").replace(",", ".") === String(b ?? "").replace(",", ".");
+      if (!mismo(cal, ep.calibreVia) || !mismo(cm, ep.fijacionCm) || !mismo(tipoCanula, ep.tipoCanula) || diasPrevios !== (ep.diasViaPrevios ?? 0))
+        acciones.push({ tipo: "DATOS_VIA", ep, calibre: cal, cm, tipoCanula, diasPrevios });
+    }
+    // METAS (30-nov-2026): las fijadas en el RCE vuelven al celular si son más nuevas que las de aquí.
+    {
+      const tsPc = isoDeLocal(enRce.tsMetas) ?? "";
+      const aqui = metasVigentes(ep, eventosDe(ep.id));
+      if (tsPc && enRce.metas && (!aqui || tsPc > aqui.en)) {
+        const m = metasDesdeDatos(enRce.metas, tsPc);
+        if (m) acciones.push({ tipo: "METAS", ep, metas: m });
+      }
+    }
+    // FILTROS: una fecha de etiqueta del RCE más nueva que la última del celular se anota aquí (con vía artificial).
+    if (via !== "NATURAL" && enRce.filtros) {
+      const evs = eventosDe(ep.id);
+      for (const f of FILTROS_RCE) {
+        const fecha = enRce.filtros[f.k] ?? "";
+        if (/^\d{4}-\d{2}-\d{2}$/.test(fecha) && fecha > ultimaEtiqueta(evs, f.elemento)) acciones.push({ tipo: "FILTRO", ep, elemento: f.elemento, fecha });
+      }
+    }
+  }
+
+  // Ingresos del RCE que aquí no están. Se crea solo si ese paciente nunca tuvo episodio aquí; si tuvo y hay uno
+  // sin vínculo en su cama, se vincula (o se pregunta).
+  const vinculadosActivos = new Set(activos.map(pidDe).filter(Boolean));
+  const conocidos = new Set(episodios.map(pidDe).filter(Boolean));
+  for (const c of censo) {
+    if (!c.ocupada || !c.pid || vinculadosActivos.has(c.pid) || camasEnGrupo.has(c.cama)) continue;
+    const aqui = activos.find((e) => camaRceDe(e.cama) === c.cama);
+    if (!aqui) { if (!conocidos.has(c.pid)) acciones.push({ tipo: "CREAR", cama: c }); continue; }
+    if (aqui.pidRce) continue;   // otro episodio vinculado en esa cama: su alta o su cambio se resuelve arriba
+    const ingRce = isoDeLocal(c.ingreso);
+    const calzan = !aqui.ingresadoEn || !ingRce || Math.abs(Date.parse(aqui.ingresadoEn) - Date.parse(ingRce)) <= VENTANA_VINCULO_MS;
+    acciones.push(calzan ? { tipo: "VINCULAR", ep: aqui, pid: c.pid } : { tipo: "PREGUNTAR", ep: aqui, cama: c });
+  }
+  return acciones;
+}

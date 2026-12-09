@@ -2,6 +2,8 @@
 
 import type {
   CampoVent,
+  DestinatarioEducacion,
+  NivelKtm,
   DispositivoPosterior,
   MotivoCambioVia,
   MotivoExtubacionSinPve,
@@ -28,6 +30,10 @@ export const ESCALA_SAS: readonly OpcionEscala<ValorSas>[] = [
   { val: 6, label: "Muy agitado", desc: "Muerde TET, requiere contención" },
   { val: 7, label: "Agitación peligrosa", desc: "Tracciona TET o catéteres" }
 ];
+
+/** Cánulas de TQT de la unidad (30-nov-2026, Diego): todas con balón, ID 6,5 a 8,5. */
+export const CALIBRES_CANULA: readonly string[] = ["6,5", "7,0", "7,5", "8,0", "8,5"];
+export const TIPOS_CANULA: readonly string[] = ["Convencional", "Con puerto subglótico", "XL proximal", "XL distal", "Ajustable"];
 
 export const ESTADOS_VIGILIA: readonly OpcionEscala<EstadoVigilia>[] = [
   { val: "VIGIL_ALERTA", label: "Vigil / Alerta" },
@@ -60,6 +66,7 @@ export const ETIQUETA_MODALIDAD: Readonly<Record<Modalidad, string>> = {
   PCV: "ACPC",
   CPAP_PS: "CPAP+PS",
   TUBO_T: "Tubo T / HME",
+  VALVULA_FONACION: "Válvula de fonación",
   CNAF_TQT: "Alto flujo por TQT",
   O2_NARICERA: "Naricera",
   O2_MASCARILLA: "Mascarilla simple",
@@ -68,21 +75,24 @@ export const ETIQUETA_MODALIDAD: Readonly<Record<Modalidad, string>> = {
   CNAF: "CNAF",
   VNI_CPAP: "VNI · CPAP",
   VNI_ST: "BiPAP S/T",
-  AVAPS: "AVAPS"
+  AVAPS: "AVAPS",
+  AIRE_AMBIENTE: "Aire ambiente"
 };
 
-export type GrupoModalidad = "VENTILACION_MECANICA" | "DESCONEXION" | "OXIGENOTERAPIA" | "VNI";
+export type GrupoModalidad = "VENTILACION_MECANICA" | "DESCONEXION" | "OXIGENOTERAPIA" | "VNI" | "SIN_SOPORTE";
 export const ETIQUETA_GRUPO_MODALIDAD: Readonly<Record<GrupoModalidad, string>> = {
   VENTILACION_MECANICA: "Ventilación mecánica",
   DESCONEXION: "Desconexión",
   OXIGENOTERAPIA: "Oxigenoterapia",
-  VNI: "Ventilación no invasiva"
+  VNI: "Ventilación no invasiva",
+  SIN_SOPORTE: "Sin O₂ adicional"
 };
 export const GRUPO_MODALIDAD: Readonly<Record<Modalidad, GrupoModalidad>> = {
   ACVC: "VENTILACION_MECANICA",
   PCV: "VENTILACION_MECANICA",
   CPAP_PS: "VENTILACION_MECANICA",
   TUBO_T: "DESCONEXION",
+  VALVULA_FONACION: "DESCONEXION",
   CNAF_TQT: "DESCONEXION",
   O2_NARICERA: "OXIGENOTERAPIA",
   O2_MASCARILLA: "OXIGENOTERAPIA",
@@ -91,7 +101,8 @@ export const GRUPO_MODALIDAD: Readonly<Record<Modalidad, GrupoModalidad>> = {
   CNAF: "OXIGENOTERAPIA",
   VNI_CPAP: "VNI",
   VNI_ST: "VNI",
-  AVAPS: "VNI"
+  AVAPS: "VNI",
+  AIRE_AMBIENTE: "SIN_SOPORTE"
 };
 
 /**
@@ -100,9 +111,10 @@ export const GRUPO_MODALIDAD: Readonly<Record<Modalidad, GrupoModalidad>> = {
  * por TQT, S/T y AVAPS (conectados a la TQT).
  */
 export const MODALIDADES_POR_VIA: Readonly<Record<ViaAerea, readonly Modalidad[]>> = {
-  NATURAL: ["O2_NARICERA", "O2_MASCARILLA", "O2_VENTURI", "O2_RESERVORIO", "CNAF", "VNI_CPAP", "VNI_ST"],
+  NATURAL: ["O2_NARICERA", "O2_MASCARILLA", "O2_VENTURI", "O2_RESERVORIO", "CNAF", "VNI_CPAP", "VNI_ST", "AIRE_AMBIENTE"],
   TET: ["ACVC", "PCV", "CPAP_PS", "TUBO_T"],
-  TQT: ["ACVC", "PCV", "CPAP_PS", "TUBO_T", "CNAF_TQT", "VNI_ST", "AVAPS"]
+  // Aire ambiente con TQT (Diego, 22-nov-2026): sin O2 adicional ni soporte ventilatorio.
+  TQT: ["ACVC", "PCV", "CPAP_PS", "TUBO_T", "VALVULA_FONACION", "CNAF_TQT", "VNI_ST", "AVAPS", "AIRE_AMBIENTE"]
 };
 
 export function modalidadPermitida(m: Modalidad, via: ViaAerea): boolean {
@@ -144,6 +156,22 @@ export function transicionSoporte(previo: Modalidad | null, nuevo: Modalidad, vi
   };
 }
 
+/**
+ * Rangos posibles de cada dato del control, en adultos de UCI (Diego, 24-nov-2026: «una colega anotó
+ * el volumen corriente en la frecuencia respiratoria… Vt 26, y eso no puede ser»). Un valor fuera de
+ * su rango NO se guarda: casi siempre es un dato escrito en la casilla equivocada. Es la misma tabla
+ * del dictado por voz: una regla, un solo sitio.
+ */
+export const RANGOS_CONTROL: Readonly<Record<string, readonly [number, number]>> = {
+  fc: [20, 250], pas: [40, 300], pad: [15, 200], spo2: [50, 100],
+  fio2: [21, 100], peep: [0, 30], presion: [0, 60], presionMax: [0, 60],
+  pPico: [0, 80], pPlateau: [0, 60], pMedia: [0, 50], autoPeep: [0, 30],
+  frProgramada: [4, 60], frTotal: [0, 70],
+  vtProgramado: [150, 1200], vtEspirado: [80, 2000],
+  ti: [0.2, 5], flujo: [0, 80], volMinuto: [1, 40], temperatura: [30, 40], fuga: [0, 150], ie: [0.2, 9], compliance: [5, 200],
+  sas: [1, 7], gcsO: [1, 4], gcsV: [1, 5], gcsM: [1, 6]
+};
+
 export interface CampoVentDef {
   readonly campo: CampoVent;
   readonly etiqueta: string;
@@ -184,7 +212,9 @@ export const CAMPOS_POR_MODALIDAD: Readonly<Record<Modalidad, readonly CampoVent
     o("volMinuto", "Vol. minuto espirado", "L/min"),
     o("pPico", "P. pico", "cmH₂O"),
     o("pPlateau", "P. plateau (meseta)", "cmH₂O"),
+    o("compliance", "Compliance estática", "ml/cmH₂O"),
     o("pMedia", "P. media", "cmH₂O"),
+    o("ie", "I:E", "1 : …"),
     o("autoPeep", "Auto PEEP", "cmH₂O")
   ],
   PCV: [
@@ -198,7 +228,9 @@ export const CAMPOS_POR_MODALIDAD: Readonly<Record<Modalidad, readonly CampoVent
     o("volMinuto", "Vol. minuto espirado", "L/min"),
     o("pPico", "P. pico", "cmH₂O"),
     o("pPlateau", "P. plateau (meseta)", "cmH₂O"),
+    o("compliance", "Compliance estática", "ml/cmH₂O"),
     o("pMedia", "P. media", "cmH₂O"),
+    o("ie", "I:E", "1 : …"),
     o("autoPeep", "Auto PEEP", "cmH₂O")
   ],
   // En espontaneas importa la presion pico, no la media.
@@ -214,10 +246,16 @@ export const CAMPOS_POR_MODALIDAD: Readonly<Record<Modalidad, readonly CampoVent
   CNAF: [p("flujo", "Flujo", "L/min"), p("temperatura", "Temperatura", "°C"), p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm")],
   CNAF_TQT: [p("flujo", "Flujo", "L/min"), p("temperatura", "Temperatura", "°C"), p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm")],
   TUBO_T: [p("flujo", "Flujo O₂", "L/min"), p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm")],
-  O2_NARICERA: [p("flujo", "Flujo O₂", "L/min"), o("frTotal", "FR", "rpm")],
+  // Valvula de fonacion: solo con TQT; el O2 adicional (L/min) es opcional.
+  VALVULA_FONACION: [p("flujo", "O₂ adicional", "L/min"), o("frTotal", "FR", "rpm"), o("pOclusion", "P. vía aérea ocluida (tolera ≤ 12)", "cmH₂O")],
+  // Naricera: la FiO2 se estima sola con el flujo (21 + 4 por L/min) y se puede corregir (Manuel, 6-dic-2026).
+  O2_NARICERA: [p("flujo", "Flujo O₂", "L/min"), p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm")],
   O2_MASCARILLA: [p("flujo", "Flujo O₂", "L/min"), o("frTotal", "FR", "rpm")],
   O2_RESERVORIO: [p("flujo", "Flujo O₂", "L/min"), o("frTotal", "FR", "rpm")],
   O2_VENTURI: [p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm")],
+  // Aire ambiente: nada programado; se observa la FR (la SpO2 va en la monitorizacion).
+  // La FiO2 se muestra y queda en 21 % al elegir el modo (Manuel, 6-dic-2026).
+  AIRE_AMBIENTE: [p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm")],
   // En VNI la presion de la interfaz: CPAP (o EPAP) va en `peep`; IPAP en `presion`.
   VNI_CPAP: [p("peep", "CPAP", "cmH₂O"), p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm"), o("vtEspirado", "Vt espirado", "ml"), o("fuga", "Fuga", "L/min")],
   VNI_ST: [
@@ -379,6 +417,9 @@ export const ASPECTOS_SECRECIONES: readonly { readonly val: import("./tipos").As
   { val: "HERRUMBROSA", label: "Herrumbrosas" },
   { val: "CARBONIZADA", label: "Carbonizadas" },
   { val: "BILIOSA", label: "Biliosas" },
+  // 30-nov-2026 (Diego): con TQT y test de azul.
+  { val: "MUCOSA_TINTE_AZUL", label: "Mucosas con tinte azul" },
+  { val: "MUCOPURULENTA_TINTE_AZUL", label: "Mucopurulentas con tinte azul" },
   { val: "CONTENIDO_ALIMENTICIO", label: "Contenido alimenticio" }
 ];
 export const etiquetaAspecto = (v: import("./tipos").AspectoSecreciones): string => ASPECTOS_SECRECIONES.find((a) => a.val === v)?.label ?? v;
@@ -395,19 +436,19 @@ export const OPCIONES_DEGLUCION: readonly { readonly val: import("./tipos").Degl
 
 /**
  * Modo con que parte el control despues de extubar o decanular, segun con que quedo el paciente.
- * Aire ambiente no tiene modo propio: el control parte en el primero de la via y se elige.
+ * Aire ambiente tiene modo propio desde el 19-nov-2026.
  */
 export const MODALIDAD_POR_DISPOSITIVO: Readonly<Record<import("./tipos").DispositivoPosterior, Modalidad | null>> = {
   CNAF: "CNAF",
   VMNI: "VNI_ST",
   O2_CONVENCIONAL: "O2_NARICERA",
-  AIRE_AMBIENTE: null,
+  AIRE_AMBIENTE: "AIRE_AMBIENTE",
   REINTUBACION_INMEDIATA: null
 };
 
 /** La musculatura accesoria se observa con via aerea natural (oxigeno, CNAF o VNI) y con alto flujo por TQT. */
 export function pideMusculaturaAccesoria(m: Modalidad): boolean {
-  return GRUPO_MODALIDAD[m] === "OXIGENOTERAPIA" || GRUPO_MODALIDAD[m] === "VNI" || m === "CNAF_TQT";
+  return GRUPO_MODALIDAD[m] === "OXIGENOTERAPIA" || GRUPO_MODALIDAD[m] === "VNI" || GRUPO_MODALIDAD[m] === "SIN_SOPORTE" || m === "CNAF_TQT" || m === "VALVULA_FONACION";
 }
 
 /** Sugerencias para escribir la auscultacion (el campo es texto libre). Provisorias. */
@@ -472,6 +513,71 @@ export const NIVEL_POR_ACTIVIDAD: ReadonlyMap<string, 1 | 2 | 3 | 4> = new Map(
   NIVELES_TERAPIA_FISICA.flatMap((n) => n.items.map((i) => [i, n.nivel] as const))
 );
 
+/** Niveles de terapia fisica (KTM) del RCE. El nivel 4 o mas es bipedestacion: el PTO del REM. */
+export const NIVELES_KTM: readonly { readonly nivel: NivelKtm; readonly titulo: string }[] = [
+  { nivel: 1, titulo: "Nivel 1 · Protección muscular (no cooperador)" },
+  { nivel: 2, titulo: "Nivel 2 · Movilización en cama" },
+  { nivel: 3, titulo: "Nivel 3 · Sedente al borde de cama (SBC)" },
+  { nivel: 4, titulo: "Nivel 4 · Bipedestación" },
+  { nivel: 5, titulo: "Nivel 5 · Marcha" }
+];
+export const NIVEL_BIPEDESTACION: NivelKtm = 4;
+
+/** Por que no se hizo la terapia fisica del turno. */
+export const MOTIVOS_KTM_NO_REALIZADA: readonly string[] = [
+  ...MOTIVOS_CONTRAINDICACION_MOTORA,
+  "Paciente no coopera o rechaza",
+  "Procedimiento o examen en curso",
+  "Otro"
+];
+
+/** Las 9 razones del RCE para no hacer la PVE en el turno. */
+/**
+ * Motivo de la reintubación: la MISMA lista del RCE (fReintubRaz), para que el formulario del PC
+ * venga prellenado (Diego, 24-nov-2026: «ambas» — la lista y la hipótesis en texto libre).
+ */
+export const MOTIVOS_REINTUBACION: readonly string[] = [
+  "Falla respiratoria post extubación",
+  "Mal manejo de secreciones (no deglute)",
+  "No protege VA",
+  "Edema laríngeo post extubación",
+  "Compromiso de conciencia",
+  "Debilidad muscular respiratoria",
+  "Broncoespasmo",
+  "Extubación accidental",
+  "Otra"
+];
+
+/**
+ * Por qué no se hizo la PVE: las del Protocolo de Destete y Extubación de la unidad, en DOS niveles que
+ * no se mezclan (Diego, 19-sep-2026, acuerdo 2.5 de NEXT; aquí y en el RCE desde el 25-nov):
+ * «no aplica el protocolo» vale para el episodio; el «criterio de la evaluación diaria», solo para hoy.
+ * Mismos textos que el desplegable del RCE (fPveSCraz): el prellenado los elige por texto.
+ */
+export const RAZONES_PVE_NO_REALIZADA_GRUPOS: readonly { readonly grupo: string; readonly razones: readonly string[] }[] = [
+  { grupo: "No aplica el protocolo (vale para el episodio)", razones: ["Adecuación del esfuerzo terapéutico", "VMI menor a 24 horas", "VM domiciliaria"] },
+  {
+    grupo: "Criterio de la evaluación diaria (vale para hoy)",
+    razones: [
+      "Cuadro clínico no resuelto",
+      "Inestabilidad hemodinámica",
+      "Parámetros de oxigenación / ventilación alterados",
+      "Infección activa",
+      "Conciencia o sedación que no permita SAS 3-4",
+      "Ausencia de esfuerzo respiratorio",
+      "Inestabilidad metabólica",
+      "Anemia"
+    ]
+  }
+];
+export const RAZONES_PVE_NO_REALIZADA: readonly string[] = [...RAZONES_PVE_NO_REALIZADA_GRUPOS.flatMap((g) => g.razones), "Otra"];
+
+export const ETIQUETA_EDUCACION: Readonly<Record<DestinatarioEducacion, string>> = {
+  FAMILIA: "a la familia",
+  PACIENTE: "al paciente",
+  CUIDADOR: "al cuidador"
+};
+
 export const PROCEDIMIENTOS_MEDICOS: readonly string[] = [
   "Punción lumbar",
   "Traqueostomía percutánea en box",
@@ -498,6 +604,10 @@ export const ETIQUETA_MOTIVO_SIN_PVE: Readonly<Record<MotivoExtubacionSinPve, st
   AET: "adecuación del esfuerzo terapéutico",
   VENTILACION_DOMICILIARIA: "ventilación mecánica domiciliaria",
   AGITACION_PSICOMOTORA: "agitación psicomotora",
+  // Las dos que tenía el RCE y no el celular (25-nov-2026): ahora la lista es la misma en los dos.
+  DEPENDIENTE_PRESION_POSITIVA: "dependiente de presión positiva",
+  POST_PABELLON: "post pabellón",
+  CRITERIO_CLINICO: "criterio clínico / indicación médica",
   OTRO: "otro motivo"
 };
 
@@ -524,10 +634,29 @@ export const ETIQUETA_DISPOSITIVO: Readonly<Record<DispositivoPosterior, string>
 // ---------------------------------------------------------------------------
 
 /** Las 18 camas de la UCI. Una cama sin episodio activo esta libre: se puede ingresar desde el celular. */
-export const CAMAS_UNIDAD: readonly string[] = Array.from({ length: 18 }, (_, i) => `UCI-${String(i + 1).padStart(2, "0")}`);
+const CAMAS_REALES: readonly string[] = Array.from({ length: 18 }, (_, i) => `UCI-${String(i + 1).padStart(2, "0")}`);
+/**
+ * Camas de prueba (Diego, 23-nov-2026): las mismas del RCE, que las crea a continuación de las 18
+ * reales (19 y 20). Se muestran como «Cama de prueba 1/2» y solo las ve quien tiene acceso a lo que
+ * está en prueba (columna «museo» de la hoja usuarios).
+ */
+export const CAMAS_PRUEBA: readonly string[] = ["UCI-19", "UCI-20"];
+const _camas: string[] = [...CAMAS_REALES];
+/** Las camas que ve esta sesión: las 18 reales y, si corresponde, las de prueba. */
+export const CAMAS_UNIDAD: readonly string[] = _camas;
+let _conPrueba = false;
+export function mostrarCamasPrueba(si: boolean): void {
+  _conPrueba = si;
+  _camas.length = 0;
+  _camas.push(...CAMAS_REALES, ...(si ? CAMAS_PRUEBA : []));
+}
+export const camasPruebaVisibles = (): boolean => _conPrueba;
+export const esCamaPrueba = (cama: string): boolean => CAMAS_PRUEBA.includes(cama);
 
 /** "UCI-02" -> "Cama 2": como se nombra la cama en voz alta. */
 export function nombreCama(cama: string): string {
+  const i = CAMAS_PRUEBA.indexOf(cama);
+  if (i !== -1) return `Cama de prueba ${i + 1}`;
   const n = /(\d+)\s*$/.exec(cama)?.[1];
   return n ? `Cama ${Number(n)}` : cama;
 }
@@ -579,6 +708,21 @@ export const ETIQUETA_MOTIVO_EGRESO: Readonly<Record<MotivoEgreso, string>> = {
   FALLECIMIENTO: "Fallecimiento",
   OTROS: "Otros (p. ej. traslado a otro hospital)"
 };
+
+/**
+ * Destinos de egreso (los del RCE). El motivo del REM sale del destino: las salas y el domicilio
+ * son alta, otro hospital o ELEAM son «otros», y anatomia patologica es fallecimiento.
+ */
+export const DESTINOS_EGRESO: readonly { readonly grupo: string; readonly destinos: readonly string[]; readonly motivo: MotivoEgreso }[] = [
+  { grupo: "Salas del hospital", destinos: ["Medicina", "Cirugía", "Traumatología", "Neurología/Neurocirugía", "Pediatría", "Pensionado", "Psiquiatría", "UGA", "UTI"], motivo: "ALTA" },
+  { grupo: "Egreso externo", destinos: ["Domicilio"], motivo: "ALTA" },
+  { grupo: "Otro establecimiento", destinos: ["Otro hospital", "ELEAM"], motivo: "OTROS" },
+  { grupo: "Fallecimiento", destinos: ["Fallecimiento (anatomía patológica)"], motivo: "FALLECIMIENTO" }
+];
+
+export function motivoDeDestino(destino: string): MotivoEgreso | null {
+  return DESTINOS_EGRESO.find((g) => g.destinos.includes(destino))?.motivo ?? null;
+}
 
 export function textoCategoriaRem(c: CategoriaRem | null): string {
   return c ?? "categoría REM pendiente";

@@ -1,0 +1,17 @@
+from django.urls import include, path
+
+from tens import ensayo, vistas
+
+urlpatterns = [
+    path("salud", vistas.salud),
+    path("exec", vistas.entrada),
+    # Pantalla de coordinación (sesión, CSRF y segundo factor); la API del teléfono sigue sin CSRF ni cookie.
+    path("coordinacion/", include("coordinacion.urls")),
+    path("", vistas.entrada),
+    # Modo de ensayo: responden 404 si KAPTUS_ENSAYO está apagado (lo decide la vista en cada petición).
+    path("_ensayo/censo", ensayo.vista_censo),
+    path("_ensayo/reloj", ensayo.vista_reloj),
+    path("_ensayo/apagar-censo", ensayo.vista_apagar_censo),
+    path("_ensayo/registros", ensayo.vista_registros),
+    path("_ensayo/pertenencias", ensayo.vista_pertenencias),
+]

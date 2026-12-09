@@ -59,6 +59,10 @@ export function unaVentilacion(over: Partial<Ventilacion> = {}): Ventilacion {
     temperatura: null,
     fuga: null,
     presionMax: null,
+    ie: null,
+    // La compliance estatica se anota (la del ventilador); 43 = 430 ml / ΔP 10.
+    compliance: 43,
+    pOclusion: null,
     musculaturaAccesoria: null,
     ...over
   };

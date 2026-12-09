@@ -1,4 +1,4 @@
-import { normalizarControl } from "@core/index";
+import { DUPLICADO_CERRADO, normalizarControl, sinAnulados } from "@core/index";
 import type { Control, Episodio, EventoClinico, IdentidadPaciente, ValidacionApk } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { useConsulta } from "../app/hooks";
@@ -53,9 +53,10 @@ export function useDatosUnidad(): DatosUnidad {
       ]);
       return {
         episodios,
-        todosEpisodios: ultimaVersion(todos),
+        // 6-dic-2026: un episodio repetido que el celular cerró solo no es un egreso: no cuenta en el REM ni en el archivo.
+        todosEpisodios: ultimaVersion(todos).filter((e) => e.egreso?.destino !== DUPLICADO_CERRADO),
         controles: agrupar(controles.map(normalizarControl)),
-        eventos: agrupar(eventos),
+        eventos: agrupar(sinAnulados(eventos)),
         apks: agrupar(apks),
         identidades: new Map(ids.map((i) => [i.episodioId, i] as const)),
         pendientesPurga: ultimaVersion(todos).filter((e) => !e.activo && ids.some((i) => i.episodioId === e.id))

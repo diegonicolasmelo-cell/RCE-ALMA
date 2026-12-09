@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Lock, Wifi, WifiOff } from "lucide-react";
 import {
   apkVigente,
+  soloLectura,
   completarBorrador,
   describirEvento,
   eventosSinMonitorizar,
@@ -16,14 +17,20 @@ import {
   momentoDeEvaluacion,
   momentoPreciso,
   transicionSoporte,
+  estadoFlujoPve,
   nombreCama,
   volumenObjetivoMl,
   turnoDe,
   validarBorrador,
   horasDeVm,
-  textoVm
+  textoVm,
+  buscarProfesional,
+  firmarApk,
+  inicialesDe,
+  marcasPorDefecto,
+  mostrarCamasPrueba
 } from "@core/index";
-import type { BorradorControl, Episodio } from "@core/index";
+import type { BorradorControl, DispositivoPosterior, Episodio, EventoClinico } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { useAhora, useConsulta, useOnline } from "../app/hooks";
 import { leerMeta } from "../datos/db";
@@ -32,8 +39,9 @@ import type { ErrorSync } from "../datos/sync";
 import { ReconectarCelular } from "../app/ConectarCelular";
 import { temaEfectivo, useApp } from "../app/store";
 import { AZUL_MARINO, CabeceraMarca, PaisajeCoquimbo, FONDO_DIA, FONDO_NOCHE, useColorBarras } from "../app/Marca";
-import { Ayuda, EVENTO_ATRAS, BarraInferior, CabeceraInicio, HojaMas, MisControles, PanelAvisos, PanelCuenta, TituloVista, avisosDe, useBarraOculta } from "./Inicio";
+import { Ayuda, EVENTO_ATRAS, BarraInferior, CabeceraInicio, HojaMas, MisControles, PanelAvisos, PanelCuenta, TituloVista, avisosDe, avisosMedico, useBarraOculta } from "./Inicio";
 import type { AccionMas, EstadoSync, ResumenCama } from "./Inicio";
+import { Paisaje } from "./Paisaje";
 import type { TabCelular } from "../app/store";
 import { horaDe, nuevoId } from "../app/util";
 import { baseEvento } from "./eventos-ui";
@@ -48,18 +56,24 @@ import type { SegmentoId, TabControl as TabDeControl } from "./pasos";
 import { TabConciencia } from "./TabConciencia";
 import { TabControl } from "./TabControl";
 import { TabEventos } from "./TabEventos";
+import { EntregaCel } from "./EntregaCel";
+import { RondaCel } from "./RondaCel";
 import { ElegirCamas, claveMisCamas } from "./ElegirCamas";
 import { Evaluaciones } from "./Evaluaciones";
 import { ListaCamas } from "./ListaCamas";
 import { CLAVE_CODIGO_PCR, CodigoPcr } from "./CodigoPcr";
 import { TabKine } from "./TabKine";
 import { TabPve } from "./TabPve";
+import { useCargarPacientesRce } from "./pacientesRce";
 
+// Solo el médico la abre: se carga bajo demanda y el celular del kinesiólogo parte más liviano.
+const VistaMedico = lazy(() => import("./VistaMedico").then((m) => ({ default: m.VistaMedico })));
+
+// 25-nov-2026 (Diego): el control es SOLO control. Secreciones, tos y deglución van al final del control (también
+// en ventilados), la auscultación sale y los eventos se registran en su pantalla (tarjeta → Eventos, o el «+»).
 const TABS: readonly (readonly [TabCelular, string])[] = [
   ["control", "Control"],
-  ["kine", "Kine resp. · APK"],
-  ["motora", "Kine motora"],
-  ["eventos", "Eventos"]
+  ["kine", "APK"]
 ];
 
 export function Celular() {
@@ -82,10 +96,24 @@ export function Celular() {
   const setSesion = useApp((s) => s.setSesion);
   const franja = useFranja();
   const online = useOnline();
-  const ahora = useAhora(1000);
+  // Cada 30 s alineado al reloj (cambia justo al cambiar el minuto), no cada segundo: un tic por segundo
+  // re-renderizaba todo el árbol del celular. Nada de aquí muestra segundos (el cronómetro del código PCR
+  // tiene su propio reloj). Lo que se GUARDA usa la hora real del momento (new Date()), no este valor.
+  const ahora = useAhora(30_000);
+  useCargarPacientesRce();
 
-  const episodios = useConsulta(() => repo.episodiosActivos(), [repo], []);
-  const esMia = (e: { cama: string; rutTitular: string }): boolean => (misCamas ? misCamas.includes(e.cama) : e.rutTitular === sesion.rut);
+  // Camas de prueba (23-nov-2026): solo para quien ve lo que está en prueba (columna «museo») o es tester
+  // (columna «tester», 28-nov-2026: Álvaro).
+  mostrarCamasPrueba(buscarProfesional(sesion.rut)?.museo === true || buscarProfesional(sesion.rut)?.tester === true);
+  // Un paciente por cama, la misma regla que la lista (repo.camasActivas): con un ingreso duplicado, «Guardar y
+  // siguiente» no vuelve a mostrar al mismo paciente, y el control ve los registros de todos sus episodios.
+  const camas = useConsulta(() => repo.camasActivas(), [repo], []);
+  const episodios = useMemo(() => camas.map((c) => c.ep), [camas]);
+  /** Los episodios del mismo paciente que se muestran juntos con `id` (el propio, si no tiene repetidos). */
+  const grupoDe = (id: string): readonly string[] => camas.find((c) => c.juntados.includes(id))?.juntados ?? [id];
+  // Médico UCI (24-nov-2026): solo lectura, ve todas las camas como si fueran suyas (orden y Entrega).
+  const lectura = soloLectura(sesion.rol);
+  const esMia = (e: { cama: string; rutTitular: string }): boolean => lectura || (misCamas ? misCamas.includes(e.cama) : e.rutTitular === sesion.rut);
   const mias = episodios.filter(esMia);
 
   // Un codigo PCR en curso manda: al abrir la app se vuelve a el.
@@ -96,22 +124,27 @@ export function Celular() {
   // Sesion restaurada: recuperar las camas de hoy; si nunca las eligio, preguntarlas.
   useEffect(() => {
     if (misCamas !== null) return;
+    if (lectura) { setMisCamas([]); if (useApp.getState().vista === "elegir") useApp.setState({ vista: "camas" }); return; }
     void leerMeta<string[]>(db, claveMisCamas(sesion.rut)).then((g) => {
       if (g) setMisCamas(g);
       else useApp.setState({ vista: "elegir" });
     });
-  }, [db, sesion.rut, misCamas, setMisCamas]);
+  }, [db, sesion.rut, misCamas, setMisCamas, lectura]);
   // El paciente elegido se busca tambien directo en la base: recien ingresado, la lista de
   // activos todavia no lo trae y no hay que saltar a otra cama mientras tanto.
   const elegido = useConsulta<Episodio | null | "cargando">(async () => (camaId ? (await db.episodios.get(camaId)) ?? null : null), [db, camaId], "cargando");
   const buscandoElegido = camaId !== null && elegido === "cargando" && !episodios.some((e) => e.id === camaId);
   const ep = buscandoElegido
     ? null
-    : episodios.find((e) => e.id === camaId) ?? (elegido !== "cargando" && elegido?.activo ? elegido : null) ?? mias[0] ?? episodios[0] ?? null;
+    : episodios.find((e) => e.id === camaId) ?? (camaId ? camas.find((c) => c.juntados.includes(camaId))?.ep : undefined) ?? (elegido !== "cargando" && elegido?.activo ? elegido : null) ?? mias[0] ?? episodios[0] ?? null;
 
-  const controles = useConsulta(() => (ep ? repo.controlesDe(ep.id) : []), [repo, ep?.id], []);
-  const eventos = useConsulta(() => (ep ? repo.eventosDe(ep.id) : []), [repo, ep?.id], []);
-  const apks = useConsulta(() => (ep ? repo.apkDe(ep.id) : []), [repo, ep?.id], []);
+  // De TODOS los episodios del paciente (si quedo repetido en su cama), en orden de hora.
+  const idsPaciente = ep ? grupoDe(ep.id).join(",") : "";
+  const deTodos = async <T extends { registradoEn: string }>(leer: (id: string) => Promise<readonly T[]>): Promise<readonly T[]> =>
+    idsPaciente ? (await Promise.all(idsPaciente.split(",").map(leer))).flat().sort((a, b) => a.registradoEn.localeCompare(b.registradoEn)) : [];
+  const controles = useConsulta(() => deTodos((id) => repo.controlesDe(id)), [repo, idsPaciente], []);
+  const eventos = useConsulta(() => deTodos((id) => repo.eventosDe(id)), [repo, idsPaciente], []);
+  const apks = useConsulta(() => deTodos((id) => repo.apkDe(id)), [repo, idsPaciente], []);
   const pendientes = useConsulta(() => sync.pendientes(), [sync], 0);
   const errorSync = useConsulta(() => leerMeta<ErrorSync>(db, CLAVE_ERROR_SYNC), [db], undefined);
   /** «Sincronizar ahora»: no espera el reintento programado y dice que paso. */
@@ -124,9 +157,9 @@ export function Celular() {
 
   // --- Inicio: resumen de las camas (avisos y «Controles»), apariencia y paneles ---
   // Solo se calcula en las vistas del inicio: dentro de un paciente no se muestra y no debe competir con su registro.
-  const enInicio = vista === "camas" || vista === "controles" || vista === "ayuda";
+  const enInicio = vista === "camas" || vista === "controles" || vista === "ayuda" || vista === "entrega" || vista === "ronda" || vista === "paisaje";
   const resumen = useConsulta<readonly ResumenCama[]>(
-    async () => (enInicio ? Promise.all((await repo.episodiosActivos()).map(async (e) => ({ ep: e, controles: await repo.controlesDe(e.id), eventos: await repo.eventosDe(e.id) }))) : []),
+    async () => (enInicio ? (await repo.camasActivas()).map((c) => ({ ep: c.ep, controles: c.controles, eventos: c.eventos })) : []),
     [repo, enInicio],
     []
   );
@@ -317,7 +350,8 @@ export function Celular() {
 
   const turno = turnoDe(ahora);
   const estadoSync: EstadoSync = { online, pendientes, noSube: Boolean(errorSync) && pendientes > 0, sincronizar: () => void sincronizarAhora() };
-  const avisos = avisosDe(resumen, estadoSync);
+  // El médico no tiene tareas de kinesiología: sin campana de pendientes.
+  const avisos = lectura ? avisosMedico(resumen, (rut) => buscarProfesional(rut)?.rol === "MEDICO", ahora) : avisosDe(resumen, estadoSync, esMia, ahora);
   /** Franja fina de las vistas de un paciente: quien registra, el turno y la conexion. */
   const cabecera = (
       <div className="cel-top">
@@ -327,21 +361,22 @@ export function Celular() {
         </button>
       </div>
   );
-  const cabeceraInicio = <CabeceraInicio nombre={sesion.nombre} sync={estadoSync} nAvisos={avisos.length} onAvisos={() => setPanel("avisos")} onCuenta={() => setPanel("cuenta")} />;
+  const conMuseo = buscarProfesional(sesion.rut)?.museo === true;
+  const cabeceraInicio = <CabeceraInicio nombre={sesion.nombre} sync={estadoSync} nAvisos={avisos.length} onAvisos={() => setPanel("avisos")} onCuenta={() => setPanel("cuenta")} {...(conMuseo ? { onMuseo: () => irA("paisaje") } : {})} />;
   /** Las vistas del inicio: saludo arriba, barra abajo, y encima la hoja del «+» y los paneles. */
   const marcoInicio = (contenido: JSX.Element, v: typeof vista = vista): JSX.Element => (
     <div
-      className="app-cel inicio"
+      className={`app-cel inicio${lectura ? " medico" : ""}`}
       onTouchStart={(e) => { const x = e.touches[0]?.clientX ?? 0; toque.current = x > window.innerWidth - 28 ? x : null; }}
       onTouchMove={(e) => { if (toque.current !== null && toque.current - (e.touches[0]?.clientX ?? 0) > 44) { toque.current = null; setPanel("cuenta"); } }}
     >
       {cabeceraInicio}
       {avisoLlave}
       {contenido}
-      <BarraInferior vista={v} oculta={barraOculta} onIr={(x) => irA(x)} onMas={() => setHojaMas("menu")} onEvaluar={() => setHojaMas("evaluacion")} />
-      {hojaMas && <HojaMas key={hojaMas} accionInicial={hojaMas === "menu" ? null : hojaMas} episodios={episodios} esMia={esMia} onCerrar={() => setHojaMas(null)} />}
+      {!lectura && <BarraInferior vista={v} oculta={barraOculta} soloLectura={lectura} onIr={(x) => irA(x)} onMas={() => setHojaMas("menu")} onEvaluar={() => setHojaMas("evaluacion")} />}
+      {hojaMas && !lectura && <HojaMas key={hojaMas} accionInicial={hojaMas === "menu" ? null : hojaMas} episodios={episodios} esMia={esMia} onCerrar={() => setHojaMas(null)} />}
       {panel === "cuenta" && <PanelCuenta nombre={sesion.nombre} rol={sesion.rol} turno={turno} nMias={mias.length} sync={estadoSync} onCerrar={() => setPanel(null)} onSalir={() => setSesion(null)} />}
-      {panel === "avisos" && <PanelAvisos avisos={avisos} onCerrar={() => setPanel(null)} />}
+      {panel === "avisos" && <PanelAvisos avisos={avisos} medico={lectura} onCerrar={() => setPanel(null)} />}
       <TecladoPropio />
     </div>
   );
@@ -349,10 +384,19 @@ export function Celular() {
     ? <><TituloVista>Controles</TituloVista><MisControles resumen={resumen} rut={sesion.rut} ahora={ahora} /></>
     : vista === "ayuda"
       ? <><TituloVista>Ayuda</TituloVista><Ayuda sync={estadoSync} /></>
-      : null;
+      : vista === "entrega"
+        ? <><TituloVista>Entrega</TituloVista><EntregaCel resumen={resumen.filter((r) => esMia(r.ep))} ahora={ahora} /></>
+      : vista === "ronda"
+        ? <><TituloVista>Ronda de equipos</TituloVista><RondaCel resumen={resumen} ahora={ahora} rutAutor={sesion.rut} /></>
+      : vista === "paisaje" && conMuseo
+        ? <><TituloVista>Museo</TituloVista><Paisaje autor={sesion.rut} /></>
+        : null;
 
   // Sin pacientes (o con la cama elegida ya dada de alta): las camas de la unidad, con las
   // libres listas para ingresar a pie de cama. Nunca una pantalla sin salida.
+  // Solo lectura: ninguna vista que registre (control, eventos, evaluaciones, PVE, ronda, código PCR).
+  // 30-nov-2026 (Diego): el médico ve UNA pantalla (camas en una línea, la sábana al tocar), sin menú.
+  if (lectura) return marcoInicio(<Suspense fallback={<p className="muted" style={{ padding: 16 }}>Cargando…</p>}><VistaMedico /></Suspense>, "camas");
   if (buscandoElegido && vista === "cama") return <div className="app-cel">{cabecera}<p className="muted" style={{ padding: 16 }}>Cargando…</p></div>;
   if (vista === "pcr") return <div className="app-cel"><CodigoPcr /><TecladoPropio /></div>;
   if (vista === "elegir") return <div className="app-cel inicio elegir"><CabeceraMarca mini />{cabeceraInicio}<ElegirCamas /><PaisajeCoquimbo />{panel === "cuenta" && <PanelCuenta nombre={sesion.nombre} rol={sesion.rol} turno={turno} nMias={mias.length} sync={estadoSync} onCerrar={() => setPanel(null)} onSalir={() => setSesion(null)} />}</div>;
@@ -368,14 +412,23 @@ export function Celular() {
   const prono = estadoProno(eventos, ahora);
 
   const guardar = async (ir: "camas" | "siguiente" | "anterior" = "camas"): Promise<void> => {
+    // «Guardar y firmar APK» (25-nov-2026, Diego): si quien guarda no la firmó en este turno, al guardar
+    // se firma sola (todo en 1, como el botón de la APK) y se avisa «APK firmada». Una APK que NO cumple
+    // se sigue marcando a mano en la pestaña APK.
+    const apkActual = apkVigente(apks, ep.id, new Date(), sesion.rut);
+    const sinApk = apkActual === null;
+    // Extubación desde el modo (28-nov-2026): el control se valida con la vía con que QUEDA el paciente.
+    const extubando = !!b.extubar && ep.viaAereaActual === "TET";
     const problemas = validarBorrador(b, {
-      apkVigente: apkVigente(apks, ep.id, new Date(), sesion.rut),
-      viaAerea: ep.viaAereaActual,
+      apkVigente: apkActual,
+      viaAerea: extubando ? "NATURAL" : ep.viaAereaActual,
       modalidadAnterior: ultimo?.ventilacion.modalidad ?? null,
       ahora: new Date()
-    });
+    }).filter((p) => !(sinApk && p.campo === "apk" && /firmar la APK/.test(p.mensaje)));
     if (problemas.length > 0) {
-      const primero = problemas[0];
+      // Un valor imposible no «falta»: está en la casilla equivocada (24-nov-2026). Se va primero a esa.
+      const imposibles = problemas.filter((p) => p.mensaje.includes("no es posible"));
+      const primero = imposibles[0] ?? problemas[0];
       if (primero) {
         const u = ubicacionDeCampo(primero.campo);
         setTab(u.tab);
@@ -384,20 +437,50 @@ export function Celular() {
           setTimeout(() => document.querySelector<HTMLElement>(`#cuerpo [data-campo="${primero.campo}"]`)?.focus(), 80);
         } else pedirSegmento(u.seg);
       }
-      avisar(`Falta: ${problemas.map((p) => p.mensaje).join(", ")}.`);
+      avisar(imposibles.length ? `Revisa: ${imposibles.map((p) => p.mensaje).join("; ")}.` : `Falta: ${problemas.map((p) => p.mensaje).join(", ")}.`);
       return;
     }
     const t = new Date();
+    let apkRecien = false;
+    if (sinApk) {
+      const prof = buscarProfesional(sesion.rut);
+      await repo.firmarApk(firmarApk({ id: nuevoId(), episodioId: ep.id, rutAutor: sesion.rut, siglas: inicialesDe(prof?.nombre ?? ""), ahora: t, marcas: marcasPorDefecto(ep.viaAereaActual) }));
+      apkRecien = true;
+    }
     // La hora que vale es la REAL del control (puede ser unos minutos antes de guardarlo).
     const horaReal = momentoDeEvaluacion(b.horaControl || horaDe(t), t);
     const realControl = horaReal ? momentoPreciso(horaReal, t) : t;
     // Si se llego aqui desde un evento, este control lo monitoriza y queda ligado a el.
     const pendiente = useApp.getState().eventoMonitorizar;
-    const ligado = pendiente?.episodioId === ep.id ? pendiente : null;
-    const control = { ...materializarControl(b, { id: nuevoId(), numero: controles.length + 1, ahora: realControl, viaAerea: ep.viaAereaActual, monitoreo: ep.monitoreo }), ...(ligado ? { eventoId: ligado.eventoId } : {}) };
-    await repo.guardarControl(control);
+    let ligado = pendiente?.episodioId === ep.id ? pendiente : null;
+    // Extubación programada fuera de protocolo, elegida en el modo (Diego, 28-nov-2026: «que quede de forma
+    // inmediata una monitorización»): primero el evento con su motivo y su hora real; el control queda ligado a
+    // él y además cuenta como el control inmediato post extubación de la vigilancia de la PVE.
+    let extEv: EventoClinico | null = null;
+    const extPorProtocolo = extubando && !!b.extubar?.conPve;
+    if (extubando && (b.extubar?.motivo || extPorProtocolo)) {
+      const realExt = momentoDeEvaluacion(b.extubar?.hora || horaDe(t), t) ?? t;
+      const disp: DispositivoPosterior = b.modalidad === "CNAF" ? "CNAF" : b.modalidad === "VNI_CPAP" || b.modalidad === "VNI_ST" ? "VMNI" : b.modalidad === "AIRE_AMBIENTE" ? "AIRE_AMBIENTE" : "O2_CONVENCIONAL";
+      // Tras una PVE superada la extubación es POR PROTOCOLO (Diego, 7-dic-2026): sin motivo «sin PVE».
+      extEv = { ...baseEvento(ep, sesion.rut, realExt), tipo: "EXTUBACION_PROGRAMADA", dispositivo: disp, ...(extPorProtocolo ? {} : { sinPve: b.extubar?.motivo }) } as EventoClinico;
+      await repo.registrarEvento(extEv);
+      ligado = { episodioId: ep.id, eventoId: extEv.id, texto: extPorProtocolo ? "Extubación (PVE superada)" : "Extubación fuera de protocolo", hora: extEv.hora };
+    }
+    const enControl = extEv && realControl.getTime() <= new Date(extEv.registradoEn).getTime() ? new Date(new Date(extEv.registradoEn).getTime() + 1000) : realControl;
+    const control = { ...materializarControl(b, { id: nuevoId(), numero: controles.length + 1, ahora: enControl, viaAerea: extEv ? "NATURAL" : ep.viaAereaActual, monitoreo: ep.monitoreo }), ...(ligado ? { eventoId: ligado.eventoId } : {}) };
+    // Un control normal que cae en un momento post extubación (30, 60, 120 min) queda como esa reevaluación.
+    const momentoPost = extEv ? "EXTUB" : estadoFlujoPve(eventos, realControl).bloque?.momentos.find((m) => m.estado === "TOCA")?.id ?? null;
+    const automaticos = await repo.guardarControl(control);
+    if (momentoPost) {
+      const g = control.glasgow;
+      await repo.registrarEvento({ ...baseEvento(ep, sesion.rut, new Date(new Date(control.registradoEn).getTime() + 1)), tipo: "REEVAL_POST_EXTUB", momento: momentoPost,
+        fc: control.fc, pam: control.pas !== null && control.pad !== null ? Math.round((control.pas + 2 * control.pad) / 3) : null, gcs: null,
+        ...(g && g.ocular !== null && g.verbal !== null && g.motora !== null ? { glasgow: `${g.ocular}-${g.verbal}-${g.motora}` } : {}),
+        fr: control.ventilacion.frTotal, fio2: control.ventilacion.fio2, spo2: control.spo2, trabajoResp: "", manejoSecreciones: "" } as EventoClinico);
+    }
     // Cambio de soporte (p. ej. CPAP+PS a tubo T / HME): desvinculacion o reconexion, con su hora real.
-    const tr = transicionSoporte(ultimo?.ventilacion.modalidad ?? null, b.modalidad, ep.viaAereaActual);
+    // Extubar no es desvincular (Diego, 7-dic-2026): con extubación no se registra desvinculación.
+    const tr = extubando ? null : transicionSoporte(ultimo?.ventilacion.modalidad ?? null, b.modalidad, ep.viaAereaActual);
     if (tr) {
       const real = momentoDeEvaluacion(b.horaEvento || horaDe(t), t) ?? t;
       await repo.registrarEvento({ ...baseEvento(ep, sesion.rut, t), hora: horaDe(real), realizadaEn: real.toISOString(), tipo: tr.tipo, desde: tr.desde, hasta: tr.hasta });
@@ -410,9 +493,12 @@ export function Celular() {
     const destino = ir === "siguiente" ? siguientePaciente : ir === "anterior" ? anteriorPaciente : null;
     if (destino) irA("cama", destino.id);
     else irA("camas");
-    const conEvento = tr ? ` ${tr.texto} registrada.` : ligado ? ` Ligado a: ${ligado.texto}.` : "";
+    const etiq: Record<string, string> = { EXTUB: "inmediato", "30MIN": "de 30 min", "60MIN": "de 60 min", "120MIN": "de 120 min" };
+    const conEvento = (extEv ? ` ${extPorProtocolo ? "Extubación por protocolo" : "Extubación fuera de protocolo"} registrada: este control es el inmediato post extubación; los de 30, 60 y 120 min son controles normales.` : momentoPost ? ` Queda como el control ${etiq[momentoPost] ?? "de reevaluación"} post extubación.` : tr ? ` ${tr.texto} registrada.` : ligado ? ` Ligado a: ${ligado.texto}.` : "") +
+      (automaticos.length ? ` Registrado solo: ${automaticos.map((e) => (e.tipo === "FIN_BNM" ? "suspensión de BNM" : e.tipo === "SUSPENSION_DVA" ? "suspensión de DVA" : "suspensión de sedación")).join(" y ")}.` : "");
     const sigue = destino ? ` Sigue ${nombreCama(destino.cama)}.` : "";
-    avisar(online ? `Guardado ${ep.cama} ${control.hora}.${conEvento}${sigue}` : `Guardado ${ep.cama} ${control.hora}.${conEvento}${sigue} Sin señal: se sube cuando vuelva la conexión.`);
+    const apkTxt = apkRecien ? " APK firmada." : "";
+    avisar(online ? `Guardado ${ep.cama} ${control.hora}.${apkTxt}${conEvento}${sigue}` : `Guardado ${ep.cama} ${control.hora}.${apkTxt}${conEvento}${sigue} Sin señal: se sube cuando vuelva la conexión.`);
     void sync.ciclo();
   };
 

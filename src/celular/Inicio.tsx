@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleHelp,
+  ClipboardCheck,
   ClipboardList,
   Flag,
   Droplet,
@@ -21,7 +22,6 @@ import {
   Mic,
   History,
   Moon,
-  Palette,
   Plus,
   RefreshCw,
   Sun,
@@ -29,19 +29,20 @@ import {
   Timer,
   UserPlus,
   Wifi,
+  Wrench,
   WifiOff,
-  X
-} from "lucide-react";
-import { CAMAS_UNIDAD, ETIQUETA_MODALIDAD, describirEvento, esViaAereaArtificial, etiquetaTurno, eventosSinMonitorizar, nombreCama } from "@core/index";
-import type { Control, Episodio, EventoClinico, TurnoGuardia } from "@core/index";
+  X } from "lucide-react";
+import { CAMAS_UNIDAD, contextoFiltros, ETIQUETA_MODALIDAD, describirEvento, esViaAereaArtificial, hallazgosPendientes, hallazgosSugeridos, sinAnulados, etiquetaTurno, etiquetaRol, eventosSinMonitorizar, nombreCama, turnoDe, turnosVisiblesMisControles, HORAS_GRACIA_MIS_CONTROLES } from "@core/index";
+import type { Control, ElementoCircuito, Episodio, EventoClinico, TurnoGuardia } from "@core/index";
+import { baseEvento } from "./eventos-ui";
 import { ACENTOS, useApp } from "../app/store";
-import { SabanaVista } from "../estacion/SabanaVista";
+import { FichaAlma } from "./FichaAlma";
 import { useServicios } from "../app/contexto";
 import { iniciarCodigoPcr } from "./CodigoPcr";
 import { avisoVozLeido, marcarAvisoVozLeido, motivoSinVoz, vozDisponible } from "./voz";
-import bannerDia from "../app/iconos/banner-dia.png?inline";
-import bannerNoche from "../app/iconos/banner-noche.png?inline";
-import type { Tema, VistaCelular } from "../app/store";
+import bannerDia from "../app/iconos/kaptus-dia.png?inline";
+import bannerNoche from "../app/iconos/kaptus-noche.png?inline";
+import type { Sesion, Tema, VistaCelular } from "../app/store";
 
 /**
  * El boton «atras» del telefono: antes de salir de la pantalla, cada ventana abierta (sabana, ingreso,
@@ -78,8 +79,8 @@ export interface EstadoSync {
   readonly sincronizar: () => void;
 }
 
-/** «Klgo. Diego Melo» -> «Diego Melo». */
-export const nombreSinTitulo = (nombre: string): string => nombre.replace(/^Klg[oa]\.?\s+/i, "");
+/** «Klgo. Diego Melo» -> «Diego Melo» (y «Int.» del interno). */
+export const nombreSinTitulo = (nombre: string): string => nombre.replace(/^(Klg[oa]|Int)\.?\s+/i, "");
 const inicial = (nombre: string): string => (nombreSinTitulo(nombre)[0] ?? "?").toUpperCase();
 
 export interface Aviso {
@@ -88,15 +89,50 @@ export interface Aviso {
   readonly titulo: string;
   readonly detalle: string;
   readonly episodioId?: string;
+  /** Aviso de filtro (29-nov-2026): el botón dice «Cambiar» y registra el cambio ahí mismo. */
+  readonly filtro?: ElementoCircuito;
+}
+
+/**
+ * Las alertas del médico (Diego, 7-dic-2026): «los eventos que anoten los kinesiólogos», sacando los cambios de
+ * filtros y TrachCare y la KTM. Tampoco entran los registros de trámite (correcciones, anulaciones, ronda de
+ * equipos, notas de entrega, controles de la PVE) ni lo que anotó un médico. Las de las últimas 12 horas, lo más
+ * nuevo arriba; las graves en rojo.
+ */
+const FUERA_ALERTA_MEDICO: ReadonlySet<string> = new Set(["CAMBIO_HMEF", "CAMBIO_FILTRO", "TERAPIA_FISICA", "ANULACION_EVENTO", "CORRECCION_EVENTO", "RONDA_EQUIPOS", "CAMBIO_EQUIPOS", "NOTA_ENTREGA", "CONTROL_PVE", "REEVAL_POST_EXTUB", "HISTORIA_MEDICA"]);
+const GRAVES_MEDICO: ReadonlySet<string> = new Set(["AUTOEXTUBACION", "REINTUBACION", "FALLA_POST_EXTUB", "PCR", "EVENTO_CENTINELA", "DECANULACION"]);
+export const HORAS_ALERTA_MEDICO = 12;
+export function avisosMedico(resumen: readonly ResumenCama[], esDeMedico: (rut: string) => boolean, ahora: Date = new Date()): Aviso[] {
+  const desde = ahora.getTime() - HORAS_ALERTA_MEDICO * 3600_000;
+  return resumen
+    .flatMap((r) => sinAnulados(r.eventos)
+      .filter((e) => !FUERA_ALERTA_MEDICO.has(e.tipo) && !esDeMedico(e.rutAutor) && Date.parse(e.registradoEn) >= desde && Date.parse(e.registradoEn) <= ahora.getTime() + 60_000)
+      .map((e) => ({ e, r })))
+    .sort((a, b) => (a.e.registradoEn < b.e.registradoEn ? 1 : -1))
+    .map(({ e, r }) => ({ id: e.id, tipo: GRAVES_MEDICO.has(e.tipo) ? "crit" : "warn", titulo: `${nombreCama(r.ep.cama)} · ${e.hora}`, detalle: describirEvento(e, r.eventos) }));
 }
 
 /** Lo pendiente: eventos sin su control de monitorización y lo que no sube. Nada que decida el clínico. */
-export function avisosDe(resumen: readonly ResumenCama[], sync: EstadoSync): Aviso[] {
+export function avisosDe(resumen: readonly ResumenCama[], sync: EstadoSync, esMia?: (e: Episodio) => boolean, ahora: Date = new Date()): Aviso[] {
   const lista: Aviso[] = [];
   for (const r of resumen) {
     const ultimo = r.controles.at(-1);
     for (const e of eventosSinMonitorizar(r.eventos, ultimo ? [ultimo] : [])) {
       lista.push({ id: e.id, tipo: "crit", titulo: `${nombreCama(r.ep.cama)} · Evento sin monitorización`, detalle: `${describirEvento(e, r.eventos)} · ${e.hora}`, episodioId: r.ep.id });
+    }
+    // Ronda y filtros (23-nov-2026): solo a quien tiene la cama. Lo que encontró la ronda queda hasta
+    // que se resuelve; y lo vencido aparece solo, aunque nadie haya pasado la ronda.
+    if (esMia && esMia(r.ep)) {
+      const p = hallazgosPendientes(r.eventos, ahora);
+      const vistos = new Set<string>();
+      if (p) for (const h of p.hallazgos) {
+        if (h.elemento) vistos.add(h.elemento);
+        lista.push({ id: `ronda-${p.ronda.id}-${h.texto}`, tipo: "warn", titulo: `${nombreCama(r.ep.cama)} · Ronda ${p.ronda.hora}`, detalle: h.texto, episodioId: r.ep.id, ...(h.elemento ? { filtro: h.elemento } : {}) });
+      }
+      if (esViaAereaArtificial(r.ep.viaAereaActual)) for (const h of hallazgosSugeridos(r.eventos, ahora, contextoFiltros(r.ep, r.controles))) {
+        if (h.elemento && vistos.has(h.elemento)) continue;
+        lista.push({ id: `filtro-${r.ep.id}-${h.elemento}`, tipo: "warn", titulo: `${nombreCama(r.ep.cama)} · Cambiar invasivo VAA`, detalle: h.texto, episodioId: r.ep.id, ...(h.elemento ? { filtro: h.elemento } : {}) });
+      }
     }
   }
   if (sync.noSube) lista.push({ id: "sync", tipo: "crit", titulo: "Lo registrado no está subiendo", detalle: `${sync.pendientes} por subir. Sigue guardado en este celular.` });
@@ -105,11 +141,14 @@ export function avisosDe(resumen: readonly ResumenCama[], sync: EstadoSync): Avi
 }
 
 /** Franja de arriba: «Hola, Diego Melo», el estado de la conexión, la campana y la cuenta. */
-export function CabeceraInicio({ nombre, sync, nAvisos, onAvisos, onCuenta }: { nombre: string; sync: EstadoSync; nAvisos: number; onAvisos: () => void; onCuenta: () => void }) {
+export function CabeceraInicio({ nombre, sync, nAvisos, onAvisos, onCuenta, onMuseo }: { nombre: string; sync: EstadoSync; nAvisos: number; onAvisos: () => void; onCuenta: () => void; onMuseo?: () => void }) {
   const textoSync = `${sync.online ? "" : "Sin señal"}${sync.pendientes > 0 ? `${sync.online ? "" : " · "}${sync.pendientes} por subir` : ""}${sync.noSube ? " · no sube" : ""}`;
   return (
     <div className="cel-top inicio-top">
-      <span className="hola">Hola, <b>{nombreSinTitulo(nombre)}</b></span>
+      {/* Tocar el nombre abre el Museo (solo para quien lo tiene habilitado en la hoja «usuarios»). */}
+      {onMuseo
+        ? <button type="button" className="hola hola-museo" aria-label="Museo" onClick={onMuseo}>Hola, <b>{nombreSinTitulo(nombre)}</b></button>
+        : <span className="hola">Hola, <b>{nombreSinTitulo(nombre)}</b></span>}
       <button type="button" className={`chip-sync${sync.noSube ? " mal" : ""}`} onClick={sync.sincronizar} aria-label="Sincronizar ahora">
         {sync.online ? <Wifi size={15} aria-hidden /> : <WifiOff size={15} aria-hidden />}
         {textoSync && <span>{textoSync}</span>}
@@ -162,11 +201,27 @@ const PESTANAS: readonly (readonly [VistaCelular, string, typeof BedDouble])[] =
   ["controles", "Controles", History]
 ];
 const PESTANAS_2: readonly (readonly [VistaCelular | "evaluar", string, typeof BedDouble])[] = [
-  ["evaluar", "Evaluaciones", ClipboardList],
-  ["ayuda", "Ayuda", CircleHelp]
+  // 25-nov-2026 (Diego): la Ronda de ventiladores reemplaza a Evaluaciones en la barra; las evaluaciones
+  // se abren desde la tarjeta de la cama.
+  ["ronda", "Ronda", Wrench],
+  // «Entrega» reemplaza a «Ayuda» en la barra (Diego, 22-nov-2026); la ayuda vive en el panel de la cuenta.
+  ["entrega", "Entrega", ClipboardCheck]
 ];
 
-export function BarraInferior({ vista, oculta, onIr, onMas, onEvaluar }: { vista: VistaCelular; oculta: boolean; onIr: (v: VistaCelular) => void; onMas: () => void; onEvaluar: () => void }) {
+export function BarraInferior({ vista, oculta, soloLectura = false, onIr, onMas, onEvaluar }: { vista: VistaCelular; oculta: boolean; soloLectura?: boolean; onIr: (v: VistaCelular) => void; onMas: () => void; onEvaluar: () => void }) {
+  // Médico UCI: Pacientes y Entrega. Sin «+» ni Evaluaciones (no registra nada).
+  if (soloLectura) {
+    return (
+      <nav className={`barra-inf solo-lectura${oculta ? " oculta" : ""}`} aria-label="Navegación">
+        {/* 28-nov-2026 (Diego): el médico ve la sábana en sí, no «los últimos controles»: sin la pestaña Controles. */}
+        {[...PESTANAS.filter(([k]) => k !== "controles"), ...PESTANAS_2.filter(([k]) => k !== "evaluar" && k !== "ronda")].map(([k, t, Icono]) => (
+          <button key={k} type="button" aria-current={vista === k ? "page" : undefined} onClick={() => onIr(k as VistaCelular)}>
+            <Icono size={21} aria-hidden /> {t}
+          </button>
+        ))}
+      </nav>
+    );
+  }
   return (
     <nav className={`barra-inf${oculta ? " oculta" : ""}`} aria-label="Navegación">
       {PESTANAS.map(([k, t, Icono]) => (
@@ -184,21 +239,25 @@ export function BarraInferior({ vista, oculta, onIr, onMas, onEvaluar }: { vista
   );
 }
 
-export type AccionMas = "ingresar" | "control" | "traslado" | "evento" | "pve" | "evaluacion" | "pcr";
+export type AccionMas = "ingresar" | "control" | "traslado" | "evento" | "pve" | "evaluacion" | "ronda" | "pcr" | "pauta22";
 
 const ACCIONES: readonly { grupo: string; items: readonly (readonly [AccionMas, string, typeof BedDouble])[] }[] = [
-  { grupo: "Urgente", items: [["pcr", "Código PCR", HeartPulse]] },
+  { grupo: "Urgente", items: [["pcr", "Código PCR", HeartPulse], ["pauta22", "Pauta 22 · Aspiración", ClipboardList]] },
   { grupo: "Pacientes", items: [["ingresar", "Ingresar", UserPlus], ["control", "Control", Activity], ["traslado", "Cambio de cama", ArrowLeftRight]] },
-  { grupo: "Eventos y evaluaciones", items: [["evento", "Evento", Flag], ["pve", "PVE", Timer], ["evaluacion", "Evaluación", ClipboardList]] }
+  { grupo: "Eventos y evaluaciones", items: [["evento", "Evento", Flag], ["pve", "PVE", Timer], ["evaluacion", "Evaluación", ClipboardList]] },
+  // Ronda de equipos (23-nov-2026): sala por sala, ventiladores y fechas de los filtros.
+  { grupo: "Unidad", items: [["ronda", "Ronda de equipos", Wrench]] }
 ];
 const TITULO_ACCION: Record<AccionMas, string> = {
+  ronda: "",
   ingresar: "¿En qué cama ingresa?",
   control: "¿De qué paciente es el control?",
   traslado: "¿A qué paciente le cambias la cama?",
   evento: "¿De qué paciente es el evento?",
   pve: "¿A qué paciente le haces la PVE?",
   evaluacion: "¿A qué paciente evalúas?",
-  pcr: ""
+  pcr: "",
+  pauta22: "¿A qué paciente le aplicas la pauta 22?"
 };
 
 /** Hoja del «+»: qué registrar y, después, en qué cama. Se cierra tocando fuera. */
@@ -216,6 +275,7 @@ export function HojaMas({ accionInicial, episodios, esMia, onCerrar }: { accionI
     onCerrar();
     if (accion === "control") irA("cama", ep.id);
     else if (accion === "evento") irA("eventos", ep.id);
+    else if (accion === "pauta22") { useApp.getState().pedirEvento("succion"); irA("eventos", ep.id); }
     else if (accion === "pve") irA("pve", ep.id);
     else if (accion === "evaluacion") irA("evaluacion", ep.id);
     else if (accion === "traslado") {
@@ -241,7 +301,7 @@ export function HojaMas({ accionInicial, episodios, esMia, onCerrar }: { accionI
                 <h3>{g.grupo}</h3>
                 <div className="tiles">
                   {g.items.map(([k, t, Icono]) => (
-                    <button key={k} type="button" className={`tile${k === "pcr" ? " urgente" : ""}`} onClick={() => { if (k === "pcr") { onCerrar(); void iniciarCodigoPcr(db, null); } else setAccion(k); }}>
+                    <button key={k} type="button" className={`tile${k === "pcr" ? " urgente" : ""}`} onClick={() => { if (k === "pcr") { onCerrar(); void iniciarCodigoPcr(db, null); } else if (k === "ronda") { onCerrar(); irA("ronda"); } else setAccion(k); }}>
                       <i><Icono size={28} strokeWidth={1.6} aria-hidden /></i>
                       {t}
                     </button>
@@ -281,11 +341,9 @@ export function HojaMas({ accionInicial, episodios, esMia, onCerrar }: { accionI
 const TEMAS: readonly (readonly [Tema, string, typeof Sun])[] = [["auto", "Automático", SunMoon], ["dia", "Día", Sun], ["noche", "Noche", Moon]];
 
 /** Panel lateral de la cuenta: quién soy, mis camas, la apariencia, la conexión y cerrar sesión. */
-export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir }: { nombre: string; rol: string; turno: TurnoGuardia; nMias: number; sync: EstadoSync; onCerrar: () => void; onSalir: () => void }) {
+export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir }: { nombre: string; rol: Sesion["rol"]; turno: TurnoGuardia; nMias: number; sync: EstadoSync; onCerrar: () => void; onSalir: () => void }) {
   const tema = useApp((s) => s.tema);
   const setTema = useApp((s) => s.setTema);
-  const estilo = useApp((s) => s.estilo);
-  const setEstilo = useApp((s) => s.setEstilo);
   const acento = useApp((s) => s.acento);
   const setAcento = useApp((s) => s.setAcento);
   const dictado = useApp((s) => s.dictado);
@@ -328,23 +386,26 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
         <div className="pc-cabeza">
           <span className="avatar grande" aria-hidden>{inicial(nombre)}</span>
           <b>{nombreSinTitulo(nombre)}</b>
-          <span className="rol">{rol === "COORDINACION" ? "Kinesiólogo · Coordinación" : "Kinesiólogo clínico"}</span>
-          <span className="caja">{nMias === 1 ? "1 cama a tu cargo" : `${nMias} camas a tu cargo`}</span>
+          <span className="rol">{etiquetaRol(rol)}</span>
+          <span className="caja">{rol === "MEDICO" ? "Todas las camas · consulta, historia y escalas" : nMias === 1 ? "1 cama a tu cargo" : `${nMias} camas a tu cargo`}</span>
         </div>
         <div className="pc-turno">{etiquetaTurno(turno)}</div>
         <div className="pc-lista">
-          <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("elegir"); }}>
+          {rol !== "MEDICO" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("elegir"); }}>
             <BedDouble size={22} aria-hidden /><span>Mis camas de hoy</span><ChevronRight size={18} aria-hidden />
-          </button>
-          <div className="pc-fila bloque">
+          </button>}
+          {rol !== "MEDICO" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("ayuda"); }}>
+            <CircleHelp size={22} aria-hidden /><span>Ayuda y tutorial</span><ChevronRight size={18} aria-hidden />
+          </button>}
+          {rol !== "MEDICO" && <div className="pc-fila bloque">
             <Mic size={22} aria-hidden />
             <span>Dictado por voz<small>{!vozOk ? motivoSinVoz() : dictado ? "Activado: el micrófono aparece en el control" : "Desactivado · en prueba"}</small></span>
             <button type="button" role="switch" className="sw-voz" aria-label="Dictado por voz" aria-checked={dictado && vozOk} disabled={!vozOk} onClick={() => (dictado ? setDictado(false) : avisoVozLeido() ? setDictado(true) : setAvisoVoz(true))} />
-          </div>
+          </div>}
           {avisoVoz && (
             <div className="aviso-voz" role="dialog" aria-label="Antes de activar el dictado">
               <b>Antes de activar el dictado</b>
-              <p>El audio lo procesa el servicio de voz del teléfono (Google en Android, Apple en iPhone): <b>sale del celular</b>. Kapta no graba ni guarda el audio ni el texto dictado.</p>
+              <p>El audio lo procesa el servicio de voz del teléfono (Google en Android, Apple en iPhone): <b>sale del celular</b>. Kaptus no graba ni guarda el audio ni el texto dictado.</p>
               <ul>
                 <li>No dictes nombres, RUT ni diagnósticos.</li>
                 <li>Úsalo solo en pruebas hasta que la unidad lo autorice.</li>
@@ -367,32 +428,21 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
           </div>
           <div className="pc-fila bloque">
             <Droplet size={22} aria-hidden />
-            <span>Color de tu Kápta<small>{ACENTOS.find(([k]) => k === acento)?.[1]}</small></span>
+            <span>Color de tu Kaptus<small>{ACENTOS.find(([k]) => k === acento)?.[1]}</small></span>
           </div>
-          <div className="acentos" role="radiogroup" aria-label="Color de tu Kápta">
+          <div className="acentos" role="radiogroup" aria-label="Color de tu Kaptus">
             {ACENTOS.map(([k, t]) => (
               <button key={k} type="button" role="radio" aria-checked={acento === k} aria-label={t} title={t} className={`acento ${k}`} onClick={() => setAcento(k)} />
             ))}
-          </div>
-          <div className="pc-fila bloque">
-            <Palette size={22} aria-hidden />
-            <span>Diseño de las pantallas<small>Del paciente: control, eventos, PVE y evaluaciones</small></span>
-          </div>
-          <div className="seg-tema dos" role="radiogroup" aria-label="Diseño de las pantallas">
-            <button type="button" role="radio" aria-checked={estilo === "nuevo"} onClick={() => setEstilo("nuevo")}>Nuevo</button>
-            <button type="button" role="radio" aria-checked={estilo === "clasico"} onClick={() => setEstilo("clasico")}>Clásico</button>
           </div>
           <button type="button" className="pc-fila" onClick={sync.sincronizar}>
             <RefreshCw size={22} aria-hidden />
             <span>Sincronizar ahora<small>{sync.online ? "En línea" : "Sin señal"}{sync.pendientes > 0 ? ` · ${sync.pendientes} por subir` : " · todo subido"}</small></span>
             <ChevronRight size={18} aria-hidden />
           </button>
-          <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("ayuda"); }}>
-            <CircleHelp size={22} aria-hidden /><span>Ayuda</span><ChevronRight size={18} aria-hidden />
-          </button>
         </div>
         <div className="pc-banner">
-          <img className="de-dia" src={bannerDia} alt="Kápta CSV · Control de signos vitales · Hospital San Pablo de Coquimbo" />
+          <img className="de-dia" src={bannerDia} alt="Kaptus · CSV · Control de signos vitales" />
           <img className="de-noche" src={bannerNoche} alt="" aria-hidden />
         </div>
         <button type="button" className="pc-salir" onClick={onSalir}>Cerrar sesión</button>
@@ -402,24 +452,74 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
 }
 
 /** La campana: lo pendiente, y con un toque a la cama. */
-export function PanelAvisos({ avisos, onCerrar }: { avisos: readonly Aviso[]; onCerrar: () => void }) {
+export function PanelAvisos({ avisos, onCerrar, medico = false }: { avisos: readonly Aviso[]; onCerrar: () => void; /** Las alertas del médico: eventos de kinesiología, solo para leer. */ medico?: boolean }) {
   const irA = useApp((s) => s.irA);
+  const [cambiando, setCambiando] = useState<Aviso | null>(null);
   return (
     <div className="velo-inicio" onClick={onCerrar}>
       <section className="hoja-mas" role="dialog" aria-label="Avisos" onClick={(e) => e.stopPropagation()}>
         <div className="asa" aria-hidden />
-        <h2>Avisos</h2>
-        {avisos.length === 0 && <p className="muted" style={{ textAlign: "center" }}>Nada pendiente.</p>}
+        <h2>{medico ? "Eventos de kinesiología" : "Avisos"}</h2>
+        {avisos.length === 0 && <p className="muted" style={{ textAlign: "center" }}>{medico ? `Sin eventos de kinesiología en las últimas ${HORAS_ALERTA_MEDICO} horas.` : "Nada pendiente."}</p>}
         <div className="elige-cama">
           {avisos.map((a) => (
-            <button key={a.id} type="button" className={`fila-aviso ${a.tipo}`} disabled={!a.episodioId} onClick={() => { if (a.episodioId) { onCerrar(); irA("cama", a.episodioId); } }}>
-              <span className="marca" aria-hidden />
-              <span><b>{a.titulo}</b><small>{a.detalle}</small></span>
-              {a.episodioId && <span className="ir">Monitorizar ›</span>}
-            </button>
+            <div key={a.id} className="aviso-con-cambio">
+              {/* 29-nov-2026 (Diego): en un filtro, el botón es «Cambiar» y el aviso se va al registrarlo. */}
+              <button type="button" className={`fila-aviso ${a.tipo}`} disabled={!a.episodioId}
+                onClick={() => { if (!a.episodioId) return; if (a.filtro) { setCambiando(cambiando?.id === a.id ? null : a); return; } onCerrar(); irA("cama", a.episodioId); }}>
+                <span className="marca" aria-hidden />
+                <span><b>{a.titulo}</b><small>{a.detalle}</small></span>
+                {a.episodioId && <span className="ir">{a.filtro ? "Cambiar ›" : "Monitorizar ›"}</span>}
+              </button>
+              {cambiando?.id === a.id && a.filtro && a.episodioId && <CambioFiltroRapido episodioId={a.episodioId} elemento={a.filtro} onListo={() => setCambiando(null)} />}
+            </div>
           ))}
         </div>
       </section>
+    </div>
+  );
+}
+
+const NOMBRE_FILTRO: Readonly<Record<ElementoCircuito, string>> = { HME: "filtro HME", TRACHCARE: "TrachCare", HEPA: "filtro HEPA" };
+const isoLocal = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/**
+ * Cambio de filtro desde el aviso (29-nov-2026, Diego: «aparece el mensaje, pongo cambiar y cambio… la fecha se
+ * tiene que poner de forma manual… queda extraño»). Un toque registra el cambio con la etiqueta de HOY; «Otra
+ * fecha» solo si se cambió antes y no se anotó. Es el mismo evento que el de Eventos: el aviso se va solo.
+ */
+function CambioFiltroRapido({ episodioId, elemento, onListo }: { episodioId: string; elemento: ElementoCircuito; onListo: () => void }) {
+  const { repo } = useServicios();
+  const avisar = useApp((s) => s.avisar);
+  const rut = useApp((s) => s.sesion?.rut ?? "");
+  const hoy = isoLocal(new Date());
+  const [otra, setOtra] = useState(false);
+  const [fecha, setFecha] = useState(hoy);
+  const [ocupado, setOcupado] = useState(false);
+  const registrar = async (fe: string): Promise<void> => {
+    if (ocupado || !fe) return;
+    setOcupado(true);
+    try {
+      const ep = (await repo.episodiosActivos()).find((x) => x.id === episodioId);
+      if (!ep) { avisar("No encontré la cama: vuelve a abrir los avisos."); return; }
+      const base = baseEvento(ep, rut, new Date());
+      const ev = (elemento === "HME" ? { ...base, tipo: "CAMBIO_HMEF", fechaEtiqueta: fe } : { ...base, tipo: "CAMBIO_FILTRO", elemento, fechaEtiqueta: fe }) as EventoClinico;
+      await repo.registrarEvento(ev);
+      avisar(`${nombreCama(ep.cama)}: cambio de ${NOMBRE_FILTRO[elemento]} registrado (etiqueta ${fe.slice(8, 10)}-${fe.slice(5, 7)}).`);
+      onListo();
+    } finally { setOcupado(false); }
+  };
+  return (
+    <div className="cambio-rapido" role="group" aria-label={`Cambiar ${NOMBRE_FILTRO[elemento]}`}>
+      <button type="button" className="btn primary" disabled={ocupado} onClick={() => void registrar(hoy)}>
+        Cambiado hoy · etiqueta {hoy.slice(8, 10)}-{hoy.slice(5, 7)}
+      </button>
+      {!otra
+        ? <button type="button" className="linkbtn" onClick={() => setOtra(true)}>Se cambió otro día</button>
+        : <span className="cambio-otra">
+            <input type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} aria-label="Fecha de la etiqueta" />
+            <button type="button" className="btn" disabled={ocupado || !fecha} onClick={() => void registrar(fecha)}>Registrar</button>
+          </span>}
     </div>
   );
 }
@@ -432,14 +532,21 @@ export function MisControles({ resumen, rut, ahora }: { resumen: readonly Resume
   const [abierto, setAbierto] = useState<{ episodioId: string; controlId: string } | null>(null);
   const sab = abierto ? resumen.find((r) => r.ep.id === abierto.episodioId) : undefined;
   useAtras(abierto !== null, () => setAbierto(null));
-  const desde = ahora.getTime() - 24 * 3600_000;
+  // El turno en curso y, durante 4 h despues de terminar, el anterior (Diego, 20-nov-2026: el colega que
+  // se atrasa pasando a ALMA no se queda sin apunte). De cada cama, el ultimo.
+  const turno = turnoDe(ahora);
+  const visibles = turnosVisiblesMisControles(ahora).map((t) => t.clave);
   const mios = resumen
-    .flatMap((r) => r.controles.filter((c) => c.rutAutor === rut && Date.parse(c.registradoEn) >= desde).map((c) => ({ c, r })))
+    .flatMap((r) => {
+      const delTurno = r.controles.filter((c) => c.rutAutor === rut && visibles.includes(turnoDe(new Date(c.registradoEn)).clave));
+      const ultimo = delTurno.reduce<typeof delTurno[number] | null>((m, c) => (m === null || c.registradoEn > m.registradoEn ? c : m), null);
+      return ultimo ? [{ c: ultimo, r }] : [];
+    })
     .sort((a, b) => (a.c.registradoEn < b.c.registradoEn ? 1 : -1));
   return (
     <div className="cel-cuerpo" aria-label="Mis controles">
-      <p className="small muted" style={{ margin: 0 }}>Lo que registraste en las últimas 24 horas.</p>
-      {mios.length === 0 && <p className="muted">Aún no registras controles.</p>}
+      <p className="small muted" style={{ margin: 0 }}>Tu {etiquetaTurno(turno).toLowerCase()}: el último control que registraste en cada cama. Los del turno que terminó se siguen viendo {HORAS_GRACIA_MIS_CONTROLES} horas más (el día hasta las 24:00, la noche hasta las 12:00).</p>
+      {mios.length === 0 && <p className="muted">Aún no registras controles en este turno.</p>}
       {mios.map(({ c, r }) => {
         const evento = c.eventoId ? r.eventos.find((e) => e.id === c.eventoId) : undefined;
         return (
@@ -448,7 +555,7 @@ export function MisControles({ resumen, rut, ahora }: { resumen: readonly Resume
             className="card tarjeta-control"
             role="button"
             tabIndex={0}
-            aria-label={`Ver la sábana · ${nombreCama(r.ep.cama)} · ${c.hora}`}
+            aria-label={`Ver el control · ${nombreCama(r.ep.cama)} · ${c.hora}`}
             onClick={() => setAbierto({ episodioId: r.ep.id, controlId: c.id })}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setAbierto({ episodioId: r.ep.id, controlId: c.id }); } }}
           >
@@ -463,20 +570,17 @@ export function MisControles({ resumen, rut, ahora }: { resumen: readonly Resume
               <span><b>{n(c.spo2, " %")}</b>SpO₂</span>
               <span><b>{n(c.ventilacion.fio2, " %")}</b>FiO₂</span>
             </div>
-            <span className="ver-sabana">Ver sábana <ChevronRight size={15} aria-hidden /></span>
+            <span className="ver-sabana">Ver control <ChevronRight size={15} aria-hidden /></span>
           </article>
         );
       })}
       {sab && abierto && (
-        <div className="sabana-cel" role="dialog" aria-label={`Sábana · ${nombreCama(sab.ep.cama)}`}>
-          <div className="sabana-cel-cab">
-            <button type="button" className="bt-plano" aria-label="Volver" onClick={() => setAbierto(null)}><ChevronLeft size={22} aria-hidden /></button>
-            <h2>Sábana · {nombreCama(sab.ep.cama)}</h2>
-          </div>
-          <div className="sabana-cel-cuerpo">
-            <SabanaVista ep={sab.ep} controles={sab.controles} eventos={sab.eventos} ahora={ahora} resaltar={abierto.controlId} />
-          </div>
-        </div>
+        <FichaAlma
+          pacientes={mios.map(({ c, r }) => ({ ...r, elegido: c.id })).sort((a, b) => a.ep.cama.localeCompare(b.ep.cama, "es", { numeric: true }))}
+          inicial={abierto}
+          ahora={ahora}
+          onCerrar={() => setAbierto(null)}
+        />
       )}
     </div>
   );

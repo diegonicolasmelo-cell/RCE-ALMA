@@ -28,7 +28,7 @@ describe("nombres de equipos", () => {
   it("los demás modelos exigen un número entero positivo", () => {
     expect(equipoEsValido("Savina", 1)).toBe(true);
     expect(equipoEsValido("Savina", null)).toBe(false);
-    expect(equipoEsValido("Savina", 0)).toBe(false);
+    expect(equipoEsValido("Savina", 0)).toBe(true);   // 0 = S/N (28-nov-2026)
     expect(equipoEsValido("Savina", 1.5)).toBe(false);
   });
 
@@ -99,16 +99,19 @@ describe("equipos segun la via aerea y la cama", async () => {
   const vent = (n: number, enUso: boolean) => ({ tipo: "VENTILADOR" as const, modelo: "Savina", numero: n, enUso });
   const airvo = (enUso: boolean) => ({ tipo: "ALTO_FLUJO" as const, modelo: "Airvo 2", numero: 1, enUso });
 
-  it("ofrece CNAF y V60 con via natural y TQT, no con TET; el ventilador siempre", () => {
+  it("con cualquier via se ofrece todo: un V60 o un Airvo pueden esperar en la sala de un intubado (25-nov)", () => {
     const modelos = (v: "TET" | "TQT" | "NATURAL") => modelosOfrecidos(v).map((d) => d.modelo);
-    expect(modelos("TET")).not.toContain("Airvo 2");
-    expect(modelos("TET")).not.toContain("V60");
+    expect(modelos("TET")).toEqual(expect.arrayContaining(["Airvo 2", "V60", "Savina"]));
     expect(modelos("TQT")).toEqual(expect.arrayContaining(["Airvo 2", "V60", "Servo U", "PB 980"]));
     expect(modelos("NATURAL")).toEqual(expect.arrayContaining(["Airvo 2", "V60", "Savina", "Humidificador MR850", "NBZ Aerogen"]));
   });
 
-  it("toda cama tiene ventilador; con TET en uso; con via natural no puede estar en uso", () => {
-    expect(problemaEquipos([], "NATURAL")).toMatch(/ventilador de la sala/);
+  it("la sala puede no tener ventilador; si lo tiene, con TET en uso; con via natural no puede estar en uso", () => {
+    // Diego, 18-nov-2026: «que se pueda poner sin ventilador las salas».
+    expect(problemaEquipos([], "NATURAL")).toBeNull();
+    expect(problemaEquipos([], "TQT", false)).toBeNull();
+    expect(problemaEquipos([], "TET")).toMatch(/agrega el ventilador/);
+    expect(problemaEquipos([airvo(true)], "TQT", true)).toBeNull();
     expect(problemaEquipos([vent(1, false)], "TET")).toMatch(/en uso/);
     expect(problemaEquipos([vent(1, true)], "TET")).toBeNull();
     expect(problemaEquipos([vent(1, true)], "NATURAL")).toMatch(/no puede estar en uso/);
@@ -135,7 +138,8 @@ describe("equipos segun la via aerea y la cama", async () => {
   it("al pasar a la via, se ordena solo: TET deja el ventilador en uso, natural lo apaga", () => {
     expect(equiposParaVia([vent(1, false)], "TET")[0]!.enUso).toBe(true);
     expect(equiposParaVia([vent(1, true)], "NATURAL")[0]!.enUso).toBe(false);
-    expect(equiposParaVia([vent(1, true), airvo(false)], "TET").map((e) => e.modelo)).toEqual(["Savina"]);
+    // El Airvo se queda en la sala, sin uso: con TET da el soporte el ventilador.
+    expect(equiposParaVia([vent(1, true), airvo(false)], "TET").map((e) => [e.modelo, e.enUso])).toEqual([["Savina", true], ["Airvo 2", false]]);
   });
 
   it("cambiar el ventilador pide motivo; cambiar solo su uso, no", () => {

@@ -67,28 +67,32 @@ export function documentoApkHtml(datos: DatosDocumentoApk): string {
   return `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><title>APK ${esc(datos.runPaciente)}</title>
 <style>
-@page{size:letter landscape;margin:.3in .4in}
+/* 1-dic-2026 (Diego: «copia fiel de la hoja original»): medidas calibradas contra el PDF APK 1.2 del hospital. */
+@page{size:letter landscape;margin:.14in .4in .2in}
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif}
 .hoja{width:10.04in;height:7.4in;margin:0 auto;padding:0;position:relative;page-break-after:always;break-after:page}
 .hoja.ultima{page-break-after:auto;break-after:auto}
-.cab{height:.95in;position:relative}
-.logo{position:absolute;top:0;height:.9in;width:auto}
-.logo.izq{left:.1in}.logo.der{right:.1in}
-h1{font-size:14.5px;text-align:center;margin:.05in 0 .3in;font-weight:700}
-.ident{text-align:center;font-size:11.5px;margin:0 0 .22in}
-.sub{display:inline-block;min-width:1.45in;border-bottom:1px solid #000;text-align:center}
-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11.5px}
+.cab{height:.99in;position:relative}
+/* Tamaños y posición medidos en el PDF original: el logo del Gobierno va estirado (1,115 x 0,864 in). */
+.logo{position:absolute}
+.logo.izq{left:.27in;top:0;width:1.115in;height:.864in}.logo.der{right:.34in;top:-.04in;width:.955in;height:.985in}
+h1{font-size:18.8px;text-align:center;margin:.02in 0 .36in;font-weight:700}
+.ident{text-align:center;font-size:14.7px;margin:0 0 .24in;padding-right:.7in}
+.sub{display:inline-block;min-width:1.35in;border-bottom:1px solid #000;text-align:center}
+.sub+b+.sub,.ident .sub:last-of-type{min-width:1.75in}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14.2px}
 td,th{border:1px solid #000;padding:0;height:.255in;text-align:center}
 col{width:auto}
-.act{width:28.5%;text-align:left;padding:0 6px;line-height:.27in}
+.act{width:28.5%;text-align:left;padding:0 9px 0 6px;line-height:.27in}
 th.act{text-align:center}
-.enc th{font-size:11.5px;height:.235in}
+.enc th{font-size:14.2px;height:.235in}
 .fechas td{height:.235in;font-size:10px}
 .fila td{height:.27in;font-size:13px;font-weight:700}
-.fila td.act{font-weight:400;font-size:12.6px}
-.fila.ini td{font-size:12px}
-.ley{font-size:9.5px;margin:.2in 0 0 .3in}
+.fila td.act{font-weight:400;font-size:14.2px;text-align:justify}
+.fila.ini td{font-size:14.2px}
+.fila.ini td.act{font-size:14.2px}
+.ley{font-size:12px;margin:.2in 0 0 .3in}
 </style></head><body>
 ${paginas}
 </body></html>`;

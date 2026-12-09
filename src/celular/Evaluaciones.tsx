@@ -1,4 +1,5 @@
 import { Timer } from "lucide-react";
+import { LectorInforme } from "./LectorInforme";
 import { useState } from "react";
 import type { MouseEvent } from "react";
 import {
@@ -6,7 +7,7 @@ import {
   INTENSIDADES_PIM,
   LARGO_MAX_NOTA_EVALUACION,
   NE,
-  PESTANAS_EVAL,
+  pestanasDePerfil,
   accesoPve,
   calcularEscala,
   camposVisibles,
@@ -69,12 +70,16 @@ function avanzar(e: MouseEvent<HTMLElement>, unidadSelector: string): void {
 }
 
 /** Evaluaciones puntuales de una cama, en cuatro pestanas. Todo nace en blanco. */
-export function Evaluaciones({ ctx }: { ctx: ContextoCama }) {
+/**
+ * 6-dic-2026: `medico` = perfil médico. Solo ve y registra su pestaña (APACHE II, SOFA, Charlson); la kinesiología
+ * ve todas las demás. Las evaluaciones de cualquier perfil se CONSULTAN en la pestaña «Evaluaciones» de la cama.
+ */
+export function Evaluaciones({ ctx, medico = false }: { ctx: Pick<ContextoCama, "ep" | "eventos" | "rutAutor" | "ultimo" | "ahora">; medico?: boolean }) {
   const { ep, eventos, rutAutor, ultimo, ahora } = ctx;
   const { repo } = useServicios();
   const avisar = useApp((s) => s.avisar);
   const irA = useApp((s) => s.irA);
-  const [pestana, setPestana] = useState<PestanaEval>("PREVIA");
+  const [pestana, setPestana] = useState<PestanaEval>(medico ? "MEDICA" : "PREVIA");
   const [id, setId] = useState<IdEscala | null>(null);
   const [v, setV] = useState<Valores>({});
   const [textos, setTextos] = useState<Record<string, string>>({});
@@ -184,7 +189,7 @@ export function Evaluaciones({ ctx }: { ctx: ContextoCama }) {
     return (
       <div className="cel-cuerpo" style={{ display: "grid", gap: 10, alignContent: "start" }}>
         <div className="pestanas-ev" role="tablist" aria-label="Bloques de evaluaciones">
-          {PESTANAS_EVAL.map((p) => (
+          {pestanasDePerfil(medico).map((p) => (
             <button key={p.id} type="button" role="tab" aria-selected={pestana === p.id} onClick={() => setPestana(p.id)}>{p.nombre}</button>
           ))}
         </div>
@@ -247,6 +252,13 @@ export function Evaluaciones({ ctx }: { ctx: ContextoCama }) {
         {corrige && <div className="notice good small">Ya está registrado. Lo que guardes ahora lo reemplaza: es un dato único del episodio.</div>}
         <section aria-label={def.nombre}>
           <h2>{titulo[def.id] ?? def.nombre}</h2>
+          {def.id === "GSA" && (
+            <LectorInforme onLeido={(vals, h) => {
+              setV((x) => ({ ...x, ...vals }));
+              setTextos((x) => ({ ...x, ...Object.fromEntries(Object.entries(vals).map(([k, n]) => [k, String(n)])) }));
+              if (h) setHora(h);
+            }} />
+          )}
           {def.id === "MRC_SS" ? (
             <>
               <div className="lado"><span /><span><span>Der.</span><span>Izq.</span></span></div>
@@ -381,7 +393,7 @@ function Radar({ valores }: { valores: readonly (number | null)[] }) {
             </g>
           );
         })}
-        <polygon points={poligono((i) => (R * Math.max(0, valores[i] ?? 0)) / 5)} fill="rgba(42,120,214,.22)" stroke="var(--accent)" strokeWidth="2" />
+        <polygon points={poligono((i) => (R * Math.max(0, valores[i] ?? 0)) / 5)} fill="var(--accent)" fillOpacity="0.22" stroke="var(--accent)" strokeWidth="2" />
       </svg>
     </div>
   );

@@ -133,7 +133,6 @@ const pagina = () =>
       await a.p.close();
       const b = await abrir({ hash: "estacion" }, primerPc);
       await b.p.waitForSelector(".estacion", { timeout: 10000 });
-      await b.p.click('[role=tab]:has-text("Estado")');
       assert.match(await b.p.textContent("body"), /Con llave de estación/);
       const enlace = (await b.p.locator('[aria-label="Llaves de la unidad"] .mono').first().textContent()).trim();
       const m = /^#estacion\?a=([A-Za-z0-9_-]{43})&t=([A-Za-z0-9_-]{43})$/.exec(enlace);
@@ -186,11 +185,12 @@ const pagina = () =>
       assert.equal(await p.locator("text=No hay camas activas").count(), 0);
       // El servidor guardo un hash, nunca la clave.
       const usuarios = gas.hojas.get("usuarios").filas;
-      assert.deepEqual(usuarios[0], ["correo", "sal", "hashPin", "nombre", "turno", "rol"], "la hoja usuarios es por correo, sin RUT");
+      assert.deepEqual(usuarios[0], ["correo", "sal", "hashPin", "nombre", "turno", "rol", "museo", "tester"], "la hoja usuarios es por correo, sin RUT");
       const fila = usuarios.find((f) => f[0] === "diegonicolas.melo@gmail.com");
       assert.ok(fila[2] && fila[2] !== "kine" && !usuarios.flat().includes("kine"));
       assert.ok(!usuarios.flat().some((v) => /\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]/.test(String(v))), "ningun RUT en la hoja usuarios");
-      const posts = llamadas.filter((l) => l.tipo === "post" && l.cuerpo.accion !== "registrarLlaves");
+      // «historias» es la lectura de la Entrega y del nombre/edad desde el RCE: no escribe nada.
+      const posts = llamadas.filter((l) => l.tipo === "post" && l.cuerpo.accion !== "registrarLlaves" && l.cuerpo.accion !== "historias");
       assert.ok(posts.every((l) => l.cuerpo.token === APP && l.cuerpo.correo === "diegonicolas.melo@gmail.com"), "al servidor viaja el correo");
       assert.ok(llamadas.some((l) => l.tipo === "get" && l.params.recurso === "dotacion"), "la dotacion se pide a la hoja");
       await new Promise((r) => setTimeout(r, 800));
@@ -243,7 +243,6 @@ const pagina = () =>
       const afuera = await d.p.evaluate(() => window.__hashAfuera);
       assert.ok(afuera.includes("estacion"), `barra de afuera: ${JSON.stringify(afuera)}`);
       assert.ok(afuera.every((h) => !h.includes(LLAVE) && !h.includes(APP)));
-      await d.p.click('[role=tab]:has-text("Estado")');
       assert.match(await d.p.textContent(".app, body"), /Con llave de estación/);
       await primerPc.close();
       await otro.close();

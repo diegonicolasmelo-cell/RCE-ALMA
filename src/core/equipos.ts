@@ -21,6 +21,8 @@ export const esSoporteRespiratorio = (t: TipoEquipo): boolean => TIPOS_DE_SOPORT
 
 export function etiquetaEquipo(e: EquipoEnSala): string {
   if (e.numero === null) return e.modelo;
+  // Numerado pero sin número (28-nov-2026): «Savina S/N».
+  if (e.numero === 0) return `${e.modelo} S/N`;
   // "Airvo 2 3" se lee mal: con un modelo que termina en numero, "Airvo 2 n.º 3".
   return /\s\d+$/.test(e.modelo) ? `${e.modelo} n.º ${e.numero}` : `${e.modelo} ${e.numero}`;
 }
@@ -30,7 +32,7 @@ export function equipoEsValido(modelo: string, numero: number | null): boolean {
   const def = CATALOGO_EQUIPOS.find((d) => d.modelo === modelo);
   if (!def) return false;
   if (!def.numerado) return numero === null;
-  return numero !== null && Number.isInteger(numero) && numero >= 1;
+  return numero !== null && Number.isInteger(numero) && numero >= 0;   // 0 = S/N (sin número)
 }
 
 const mismo = (a: EquipoEnSala, b: EquipoEnSala): boolean => a.modelo === b.modelo && a.numero === b.numero;
@@ -89,13 +91,18 @@ export function etiquetaTipoEquipo(t: TipoEquipo): string {
 // Equipos segun la via aerea (decision de Diego, 11-nov-2026)
 // ---------------------------------------------------------------------------
 //
-// El ventilador vive en la cama: toda cama tiene uno, este en uso o no. Con TET debe estar en
-// uso; con via natural queda en la sala sin uso (la VNI es el V60). CNAF (Airvo 2) y V60 se
-// ofrecen con via natural y con TQT; base calefactora y Aerogen, con cualquier via.
+// El ventilador vive en la cama, pero una sala puede no tenerlo (Diego, 18-nov-2026: «que se
+// pueda poner sin ventilador las salas»). Si lo tiene, con TET debe estar en uso; con via natural
+// queda en la sala sin uso (la VNI es el V60). CNAF (Airvo 2) y V60 se ofrecen con via natural y
+// con TQT; base calefactora y Aerogen, con cualquier via.
 
-/** Si un tipo de equipo se ofrece con esta via. */
-export function tipoSeOfrece(t: TipoEquipo, via: ViaAerea): boolean {
-  if (t === "ALTO_FLUJO" || t === "VMNI") return via !== "TET";
+/**
+ * Si un tipo de equipo se ofrece con esta via. 25-nov-2026 (Diego): CUALQUIER equipo puede quedar en la
+ * sala con cualquier via aerea —un V60 o un Airvo junto a un intubado, por si se extuba—. La via aerea
+ * no decide que hay en la sala: decide que puede estar EN USO (puedeEstarEnUso). Y un cambio de equipos
+ * jamas cambia la via aerea: eso solo lo hace un evento.
+ */
+export function tipoSeOfrece(_t: TipoEquipo, _via: ViaAerea): boolean {
   return true;
 }
 
@@ -126,14 +133,14 @@ export function equiposParaVia(lista: readonly EquipoEnSala[], via: ViaAerea): r
 }
 
 /**
- * `null` si esta bien; si no, que falta. Toda cama tiene su ventilador. Con TET o TQT el
+ * `null` si esta bien; si no, que falta. La sala puede no tener ventilador. Con TET o TQT el
  * paciente conectado necesita un soporte en uso: el ventilador queda sin uso solo si esta
  * desvinculado (y no se ha reconectado). Al ingreso, con TET se asume conectado.
  */
 export function problemaEquipos(lista: readonly EquipoEnSala[], via: ViaAerea, conectado = via === "TET"): string | null {
   const ventiladores = lista.filter((e) => e.tipo === "VENTILADOR");
-  if (ventiladores.length === 0) return "Registra el ventilador de la sala: toda cama tiene uno, esté en uso o no.";
   if (via !== "NATURAL" && conectado && !lista.some((e) => esSoporteRespiratorio(e.tipo) && e.enUso)) {
+    if (ventiladores.length === 0) return `Con ${via} y el paciente conectado hace falta el equipo que da el soporte: agrega el ventilador.`;
     return `Con ${via} el ventilador de la sala debe quedar en uso: solo queda sin uso si el paciente está desvinculado.`;
   }
   const malUsado = lista.find((e) => e.enUso && esSoporteRespiratorio(e.tipo) && !puedeEstarEnUso(e.tipo, via));

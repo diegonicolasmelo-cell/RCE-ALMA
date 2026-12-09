@@ -9,8 +9,8 @@
  * Lo unico que se pregunta es un mismo dato dicho con valores distintos. Nunca guarda nada.
  */
 
-import { CAMPOS_POR_MODALIDAD, ETIQUETA_MODALIDAD, INFUSIONES, MODALIDADES_POR_VIA } from "./catalogos";
-import { cambiarModalidad, iniciarInfusion, sedoanalgesiaActivaEnBorrador, suspenderInfusion } from "./borrador";
+import { CAMPOS_POR_MODALIDAD, ETIQUETA_MODALIDAD, INFUSIONES, MODALIDADES_POR_VIA, RANGOS_CONTROL } from "./catalogos";
+import { cambiarModalidad, editarVent, iniciarInfusion, sedoanalgesiaActivaEnBorrador, suspenderInfusion } from "./borrador";
 import type { BorradorControl } from "./borrador";
 import { dosisDeEscalon } from "./infusiones";
 import type { CampoVent, Control, IdInfusion, Modalidad, ViaAerea } from "./tipos";
@@ -199,6 +199,8 @@ const FRASES = porLargo<Clave>([
   ["presion media", "pMedia"],
   ["presion de soporte", "presion"], ["presion soporte", "presion"], ["soporte", "presion"], ["ipap", "presion"],
   ["tiempo inspiratorio", "ti"], ["ti", "ti"],
+  ["compliance estatica", "compliance"], ["complianza estatica", "compliance"], ["compliance", "compliance"], ["complianza", "compliance"], ["distensibilidad", "compliance"],
+  ["relacion i e", "ie"], ["relacion ie", "ie"], ["i e", "ie"], ["ie", "ie"],
   ["fraccion inspirada de oxigeno", "fio2"], ["fraccion inspirada", "fio2"], ["fio2", "fio2"], ["fio", "fio2"],
   ["temperatura", "temperatura"], ["fuga", "fuga"], ["flujo", "flujo"],
   ["presion control", "presionControl"], ["volumen control", "volumenControl"],
@@ -224,6 +226,7 @@ const MODOS = porLargo<Modo>([
   ["ventilacion no invasiva", "VNI"], ["vni", "VNI"], ["bni", "VNI"], ["avaps", "AVAPS"], ["a vaps", "AVAPS"],
   ["canula nasal de alto flujo", "CNAF"], ["alto flujo", "CNAF"], ["cnaf", "CNAF"], ["cenaf", "CNAF"], ["c n a f", "CNAF"], ["cetaf", "CNAF"], ["naf", "CNAF"],
   ["tubo t", "TUBO_T"], ["tubo en t", "TUBO_T"],
+  ["valvula de fonacion", "VALVULA_FONACION"], ["valvula fonatoria", "VALVULA_FONACION"], ["valvula", "VALVULA_FONACION"],
   ["naricera", "O2_NARICERA"], ["nariceras", "O2_NARICERA"], ["canula nasal", "O2_NARICERA"],
   ["mascarilla multivent", "O2_VENTURI"], ["multivent", "O2_VENTURI"], ["multi vent", "O2_VENTURI"], ["multiven", "O2_VENTURI"], ["venturi", "O2_VENTURI"],
   ["mascarilla con reservorio", "O2_RESERVORIO"], ["mascarilla de reservorio", "O2_RESERVORIO"], ["reservorio", "O2_RESERVORIO"], ["mascarilla simple", "O2_MASCARILLA"],
@@ -249,7 +252,7 @@ const ETIQUETA: Record<Exclude<CampoDictado, `inf:${IdInfusion}`>, string> = {
   gcsO: "Glasgow ocular", gcsV: "Glasgow verbal", gcsM: "Glasgow motor",
   frProgramada: "FR programada", vtProgramado: "Vt programado", flujo: "Flujo", ti: "TI", presion: "P. soporte / control", peep: "PEEP",
   fio2: "FiO₂", frTotal: "FR total", vtEspirado: "Vt espirado", pPico: "P. pico", pPlateau: "P. plateau", pMedia: "P. media",
-  autoPeep: "Auto PEEP", volMinuto: "Vol. minuto", temperatura: "Temperatura", fuga: "Fuga", presionMax: "IPAP máx."
+  autoPeep: "Auto PEEP", volMinuto: "Vol. minuto", temperatura: "Temperatura", fuga: "Fuga", presionMax: "IPAP máx.", ie: "I:E", compliance: "Compliance estática", pOclusion: "P. vía aérea ocluida"
 };
 
 /** Nombre del dato como se ve en el control de ese modo («EPAP» en BiPAP, «P. soporte» en CPAP+PS). */
@@ -260,12 +263,8 @@ export function etiquetaDictado(campo: CampoDictado, modalidad: Modalidad): stri
 }
 
 /** Limites: fuera de ellos el dato no se aplica. */
-const RANGO: Partial<Record<CampoDictado, readonly [number, number]>> = {
-  fc: [20, 250], pas: [40, 300], pad: [15, 200], spo2: [50, 100], fio2: [21, 100], peep: [0, 30], presion: [0, 60], presionMax: [0, 60],
-  pPico: [0, 80], pPlateau: [0, 60], pMedia: [0, 50], autoPeep: [0, 30], frProgramada: [0, 60], frTotal: [0, 80],
-  vtProgramado: [50, 1500], vtEspirado: [20, 2000], ti: [0.2, 5], flujo: [0, 80], volMinuto: [0, 40], temperatura: [30, 40], fuga: [0, 150],
-  sas: [1, 7], gcsO: [1, 4], gcsV: [1, 5], gcsM: [1, 6]
-};
+// Los mismos rangos con que se guarda el control (catalogos.RANGOS_CONTROL).
+const RANGO: Partial<Record<CampoDictado, readonly [number, number]>> = RANGOS_CONTROL as Partial<Record<CampoDictado, readonly [number, number]>>;
 
 const comoTeclado = (v: string): string => v.replace(".", ",");
 const numero = (v: string): number => Number(v.replace(",", "."));
@@ -490,8 +489,7 @@ export function interpretarDictado(texto: string, modalidadActual: Modalidad, vi
   // El modo dictado manda si corresponde a la via; si no, no se aplica.
   let modalidad = modalidadActual;
   let modoAmbiguo = false;
-  if (modoDictado === "AIRE") noAplica.push("Aire ambiente: todavía no es una modalidad en Kápta");
-  else if (modoDictado) {
+  if (modoDictado) {
     let m: Modalidad | null;
     if (modoDictado === "CPAP") m = artificial ? "CPAP_PS" : "VNI_CPAP";
     else if (modoDictado === "VNI") {
@@ -499,6 +497,7 @@ export function interpretarDictado(texto: string, modalidadActual: Modalidad, vi
       else if (via === "NATURAL") { m = "VNI_ST"; modoAmbiguo = true; }
       else m = null;
     } else if (modoDictado === "CNAF" && via === "TQT") m = "CNAF_TQT";
+    else if (modoDictado === "AIRE") m = "AIRE_AMBIENTE";
     else m = modoDictado;
     if (m && MODALIDADES_POR_VIA[via].includes(m)) modalidad = m;
     else noAplica.push(`Modo ${m ? ETIQUETA_MODALIDAD[m] : "VNI"}: no corresponde a la vía aérea`);
@@ -546,7 +545,7 @@ export function interpretarDictado(texto: string, modalidadActual: Modalidad, vi
         { etiqueta: "No cambiar", campo: null, valor: "" }
       ]
     });
-  } else if (modoDictado && modoDictado !== "AIRE" && modalidad !== modalidadActual) datos.push({ campo: "modalidad", valor: modalidad, veces: 1 });
+  } else if (modoDictado && modalidad !== modalidadActual) datos.push({ campo: "modalidad", valor: modalidad, veces: 1 });
   for (const [campo, { valores, igual }] of porCampo) {
     const et = etiquetaDictado(campo, modalidad);
     const distintos = [...new Set(valores.map((x) => (x === "suspender" ? x : String(numero(x)))))];
@@ -667,7 +666,7 @@ export function aplicarDictado(b: BorradorControl, datos: readonly DatoDictado[]
         x = { ...x, glasgow: { ...x.glasgow, motora: Number(d.valor) as 1 | 2 | 3 | 4 | 5 | 6 } };
         break;
       default:
-        x = { ...x, vent: { ...x.vent, [c]: d.valor } };
+        x = editarVent(x, c, d.valor);
     }
   }
   return x;

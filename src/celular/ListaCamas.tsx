@@ -1,7 +1,11 @@
-import { ArrowLeftRight, ClipboardList, Stethoscope, Timer, Zap } from "lucide-react";
+import { ArrowLeftRight, ClipboardList, LogOut, Printer, Sheet, Stethoscope, Timer, Zap } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import {
+  diaDeEstadia,
   CAMAS_UNIDAD,
+  camaRce,
+  contextoFiltros,
+  soloLectura,
   botonExtubacion,
   nombreCama,
   apkVigente,
@@ -14,17 +18,28 @@ import {
   ETIQUETA_ELEMENTO,
   horasDeVm,
   eventosSinMonitorizar,
-  textoCategoriaRem,
-  textoEdad
+  columnasApk,
+  documentoApkHtml,
+  calcularPbw,
 } from "@core/index";
-import type { Control, Episodio, EventoClinico, HorasVm, ValidacionApk } from "@core/index";
+import type { Control, Episodio, EventoClinico, ValidacionApk } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { useAhora, useConsulta } from "../app/hooks";
 import { useApp } from "../app/store";
 import { Pildora } from "./componentes";
-import { IngresoRapido } from "./IngresoRapido";
+import { CompletarRem, IngresoRapido } from "./IngresoRapido";
 import { TrasladoCama } from "./TrasladoCama";
 import { useAtras } from "./Inicio";
+import { ConsultaCama } from "./ConsultaCama";
+import { VisorHoja } from "./VisorHoja";
+import { AbrirConRut } from "./AbrirConRut";
+import { MetasChips, MetasEngranaje } from "./MetasCama";
+import { fechaIngreso, htmlListaDelDia, textoViaCama } from "./listaDia";
+import { CompletarRce, PreguntaMismo, esNombreProvisorio } from "./ingresoRce";
+import { useReflejoRce } from "./reflejoRce";
+export { textoViaCama };
+import { usePacientesRce } from "./pacientesRce";
+import type { PacienteConsulta } from "./ConsultaCama";
 
 interface Fila {
   readonly ep: Episodio;
@@ -39,14 +54,34 @@ const haceTexto = (min: number): string => (min < 60 ? `${min} min` : `${Math.fl
 export function ListaCamas() {
   const { repo } = useServicios();
   const sesion = useApp((s) => s.sesion)!;
+  const lectura = soloLectura(sesion.rol);
   const irA = useApp((s) => s.irA);
+  // Nombre y edad (24-nov-2026, Diego: por ahora todos los ven): llegan del RCE y viven en memoria.
+  const pacientesRce = usePacientesRce((s) => s.porCama);
+  const enlacesRce = usePacientesRce((s) => s.enlaces);
+  const dudasRce = useReflejoRce((s) => s.dudas);
   const misCamas = useApp((s) => s.misCamas);
   const ahora = useAhora(30_000);
   const [ingresando, setIngresando] = useState<string | null>(null);
   /** Paciente al que se le esta cambiando la cama (panel flotante con las camas libres). */
   const [trasladando, setTrasladando] = useState<Episodio | null>(null);
+  /** Paciente al que se le completan la edad y el diagnostico REM. */
+  const [remDe, setRemDe] = useState<Episodio | null>(null);
   const pedirEvento = useApp((s) => s.pedirEvento);
-  useAtras(ingresando !== null || trasladando !== null, () => { setIngresando(null); setTrasladando(null); });
+  /** Sabana abierta desde la tarjeta de una cama (Diego, 21-nov-2026: la de CUALQUIER cama, para la entrega). */
+  // 6-dic-2026: la «sábana» se llama «Hoja de registro» y se abre en la consulta por cama (con Exámenes), aunque no haya controles.
+  const [sabana, setSabana] = useState<{ pacientes: readonly PacienteConsulta[]; episodioId: string } | null>(null);
+  /** Hoja abierta para mirar e imprimir: la APK de un paciente o la lista del día (28-nov-2026). */
+  const [hoja, setHoja] = useState<{ titulo: string; html: string } | null>(null);
+  /** «Completar en el RCE» (28-nov-2026): nombre, RUT y diagnóstico, o abrir la cama allá. */
+  const [completar, setCompletar] = useState<Episodio | null>(null);
+  useAtras(ingresando !== null || trasladando !== null || remDe !== null || sabana !== null || hoja !== null || completar !== null, () => { setIngresando(null); setTrasladando(null); setRemDe(null); setSabana(null); setHoja(null); setCompletar(null); });
+  const abrirSabana = async (ep: Episodio): Promise<void> => {
+    // El mismo paciente con dos episodios se ve una vez, con todos sus controles (repo.camasActivas).
+    const pacientes = (await repo.camasActivas()).map(({ ep: e, controles, eventos }) => ({ ep: e, controles, eventos }))
+      .sort((a, b) => a.ep.cama.localeCompare(b.ep.cama, "es", { numeric: true }));
+    setSabana({ pacientes, episodioId: ep.id });
+  };
   // Pedidos del «+» de la barra: ingresar en una cama libre o cambiar a un paciente de cama.
   const ingresoPedido = useApp((s) => s.ingresoPedido);
   const trasladoPedido = useApp((s) => s.trasladoPedido);
@@ -54,15 +89,8 @@ export function ListaCamas() {
   // null mientras carga: asi una cama ocupada nunca se ve un instante como «Sin ingreso».
   const filas = useConsulta<readonly Fila[] | null>(
     async () => {
-      const episodios = await repo.episodiosActivos();
-      return Promise.all(
-        episodios.map(async (ep) => ({
-          ep,
-          ultimo: (await repo.controlesDe(ep.id)).at(-1) ?? null,
-          eventos: await repo.eventosDe(ep.id),
-          apks: await repo.apkDe(ep.id)
-        }))
-      );
+      // Una tarjeta por cama, con lo ultimo de TODOS los episodios del paciente (repo.camasActivas).
+      return (await repo.camasActivas()).map((c) => ({ ep: c.ep, ultimo: c.controles.at(-1) ?? null, eventos: c.eventos, apks: c.apks ?? [] }));
     },
     [repo],
     null
@@ -82,6 +110,7 @@ export function ListaCamas() {
 
   const porCama = new Map((filas ?? []).map((f) => [f.ep.cama, f] as const));
   const esMiaCama = (c: string): boolean => {
+    if (lectura) return false;
     if (misCamas) return misCamas.includes(c);
     const f = porCama.get(c);
     return f ? f.ep.rutTitular === sesion.rut : false;
@@ -91,18 +120,32 @@ export function ListaCamas() {
   const orden = [...CAMAS_UNIDAD.filter(esMiaCama), ...CAMAS_UNIDAD.filter((c) => !esMiaCama(c))];
   const nMias = orden.filter(esMiaCama).length;
 
+  const listaDelDia = (): string => htmlListaDelDia(filas ?? [], pacientesRce, ahora);
+
   if (!filas) return <div className="cel-cuerpo"><p className="muted">Cargando camas…</p></div>;
   const enCama = trasladando ? porCama.get(trasladando.cama)?.ep ?? trasladando : null;
 
   return (
     <div className="cel-cuerpo" style={{ display: "grid", gap: 12 }}>
       {ingresando && <IngresoRapido key={ingresando} cama={ingresando} onCancelar={() => setIngresando(null)} />}
+      {remDe && <CompletarRem ep={remDe} onCerrar={() => setRemDe(null)} />}
       {enCama && <TrasladoCama ep={enCama} ocupadas={new Set(porCama.keys())} onCerrar={() => setTrasladando(null)} />}
+      {completar && <CompletarRce ep={completar} onCerrar={() => setCompletar(null)} />}
+      {hoja && <VisorHoja titulo={hoja.titulo} html={hoja.html} onCerrar={() => setHoja(null)} />}
+      {lectura ? (
+        <>
+        <p className="small muted" style={{ margin: 0 }}>Camas de la unidad. Toca «Hoja de registro» para ver los signos vitales y la ventilación, y la APK para ver la pauta; la historia y el plan están en Entrega.</p>
+        <button type="button" className="btn imprimir-lista" onClick={() => setHoja({ titulo: "Lista de pacientes del día", html: listaDelDia() })}>
+          <Printer size={15} aria-hidden /> Lista del día para imprimir
+        </button>
+        </>
+      ) : (
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h3 style={{ margin: 0 }}>Mis camas ({nMias})</h3>
         <button type="button" className="linkbtn" onClick={() => irA("elegir")}>Cambiar mis camas</button>
       </div>
-      {nMias === 0 && <p className="small muted">No elegiste camas. Puedes abrir cualquiera de abajo o usar «Cambiar mis camas».</p>}
+      )}
+      {!lectura && nMias === 0 && <p className="small muted">No elegiste camas. Puedes abrir cualquiera de abajo o usar «Cambiar mis camas».</p>}
       {orden.map((cama, i) => {
         const encabezadoOtras = i === nMias && nMias > 0 && <h3 style={{ margin: "8px 0 0" }}>Otras camas</h3>;
         const fila = porCama.get(cama);
@@ -115,7 +158,7 @@ export function ListaCamas() {
                   <b className="cama-num">{nombreCama(cama)}</b>
                 </header>
                 <div className="small ink2">Sin ingreso</div>
-                <button type="button" className="btn primary" aria-label={`Ingresar ${nombreCama(cama)}`} onClick={() => setIngresando(cama)}>Ingresar</button>
+                {!lectura && <button type="button" className="btn primary" aria-label={`Ingresar ${nombreCama(cama)}`} onClick={() => setIngresando(cama)}>Ingresar</button>}
               </article>
             </Fragment>
           );
@@ -126,9 +169,8 @@ export function ListaCamas() {
         const flujo = estadoFlujoPve(eventos, ahora);
         const prono = estadoProno(eventos, ahora);
         // Con via aerea natural no hay filtros ni TrachCare que cambiar.
-        const cambios = esViaAereaArtificial(ep.viaAereaActual) ? filtrosPorCambiar(eventos, ahora) : [];
-        const duePost = flujo.bloque?.momentos.find((m) => !m.registrado && m.minutosFaltantes <= 0 && m.id !== "48H");
-        const propia = esMiaCama(cama);
+        const cambios = esViaAereaArtificial(ep.viaAereaActual) ? filtrosPorCambiar(eventos, ahora, contextoFiltros(ep, ultimo ? [ultimo] : [])) : [];
+        const duePost = flujo.bloque?.momentos.find((m) => m.estado === "TOCA");
         // Un solo boton de extubacion: fuera de protocolo antes de las 24 h de VM, PVE despues.
         const boton = botonExtubacion(ep, ultimo ? { modalidad: ultimo.ventilacion.modalidad, registradoEn: ultimo.registradoEn } : null, eventos, null, ahora);
         const pve = boton?.tipo === "PVE" ? boton.acceso : null;
@@ -141,7 +183,7 @@ export function ListaCamas() {
               <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
                 <b className="cama-num">{nombreCama(ep.cama)}</b>
                 {/* Las flechas cambian al paciente de cama (solo a camas libres). */}
-                <button
+                {!lectura && <button
                   type="button"
                   className="btn-cambiar-cama"
                   aria-label={`Cambiar de cama · ${nombreCama(ep.cama)}`}
@@ -149,17 +191,56 @@ export function ListaCamas() {
                   onClick={() => setTrasladando(ep)}
                 >
                   <ArrowLeftRight size={17} aria-hidden />
-                </button>
+                </button>}
+                {/* 30-nov-2026 (Diego): las metas del paciente se fijan con el engranaje (no el médico). */}
+                {!lectura && <MetasEngranaje ep={ep} eventos={eventos} />}
               </span>
-              <span className="small muted" style={{ textAlign: "right" }}>{!propia && "de otro colega"}</span>
+              {/* Egreso rapido (Diego, 22-nov-2026): en todas las tarjetas, mias y de otros colegas. Abre el
+                  egreso de Eventos, que pide el destino y la confirmacion: un toque no da de alta a nadie. */}
+              {!lectura && <button type="button" className="btn-egresar" aria-label={`Dar de alta · ${nombreCama(ep.cama)}`} onClick={() => { pedirEvento("egreso"); irA("eventos", ep.id); }}>
+                <LogOut size={15} aria-hidden /> Dar de alta
+              </button>}
             </header>
+            {/* 7-dic-2026 (Diego): Synapse con su logo, al lado del nombre del paciente (también para los kines). */}
+            {(pacientesRce.get(Number(camaRce(ep.cama)))?.nombre || pacientesRce.get(Number(camaRce(ep.cama)))?.rut) && (
+              <div className="paciente-rce con-synapse">
+                <span>
+                  {pacientesRce.get(Number(camaRce(ep.cama)))?.nombre && <b>{pacientesRce.get(Number(camaRce(ep.cama)))!.nombre}</b>}
+                  {pacientesRce.get(Number(camaRce(ep.cama)))?.edad ? <span className="small muted"> · {pacientesRce.get(Number(camaRce(ep.cama)))!.edad} años</span> : null}
+                </span>
+                <AbrirConRut logo rut={pacientesRce.get(Number(camaRce(ep.cama)))?.rut ?? ""} enlaces={enlacesRce} cama={nombreCama(ep.cama)} />
+              </div>
+            )}
+            {/* Médico UCI (28-nov-2026, Diego: «el RUT, la edad, la fecha de ingreso de cada paciente»). */}
+            {lectura && (
+              <div className="small ink2 ficha-medico">
+                {[pacientesRce.get(Number(camaRce(ep.cama)))?.rut ? `RUT ${pacientesRce.get(Number(camaRce(ep.cama)))!.rut}` : null, `Ingreso ${fechaIngreso(ep.ingresadoEn)}`].filter(Boolean).join(" · ")}
+              </div>
+            )}
+            {!lectura && dudasRce.get(ep.id) && <PreguntaMismo ep={ep} ingresoRce={dudasRce.get(ep.id)!} />}
+            {!lectura && (esNombreProvisorio(pacientesRce.get(Number(camaRce(ep.cama)))?.nombre) || !pacientesRce.get(Number(camaRce(ep.cama)))?.rut) && (
+              <button type="button" className="linkbtn btn-completar-rce" onClick={() => setCompletar(ep)}>Completar en el RCE (nombre, RUT) ›</button>
+            )}
             <div className="small ink2">
+              {/* Día de estadía (25-nov-2026, Diego): el día del ingreso es el día 1. */}
+              {diaDeEstadia(ep.ingresadoEn, ahora) !== null && <b className="dia-estadia">Día {diaDeEstadia(ep.ingresadoEn, ahora)} · </b>}
               {textoViaCama(ep, h)}
-              {ep.viaAereaActual === "TET" && h && h.horas >= 48 && <> · <b style={{ color: "var(--crit-ink)" }}>NAVM ≥ 48 h</b></>}
+              {/* Sin etiqueta NAVM (Diego, 22-nov-2026): marcaba a todo ventilado > 48 h y confundía; la NAVM es un diagnóstico, no un tiempo. */}
             </div>
-            <div className="small muted">{textoCategoriaRem(ep.categoriaRem)} · {textoEdad(ep.rangoEdad)} · {ep.sexo}</div>
+            {/* La edad y el diagnostico REM son para la estadistica: no se muestran, solo se avisa si faltan. */}
+            {!lectura && (ep.rangoEdad === null || ep.categoriaRem === null) && (
+              <button type="button" className="falta-rem" onClick={() => setRemDe(ep)}>
+                Falta para el REM: {[ep.rangoEdad === null ? "edad" : null, ep.categoriaRem === null ? "diagnóstico" : null].filter(Boolean).join(" y ")} ›
+              </button>
+            )}
+            <MetasChips ep={ep} eventos={eventos} ultimo={ultimo} pbw={calcularPbw(ep.tallaCm, ep.sexo)} />
             <div className="row" style={{ gap: 6 }}>
-              <Pildora tipo={apk ? (apk.resultado === "CUMPLE" ? "good" : "crit") : ""}>{apk ? (apk.resultado === "CUMPLE" ? "APK firmada" : "APK no cumple") : "APK pendiente"}</Pildora>
+              {/* La pauta APK se abre al tocarla (28-nov-2026, Diego: el médico «solo mira el APK»). */}
+              {apks.length > 0 ? (
+                <button type="button" className="pildora-btn" aria-label={`Ver APK · ${nombreCama(ep.cama)}`} onClick={() => setHoja({ titulo: `APK · ${nombreCama(ep.cama)}`, html: documentoApkHtml({ apks: columnasApk(apks, ep.id), runPaciente: "", servicio: "UCI Adulto" }) })}>
+                  <Pildora tipo={apk ? (apk.resultado === "CUMPLE" ? "good" : "crit") : ""}>{apk ? (apk.resultado === "CUMPLE" ? "APK firmada" : "APK no cumple") : "APK pendiente"} ›</Pildora>
+                </button>
+              ) : <Pildora tipo="">APK pendiente</Pildora>}
               {flujo.fase === "EN_CURSO" && <Pildora tipo="acc">PVE {flujo.pve.minutosTranscurridos}/{flujo.pve.duracionMin} min</Pildora>}
               {duePost && <Pildora tipo="warn">Post extub. {duePost.etiqueta}</Pildora>}
               {prono.enProno && <Pildora tipo="warn">Prono {prono.horasAcumuladas} h</Pildora>}
@@ -176,8 +257,11 @@ export function ListaCamas() {
                   {minutos !== null && minutos >= 60 && <span className="hace"> · hace {haceTexto(minutos)}</span>}
                 </b>
               ) : <b className="muted">sin controles</b>}
+              <button type="button" className={lectura ? "btn primary ver-sabana-cama" : "linkbtn ver-sabana-cama"} aria-label={`Hoja de registro · ${nombreCama(ep.cama)}`} onClick={() => void abrirSabana(ep)}>
+                <Sheet size={14} aria-hidden /> Hoja de registro
+              </button>
             </div>
-            <div className="botones-cama">
+            {!lectura && <div className="botones-cama">
               <button type="button" className="btn primary" onClick={() => irA("cama", ep.id)}>
                 <Stethoscope size={15} aria-hidden /> Monitorización
               </button>
@@ -187,13 +271,13 @@ export function ListaCamas() {
               <button type="button" className="btn" onClick={() => irA("eventos", ep.id)}>
                 <Zap size={15} aria-hidden /> Eventos
               </button>
-            </div>
-            {pve && (
-              <button type="button" className={pve.destacado ? "btn primary" : "btn"} onClick={() => irA("pve", ep.id)}>
+            </div>}
+            {!lectura && pve && (
+              <button type="button" className={pve.destacado ? "btn primary" : "btn"} onClick={() => irA(pve.texto.startsWith("Post extubación") ? "cama" : "pve", ep.id)}>
                 <Timer size={15} aria-hidden /> {pve.texto}
               </button>
             )}
-            {boton?.tipo === "FUERA_PROTOCOLO" && (
+            {!lectura && boton?.tipo === "FUERA_PROTOCOLO" && (
               <button type="button" className="btn" onClick={() => { pedirEvento("extub"); irA("eventos", ep.id); }}>
                 <Timer size={15} aria-hidden /> Extubación fuera de protocolo
               </button>
@@ -202,16 +286,18 @@ export function ListaCamas() {
           </Fragment>
         );
       })}
+      {sabana && (
+        <ConsultaCama pacientes={sabana.pacientes} inicial={sabana.episodioId} ahora={ahora} medico={false} onCerrar={() => setSabana(null)}
+          extra={(e) => {
+            const pr = pacientesRce.get(Number(camaRce(e.cama)));
+            return (
+              <>
+                {lectura && <span className="small ink2">{[pr?.nombre || null, pr?.edad ? `${pr.edad} años` : null, pr?.rut ? `RUT ${pr.rut}` : null, `Ingreso ${fechaIngreso(e.ingresadoEn)}`].filter(Boolean).join(" · ")}</span>}
+                <AbrirConRut logo rut={pr?.rut ?? ""} enlaces={enlacesRce} cama={nombreCama(e.cama)} />
+              </>
+            );
+          }} />
+      )}
     </div>
   );
-}
-
-/** «TET 7.5 · 23 cm · TOT 4 d», «TQT 8.0 · TQT 12 d» o «Vía aérea natural», como en el registro simple. */
-function textoViaCama(ep: Episodio, h: HorasVm | null): string {
-  if (ep.viaAereaActual === "NATURAL") return "Vía aérea natural";
-  const via = ep.viaAereaActual === "TET"
-    ? [`TET ${ep.calibreVia ?? ""}`.trim(), ep.fijacionCm ? `${ep.fijacionCm}${/\d$/.test(ep.fijacionCm) ? " cm" : ""}` : null]
-    : [`TQT ${ep.calibreVia ?? ""}`.trim()];
-  const dias = h ? `${ep.viaAereaActual === "TET" ? "TOT" : "TQT"} ${Math.floor(h.horas / 24)} d` : null;
-  return [...via, dias].filter(Boolean).join(" · ");
 }

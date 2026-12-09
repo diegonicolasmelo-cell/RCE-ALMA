@@ -39,6 +39,8 @@ export const MODALIDADES = [
   "PCV",
   "CPAP_PS",
   "TUBO_T",
+  /** Valvula de fonacion sobre la TQT (desconexion del ventilador), con O2 adicional en L/min. */
+  "VALVULA_FONACION",
   "CNAF_TQT",
   "O2_NARICERA",
   "O2_MASCARILLA",
@@ -47,7 +49,9 @@ export const MODALIDADES = [
   "CNAF",
   "VNI_CPAP",
   "VNI_ST",
-  "AVAPS"
+  "AVAPS",
+  /** Sin O2 adicional ni soporte: via natural (p. ej. el postoperado de pabellon, 19-nov-2026) o TQT (22-nov-2026). */
+  "AIRE_AMBIENTE"
 ] as const;
 export type Modalidad = (typeof MODALIDADES)[number];
 
@@ -76,7 +80,13 @@ export type CampoVent =
   /** Fuga de la interfaz (VNI), L/min. */
   | "fuga"
   /** IPAP maxima (AVAPS). La minima va en `presion`. */
-  | "presionMax";
+  | "presionMax"
+  /** Relacion I:E leida del ventilador, como el numero despues de «1:» (p. ej. 2,5 = 1:2,5). */
+  | "ie"
+  /** Compliance estatica leida del ventilador (ml/cmH2O). Se anota; no se calcula. */
+  | "compliance"
+  /** 30-nov-2026 (Diego): presión de vía aérea con la válvula ocluida (cmH₂O); corte 12 para la tolerancia. */
+  | "pOclusion";
 
 export const CAMPOS_VENT: readonly CampoVent[] = [
   "frProgramada",
@@ -95,7 +105,10 @@ export const CAMPOS_VENT: readonly CampoVent[] = [
   "volMinuto",
   "temperatura",
   "fuga",
-  "presionMax"
+  "presionMax",
+  "ie",
+  "compliance",
+  "pOclusion"
 ];
 
 /**
@@ -182,11 +195,14 @@ export type AspectoSecreciones =
   | "HERRUMBROSA"
   | "CARBONIZADA"
   | "BILIOSA"
-  | "CONTENIDO_ALIMENTICIO";
+  | "CONTENIDO_ALIMENTICIO"
+  | "MUCOSA_TINTE_AZUL"
+  | "MUCOPURULENTA_TINTE_AZUL";
 export type EficienciaTos = "EFICIENTE" | "DEFICIENTE";
 export type Deglucion = "PRESENTE" | "ESPORADICA" | "AUSENTE";
 export type ReologiaSecreciones = "FLUIDA" | "ESPESA" | "ADHERENTE";
-export type CantidadSecreciones = "ESCASA" | "MODERADA" | "ABUNDANTE";
+/** TOSE_DEGLUTE (30-nov-2026, Diego): sin vía aérea artificial, no se aspiran: las tose, moviliza y deglute. */
+export type CantidadSecreciones = "ESCASA" | "MODERADA" | "ABUNDANTE" | "TOSE_DEGLUTE";
 
 /**
  * Cada control ES una atencion kinesica (asi se cuenta para la estadistica): no se
@@ -202,6 +218,8 @@ export interface KineRespiratoria {
   readonly tos: EficienciaTos | null;
   readonly flujoPicoTos: Medicion;
   readonly deglucion: Deglucion | null;
+  /** 30-nov-2026: test de azul de metileno en el aspirado (con TQT). */
+  readonly testAzul?: "POSITIVO" | "NEGATIVO" | null;
 }
 
 export type EstadoTerapiaFisica = "REALIZADA" | "NO" | "CONTRAINDICADA";
@@ -275,6 +293,18 @@ export interface Episodio {
   readonly viaAereaActual: ViaAerea;
   readonly calibreVia: string | null;
   readonly fijacionCm: string | null;
+  /** Tipo de cánula de TQT (30-nov-2026): convencional, con puerto subglótico, XL proximal, XL distal, ajustable. */
+  readonly tipoCanula?: string | null;
+  /** Días de vía aérea artificial ANTES de la UCI: se anotan en el PC (RCE) y se ven aquí (30-nov-2026). */
+  readonly diasViaPrevios?: number;
+  /** Metas por paciente (30-nov-2026): se fijan con el engranaje de la tarjeta, en el celular o en el RCE. */
+  readonly metas?: import("./metas").MetasPaciente | null;
+  /**
+   * Cuándo cambió la vía aérea por última vez (el `registradoEn` del evento que la cambió). 25-nov-2026:
+   * un teléfono con la ficha vieja, al guardar cualquier cosa, pisaba la intubación de otro (Scarlett:
+   * «la cama 1 volvía a vía aérea natural»). Al juntar copias, la vía aérea la decide este sello.
+   */
+  readonly viaDesde?: string;
   /** Dias de VM con que llego (solo registros antiguos). Los nuevos cuentan desde `ingresadoEn`. */
   readonly diasVM: number;
   /**
@@ -294,15 +324,27 @@ export interface Episodio {
   readonly transcritoAlma: boolean;
   readonly horaTranscripcion: HoraHHMM | null;
   readonly pendienteEntrega: string;
+  /** Fase clinica en texto libre («En proceso de weaning»): abre la evolucion. Se cambia cuando cambia la fase. */
+  readonly faseClinica?: string;
   readonly activo: boolean;
   /** Motivo y momento del egreso (REM 28, B.1). Solo en episodios dados de alta desde la estacion. */
-  readonly egreso?: { readonly motivo: MotivoEgreso; readonly en: string };
+  readonly egreso?: { readonly motivo: MotivoEgreso; readonly en: string; readonly destino?: string };
+  /**
+   * Huella de la persona para contar reingresos: se calcula en el PC con la clave de la unidad a
+   * partir del RUT. No es el RUT ni se puede revertir sin esa clave; solo dice «es la misma persona».
+   */
+  readonly huellaPersona?: string;
   /**
    * Firma de las APK que el PC de respaldo ya guardo en su carpeta local (ids ordenados).
    * Mientras no coincida con las APK del episodio, la identidad no se borra al alta.
    * No identifica a nadie: son ids al azar.
    */
   readonly apkArchivada: string | null;
+  /**
+   * El episodio del RCE (PATIENT_ID, un id al azar) que corresponde a este (28-nov-2026). Con él, lo
+   * hecho en el RCE se refleja aquí (alta, cambio de cama, vía aérea) y el alta del celular llega al RCE.
+   */
+  readonly pidRce?: string;
 }
 
 export interface CorreccionVia {
@@ -390,13 +432,16 @@ export interface EventoBase {
   readonly registradoEn: string;
   readonly rutAutor: string;
   readonly comentario: string;
+  /** Se registro a proposito sin control de monitorizacion: no queda pendiente. */
+  readonly sinControl?: boolean;
 }
 
 /** Con que queda tras extubarse. Una autoextubacion puede terminar en reintubacion inmediata. */
 export type DispositivoPosterior = "CNAF" | "VMNI" | "O2_CONVENCIONAL" | "AIRE_AMBIENTE" | "REINTUBACION_INMEDIATA";
 export type MotivoAjusteTubo = "DESPLAZAMIENTO_SUPERFICIAL" | "CONTROL_RADIOLOGICO";
 /** Por que se extuba sin PVE (fuera de protocolo). */
-export type MotivoExtubacionSinPve = "MENOS_24H_VM" | "AET" | "VENTILACION_DOMICILIARIA" | "AGITACION_PSICOMOTORA" | "OTRO";
+/** CRITERIO_CLINICO (Diego, 22-nov-2026): se extubó por criterio clínico o indicación médica sin hacer la PVE; es la cifra a mejorar. */
+export type MotivoExtubacionSinPve = "MENOS_24H_VM" | "AET" | "VENTILACION_DOMICILIARIA" | "AGITACION_PSICOMOTORA" | "DEPENDIENTE_PRESION_POSITIVA" | "POST_PABELLON" | "CRITERIO_CLINICO" | "OTRO";
 /** Por que se recambia un tubo o una canula (el paciente sigue ventilado: no es reintubacion). */
 export type MotivoCambioVia = "CUFF_DANADO" | "OBSTRUCCION" | "FUGA" | "CAMBIO_CALIBRE" | "PROGRAMADO" | "OTRO";
 
@@ -431,11 +476,29 @@ export type IdEscala =
   | "FRAGILIDAD"
   | "BARTHEL"
   | "CHARLSON"
+  /** Delirio (25-nov-2026, Diego: «CAM-ICU debería anotarse como evaluación»). */
+  | "CAM_ICU"
+  /** Cooperación S5Q (29-nov-2026, Diego: «S5Q vuelve al celular»): 5 órdenes, 0 a 5; ≥3 coopera. */
+  | "S5Q"
+  /** Gasometría arterial (30-nov-2026, Diego: «anotar una gasometría… y que se traspase al RCE»). */
+  | "GSA"
+  /** Gravedad (6-dic-2026): solo las completa el perfil médico; todos los perfiles clínicos las consultan. */
+  | "APACHE_II"
+  | "SOFA"
   /** De una version anterior: se leen, ya no se ofrecen. */
   | "FLUJO_PICO_TOS"
   | "DEGLUCION";
 
+/** Niveles de terapia fisica del RCE: 1 proteccion, 2 en cama, 3 SBC, 4 bipedestacion, 5 marcha. */
+export type NivelKtm = 1 | 2 | 3 | 4 | 5;
+export type DestinatarioEducacion = "FAMILIA" | "PACIENTE" | "CUIDADOR";
+
 export type ElementoFiltro = "TRACHCARE" | "HEPA";
+/** Lo que encontró la ronda en una cama. `elemento` si es un filtro: se resuelve al cambiarlo. */
+export interface HallazgoRonda {
+  readonly elemento?: "TRACHCARE" | "HEPA" | "HME";
+  readonly texto: string;
+}
 
 export type FasePveControl = "INICIAL" | "30MIN";
 export type MomentoPostExtub = "EXTUB" | "30MIN" | "60MIN" | "120MIN" | "48H";
@@ -478,21 +541,56 @@ export type EventoClinico =
    * protocolo (sin PVE) y el motivo dice por que.
    */
   | (EventoBase & { readonly tipo: "EXTUBACION_PROGRAMADA"; readonly dispositivo: DispositivoPosterior; readonly sinPve?: MotivoExtubacionSinPve })
-  | (EventoBase & { readonly tipo: "AUTOEXTUBACION"; readonly dispositivo: DispositivoPosterior })
-  | (EventoBase & { readonly tipo: "REINTUBACION"; readonly via: "TET" | "TQT"; readonly calibre: string; readonly fijacionCm: string })
-  | (EventoBase & { readonly tipo: "TRAQUEOSTOMIA"; readonly calibre: string })
+  /** `accidental`: la extubo el equipo sin querer (no el paciente). Cuenta junto a las autoextubaciones. */
+  | (EventoBase & { readonly tipo: "AUTOEXTUBACION"; readonly dispositivo: DispositivoPosterior; readonly accidental?: boolean })
+  /** `motivo`: de MOTIVOS_REINTUBACION (la lista del RCE); la hipótesis libre va en el comentario. */
+  | (EventoBase & { readonly tipo: "REINTUBACION"; readonly via: "TET" | "TQT"; readonly calibre: string; readonly fijacionCm: string; readonly motivo?: string })
+  | (EventoBase & { readonly tipo: "TRAQUEOSTOMIA"; readonly calibre: string; /** 30-nov-2026: tipo de cánula (todas con balón). */ readonly tipoCanula?: string })
   /** Cambio de centimetros a la comisura. NO cuenta como intubacion. */
   | (EventoBase & { readonly tipo: "AJUSTE_TUBO"; readonly fijacionCm: string; readonly motivo: MotivoAjusteTubo })
   /** Recambio del TET por otro: sigue la misma VM, no cuenta como reintubacion. */
   | (EventoBase & { readonly tipo: "CAMBIO_TUBO"; readonly calibre: string; readonly fijacionCm: string; readonly motivo: MotivoCambioVia })
   /** Recambio de la canula de TQT. */
-  | (EventoBase & { readonly tipo: "CAMBIO_CANULA"; readonly calibre: string; readonly motivo: MotivoCambioVia })
+  | (EventoBase & { readonly tipo: "CAMBIO_CANULA"; readonly calibre: string; readonly motivo: MotivoCambioVia; readonly tipoCanula?: string })
   /** Retiro de la TQT: queda con via aerea natural. Accidental si no fue planificada. */
   | (EventoBase & { readonly tipo: "DECANULACION"; readonly dispositivo: Exclude<DispositivoPosterior, "REINTUBACION_INMEDIATA">; readonly accidental: boolean })
+  /** No se hizo la PVE en este turno: siempre con razon (las mismas 9 del RCE). No es una extubacion. */
+  | (EventoBase & { readonly tipo: "PVE_NO_REALIZADA"; readonly razon: string })
+  /**
+   * Terapia fisica (KTM) como evento: realizada con su nivel (1 a 5, los del RCE) o no realizada
+   * con su motivo. La bipedestacion (nivel 4 o mas) por primera vez en el episodio es el PTO del REM.
+   */
+  | (EventoBase & {
+      readonly tipo: "TERAPIA_FISICA";
+      readonly realizada: boolean;
+      readonly nivel: NivelKtm | null;
+      readonly ems: boolean;
+      readonly ims: Medicion;
+      readonly motivo: string | null;
+      /** 30-nov-2026 (Diego): acceso rápido desde la monitorización, con descripción opcional. */
+      readonly estado?: "REALIZADA" | "SUSPENDIDA" | "CONTRAINDICADA";
+      readonly borg?: number | null;
+      readonly minutos?: number | null;
+      readonly asistencia?: string | null;
+    })
+  /** Entrenamiento muscular inspiratorio: va solo al REM (102501 y terapia respiratoria). */
+  | (EventoBase & { readonly tipo: "IMT" })
+  /** Educacion al paciente, a la familia o al cuidador (REM 28, B.6 Educacion). */
+  | (EventoBase & { readonly tipo: "EDUCACION"; readonly dirigidaA: DestinatarioEducacion })
+  /** Adecuación del esfuerzo terapéutico (30-nov-2026, Diego: «AET como evento»). El grupo IIIC deja sin KTM en el RCE. */
+  /** Metas del paciente fijadas con el engranaje (30-nov-2026). No es un hecho clínico: no se narra ni cuenta. */
+  | (EventoBase & { readonly tipo: "METAS"; readonly metas: import("./metas").MetasPaciente })
+  /** Pauta 22 de succión (1-dic-2026): supervisión de un colega aplicando la aspiración con circuito cerrado. Lleva el paciente (RUT) del episodio. No es un hecho clínico. */
+  | (EventoBase & { readonly tipo: "SUPERVISION_SUCCION"; readonly supervisado: string; readonly respuestas: readonly boolean[]; readonly cumple: boolean })
+  | (EventoBase & { readonly tipo: "AET"; readonly grupo: "I" | "II" | "IIIA" | "IIIB" | "IIIC" })
   | (EventoBase & { readonly tipo: "INICIO_PRONO" })
   | (EventoBase & { readonly tipo: "SUPINACION" })
   | (EventoBase & { readonly tipo: "INICIO_BNM"; readonly farmaco: string })
   | (EventoBase & { readonly tipo: "FIN_BNM" })
+  /** Automático al guardar un control (23-nov-2026): el anterior tenía sedantes y este ya no. */
+  | (EventoBase & { readonly tipo: "SUSPENSION_SEDACION"; readonly farmacos: readonly string[] })
+  /** Igual, con las drogas vasoactivas (vasopresores e inótropos): antes había alguna y ahora ninguna. */
+  | (EventoBase & { readonly tipo: "SUSPENSION_DVA"; readonly farmacos: readonly string[] })
   | (EventoBase & {
       readonly tipo: "PCR";
       readonly duracionReanimacionMin: number;
@@ -503,6 +601,14 @@ export type EventoClinico =
       readonly bitacora?: readonly EntradaBitacoraPcr[];
     })
   | (EventoBase & { readonly tipo: "EVENTO_CENTINELA"; readonly descripcion: string })
+  /**
+   * Evento escrito a mano cuando no está en la lista (Diego, 22-nov-2026): «Electroencefalograma»,
+   * «Desplazamiento de cánula»… Queda en la línea de tiempo y en la evolución con su hora; no suma
+   * a ninguna cifra. `hora`/`realizadaEn` son la hora en que ocurrió, que puede ser antes de anotarlo.
+   */
+  | (EventoBase & { readonly tipo: "EVENTO_LIBRE"; readonly descripcion: string; readonly realizadaEn?: string })
+  /** Historia clínica del médico (6-dic-2026): ligada al episodio, con autor y fecha. Solo la escribe el perfil médico. */
+  | (EventoBase & { readonly tipo: "HISTORIA_MEDICA"; readonly texto: string })
   | (EventoBase & { readonly tipo: "ASISTENCIA_FBC" })
   | (EventoBase & { readonly tipo: "ASISTENCIA_PROCEDIMIENTO"; readonly procedimiento: string })
   | (EventoBase & { readonly tipo: "TOMA_CULTIVO"; readonly muestra: string })
@@ -520,9 +626,32 @@ export type EventoClinico =
       readonly total: number | null;
       readonly realizadaEn?: string;
     })
-  | (EventoBase & { readonly tipo: "CAMBIO_HMEF" })
+  /**
+   * `fechaEtiqueta` (23-nov-2026): la fecha que dice la etiqueta, cuando se anota después del cambio
+   * (en la ronda). Sin ella, la etiqueta es el día en que se anotó. Manda la ÚLTIMA anotación.
+   */
+  | (EventoBase & { readonly tipo: "CAMBIO_HMEF"; readonly fechaEtiqueta?: string; /** Vino del RCE (28-nov-2026): no se le devuelve. */ readonly origen?: "RCE" })
   /** Cambio de TrachCare (sonda de circuito cerrado) o filtro HEPA. El HME va como CAMBIO_HMEF. No va atado a un control. */
-  | (EventoBase & { readonly tipo: "CAMBIO_FILTRO"; readonly elemento: ElementoFiltro })
+  | (EventoBase & { readonly tipo: "CAMBIO_FILTRO"; readonly elemento: ElementoFiltro; readonly fechaEtiqueta?: string; readonly origen?: "RCE" })
+  /**
+   * Ronda de equipos (23-nov-2026): alguien revisó la sala (ventilador y equipos, fechas de filtros).
+   * Los hallazgos le aparecen en la campana a quien tiene la cama hasta que se resuelven.
+   */
+  | (EventoBase & { readonly tipo: "RONDA_EQUIPOS"; readonly hallazgos: readonly HallazgoRonda[] })
+  /**
+   * Coordinación anula un evento mal anotado (25-nov-2026, Diego: «no tengo la capacidad de corregir
+   * eventos», la cama 1 con reintubaciones que no ocurrieron). No se borra nada: el evento queda, y esta
+   * marca dice quién lo anuló, cuándo y por qué. Un evento anulado deja de contar en todas partes.
+   */
+  | (EventoBase & { readonly tipo: "ANULACION_EVENTO"; readonly anulaId: Uuid; readonly motivo: string; readonly origen?: "RCE" })
+  /**
+   * Coordinación corrige la hora de un evento (Diego, 26-nov-2026: «un paciente que se supinó y no se anotó
+   * a qué hora»). De solo agregar: el evento original no se toca, esta marca le pone la hora que vale.
+   * `origen: "RCE"` = la corrección se hizo en el PC y la trajo el servidor (no se reenvía al RCE).
+   */
+  | (EventoBase & { readonly tipo: "CORRECCION_EVENTO"; readonly corrigeId: Uuid; readonly en: string; readonly motivo: string; readonly origen?: "RCE" })
+  /** Lo que anota quien RECIBE el turno en la tarjeta de la Entrega (Diego, 26-nov-2026). Sin cifras. */
+  | (EventoBase & { readonly tipo: "NOTA_ENTREGA"; readonly texto: string })
   /**
    * Desvinculacion o reconexion del soporte, deducida del modo del control anterior y el
    * nuevo (p. ej. CPAP+PS -> tubo T / HME). `hora` y `realizadaEn` son la hora REAL del
@@ -605,5 +734,11 @@ export interface Profesional {
   readonly correo: string;
   readonly nombre: string;
   readonly turno: IdTurno;
-  readonly rol: "KINE_CLINICO" | "COORDINACION";
+  /** INTERNO: estudiante en practica (Diego, 19-nov-2026). Firma como «Int.», no como «Klgo.». */
+  /** MEDICO (24-nov-2026): médico de la UCI, solo lectura (sábana, signos vitales y Entrega). */
+  readonly rol: "KINE_CLINICO" | "COORDINACION" | "INTERNO" | "MEDICO";
+  /** Ve el Museo mientras esta en prueba (columna «museo» de la hoja «usuarios»). */
+  readonly museo?: boolean;
+  /** Ve las 2 camas de prueba del RCE (columna «tester», 28-nov-2026: Álvaro). Lo que haga ahí también llega al RCE. */
+  readonly tester?: boolean;
 }

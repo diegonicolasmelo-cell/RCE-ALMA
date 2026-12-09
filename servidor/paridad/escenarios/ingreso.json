@@ -1,0 +1,26 @@
+{
+  "nombre": "ingreso",
+  "reloj": "2026-12-10T15:00:00.000Z",
+  "pasos": [
+    {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": "tens1@ensayo.cl", "pin": "1234", "equipo": "telefono-a"}, "guardar": {"sesion": "S1"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$S1", "registros": [], "desde": ""}},
+    {"cuerpo": {"llave": "ensayo", "accion": "salir", "sesion": "$S1"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$S1", "registros": [], "desde": ""}},
+    {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": " TENS2@Ensayo.cl ", "pin": "0000"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": "tens2@ensayo.cl", "pin": "1111"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": "tens2@ensayo.cl", "pin": "2222"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": "tens2@ensayo.cl", "pin": "3333"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": "tens2@ensayo.cl", "pin": "4444"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": "tens2@ensayo.cl", "pin": "1234"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": "nadie@ensayo.cl", "pin": "1234"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "activar", "correo": "tens1@ensayo.cl", "codigo": "ABCD1234", "pin": "5678"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": "tens1@ensayo.cl", "pin": 1234}},
+    {"cuerpo": {"llave": "no-es-la-llave", "accion": "entrar", "correo": "tens1@ensayo.cl", "pin": "1234"}},
+    {"cuerpo": {"accion": "entrar", "correo": "tens1@ensayo.cl", "pin": "1234"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "no-existe"}},
+    {"cuerpo": {"llave": "ensayo"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": "tens1@ensayo.cl", "pin": "1234"}, "guardar": {"sesion": "S2"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$S2", "registros": [], "desde": ""}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "sesion-inventada", "registros": [], "desde": ""}}
+  ]
+}

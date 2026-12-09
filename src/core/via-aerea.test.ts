@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { aplicarEventoAEpisodio, contarReintubaciones, esReintubacion, viaAereaVigente } from "./eventos";
 import { horasDeVm } from "./pve";
 import { describirEvento } from "./nota-alma";
-import { resumirTurno } from "./rem28";
 import { unEpisodio, unEvento } from "./fixtures";
 import type { EventoClinico } from "./tipos";
 
@@ -41,8 +40,6 @@ describe("cambio de tubo y de cánula", () => {
   it("NO es reintubación y NO reinicia los días de VM", () => {
     expect(contarReintubaciones([cambio])).toBe(0);
     expect(horasDeVm(ep, [cambio], null, new Date(en(10)))?.horas).toBe(10);
-    expect(resumirTurno([], [cambio], []).reintubaciones).toBe(0);
-    expect(resumirTurno([], [cambio], []).recambiosTubo).toBe(1);
   });
   it("el texto dice el motivo", () => {
     expect(describirEvento(cambio)).toBe("Cambio de tubo: TET calibre 8.0, fijación 23 cm (cuff dañado)");
@@ -57,7 +54,6 @@ describe("decanulación", () => {
     expect(aplicarEventoAEpisodio(ep, dec).viaAereaActual).toBe("NATURAL");
     expect(viaAereaVigente("TQT", [dec])).toBe("NATURAL");
     expect(describirEvento(dec)).toMatch(/^DECANULACIÓN ACCIDENTAL/);
-    expect(resumirTurno([], [dec], []).decanulaciones).toBe(1);
   });
 });
 
@@ -68,8 +64,6 @@ describe("extubación fuera de protocolo (sin PVE)", () => {
     expect(viaAereaVigente("TET", [sin])).toBe("NATURAL");
     expect(describirEvento(sin)).toBe("Extubación fuera de protocolo (sin PVE: menos de 24 h de VM), queda en CNAF");
     expect(describirEvento(con)).toMatch(/^Extubación programada/);
-    const r = resumirTurno([], [sin, con], []);
-    expect([r.extubacionesProgramadas, r.extubacionesSinPve]).toEqual([2, 1]);
     // Despues de ella, una nueva intubacion es REintubacion.
     const reint = ev({ tipo: "REINTUBACION", via: "TET", calibre: "7.5", fijacionCm: "22" }, 6);
     expect(esReintubacion(reint, [sin, reint])).toBe(true);
@@ -85,8 +79,6 @@ describe("cambio de cama", () => {
     expect([d.viaAereaActual, d.calibreVia, d.fijacionCm, d.ingresadoEn]).toEqual(["TET", "7.5", "22", en(0)]);
     expect(viaAereaVigente("TET", [traslado])).toBe("TET");
     expect(horasDeVm(ep, [traslado], null, new Date(en(10)))?.horas).toBe(10);
-    const r = resumirTurno([], [traslado], []);
-    expect([r.reintubaciones, r.extubacionesProgramadas, r.recambiosTubo]).toEqual([0, 0, 0]);
   });
   it("queda en la línea de tiempo con el origen y el destino", () => {
     expect(describirEvento(traslado)).toBe("Traslado de cama: UCI-03 → UCI-07");

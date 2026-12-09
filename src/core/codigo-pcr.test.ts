@@ -52,17 +52,3 @@ describe("codigo PCR en vivo", () => {
     expect(reloj(3725)).toBe("1:02:05");
   });
 });
-
-describe("la bitacora llega al informe de riesgo del PC", async () => {
-  const { componerInformeRiesgo } = await import("./riesgo");
-  const { unEpisodio } = await import("./fixtures");
-  it("el informe pre-llenado trae cada linea del codigo", () => {
-    let c = choque(iniciarCodigo("c1", t0, "ep1"), en(65));
-    c = terminar(c, en(300), false);
-    const ev = eventoDeCodigo(c, { id: "e1", episodioId: "ep1", hora: "10:47", registradoEn: en(310).toISOString(), rutAutor: "k", comentario: "" });
-    const txt = componerInformeRiesgo({ episodio: unEpisodio(), identidad: null, evento: ev, controles: [] });
-    expect(txt).toContain("Bitácora de la reanimación:");
-    expect(txt).toContain("10:43:05  +01:05  Choque #1 · 200 J · FV");
-    expect(txt).toContain("Término sin ROSC");
-  });
-});

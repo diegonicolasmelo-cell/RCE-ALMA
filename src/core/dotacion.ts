@@ -31,7 +31,7 @@ export const DOTACION_DEMO: readonly Profesional[] = [
   demo("Maria Jose Vega", "T2"),
   demo("Alvaro Wilson", "T2"),
   demo("Eduardo Gonzalez", "T3"),
-  demo("Diego Melo", "T3"),
+  { ...demo("Diego Melo", "T3"), museo: true },
   demo("Karen Gonzalez", "T3"),
   demo("Carlos Morales", "T4"),
   demo("Andres Angel", "T4"),
@@ -39,7 +39,9 @@ export const DOTACION_DEMO: readonly Profesional[] = [
   demo("Rodrigo Caamano", "SUBROGANCIA", "COORDINACION"),
   demo("Magdalena Contardo", "SUBROGANCIA", "COORDINACION"),
   demo("Aline Campos", "REEMPLAZO"),
-  demo("Scarlett Tabilo", "REEMPLAZO")
+  demo("Scarlett Tabilo", "REEMPLAZO"),
+  // Perfil de solo lectura (24-nov-2026): el médico de la UCI ve, no registra.
+  demo("Medico Uci", "REEMPLAZO", "MEDICO")
 ];
 
 /** Correo de demostracion de Diego, para el aviso del modo demostracion y las pruebas. */
@@ -77,8 +79,11 @@ export function fijarDotacion(lista: readonly unknown[]): readonly Profesional[]
     const nombre = String(o["nombre"] ?? "").trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo) || !nombre) return [];
     const turno = TURNOS.includes(o["turno"] as IdTurno) ? (o["turno"] as IdTurno) : "REEMPLAZO";
-    const rol = String(o["rol"] ?? "").toUpperCase().startsWith("COORD") ? "COORDINACION" : "KINE_CLINICO";
-    return [{ correo, nombre, turno, rol }];
+    const r = String(o["rol"] ?? "").toUpperCase();
+    const rol: Profesional["rol"] = r.startsWith("COORD") ? "COORDINACION" : r.startsWith("INTERN") ? "INTERNO" : r.startsWith("MED") || r.startsWith("MÉD") ? "MEDICO" : "KINE_CLINICO";
+    const museo = /^(TRUE|SI|SÍ|1)$/i.test(String(o["museo"] ?? "").trim()) || o["museo"] === true;
+    const tester = /^(TRUE|SI|SÍ|1)$/i.test(String(o["tester"] ?? "").trim()) || o["tester"] === true;
+    return [{ correo, nombre, turno, rol, ...(museo ? { museo: true } : {}), ...(tester ? { tester: true } : {}) }];
   });
   indexar();
   return actual;
@@ -103,7 +108,32 @@ export function buscarUsuario(texto: string): Profesional | undefined {
   return parciales.length === 1 ? parciales[0] : undefined;
 }
 
-/** Tratamiento profesional para la nota clinica. */
+/** Tratamiento profesional para la nota clinica: «Klgo.», o «Int.» para el interno. */
 export function tituloProfesional(p: Profesional): string {
-  return `Klgo. ${p.nombre}`;
+  return `${p.rol === "INTERNO" ? "Int." : p.rol === "MEDICO" ? "Dr(a)." : "Klgo."} ${p.nombre}`;
+}
+
+/** Como se nombra el rol en la cuenta. */
+export function etiquetaRol(rol: Profesional["rol"]): string {
+  return rol === "COORDINACION" ? "Kinesiólogo · Coordinación" : rol === "INTERNO" ? "Interno de kinesiología" : rol === "MEDICO" ? "Médico UCI · consulta, historia clínica y escalas de gravedad" : "Kinesiólogo clínico";
+}
+
+/**
+ * Perfil de solo lectura (Diego, 24-nov-2026): el médico de la UCI ve las camas, la sábana y la
+ * Entrega, pero no ingresa, no monitoriza ni registra eventos o evaluaciones. El servidor rechaza
+ * cualquier registro suyo: esconder botones no protege.
+ */
+export function soloLectura(rol: Profesional["rol"] | undefined | null): boolean {
+  return rol === "MEDICO";
+}
+
+
+/**
+ * Qué puede REGISTRAR cada perfil (6-dic-2026). El médico consulta todo y solo registra su historia clínica y sus
+ * tres escalas (APACHE II, SOFA, Charlson); la kinesiología registra todo lo demás, menos esas tres y la historia
+ * médica. El mismo candado vive en el servidor (Codigo.gs → svc_movil.gs del RCE).
+ */
+export function puedeRegistrar(rol: Profesional["rol"] | undefined | null, ev: { readonly tipo: string; readonly escala?: string }): boolean {
+  const soloMedico = ev.tipo === "HISTORIA_MEDICA" || (ev.tipo === "EVALUACION_PUNTUAL" && ["APACHE_II", "SOFA", "CHARLSON"].includes(String(ev.escala ?? "")));
+  return rol === "MEDICO" ? soloMedico : !soloMedico;
 }

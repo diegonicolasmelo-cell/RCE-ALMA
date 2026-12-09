@@ -12,6 +12,8 @@
 import { borrarMeta, leerMeta, guardarMeta } from "./db";
 import type { BaseLocal, EntradaCola } from "./db";
 import type { ClienteApi, LoteSync } from "./api";
+import { apkParaRce, controlParaRce, conViaDe, egresoParaRce, eventoParaRce, normalizarControl, viaMasReciente } from "@core/index";
+import type { ItemParaRce } from "@core/index";
 import {
   apkDeNube,
   controlDeNube,
@@ -47,9 +49,14 @@ export function textoErrorSync(codigo: string): string {
       return "El servidor no respondió como la app: revisa que la implementación de Apps Script tenga acceso «Cualquier persona».";
     case "OCUPADO_REINTENTAR":
       return "El servidor estaba ocupado: se reintenta solo.";
+    case "SOLO_LECTURA":
+      return "Este perfil no registra eso: el médico solo guarda su historia clínica y APACHE II, SOFA y Charlson.";
+    case "SOLO_MEDICO":
+      return "La historia clínica médica, APACHE II, SOFA y Charlson los registra solo el perfil médico.";
     case "REGISTRO_CERRADO":
       return "El registro de llaves está cerrado.";
     default:
+      if (codigo.startsWith("FALLA_SERVIDOR: ")) return `El servidor de Kaptus falló al responder: «${codigo.slice(16)}». Revisa «Ejecuciones» en el editor de Kaptus.`;
       return codigo.startsWith("El servidor rechazó") ? codigo : `Error del servidor (${codigo}).`;
   }
 }
@@ -73,6 +80,13 @@ const CLAVE_ULTIMA_LECTURA = "ultimaLectura";
 const prefijoVersion = (episodioId: string): string => `verEpisodio:${episodioId}`;
 const CLAVE_EPOCA = "epocaDatos";
 const CLAVE_BORRADOS = "borradosAplicados";
+const CLAVE_REASIGNADOS = "reasignadosAplicados";
+/** Una vez por equipo: el relleno de lo anterior al enlace ya se mandó al RCE. */
+// v2 (6-dic-2026, un solo backend): cada celular vuelve a mandar UNA vez a la sábana del RCE lo que tiene guardado. Durante
+// el cambio de servidor quedaron registros sin pasar al RCE (la cama 10 llegaba hasta las 1:31); el RCE descarta los repetidos.
+export const CLAVE_RELLENO_RCE = "rellenoRce:v2";
+const CLAVE_RELLENO_INTENTO = "rellenoRce:intento:v2";
+const RELLENO_POR_ENVIO = 150;
 
 export class Sincronizador {
   constructor(
@@ -122,6 +136,45 @@ export class Sincronizador {
       destino.push(e.payload);
     }
 
+    // RCE by Kaptus (22-nov-2026): con el lote va la traduccion al idioma del RCE. Si algo falla al
+    // traducir, el lote sube igual: el RCE es un destino mas, nunca un freno para guardar.
+    try {
+      const paraRce: ItemParaRce[] = [];
+      for (const e of lista) {
+        if (e.tipo === "apk") {
+          // La pauta APK también va al RCE (28-nov-2026): la imprime con las marcas puestas.
+          const a = await this.db.apk.get(e.registroId);
+          const ep = a ? await this.db.episodios.get(a.episodioId) : undefined;
+          const it = a && ep ? apkParaRce(a, ep) : null;
+          if (it) paraRce.push(ep?.pidRce ? { ...it, pid: ep.pidRce } : it);
+          continue;
+        }
+        if (e.tipo === "episodio") {
+          // 2-dic-2026: el alta dada en el celular va al RCE, que da el alta oficial y archiva el episodio.
+          const ep = await this.db.episodios.get(e.registroId);
+          const it = ep && ep.pidRce ? egresoParaRce(ep) : null;
+          if (it && ep && ep.pidRce) paraRce.push({ ...it, pid: ep.pidRce });
+          continue;
+        }
+        if (e.tipo !== "control" && e.tipo !== "evento") continue;
+        if (e.tipo === "control") {
+          const c = await this.db.controles.get(e.registroId);
+          const ep = c ? await this.db.episodios.get(c.episodioId) : undefined;
+          const evs = ep ? await this.db.eventos.where("episodioId").equals(ep.id).toArray() : [];
+          const it = c && ep ? controlParaRce(normalizarControl(c), ep, evs) : null;
+          if (it) paraRce.push(ep?.pidRce ? { ...it, pid: ep.pidRce } : it);
+        } else {
+          const ev = await this.db.eventos.get(e.registroId);
+          const ep = ev ? await this.db.episodios.get(ev.episodioId) : undefined;
+          const it = ev && ep ? eventoParaRce(ev, ep) : null;
+          if (it) paraRce.push(ep?.pidRce ? { ...it, pid: ep.pidRce } : it);
+        }
+      }
+      if (paraRce.length) lote.paraRce = paraRce;
+    } catch {
+      /* sin traduccion: el RCE lo recibira en el siguiente envio */
+    }
+
     const r = await this.api.sincronizar(lote);
     const ids = lista.map((e) => e.id!).filter((id): id is number => id !== undefined);
 
@@ -131,6 +184,12 @@ export class Sincronizador {
       return this.resumen(ids.length, null);
     }
 
+    if (r.error === "SOLO_LECTURA" || r.error === "SOLO_MEDICO") {
+      // 6-dic-2026: un registro fuera de lo que su perfil puede registrar. Reintentar no lo cambia.
+      const detalle = textoErrorSync(r.error);
+      await Promise.all(ids.map((id) => this.db.cola.update(id, { estado: "bloqueada", ultimoError: detalle })));
+      return this.resumen(0, detalle);
+    }
     if (r.error === "PAYLOAD_CON_IDENTIDAD") {
       // Es un defecto, no un fallo de red: reintentar no lo arregla.
       const detalle = `El servidor rechazó datos identificables: ${(r.llaves ?? []).join(", ")}`;
@@ -181,6 +240,7 @@ export class Sincronizador {
       }
     }
     if (d.borrados?.length) await this.quitarBorrados(d.borrados);
+    if (d.reasignados?.length) await this.aplicarReasignados(d.reasignados);
 
     const controles = d.controles.map(controlDeNube).filter((x): x is NonNullable<typeof x> => x !== null);
     const eventos = d.eventos.map(eventoDeNube).filter((x): x is NonNullable<typeof x> => x !== null);
@@ -206,9 +266,17 @@ export class Sincronizador {
     for (const ep of ultimasVersiones(versiones)) {
       const marcaLocal = await leerMeta<string>(this.db, prefijoVersion(ep.id));
       const marcaRemota = marcaDe.get(ep.id) ?? "";
+      const local = await this.db.episodios.get(ep.id);
       if (marcaLocal === undefined || marcaRemota > marcaLocal) {
-        await this.db.episodios.put(ep);
+        // La version remota es mas nueva, pero si ESTE telefono sabe de un cambio de via aerea mas
+        // reciente, la via se queda la de aqui (25-nov-2026: la intubacion no se pierde).
+        await this.db.episodios.put(local ? conViaDe(ep, viaMasReciente(ep, local)) : ep);
         await guardarMeta(this.db, prefijoVersion(ep.id), marcaRemota);
+        nEp += 1;
+      } else if (local && (ep.viaDesde ?? "") > (local.viaDesde ?? "")) {
+        // La copia local es posterior pero vieja en la via aerea (la guardo un telefono desactualizado):
+        // se corrige solo la via aerea.
+        await this.db.episodios.put(conViaDe(local, ep));
         nEp += 1;
       }
     }
@@ -227,6 +295,34 @@ export class Sincronizador {
     if (viejas.length) await this.db.cola.bulkDelete(viejas);
     const marcas = (await this.db.meta.toArray()).filter((m) => m.clave.startsWith("verEpisodio:") || m.clave === CLAVE_ULTIMA_LECTURA || m.clave === CLAVE_BORRADOS);
     await this.db.meta.bulkDelete(marcas.map((m) => m.clave));
+  }
+
+  /**
+   * Estadías unidas en el RCE (7-dic-2026): lo de `de` pasa a `a` —controles, eventos, APK y lo que aún esperaba
+   * subir—, y el episodio `de` sale de la copia. Nada se borra. Cada unión se aplica una sola vez por equipo.
+   */
+  private async aplicarReasignados(pares: readonly { de: string; a: string }[]): Promise<void> {
+    const hechos = new Set((await leerMeta<string[]>(this.db, CLAVE_REASIGNADOS)) ?? []);
+    const nuevos = pares.filter((p) => p.de && p.a && p.de !== p.a && !hechos.has(`${p.de}>${p.a}`));
+    if (nuevos.length === 0) return;
+    await this.db.transaction("rw", [this.db.episodios, this.db.controles, this.db.eventos, this.db.apk, this.db.identidades, this.db.cola, this.db.meta], async () => {
+      for (const { de, a } of nuevos) {
+        await this.db.controles.where("episodioId").equals(de).modify({ episodioId: a });
+        await this.db.eventos.where("episodioId").equals(de).modify({ episodioId: a });
+        await this.db.apk.where("episodioId").equals(de).modify({ episodioId: a });
+        const cola = (await this.db.cola.toArray()).filter((e) => String(e.payload["episodioId"] ?? "") === de);
+        for (const e of cola) {
+          if (e.tipo === "episodio") await this.db.cola.delete(e.id!);
+          else await this.db.cola.update(e.id!, { payload: { ...e.payload, episodioId: a } });
+        }
+        const idDe = await this.db.identidades.get(de);
+        if (idDe && !(await this.db.identidades.get(a))) await this.db.identidades.put({ ...idDe, episodioId: a });
+        await this.db.identidades.delete(de);
+        await this.db.episodios.delete(de);
+        await this.db.meta.delete(prefijoVersion(de));
+      }
+      await guardarMeta(this.db, CLAVE_REASIGNADOS, [...hechos, ...nuevos.map((p) => `${p.de}>${p.a}`)]);
+    });
   }
 
   /** Quita de la copia local los episodios borrados en el servidor (limpiarPacienteCONFIRMAR). */
@@ -252,11 +348,55 @@ export class Sincronizador {
     await guardarMeta(this.db, prefijoVersion(episodioId), registradoEn);
   }
 
+  /**
+   * RCE by Kaptus (23-nov-2026, Diego: «no veo datos aportados por Kaptus, solo los del RCE»). El
+   * enlace reenvía solo lo que se sube DESPUÉS de encenderlo; lo registrado antes nunca llegó a la
+   * sábana del RCE. Una vez por equipo se manda todo lo de los pacientes en cama, marcado como
+   * relleno: el RCE lo guarda por id (repetirlo no duplica) y no lo aplica. Traslados, equipos,
+   * filtros y rondas viejos no van: ya ocurrieron y en el RCE se ven de otra forma.
+   * Devuelve cuántos se mandaron; si el enlace está apagado o algo falla, se reintenta otro día.
+   */
+  async rellenarRce(): Promise<number> {
+    if (this.api.local || (await leerMeta<number>(this.db, CLAVE_RELLENO_RCE))) return 0;
+    // Con el enlace apagado no se insiste en cada sincronía: se vuelve a probar a las 6 horas.
+    const intento = await leerMeta<number>(this.db, CLAVE_RELLENO_INTENTO);
+    if (intento && this.ahora() - intento < 6 * 3600 * 1000) return 0;
+    await guardarMeta(this.db, CLAVE_RELLENO_INTENTO, this.ahora());
+    const SIN_RELLENO = new Set(["TRASLADO", "EQUIPOS", "FILTRO", "RONDA"]);
+    const items: ItemParaRce[] = [];
+    for (const ep of (await this.db.episodios.toArray()).filter((e) => e.activo)) {
+      const evs = await this.db.eventos.where("episodioId").equals(ep.id).toArray();
+      const ctls = await this.db.controles.where("episodioId").equals(ep.id).toArray();
+      for (const c of ctls) {
+        const it = controlParaRce(normalizarControl(c), ep, evs);
+        if (it) { const { equipos: _sinEquipos, ...resto } = it; void _sinEquipos; items.push({ ...resto, relleno: true }); }
+      }
+      for (const ev of evs) {
+        const it = eventoParaRce(ev, ep);
+        if (it && !SIN_RELLENO.has(String(it.evento ?? ""))) { const { equipos: _sinEquipos, ...resto } = it; void _sinEquipos; items.push({ ...resto, relleno: true }); }
+      }
+      for (const a of await this.db.apk.where("episodioId").equals(ep.id).toArray()) {
+        const it = apkParaRce(a, ep);
+        if (it) items.push({ ...it, relleno: true });
+      }
+    }
+    for (let i = 0; i < items.length; i += RELLENO_POR_ENVIO) {
+      const r = await this.api.sincronizar({ episodios: [], controles: [], eventos: [], apk: [], paraRce: items.slice(i, i + RELLENO_POR_ENVIO) });
+      const rce = r.ok ? r.rce : undefined;
+      // «en_espera»: el RCE no respondió, pero el servidor de Kaptus lo guardó y lo reintenta solo.
+      if (!r.ok || !rce || (rce.estado !== "entregado" && rce.estado !== "en_espera")) return 0;
+    }
+    await guardarMeta(this.db, CLAVE_RELLENO_RCE, this.ahora());
+    return items.length;
+  }
+
   /** Un ciclo completo: subir y luego traer. */
   async ciclo(opciones: { forzar?: boolean } = {}): Promise<{ empuje: ResultadoEmpuje; lectura: ResultadoTraer }> {
     const empuje = await this.empujar(opciones);
     const lectura = await this.traer();
     const error = empuje.error ?? lectura.error;
+    // Con la base al día (traer), una sola vez: lo anterior al enlace también al RCE.
+    if (!error) { try { await this.rellenarRce(); } catch { /* se reintenta en el próximo ciclo */ } }
     if (error) await guardarMeta(this.db, CLAVE_ERROR_SYNC, { error, en: this.ahora() } satisfies ErrorSync);
     // Mientras queden registros esperando su reintento, el motivo sigue a la vista.
     else if (empuje.enviados > 0 || empuje.pendientes === 0) await borrarMeta(this.db, CLAVE_ERROR_SYNC);

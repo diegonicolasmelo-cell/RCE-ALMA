@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CORREO_DEMO, buscarProfesional, buscarUsuario } from "@core/index";
+import { CORREO_DEMO, buscarProfesional, buscarUsuario, tituloProfesional } from "@core/index";
 import type { Profesional } from "@core/index";
 import { PIN_DEMO } from "../datos/api";
 import { guardarMeta, leerMeta } from "../datos/db";
@@ -53,9 +53,9 @@ export function Login() {
   /** Abre la sesion de esta persona (despues de la contrasena o de la huella). */
   const abrirSesion = async (prof: Profesional): Promise<void> => {
     await guardarMeta(db, CLAVE_SESION, { rut: prof.correo, desde: Date.now() } satisfies SesionGuardada);
-    setSesion({ rut: prof.correo, nombre: `Klgo. ${prof.nombre}`, rol: prof.rol });
-    // Cada ingreso pregunta cuales son hoy tus camas.
-    useApp.setState({ vista: "elegir" });
+    setSesion({ rut: prof.correo, nombre: tituloProfesional(prof), rol: prof.rol });
+    // Cada ingreso pregunta cuales son hoy tus camas (el médico, de solo lectura, las ve todas).
+    useApp.setState(prof.rol === "MEDICO" ? { vista: "camas", misCamas: [] } : { vista: "elegir" });
   };
 
   const entrarConHuella = async (h: HuellaGuardada): Promise<void> => {
@@ -242,7 +242,7 @@ export function Login() {
         </div>
       )}
 
-      <p className="acceso-pie"><ShieldCheck size={16} aria-hidden /> Acceso seguro y confidencial <span aria-hidden>|</span> Kápta CSV</p>
+      <p className="acceso-pie"><ShieldCheck size={16} aria-hidden /> Acceso seguro y confidencial <span aria-hidden>|</span> Kaptus</p>
       {local && <div className="notice new small">Modo demostración (sin servidor): correo <b>{CORREO_DEMO}</b> (o cualquier nombre de la dotación) y contraseña <b className="mono">{PIN_DEMO.toLowerCase()}</b>. Los datos son inventados y quedan solo en este dispositivo.</div>}
     </form>
     <PaisajeCoquimbo />

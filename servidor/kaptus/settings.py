@@ -1,0 +1,244 @@
+import os
+import re
+from datetime import timedelta
+from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def _bool(nombre, defecto=False):
+    valor = os.environ.get(nombre)
+    if valor is None or valor == "":
+        return defecto
+    return valor.strip().lower() in ("1", "true", "yes", "si", "sí")
+
+
+DEBUG = _bool("DEBUG")
+
+
+def _secreto(nombre):
+    valor = os.environ.get(nombre, "")
+    if not valor and not DEBUG:
+        raise ImproperlyConfigured(
+            f"Falta la variable de entorno {nombre} (obligatoria con DEBUG apagado)."
+        )
+    return valor or f"ensayo-no-secreto-{nombre.lower()}"
+
+
+SECRET_KEY = _secreto("SECRET_KEY")
+KAPTUS_LLAVE_HASH = _secreto("KAPTUS_LLAVE_HASH")
+KAPTUS_PIMIENTA = _secreto("KAPTUS_PIMIENTA")
+KAPTUS_ZONA = os.environ.get("KAPTUS_ZONA") or "America/Santiago"
+# Modo de ensayo (rutas /_ensayo/*, orígenes "*"): solo con KAPTUS_ENSAYO=1, nunca por DEBUG solo.
+KAPTUS_ENSAYO = _bool("KAPTUS_ENSAYO", False)
+_origenes = [o.strip() for o in os.environ.get("KAPTUS_ORIGENES", "").split(",") if o.strip()]
+KAPTUS_ORIGENES = _origenes or (["*"] if KAPTUS_ENSAYO else [])
+
+ALLOWED_HOSTS = ["*"] if DEBUG else [
+    h.strip() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()
+]
+if not ALLOWED_HOSTS:
+    raise ImproperlyConfigured(
+        "Falta la variable de entorno ALLOWED_HOSTS (obligatoria con DEBUG apagado)."
+    )
+
+# Sin django.contrib.admin: administrar se hace solo en la pantalla de coordinación (diferencia 8).
+INSTALLED_APPS = [
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django_otp",
+    "django_otp.plugins.otp_totp",
+    "tens",
+    "coordinacion",
+]
+# SecurityMiddleware aplica la redirección a HTTPS, HSTS, nosniff y la política de referencia (sin él no valen).
+# Sesión, CSRF, usuario y segundo factor son para la pantalla de coordinación; la API del teléfono (POST / y
+# /exec) y /_ensayo/* llevan @csrf_exempt y no leen la sesión, así que siguen sin cookie (foco 2).
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django_otp.middleware.OTPMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+# El cuerpo puede llegar a 5 000 000 de caracteres (hasta 20 MB en UTF-8); la vista aplica el tope y responde FORMATO.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 20_000_000
+ROOT_URLCONF = "kaptus.urls"
+WSGI_APPLICATION = "kaptus.wsgi.application"
+
+
+# SQLite ignora select_for_update y por defecto abre las transacciones en modo diferido: con IMMEDIATE cada
+# transacción toma el candado de escritura al empezar, así el candado del servicio serializa de verdad (un
+# segundo escritor espera hasta `timeout` segundos y luego recibe «database is locked» → OCUPADO_REINTENTAR).
+_SQLITE_OPCIONES = {"transaction_mode": "IMMEDIATE", "timeout": 10}
+
+
+# MariaDB/MySQL: utf8mb4 (emoji y todo el plano Unicode), modo estricto (un texto largo falla, no se trunca),
+# «read committed» y a lo más 10 s de espera por el candado (como el `timeout` de SQLite; InnoDB trae 50 s).
+# La colación binaria sin relleno (utf8mb4_nopad_bin) de las tablas la pone solo la migración 0004.
+_MYSQL_OPCIONES = {
+    "charset": "utf8mb4",
+    "isolation_level": "read committed",
+    "connect_timeout": 5,  # un MariaDB colgado no deja ocupado un proceso de Passenger (p. ej. en /salud)
+    "init_command": "SET sql_mode='STRICT_TRANS_TABLES', innodb_lock_wait_timeout=10",
+}
+
+
+def _base_de_datos(url=None):
+    """Lee DATABASE_URL (o `url`). Usuario, contraseña y nombre van url-encoded (p. ej. `@` como `%40`).
+    Los errores nombran la variable, nunca muestran la URL ni la contraseña."""
+    if url is None:
+        url = os.environ.get("DATABASE_URL", "")
+    if not url:
+        return {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3",
+                "OPTIONS": dict(_SQLITE_OPCIONES)}
+    from urllib.parse import unquote, urlparse
+
+    u = urlparse(url)
+    if u.scheme in ("sqlite", "sqlite3"):
+        return {"ENGINE": "django.db.backends.sqlite3", "NAME": u.path[1:] or BASE_DIR / "db.sqlite3",
+                "OPTIONS": dict(_SQLITE_OPCIONES)}
+    motores = {
+        "postgres": "django.db.backends.postgresql",
+        "postgresql": "django.db.backends.postgresql",
+        "mysql": "django.db.backends.mysql",
+    }
+    if u.scheme not in motores:
+        raise ImproperlyConfigured("DATABASE_URL con esquema no soportado.")
+    try:
+        puerto = u.port or ""
+    except ValueError:
+        raise ImproperlyConfigured("DATABASE_URL con puerto inválido.") from None
+    nombre = unquote(u.path.lstrip("/"))
+    if not nombre:
+        raise ImproperlyConfigured("DATABASE_URL sin nombre de base.")
+    base = {
+        "ENGINE": motores[u.scheme],
+        "NAME": nombre,
+        "USER": unquote(u.username or ""),
+        "PASSWORD": unquote(u.password or ""),
+        "HOST": u.hostname or "",
+        "PORT": puerto,
+    }
+    if u.scheme == "mysql":
+        base["OPTIONS"] = dict(_MYSQL_OPCIONES)
+        base["CONN_MAX_AGE"] = 60
+        # Sin COLLATION: la base de pruebas nace con la colación por defecto (como la de producción), así la 0004
+        # es la que la deja binaria y las pruebas solo_mariadb la prueban de verdad.
+        base["TEST"] = {"CHARSET": "utf8mb4"}
+    return base
+
+
+DATABASES = {"default": _base_de_datos()}
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+USE_TZ = True
+TIME_ZONE = "UTC"
+LANGUAGE_CODE = "es"
+
+
+# Pantalla de coordinación (Tarea 4): sesión de 8 h, contraseñas de 12 o más caracteres y segundo factor TOTP.
+SESSION_COOKIE_AGE = 8 * 60 * 60
+LOGIN_URL = "/coordinacion/entrar"
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 12}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+OTP_TOTP_ISSUER = "Kaptus TENS"
+# Dirección pública del servidor (p. ej. https://kaptus.ejemplo.cl), para el enlace de invitación de coordinación.
+KAPTUS_URL_PUBLICA = os.environ.get("KAPTUS_URL_PUBLICA", "").strip()
+# Respaldo diario cifrado (Tarea 7). Programas y rutas; «~» se expande al usarlas. La contraseña de la base va en
+# KAPTUS_RESPALDO_MYCNF (permisos 600, la carga Manuel), nunca en la línea de comandos ni en el entorno.
+KAPTUS_RESPALDO_VOLCADO = os.environ.get("KAPTUS_RESPALDO_VOLCADO") or "mariadb-dump"
+KAPTUS_RESPALDO_AGE = os.environ.get("KAPTUS_RESPALDO_AGE") or "age"
+KAPTUS_RESPALDO_RCLONE = os.environ.get("KAPTUS_RESPALDO_RCLONE") or "rclone"
+KAPTUS_RESPALDO_DESTINATARIO = os.environ.get("KAPTUS_RESPALDO_DESTINATARIO") or "~/kaptus-respaldo/llave-publica.txt"
+# Llave pública de age fijada en el repo (la agrega Manuel con un PR): el destinatario del servidor debe ser idéntico.
+KAPTUS_RESPALDO_DESTINATARIO_FIJADO = (os.environ.get("KAPTUS_RESPALDO_DESTINATARIO_FIJADO")
+                                       or str(BASE_DIR / "despliegue" / "kaptus-respaldo.age.pub"))
+# Configuración de rclone (se pasa como --config); vacío = la de rclone por defecto.
+KAPTUS_RESPALDO_RCLONE_CONF = (os.environ.get("KAPTUS_RESPALDO_RCLONE_CONF") or "").strip()
+KAPTUS_RESPALDO_REMOTO = (os.environ.get("KAPTUS_RESPALDO_REMOTO") or "").strip()
+KAPTUS_RESPALDO_MYCNF = os.environ.get("KAPTUS_RESPALDO_MYCNF") or "~/.my.cnf"
+KAPTUS_RESPALDO_TMP = os.environ.get("KAPTUS_RESPALDO_TMP") or "~/kaptus-data/tmp"
+KAPTUS_RESPALDO_PREDEPLOY = os.environ.get("KAPTUS_RESPALDO_PREDEPLOY") or "~/kaptus-data/predeploy"
+# Límite de la pantalla de coordinación: contraseñas o códigos errados por cuenta y por origen.
+KAPTUS_LIMITE_COORD_CUENTA = (5, timedelta(minutes=15))
+KAPTUS_LIMITE_COORD_ORIGEN = (20, timedelta(minutes=15))
+
+
+def _ip_cabecera(texto):
+    """Acepta «X-Forwarded-For» o «HTTP_X_FORWARDED_FOR» y devuelve la clave de request.META (vacío = REMOTE_ADDR)."""
+    texto = texto.strip()
+    if not texto:
+        return ""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", texto):
+        raise ImproperlyConfigured("KAPTUS_IP_CABECERA solo admite letras, números, «-» y «_».")
+    clave = texto.upper().replace("-", "_")
+    return clave if clave.startswith("HTTP_") else "HTTP_" + clave
+
+
+# Origen de la IP del cliente (la lee la Tarea 3): vacío = REMOTE_ADDR; si no, la clave de request.META de la
+# cabecera de la que se toma el ÚLTIMO valor (el que añadió el proxy de confianza).
+KAPTUS_IP_CABECERA = _ip_cabecera(os.environ.get("KAPTUS_IP_CABECERA", ""))
+
+# Límite de intentos (diferencia deliberada 6): (máximo, ventana). Pasado el máximo, entrar/activar (fallos) o toda
+# petición (peticiones) responden OCUPADO_REINTENTAR y se audita «limite».
+KAPTUS_LIMITE_FALLOS_ORIGEN = (20, timedelta(minutes=15))
+KAPTUS_LIMITE_FALLOS_CORREO = (10, timedelta(minutes=15))
+KAPTUS_LIMITE_PETICIONES_ORIGEN = (600, timedelta(minutes=1))
+
+
+def _cabecera_https(texto):
+    """«NOMBRE=valor» -> (NOMBRE, valor) para SECURE_PROXY_SSL_HEADER; vacío -> None (se confía en is_secure())."""
+    texto = texto.strip()
+    if not texto:
+        return None
+    nombre, separador, valor = texto.partition("=")
+    nombre, valor = nombre.strip(), valor.strip()
+    if not separador or not nombre or not valor:
+        raise ImproperlyConfigured("KAPTUS_HTTPS_CABECERA debe tener la forma NOMBRE=valor.")
+    return (nombre, valor)
+
+
+SECURE_PROXY_SSL_HEADER = _cabecera_https(os.environ.get("KAPTUS_HTTPS_CABECERA", ""))
+
+# Con DEBUG apagado: solo HTTPS, cookies seguras y cabeceras de endurecimiento. Con DEBUG (pruebas, local) nada
+# de esto aplica, para no redirigir el servidor local ni las pruebas.
+if not DEBUG:
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_HTTPONLY = True
+    CSRF_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Strict"
+    CSRF_COOKIE_SAMESITE = "Strict"
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+    SECURE_HSTS_PRELOAD = False
+    X_FRAME_OPTIONS = "DENY"
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = "same-origin"

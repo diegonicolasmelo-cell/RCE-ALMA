@@ -68,6 +68,7 @@ export interface EpisodioNube {
   readonly viaAereaActual: string;
   readonly calibreVia: string | null;
   readonly fijacionCm: string | null;
+  readonly viaDesde?: string;
   readonly diasVM: number;
   readonly ingresadoEn?: string;
   readonly correcciones?: readonly { campo: string; antes: string | null; despues: string; rutAutor: string; registradoEn: string }[];
@@ -77,8 +78,14 @@ export interface EpisodioNube {
   readonly transcritoAlma: boolean;
   readonly horaTranscripcion: string | null;
   readonly pendienteEntrega: string;
+  readonly faseClinica?: string;
+  readonly metas?: import("./metas").MetasPaciente | null;
   readonly activo: boolean;
-  readonly egreso?: { readonly motivo: MotivoEgreso; readonly en: string };
+  readonly egreso?: { readonly motivo: MotivoEgreso; readonly en: string; readonly destino?: string };
+  /** Huella cifrada de la persona (no es el RUT ni se revierte sin la clave de la unidad). */
+  readonly huellaPersona?: string;
+  /** PATIENT_ID del episodio en el RCE (6-dic-2026): no es identidad; sin él, cada teléfono nuevo perdía el vínculo. */
+  readonly pidRce?: string;
   readonly apkArchivada: string | null;
 }
 
@@ -99,6 +106,7 @@ export function serializarEpisodioParaNube(e: Episodio): EpisodioNube {
     viaAereaActual: e.viaAereaActual,
     calibreVia: e.calibreVia,
     fijacionCm: e.fijacionCm,
+    ...(e.viaDesde ? { viaDesde: e.viaDesde } : {}),
     diasVM: e.diasVM,
     ...(e.ingresadoEn ? { ingresadoEn: e.ingresadoEn } : {}),
     ...(e.correcciones?.length ? { correcciones: e.correcciones.map((c) => ({ ...c })) } : {}),
@@ -108,8 +116,12 @@ export function serializarEpisodioParaNube(e: Episodio): EpisodioNube {
     transcritoAlma: e.transcritoAlma,
     horaTranscripcion: e.horaTranscripcion,
     pendienteEntrega: e.pendienteEntrega,
+    ...(e.faseClinica ? { faseClinica: e.faseClinica } : {}),
+    ...(e.metas ? { metas: { ...e.metas } } : {}),
     activo: e.activo,
     ...(e.egreso ? { egreso: { ...e.egreso } } : {}),
+    ...(e.huellaPersona ? { huellaPersona: e.huellaPersona } : {}),
+    ...(e.pidRce ? { pidRce: e.pidRce } : {}),
     apkArchivada: e.apkArchivada
   };
 }
@@ -225,6 +237,9 @@ export function normalizarControl(c: Control): Control {
       temperatura: v.temperatura ?? null,
       fuga: v.fuga ?? null,
       presionMax: v.presionMax ?? null,
+      ie: v.ie ?? null,
+      compliance: v.compliance ?? null,
+      pOclusion: v.pOclusion ?? null,
       musculaturaAccesoria: v.musculaturaAccesoria ?? null
     },
     kineResp: {
@@ -235,7 +250,8 @@ export function normalizarControl(c: Control): Control {
       cantidad: k.cantidad ?? null,
       tos: k.tos ?? null,
       flujoPicoTos: k.flujoPicoTos ?? null,
-      deglucion: k.deglucion ?? null
+      deglucion: k.deglucion ?? null,
+      testAzul: k.testAzul ?? null
     },
     infusiones: c.infusiones ?? {}
   };

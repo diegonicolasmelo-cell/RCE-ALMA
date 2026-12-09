@@ -1,0 +1,10 @@
+{% extends "coordinacion/base.html" %}
+{% block titulo %}Código de activación{% endblock %}
+{% block contenido %}
+<h1>Código de activación</h1>
+<p>Para <strong>{{ p.nombre }}</strong> ({{ p.correo }}).</p>
+<p class="codigo">{{ codigo }}</p>
+<p class="aviso">Se muestra solo esta vez: el servidor guarda únicamente su huella. Entrégalo en persona; la persona lo usa una sola vez
+para definir su PIN. Si recargas o sales de esta página no podrás verlo de nuevo: tendrás que emitir otro, y el anterior deja de servir.</p>
+<p><a href="/coordinacion/persona/{{ p.pk }}">Volver a {{ p.nombre }}</a></p>
+{% endblock %}

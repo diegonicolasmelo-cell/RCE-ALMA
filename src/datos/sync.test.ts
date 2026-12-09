@@ -14,23 +14,26 @@ const nuevaDb = () => new BaseLocal(`test-${++n}-${Math.random()}`);
 
 /** API de mentira con un "servidor" que deduplica por id, como Apps Script. */
 function servidorFalso() {
-  const guardado: Record<keyof LoteSync, Map<string, Record<string, unknown>>> = {
+  type Tabla = Exclude<keyof LoteSync, "paraRce">;
+  const paraRce: unknown[] = [];
+  const guardado: Record<Tabla, Map<string, Record<string, unknown>>> = {
     episodios: new Map(),
     controles: new Map(),
     eventos: new Map(),
     apk: new Map()
   };
-  const estado = { falla: null as string | null, llamadas: 0, llaves: [] as string[], epoca: "", borrados: [] as string[] };
+  const estado = { falla: null as string | null, llamadas: 0, llaves: [] as string[], epoca: "", borrados: [] as string[], rce: null as string | null };
   const api: ClienteApi = {
     ...crearApiLocal(),
     local: false,
     async sincronizar(lote): Promise<RespuestaSync> {
       estado.llamadas += 1;
       if (estado.falla) return { ok: false, error: estado.falla, ...(estado.llaves.length ? { llaves: estado.llaves } : {}) };
-      for (const k of Object.keys(guardado) as (keyof LoteSync)[]) {
+      if (lote.paraRce) paraRce.push(...lote.paraRce);
+      for (const k of Object.keys(guardado) as Tabla[]) {
         for (const fila of lote[k]) if (!guardado[k].has(String(fila["id"]))) guardado[k].set(String(fila["id"]), fila);
       }
-      return { ok: true, servidorEn: new Date(2026, 10, 4, 12, 0).toISOString() };
+      return { ok: true, servidorEn: new Date(2026, 10, 4, 12, 0).toISOString(), ...(estado.rce ? { rce: { estado: estado.rce } } : {}) };
     },
     async leer() {
       const datos: DatosNube = {
@@ -45,7 +48,7 @@ function servidorFalso() {
       return { ok: true, datos };
     }
   };
-  return { api, guardado, estado };
+  return { api, guardado, estado, paraRce };
 }
 
 describe("esperaReintentoMs", () => {
@@ -82,6 +85,33 @@ describe("cola de subida", () => {
     expect(r.enviados).toBe(1);
     expect(r.pendientes).toBe(0);
     expect(guardado.controles.has("ct-1")).toBe(true);
+  });
+
+  it("RCE by Kaptus: el lote lleva el control ya traducido para el RCE, con la cama y sin nombre", async () => {
+    const { api, paraRce } = servidorFalso();
+    const sync = new Sincronizador(db, api, () => reloj);
+    const ep = unEpisodio({ cama: "UCI-05" });
+    await db.episodios.put(ep);
+    await new Repositorio(db, sync).guardarControl(unControl({ episodioId: ep.id, fc: 90 }));
+    await sync.empujar();
+    expect(paraRce).toHaveLength(1);
+    expect(paraRce[0]).toMatchObject({ tipo: "CONTROL", cama: 5, datos: { KAP_FC: 90 } });
+    expect(JSON.stringify(paraRce)).not.toMatch(/nombre|rut"/i);
+  });
+
+  it("RCE by Kaptus: la pauta APK también va traducida para el RCE (evento APK con sus marcas)", async () => {
+    const { api, paraRce } = servidorFalso();
+    const sync = new Sincronizador(db, api, () => reloj);
+    const ep = unEpisodio({ cama: "UCI-04" });
+    await db.episodios.put(ep);
+    await new Repositorio(db, sync).firmarApk({
+      id: "apk-sync-1", episodioId: ep.id, turno: "DIA" as never, fecha: "2026-11-28", hora: "09:40",
+      registradoEn: new Date(2026, 10, 28, 9, 41).toISOString(), rutAutor: "kine@hsp.cl", siglas: "DM",
+      versionPauta: "HSP-APK-1.2-2017", marcas: ["1", "1", "1", "1", "1", "1", "1", "1"], resultado: "CUMPLE", observacion: ""
+    });
+    await sync.empujar();
+    expect(paraRce).toHaveLength(1);
+    expect(paraRce[0]).toMatchObject({ tipo: "EVENTO", evento: "APK", cama: 4, datos: { resultado: "CUMPLE", marcas: "1,1,1,1,1,1,1,1" } });
   });
 
   it("sin conexión conserva todo y reintenta más tarde con espera creciente", async () => {
@@ -317,5 +347,120 @@ describe("eventos que mutan la vía aérea", () => {
     await sync.empujar();
     await repo.registrarEvento(unEvento<Extract<EventoClinico, { tipo: "CAMBIO_HMEF" }>>({ tipo: "CAMBIO_HMEF" }));
     expect(await sync.pendientes()).toBe(1);
+  });
+});
+
+describe("RCE by Kaptus: relleno de lo registrado antes del enlace", () => {
+  it("una vez por equipo manda los controles y eventos de los pacientes en cama, marcados como relleno y sin equipos", async () => {
+    const { api, paraRce, estado } = servidorFalso();
+    estado.rce = "entregado";
+    let reloj = 1_000_000;
+    const db = nuevaDb();
+    const sync = new Sincronizador(db, api, () => reloj);
+    const ep = unEpisodio({ cama: "UCI-04" });
+    const alta = unEpisodio({ id: "ep-alta", cama: "UCI-06", activo: false });
+    await db.episodios.bulkPut([ep, alta]);
+    await db.controles.bulkPut([unControl({ id: "c-1", episodioId: ep.id, fc: 88 }), unControl({ id: "c-2", episodioId: alta.id, fc: 70 })]);
+    expect(await sync.rellenarRce()).toBe(1);
+    expect(paraRce).toHaveLength(1);
+    expect(paraRce[0]).toMatchObject({ id: "c-1", cama: 4, relleno: true });
+    expect(paraRce[0]).not.toHaveProperty("equipos");
+    reloj += 10 * 3600 * 1000;
+    expect(await sync.rellenarRce()).toBe(0);
+    expect(paraRce).toHaveLength(1);
+  });
+
+  it("con el enlace apagado no se da por hecho, y no se insiste antes de 6 horas", async () => {
+    const { api, estado } = servidorFalso();
+    estado.rce = "apagado";
+    let reloj = 1_000_000;
+    const db = nuevaDb();
+    const sync = new Sincronizador(db, api, () => reloj);
+    const ep = unEpisodio({ cama: "UCI-04" });
+    await db.episodios.put(ep);
+    await db.controles.put(unControl({ id: "c-1", episodioId: ep.id }));
+    expect(await sync.rellenarRce()).toBe(0);
+    const llamadas = estado.llamadas;
+    reloj += 3600 * 1000;
+    expect(await sync.rellenarRce()).toBe(0);
+    expect(estado.llamadas).toBe(llamadas);
+    estado.rce = "entregado";
+    reloj += 6 * 3600 * 1000;
+    expect(await sync.rellenarRce()).toBe(1);
+  });
+});
+
+describe("suspensión automática al guardar el control", () => {
+  it("guardar un control sin sedantes, después de uno con sedantes, deja el evento y lo sube con el control", async () => {
+    const { api } = servidorFalso();
+    const db = nuevaDb();
+    const sync = new Sincronizador(db, api, () => 1);
+    const repo = new Repositorio(db, sync);
+    await repo.guardarControl(unControl({ id: "ct-a", registradoEn: "2026-11-23T10:00:00.000Z", infusiones: { fentanilo: { dosis: 1.2, escalon: 2 } } }));
+    await repo.guardarControl(unControl({ id: "ct-b", registradoEn: "2026-11-23T11:00:00.000Z", infusiones: {} }));
+    const evs = await db.eventos.toArray();
+    expect(evs.map((e) => e.tipo)).toEqual(["SUSPENSION_SEDACION"]);
+    expect((await db.cola.toArray()).filter((e) => e.tipo === "evento")).toHaveLength(1);
+  });
+});
+
+describe("la vía aérea no la pisa un teléfono desactualizado (Scarlett, cama 1, 25-nov-2026)", () => {
+  it("A intuba; B, con la copia vieja, guarda otra cosa después; los tres teléfonos quedan con TET", async () => {
+    const { api } = servidorFalso();
+    let t = Date.UTC(2026, 10, 25, 8, 0);
+    const reloj = () => t;
+    const fecha = () => new Date(t);
+    // Los tres teléfonos parten con el paciente en vía natural.
+    const telefono = async () => { const db = nuevaDb(); const sync = new Sincronizador(db, api, reloj); return { db, sync, repo: new Repositorio(db, sync, fecha) }; };
+    const A = await telefono(), B = await telefono();
+    await A.repo.guardarEpisodio(unEpisodio({ id: "ep-1", cama: "UCI-01", viaAereaActual: "NATURAL", calibreVia: null, fijacionCm: null, equipos: [] }));
+    await A.sync.empujar();
+    await B.sync.traer({ todo: true });
+    // A intuba a las 09:00.
+    t += 3_600_000;
+    await A.repo.registrarEvento(unEvento<EventoClinico>({ id: "ev-intub", episodioId: "ep-1", tipo: "REINTUBACION", via: "TET", calibre: "7.5", fijacionCm: "22", registradoEn: new Date(t).toISOString() } as never));
+    await A.sync.empujar();
+    // B, sin haber leído, anota a las 09:30 un cambio de equipos: su copia todavía dice «natural».
+    t += 1_800_000;
+    await B.repo.registrarEvento(unEvento<EventoClinico>({ id: "ev-eq", episodioId: "ep-1", tipo: "CAMBIO_EQUIPOS", equipos: [], registradoEn: new Date(t).toISOString() } as never));
+    await B.sync.empujar();
+    // Cada uno lee lo de los demás, y llega un tercero que no tenía nada.
+    await A.sync.traer({ todo: true });
+    await B.sync.traer({ todo: true });
+    const C = await telefono(); await C.sync.traer({ todo: true });
+    for (const [quien, x] of [["A", A], ["B", B], ["C", C]] as const) {
+      expect([quien, (await x.db.episodios.get("ep-1"))?.viaAereaActual]).toEqual([quien, "TET"]);
+    }
+  });
+});
+
+describe("Estadías unidas en el RCE (7-dic-2026)", () => {
+  it("los registros de la estadía unida pasan a la que queda, también lo que aún no subía, y la otra sale", async () => {
+    const db = nuevaDb();
+    const reloj = new Date(2026, 11, 7, 10).getTime();
+    let reasignados: { de: string; a: string }[] = [];
+    const api: ClienteApi = {
+      ...crearApiLocal(), local: false,
+      async sincronizar() { return { ok: false, error: "SIN_SENAL" }; },
+      async leer() { return { ok: true, datos: { episodios: [], controles: [], eventos: [], apk: [], servidorEn: new Date(reloj).toISOString(), epoca: "", borrados: [], reasignados } }; }
+    };
+    const sync = new Sincronizador(db, api, () => reloj);
+    const repo = new Repositorio(db, sync, () => new Date(reloj));
+    await repo.guardarEpisodio(unEpisodio({ id: "orig" }));
+    await repo.guardarEpisodio(unEpisodio({ id: "rce-x" }));
+    await repo.guardarControl(unControl({ id: "c1", episodioId: "rce-x" }));
+    await repo.registrarEvento(unEvento({ tipo: "ASPIRACION", id: "e1", episodioId: "rce-x" } as never));
+    reasignados = [{ de: "rce-x", a: "orig" }];
+    await sync.traer();
+    expect(await db.episodios.get("rce-x")).toBeUndefined();
+    expect((await db.controles.get("c1"))?.episodioId).toBe("orig");
+    expect((await db.eventos.get("e1"))?.episodioId).toBe("orig");
+    const cola = await db.cola.toArray();
+    expect(cola.filter((e) => e.payload["episodioId"] === "rce-x")).toEqual([]);
+    expect(cola.some((e) => e.registroId === "c1" && e.payload["episodioId"] === "orig")).toBe(true);
+    // Se aplica una sola vez.
+    await repo.guardarControl(unControl({ id: "c2", episodioId: "orig" }));
+    await sync.traer();
+    expect((await db.controles.get("c2"))?.episodioId).toBe("orig");
   });
 });

@@ -1,0 +1,75 @@
+name: Servidor Kaptus
+
+on:
+  pull_request:
+    paths:
+      - 'servidor/**'
+      - 'scripts/tens-paridad.cjs'
+      - '.github/workflows/servidor.yml'
+      - '!**/*.md'
+      - '!docs/**'
+  push:
+    branches-ignore: [main]
+    paths:
+      - 'servidor/**'
+      - 'scripts/tens-paridad.cjs'
+      - '.github/workflows/servidor.yml'
+      - '!**/*.md'
+      - '!docs/**'
+
+concurrency:
+  group: servidor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: servidor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # SQLite no necesita mysqlclient: se instala todo menos esa línea (sin apt-get ni compilar, ahorra minutos).
+      - run: |
+          grep -vi '^mysqlclient' requirements.txt > "$RUNNER_TEMP/req-sin-mysql.txt"
+          grep -v '^-r ' requirements-dev.txt > "$RUNNER_TEMP/req-dev-sin-r.txt"
+          pip install -r "$RUNNER_TEMP/req-sin-mysql.txt" -r "$RUNNER_TEMP/req-dev-sin-r.txt"
+      - run: pytest -q
+
+  # La misma batería sobre MariaDB 11.4 (la versión del hosting): colación, candado y modo estricto.
+  pruebas-mariadb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: prueba  # solo para este contenedor de CI, sin datos
+          MARIADB_DATABASE: kaptus_pruebas
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      KAPTUS_PRUEBAS_DB: mysql://root:prueba@127.0.0.1:3306/kaptus_pruebas
+    defaults:
+      run:
+        working-directory: servidor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # mysqlclient no trae rueda para Linux: se compila con las cabeceras de MySQL, que ubuntu-latest ya trae
+      # (libmysqlclient-dev y pkg-config). Sin apt-get: actualizarlas reconfigura el mysql-server del runner y falla.
+      - run: pkg-config --exists mysqlclient || pkg-config --exists libmariadb
+      - run: pip install -r requirements-dev.txt
+      # -rs muestra las saltadas: en este trabajo no debe saltarse ninguna de test_mariadb.py.
+      - run: pytest -q -rs

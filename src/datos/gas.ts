@@ -108,7 +108,11 @@ export function transporteAppsScript(gs: GoogleScript, timeoutMs = 30_000): Tran
             terminar({ ok: false, error: "RESPUESTA_INVALIDA" });
           }
         })
-        .withFailureHandler(() => terminar({ ok: false, error: "SIN_CONEXION" }));
+        // Si el servidor responde con un error de Apps Script, se dice cuál: antes salía como «sin señal» (29-nov-2026).
+        .withFailureHandler((e: unknown) => {
+          const m = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "";
+          terminar({ ok: false, error: m && !/network|red|conexi/i.test(m) ? `FALLA_SERVIDOR: ${m.slice(0, 160)}` : "SIN_CONEXION" });
+        });
       invocar(ejecutor);
     });
 

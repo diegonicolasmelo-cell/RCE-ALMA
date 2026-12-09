@@ -74,19 +74,34 @@ export function viaAereaVigente(
       case "SUPINACION":
       case "INICIO_BNM":
       case "FIN_BNM":
+      case "SUSPENSION_SEDACION":
+      case "SUSPENSION_DVA":
       case "PCR":
       case "EVENTO_CENTINELA":
+      case "EVENTO_LIBRE":
       case "ASISTENCIA_FBC":
       case "CAMBIO_HMEF":
       case "CAMBIO_FILTRO":
       case "EVALUACION_PUNTUAL":
       case "TRASLADO_CAMA":
       case "CAMBIO_EQUIPOS":
+      case "RONDA_EQUIPOS":
       case "DESVINCULACION":
       case "RECONEXION":
       case "ASISTENCIA_PROCEDIMIENTO":
       case "TOMA_CULTIVO":
       case "TRASLADO_IMAGEN":
+      case "PVE_NO_REALIZADA":
+      case "TERAPIA_FISICA":
+      case "IMT":
+      case "EDUCACION":
+      case "AET":
+      case "METAS":
+      case "SUPERVISION_SUCCION":
+      case "ANULACION_EVENTO":
+      case "CORRECCION_EVENTO":
+      case "NOTA_ENTREGA":
+      case "HISTORIA_MEDICA":
         break;
       default: {
         const _exhaustivo: never = ev;
@@ -270,6 +285,56 @@ export function eventosDeRiesgo(
  * Un AJUSTE_TUBO cambia los centimetros pero no es una intubacion.
  */
 export function aplicarEventoAEpisodio(ep: Episodio, ev: EventoClinico): Episodio {
+  const r = aplicarEventoBase(ep, ev);
+  // Si el evento cambió la vía aérea, queda sellado cuándo (ver Episodio.viaDesde).
+  if (r !== ep && (r.viaAereaActual !== ep.viaAereaActual || r.calibreVia !== ep.calibreVia || r.fijacionCm !== ep.fijacionCm)) {
+    return { ...r, viaDesde: ev.registradoEn };
+  }
+  return r;
+}
+
+/** Los eventos que cuentan: sin los anulados por coordinación ni las marcas de anulación. */
+export function sinAnulados(eventos: readonly EventoClinico[]): readonly EventoClinico[] {
+  const anulados = new Set(eventos.filter((e) => e.tipo === "ANULACION_EVENTO").map((e) => (e as Extract<EventoClinico, { tipo: "ANULACION_EVENTO" }>).anulaId));
+  const vivos = anulados.size ? eventos.filter((e) => e.tipo !== "ANULACION_EVENTO" && !anulados.has(e.id)) : eventos;
+  return conCorrecciones(vivos);
+}
+
+/**
+ * Aplica las correcciones de hora de coordinación (26-nov-2026). Vale la ÚLTIMA corrección de cada evento;
+ * el evento queda con esa hora en `registradoEn`, `hora` y, si la tiene, `realizadaEn` (todo cálculo de
+ * horas —prono, VM, filtros— lee de ahí). Las marcas de corrección no se muestran.
+ */
+export function conCorrecciones(eventos: readonly EventoClinico[]): readonly EventoClinico[] {
+  type Corr = Extract<EventoClinico, { tipo: "CORRECCION_EVENTO" }>;
+  const marcas = eventos.filter((e): e is Corr => e.tipo === "CORRECCION_EVENTO");
+  if (!marcas.length) return eventos;
+  const ultima = new Map<string, Corr>();
+  for (const m of [...marcas].sort((a, b) => a.registradoEn.localeCompare(b.registradoEn))) {
+    if (instante(m.en) !== null) ultima.set(m.corrigeId, m);
+  }
+  return eventos.filter((e) => e.tipo !== "CORRECCION_EVENTO").map((e) => {
+    const c = ultima.get(e.id);
+    if (!c) return e;
+    const d = new Date(c.en);
+    const hora = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    const nuevo = { ...e, registradoEn: d.toISOString(), hora } as EventoClinico & { realizadaEn?: string };
+    return ("realizadaEn" in e ? { ...nuevo, realizadaEn: d.toISOString() } : nuevo) as EventoClinico;
+  });
+}
+
+/** De dos copias de un mismo episodio, la vía aérea que vale: la del cambio más reciente. */
+export function viaMasReciente(a: Episodio, b: Episodio): Episodio {
+  return (b.viaDesde ?? "") > (a.viaDesde ?? "") ? b : a;
+}
+
+/** `base` con la vía aérea de `fuente` (vía, calibre, fijación y su sello). */
+export function conViaDe(base: Episodio, fuente: Episodio): Episodio {
+  if (base === fuente || (base.viaDesde ?? "") === (fuente.viaDesde ?? "")) return base;
+  return { ...base, viaAereaActual: fuente.viaAereaActual, calibreVia: fuente.calibreVia, fijacionCm: fuente.fijacionCm, ...(fuente.viaDesde ? { viaDesde: fuente.viaDesde } : {}) };
+}
+
+function aplicarEventoBase(ep: Episodio, ev: EventoClinico): Episodio {
   switch (ev.tipo) {
     case "EXTUBACION_PROGRAMADA":
     case "AUTOEXTUBACION":
@@ -284,7 +349,7 @@ export function aplicarEventoAEpisodio(ep: Episodio, ev: EventoClinico): Episodi
     case "CAMBIO_TUBO":
       return { ...ep, calibreVia: ev.calibre, fijacionCm: ev.fijacionCm };
     case "CAMBIO_CANULA":
-      return { ...ep, calibreVia: ev.calibre };
+      return { ...ep, calibreVia: ev.calibre, tipoCanula: ev.tipoCanula ?? ep.tipoCanula ?? null };
     case "REINTUBACION": {
       // Se vuelve a conectar al ventilador de la sala.
       const equipos = equiposParaVia(ep.equipos, ev.via);
@@ -292,7 +357,7 @@ export function aplicarEventoAEpisodio(ep: Episodio, ev: EventoClinico): Episodi
       return { ...ep, viaAereaActual: ev.via, calibreVia: ev.calibre, fijacionCm: ev.fijacionCm, equipos: vent ? ponerEnUso(equipos, vent) : equipos };
     }
     case "TRAQUEOSTOMIA":
-      return { ...ep, viaAereaActual: "TQT", calibreVia: ev.calibre, fijacionCm: "Collarín" };
+      return { ...ep, viaAereaActual: "TQT", calibreVia: ev.calibre, fijacionCm: "Collarín", tipoCanula: ev.tipoCanula ?? null };
     case "AJUSTE_TUBO":
       return { ...ep, fijacionCm: ev.fijacionCm };
     case "CAMBIO_EQUIPOS":
@@ -315,18 +380,21 @@ export function aplicarEventoAEpisodio(ep: Episodio, ev: EventoClinico): Episodi
  * Casi todo evento se acompana de un control (p. ej. en una puncion lumbar se titula el VM; la
  * aspiracion de un cultivo puede descompensar). Quedan fuera los cambios de filtro y TrachCare,
  * el cambio de cama, la correccion de la via sin evento, las evaluaciones y lo propio de la PVE.
+ * Tampoco el ajuste de la posicion del tubo (Diego, 26-nov-2026: no da origen a una monitorizacion).
  */
 export const TIPOS_CON_CONTROL: ReadonlySet<TipoEvento> = new Set<TipoEvento>([
   "REINTUBACION", "EXTUBACION_PROGRAMADA", "AUTOEXTUBACION", "DECANULACION", "TRAQUEOSTOMIA",
-  "CAMBIO_TUBO", "CAMBIO_CANULA", "AJUSTE_TUBO", "INICIO_PRONO", "SUPINACION", "ASISTENCIA_FBC",
-  "ASISTENCIA_PROCEDIMIENTO", "TOMA_CULTIVO", "TRASLADO_IMAGEN", "PCR", "EVENTO_CENTINELA"
+  "CAMBIO_TUBO", "CAMBIO_CANULA", "INICIO_PRONO", "SUPINACION", "ASISTENCIA_FBC",
+  "ASISTENCIA_PROCEDIMIENTO", "TOMA_CULTIVO", "TRASLADO_IMAGEN", "PCR", "EVENTO_CENTINELA", "EVENTO_LIBRE"
 ]);
 
 export const pideControl = (ev: EventoClinico): boolean =>
   TIPOS_CON_CONTROL.has(ev.tipo) &&
   // Toda extubacion (por PVE o fuera de protocolo) se sigue con sus controles post extubacion
   // (inmediato, 30, 60 y 120 min y 48 h), no con un control general.
-  ev.tipo !== "EXTUBACION_PROGRAMADA";
+  ev.tipo !== "EXTUBACION_PROGRAMADA" &&
+  // Quien registra decide si el evento lleva control; si dijo que no, no queda pendiente.
+  ev.sinControl !== true;
 
 /** Eventos que piden control y aun no tienen ninguno despues (ni uno ligado a ellos). */
 export function eventosSinMonitorizar(eventos: readonly EventoClinico[], controles: readonly Control[]): readonly EventoClinico[] {

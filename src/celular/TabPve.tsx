@@ -3,7 +3,7 @@
  *
  *   checklist (8 criterios) -> control de inicio (parte la PVE) -> control de termino
  *   contrastado con el inicio -> tolerada / no tolerada -> extubacion programada (queda
- *   con...) o superada sin extubar -> controles post extubacion (30, 60, 120 min, 48 h) ->
+ *   con...) o superada sin extubar -> controles post extubacion (30, 60 y 120 min, cada uno con su plazo) ->
  *   cierre: falla post extubacion -> reintubacion.
  *
  * Filas con la etiqueta a la izquierda y la casilla a la derecha, el teclado numerico propio
@@ -13,11 +13,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import {
+  MOTIVOS_REINTUBACION,
   CRITERIOS_PVE,
   describirEvento,
   ETIQUETA_DISPOSITIVO,
   ETIQUETA_MOTIVO_SIN_PVE,
   avisoMenos24hVm,
+  controlDesdePostExtub,
   contrastarControlesPve,
   criteriosAptos,
   esViaAereaArtificial,
@@ -31,7 +33,7 @@ import {
 import type { DispositivoPosterior, EventoClinico, LecturasPve, MomentoPostExtub, MotivoExtubacionSinPve } from "@core/index";
 import { useApp } from "../app/store";
 import { useServicios } from "../app/contexto";
-import { horaDe } from "../app/util";
+import { horaDe, nuevoId } from "../app/util";
 import type { ContextoCama } from "./contextoCama";
 import { baseEvento } from "./eventos-ui";
 import { TECLADO_PROPIO, tecladoRango } from "./TecladoPropio";
@@ -46,7 +48,7 @@ const SECRECIONES = ["Escasas", "Moderadas", "Abundantes"];
 const MANEJO = ["Maneja", "No maneja"];
 const QUEDA: readonly DispositivoPosterior[] = ["CNAF", "VMNI", "O2_CONVENCIONAL", "AIRE_AMBIENTE"];
 /** Con mas de 24 h de VM: los motivos para no hacer PVE (el de «menos de 24 h» va desde la cama). */
-const MOTIVOS_SIN_PVE: readonly MotivoExtubacionSinPve[] = ["AET", "VENTILACION_DOMICILIARIA", "AGITACION_PSICOMOTORA", "OTRO"];
+const MOTIVOS_SIN_PVE: readonly MotivoExtubacionSinPve[] = ["AET", "VENTILACION_DOMICILIARIA", "AGITACION_PSICOMOTORA", "DEPENDIENTE_PRESION_POSITIVA", "POST_PABELLON", "CRITERIO_CLINICO", "OTRO"];
 
 /** "Se guarda: hoy 09:55 (10-11)". */
 function cuando(hora: string): string {
@@ -201,8 +203,9 @@ export function TabPve({ ctx }: { ctx: ContextoCama }) {
     if (!(await ev({ tipo: "EXTUBACION_PROGRAMADA", dispositivo: f["queda"] as DispositivoPosterior }))) return;
     useApp.getState().descartar(ep.id);
     limpiar();
-    setReeval("EXTUB");
-    avisar(`Extubación registrada a las ${hora}. Registra el control inmediato; después tocan 30, 60 y 120 min y 48 h.`);
+    // 7-dic-2026 (Diego): los controles post extubación son controles normales con su hora marcada.
+    useApp.getState().irA("cama", ep.id);
+    avisar(`Extubación registrada a las ${hora}. Haz el control: queda como el inmediato post extubación. Los de 30, 60 y 120 min también son controles normales; la tarjeta avisa cuándo toca.`);
   };
   /** No corresponde PVE (AET, ventilacion domiciliaria, agitacion…): extubacion fuera de protocolo. */
   const extubarSinPve = async (): Promise<void> => {
@@ -213,8 +216,8 @@ export function TabPve({ ctx }: { ctx: ContextoCama }) {
     limpiar();
     setSinPve(false);
     useApp.getState().descartar(ep.id);
-    setReeval("EXTUB");
-    avisar("Extubación fuera de protocolo registrada. Registra el control inmediato post extubación.");
+    useApp.getState().irA("cama", ep.id);
+    avisar("Extubación fuera de protocolo registrada. Haz el control: queda como el inmediato post extubación.");
   };
   const sinExtubar = async (): Promise<void> => {
     if ((f["motivo"] ?? "").trim() === "") return setMsg("Escribe por qué no se extuba.");
@@ -232,11 +235,24 @@ export function TabPve({ ctx }: { ctx: ContextoCama }) {
       irAFalla();
       return;
     }
+    // Fuera de plazo no se anota (nada retroactivo).
+    const mom = flujo.bloque?.momentos.find((m) => m.id === reeval);
+    if (mom && mom.estado !== "TOCA") return setMsg(mom.estado === "PROXIMO" ? "Este control todavía no toca." : "Ya pasó la hora de este control.");
     if (["fc", "fr", "spo2"].some((k) => num(f[k]) === null)) return setMsg("Falta: FC, FR y SpO₂.");
     if (!(await ev({
       tipo: "REEVAL_POST_EXTUB", momento: reeval, fc: num(f["fc"]), pam: num(f["pam"]), gcs: null, glasgow: gcsTexto(f["gcsO"], f["gcsV"], f["gcsM"], false) || undefined,
       fr: num(f["fr"]), fio2: num(f["fio2"]), spo2: num(f["spo2"]), trabajoResp: f["trab"] ?? "", manejoSecreciones: f["man"] ?? ""
     }))) return;
+    // El inmediato también queda como un control normal (Diego, 28-nov-2026: «al hacer la PVE no quedaba
+    // monitorización»): se ve en la sábana, viaja al RCE y queda ligado a la extubación.
+    if (reeval === "EXTUB") {
+      const ext = [...eventos].reverse().find((e) => e.tipo === "EXTUBACION_PROGRAMADA" || e.tipo === "AUTOEXTUBACION");
+      const o = num(f["gcsO"]), vv = num(f["gcsV"]), m = num(f["gcsM"]);
+      const ctl = controlDesdePostExtub(ep, ultimo, eventos, rutAutor,
+        { fc: num(f["fc"]), fr: num(f["fr"]), spo2: num(f["spo2"]), fio2: num(f["fio2"]), glasgow: o !== null && vv !== null && m !== null ? { ocular: o, verbal: vv, motora: m } : null },
+        { id: nuevoId(), numero: controles.length + 1, ahora: new Date(), viaAerea: ep.viaAereaActual, monitoreo: ep.monitoreo }, ext?.id ?? null);
+      await repo.guardarControl(ctl);
+    }
     setReeval(null);
     limpiar();
     if (conFalla) {
@@ -260,7 +276,7 @@ export function TabPve({ ctx }: { ctx: ContextoCama }) {
     if (num(f["rcal"]) === null) return setMsg("Falta el calibre.");
     if (f["rvia"] === "TET" && num(f["rcm"]) === null) return setMsg("Faltan los cm en la arcada.");
     if (!(await ev({ tipo: "FALLA_POST_EXTUB", falla: true, hipotesis: (f["hip"] ?? "").trim(), observaciones: (f["obs"] ?? "").trim() }))) return;
-    const reint = await ev({ tipo: "REINTUBACION", via: f["rvia"], calibre: f["rcal"]!.trim(), fijacionCm: f["rvia"] === "TET" ? f["rcm"]!.trim() : "" });
+    const reint = await ev({ tipo: "REINTUBACION", via: f["rvia"], calibre: f["rcal"]!.trim(), fijacionCm: f["rvia"] === "TET" ? f["rcm"]!.trim() : "", ...(f["rmot"] ? { motivo: f["rmot"] } : {}) });
     limpiar();
     // Reintubado: el control que sigue es el del ventilador, ligado a la reintubacion.
     if (reint) {
@@ -436,9 +452,12 @@ export function TabPve({ ctx }: { ctx: ContextoCama }) {
           <div className="crono">Extubado a las <b>{flujo.bloque.horaExtubacion}</b></div>
           <section aria-label="Controles post extubación">
             <h2>Controles post extubación</h2>
-            {flujo.bloque.momentos.map((m) => (
-              <Fila key={m.id} etiqueta={m.id === "EXTUB" ? "Inmediato" : m.etiqueta} ayuda={m.registrado ? "registrado" : m.id === "EXTUB" ? "al extubar" : `toca ${new Date(m.venceEn).toTimeString().slice(0, 5)}${m.minutosFaltantes > 0 ? ` (en ${m.minutosFaltantes >= 120 ? `${Math.round(m.minutosFaltantes / 60)} h` : `${m.minutosFaltantes} min`})` : ""}`}>
-                {m.registrado ? <span className="pill good">Hecho</span> : <button type="button" className={m.minutosFaltantes <= 0 ? "btn primary sm" : "btn sm"} onClick={() => { limpiar(); setReeval(m.id); }}>Registrar</button>}
+            {/* Plazos (Diego, 22-nov-2026): cada control se anota solo dentro de su plazo. El que no se anoto a
+                tiempo no se muestra aqui (Diego: «no pongas desierto»): queda solo en la estadistica interna. */}
+            {flujo.bloque.momentos.filter((m) => m.estado !== "DESIERTO").map((m) => (
+              <Fila key={m.id} etiqueta={m.id === "EXTUB" ? "Inmediato" : m.etiqueta} ayuda={m.estado === "HECHO" ? "registrado" : m.id === "EXTUB" ? `al extubar · hasta ${new Date(m.hastaEn).toTimeString().slice(0, 5)}` : `toca ${new Date(m.venceEn).toTimeString().slice(0, 5)} · hasta ${new Date(m.hastaEn).toTimeString().slice(0, 5)}${m.minutosFaltantes > 0 ? ` (en ${m.minutosFaltantes >= 120 ? `${Math.round(m.minutosFaltantes / 60)} h` : `${m.minutosFaltantes} min`})` : ""}`}>
+                {m.estado === "HECHO" ? <span className="pill good">Hecho</span>
+                  : <button type="button" className={m.estado === "TOCA" ? "btn primary sm" : "btn sm"} disabled={m.estado !== "TOCA"} onClick={() => { limpiar(); setReeval(m.id); }}>Registrar</button>}
               </Fila>
             ))}
           </section>
@@ -480,6 +499,13 @@ export function TabPve({ ctx }: { ctx: ContextoCama }) {
                     <input id="pve-obs" className="texto" maxLength={200} value={f["obs"] ?? ""} onChange={(e) => set("obs", e.target.value)} />
                   </div>
                   <div className="sub-grupo">Reintubación</div>
+                  <div style={{ padding: "10px 12px", display: "grid", gap: 8 }}>
+                    <label className="et" htmlFor="pve-rmot">Motivo de la reintubación</label>
+                    <select id="pve-rmot" className="texto" value={f["rmot"] ?? ""} onChange={(e) => set("rmot", e.target.value)}>
+                      <option value="">— elegir —</option>
+                      {MOTIVOS_REINTUBACION.map((m) => <option key={m} value={m}>{m}</option>)}
+                    </select>
+                  </div>
                   {ops("rvia", "Vía", ["TET", "TQT"])}
                   <Fila etiqueta="Calibre">{casilla("rcal", "Calibre")}</Fila>
                   {f["rvia"] !== "TQT" && <Fila etiqueta="Fijación" unidad="cm en la arcada">{casilla("rcm", "Fijación en cm")}</Fila>}

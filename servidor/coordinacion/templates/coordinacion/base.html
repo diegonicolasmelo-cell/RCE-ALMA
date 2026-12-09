@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{% block titulo %}Coordinación{% endblock %} · Kaptus TENS</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f4f6f8; color: #1d2733; }
+  main { max-width: 44rem; margin: 3rem auto; padding: 2rem; background: #fff; border-radius: 12px;
+         box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+  h1 { font-size: 1.4rem; margin: 0 0 1rem; }
+  p { line-height: 1.5; }
+  label { display: block; font-weight: 600; margin: 1rem 0 .3rem; }
+  input[type=text], input[type=password], input[type=email] { width: 100%; box-sizing: border-box; padding: .6rem;
+         font-size: 1rem; border: 1px solid #b8c2cc; border-radius: 8px; }
+  button { margin-top: 1.2rem; padding: .7rem 1.2rem; font-size: 1rem; border: 0; border-radius: 8px;
+           background: #1f5fa8; color: #fff; cursor: pointer; }
+  button.secundario { background: #e3e8ee; color: #1d2733; }
+  .error { background: #fdecea; color: #8a1c13; padding: .7rem; border-radius: 8px; }
+  .qr { text-align: center; margin: 1rem 0; }
+  .qr svg { max-width: 100%; height: auto; }
+  code { word-break: break-all; background: #eef1f4; padding: .1rem .3rem; border-radius: 4px; }
+  nav { max-width: 44rem; margin: 1rem auto 0; padding: 0 1rem; display: flex; flex-wrap: wrap; gap: .4rem; }
+  nav a { padding: .45rem .8rem; border-radius: 8px; background: #e3e8ee; color: #1d2733; text-decoration: none; }
+  nav a.activa { background: #1f5fa8; color: #fff; }
+  .aviso { background: #fff6dd; color: #5c4400; padding: .7rem; border-radius: 8px; }
+  .exito { background: #e6f4ea; color: #14532d; padding: .7rem; border-radius: 8px; }
+  .tabla { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+  th, td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid #e3e8ee; vertical-align: top; }
+  select, textarea { width: 100%; box-sizing: border-box; padding: .6rem; font-size: 1rem; border: 1px solid #b8c2cc; border-radius: 8px; }
+  textarea { font-family: ui-monospace, Menlo, monospace; min-height: 10rem; }
+  button.peligro { background: #a8281f; }
+  form.en-linea { display: inline; }
+  .codigo { font-size: 2rem; letter-spacing: .15em; font-family: ui-monospace, Menlo, monospace; text-align: center;
+            background: #eef1f4; padding: 1rem; border-radius: 8px; }
+  ul.errorlist { color: #8a1c13; padding-left: 1.2rem; }
+</style>
+</head>
+<body>
+{% if user.is_authenticated and seccion %}
+<nav aria-label="Secciones">
+  <a href="/coordinacion/"{% if seccion == "dotacion" %} class="activa"{% endif %}>Dotación</a>
+  <a href="/coordinacion/configuracion"{% if seccion == "configuracion" %} class="activa"{% endif %}>Configuración</a>
+  <a href="/coordinacion/censo-ensayo"{% if seccion == "censo" %} class="activa"{% endif %}>Censo de ensayo</a>
+  <a href="/coordinacion/auditoria"{% if seccion == "auditoria" %} class="activa"{% endif %}>Auditoría</a>
+</nav>
+{% endif %}
+<main>
+{% for m in messages %}<p class="{% if m.tags == 'error' %}error{% else %}exito{% endif %}" role="status">{{ m }}</p>{% endfor %}
+{% block contenido %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
-import { OBJETIVOS_VT_ML_KG, calcularPbw, equiposDeLaCama, equiposParaVia, nombreCama, problemaEquipos, volumenObjetivoMl } from "@core/index";
-import type { EquipoEnSala, Episodio, Sexo, ViaAerea } from "@core/index";
+import { CATEGORIAS_REM, OBJETIVOS_VT_ML_KG, calcularPbw, rangoDeEdad, equiposDeLaCama, equiposParaVia, nombreCama, problemaEquipos, volumenObjetivoMl } from "@core/index";
+import type { CategoriaRem, EquipoEnSala, Episodio, Sexo, ViaAerea } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { useApp } from "../app/store";
 import { nuevoId } from "../app/util";
 import { guardarMeta } from "../datos/db";
-import { claveMisCamas } from "./ElegirCamas";
+import { avisarMisCamasRce, claveMisCamas } from "./ElegirCamas";
 import { Seg } from "./componentes";
 import { EditorEquipos } from "./EditorEquipos";
 import { casillaNumerica } from "./TecladoPropio";
+import { CamposIdentidad, datosIngresoDe, useEnviarIngresoRce } from "./ingresoRce";
+import { validarRut } from "@core/index";
 
 const numero = (v: string): number | null => {
   const n = Number(v.replace(",", "."));
@@ -24,12 +26,13 @@ export function textoPesoIdeal(tallaCm: number | null, sexo: Sexo | null): strin
 }
 
 /**
- * Ingreso a pie de cama desde el celular, sin nombre ni RUT (eso lo pone el PC, cifrado):
+ * Ingreso a pie de cama desde el celular. El nombre, el RUT y el diagnóstico son opcionales y van directo
+ * al RCE, que también abre la cama (28-nov-2026); en el celular no quedan.
  * la via aerea con que llega, el tubo, y el sexo y la talla para el peso ideal. Despues
  * se sigue con el control de ingreso.
  */
 export function IngresoRapido({ cama, onCancelar }: { cama: string; onCancelar: () => void }) {
-  const { repo, db } = useServicios();
+  const { repo, db, api } = useServicios();
   const sesion = useApp((s) => s.sesion)!;
   const misCamas = useApp((s) => s.misCamas);
   const avisar = useApp((s) => s.avisar);
@@ -39,6 +42,15 @@ export function IngresoRapido({ cama, onCancelar }: { cama: string; onCancelar: 
   const [cm, setCm] = useState("");
   const [sexo, setSexo] = useState<Sexo | null>(null);
   const [talla, setTalla] = useState("");
+  const [edad, setEdad] = useState("");
+  const [categoria, setCategoria] = useState<CategoriaRem | "">("");
+  // Identificación (28-nov-2026): opcional, va directo al RCE y no queda en el celular.
+  const [nombre, setNombre] = useState("");
+  const [rut, setRut] = useState("");
+  const [dx, setDx] = useState("");
+  const [cod, setCod] = useState("");
+  const [res, setRes] = useState("");
+  const enviarRce = useEnviarIngresoRce();
   const [error, setError] = useState<string | null>(null);
   // Los equipos viven en la cama: se parte de lo que dejo el ultimo paciente de esta sala.
   const [equipos, setEquipos] = useState<readonly EquipoEnSala[] | null>(null);
@@ -70,15 +82,19 @@ export function IngresoRapido({ cama, onCancelar }: { cama: string; onCancelar: 
     if (via === "TET" && numero(cm) === null) return setError("Faltan los cm en la arcada dental.");
     const problema = problemaEquipos(equipos ?? [], via);
     if (problema) return setError(problema);
+    const e = edadValida(edad);
+    if (e === null) return setError("Falta la edad (entre 0 y 120 años): va al REM como tramo de edad.");
+    if (categoria === "") return setError("Elige el diagnóstico REM del ingreso.");
+    if (rut.trim() && !validarRut(rut)) return setError("Revisa el RUT: el dígito verificador no cuadra (o déjalo en blanco).");
     const ep: Episodio = {
       id: nuevoId(),
       cama,
-      // Edad y diagnostico los completa el PC junto con la identidad.
-      rangoEdad: null,
+      // Solo el tramo del REM: la edad exacta no se guarda. El nombre y el RUT, en el PC.
+      rangoEdad: rangoDeEdad(e),
       sexo,
       tallaCm: t,
       tallaOrigen: "ESTIMADA",
-      categoriaRem: null,
+      categoriaRem: categoria,
       viaAereaActual: via,
       calibreVia: via === "NATURAL" ? null : calibre.trim(),
       fijacionCm: via === "TET" ? cm.trim() : null,
@@ -99,9 +115,13 @@ export function IngresoRapido({ cama, onCancelar }: { cama: string; onCancelar: 
       const lista = [...misCamas, cama];
       await guardarMeta(db, claveMisCamas(sesion.rut), lista);
       useApp.getState().setMisCamas(lista);
+      avisarMisCamasRce(api, sesion.rut, lista);
     }
-    avisar(`${nombreCama(cama)} ingresada. Sigue con el control de ingreso; el nombre y el RUT se agregan en el PC.`);
+    avisar(`${nombreCama(cama)} ingresada. Sigue con el control de ingreso.`);
     irA("cama", ep.id);
+    // También en el RCE (28-nov-2026): abre la cama allá con lo anotado aquí; el nombre y el RUT, si se escribieron.
+    void enviarRce({ ...datosIngresoDe(ep, e), nombre: nombre.trim(), rut: rut.trim(), diagnostico: dx.trim(), codHospital: cod.trim(), residente: res }, ep)
+      .then((r) => avisar(`${nombreCama(cama)}: ${r.texto}`));
   };
 
   const pi = textoPesoIdeal(t, sexo);
@@ -128,11 +148,75 @@ export function IngresoRapido({ cama, onCancelar }: { cama: string; onCancelar: 
             </div>
           )}
           {via === "NATURAL" && <p className="small muted" style={{ margin: 0 }}>Con vía aérea natural se ofrecen oxigenoterapia y VNI.</p>}
+          <CamposRem idBase="ir" edad={edad} categoria={categoria} onEdad={setEdad} onCategoria={setCategoria} />
+          <CamposIdentidad idBase="ir" nombre={nombre} rut={rut} diagnostico={dx} onNombre={setNombre} onRut={setRut} onDiagnostico={setDx} codigo={cod} onCodigo={setCod} residente={res} onResidente={setRes} />
           {error && <div className="notice crit small" role="alert">{error}</div>}
         </div>
         <div className="pie-inf">
           <button type="button" className="btn" onClick={onCancelar}>Cancelar</button>
           <button type="submit" className="btn primary">Registrar ingreso</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** Edad en años (0 a 120) o null. Se usa solo para elegir el tramo del REM: no se guarda. */
+function edadValida(v: string): number | null {
+  const n = numero(v);
+  return n === null || n < 0 || n > 120 ? null : Math.floor(n);
+}
+
+/** Edad (se guarda solo el tramo) y diagnostico REM: lo que el REM 28 necesita del ingreso. */
+function CamposRem({ idBase, edad, categoria, onEdad, onCategoria }: { idBase: string; edad: string; categoria: CategoriaRem | ""; onEdad: (v: string) => void; onCategoria: (v: CategoriaRem | "") => void }) {
+  return (
+    <>
+      <div className="small ink2">Para el REM</div>
+      <div className="fgrid2">
+        <div className="f"><label htmlFor={`${idBase}-edad`}>Edad <span className="muted">años</span></label><input id={`${idBase}-edad`} {...casillaNumerica(false)} enterKeyHint="next" autoComplete="off" value={edad} onChange={(e) => onEdad(e.target.value)} /></div>
+        <div className="f"><label htmlFor={`${idBase}-cat`}>Diagnóstico REM</label>
+          <select id={`${idBase}-cat`} value={categoria} onChange={(e) => onCategoria(e.target.value as CategoriaRem | "")}>
+            <option value="">— elegir —</option>
+            {CATEGORIAS_REM.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </div>
+      </div>
+      <p className="small muted" style={{ margin: 0 }}>La edad se guarda solo como tramo del REM ({edadValida(edad) !== null ? `${rangoDeEdad(edadValida(edad)!)} años` : "p. ej. 60–64"}); no se muestra en el celular.</p>
+    </>
+  );
+}
+
+/** Completa la edad y el diagnostico REM de un paciente ya ingresado (p. ej. antes de este cambio). */
+export function CompletarRem({ ep, onCerrar }: { ep: Episodio; onCerrar: () => void }) {
+  const { repo } = useServicios();
+  const avisar = useApp((s) => s.avisar);
+  const [edad, setEdad] = useState("");
+  const [categoria, setCategoria] = useState<CategoriaRem | "">(ep.categoriaRem ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const guardar = async (): Promise<void> => {
+    const e = ep.rangoEdad !== null && edad.trim() === "" ? null : edadValida(edad);
+    if (ep.rangoEdad === null && e === null) return setError("Falta la edad (entre 0 y 120 años).");
+    if (edad.trim() !== "" && e === null) return setError("Revisa la edad: entre 0 y 120 años.");
+    if (categoria === "") return setError("Elige el diagnóstico REM.");
+    await repo.guardarEpisodio({ ...ep, rangoEdad: e === null ? ep.rangoEdad : rangoDeEdad(e), categoriaRem: categoria });
+    avisar(`Datos del REM de ${nombreCama(ep.cama)} guardados.`);
+    onCerrar();
+  };
+  return (
+    <div className="fondo-flotante centrado">
+      <form className="panel-flotante" role="dialog" aria-modal="true" aria-label={`Datos REM ${nombreCama(ep.cama)}`} onSubmit={(e) => { e.preventDefault(); void guardar(); }}>
+        <header className="pf-cabeza">
+          <b>Datos REM · {nombreCama(ep.cama)}</b>
+          <button type="button" className="pf-cerrar" aria-label="Cerrar" onClick={onCerrar}><X size={20} aria-hidden /></button>
+        </header>
+        <div className="pf-cuerpo">
+          {ep.rangoEdad !== null && <p className="small muted" style={{ margin: 0 }}>La edad ya está registrada; escribe una solo si hay que corregirla.</p>}
+          <CamposRem idBase="cr" edad={edad} categoria={categoria} onEdad={setEdad} onCategoria={setCategoria} />
+          {error && <div className="notice crit small" role="alert">{error}</div>}
+        </div>
+        <div className="pie-inf">
+          <button type="button" className="btn" onClick={onCerrar}>Cancelar</button>
+          <button type="submit" className="btn primary">Guardar</button>
         </div>
       </form>
     </div>

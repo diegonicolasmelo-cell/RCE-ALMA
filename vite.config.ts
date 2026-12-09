@@ -13,14 +13,15 @@ export default defineConfig({
       registerType: "autoUpdate",
       includeAssets: ["pwa-192.png", "pwa-512.png", "pwa-maskable-512.png", "apple-touch-icon.png"],
       manifest: {
-        name: "Kapta CSV · Control de signos vitales",
-        short_name: "Kapta CSV",
+        name: "Kaptus · Control de signos vitales",
+        short_name: "Kaptus",
         description: "Monitorización kinésica a pie de cama · UCI Adulto",
         lang: "es",
-        theme_color: "#0b2c5a",
-        background_color: "#0b2c5a",
+        theme_color: "#0e3b40",
+        background_color: "#0e3b40",
         display: "standalone",
-        orientation: "portrait",
+        // "any" (25-nov-2026): la sábana se lee mejor en horizontal; Diego pidió poder girar el teléfono.
+        orientation: "any",
         // Relativos: funciona igual en la raiz de un dominio o en un subdirectorio (GitHub Pages).
         // Sin start_url: al instalar, el telefono usa la direccion de la pagina. En iPhone esa
         // direccion trae el enlace de configuracion y la app instalada nace conectada.
@@ -35,6 +36,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{js,css,html,png,svg}"],
         navigateFallback: "index.html",
+        navigateFallbackDenylist: [/\/tens\//],
         // Solo se precargan los archivos de la app. Las llamadas a Apps Script (otro dominio)
         // NO pasan por la cache: los datos clinicos viven en IndexedDB, no en la cache del navegador.
         runtimeCaching: []

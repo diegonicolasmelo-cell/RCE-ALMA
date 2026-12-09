@@ -15,7 +15,7 @@
  * a cero) son clinicamente distintos y no deben colapsar.
  */
 
-import { CAMPOS_POR_MODALIDAD, ETIQUETA_MODALIDAD, INFUSIONES, MODALIDAD_POR_DISPOSITIVO, conSoporte, hayAspectoDeSecreciones, modalidadPermitida, pideMusculaturaAccesoria, transicionSoporte } from "./catalogos";
+import { CAMPOS_POR_MODALIDAD, ETIQUETA_MODALIDAD, INFUSIONES, MODALIDAD_POR_DISPOSITIVO, RANGOS_CONTROL, conSoporte, hayAspectoDeSecreciones, modalidadPermitida, pideMusculaturaAccesoria, transicionSoporte } from "./catalogos";
 import { momentoDeEvaluacion } from "./evaluaciones";
 import { esViaAereaArtificial } from "./fisiologia";
 import { dosisDeEscalon, sedoanalgesiaActiva } from "./infusiones";
@@ -38,6 +38,7 @@ import type {
   Infusiones,
   Medicion,
   Modalidad,
+  MotivoExtubacionSinPve,
   MonitoreoEpisodio,
   Neuromonitoreo,
   ReologiaSecreciones,
@@ -73,7 +74,10 @@ export const CAMPOS_VENT_OBSERVADOS: readonly CampoVent[] = [
   "pMedia",
   "autoPeep",
   "volMinuto",
-  "fuga"
+  "fuga",
+  "ie",
+  "compliance",
+  "pOclusion"
 ];
 
 export interface BorradorInfusion {
@@ -96,6 +100,13 @@ export interface BorradorControl {
   pad: string;
 
   modalidad: Modalidad;
+  /**
+   * Extubación desde el modo (Diego, 28-nov-2026): con TOT se elige un modo de vía aérea natural y el control
+   * pasa a ser la monitorización inmediata post extubación. Solo la programada FUERA de protocolo se registra
+   * aquí (con su motivo del protocolo de weaning); la con protocolo va por la PVE.
+   */
+  /** `conPve` (7-dic-2026): extubación tras una PVE superada, por protocolo: sin motivo. */
+  extubar?: { readonly motivo: MotivoExtubacionSinPve | ""; readonly hora: string; readonly conPve?: boolean } | null;
   /**
    * Hora REAL (HH:mm) de la desvinculacion o reconexion que deduce el cambio de modo
    * respecto del control anterior. Puede ser antes del control; "" = la de ahora.
@@ -130,6 +141,7 @@ export interface BorradorControl {
   tos: EficienciaTos | null;
   flujoPicoTos: string;
   deglucion: Deglucion | null;
+  testAzul: "POSITIVO" | "NEGATIVO" | null;
 
   terapiaFisica: EstadoTerapiaFisica | null;
   actividades: string[];
@@ -192,6 +204,7 @@ export function crearBorradorNuevoControl(
   // "Usar lo anterior" (sugerirAnterior) o se escribe, pero nunca queda pre-rellenado.
   // Con un dispositivo nuevo (recien extubado) la FiO2 del ventilador ya no vale.
   if (ultimo && !retiro) vent.fio2 = textoDe(ultimo.ventilacion.fio2);
+  if (modalidad === "AIRE_AMBIENTE") vent.fio2 = FIO2_AIRE_AMBIENTE;
 
   const infusiones = Object.fromEntries(
     INFUSIONES.map((def) => {
@@ -237,6 +250,7 @@ export function crearBorradorNuevoControl(
     tos: null,
     flujoPicoTos: "",
     deglucion: null,
+    testAzul: null,
 
     terapiaFisica: null,
     actividades: [],
@@ -251,8 +265,43 @@ export function crearBorradorNuevoControl(
 // Transformaciones puras del borrador
 // ---------------------------------------------------------------------------
 
+/** FiO2 del aire ambiente (%), la que se anota sola al elegir ese modo. */
+export const FIO2_AIRE_AMBIENTE = "21";
+
+/**
+ * Aire ambiente anota sola la FiO2 en 21 %. Al salir de aire ambiente ese 21 se borra (si nadie
+ * lo cambio), para que el modo nuevo pida su FiO2 real y no herede la del aire.
+ */
 export function cambiarModalidad(b: BorradorControl, modalidad: Modalidad): BorradorControl {
-  return { ...b, modalidad, asincronico: conSoporte(modalidad) ? b.asincronico : false };
+  const fio2 =
+    modalidad === "AIRE_AMBIENTE" ? FIO2_AIRE_AMBIENTE
+      // Naricera: la FiO2 del dispositivo anterior no vale; se estima con el flujo, o queda en blanco.
+      : modalidad === "O2_NARICERA" && b.modalidad !== "O2_NARICERA" ? fio2Naricera(b.vent.flujo)
+        : b.modalidad === "AIRE_AMBIENTE" && b.vent.fio2.trim() === FIO2_AIRE_AMBIENTE ? ""
+          : b.vent.fio2;
+  return { ...b, modalidad, vent: { ...b.vent, fio2 }, asincronico: conSoporte(modalidad) ? b.asincronico : false };
+}
+
+/**
+ * FiO2 estimada de la naricera: 21 % + 4 % por cada L/min, de 1 a 6 L/min (24 a 45 %).
+ * Fuera de ese rango, o sin flujo, devuelve "" (no se estima).
+ */
+export function fio2Naricera(flujo: string): string {
+  const l = medicionDe(flujo);
+  return l !== null && l >= 1 && l <= 6 ? String(Math.round(21 + 4 * l)) : "";
+}
+
+/**
+ * Escribe una casilla de la ventilacion. En naricera, al cambiar el flujo la FiO2 se re-estima,
+ * salvo que alguien la haya escrito a mano (es decir, si no esta vacia ni es la estimada del flujo anterior).
+ */
+export function editarVent(b: BorradorControl, campo: CampoVent, valor: string): BorradorControl {
+  const vent = { ...b.vent, [campo]: valor };
+  if (b.modalidad === "O2_NARICERA" && campo === "flujo") {
+    const actual = b.vent.fio2.trim();
+    if (actual === "" || actual === fio2Naricera(b.vent.flujo)) vent.fio2 = fio2Naricera(valor);
+  }
+  return { ...b, vent };
 }
 
 /** Iniciar: un sedante con escalones parte en la dosis del escalon 1 (se titula con ▲ / ▼). */
@@ -318,7 +367,18 @@ export function validarBorrador(b: BorradorControl, ctx: ContextoValidacion): re
   for (const c of CAMPOS_VITALES) {
     if (medicionDe(b[c]) === null) falta(c, ETIQUETA_VITAL[c]);
   }
+  if (b.extubar && !b.extubar.conPve && !b.extubar.motivo) falta("extubar", "Motivo de la extubación sin protocolo");
+  // Valores imposibles (24-nov-2026): casi siempre un dato escrito en la casilla equivocada (un Vt en la FR).
+  const fuera = (campo: string, etiqueta: string, unidad: string, v: number | null): void => {
+    const r = RANGOS_CONTROL[campo];
+    if (v === null || !r || (v >= r[0] && v <= r[1])) return;
+    falta(campo, `${etiqueta} ${String(v).replace(".", ",")}${unidad ? " " + unidad : ""} no es posible (entre ${r[0]} y ${r[1]}): revisa si quedó en la casilla equivocada`);
+  };
+  for (const c of CAMPOS_VITALES) fuera(c, ETIQUETA_VITAL[c], "", medicionDe(b[c]));
+  for (const d of CAMPOS_POR_MODALIDAD[b.modalidad]) fuera(d.campo, d.etiqueta, d.unidad, medicionDe(b.vent[d.campo]));
   if (medicionDe(b.vent.frTotal) === null) falta("frTotal", "FR total");
+  // En CNAF (tambien por TQT) la temperatura del humidificador es parte de la programacion: se pide.
+  if ((b.modalidad === "CNAF" || b.modalidad === "CNAF_TQT") && medicionDe(b.vent.temperatura) === null) falta("temperatura", "temperatura de la CNAF");
   if (ctx.viaAerea && !modalidadPermitida(b.modalidad, ctx.viaAerea)) {
     falta("modalidad", `un modo que corresponda a la vía aérea (${ETIQUETA_MODALIDAD[b.modalidad]} no se usa con ${ctx.viaAerea === "NATURAL" ? "vía aérea natural" : ctx.viaAerea})`);
   }
@@ -406,7 +466,10 @@ export function materializarControl(b: BorradorControl, datos: DatosMaterializac
     fuga: campo("fuga"),
     presionMax: campo("presionMax"),
     musculaturaAccesoria: pideMusculaturaAccesoria(b.modalidad) ? b.musculaturaAccesoria : null,
-    volMinuto: campo("volMinuto")
+    volMinuto: campo("volMinuto"),
+    ie: campo("ie"),
+    compliance: campo("compliance"),
+    pOclusion: campo("pOclusion")
   };
 
   const m = datos.monitoreo;
@@ -472,7 +535,8 @@ export function materializarControl(b: BorradorControl, datos: DatosMaterializac
       cantidad: hayAspectoDeSecreciones(b.aspecto) ? b.cantidad : null,
       tos: b.tos,
       flujoPicoTos: medicionDe(b.flujoPicoTos),
-      deglucion: b.deglucion
+      deglucion: b.deglucion,
+      testAzul: b.testAzul ?? null
     },
     terapiaFisica: {
       estado: tf,
@@ -527,6 +591,28 @@ export function camposSugeribles(b: BorradorControl, ultimo: Control | null): Ca
   return CAMPOS_SUGERIBLES.filter((c) => aplica.has(c) && b.vent[c].trim() === "" && ultimo.ventilacion[c] !== null);
 }
 
+/**
+ * I:E del control anterior cuando la ventilacion programada no cambio (Diego, 26-nov-2026: «si el Vt, el
+ * flujo, el TI y la FR son los mismos, el I:E deberia venir prellenado»). Devuelve el texto a poner, o
+ * null si algun ajuste que define el I:E cambio, falta, o el modo es otro.
+ */
+const CAMPOS_DEFINEN_IE: readonly CampoVent[] = ["frProgramada", "vtProgramado", "flujo", "ti", "presion"];
+export function ieDelAnterior(b: BorradorControl, ultimo: Control | null): string | null {
+  if (!ultimo || ultimo.ventilacion.modalidad !== b.modalidad) return null;
+  const previo = ultimo.ventilacion.ie;
+  if (previo === null || previo === undefined || !(previo > 0)) return null;
+  const aplica = new Set(CAMPOS_POR_MODALIDAD[b.modalidad].map((d) => d.campo));
+  if (!aplica.has("ie")) return null;
+  const define = CAMPOS_DEFINEN_IE.filter((c) => aplica.has(c));
+  if (!define.includes("frProgramada")) return null;
+  for (const c of define) {
+    const ahora = medicionDe(b.vent[c]);
+    const antes = ultimo.ventilacion[c];
+    if (ahora === null || antes === null || antes === undefined || ahora !== antes) return null;
+  }
+  return textoDe(previo);
+}
+
 /** "Usar lo anterior": rellena SOLO los casilleros programados que siguen vacios. */
 export function sugerirAnterior(b: BorradorControl, ultimo: Control | null): BorradorControl {
   const campos = camposSugeribles(b, ultimo);
@@ -534,4 +620,26 @@ export function sugerirAnterior(b: BorradorControl, ultimo: Control | null): Bor
   const vent = { ...b.vent };
   for (const c of campos) vent[c] = textoDe(ultimo.ventilacion[c]);
   return { ...b, vent };
+}
+
+/**
+ * El control inmediato post extubación anotado en la PVE, como un control normal (Diego, 28-nov-2026: «al
+ * hacer la PVE no quedaba monitorización»). Parte del borrador de siempre (el modo con que quedó el paciente,
+ * la FiO2 heredada) y le pone lo que se anotó: FC, FR, SpO2, FiO2 y Glasgow. Queda ligado a la extubación.
+ */
+export function controlDesdePostExtub(
+  episodio: Episodio,
+  ultimo: Control | null,
+  eventos: readonly EventoClinico[],
+  rutAutor: string,
+  anotado: { readonly fc: number | null; readonly fr: number | null; readonly spo2: number | null; readonly fio2: number | null; readonly glasgow?: { ocular: number; verbal: number; motora: number } | null },
+  datos: DatosMaterializacion,
+  extubacionId: Uuid | null
+): Control {
+  const b = crearBorradorNuevoControl(episodio, ultimo, rutAutor, eventos);
+  const t = (n: number | null): string => (n === null || n === undefined ? "" : String(n));
+  const vent = { ...b.vent, frTotal: t(anotado.fr), ...(anotado.fio2 !== null ? { fio2: t(anotado.fio2) } : {}) };
+  const glasgow = anotado.glasgow ? { ocular: anotado.glasgow.ocular, verbal: anotado.glasgow.verbal, motora: anotado.glasgow.motora } : b.glasgow;
+  const c = materializarControl({ ...b, fc: t(anotado.fc), spo2: t(anotado.spo2), vent, glasgow } as BorradorControl, datos);
+  return extubacionId ? { ...c, eventoId: extubacionId } : c;
 }

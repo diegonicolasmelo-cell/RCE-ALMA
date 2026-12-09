@@ -115,7 +115,10 @@ def test_edad_exacta_no_se_guarda(db):
     censo.refrescar(AHORA, filas("pid-01"))
     p = Paciente.objects.get(pid="pid-01")
     assert p.rango_edad == "65–69"
-    assert "67" not in str(p.__dict__)
+    # Solo los valores de los campos que no son fecha/hora (las horas con milisegundos pueden contener "67" por azar)
+    campos_fecha = {"ingreso", "visto_en"}
+    valores = [v for k, v in p.__dict__.items() if k != "_state" and k not in campos_fecha]
+    assert 67 not in valores and "67" not in valores
 
 
 def test_filas_de_ensayo_lee_censo_ensayo(db, censo_de_seis):

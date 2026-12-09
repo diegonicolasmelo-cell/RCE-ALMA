@@ -2,7 +2,7 @@
 
 Tres contadores, cada uno con su (máximo, ventana) en settings:
 - `p:o:<origen>`: toda petición que llega con origen (KAPTUS_LIMITE_PETICIONES_ORIGEN).
-- `f:o:<origen>` y `f:c:<correo>`: respuestas PIN, CODIGO y SIN_ACTIVAR de entrar/activar
+- `f:o:<origen>` y `f:c:#<sha256 del correo>`: respuestas PIN, CODIGO y SIN_ACTIVAR de entrar/activar
   (KAPTUS_LIMITE_FALLOS_ORIGEN y KAPTUS_LIMITE_FALLOS_CORREO).
 Pasado un límite la petición responde OCUPADO_REINTENTAR (la app ya lo muestra) antes de revisar la llave de una
 acción, el PIN o el código, y se audita «limite» sin PIN, código, llave ni correo desconocido. Un corte no suma al
@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from django.conf import settings
 
 from tens.formato import cabe_en_la_base
-from tens.models import Auditoria, Intento
+from tens.models import Intento
 from tens.servicio import acceso, config
 
 HORAS_LIMPIEZA = 24
@@ -48,19 +48,27 @@ def limpiar(ahora: datetime) -> int:
     return borrados
 
 
+def clave_correo(correo: str) -> str:
+    """`f:c:#<sha256 del correo normalizado>`: el correo nunca se guarda en claro en Intento (minimización de datos;
+    el límite solo compara igualdad)."""
+    return "f:c:#" + acceso.sha256(correo)
+
+
 def _correo(cuerpo: object) -> str:
     return acceso.normalizar_correo(cuerpo.get("correo")) if isinstance(cuerpo, dict) else ""
 
 
 def _auditar_corte(ahora: datetime, motivo: str, origen: str, correo: str) -> None:
-    """quien = el correo solo si es de una persona de la dotación (como fallo/bloqueo); nunca PIN ni código."""
+    """quien = el correo solo si es de una persona de la dotación (como fallo/bloqueo); nunca PIN ni código.
+    Un mismo corte (motivo + origen) se audita a lo más una vez por minuto; se deduplica con una fila
+    `a:<motivo>|<origen>` en Intento (indexada), no recorriendo Auditoria."""
+    marca = clave("a:", f"{motivo}|{origen}")
+    if excedido(marca, ahora, 1, VENTANA_AUDITORIA):
+        return
+    anotar(marca, ahora)
     persona = acceso.buscar_persona(correo) if correo else None
     quien = persona.correo if persona is not None else ""
-    detalle = f"{motivo}; origen {clave('', origen)[:80]}"
-    if Auditoria.objects.filter(accion="limite", quien=quien, detalle=detalle,
-                                en__gte=ahora - VENTANA_AUDITORIA, en__lte=ahora).exists():
-        return
-    config.auditar(ahora, quien, "limite", detalle)
+    config.auditar(ahora, quien, "limite", f"{motivo}; origen {clave('', origen)[:80]}")
 
 
 def revisar(cuerpo: object, ahora: datetime, origen: str, llave_ok: bool) -> "dict | None":
@@ -83,7 +91,7 @@ def revisar(cuerpo: object, ahora: datetime, origen: str, llave_ok: bool) -> "di
                 motivo = "fallos por origen"
             else:
                 maximo, ventana = settings.KAPTUS_LIMITE_FALLOS_CORREO
-                if correo and excedido(clave("f:c:", correo), ahora, maximo, ventana):
+                if correo and excedido(clave_correo(correo), ahora, maximo, ventana):
                     motivo = "fallos por correo"
         if motivo is None:
             return None
@@ -104,6 +112,6 @@ def contar_fallo(respuesta: dict, cuerpo: dict, ahora: datetime, origen: str) ->
     def dentro():
         anotar(clave("f:o:", origen), ahora)
         if correo:
-            anotar(clave("f:c:", correo), ahora)
+            anotar(clave_correo(correo), ahora)
 
     acceso.bajo_candado(dentro)

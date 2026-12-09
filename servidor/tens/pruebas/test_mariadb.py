@@ -302,14 +302,14 @@ def test_candado_tomado_por_otro_proceso_responde_ocupado():
 @solo_mariadb
 @pytest.mark.django_db
 def test_clave_de_intento_distingue_mayusculas_y_espacio_final():
-    """Foco 1 y 5: «f:c:a@e.test», «f:c:A@e.test» y «f:c:a@e.test » son tres contadores distintos."""
+    """Foco 1 y 5: «p:o:host-a», «p:o:HOST-A» y «p:o:host-a » son tres contadores distintos."""
     from datetime import timedelta
 
     from tens.pruebas.fabrica import AHORA
     from tens.servicio import limite
 
-    limite.anotar("f:c:a@e.test", AHORA)
+    limite.anotar("p:o:host-a", AHORA)
     ventana = timedelta(minutes=15)
-    assert limite.excedido("f:c:a@e.test", AHORA, 1, ventana) is True
-    assert limite.excedido("f:c:A@e.test", AHORA, 1, ventana) is False
-    assert limite.excedido("f:c:a@e.test ", AHORA, 1, ventana) is False
+    assert limite.excedido("p:o:host-a", AHORA, 1, ventana) is True
+    assert limite.excedido("p:o:HOST-A", AHORA, 1, ventana) is False
+    assert limite.excedido("p:o:host-a ", AHORA, 1, ventana) is False

@@ -2,7 +2,7 @@
 
 Pasado el límite, `entrar` y `activar` responden OCUPADO_REINTENTAR sin revisar el PIN ni el código y se audita
 `limite`. Cuentan como fallo solo las respuestas PIN, CODIGO y SIN_ACTIVAR (claves `f:o:<origen>` y
-`f:c:<correo>`); toda petición cuenta para `p:o:<origen>`. Sin origen (`procesar(cuerpo, ahora)`, la paridad y
+`f:c:#<sha256 del correo>`); toda petición cuenta para `p:o:<origen>`. Sin origen (`procesar(cuerpo, ahora)`, la paridad y
 las pruebas de la etapa 1) no hay límite."""
 from datetime import timedelta
 
@@ -79,9 +79,9 @@ def test_el_corte_tambien_vale_para_activar(activa):
 
 def test_codigo_y_sin_activar_cuentan_como_fallo(llave, dotacion):
     # dotacion: tens1@ensayo.cl y tens2@ensayo.cl sin activar → entrar responde SIN_ACTIVAR
-    for i in range(10):
+    for _ in range(10):
         assert procesar(entrar("tens1@ensayo.cl"), AHORA, origen="10.0.0.9") == {"ok": False, "error": "SIN_ACTIVAR"}
-    for i in range(10):
+    for _ in range(10):
         r = procesar(activar("tens2@ensayo.cl", "MALO0000"), AHORA, origen="10.0.0.9")
         assert r["error"] in ("CODIGO", "BLOQUEADA")
     assert Intento.objects.filter(clave="f:o:10.0.0.9").count() == 14  # 10 SIN_ACTIVAR + 4 CODIGO (el 5.º responde BLOQUEADA)
@@ -193,7 +193,7 @@ def test_limpiar_borra_lo_de_mas_de_24_horas():
 def test_clave_larga_se_resume_y_cabe():
     larga = limite.clave("f:c:", "x" * 5000 + "@e.test")
     assert len(larga) <= 200 and larga.startswith("f:c:#")
-    assert limite.clave("f:c:", "a@e.test") == "f:c:a@e.test"
+    assert limite.clave("p:o:", "10.0.0.1") == "p:o:10.0.0.1"
     limite.anotar(larga, AHORA)
     assert limite.excedido(larga, AHORA, 1, timedelta(minutes=1)) is True
 
@@ -265,3 +265,37 @@ def test_persona_declara_el_permiso_administrar():
     """django.contrib.auth aún no está instalado (llega con la pantalla de coordinación): aquí se fija la
     declaración; la fila de Permission la crea post_migrate cuando auth esté en INSTALLED_APPS."""
     assert ("administrar", "Administrar dotación, códigos y configuración") in Persona._meta.permissions
+
+
+# ---------------------------------------------------------------------------
+# Ronda 1 de revisión
+# ---------------------------------------------------------------------------
+
+def test_ninguna_fila_de_intento_guarda_el_correo_en_claro(activa):
+    for i in range(3):
+        procesar(entrar(CORREO, "0000"), AHORA, origen=f"10.0.1.{i}")
+        procesar(entrar("Desconocida@E.test", "0000"), AHORA, origen=f"10.0.1.{i}")
+    claves = list(Intento.objects.values_list("clave", flat=True))
+    assert claves.count(limite.clave_correo(CORREO)) == 3
+    assert claves.count(limite.clave_correo("desconocida@e.test")) == 3
+    for c in claves:
+        assert "@" not in c and "tens1" not in c.lower() and "desconocida" not in c.lower()
+
+
+def test_el_mismo_corte_se_audita_una_vez_por_minuto(activa):
+    _veinte_fallos("10.0.0.1")
+    for segundos in (0, 30, 60):  # dentro del minuto (ventana inclusiva): una sola fila
+        assert procesar(entrar(CORREO), AHORA + timedelta(seconds=segundos), origen="10.0.0.1") == OCUPADO
+    assert Auditoria.objects.filter(accion="limite").count() == 1
+    despues = AHORA + timedelta(minutes=2)  # pasado el minuto desde la última marca: se vuelve a auditar
+    assert procesar(entrar(CORREO), despues, origen="10.0.0.1") == OCUPADO
+    assert Auditoria.objects.filter(accion="limite").count() == 2
+    # otro origen cortado es otro corte: se audita aparte
+    _veinte_fallos("10.0.0.2", despues)
+    assert procesar(entrar(CORREO), despues, origen="10.0.0.2") == OCUPADO
+    assert Auditoria.objects.filter(accion="limite").count() == 3
+
+
+def test_intento_tiene_indice_compuesto_y_los_de_cada_campo():
+    assert [i.fields for i in Intento._meta.indexes] == [["clave", "en"]]
+    assert Intento._meta.get_field("clave").db_index and Intento._meta.get_field("en").db_index

@@ -99,7 +99,12 @@ class Candado(models.Model):
 
 class Intento(models.Model):
     """Una fila por intento contado por el límite (diferencia 6): `p:o:<origen>` (toda petición), `f:o:<origen>` y
-    `f:c:<correo>` (fallos de entrar/activar). Vive en la base para valer entre procesos de Passenger; se borra a
+    `f:c:#<sha256 del correo>` (fallos de entrar/activar) y `a:<motivo>|<origen>` (deduplica la auditoría «limite»). Vive en la base para valer entre procesos de Passenger; se borra a
     las 24 h (limite.limpiar). Nunca guarda un PIN ni un código."""
     clave = models.CharField(max_length=200, db_index=True)
     en = models.DateTimeField(db_index=True)
+
+    class Meta:
+        # El conteo filtra por clave y rango de en: con la UCI detrás de un NAT, p:o:<ip> junta decenas de miles de
+        # filas al día y el índice de clave solo no basta.
+        indexes = [models.Index(fields=["clave", "en"], name="tens_intento_clave_en")]

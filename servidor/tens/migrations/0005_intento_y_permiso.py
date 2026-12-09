@@ -28,6 +28,9 @@ class Migration(migrations.Migration):
                 ("clave", models.CharField(db_index=True, max_length=200)),
                 ("en", models.DateTimeField(db_index=True)),
             ],
+            options={
+                "indexes": [models.Index(fields=["clave", "en"], name="tens_intento_clave_en")],
+            },
         ),
         migrations.AlterModelOptions(
             name="persona",

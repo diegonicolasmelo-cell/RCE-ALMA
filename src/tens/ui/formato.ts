@@ -1,5 +1,6 @@
 /** Textos y formatos compartidos por las pantallas de Kaptus TENS. */
 
+import type { PertenenciaLocal } from "../datos/db";
 import { CLASES_PERDIDA, diaBalance, frescura, totales, turnoTens, vigentes } from "../core";
 import type { ClasePerdida, ConfigTens, Frescura, PacienteTens, RegistroTens, Suma, Totales } from "../core";
 
@@ -18,6 +19,8 @@ export interface DatosTens {
   config: ConfigTens;
   totalesServidor: Record<string, Totales>;
   error: { codigo: string; en: string } | null;
+  /** Filas de pertenencias del teléfono (subidas, por subir y rechazadas). */
+  pertenencias: PertenenciaLocal[];
 }
 
 export const NOMBRE_CLASE: Record<ClasePerdida, string> = {

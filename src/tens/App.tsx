@@ -25,13 +25,15 @@ import { Camas } from "./ui/Camas";
 import { Paciente } from "./ui/Paciente";
 import { Anotar } from "./ui/Anotar";
 import { Resumen } from "./ui/Resumen";
+import { Pertenencias } from "./ui/Pertenencias";
 import { BarraEstado } from "./ui/BarraEstado";
 
 export type Vista =
   | { p: "camas" }
   | { p: "paciente"; pid: string }
   | { p: "anotar"; pid: string; tipo: "TEMPERATURA" | "PERDIDA"; corrige: RegistroTens | null; clase: ClasePerdida | null }
-  | { p: "resumen"; pid: string };
+  | { p: "resumen"; pid: string }
+  | { p: "pertenencias"; pid: string };
 
 /** Correo de quien tiene la sesión: el servidor lo usa como `autor` (sirve para R24 y para mostrar «tú»). */
 const CLAVE_CORREO = "kaptus-tens:correo";
@@ -39,7 +41,7 @@ const CLAVE_CORREO = "kaptus-tens:correo";
 const db = new BaseTens();
 
 async function cargarDatos(): Promise<DatosTens> {
-  const [pacientes, todos, cola, estado, config, totales, rechazadosCola, error] = await Promise.all([
+  const [pacientes, todos, cola, estado, config, totales, rechazadosCola, error, pertenencias] = await Promise.all([
     db.pacientes.orderBy("cama").toArray(),
     db.registros.toArray(),
     db.cola.toArray(),
@@ -47,7 +49,8 @@ async function cargarDatos(): Promise<DatosTens> {
     leerMetaTens<ConfigTens>(db, "config"),
     leerMetaTens<Record<string, Totales>>(db, "totales"),
     leerRechazados(db),
-    leerErrorSync(db)
+    leerErrorSync(db),
+    db.pertenencias.toArray()
   ]);
   const idsRechazados = new Set(rechazadosCola.map((r) => r.id));
   const porId = new Map(todos.map((r) => [r.id, r]));
@@ -62,7 +65,8 @@ async function cargarDatos(): Promise<DatosTens> {
     censoEn: estado.censoEn,
     config: { ...CONFIG_POR_DEFECTO, ...(config ?? {}) },
     totalesServidor: totales ?? {},
-    error
+    error,
+    pertenencias
   };
 }
 
@@ -260,6 +264,7 @@ export function App() {
           alVolver={volver}
           alAnotar={(tipo, corrige, clase) => navegar({ p: "anotar", pid: paciente.pid, tipo, corrige, clase: clase ?? null })}
           alResumen={() => navegar({ p: "resumen", pid: paciente.pid })}
+          alPertenencias={() => navegar({ p: "pertenencias", pid: paciente.pid })}
           alGuardado={() => { recargar(); sincronizarYa(); }}
         />
       )}
@@ -278,6 +283,17 @@ export function App() {
         />
       )}
       {vista.p === "resumen" && paciente && <Resumen paciente={paciente} datos={datos} ahora={ahora} alVolver={volver} />}
+      {vista.p === "pertenencias" && paciente && (
+        <Pertenencias
+          paciente={paciente}
+          datos={datos}
+          ahora={ahora}
+          persona={sesion.persona.nombre}
+          db={db}
+          alVolver={volver}
+          alGuardado={() => { recargar(); sincronizarYa(); }}
+        />
+      )}
     </div>
   );
 }

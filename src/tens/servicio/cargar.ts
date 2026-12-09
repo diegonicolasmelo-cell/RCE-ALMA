@@ -47,6 +47,9 @@ export interface LogicaTens {
   tensPuenteAtender(cuerpo: unknown, almacen: AlmacenTens, util: UtilTens): RespuestaTens;
   tensPuenteGuardar(almacen: AlmacenTens, ahora: Date, resultado: unknown): RespuestaTens;
   tensPuenteToca(origen: string, ultimaConsulta: string | null, ahora: Date): boolean;
+  // Pertenencias (R27–R35).
+  tensPareceRut(texto: string): boolean;
+  tensItemsDeTexto(texto: string): string[];
 }
 
 export type Zona = number | ((msUtc: number) => number);
@@ -69,7 +72,9 @@ const NOMBRES: readonly (keyof LogicaTens)[] = [
   "tensAplicarCensoPuente",
   "tensPuenteAtender",
   "tensPuenteGuardar",
-  "tensPuenteToca"
+  "tensPuenteToca",
+  "tensPareceRut",
+  "tensItemsDeTexto"
 ];
 
 function clonar<T>(v: T): T {

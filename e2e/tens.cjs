@@ -902,7 +902,167 @@ const hhmmCl = (iso) =>
       assert.match(await intento("9999"), /bloqueado/, "el quinto debía bloquear");
       assert.match(await intento("1234"), /bloqueado/, "el PIN correcto no debe desbloquear");
       assert.equal(await pg.locator(".t-barra").count(), 0);
+      contextosConReloj.splice(contextosConReloj.indexOf(ctx), 1); // cerrado: ya no se le fija la hora
       await ctx.close();
+    });
+
+    // ── PRD §9: pertenencias (R27–R35) ────────────────────────────────────────
+    const exec = async (c) => (await fetch(EXEC, { method: "POST", body: JSON.stringify({ llave: "ensayo", ...c }) })).json();
+    const pertServidor = async () => (await ctl("/_ensayo/pertenencias")).pertenencias.filter((f) => f.pid === "pid-03");
+    let sesion2 = null;
+    /** Otra persona (tens3; tens2 quedó bloqueada en §8.9) guarda directo en el servicio, como lo haría su teléfono. */
+    const pertDirecta = async (fila) => {
+      if (!sesion2) sesion2 = (await exec({ accion: "entrar", correo: "tens3@ensayo.cl", pin: "1234" })).sesion;
+      const r = await exec({ accion: "sincronizar", sesion: sesion2, registros: [], desde: "", pertenencias: [fila] });
+      assert.equal(r.ok, true, "sincronizar directo: " + JSON.stringify(r));
+      return r.pertenencias;
+    };
+    const filaDirecta = (previo, texto, p = {}) => ({
+      id: "directa-" + Math.random().toString(36).slice(2), pid: "pid-03", cama: 3, tipo: "VERSION", texto, entrega: [],
+      recibe: null, anticipada: false, previo, escritoEn: horaFijada.toISOString(), ...p
+    });
+    async function abrirPertenencias(pg, cama) {
+      await abrirCama(pg, cama);
+      await pg.click(".t-fila-pert");
+      await pg.waitForSelector('section[aria-label="Lista vigente"], section[aria-label="Lista cerrada"]');
+    }
+    const guardarBloc = async (pg, texto) => {
+      await pg.fill("#bloc", texto);
+      await pg.click('section[aria-label="Lista vigente"] button:has-text("Guardar")');
+      await pg.waitForSelector('[role=status]:has-text("versión nueva")');
+    };
+    const LISTA1 = "Celular negro con funda\nAnillo dorado\nRopa en bolsa";
+    const LISTA2 = LISTA1 + "\nLentes ópticos";
+
+    await fijar(H(11, 9, 10));
+    await punto("P-crear", "pertenencias: se crea la lista (versión 1), llega al servicio con el nombre de DOTACION como autor y sin sección de cambios", async () => {
+      await sincronizar(a, "A");
+      await abrirPertenencias(a, 3);
+      assert.match(await a.textContent('label[for="bloc"]'), /Sin nombres ni RUT/);
+      await guardarBloc(a, LISTA1);
+      await sincronizar(a, "A");
+      const filas = await pertServidor();
+      assert.equal(filas.length, 1);
+      assert.equal(filas[0].version, 1);
+      assert.equal(filas[0].autor, "TENS Uno (ensayo)");
+      assert.equal(filas[0].texto, LISTA1);
+      assert.equal(await a.locator('section[aria-label="Historial de pertenencias"]').count(), 0, "con una sola versión no hay sección de cambios");
+    });
+    await punto("P-rut", "un texto con forma de RUT: la app avisa y no deja guardar; el servicio lo rechaza con RUT", async () => {
+      await a.fill("#bloc", LISTA1 + "\nCédula 12.345.678-5");
+      assert.match(await a.textContent('section[aria-label="Lista vigente"] [role=alert]'), /Parece un RUT/);
+      assert.equal(await a.locator('section[aria-label="Lista vigente"] button:has-text("Guardar")').isDisabled(), true);
+      await a.evaluate(() => window.scrollTo(0, 0));
+      await a.screenshot({ path: path.join(CAPTURAS, "10-pertenencias-rut.png") });
+      const v1 = (await pertServidor())[0];
+      const r = await pertDirecta(filaDirecta(v1.id, "Reloj\nRUT 12345678-K"));
+      assert.equal(r.rechazados[0]?.motivo, "RUT");
+      assert.equal((await pertServidor()).length, 1, "el texto con RUT llegó a la hoja");
+    });
+    await fijar(H(11, 9, 15));
+    await punto("P-editar", "editar crea la versión 2; el historial muestra las dos con autor y hora", async () => {
+      await guardarBloc(a, LISTA2);
+      await sincronizar(a, "A");
+      const filas = await pertServidor();
+      assert.deepEqual(filas.map((f) => f.version), [1, 2]);
+      const hist = a.locator('section[aria-label="Historial de pertenencias"] .t-pert-version');
+      await esperar(async () => (await hist.count()) === 2);
+      assert.match(await hist.nth(0).textContent(), /Versión 2.*TENS Uno \(ensayo\).*Lentes ópticos/s);
+      assert.match(await hist.nth(1).textContent(), /Versión 1.*TENS Uno \(ensayo\)/s);
+      assert.doesNotMatch(await hist.nth(1).textContent(), /Lentes/);
+      await fotoPagina(a, "10-pertenencias-editar.png");
+    });
+    await fijar(H(11, 9, 20));
+    await punto("P-conflicto", "dos personas editan: la versión sin señal basada en una vieja se rechaza (VERSION) y se ofrece recuperar el texto", async () => {
+      await A.ctx.setOffline(true);
+      await guardarBloc(a, LISTA2 + "\nCargador");
+      const v2 = (await pertServidor()).at(-1);
+      const r = await pertDirecta(filaDirecta(v2.id, LISTA2 + "\nAudífonos"));
+      assert.equal(r.rechazados.length, 0, "la de tens3 debía entrar");
+      await A.ctx.setOffline(false);
+      await sincronizar(a, "A");
+      const bloque = a.locator('section[aria-label="No se guardaron"]');
+      await bloque.waitFor();
+      assert.match(await bloque.textContent(), /Otra persona guardó la lista antes/);
+      assert.match(await bloque.textContent(), /Cargador/);
+      assert.equal(await bloque.locator('button:has-text("Usar mi texto")').count(), 1);
+      assert.match(await a.locator('section[aria-label="Historial de pertenencias"] .t-pert-version').first().textContent(), /Versión 3.*TENS Tres \(ensayo\)/s);
+      assert.match(await a.inputValue("#bloc"), /Audífonos/, "el bloc debía mostrar la versión vigente del servidor");
+      await fotoPagina(a, "10-pertenencias-conflicto.png");
+      await bloque.locator('button:has-text("Descartar")').click();
+      await esperar(async () => (await a.locator('section[aria-label="No se guardaron"]').count()) === 0);
+      assert.deepEqual((await pertServidor()).map((f) => f.version), [1, 2, 3]);
+    });
+    await punto("P-telefono", "en el teléfono (390 px) no aparece «Imprimir»", async () => {
+      assert.equal(await a.locator('button:has-text("Imprimir")').isVisible(), false);
+    });
+    await fijar(H(11, 9, 25));
+    await punto("P-entrega", "al egreso se revisa ítem por ítem a quién se entrega (parentesco/rol) y la lista queda cerrada", async () => {
+      await ponerCenso(censo.filter((f) => f.pid !== "pid-05" && f.pid !== "pid-03"));
+      await fijar(H(11, 9, 27));
+      await sincronizar(a, "A");
+      await abrirPertenencias(a, 3);
+      assert.equal(await a.locator("#bloc").count(), 0, "egresado: el bloc ya no se edita");
+      await a.click('button:has-text("Entrega al egreso")');
+      await a.waitForSelector('section[aria-label="Entrega al egreso"]');
+      assert.equal(await a.locator("#sale-hoy").count(), 0, "fuera del censo no se pide «sale hoy»");
+      await a.fill("#recibe", "hija");
+      const filas = a.locator(".t-entrega-item");
+      assert.equal(await filas.count(), 5);
+      await filas.nth(1).locator("input[type=checkbox]").uncheck();
+      await filas.nth(2).locator(".t-entrega-a").fill("servicio de destino");
+      await fotoElemento(a.locator('section[aria-label="Entrega al egreso"]'), "10-pertenencias-entrega.png");
+      await a.click('button:has-text("Revisar y cerrar")');
+      await a.waitForSelector(".t-velo[role=dialog]");
+      assert.match(await a.textContent(".t-velo"), /4 de 5 cosas/);
+      await a.click('.t-velo button:has-text("Cerrar lista")');
+      await a.waitForSelector('section[aria-label="Lista cerrada"]');
+      await sincronizar(a, "A");
+      const ultima = (await pertServidor()).at(-1);
+      assert.equal(ultima.tipo, "ENTREGA");
+      assert.equal(ultima.version, 4);
+      assert.equal(ultima.cerrada, true);
+      assert.equal(ultima.recibe, "hija");
+      assert.deepEqual(JSON.parse(ultima.entrega).map((x) => [x.entregado, x.a]), [
+        [true, "hija"], [false, ""], [true, "servicio de destino"], [true, "hija"], [true, "hija"]
+      ]);
+    });
+    await punto("P-cerrada", "lista cerrada: sin bloc ni botón de entrega, y el servicio rechaza otra versión (CERRADA)", async () => {
+      assert.equal(await a.locator("#bloc").count(), 0);
+      assert.equal(await a.locator('button:has-text("Entrega al egreso")').count(), 0);
+      assert.match(await a.textContent('section[aria-label="Lista cerrada"]'), /Recibe: hija.*Ya no se edita/s);
+      await fotoPagina(a, "10-pertenencias-cerrada.png");
+      const ultima = (await pertServidor()).at(-1);
+      const r = await pertDirecta(filaDirecta(ultima.id, "Otra cosa"));
+      assert.equal(r.rechazados[0]?.motivo, "CERRADA");
+      await abrirCama(a, 3);
+      assert.match(await a.textContent(".t-fila-pert"), /lista cerrada/);
+    });
+    await punto("P-imprimir", "en PC (1024 px) hay «Imprimir» y la hoja imprimible trae cama, ingreso, lista, historial, entrega y firmas", async () => {
+      await a.setViewportSize({ width: 1024, height: 900 });
+      try {
+        await abrirPertenencias(a, 3);
+        assert.equal(await a.locator('button:has-text("Imprimir")').isVisible(), true);
+        assert.equal(await a.locator(".t-imprimible").isVisible(), false, "la hoja no se ve en pantalla");
+        await a.emulateMedia({ media: "print" });
+        const hoja = a.locator(".t-imprimible");
+        assert.equal(await hoja.isVisible(), true);
+        assert.equal(await a.locator(".t-barra").isVisible(), false);
+        assert.equal(await a.locator('section[aria-label="Historial de pertenencias"]').isVisible(), false);
+        const t = await hoja.textContent();
+        assert.match(t, /Cama3/);
+        assert.match(t, /Ingreso05-12-2026 09:00/);
+        assert.match(t, /Lista vigente · versión 3 · TENS Tres \(ensayo\)/);
+        assert.match(t, /Recibe: hija/);
+        assert.match(t, /servicio de destino/);
+        assert.equal(await hoja.locator(".t-imp-tabla").nth(1).locator("tbody tr").count(), 3, "historial de 3 versiones");
+        assert.match(t, /Entrega \(TENS\): nombre y firma/);
+        assert.match(t, /Recibe \(parentesco o rol\): nombre y firma/);
+        await a.screenshot({ path: path.join(CAPTURAS, "10-pertenencias-imprimible-pc.png"), fullPage: true });
+      } finally {
+        await a.emulateMedia({ media: "screen" });
+        await a.setViewportSize(MOVIL.viewport);
+      }
     });
 
     // ── PRD §8.8: nada con nombre ni RUT llega al teléfono ────────────────────

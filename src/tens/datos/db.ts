@@ -7,7 +7,7 @@
 
 import Dexie from "dexie";
 import type { Table } from "dexie";
-import type { PacienteTens, RegistroTens } from "../core";
+import type { PacienteTens, PertenenciaTens, RegistroTens } from "../core";
 
 /** Lo que llena la pantalla de anotar. `id`, `recibidoEn` y `revisar` los pone `anotar`; el servidor fija el autor. */
 export type BorradorTens = Omit<RegistroTens, "id" | "autor" | "recibidoEn" | "revisar">;
@@ -23,6 +23,18 @@ export interface EntradaColaTens {
   motivo: string | null;
 }
 
+/**
+ * Fila de pertenencias en el teléfono: la del servidor (`subida`) o una propia aún sin subir
+ * (`pendiente`) o que el servidor no aceptó (`rechazada`, con `motivo`; no se reintenta).
+ */
+export interface PertenenciaLocal extends PertenenciaTens {
+  estadoLocal: "subida" | "pendiente" | "rechazada";
+  motivo: string | null;
+}
+
+/** Lo que arma la pantalla de pertenencias; el resto lo pone `guardarPertenencia` o el servidor. */
+export type BorradorPertenencia = Pick<PertenenciaTens, "pid" | "cama" | "tipo" | "texto" | "entrega" | "recibe" | "anticipada" | "previo">;
+
 export interface MetaTens {
   clave: string;
   valor: unknown;
@@ -36,6 +48,7 @@ export class BaseTens extends Dexie {
   pacientes!: Table<PacienteTens, string>;
   cola!: Table<EntradaColaTens, number>;
   meta!: Table<MetaTens, string>;
+  pertenencias!: Table<PertenenciaLocal, string>;
 
   constructor(nombre = "kaptus-tens") {
     super(nombre);
@@ -44,6 +57,14 @@ export class BaseTens extends Dexie {
       pacientes: "pid,cama",
       cola: "++n,id",
       meta: "clave"
+    });
+    // v2 (8-dic-2026): pertenencias. Solo agrega la tabla; lo anterior queda igual.
+    this.version(2).stores({
+      registros: "id,pid,horaControl",
+      pacientes: "pid,cama",
+      cola: "++n,id",
+      meta: "clave",
+      pertenencias: "id,pid"
     });
   }
 }
@@ -74,4 +95,21 @@ export async function anotar(db: BaseTens, borrador: BorradorTens, quien: string
     await db.cola.add({ id: registro.id, estado: "pendiente", motivo: null });
   });
   return registro;
+}
+
+/** Guarda una versión o una entrega de pertenencias en el teléfono, pendiente de subir. */
+export async function guardarPertenencia(db: BaseTens, borrador: BorradorPertenencia, autor: string, ahora: Date = new Date()): Promise<PertenenciaLocal> {
+  const fila: PertenenciaLocal = {
+    ...borrador,
+    id: crypto.randomUUID(),
+    version: 0,
+    cerrada: borrador.tipo === "ENTREGA",
+    autor,
+    escritoEn: ahora.toISOString(),
+    en: null,
+    estadoLocal: "pendiente",
+    motivo: null
+  };
+  await db.pertenencias.add(fila);
+  return fila;
 }

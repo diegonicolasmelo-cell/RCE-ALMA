@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
-import { BaseTens, anotar, leerMetaTens } from "./db";
+import { BaseTens, anotar, guardarPertenencia, leerMetaTens } from "./db";
 import type { BorradorTens } from "./db";
 import { SincronizadorTens, esperaReintentoMs, estadoSync, leerRechazados } from "./sync";
 import type { OpcionesSincronizador } from "./sync";
@@ -229,5 +229,35 @@ describe("SincronizadorTens", () => {
     await Promise.all([sync.ahora(), sync.ahora(), sync.ahora()]);
     expect(srv.estado.llamadas).toBe(1);
     expect(srv.guardados.size).toBe(1);
+  });
+
+  it("pertenencias: sube las pendientes, guarda las del servidor y deja la rechazada con su motivo", async () => {
+    const { db, srv, sync } = armar();
+    const base = { pid: "pid-01", cama: 1, tipo: "VERSION" as const, entrega: [], recibe: null, anticipada: false };
+    const buena = await guardarPertenencia(db, { ...base, texto: "Reloj", previo: null }, "TENS Uno");
+    const mala = await guardarPertenencia(db, { ...base, texto: "Reloj\nAnillo", previo: "otro" }, "TENS Uno");
+    let enviadas: unknown;
+    const original = srv.api.sincronizar;
+    srv.api.sincronizar = async (s, r, d, p) => {
+      enviadas = p;
+      const res = await original(s, r, d);
+      if (!res.ok) return res;
+      return {
+        ...res,
+        pertenencias: {
+          aceptados: [buena.id],
+          rechazados: [{ id: mala.id, motivo: "VERSION" }],
+          filas: [{ ...buena, version: 1, en: "2026-12-08T13:00:00.000Z", autor: "TENS Uno" }].map(({ estadoLocal: _e, motivo: _m, ...f }) => f)
+        }
+      };
+    };
+    await sync.ahora();
+    expect((enviadas as { id: string }[]).map((f) => f.id)).toEqual([buena.id, mala.id]);
+    expect(Object.keys((enviadas as object[])[0]!)).not.toContain("estadoLocal");
+    expect(await db.pertenencias.get(buena.id)).toMatchObject({ estadoLocal: "subida", version: 1 });
+    expect(await db.pertenencias.get(mala.id)).toMatchObject({ estadoLocal: "rechazada", motivo: "VERSION" });
+    // Sin pendientes, la siguiente manda [] (el servidor igual devuelve las filas).
+    await sync.ahora();
+    expect(enviadas).toEqual([]);
   });
 });

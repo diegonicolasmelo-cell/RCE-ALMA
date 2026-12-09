@@ -40,7 +40,13 @@ function tensColumnas() {
     ],
     SESIONES: [["huella", "t"], ["correo", "t"], ["abierta", "t"], ["vence", "t"], ["equipo", "t"], ["cerrada", "t"]],
     CONFIG: [["clave", "t"], ["valor", "t"]],
-    AUDITORIA: [["en", "t"], ["quien", "t"], ["accion", "t"], ["detalle", "t"]]
+    AUDITORIA: [["en", "t"], ["quien", "t"], ["accion", "t"], ["detalle", "t"]],
+    // Pertenencias (R27–R35): una fila por versión de la lista o por la entrega al egreso. Solo se agregan.
+    PERTENENCIAS: [
+      ["id", "t"], ["pid", "t"], ["cama", "n"], ["version", "n"], ["tipo", "t"], ["texto", "t"], ["entrega", "t"],
+      ["recibe", "t"], ["anticipada", "b"], ["cerrada", "b"], ["previo", "t"], ["autor", "t"], ["correo", "t"],
+      ["escritoEn", "t"], ["en", "t"]
+    ]
   };
 }
 
@@ -471,7 +477,10 @@ function tensSincronizar(cuerpo, almacen, ahora, util) {
   if (!persona) return tensError("SESION");
   var cfg = tensLeerConfig(almacen);
   var entrantes = Array.isArray(cuerpo.registros) ? cuerpo.registros : [];
-  if (entrantes.length && !cfg.escritura) return tensError("SOLO_LECTURA");
+  // Pertenencias: solo si el teléfono las manda (aunque sea vacío). Un teléfono viejo no las ve.
+  var conPertenencias = Array.isArray(cuerpo.pertenencias);
+  var pertEntrantes = conPertenencias ? cuerpo.pertenencias : [];
+  if ((entrantes.length || pertEntrantes.length) && !cfg.escritura) return tensError("SOLO_LECTURA");
 
   var autor = tensNormalizarCorreo(persona.correo);
   var recibido = ahora.toISOString();
@@ -548,7 +557,7 @@ function tensSincronizar(cuerpo, almacen, ahora, util) {
     totales[pacientes[q].pid] = tensTotales(porPid[pacientes[q].pid] || [], pacientes[q], ahora, cfg.config);
   }
 
-  return {
+  var salida = {
     ok: true,
     aceptados: aceptados,
     rechazados: rechazados,
@@ -560,6 +569,188 @@ function tensSincronizar(cuerpo, almacen, ahora, util) {
     config: cfg.config,
     servidorEn: recibido
   };
+  if (conPertenencias) {
+    var pert = tensPertenenciasRecibir(pertEntrantes, persona, censoPorPid, almacen, ahora);
+    salida.pertenencias = {
+      aceptados: pert.aceptados,
+      rechazados: pert.rechazados,
+      filas: tensPertenenciasVisibles(almacen.leer("PERTENENCIAS") || [], pacientes)
+    };
+  }
+  return salida;
+}
+
+// ---------------------------------------------------------------------------
+// Pertenencias (R27–R35)
+// ---------------------------------------------------------------------------
+//
+// Un bloc de notas por paciente (pid). Cada «Guardar» agrega una fila VERSION con el texto completo;
+// nada se borra. La entrega al egreso agrega una fila ENTREGA que cierra la lista. Cada fila nueva
+// trae `previo` = id de la última fila que vio el teléfono: si en el servidor ya hay otra más nueva,
+// se rechaza con VERSION (el servidor manda; R31). El texto no puede llevar un RUT (R33).
+
+function tensLimitesPertenencias() {
+  return { textoMax: 2000, lineasMax: 60, recibeMax: 40 };
+}
+
+/** ¿El texto parece traer un RUT chileno? (12.345.678-5, 12345678-5, 12345678K). Igual que src/tens/core/pertenencias.ts. */
+function tensPareceRut(texto) {
+  var t = String(texto === null || texto === undefined ? "" : texto);
+  return /(^|[^\d.])\d{1,2}\.?\d{3}\.?\d{3}\s*[-‐‑–]\s*[\dkK](?![\dA-Za-z])/.test(t) ||
+    /(^|[^\d.])\d{1,2}\.?\d{3}\.?\d{3}[kK](?![\dA-Za-z])/.test(t);
+}
+
+/** Las cosas de la lista: una por línea, sin viñeta inicial ni líneas vacías. Igual que src/tens/core/pertenencias.ts. */
+function tensItemsDeTexto(texto) {
+  var lineas = String(texto === null || texto === undefined ? "" : texto).split(/\r?\n/);
+  var items = [];
+  for (var i = 0; i < lineas.length; i++) {
+    var l = lineas[i].replace(/^\s*(?:[-*•·]\s*)?/, "").trim();
+    if (l) items.push(l);
+  }
+  return items;
+}
+
+/** Estado de la lista de un paciente a partir de sus filas: última fila, versión vigente y si está cerrada. */
+function tensPertEstado(filas) {
+  var orden = (filas || []).slice().sort(function (a, b) { return (Number(a.version) || 0) - (Number(b.version) || 0); });
+  var ultimo = orden.length ? orden[orden.length - 1] : null;
+  var vigente = null;
+  var cerrada = false;
+  for (var i = 0; i < orden.length; i++) {
+    if (orden[i].tipo === "VERSION") vigente = orden[i];
+    if (orden[i].tipo === "ENTREGA" || orden[i].cerrada === true) cerrada = true;
+  }
+  return { ultimo: ultimo, vigente: vigente, cerrada: cerrada, version: ultimo ? Number(ultimo.version) || orden.length : 0 };
+}
+
+/** Paciente que el teléfono puede ver: ocupando, o fuera del censo hace menos de 7 días (R19). */
+function tensPacienteEnVista(p, ahora) {
+  return Boolean(p) && (p.ocupando || Date.parse(p.vistoEn) >= ahora.getTime() - 7 * 86400000);
+}
+
+/** Valida la revisión ítem por ítem contra la lista vigente; devuelve los ítems limpios o un código de rechazo. */
+function tensPertEntrega(b, vigente, lim) {
+  var recibe = typeof b.recibe === "string" ? b.recibe.trim() : "";
+  if (!recibe || recibe.length > lim.recibeMax) return { error: "FORMATO" };
+  if (tensPareceRut(recibe)) return { error: "RUT" };
+  var esperados = tensItemsDeTexto(vigente.texto);
+  if (!esperados.length) return { error: "SIN_LISTA" };
+  if (!Array.isArray(b.entrega) || b.entrega.length !== esperados.length) return { error: "LISTA_DISTINTA" };
+  var items = [];
+  for (var i = 0; i < esperados.length; i++) {
+    var x = b.entrega[i];
+    if (!x || typeof x !== "object" || x.item !== esperados[i] || typeof x.entregado !== "boolean") return { error: "LISTA_DISTINTA" };
+    var a = typeof x.a === "string" ? x.a.trim() : "";
+    if (a.length > lim.recibeMax) return { error: "FORMATO" };
+    if (tensPareceRut(a)) return { error: "RUT" };
+    items.push({ item: esperados[i], entregado: x.entregado, a: x.entregado ? (a || recibe) : "" });
+  }
+  return { recibe: recibe, items: items };
+}
+
+/**
+ * Recibe las filas nuevas de pertenencias de un teléfono. Idempotente por id. Rechazos: FORMATO,
+ * PACIENTE (no visible), CERRADA (ya entregada), VERSION (otra persona guardó antes), RUT, LARGO,
+ * EGRESADO (versión escrita después de la salida), SIN_LISTA, LISTA_DISTINTA, EN_CENSO (entrega sin
+ * marcar «sale hoy» de un paciente que sigue en el censo).
+ */
+function tensPertenenciasRecibir(entrantes, persona, censoPorPid, almacen, ahora) {
+  var lim = tensLimitesPertenencias();
+  var todos = almacen.leer("PERTENENCIAS") || [];
+  var ids = {};
+  var porPid = {};
+  for (var i = 0; i < todos.length; i++) {
+    ids[todos[i].id] = true;
+    (porPid[todos[i].pid] = porPid[todos[i].pid] || []).push(todos[i]);
+  }
+  var correo = tensNormalizarCorreo(persona.correo);
+  var autor = String(persona.nombre || "").trim().slice(0, 60) || correo;
+  var en = ahora.toISOString();
+  var aceptados = [];
+  var rechazados = [];
+  var nuevas = [];
+  var auditoria = [];
+
+  for (var k = 0; k < entrantes.length; k++) {
+    var b = entrantes[k];
+    var id = b && typeof b.id === "string" && b.id && b.id.length <= 64 ? b.id : null;
+    if (!id) { rechazados.push({ id: b && b.id !== undefined ? String(b.id).slice(0, 64) : "", motivo: "FORMATO" }); continue; }
+    if (ids[id]) { aceptados.push(id); continue; }
+    if (typeof b.pid !== "string" || !b.pid || b.pid.length > 64 || (b.tipo !== "VERSION" && b.tipo !== "ENTREGA")) {
+      rechazados.push({ id: id, motivo: "FORMATO" }); continue;
+    }
+    var escrito = typeof b.escritoEn === "string" ? Date.parse(b.escritoEn) : NaN;
+    var previo = b.previo === null || b.previo === undefined ? null : b.previo;
+    if (!isFinite(escrito) || (previo !== null && (typeof previo !== "string" || previo.length > 64))) {
+      rechazados.push({ id: id, motivo: "FORMATO" }); continue;
+    }
+    var pac = censoPorPid[b.pid];
+    if (!tensPacienteEnVista(pac, ahora)) { rechazados.push({ id: id, motivo: "PACIENTE" }); continue; }
+    var estado = tensPertEstado(porPid[b.pid]);
+    if (estado.cerrada) { rechazados.push({ id: id, motivo: "CERRADA" }); continue; }
+    if (previo !== (estado.ultimo ? estado.ultimo.id : null)) { rechazados.push({ id: id, motivo: "VERSION" }); continue; }
+
+    var fila = {
+      id: id, pid: b.pid, cama: pac.cama, version: estado.version + 1, tipo: b.tipo, texto: "", entrega: "",
+      recibe: "", anticipada: false, cerrada: false, previo: previo, autor: autor, correo: correo,
+      escritoEn: new Date(escrito).toISOString(), en: en
+    };
+    if (b.tipo === "VERSION") {
+      if (typeof b.texto !== "string") { rechazados.push({ id: id, motivo: "FORMATO" }); continue; }
+      var texto = b.texto.replace(/\r\n/g, "\n").replace(/\s+$/, "");
+      if (texto.length > lim.textoMax || texto.split("\n").length > lim.lineasMax) { rechazados.push({ id: id, motivo: "LARGO" }); continue; }
+      if (tensPareceRut(texto)) { rechazados.push({ id: id, motivo: "RUT" }); continue; }
+      // Se escribe mientras el paciente está; una versión escrita después de su salida no entra (R30).
+      if (!pac.ocupando && escrito > Date.parse(pac.vistoEn)) { rechazados.push({ id: id, motivo: "EGRESADO" }); continue; }
+      fila.texto = texto;
+    } else {
+      if (!estado.vigente) { rechazados.push({ id: id, motivo: "SIN_LISTA" }); continue; }
+      var anticipada = b.anticipada === true;
+      if (pac.ocupando && !anticipada) { rechazados.push({ id: id, motivo: "EN_CENSO" }); continue; }
+      var e = tensPertEntrega(b, estado.vigente, lim);
+      if (e.error) { rechazados.push({ id: id, motivo: e.error }); continue; }
+      fila.texto = estado.vigente.texto;
+      fila.entrega = JSON.stringify(e.items);
+      fila.recibe = e.recibe;
+      fila.anticipada = anticipada && Boolean(pac.ocupando);
+      fila.cerrada = true;
+    }
+    nuevas.push(fila);
+    todos.push(fila);
+    ids[id] = true;
+    (porPid[b.pid] = porPid[b.pid] || []).push(fila);
+    aceptados.push(id);
+    auditoria.push({ en: en, quien: correo, accion: fila.tipo === "ENTREGA" ? "pertenencias_entrega" : "pertenencias_version",
+      detalle: fila.pid + " v" + fila.version });
+  }
+  if (nuevas.length) {
+    almacen.agregar("PERTENENCIAS", nuevas);
+    almacen.agregar("AUDITORIA", auditoria);
+  }
+  return { aceptados: aceptados, rechazados: rechazados };
+}
+
+/** Filas de pertenencias de los pacientes visibles, para los teléfonos: sin el correo del autor. */
+function tensPertenenciasVisibles(todas, pacientes) {
+  var visibles = {};
+  for (var i = 0; i < pacientes.length; i++) visibles[pacientes[i].pid] = true;
+  var salida = [];
+  for (var j = 0; j < todas.length; j++) {
+    var f = todas[j];
+    if (!visibles[f.pid]) continue;
+    var entrega = [];
+    if (f.entrega) {
+      try { entrega = JSON.parse(f.entrega); } catch (e) { entrega = []; }
+    }
+    salida.push({
+      id: f.id, pid: f.pid, cama: f.cama, version: Number(f.version) || 0, tipo: f.tipo, texto: f.texto || "",
+      entrega: Array.isArray(entrega) ? entrega : [], recibe: f.recibe || null, anticipada: f.anticipada === true,
+      cerrada: f.cerrada === true, previo: f.previo || null, autor: f.autor || "", escritoEn: f.escritoEn, en: f.en
+    });
+  }
+  salida.sort(function (a, b) { return a.pid < b.pid ? -1 : a.pid > b.pid ? 1 : a.version - b.version; });
+  return salida;
 }
 
 // ---------------------------------------------------------------------------

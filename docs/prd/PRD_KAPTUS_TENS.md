@@ -2,7 +2,7 @@
 
 **Estado:** Borrador para aprobación de Manuel. **No programado.**
 **Dueño:** Manuel Fuentes.
-**Fecha:** 7-dic-2026.
+**Fecha:** 7-dic-2026 (§9 Pertenencias: 8-dic-2026).
 **Alcance:** una app nueva de celular para los TENS de la UPC Adulto («Kaptus TENS»), con su propio servicio y su
 propia planilla, que lee los pacientes del Kaptus actual. Es la primera pieza de «Kaptus Systems»: una app por
 estamento sobre los mismos pacientes.
@@ -326,3 +326,76 @@ Las pantallas, descritas (el diseño fino queda a quien construya):
 - En lo que llega al teléfono no hay ningún nombre ni RUT.
 - Cinco PIN errados bloquean a la persona.
 - El Kaptus de kinesiología pasa sus pruebas sin cambios.
+
+## 9. Pertenencias
+
+**Pedido de Manuel (8-dic-2026):** «un menú de pertenencias, que sea un block de notas que no se modifica hasta la
+salida del paciente, con opción de imprimir y revisión». Las decisiones marcadas *(Manuel, 8-dic-2026)* son
+respuestas suyas; las marcadas *(propuesta)* las tomó quien programó y quedan para su visto bueno.
+
+**Cómo funciona.** En la ficha del paciente hay una fila «Pertenencias» con su estado (cuántas cosas, falta la
+entrega, lista cerrada). Adentro: un bloc de notas grande (una cosa por línea), «Guardar», el historial de versiones y
+la entrega al egreso. En el PC, además, «Imprimir».
+
+**Reglas**
+
+- **R27 · Una lista por estadía.** La lista pertenece al paciente (su identificador del censo), no a la cama: lo
+  sigue si lo trasladan y un reingreso parte con una lista nueva (R2, R26).
+- **R28 · Editable con registro** *(Manuel, 8-dic-2026)*. Cada «Guardar» agrega una versión con el texto completo,
+  su autor y su hora. Ninguna versión se borra ni se sobrescribe; el historial las muestra todas.
+- **R29 · Autor = nombre de DOTACION** *(propuesta)*. El servicio pone como autor el nombre de la persona en DOTACION
+  (si está vacío, su correo). El correo queda solo en la planilla; no viaja a los teléfonos.
+- **R30 · Se escribe mientras el paciente está.** Solo se agregan versiones mientras el paciente ocupa cama. Una
+  versión escrita sin señal antes de su salida y subida después se acepta (como R23); una escrita después de la
+  salida se rechaza.
+- **R31 · Dos personas editando: manda el servidor.** Cada versión dice sobre cuál se escribió. Si en el servidor ya
+  hay una más nueva (otra persona guardó antes), la versión se rechaza; el teléfono la muestra en «No se guardaron»
+  con su texto y ofrece «Usar mi texto» (para rehacerla sobre la vigente) o «Descartar». Lo mismo vale para una
+  entrega hecha sobre una lista que cambió.
+- **R32 · Entrega al egreso = revisión** *(Manuel, 8-dic-2026)*. Se revisa ítem por ítem qué se entrega y a quién,
+  anotando solo parentesco o rol («hija», «servicio de destino»); quien recibe por defecto vale para todos los ítems
+  y se puede cambiar por ítem. Un ítem puede quedar «no se entrega». La entrega cierra la lista: después no se edita
+  ni se vuelve a entregar.
+- **R33 · Cuándo se puede entregar** *(propuesta, sobre la sugerencia de Manuel)*. Siempre que el paciente ya salió
+  del censo y sigue visible (los 7 días de R19). Mientras sigue en el censo, solo marcando «sale hoy (traslado o alta
+  inminente)», que queda anotado en la entrega como anticipada. Razón: las pertenencias suelen irse con el paciente
+  antes de que el RCE registre el egreso (el censo se actualiza después), y exigir la salida del censo obligaría a
+  entregar de memoria. El riesgo de cerrar la lista de alguien que al final no sale queda a la vista: la entrega
+  dice «anticipada» y coordinación lo ve en la planilla.
+- **R34 · Sin nombres ni RUT.** La casilla lo dice. Un texto (lista, quien recibe o a quién) con forma de RUT chileno
+  (12.345.678-5, 12345678-5, 12345678K) no se puede guardar: la app avisa y el servicio lo rechaza igual. Los nombres
+  no se pueden detectar; queda en la instrucción.
+- **R35 · Imprimir solo en el PC** *(Manuel, 8-dic-2026)*. «Imprimir» aparece desde 768 px de ancho (la misma regla
+  que oculta la curva en el teléfono). La hoja trae cama, fecha de ingreso, la lista vigente con su versión y autor,
+  el estado de la entrega con el detalle por ítem, el historial de versiones y espacio para las firmas de quien
+  entrega y quien recibe. El nombre del paciente tiene una línea para escribirlo a mano en el papel: no pasa por la
+  app *(propuesta)*.
+- **Límites** *(propuesta)*: 2.000 caracteres y 60 líneas por lista; 40 caracteres para quien recibe.
+
+**Datos: hoja PERTENENCIAS (solo se agregan filas)**
+
+- identificador de la fila (creado en el teléfono; reenviarla no la duplica), identificador del paciente, cama al
+  guardar.
+- versión (1, 2, 3… la fija el servidor), tipo (VERSION o ENTREGA), texto (la lista completa; en la entrega, la que
+  se revisó).
+- entrega: por ítem, si se entrega y a quién; quién recibe; si fue anticipada; cerrada.
+- previa: la fila sobre la que se escribió (R31).
+- autor (nombre), correo (solo planilla), hora del teléfono al escribir, hora de recepción del servidor.
+- La auditoría anota cada versión y cada entrega (quién, paciente y número de versión, sin el texto).
+
+Sin señal funciona como las anotaciones: se guarda primero en el teléfono y sube en la siguiente sincronización. Las
+filas de los pacientes visibles bajan a todos los teléfonos.
+
+**Montaje en una planilla que ya tiene datos.** Basta pegar Logica.gs y Codigo.gs nuevos y correr «Preparar hojas»:
+crea solo la hoja que falta (PERTENENCIAS) y no toca las demás.
+
+**Queda FUERA:** reabrir una lista cerrada (si se cerró por error, hoy lo corrige coordinación en la planilla);
+fotos de las pertenencias; archivar las listas (la hoja crece poco y queda en la planilla; los teléfonos dejan de
+verlas a los 7 días del egreso, R19); el servidor Django de `servidor/` (aún no conoce pertenencias: un teléfono que
+las mande a ese servidor no recibe respuesta de pertenencias y las deja por subir).
+
+**Cómo se sabrá que está listo** (e2e `e2e/tens.cjs`, puntos P-…): se crea la lista y llega con el nombre del autor;
+editar deja dos versiones en el historial; una versión hecha sin señal sobre una lista vieja se rechaza y se puede
+recuperar; un RUT no se guarda ni lo acepta el servicio; la entrega de un egresado registra ítem por ítem y cierra la
+lista; una lista cerrada no se edita; en PC se imprime con firmas y en el teléfono no aparece «Imprimir»; §8.8 sigue
+sin nombres ni RUT.

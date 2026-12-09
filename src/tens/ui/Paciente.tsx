@@ -7,8 +7,8 @@
  */
 
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, ClipboardList, Droplet } from "lucide-react";
-import { CLASES_PERDIDA, diaBalance, turnoTens, validar, vigentes } from "../core";
+import { Briefcase, ChevronLeft, ChevronRight, ClipboardList, Droplet } from "lucide-react";
+import { CLASES_PERDIDA, diaBalance, estadoPertenencias, itemsDeTexto, turnoTens, validar, vigentes } from "../core";
 import type { ClasePerdida, PacienteTens, RegistroTens, Suma } from "../core";
 import type { BaseTens } from "../datos/db";
 import { anotar } from "../datos/db";
@@ -29,6 +29,7 @@ interface Props {
   alVolver: () => void;
   alAnotar: (tipo: "TEMPERATURA" | "PERDIDA", corrige: RegistroTens | null, clase?: ClasePerdida) => void;
   alResumen: () => void;
+  alPertenencias: () => void;
   alGuardado: () => void;
 }
 
@@ -66,7 +67,7 @@ function Total({ titulo, rango, suma, tm }: { titulo: string; rango: string; sum
   );
 }
 
-export function Paciente({ paciente, datos, ahora, yo, db, alVolver, alAnotar, alResumen, alGuardado }: Props) {
+export function Paciente({ paciente, datos, ahora, yo, db, alVolver, alAnotar, alResumen, alPertenencias, alGuardado }: Props) {
   const [anulando, setAnulando] = useState<RegistroTens | null>(null);
   const [motivo, setMotivo] = useState("");
   const [errorAnular, setErrorAnular] = useState<string | null>(null);
@@ -81,6 +82,13 @@ export function Paciente({ paciente, datos, ahora, yo, db, alVolver, alAnotar, a
   const dia = diaBalance(ahora, c);
   const turno = turnoTens(ahora, c);
   const rechazados = datos.rechazados.filter((x) => x.registro?.pid === paciente.pid);
+  const pert = estadoPertenencias(datos.pertenencias.filter((f) => f.pid === paciente.pid && f.estadoLocal !== "rechazada"));
+  const nCosas = pert.vigente ? itemsDeTexto(pert.vigente.texto).length : 0;
+  const estadoPert = pert.cerrada
+    ? "Entregadas · lista cerrada"
+    : pert.vigente
+      ? `${nCosas} ${nCosas === 1 ? "cosa" : "cosas"}${soloLectura ? " · falta la entrega" : ""}`
+      : "Sin lista";
 
   const lista = [...regs].sort(
     (a, b) => Date.parse(b.horaControl) - Date.parse(a.horaControl) || (b.recibidoEn ?? "~").localeCompare(a.recibidoEn ?? "~")
@@ -123,6 +131,13 @@ export function Paciente({ paciente, datos, ahora, yo, db, alVolver, alAnotar, a
           <p className="ink2">{demografia(paciente)} · ingreso {cuando(paciente.ingreso, ahora)}</p>
         </div>
         {soloLectura && <div className="t-aviso warn">Este paciente ya no aparece en el censo: sus registros son de solo lectura.</div>}
+
+        <button type="button" className="t-fila t-fila-pert" onClick={alPertenencias}>
+          <span className="t-fila-pert-txt">
+            <Briefcase size={20} aria-hidden /> <b>Pertenencias</b> <span className="muted">{estadoPert}</span>
+          </span>
+          <ChevronRight size={20} aria-hidden />
+        </button>
 
         {!soloLectura && (
           <div className="t-casillas">

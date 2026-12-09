@@ -106,7 +106,10 @@ function tensAlmacenHojas() {
 
   function aCelda(v) {
     if (v === null || v === undefined) return "";
-    return String(v);
+    var s = String(v);
+    // Un texto que empieza con = + - @ Sheets lo toma como fórmula aunque la celda sea «@». El
+    // apóstrofo lo deja como texto y getValues() lo devuelve sin él (obs, pertenencias, motivo).
+    return /^[=+\-@]/.test(s) ? "'" + s : s;
   }
 
   function leer(nombre) {
@@ -256,7 +259,10 @@ function tensPreguntarCorreo(titulo) {
   return correo || null;
 }
 
-/** Crea las ocho hojas con sus encabezados, la configuración por defecto y la pimienta. */
+/**
+ * Crea las hojas que falten (hoy nueve, con PERTENENCIAS) con sus encabezados, la configuración por defecto y
+ * la pimienta. Una hoja que ya existe no se toca: en una planilla montada, volver a correrlo solo agrega las nuevas.
+ */
 function tensMenuPreparar() {
   var almacen = tensAlmacenHojas();
   var libro = SpreadsheetApp.getActiveSpreadsheet();

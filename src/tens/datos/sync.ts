@@ -171,7 +171,16 @@ export class SincronizadorTens {
       const registros = await db.registros.bulkGet(entradas.map((e) => e.id));
       const lote = registros.filter((r): r is NonNullable<typeof r> => r !== undefined);
 
-      const r = await this.api.sincronizar(token, lote, desde);
+      // Pertenencias: las propias por subir van en la primera vuelta (el servidor las reconoce por id).
+      const pertPendientes =
+        soloLectura || vuelta > 0
+          ? []
+          : (await db.pertenencias.filter((f) => f.estadoLocal === "pendiente").toArray()).sort((x, y) =>
+              x.escritoEn.localeCompare(y.escritoEn)
+            );
+      const pertSubir = pertPendientes.map(({ estadoLocal: _e, motivo: _m, ...f }) => f);
+
+      const r = await this.api.sincronizar(token, lote, desde, pertSubir);
       if (!r.ok) {
         if (r.error === "SOLO_LECTURA" && entradas.length > 0 && !soloLectura) {
           soloLectura = true;
@@ -184,7 +193,23 @@ export class SincronizadorTens {
       const rechazados = new Map(r.rechazados.map((x) => [x.id, x.motivo]));
       let sinRespuesta = 0;
 
-      await db.transaction("rw", [db.registros, db.pacientes, db.cola, db.meta], async () => {
+      await db.transaction("rw", [db.registros, db.pacientes, db.cola, db.meta, db.pertenencias], async () => {
+        const pert = r.pertenencias;
+        if (pert) {
+          // R31: lo rechazado queda en el teléfono con su motivo para que la persona no pierda su texto.
+          const pertRechazos = new Map(pert.rechazados.map((x) => [x.id, x.motivo]));
+          const pertAceptadas = new Set(pert.aceptados);
+          const enServidor = new Set(pert.filas.map((f) => f.id));
+          for (const f of pertPendientes) {
+            const motivo = pertRechazos.get(f.id);
+            if (motivo !== undefined) await db.pertenencias.update(f.id, { estadoLocal: "rechazada", motivo });
+            // Aceptada pero ya fuera de la vista (paciente que dejó de ser visible): no queda nada por subir.
+            else if (pertAceptadas.has(f.id) && !enServidor.has(f.id)) await db.pertenencias.delete(f.id);
+          }
+          if (pert.filas.length) {
+            await db.pertenencias.bulkPut(pert.filas.map((f) => ({ ...f, estadoLocal: "subida" as const, motivo: null })));
+          }
+        }
         for (const [i, e] of entradas.entries()) {
           if (e.n === undefined) continue;
           const motivo = rechazados.get(e.id);

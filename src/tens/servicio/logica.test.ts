@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { totales } from "../core/sumas";
+import { itemsDeTexto, pareceRut } from "../core/pertenencias";
 import { CONFIG_POR_DEFECTO, type PacienteTens, type RegistroTens } from "../core/tipos";
 import { almacenMemoria, cargarLogica, utilNode, type Fila, type RespuestaTens } from "./cargar";
 
@@ -393,9 +394,9 @@ describe("censo y archivo", () => {
     expect(a.hojas["ARCHIVO"]!.map((f) => f["id"])).toEqual(["h2"]);
   });
 
-  it("tensColumnas define las ocho hojas", () => {
+  it("tensColumnas define las nueve hojas", () => {
     expect(Object.keys(L.tensColumnas()).sort()).toEqual(
-      ["ARCHIVO", "AUDITORIA", "CENSO", "CENSO_ENSAYO", "CONFIG", "DOTACION", "REGISTROS", "SESIONES"]
+      ["ARCHIVO", "AUDITORIA", "CENSO", "CENSO_ENSAYO", "CONFIG", "DOTACION", "PERTENENCIAS", "REGISTROS", "SESIONES"]
     );
   });
 });
@@ -436,6 +437,129 @@ describe("tensTotales = totales del núcleo", () => {
     for (const [h, c] of [[3, CONFIG_POR_DEFECTO], [8, { ...CONFIG_POR_DEFECTO, horaDia: 9, horaNoche: 21 }]] as const) {
       const t = new Date(2026, 11, 9, h, 0);
       expect(L.tensTotales(regs, paciente, t, c)).toEqual(JSON.parse(JSON.stringify(totales(regs, paciente, t, c))));
+    }
+  });
+});
+
+describe("pertenencias (R27–R35)", () => {
+  type Pert = Record<string, unknown>;
+  let n = 0;
+  const version = (previo: string | null, texto: string, p: Pert = {}): Pert => ({
+    id: `p-${++n}`, pid: "pid-01", cama: 1, tipo: "VERSION", texto, entrega: [], recibe: null, anticipada: false,
+    previo, escritoEn: iso(hace(5)), ...p
+  });
+  const entrega = (previo: string | null, items: { item: string; entregado: boolean; a?: string }[], p: Pert = {}): Pert => ({
+    id: `p-${++n}`, pid: "pid-01", cama: 1, tipo: "ENTREGA", texto: "", entrega: items.map((x) => ({ a: "", ...x })),
+    recibe: "hija", anticipada: false, previo, escritoEn: iso(hace(1)), ...p
+  });
+  function pert(a: Almacen, s: string, filas: Pert[], ahora = AHORA) {
+    const r = pedir(a, { accion: "sincronizar", sesion: s, registros: [], desde: "", pertenencias: filas }, ahora);
+    expect(r).toMatchObject({ ok: true });
+    return (r as Record<string, unknown>)["pertenencias"] as {
+      aceptados: string[]; rechazados: { id: string; motivo: string }[]; filas: Pert[];
+    };
+  }
+  function dos() {
+    const a = preparar();
+    return { a, s1: sesion(activar(a, "tens1@ensayo.cl")), s2: sesion(activar(a, "tens2@ensayo.cl")) };
+  }
+
+  it("sin el campo pertenencias la respuesta no cambia (teléfono viejo, paridad con Django)", () => {
+    const { a, s1 } = dos();
+    const r = sincronizar(a, s1, []);
+    expect(r).not.toHaveProperty("pertenencias");
+  });
+
+  it("dos versiones quedan en el historial con número, autor (nombre de DOTACION) y sin correo hacia el teléfono", () => {
+    const { a, s1, s2 } = dos();
+    const v1 = version(null, "Celular negro\nAnillo dorado");
+    expect(pert(a, s1, [v1]).aceptados).toEqual([v1["id"]]);
+    const v2 = version(v1["id"] as string, "Celular negro\nAnillo dorado\nLentes");
+    const r = pert(a, s2, [v2]);
+    expect(r.aceptados).toEqual([v2["id"]]);
+    expect(r.filas.map((f) => [f["version"], f["autor"], f["tipo"]])).toEqual([[1, "TENS Uno", "VERSION"], [2, "TENS Dos", "VERSION"]]);
+    expect(llaves(r.filas).has("correo")).toBe(false);
+    expect(a.hojas["PERTENENCIAS"]!.map((f) => f["correo"])).toEqual(["tens1@ensayo.cl", "tens2@ensayo.cl"]);
+    expect(a.hojas["AUDITORIA"]!.filter((x) => String(x["accion"]).startsWith("pertenencias")).length).toBe(2);
+    // Reenviar no duplica.
+    expect(pert(a, s2, [v2]).aceptados).toEqual([v2["id"]]);
+    expect(a.hojas["PERTENENCIAS"]!.length).toBe(2);
+  });
+
+  it("si otra persona guardó antes, la versión basada en la anterior se rechaza con VERSION (y la que venía detrás también)", () => {
+    const { a, s1, s2 } = dos();
+    const v1 = version(null, "Reloj");
+    pert(a, s1, [v1]);
+    const otra = version(v1["id"] as string, "Reloj\nBilletera");
+    pert(a, s2, [otra]);
+    const mia = version(v1["id"] as string, "Reloj\nAudífonos");
+    const detras = version(mia["id"] as string, "Reloj\nAudífonos\nCargador");
+    const r = pert(a, s1, [mia, detras]);
+    expect(r.rechazados).toEqual([{ id: mia["id"], motivo: "VERSION" }, { id: detras["id"], motivo: "VERSION" }]);
+  });
+
+  it("rechaza un RUT (con y sin puntos, con K) y lo largo; no rechaza cantidades ni modelos", () => {
+    const { a, s1 } = dos();
+    for (const t of ["Carnet 12.345.678-5", "cédula 12345678-K", "doc 9876543k", "rut 7.654.321 - 1"]) {
+      expect(L.tensPareceRut(t)).toBe(true);
+      expect(pert(a, s1, [version(null, t)]).rechazados[0]!.motivo).toBe("RUT");
+    }
+    for (const t of ["$20.000 en efectivo", "Samsung A54", "2 anillos", "Prótesis dental superior", "tel 9 1234 5678"]) {
+      expect(L.tensPareceRut(t)).toBe(false);
+    }
+    expect(pert(a, s1, [version(null, "x".repeat(2001))]).rechazados[0]!.motivo).toBe("LARGO");
+    expect(a.hojas["PERTENENCIAS"] ?? []).toEqual([]);
+  });
+
+  it("paciente en el censo: la entrega exige «sale hoy»; fuera del censo se entrega y la lista queda cerrada", () => {
+    const { a, s1 } = dos();
+    const v1 = version(null, "- Celular\n• Anillo\n\nRopa");
+    pert(a, s1, [v1]);
+    const items = [{ item: "Celular", entregado: true }, { item: "Anillo", entregado: false }, { item: "Ropa", entregado: true, a: "servicio de destino" }];
+    expect(pert(a, s1, [entrega(v1["id"] as string, items)]).rechazados[0]!.motivo).toBe("EN_CENSO");
+    // Lista distinta a la vigente → rechazo.
+    expect(pert(a, s1, [entrega(v1["id"] as string, items.slice(0, 2), { anticipada: true })]).rechazados[0]!.motivo).toBe("LISTA_DISTINTA");
+    // Egresa pid-01.
+    const despues1 = despues(60);
+    expect(L.tensRefrescarCenso(a, despues1, filasCenso(["pid-02", "pid-03"]).map((f, i) => ({ ...f, cama: i + 2 }))).ok).toBe(true);
+    // Una versión escrita después de la salida ya no entra.
+    expect(pert(a, s1, [version(v1["id"] as string, "Celular", { escritoEn: iso(despues(61)) })], despues(62)).rechazados[0]!.motivo).toBe("EGRESADO");
+    const e = entrega(v1["id"] as string, items, { escritoEn: iso(despues(61)) });
+    const r = pert(a, s1, [e], despues(62));
+    expect(r.aceptados).toEqual([e["id"]]);
+    const fila = r.filas.find((f) => f["id"] === e["id"])!;
+    expect(fila).toMatchObject({ tipo: "ENTREGA", version: 2, cerrada: true, recibe: "hija", anticipada: false });
+    expect(fila["entrega"]).toEqual([
+      { item: "Celular", entregado: true, a: "hija" },
+      { item: "Anillo", entregado: false, a: "" },
+      { item: "Ropa", entregado: true, a: "servicio de destino" }
+    ]);
+    // Cerrada: ni versiones ni otra entrega.
+    expect(pert(a, s1, [version(e["id"] as string, "Otra cosa", { escritoEn: iso(despues(1)) })], despues(63)).rechazados[0]!.motivo).toBe("CERRADA");
+  });
+
+  it("entrega anticipada (sale hoy) con el paciente en el censo; recibe con RUT se rechaza", () => {
+    const { a, s1 } = dos();
+    const v1 = version(null, "Bastón");
+    pert(a, s1, [v1]);
+    expect(pert(a, s1, [entrega(v1["id"] as string, [{ item: "Bastón", entregado: true }], { recibe: "12.345.678-5", anticipada: true })]).rechazados[0]!.motivo).toBe("RUT");
+    const r = pert(a, s1, [entrega(v1["id"] as string, [{ item: "Bastón", entregado: true }], { anticipada: true })]);
+    expect(r.rechazados).toEqual([]);
+    expect(r.filas.at(-1)).toMatchObject({ anticipada: true, cerrada: true });
+  });
+
+  it("paciente desconocido → PACIENTE; escritura apagada → SOLO_LECTURA", () => {
+    const { a, s1 } = dos();
+    expect(pert(a, s1, [version(null, "Reloj", { pid: "pid-99" })]).rechazados[0]!.motivo).toBe("PACIENTE");
+    a.reemplazar("CONFIG", [{ clave: "escritura", valor: "false" }]);
+    expect(pedir(a, { accion: "sincronizar", sesion: s1, registros: [], desde: "", pertenencias: [version(null, "Reloj")] })).toEqual({ ok: false, error: "SOLO_LECTURA" });
+  });
+
+  it("RUT e ítems: Logica.gs dice lo mismo que el núcleo de la app", () => {
+    const textos = ["12.345.678-5", "a 12345678-k b", "1.234.567-8", "123456789", "N° serie 4455-1", "$1.250.000", "- uno\n * dos\n\n•tres\n  · cuatro  ", "", "\r\nx\r\n"];
+    for (const t of textos) {
+      expect(L.tensPareceRut(t)).toBe(pareceRut(t));
+      expect(L.tensItemsDeTexto(t)).toEqual(itemsDeTexto(t));
     }
   });
 });

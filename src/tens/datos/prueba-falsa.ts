@@ -89,7 +89,8 @@ export function servidorFalso(): ServidorFalso {
         censoEn: servidorEn,
         totales: {},
         config: CONFIG_POR_DEFECTO,
-        servidorEn
+        servidorEn,
+        pertenencias: null
       };
     }
   };

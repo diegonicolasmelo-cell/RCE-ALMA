@@ -29,7 +29,9 @@ cd /Users/manuelfuentes/Developer/RCE-ALMA && git show origin/develop:backend/te
 ```
 
 - [ ] **A5.** Guarda, vuelve a la planilla y recárgala. En el menú «Kaptus TENS» elige «Preparar hojas» y acepta los
-  permisos. Deben aparecer las hojas REGISTROS, ARCHIVO, CENSO, CENSO_ENSAYO, DOTACION, SESIONES, CONFIG y AUDITORIA.
+  permisos. Deben aparecer las hojas REGISTROS, ARCHIVO, CENSO, CENSO_ENSAYO, DOTACION, SESIONES, CONFIG, AUDITORIA y
+  PERTENENCIAS. (En una planilla ya montada: pegar Logica.gs y Codigo.gs nuevos y correrlo de nuevo solo agrega
+  PERTENENCIAS.)
 - [ ] **A6.** «Kaptus TENS» → «Crear llave de la unidad». Se muestra una sola vez: guárdala en tu gestor de contraseñas.
 - [ ] **A7.** En DOTACION escribe tu propia fila (correo, nombre, turno, rol `COORDINACION`, estado `ACTIVA`). Luego
   «Kaptus TENS» → «Activar persona (código)» con tu correo y anota el código.

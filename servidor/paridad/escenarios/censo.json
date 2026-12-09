@@ -1,0 +1,43 @@
+{
+  "nombre": "censo",
+  "reloj": "2026-12-10T15:00:00.000Z",
+  "pasos": [
+    {"control": "/_ensayo/censo", "cuerpo": {"filas": [
+      {"pid": "pid-01", "cama": 1, "ingreso": "2026-12-07T13:00:00.000Z", "sexo": "F", "edad": 67},
+      {"pid": "pid-02", "cama": 2, "ingreso": "2026-12-08T18:00:00.000Z", "sexo": "M", "edad": 54},
+      {"pid": "pid-03", "cama": 3, "ingreso": "2026-12-05T12:00:00.000Z", "sexo": "M", "edad": 71},
+      {"pid": "pid-04", "cama": 4, "ingreso": "2026-12-10T01:00:00.000Z", "sexo": "F", "edad": 38},
+      {"pid": "pid-05", "cama": 5, "ingreso": "2026-12-03T14:00:00.000Z", "sexo": "F", "edad": 82},
+      {"pid": "pid-06", "cama": 6, "ingreso": "2026-12-10T06:00:00.000Z", "sexo": "M", "edad": 45}
+    ]}},
+    {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": "tens1@ensayo.cl", "pin": "1234"}, "guardar": {"sesion": "S1"}},
+    {"control": "/_ensayo/censo", "cuerpo": {"filas": [
+      {"pid": "pid-01", "cama": 1, "ingreso": "2026-12-07T13:00:00.000Z", "sexo": "F", "edad": 67},
+      {"pid": "pid-02", "cama": 2, "ingreso": "2026-12-08T18:00:00.000Z", "sexo": "M", "edad": 54},
+      {"pid": "pid-03", "cama": 3, "ingreso": "2026-12-05T12:00:00.000Z", "sexo": "M", "edad": 71},
+      {"pid": "pid-04", "cama": 4, "ingreso": "2026-12-10T01:00:00.000Z", "sexo": "F", "edad": 38},
+      {"pid": "pid-05", "cama": 5, "ingreso": "2026-12-03T14:00:00.000Z", "sexo": "F", "edad": 82},
+      {"pid": "pid-07", "cama": 6, "ingreso": "2026-12-10T14:30:00.000Z", "sexo": null, "edad": 19}
+    ]}},
+    {"control": "/_ensayo/reloj", "cuerpo": {"iso": "2026-12-10T17:00:00.000Z"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$S1", "desde": "", "registros": [
+      {"id": "e-01", "pid": "pid-06", "cama": 6, "tipo": "PERDIDA", "horaControl": "2026-12-10T16:00:00.000Z", "clase": "DIURESIS", "ml": 300},
+      {"id": "e-02", "pid": "pid-06", "cama": 6, "tipo": "TEMPERATURA", "horaControl": "2026-12-10T13:00:00.000Z", "tempC": 36.4},
+      {"id": "e-03", "pid": "pid-01", "cama": 1, "tipo": "PERDIDA", "horaControl": "2026-12-10T16:00:00.000Z", "clase": "DIURESIS", "ml": 250}
+    ]}},
+    {"control": "/_ensayo/censo", "cuerpo": {"filas": [{"pid": "pid-01", "cama": "uno", "ingreso": "2026-12-07T13:00:00.000Z"}]}},
+    {"control": "/_ensayo/censo", "cuerpo": {"filas": "no es lista"}},
+    {"control": "/_ensayo/apagar-censo", "cuerpo": {}},
+    {"control": "/_ensayo/censo", "cuerpo": {"filas": [
+      {"pid": "pid-01", "cama": 1, "ingreso": "2026-12-07T13:00:00.000Z", "sexo": "F", "edad": 67}
+    ]}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$S1", "desde": "", "registros": []}},
+    {"control": "/_ensayo/apagar-censo", "cuerpo": {"apagado": false}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$S1", "desde": "", "registros": []}},
+    {"control": "/_ensayo/reloj", "cuerpo": {"iso": "2026-12-18T17:00:00.000Z"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$S1", "desde": "", "registros": []}},
+    {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": "tens1@ensayo.cl", "pin": "1234"}, "guardar": {"sesion": "S2"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$S2", "desde": "", "registros": []}},
+    {"control": "/_ensayo/registros"}
+  ]
+}

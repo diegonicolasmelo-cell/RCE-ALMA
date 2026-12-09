@@ -1,0 +1,325 @@
+{
+  "nombre": "correcciones",
+  "reloj": "2026-12-10T15:00:00.000Z",
+  "pasos": [
+    {
+      "cuerpo": {
+        "llave": "ensayo",
+        "accion": "entrar",
+        "correo": "tens1@ensayo.cl",
+        "pin": "1234"
+      },
+      "guardar": {
+        "sesion": "S1"
+      }
+    },
+    {
+      "cuerpo": {
+        "llave": "ensayo",
+        "accion": "sincronizar",
+        "sesion": "$S1",
+        "desde": "",
+        "registros": [
+          {
+            "id": "c-01",
+            "pid": "pid-01",
+            "cama": 1,
+            "tipo": "PERDIDA",
+            "horaControl": "2026-12-10T14:00:00.000Z",
+            "clase": "DIURESIS",
+            "ml": 100
+          }
+        ]
+      }
+    },
+    {
+      "cuerpo": {
+        "llave": "ensayo",
+        "accion": "sincronizar",
+        "sesion": "$S1",
+        "desde": "",
+        "registros": [
+          {
+            "id": "c-02",
+            "pid": "pid-01",
+            "cama": 1,
+            "tipo": "PERDIDA",
+            "horaControl": "2026-12-10T14:00:00.000Z",
+            "clase": "DIURESIS",
+            "ml": 150,
+            "corrige": "c-01",
+            "motivo": "mal leído"
+          }
+        ]
+      }
+    },
+    {
+      "cuerpo": {
+        "llave": "ensayo",
+        "accion": "sincronizar",
+        "sesion": "$S1",
+        "desde": "",
+        "registros": [
+          {
+            "id": "c-03",
+            "pid": "pid-01",
+            "cama": 1,
+            "tipo": "PERDIDA",
+            "horaControl": "2026-12-10T14:00:00.000Z",
+            "clase": "DIURESIS",
+            "ml": null,
+            "corrige": "c-02",
+            "anulado": true,
+            "motivo": "otro paciente"
+          }
+        ]
+      }
+    },
+    {
+      "cuerpo": {
+        "llave": "ensayo",
+        "accion": "sincronizar",
+        "sesion": "$S1",
+        "desde": "",
+        "registros": [
+          {
+            "id": "c-04",
+            "pid": "pid-01",
+            "cama": 1,
+            "tipo": "PERDIDA",
+            "horaControl": "2026-12-10T14:00:00.000Z",
+            "clase": "DIURESIS",
+            "ml": 200,
+            "corrige": "c-02"
+          },
+          {
+            "id": "c-05",
+            "pid": "pid-01",
+            "cama": 1,
+            "tipo": "PERDIDA",
+            "horaControl": "2026-12-10T14:00:00.000Z",
+            "clase": "DIURESIS",
+            "ml": 200,
+            "corrige": "c-01"
+          },
+          {
+            "id": "c-06",
+            "pid": "pid-01",
+            "cama": 1,
+            "tipo": "PERDIDA",
+            "horaControl": "2026-12-10T14:00:00.000Z",
+            "clase": "DIURESIS",
+            "ml": 200,
+            "corrige": "no-existe"
+          },
+          {
+            "id": "c-07",
+            "pid": "pid-01",
+            "cama": 1,
+            "tipo": "PERDIDA",
+            "horaControl": "2026-12-10T14:00:00.000Z",
+            "clase": "DIURESIS",
+            "anulado": true
+          }
+        ]
+      }
+    },
+    {
+      "cuerpo": {
+        "llave": "ensayo",
+        "accion": "sincronizar",
+        "sesion": "$S1",
+        "desde": "",
+        "registros": [
+          {
+            "id": "c-08",
+            "pid": "pid-02",
+            "cama": 2,
+            "tipo": "TEMPERATURA",
+            "horaControl": "2026-12-10T14:10:00.000Z",
+            "tempC": 36.5
+          },
+          {
+            "id": "c-09",
+            "pid": "pid-02",
+            "cama": 2,
+            "tipo": "TEMPERATURA",
+            "horaControl": "2026-12-10T14:10:00.000Z",
+            "tempC": 36.9,
+            "corrige": "c-08"
+          },
+          {
+            "id": "c-10",
+            "pid": "pid-02",
+            "cama": 2,
+            "tipo": "TEMPERATURA",
+            "horaControl": "2026-12-10T14:10:00.000Z",
+            "tempC": 37.1,
+            "corrige": "c-08"
+          }
+        ]
+      }
+    },
+    {
+      "control": "/_ensayo/registros"
+    },
+    {
+      "cuerpo": {
+        "llave": "ensayo",
+        "accion": "sincronizar",
+        "sesion": "$S1",
+        "desde": "",
+        "registros": [
+          {
+            "id": "c-11",
+            "pid": "pid-99",
+            "cama": 9,
+            "tipo": "PERDIDA",
+            "horaControl": "2026-12-10T14:20:00.000Z",
+            "clase": "DIURESIS",
+            "ml": 80
+          }
+        ]
+      }
+    }
+  ],
+  "difiere": {
+    "paso": 8,
+    "motivo": "paciente desconocido (diferencia deliberada 1): Django lo acepta con revisar = true; Logica.gs lo rechaza con PACIENTE",
+    "esperadoDjango": {
+      "aceptados": [
+        "c-11"
+      ],
+      "rechazados": [],
+      "novedades": [
+        {
+          "id": "c-01",
+          "pid": "pid-01",
+          "cama": 1,
+          "tipo": "PERDIDA",
+          "horaControl": "2026-12-10T14:00:00.000Z",
+          "tempC": null,
+          "clase": "DIURESIS",
+          "ml": 100,
+          "noMedida": null,
+          "obs": null,
+          "autor": "tens1@ensayo.cl",
+          "corrige": null,
+          "anulado": false,
+          "motivo": null,
+          "recibidoEn": "<hora4>",
+          "revisar": false
+        },
+        {
+          "id": "c-02",
+          "pid": "pid-01",
+          "cama": 1,
+          "tipo": "PERDIDA",
+          "horaControl": "2026-12-10T14:00:00.000Z",
+          "tempC": null,
+          "clase": "DIURESIS",
+          "ml": 150,
+          "noMedida": null,
+          "obs": null,
+          "autor": "tens1@ensayo.cl",
+          "corrige": "c-01",
+          "anulado": false,
+          "motivo": "mal leído",
+          "recibidoEn": "<hora5>",
+          "revisar": false
+        },
+        {
+          "id": "c-03",
+          "pid": "pid-01",
+          "cama": 1,
+          "tipo": "PERDIDA",
+          "horaControl": "2026-12-10T14:00:00.000Z",
+          "tempC": null,
+          "clase": "DIURESIS",
+          "ml": null,
+          "noMedida": null,
+          "obs": null,
+          "autor": "tens1@ensayo.cl",
+          "corrige": "c-02",
+          "anulado": true,
+          "motivo": "otro paciente",
+          "recibidoEn": "<hora6>",
+          "revisar": false
+        },
+        {
+          "id": "c-08",
+          "pid": "pid-02",
+          "cama": 2,
+          "tipo": "TEMPERATURA",
+          "horaControl": "2026-12-10T14:10:00.000Z",
+          "tempC": 36.5,
+          "clase": null,
+          "ml": null,
+          "noMedida": null,
+          "obs": null,
+          "autor": "tens1@ensayo.cl",
+          "corrige": null,
+          "anulado": false,
+          "motivo": null,
+          "recibidoEn": "<hora8>",
+          "revisar": false
+        },
+        {
+          "id": "c-09",
+          "pid": "pid-02",
+          "cama": 2,
+          "tipo": "TEMPERATURA",
+          "horaControl": "2026-12-10T14:10:00.000Z",
+          "tempC": 36.9,
+          "clase": null,
+          "ml": null,
+          "noMedida": null,
+          "obs": null,
+          "autor": "tens1@ensayo.cl",
+          "corrige": "c-08",
+          "anulado": false,
+          "motivo": null,
+          "recibidoEn": "<hora8>",
+          "revisar": false
+        },
+        {
+          "id": "c-10",
+          "pid": "pid-02",
+          "cama": 2,
+          "tipo": "TEMPERATURA",
+          "horaControl": "2026-12-10T14:10:00.000Z",
+          "tempC": 37.1,
+          "clase": null,
+          "ml": null,
+          "noMedida": null,
+          "obs": null,
+          "autor": "tens1@ensayo.cl",
+          "corrige": "c-08",
+          "anulado": false,
+          "motivo": null,
+          "recibidoEn": "<hora8>",
+          "revisar": false
+        },
+        {
+          "id": "c-11",
+          "pid": "pid-99",
+          "cama": 9,
+          "tipo": "PERDIDA",
+          "horaControl": "2026-12-10T14:20:00.000Z",
+          "tempC": null,
+          "clase": "DIURESIS",
+          "ml": 80,
+          "noMedida": null,
+          "obs": null,
+          "autor": "tens1@ensayo.cl",
+          "corrige": null,
+          "anulado": false,
+          "motivo": null,
+          "recibidoEn": "<hora9>",
+          "revisar": true
+        }
+      ],
+      "hasta": "<hora9>"
+    }
+  }
+}

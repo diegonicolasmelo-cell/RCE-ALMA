@@ -8,3 +8,6 @@ dist/
 dist-artefacto/
 dist-gas/
 e2e/capturas-tens/
+servidor/.venv/
+*.sqlite3
+__pycache__/

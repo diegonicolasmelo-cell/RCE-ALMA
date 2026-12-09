@@ -1,0 +1,84 @@
+# Servidor Kaptus (Django)
+
+Servidor que replica el contrato de `backend/tens-apps-script/Logica.gs`. Etapa 1: local, solo datos de ensayo.
+
+## Entorno virtual y pruebas
+```bash
+cd servidor
+python3 -m venv .venv          # si Django 5.2 no instala con el Python 3.14 del Mac, crear el venv con 3.12 o 3.13
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/pytest -q
+```
+Python siempre dentro de `servidor/.venv`, nunca el del sistema.
+
+## Variables de entorno (ver `.env.example`; los valores reales los carga quien despliega)
+| Variable | Para qué |
+|---|---|
+| `DEBUG` | `true` enciende el modo debug; sin él se exigen `SECRET_KEY`, `KAPTUS_LLAVE_HASH` y `KAPTUS_PIMIENTA` y `ALLOWED_HOSTS` |
+| `SECRET_KEY` | llave de Django |
+| `KAPTUS_LLAVE_HASH` | hash de la llave que manda la app |
+| `KAPTUS_PIMIENTA` | pimienta del hash de los PIN |
+| `KAPTUS_ZONA` | zona de turnos y día de balance (por defecto `America/Santiago`) |
+| `KAPTUS_ORIGENES` | orígenes CORS separados por coma; `*` también vale si se escribe explícito. Vacío: ninguno, salvo que `KAPTUS_ENSAYO=1`, que lo pone en `*` |
+| `KAPTUS_ENSAYO` | `1` abre `/_ensayo/*` y los orígenes `*`; apagado por defecto, también con `DEBUG=true` |
+| `ALLOWED_HOSTS` | hosts permitidos, separados por coma |
+| `DATABASE_URL` | base real; el comando `tens_ensayo` la ignora |
+| `HOST`, `PUERTO` | dónde escucha `tens_ensayo` (por defecto `127.0.0.1:8791`) |
+| `TZ` | zona del proceso; la e2e fija `America/Santiago` |
+
+## Ensayo y paridad con Logica.gs
+```bash
+cd servidor
+.venv/bin/python manage.py tens_ensayo      # HOST=127.0.0.1 PUERTO=8791; base temporal, datos ficticios
+cd .. && npm run tens:paridad                 # Node (Logica.gs) contra Django; -- --ver para un resumen por paso
+```
+`tens_ensayo` usa `kaptus/settings_ensayo.py` (manage.py lo elige solo para ese comando): nunca la base real ni
+`DATABASE_URL`; la llave «ensayo» y la pimienta de ensayo las pone el propio comando. Escenarios en
+`servidor/paridad/escenarios/*.json`. Resultado esperado: 4/4 IGUAL y 1 diferencia declarada.
+
+## Punta a punta: la app de TENS contra Django
+Playwright no se instala en el repo; se toma de una copia que ya exista y se pasa por `NODE_PATH`.
+```bash
+npm ci
+npm run build && npm run build:tens
+# Con Playwright instalado globalmente:
+E2E_TENS_SERVIDOR=django NODE_PATH=$(npm root -g) npm run e2e:tens
+# Sin Playwright global: NODE_PATH apunta a cualquier node_modules que ya tenga Playwright
+E2E_TENS_SERVIDOR=django NODE_PATH=/ruta/a/otro-proyecto/node_modules npm run e2e:tens
+```
+Sin `E2E_TENS_SERVIDOR`, la misma prueba corre contra el servidor de Node (`scripts/tens-servidor-ensayo.cjs`).
+Con `django` levanta `servidor/.venv/bin/python servidor/manage.py tens_ensayo` con las mismas `PUERTO`, `HOST` y
+`TZ`, espera a que responda y lo detiene al terminar. Ambos servidores dan hoy los mismos 24 puntos OK.
+Ningún punto de la e2e depende del rechazo `PACIENTE`, así que no hay punto que difiera por la diferencia 1.
+
+## Diferencias deliberadas con Logica.gs
+1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).
+2. **Dos horas por registro:** `recibido_en` (primera recepción, viaja en `recibidoEn`) y `cursor_en` (cuándo lo guardó este servidor; ordena la bajada y sale en `hasta`). En esta etapa valen lo mismo.
+3. **PIN:** se guarda con `make_password(pin + PIMIENTA)` de Django, no con sha256 y sal.
+4. **Archivo:** el registro lleva `archivado_en` en vez de una hoja aparte; un archivado no cuenta en vigencia, sumas ni novedades, y reenviar su `id` responde «aceptado» sin duplicar.
+5. **Hora sin zona:** `horaControl` (o `ingreso` del censo) sin `Z` ni desfase se rechaza por formato (`Date.parse` la tomaría como hora local del servidor).
+
+Además, todo cuerpo que no sea un objeto JSON (texto que no es JSON, JSON escalar, arreglo, `null`, vacío, anidado sin fin o de más de 5 000 000 de unidades UTF-16) responde `200 {ok:false, error:"FORMATO"}`. Lo que hacen los otros dos, caso por caso (leído en `Codigo.gs` `doPost` y `scripts/tens-servidor-ensayo.cjs`):
+
+| Cuerpo | `doPost` (Apps Script) | Servidor Node de ensayo | Django |
+|---|---|---|---|
+| texto que no es JSON | `FORMATO` | `FORMATO` | `FORMATO` |
+| vacío | `FORMATO` (`JSON.parse("")` lanza) | `LLAVE` (lo toma por `{}`) | `FORMATO` |
+| `null` | `LLAVE` | `FORMATO` | `FORMATO` |
+| arreglo | `LLAVE` | `LLAVE` | `FORMATO` |
+| JSON escalar (`"x"`, `5`, `true`) | `LLAVE` (`tensLlaveValida` exige objeto) | `FORMATO` (`typeof` no es `"object"`) | `FORMATO` |
+| anidado sin fin (`[[[…]]]`, `{"a":{"a":…}}`) | `LLAVE` (se espera: V8 lo lee sin desbordar; no probado en Apps Script) | `LLAVE` (Node 24 lo lee: probado con 2 000 000 de niveles) | `FORMATO` (Python no lo lee: `RecursionError`) |
+| más de 5 MB | sin tope: se procesa (objeto sin llave: `LLAVE`) | corta la conexión sin responder | `FORMATO` |
+
+
+## Discrepancias plan vs Logica.gs
+- Tarea 2: `normalizar(b)` mantiene la firma del plan (Logica.gs no le pasa la config). Igual que Logica.gs, **no** pone tope a `ml` ni a `tempC` (eso es «confirmar» en la app) y **recorta** `noMedida`/`obs`/`motivo` a 60/140/140 unidades UTF-16 en vez de rechazarlos.
+- Tarea 2: `paciente_desde_fila` devuelve siempre `ocupando: True`, como Logica.gs (el núcleo TS respeta `ocupando: false`).
+- Tarea 2 (ronda 1): `leer_iso` acepta solo `YYYY-MM-DDTHH:MM[:SS[.fracción]](Z|±HH:MM)`; recorte y largos replican JS (`recortar_js`, `largo_utf16`). Un par sustituto partido por el recorte a 60/140 unidades se descarta entero (JS dejaría una mitad suelta), así que el texto puede quedar 1 unidad más corto que el tope. Un sustituto que ya venía suelto en la entrada se conserva al recortar (`formato.cortar_utf16`, el único ayudante de corte, también para `equipo` y `rechazados[].id`) y `sincronizar` rechaza ese registro con `FORMATO` sin tocar el resto del lote (revisión final: antes un texto largo con sustituto suelto lanzaba `UnicodeEncodeError` y todo el lote salía `INTERNO`).
+- Tarea 2 (ronda 2): un `tempC` que tras `Math.round(x*10)/10` sería Infinity (p. ej. 1e308) Logica.gs lo guardaría como Infinity (JSON lo vuelve null); el servidor lo **rechaza** (`normalizar` -> None). Un entero que `float()` no puede convertir o que da Infinity no cuenta como número (como en JS).
+- Tarea 3: `CensoEnsayo` lleva `edad` (como la fuente ficticia `CENSO_ENSAYO` de Logica.gs); `Paciente` no (solo `rango_edad`). Un texto vacío de registro/paciente sale `null` en el JSON, como una celda vacía de la hoja. `config.leer` interpreta los números como `Number()` de JS (decimal, exponente, `0x`/`0o`/`0b`; rechaza `nan`, `inf`, `1_000`) y `escritura` falsa con `false|no|0` sin importar mayúsculas. `poner_prop` guarda `str(valor)` (Python da `True`, JS `true`: hoy solo se guardan textos).
+- Tarea 4: los casos del bloque «entrar y activar» que en `logica.test.ts` comprueban la sesión con `sincronizar` aquí usan `acceso.sesion_vigente` (lo primero que hace `tensSincronizar`); la Tarea 6 suma `sincronizar` al despacho de la fixture `pedir`. Diferencias de borde, sin cambio de contrato: un `pin` con un sustituto UTF-16 suelto cuenta como PIN errado (JS lo hashearía con U+FFFD); un correo con NUL o sustituto suelto no encuentra a nadie (→ `PIN`/`CODIGO`); `equipo` se corta a 60 unidades UTF-16 sin dejar medio par y sin NUL. `codigo_activacion` también corre bajo el candado (Codigo.gs no lo toma para el código; sí para desbloquear/desactivar). El hash del PIN (lento a propósito) se calcula fuera del candado y se vuelve a comprobar dentro solo si el hash guardado cambió entre medio. `reloj.fijar` ignora un texto que no es fecha con zona y devuelve `False`, como `POST /_ensayo/reloj` del servidor de ensayo.
+- Tarea 5: `refrescar` rechaza todo (`FORMATO_CENSO`, auditando `censo_rechazado` con el número de fila) si el origen no es lista, trae una fila mala o repite un `pid`; no toca la copia ni `CENSO_EN`. Un paciente que reaparece vuelve a `ocupando` con `visto_en` nuevo. `archivar` (diferencia 4) marca `archivado_en` solo en registros aún no archivados, con la condición `visto_en < ahora − 7 días` (como `Date.parse(vistoEn) < limite`); `visibles` usa `visto_en >= ahora − 7 días`. Ambos usan el candado de `acceso` (`acceso.bajo_candado`, que traduce base ocupada en `OCUPADO_REINTENTAR`). La auditoría `censo_rechazado` también se escribe bajo el candado (revisión final; como Codigo.gs, que envuelve todo `tensRefrescarCenso` en `tensConCandado`): con la base ocupada el rechazo responde `OCUPADO_REINTENTAR` en vez de caer. La fixture `censo_de_seis` ahora llama a `censo.refrescar` en vez de crear `Paciente` a mano.
+- Tarea 6: `sincronizar` sigue a `tensSincronizar` con las diferencias 1, 2, 4 y 5. Diferencias de borde, sin cambio de contrato: (a) un `cama` con valor absoluto ≥ 2**63 o un `ml` mayor que 2**31 − 1 (tope fijo del contrato, `sincronizar.MAX_ML`, el mismo en SQLite y PostgreSQL; revisión final), que Logica.gs aceptaría, se rechazan con `FORMATO`; lo mismo un `id`, `pid`, `corrige`, `noMedida`, `obs` o `motivo` con NUL o un sustituto UTF-16 suelto. (b) `desde` se compara como fecha (`leer_iso`), no como texto; un `desde` que no es texto con zona se trata como vacío, y uno válido sin novedades vuelve tal cual en `hasta`. (c) El orden de novedades `(cursor_en, id)` usa el orden binario de la base para `id` (JS compara unidades UTF-16: difiere solo entre caracteres fuera del plano básico y U+E000–U+FFFF). (d) `rechazados[].id` imita `String(b.id).slice(0, 64)` (null → "null", true → "true", objeto → "[object Object]") sin dejar medio par sustituto. (e) Corregir un registro archivado responde `CORRIGE`, como en Logica.gs (allí el archivado ya no está en REGISTROS). (f) Todo `sincronizar` (también la lectura) corre bajo el candado; en SQLite las transacciones son `IMMEDIATE` (`OPTIONS.transaction_mode`, `timeout` 10 s), porque SQLite ignora `select_for_update` y en modo diferido el candado no serializa (comprobado con dos hilos sobre una base en archivo: sin IMMEDIATE se intercalan). `acceso._bajo_candado` pasó a `acceso.bajo_candado`, `_ms` a `a_ms` y (revisión final) `acceso._cabe_en_la_base` a `formato.cabe_en_la_base`. (g) La auditoría de `corregir`/`anular` usa `en = ahora` (como `recibido` en Logica.gs), no el cursor. (h) Con sincronizar conectado al despacho, el cuerpo de `test_acceso.py` con `accion: "sincronizar"` y `sesion` no texto responde `SESION`, como Logica.gs.
+- Tarea 7: `procesar(cuerpo, ahora)` (`tens/servicio/procesar.py`) porta `tensProcesar` y reemplaza el despacho de la fixture `pedir`; un cuerpo que no es dict allí da `LLAVE`, y el `FORMATO` lo decide la vista. **Diferencia con `doPost`/servidor de ensayo:** un cuerpo que es JSON pero no un objeto (arreglo, `null`, texto suelto), vacío, anidado sin fin o de más de 5 000 000 de unidades UTF-16 responde `FORMATO` (Foco 3 del plan); `doPost` y `scripts/tens-servidor-ensayo.cjs` no coinciden entre sí ni con Django: ver la tabla por caso en «Diferencias deliberadas» arriba. La app nunca manda esos cuerpos (siempre un objeto con `llave`), así que no cambia nada para ella. La llave se revisa dentro de `procesar` (bajo el mismo despacho, no antes de tomar el candado: `llave_valida` no toca la base). `DATA_UPLOAD_MAX_MEMORY_SIZE = 20_000_000` en settings (el tope de 2,5 MB de Django habría respondido 400 antes de llegar a la vista). Un método distinto de POST/OPTIONS responde 405 (Apps Script solo atiende `doGet`/`doPost`). Sin `Origin` permitido no se envía `Access-Control-Allow-Origin`; el comodín `["*"]` devuelve `*`. Comandos: `tens_codigo` imprime solo el código; los que fallan lanzan `CommandError` con mensaje fijo, sin el correo.
+- Tarea 8: (a) **Defecto hallado por la paridad y corregido:** con dos pacientes en la misma cama (una cama que se libera y se vuelve a ocupar) `visibles` no ordenaba como Logica.gs, que hace un sort estable sobre la hoja CENSO (primero las filas del último origen en su orden, después los que ya no aparecen en su orden anterior). `Paciente` lleva ahora `orden` (migración 0003) y `visibles` ordena por `(cama, orden)`; prueba `test_misma_cama_ordena_como_la_hoja_censo`. (b) Rutas `/_ensayo/*`: el servidor de Node guarda el origen tal cual aunque traiga filas malas; aquí `CensoEnsayo` tiene tipos, así que un origen con forma inesperada responde igual (`FORMATO_CENSO`) pero **no** reemplaza el origen, y una fila con `rangoEdad` sin `edad` se guarda sin edad. (c) `POST /_ensayo/reloj` exige hora con zona (como `reloj.fijar`); Node acepta lo que `Date.parse` lea. (d) `GET /_ensayo/registros` ordena por `(cursor_en, id)`; Node, por orden de llegada (difiere solo dentro de un mismo lote con ids desordenados). (e) El refresco de un minuto ocurre al atender `POST /` o `/exec` si pasaron más de 60 s reales desde el último (Node usa `setInterval`). (f) `KAPTUS_ENSAYO` vale `False` por defecto (también con `DEBUG=true`): las rutas `/_ensayo/*` y los orígenes `"*"` por defecto existen solo con `KAPTUS_ENSAYO=1` (revisión, ronda 1); en pruebas la fixture `ensayo` lo enciende. (g) El comparador compara con las claves en orden alfabético (el orden de claves del JSON no es parte del contrato) y fija el mismo reloj en ambos antes de cada paso (base del escenario + 1 s por paso). Los escenarios no incluyen cuerpos rotos (Django siempre `FORMATO`; Node y `doPost` según el caso, ver la tabla de «Diferencias deliberadas») ni los casos borde de arriba.

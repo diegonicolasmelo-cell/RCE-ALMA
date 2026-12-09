@@ -1,0 +1,35 @@
+name: Servidor Kaptus
+
+on:
+  pull_request:
+    paths:
+      - 'servidor/**'
+      - 'scripts/tens-paridad.cjs'
+      - '.github/workflows/servidor.yml'
+      - '!**/*.md'
+  push:
+    branches-ignore: [main]
+    paths:
+      - 'servidor/**'
+      - 'scripts/tens-paridad.cjs'
+      - '.github/workflows/servidor.yml'
+      - '!**/*.md'
+
+concurrency:
+  group: servidor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: servidor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q

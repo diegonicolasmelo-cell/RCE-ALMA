@@ -10,7 +10,8 @@
  *
  * Hora: el servidor (/_ensayo/reloj) y los teléfonos (clock de Playwright) se fijan juntos en una línea
  * de tiempo ficticia que solo avanza (10 y 11-dic-2026, hora de Chile). Datos 100 % ficticios.
- * Variable opcional: PLAYWRIGHT_CHROMIUM_PATH apunta a un Chromium ya instalado.
+ * Variables opcionales: PLAYWRIGHT_CHROMIUM_PATH apunta a un Chromium ya instalado; E2E_TENS_SERVIDOR=django usa
+ * el servidor Django (servidor/.venv, `manage.py tens_ensayo`) en vez del de Node.
  */
 const { spawn } = require("node:child_process");
 const assert = require("node:assert/strict");
@@ -105,10 +106,24 @@ const hhmmCl = (iso) =>
     }
   }
 
-  const servidor = spawn(process.execPath, [path.join(RAIZ, "scripts", "tens-servidor-ensayo.cjs")], {
-    env: { ...process.env, PUERTO: String(PUERTO_SRV), HOST: "127.0.0.1", TZ: ZONA },
-    stdio: ["ignore", "ignore", "inherit"]
-  });
+  // E2E_TENS_SERVIDOR=django levanta el servidor Django de ensayo en vez del de Node (mismo contrato).
+  const conDjango = process.env.E2E_TENS_SERVIDOR === "django";
+  const entornoSrv = { ...process.env, PUERTO: String(PUERTO_SRV), HOST: "127.0.0.1", TZ: ZONA };
+  const pythonDjango = path.join(RAIZ, "servidor", ".venv", "bin", "python");
+  if (conDjango && !fs.existsSync(pythonDjango)) {
+    console.error("Falta servidor/.venv: crea el entorno antes (cd servidor && python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt).");
+    process.exit(1);
+  }
+  const servidor = conDjango
+    ? spawn(pythonDjango, [path.join(RAIZ, "servidor", "manage.py"), "tens_ensayo"], {
+        cwd: path.join(RAIZ, "servidor"),
+        env: entornoSrv,
+        stdio: ["ignore", "ignore", "inherit"]
+      })
+    : spawn(process.execPath, [path.join(RAIZ, "scripts", "tens-servidor-ensayo.cjs")], {
+        env: entornoSrv,
+        stdio: ["ignore", "ignore", "inherit"]
+      });
   const vista = spawn("npx", ["vite", "preview", "--port", String(PUERTO_WEB), "--strictPort"], { cwd: RAIZ, stdio: "ignore" });
 
   const ctl = async (ruta, cuerpo) => {

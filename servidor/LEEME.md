@@ -12,11 +12,17 @@ python3 -m venv .venv          # si Django 5.2 no instala con el Python 3.14 del
 Python siempre dentro de `servidor/.venv`, nunca el del sistema.
 
 `requirements.txt` trae `mysqlclient`, que se compila: en local hacen falta las cabeceras de MySQL/MariaDB y
-`pkg-config` (en CI se instalan `libmysqlclient-dev` y `pkg-config`). Sin ellas, instalar a mano lo demás
-(`Django`, `pytest`, `pytest-django`) y correr las pruebas sobre SQLite.
+`pkg-config` (solo el trabajo `pruebas-mariadb` de CI instala `libmysqlclient-dev`). Sin ellas, para SQLite basta
+todo menos `mysqlclient`, igual que el trabajo `pruebas` de CI:
+```bash
+cd servidor
+grep -vi '^mysqlclient' requirements.txt > /tmp/req-sin-mysql.txt
+grep -v '^-r ' requirements-dev.txt > /tmp/req-dev-sin-r.txt
+.venv/bin/pip install -r /tmp/req-sin-mysql.txt -r /tmp/req-dev-sin-r.txt
+```
 
 **Pruebas sobre MariaDB** (etapa 2): `KAPTUS_PRUEBAS_DB=mysql://usuario:clave@host:puerto/base .venv/bin/pytest -q`
-(la clave url-encoded; Django crea y borra `test_<base>` con `utf8mb4_nopad_bin`). Sin la variable corren sobre
+(la clave url-encoded; Django crea y borra `test_<base>` en utf8mb4 con la colación por defecto, y la migración `0004` la deja en `utf8mb4_nopad_bin`). Sin la variable corren sobre
 SQLite y las pruebas `solo_mariadb` de `tens/pruebas/test_mariadb.py` se saltan. El trabajo `pruebas-mariadb` de
 `.github/workflows/servidor.yml` las corre contra `mariadb:11.4`.
 

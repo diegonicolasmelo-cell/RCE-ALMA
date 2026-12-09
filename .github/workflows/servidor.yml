@@ -33,9 +33,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      # mysqlclient (requirements.txt) no trae rueda para Linux: se compila con las cabeceras de MySQL.
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libmysqlclient-dev pkg-config
-      - run: pip install -r requirements-dev.txt
+      # SQLite no necesita mysqlclient: se instala todo menos esa línea (sin apt-get ni compilar, ahorra minutos).
+      - run: |
+          grep -vi '^mysqlclient' requirements.txt > "$RUNNER_TEMP/req-sin-mysql.txt"
+          grep -v '^-r ' requirements-dev.txt > "$RUNNER_TEMP/req-dev-sin-r.txt"
+          pip install -r "$RUNNER_TEMP/req-sin-mysql.txt" -r "$RUNNER_TEMP/req-dev-sin-r.txt"
       - run: pytest -q
 
   # La misma batería sobre MariaDB 11.4 (la versión del hosting): colación, candado y modo estricto.
@@ -65,6 +67,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      # mysqlclient no trae rueda para Linux: se compila con las cabeceras de MySQL (solo en este trabajo).
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libmysqlclient-dev pkg-config
       - run: pip install -r requirements-dev.txt
       # -rs muestra las saltadas: en este trabajo no debe saltarse ninguna de test_mariadb.py.

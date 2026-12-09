@@ -58,8 +58,7 @@ _SQLITE_OPCIONES = {"transaction_mode": "IMMEDIATE", "timeout": 10}
 
 # MariaDB/MySQL: utf8mb4 (emoji y todo el plano Unicode), modo estricto (un texto largo falla, no se trunca),
 # «read committed» y a lo más 10 s de espera por el candado (como el `timeout` de SQLite; InnoDB trae 50 s).
-# La colación binaria sin relleno de las tablas la pone la migración 0004 (y la base de pruebas, por TEST).
-_MYSQL_COLACION = "utf8mb4_nopad_bin"
+# La colación binaria sin relleno (utf8mb4_nopad_bin) de las tablas la pone solo la migración 0004.
 _MYSQL_OPCIONES = {
     "charset": "utf8mb4",
     "isolation_level": "read committed",
@@ -106,7 +105,9 @@ def _base_de_datos(url=None):
     if u.scheme == "mysql":
         base["OPTIONS"] = dict(_MYSQL_OPCIONES)
         base["CONN_MAX_AGE"] = 60
-        base["TEST"] = {"CHARSET": "utf8mb4", "COLLATION": _MYSQL_COLACION}
+        # Sin COLLATION: la base de pruebas nace con la colación por defecto (como la de producción), así la 0004
+        # es la que la deja binaria y las pruebas solo_mariadb la prueban de verdad.
+        base["TEST"] = {"CHARSET": "utf8mb4"}
     return base
 
 

@@ -7,7 +7,7 @@ from .settings import *  # noqa: E402,F401,F403
 from .settings import _base_de_datos  # noqa: E402
 
 # KAPTUS_PRUEBAS_DB=mysql://usuario:clave@host:puerto/base corre la batería sobre MariaDB: Django crea y borra
-# `test_<base>` (con utf8mb4_nopad_bin), nunca escribe en `<base>`. Sin ella, SQLite en memoria.
+# `test_<base>` (utf8mb4 con la colación por defecto; la 0004 la deja binaria), nunca escribe en `<base>`. Sin ella, SQLite en memoria.
 if os.environ.get("KAPTUS_PRUEBAS_DB"):
     DATABASES = {"default": _base_de_datos(os.environ["KAPTUS_PRUEBAS_DB"])}
 

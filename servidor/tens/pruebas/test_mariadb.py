@@ -43,7 +43,8 @@ def test_mysql_url_completa(settings_sin_secretos, monkeypatch):
     assert "SET sql_mode='STRICT_TRANS_TABLES'" in base["OPTIONS"]["init_command"]
     # La espera por el candado no pasa de 10 s (como el `timeout` de SQLite), no los 50 s por defecto de InnoDB.
     assert "innodb_lock_wait_timeout=10" in base["OPTIONS"]["init_command"]
-    assert base["TEST"] == {"CHARSET": "utf8mb4", "COLLATION": COLACION}
+    # Sin COLLATION: la base de pruebas nace como la de producción y solo la 0004 la deja binaria.
+    assert base["TEST"] == {"CHARSET": "utf8mb4"}
 
 
 def test_mysql_sin_puerto_queda_vacio(settings_sin_secretos, monkeypatch):
@@ -76,7 +77,7 @@ def test_pruebas_respetan_kaptus_pruebas_db(monkeypatch):
         m = importlib.import_module("kaptus.settings_pruebas")
         base = m.DATABASES["default"]
         assert base["ENGINE"] == "django.db.backends.mysql" and base["NAME"] == "kaptus_tens"
-        assert base["TEST"]["COLLATION"] == COLACION
+        assert base["TEST"] == {"CHARSET": "utf8mb4"}
     finally:
         sys.modules.pop("kaptus.settings", None)
         sys.modules.pop("kaptus.settings_pruebas", None)

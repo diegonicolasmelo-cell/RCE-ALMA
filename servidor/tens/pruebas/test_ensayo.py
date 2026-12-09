@@ -180,3 +180,27 @@ def test_censo_inicial_como_new_date_local():
     assert [f["ingreso"] for f in filas] == [
         "2026-12-07T13:00:00.000Z", "2026-12-08T18:00:00.000Z", "2026-12-05T12:00:00.000Z",
         "2026-12-10T01:00:00.000Z", "2026-12-03T14:00:00.000Z", "2026-12-10T06:00:00.000Z"]
+
+
+def test_debug_solo_no_enciende_el_ensayo_ni_cors(client, settings, db, monkeypatch, settings_sin_secretos):
+    """Revisión ronda 1: con DEBUG=true y sin KAPTUS_ENSAYO ni KAPTUS_ORIGENES, nada de /_ensayo/* ni CORS "*"."""
+    monkeypatch.setenv("DEBUG", "true")
+    monkeypatch.delenv("KAPTUS_ENSAYO", raising=False)
+    monkeypatch.delenv("KAPTUS_ORIGENES", raising=False)
+    modulo = settings_sin_secretos()
+    assert modulo.KAPTUS_ENSAYO is False and modulo.KAPTUS_ORIGENES == []
+    settings.KAPTUS_ENSAYO = modulo.KAPTUS_ENSAYO
+    settings.KAPTUS_ORIGENES = modulo.KAPTUS_ORIGENES
+    r = client.post("/_ensayo/reloj", data='{"iso": "2026-12-10T15:00:00.000Z"}', content_type="text/plain",
+                    HTTP_ORIGIN="https://malo.cl")
+    assert r.status_code == 404 and "Access-Control-Allow-Origin" not in r.headers
+    r = client.post("/exec", data='{"accion": "x"}', content_type="text/plain", HTTP_ORIGIN="https://malo.cl")
+    assert "Access-Control-Allow-Origin" not in r.headers
+
+
+def test_kaptus_ensayo_1_enciende_el_ensayo_y_cors(monkeypatch, settings_sin_secretos):
+    monkeypatch.setenv("DEBUG", "true")
+    monkeypatch.setenv("KAPTUS_ENSAYO", "1")
+    monkeypatch.delenv("KAPTUS_ORIGENES", raising=False)
+    modulo = settings_sin_secretos()
+    assert modulo.KAPTUS_ENSAYO is True and modulo.KAPTUS_ORIGENES == ["*"]

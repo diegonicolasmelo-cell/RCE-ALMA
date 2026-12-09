@@ -29,7 +29,8 @@ SECRET_KEY = _secreto("SECRET_KEY")
 KAPTUS_LLAVE_HASH = _secreto("KAPTUS_LLAVE_HASH")
 KAPTUS_PIMIENTA = _secreto("KAPTUS_PIMIENTA")
 KAPTUS_ZONA = os.environ.get("KAPTUS_ZONA") or "America/Santiago"
-KAPTUS_ENSAYO = _bool("KAPTUS_ENSAYO", DEBUG)
+# Modo de ensayo (rutas /_ensayo/*, orígenes "*"): solo con KAPTUS_ENSAYO=1, nunca por DEBUG solo.
+KAPTUS_ENSAYO = _bool("KAPTUS_ENSAYO", False)
 _origenes = [o.strip() for o in os.environ.get("KAPTUS_ORIGENES", "").split(",") if o.strip()]
 KAPTUS_ORIGENES = _origenes or (["*"] if KAPTUS_ENSAYO else [])
 

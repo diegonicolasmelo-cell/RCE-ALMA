@@ -265,8 +265,9 @@ pertenecen.
   (propuesta):** los PC y tablets los usan varias personas en el mismo turno, así que la sesión se cierra tras
   15 minutos sin uso, hay un botón visible «Cambiar de persona», y guardar una evolución pide el PIN si la
   sesión lleva más de 15 minutos sin uso; así una evolución nunca sale firmada por quien dejó el equipo. Es el único cambio visible para
-  el turno, y por eso se activa **antes** del corte, en la etapa 3, para que el equipo se acostumbre con el
-  sistema viejo todavía detrás (pregunta abierta 3).
+  el turno. **Llega junto con el corte** (decisión mía; Manuel lo dejó a mi criterio el 9-dic): se programa solo
+  en Django, no en el Apps Script que se va a dejar, y el equipo lo practica en el ensayo general de la etapa 4
+  (pregunta abierta 3, la aprobación del ingreso en sí).
 - Modo Coordinación: cuentas de Django con segundo factor, como en TENS (`coordinacion/`).
 - Roles del teléfono iguales a los de hoy: `KINE_CLINICO`, `COORDINACION`, `INTERNO`, `MEDICO` (solo lectura),
   `SUPERVISION`, aplicados en el servidor.
@@ -312,7 +313,10 @@ interna) y las Propiedades del script.
    terminar cada ensayo y queda escrito que se borró.
 4. **Cuántas veces**: al menos tres corridas limpias seguidas sobre copias de días distintos antes del corte;
    la última, la noche anterior.
-5. **Antes del visto bueno de la jefatura** los ensayos se hacen solo con datos inventados (pregunta abierta 8).
+5. **Con copias reales desde ya** (Manuel, 9-dic-2026: «ensaya con una copia de lo que ya están escribiendo el
+   RCE y Kaptus»). Los ensayos usan copias de la planilla real, solo dentro del servidor, en la base de ensayo, y
+   se borran al terminar. El visto bueno de la jefatura sigue siendo condición para la etapa 3 (copia viva y uso
+   en turno).
 6. El SQL o los comandos que cambien datos reales pasan primero por el ensayo; si el ensayo falla, no tocan
    producción.
 
@@ -344,9 +348,14 @@ interna) y las Propiedades del script.
   clínicas, y esas se portan a Django el mismo día (propuesta; a acordar con Diego).
 - Después del corte, los cambios se hacen en Django. El Apps Script queda en la versión congelada como vuelta
   atrás.
-- La app de Kaptus de kinesiología se muda a un repo nuevo (anunciado en el `CLAUDE.md` de main de Diego).
-  Ese repo pasa a hablar con Django en la etapa 4; mientras tanto, cada cambio de contrato también entra a la
-  lista.
+- **Dónde vive el código y quién lo mantiene.** La app de Kaptus de kinesiología está en el repo de Diego
+  `diegonicolasmelo-cell/RCE-ALMA`, con escritura para Manuel (Manuel, 9-dic-2026); el servidor Django está en el
+  fork de Manuel de ese mismo repo (`servidor/`). Diego programa con Claude, así que el lenguaje no es barrera
+  (Manuel). Propuesta: el RCE en Django se construye en `servidor/` del fork, con Diego como colaborador con
+  escritura y aprobando todo PR que toque lo clínico; antes del corte, `servidor/` llega al repo de Diego por PR,
+  junto a la app, y desde ahí lo mantienen los dos. El despliegue sigue con guion y llave restringida, sin SSH
+  para Diego (diseño del servidor, 9-dic). Si la app se muda a otro repo, como anuncia el `CLAUDE.md` de Diego,
+  `servidor.json` y el contrato van con ella; cada cambio de contrato entra a la lista de arriba.
 
 ### 6.10 Cómo encuentran el servidor los teléfonos y los PC
 
@@ -365,8 +374,8 @@ interna) y las Propiedades del script.
 | 0. Acuerdos | Visto bueno escrito de Diego a este diseño; visto bueno de la jefatura para datos con nombre fuera de Google; fecha tentativa de corte | Por escrito. Sin esto, nada real entra a Django |
 | 1. Medir el hosting | Desde un PC y una tablet del hospital, abrir `https://kaptus.ficli.nexsecure.cl/salud` (la red del hospital podría bloquear un dominio que no es de Google; si lo bloquea, el camino de DirectAdmin no sirve). Prueba de carga con datos inventados: 25 personas a la vez guardando evoluciones y sincronizando teléfonos, más Kaironda funcionando; lectura de los límites de la cuenta en el panel | Respuestas bajo 1 s en el 95 % de las peticiones y sin errores por límite de procesos o memoria. Si no, se sube de plan o se pasa a un VPS antes de seguir (7.2) |
 | 2. Modelo y traslado | Modelo de datos, programa de traslado y comprobaciones; tres ensayos limpios sobre copias | Comprobaciones exactas; base de ensayo borrada |
-| 3. Lectura | Copia cada minuto; censo de TENS desde Django (se retira el puente); informe diario de paridad; ingreso con PIN en la pantalla de hoy | Dos semanas de informes sin diferencias no declaradas; el equipo ya entra con PIN |
-| 4. Contrato | Acciones del RCE, del celular y de Pulse en Django; `index.html` servido por Django con el adaptador; batería de guardias contra Django; app de Kaptus lee `servidor.json`; ensayo general con una copia | Paridad completa contra el oráculo; ensayo general del corte y de la vuelta atrás sobre la copia, con Diego mirando |
+| 3. Lectura | Copia cada minuto; censo de TENS desde Django (se retira el puente); informe diario de paridad | Dos semanas de informes sin diferencias no declaradas |
+| 4. Contrato | Acciones del RCE, del celular y de Pulse en Django; `index.html` servido por Django con el adaptador; batería de guardias contra Django; app de Kaptus lee `servidor.json`; ensayo general con una copia; el equipo practica el ingreso con PIN en el ensayo | Paridad completa contra el oráculo; ensayo general del corte y de la vuelta atrás sobre la copia, con Diego mirando |
 | 5. Corte | El guion de 7.1, en el día y la hora acordados con Diego | Se anotó en Django sin pérdidas; espejo al día |
 | 6. Estabilización | Espejo encendido; informe diario de paridad; arreglos | Cuatro semanas sin volver atrás y Diego da el paso por cerrado |
 | 7. Cierre | Espejo apagado; planilla congelada como copia de solo lectura; Apps Script archivado; copias de ensayo borradas | Lo decide Diego |
@@ -433,11 +442,5 @@ indicador que cambia sin declarar, el servidor caído más de 20 minutos, o una 
 6. ¿Pulse sigue en uso, o se retira en la mudanza?
 7. Las excepciones de la tabla de cobertura del mapa de datos (lo que el RCE guarda y el diseño propone no
    mudar): ¿se mudan igual o quedan fuera?
-8. ¿Se pueden ensayar copias con datos reales en el servidor antes del visto bueno de la jefatura, o solo datos
-   inventados hasta entonces? (6.7 asume lo segundo.)
-9. ¿En qué repo vive el RCE en Django y quién lo mantiene después del corte: el fork de Manuel, el repo de
-   Diego o uno nuevo, y Diego programa en Python o pide los cambios?
-10. ¿El ingreso con PIN en la pantalla llega antes del corte (programado en el Apps Script de Diego) o junto con
-    el corte (programado solo en Django y practicado en el ensayo general)?
-11. ¿De quién es el repo nuevo de la app de Kaptus kine y en qué estado está? La etapa 4 le agrega
-    `servidor.json`, una llave nueva y la sesión con PIN.
+Respondidas el 9-dic-2026: ensayos con copias reales (6.7), repo y mantención (6.9), cuándo llega el ingreso
+con PIN (6.5) y dueño del repo de la app (6.9).

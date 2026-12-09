@@ -44,7 +44,7 @@ Como el RCE y el servidor del celular escriben en la misma planilla, **se mudan 
    nombró antes (signos vitales, ventilación mecánica, oxigenoterapia, procedimientos, exámenes, pacientes y sus
    datos) son ejemplos, no el límite. El mapa trae una **tabla de cobertura** (elemento actual → destino en
    Django) sin filas vacías; lo que a juicio del diseño no debería mudarse figura ahí como excepción para que
-   Manuel la decida (pregunta abierta 7). Las etapas de 7 llevan hasta ese destino completo.
+   Manuel la decida (resueltas al final de 9). Las etapas de 7 llevan hasta ese destino completo.
 3. Que cada número clínico (días de VM, fracaso de extubación, PVE, atenciones, REM) dé **lo mismo** que hoy, o
    que la diferencia esté declarada y aprobada por Diego.
 4. Mudar los datos reales desde el 1-ago-2026 sin perder ni duplicar nada, con el traslado ensayado sobre
@@ -445,15 +445,12 @@ indicador que cambia sin declarar, el servidor caído más de 20 minutos, o una 
 4. ¿Diego acepta el congelamiento de dos semanas antes del corte (6.9)?
 5. ¿Qué plazo de conservación exige el hospital para estos registros?
 6. ¿Pulse sigue en uso, o se retira en la mudanza?
-7. Excepciones de la tabla de cobertura del mapa de datos (parte 4). Las llaves, secretos, cachés, la hoja
-   temporal `_llaves_para_rce`, la cola `MOVIL_PENDIENTES_RCE` (se vacía antes) y los respaldos de Drive (los
-   reemplaza el respaldo del servidor; se guarda el último como respaldo de la mudanza) **no se mudan**: decisión
-   mía, porque no son datos clínicos. Quedan cuatro para Manuel:
-   - `TURNOS` e `IMPORTAR`: no se ve uso en el código. Propuesta: mirar si tienen filas; vacías no se mudan.
-   - `REM_28`: es un formulario que se vuelve a generar desde los datos. Propuesta: guardar cada REM mensual
-     emitido como archivo, por si el hospital pide el que se envió.
-   - PDF de gases del laboratorio: traen nombre y RUT. Propuesta: guardar solo los valores, como hoy en
-     `GSA_IMPORTADAS`, y dejar los PDF donde están en Drive.
-
-Respondidas el 9-dic-2026: ensayos con copias reales (6.7), repo y mantención (6.9), cuándo llega el ingreso
+Respondidas el 9-dic-2026: excepciones de la cobertura (abajo), ensayos con copias reales (6.7), repo y mantención (6.9), cuándo llega el ingreso
 con PIN (6.5) y dueño del repo de la app (6.9).
+
+**Excepciones de la tabla de cobertura** (parte 4 del mapa de datos). No se mudan las llaves, secretos y cachés,
+la hoja temporal `_llaves_para_rce`, la cola `MOVIL_PENDIENTES_RCE` (se vacía antes) ni los respaldos de Drive
+(los reemplaza el respaldo del servidor; se guarda el último como respaldo de la mudanza): decisión mía, porque no
+son datos clínicos. Aprobadas por Manuel el 9-dic-2026: `TURNOS` e `IMPORTAR` se revisan y, si están vacías, no se
+mudan; `REM_28` se regenera desde los datos y cada REM mensual emitido se guarda como archivo; de los PDF de gases
+se guardan solo los valores, como hoy, y los PDF quedan en Drive.

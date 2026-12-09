@@ -155,19 +155,23 @@ Esperado: imprime `(2, 2, …)` y `5.2.x`, y la carpeta se borra. **Si falla:** 
 `IMMEDIATE`); la Tarea 1 se reduce a fijar esa ruta y el respaldo usa `sqlite3 .backup`. Se le avisa a Manuel
 antes de seguir. PyMySQL no sirve: Django 5.2 rechaza su versión simulada de `mysqlclient`.
 
-- [ ] **Paso 3: preguntas que solo Manuel responde**
+- [x] **Paso 3: preguntas que solo Manuel responde** (respondidas el 9-dic-2026)
 
-1. **Dirección pública:** ¿`kaptus.ficli.nexsecure.cl` (subdominio de un dominio que ya está en la cuenta)? El
-   subdominio y su certificado Let's Encrypt se crean en el panel de DirectAdmin.
-2. **Origen de la app:** la dirección exacta (esquema y host, sin ruta) desde la que se abre la app de TENS en
-   el teléfono de prueba, para `KAPTUS_ORIGENES`. Según la memoria del proyecto lo vivo es `upstream` en
-   `github.io` (sin verificar cuál de las dos copias usará el teléfono de prueba).
-3. **Destino del respaldo:** ¿Google Drive con `rclone`, igual que Kaironda, en una carpeta propia
-   `kaptus-respaldos`? ¿La misma cuenta de Google?
-4. **Vigía de caídas:** ¿Apps Script en tu cuenta de Google con una planilla propia (propuesta, gratis), o un
-   servicio externo como UptimeRobot (hay que crear la cuenta, la creas tú)?
-5. **Primera cuenta de coordinación:** solo tú, o también otra persona de la jefatura desde el inicio.
-6. **Rotar** el código de invitación de `ficli-app-staging` que imprime el selector (ver hallazgo arriba).
+1. **Dirección pública:** `kaptus.ficli.nexsecure.cl` **(decidido por Manuel)**. El subdominio y su certificado
+   Let's Encrypt se crean en el panel de DirectAdmin (Paso 4).
+2. **Origen de la app (propuesta del agente; Manuel lo dejó a criterio):** `KAPTUS_ORIGENES` lleva los dos
+   orígenes de GitHub Pages, `https://fuentessmanuel.github.io,https://diegonicolasmelo-cell.github.io`, porque
+   aún no se decide desde cuál de las dos copias se publica Kaptus TENS (pendiente P10). En la Tarea 9 se deja
+   uno solo si P10 ya está decidido para entonces. Sin verificar que el fork tenga GitHub Pages activo.
+3. **Respaldo:** Google Drive con `rclone`, igual que Kaironda, en una carpeta propia `kaptus-respaldos`
+   **(Manuel aceptó la propuesta)**. Remoto propuesto: `drive-kaptus:kaptus-respaldos`.
+4. **Vigía de caídas (propuesta del agente; Manuel lo dejó a criterio):** Apps Script en la cuenta de Google de
+   Manuel con planilla propia, gratis (Tarea 8). UptimeRobot queda descartado.
+5. **Primeras cuentas de coordinación:** dos, Manuel y Diego Melo, cada una con su propio segundo factor
+   **(decidido por Manuel)**. Ningún correo real va en el repo: se escriben solo en la terminal del servidor al
+   crearlas (Tareas 4 y 9).
+6. **Rotar el código de invitación de `ficli-app-staging`:** **pendiente de Manuel**, fuera del camino crítico
+   de este plan. No bloquea ninguna tarea.
 
 - [ ] **Paso 4: lo que carga o crea Manuel (portón; el agente no ve los valores)**
 
@@ -176,7 +180,7 @@ antes de seguir. PyMySQL no sirve: Django 5.2 rechaza su versión simulada de `m
 | Base `ficli_kaptus` y usuario `ficli_kaptus` con contraseña | Panel DirectAdmin → MySQL Management | Manuel |
 | Subdominio y certificado SSL | Panel DirectAdmin → Subdomains / SSL | Manuel (o el agente con su OK, si el panel tiene acceso por API; sin verificar) |
 | App Python (3.12, raíz `kaptus-app`, URL del subdominio, entrada `passenger_wsgi.py`) | Panel → Setup Python App, o `cloudlinux-selector create` con su OK | agente con OK, **sin** variables de entorno en el panel |
-| `~/kaptus-app/.env` (600): `SECRET_KEY`, `KAPTUS_LLAVE_HASH`, `KAPTUS_PIMIENTA`, `DATABASE_URL`, `ALLOWED_HOSTS`, `KAPTUS_ORIGENES`, `KAPTUS_IP_CABECERA`, `KAPTUS_HTTPS_CABECERA` | por SSH, con su editor | Manuel |
+| `~/kaptus-app/.env` (600): `SECRET_KEY`, `KAPTUS_LLAVE_HASH`, `KAPTUS_PIMIENTA`, `DATABASE_URL`, `ALLOWED_HOSTS`, `KAPTUS_ORIGENES` (los dos de GitHub Pages, Paso 3.2), `KAPTUS_IP_CABECERA`, `KAPTUS_HTTPS_CABECERA` | por SSH, con su editor | Manuel |
 | Llave pública de `age` (el agente la puede ver; la privada **nunca** sale del Mac de Manuel) y remoto de `rclone` | `~/kaptus-respaldo/` | Manuel |
 
 - [ ] **Paso 5: anotar resultados y decisiones en este plan y en el HANDOFF**
@@ -347,7 +351,7 @@ y se escribe dentro de `bajo_candado`. La migración 0005 crea `Intento` y el pe
 ### Tarea 4: Cuentas de coordinación con segundo factor
 
 **Files:**
-- Create: `servidor/coordinacion/{__init__,apps,urls,vistas,formularios,permisos}.py`, `servidor/coordinacion/templates/coordinacion/{base,entrar,segundo_factor}.html`, `servidor/tens/management/commands/kaptus_coordinacion_crear.py`, `servidor/coordinacion/pruebas/test_cuentas.py`
+- Create: `servidor/coordinacion/{__init__,apps,urls,vistas,formularios,permisos}.py`, `servidor/coordinacion/models.py` (`InvitacionCoordinacion`), `servidor/coordinacion/migrations/0001_initial.py`, `servidor/coordinacion/templates/coordinacion/{base,entrar,segundo_factor,invitacion}.html`, `servidor/tens/management/commands/kaptus_coordinacion_crear.py`, `servidor/coordinacion/pruebas/test_cuentas.py`
 - Modify: `servidor/kaptus/settings.py`, `servidor/kaptus/urls.py`, `servidor/tens/vistas.py`
 
 **Interfaces:**
@@ -357,7 +361,13 @@ y se escribe dentro de `bajo_candado`. La migración 0005 crea `Intento` y el pe
   → `/coordinacion/segundo-factor`; sin permiso → 403. Rutas bajo `/coordinacion/`. Comando
   `kaptus_coordinacion_crear --correo X` (pide la contraseña con `getpass` dos veces, crea el usuario con el
   permiso, crea un `TOTPDevice` confirmado e imprime el QR del `otpauth://` en la terminal con `segno`, **una**
-  vez; no acepta la contraseña por argumento).
+  vez; no acepta la contraseña por argumento). Con `--invitar` no pide contraseña: crea el usuario sin contraseña
+  utilizable y con el permiso, y imprime **una vez** un enlace de un solo uso
+  `https://<dominio>/coordinacion/invitacion/<token>` que vence en 24 h (se guarda solo la huella sha256 del
+  token, en el modelo nuevo `InvitacionCoordinacion(usuario, huella, vence, usada_en)`). En esa página la persona
+  invitada pone su contraseña, escanea **su** QR y confirma un código TOTP; recién entonces el dispositivo queda
+  confirmado y la invitación usada. Así la segunda cuenta (Diego) tiene su propio segundo factor sin que Manuel
+  vea su contraseña ni su QR.
 - Ajustes: `INSTALLED_APPS` suma `django.contrib.auth`, `contenttypes`, `sessions`, `messages`, `django_otp`,
   `django_otp.plugins.otp_totp`, `coordinacion`; `MIDDLEWARE` suma `SecurityMiddleware`, `SessionMiddleware`,
   `CsrfViewMiddleware`, `AuthenticationMiddleware`, `OTPMiddleware`, `MessageMiddleware`,
@@ -377,6 +387,9 @@ def test_sin_permiso_administrar_da_403(client, usuario_verificado_sin_permiso):
 def test_cinco_contraseñas_erradas_cortan_la_cuenta_15_minutos(client, coordinadora): ...
 def test_codigo_totp_repetido_no_sirve_dos_veces(client, coordinadora_con_totp): ...
 def test_comando_crear_no_acepta_contraseña_por_argumento(): ...           # CommandError si llega --password
+def test_invitacion_crea_dispositivo_propio_y_se_usa_una_vez(client): ...  # contraseña + TOTP válido → entra; 2º uso → 404
+def test_invitacion_vencida_o_con_codigo_errado_no_confirma(client): ...   # 24 h + 1 s → 404; TOTP errado → sin dispositivo confirmado
+def test_invitacion_guarda_solo_la_huella_del_token(): ...                 # el token impreso no está en la base
 def test_cookie_de_sesion_secure_httponly_strict_sin_debug(...): ...
 ```
 (`client_sin_csrf_estricto` = `Client(enforce_csrf_checks=True)`.)
@@ -607,9 +620,13 @@ le dice exactamente qué pegar.
   Comprobar `KAPTUS_IP_CABECERA` y `KAPTUS_HTTPS_CABECERA`: con una petición de prueba, `limite` debe anotar la IP
   pública del Mac de Manuel (no la de LiteSpeed) y `/coordinacion/entrar` debe servirse por HTTPS sin bucle de
   redirección. Si no, se ajustan en `.env` (lo hace Manuel) y se repite.
-- [ ] **Paso 6: primera cuenta de coordinación** — Manuel corre en su terminal
+- [ ] **Paso 6: las dos cuentas de coordinación** — Manuel corre en su terminal, por SSH:
   `cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py kaptus_coordinacion_crear --correo <el suyo>`
-  y escanea el QR. El agente no ve la contraseña ni el QR.
+  y escanea su QR. Después
+  `~/virtualenv/kaptus-app/3.12/bin/python manage.py kaptus_coordinacion_crear --correo <el de Diego> --invitar`
+  y le hace llegar a Diego el enlace por un canal privado; Diego pone su contraseña y escanea **su** QR antes de
+  24 h. El agente no ve contraseñas, QR ni el enlace. Se comprueba sin verlos: dos cuentas con el permiso
+  `tens.administrar` y un dispositivo TOTP confirmado cada una (conteo de solo lectura con `manage.py shell -c`).
 - [ ] **Paso 7 (portón): instalar el crontab** — con OK de Manuel, se agrega `crontab.txt` al crontab actual
   sin tocar las líneas de Kaironda (respaldo del crontab previo en `~/kaptus-data/`).
 - [ ] **Paso 8: criterio de la etapa (diseño §7)** — Manuel, desde la pantalla de coordinación, da de alta su
@@ -628,7 +645,7 @@ le dice exactamente qué pegar.
 ## Solo en dispositivo real
 
 - Tarea 9, Paso 8: anotar desde un teléfono real con la app instalada (requiere el teléfono de Manuel).
-- Tarea 4/9: escanear el QR del segundo factor (requiere la app de autenticación de Manuel).
+- Tarea 4/9: escanear el QR del segundo factor (requiere la app de autenticación de Manuel y, para su cuenta, la de Diego).
 
 ## Autorrevisión (hecha al escribir)
 

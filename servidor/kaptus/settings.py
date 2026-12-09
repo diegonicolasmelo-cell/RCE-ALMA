@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -43,7 +44,11 @@ if not ALLOWED_HOSTS:
     )
 
 INSTALLED_APPS = ["tens"]
-MIDDLEWARE = ["django.middleware.common.CommonMiddleware"]
+# SecurityMiddleware aplica la redirección a HTTPS, HSTS, nosniff y la política de referencia (sin él no valen).
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.middleware.common.CommonMiddleware",
+]
 # El cuerpo puede llegar a 5 000 000 de caracteres (hasta 20 MB en UTF-8); la vista aplica el tope y responde FORMATO.
 DATA_UPLOAD_MAX_MEMORY_SIZE = 20_000_000
 ROOT_URLCONF = "kaptus.urls"
@@ -117,3 +122,51 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 USE_TZ = True
 TIME_ZONE = "UTC"
 LANGUAGE_CODE = "es"
+
+
+def _ip_cabecera(texto):
+    """Acepta «X-Forwarded-For» o «HTTP_X_FORWARDED_FOR» y devuelve la clave de request.META (vacío = REMOTE_ADDR)."""
+    texto = texto.strip()
+    if not texto:
+        return ""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", texto):
+        raise ImproperlyConfigured("KAPTUS_IP_CABECERA solo admite letras, números, «-» y «_».")
+    clave = texto.upper().replace("-", "_")
+    return clave if clave.startswith("HTTP_") else "HTTP_" + clave
+
+
+# Origen de la IP del cliente (la lee la Tarea 3): vacío = REMOTE_ADDR; si no, la clave de request.META de la
+# cabecera de la que se toma el ÚLTIMO valor (el que añadió el proxy de confianza).
+KAPTUS_IP_CABECERA = _ip_cabecera(os.environ.get("KAPTUS_IP_CABECERA", ""))
+
+
+def _cabecera_https(texto):
+    """«NOMBRE=valor» -> (NOMBRE, valor) para SECURE_PROXY_SSL_HEADER; vacío -> None (se confía en is_secure())."""
+    texto = texto.strip()
+    if not texto:
+        return None
+    nombre, separador, valor = texto.partition("=")
+    nombre, valor = nombre.strip(), valor.strip()
+    if not separador or not nombre or not valor:
+        raise ImproperlyConfigured("KAPTUS_HTTPS_CABECERA debe tener la forma NOMBRE=valor.")
+    return (nombre, valor)
+
+
+SECURE_PROXY_SSL_HEADER = _cabecera_https(os.environ.get("KAPTUS_HTTPS_CABECERA", ""))
+
+# Con DEBUG apagado: solo HTTPS, cookies seguras y cabeceras de endurecimiento. Con DEBUG (pruebas, local) nada
+# de esto aplica, para no redirigir el servidor local ni las pruebas.
+if not DEBUG:
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_HTTPONLY = True
+    CSRF_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Strict"
+    CSRF_COOKIE_SAMESITE = "Strict"
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+    SECURE_HSTS_PRELOAD = False
+    X_FRAME_OPTIONS = "DENY"
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = "same-origin"

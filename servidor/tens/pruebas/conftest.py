@@ -30,6 +30,31 @@ def settings_sin_secretos(monkeypatch):
     sys.modules.pop("kaptus.settings", None)
 
 
+@pytest.fixture
+def settings_produccion(monkeypatch):
+    """Recarga `kaptus.settings` con DEBUG vacío y variables de ensayo (sin secretos reales) y devuelve el módulo.
+    Al terminar restaura el módulo original para no contaminar otras pruebas."""
+    original = sys.modules.get("kaptus.settings")
+    for nombre, valor in {
+        "DEBUG": "", "SECRET_KEY": "ensayo-secret", "KAPTUS_LLAVE_HASH": "ensayo-hash",
+        "KAPTUS_PIMIENTA": "ensayo-pimienta", "ALLOWED_HOSTS": "kaptus.e.test",
+        "KAPTUS_HTTPS_CABECERA": "", "KAPTUS_IP_CABECERA": "",
+    }.items():
+        monkeypatch.setenv(nombre, valor)
+
+    def importar():
+        sys.modules.pop("kaptus.settings", None)
+        return importlib.import_module("kaptus.settings")
+
+    modulo = importar()
+    modulo.recargar = importar
+    yield modulo
+    monkeypatch.undo()
+    sys.modules.pop("kaptus.settings", None)
+    if original is not None:
+        sys.modules["kaptus.settings"] = original
+
+
 # ---------------------------------------------------------------------------
 # Ingreso y sesiones (Tarea 4). Imitan preparar()/pedir()/activar()/registro() de logica.test.ts.
 # ---------------------------------------------------------------------------

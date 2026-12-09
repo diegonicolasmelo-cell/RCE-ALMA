@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CONFIG_POR_DEFECTO, relojDesfasado } from "./core";
-import type { ConfigTens, RegistroTens, Totales } from "./core";
+import type { ClasePerdida, ConfigTens, RegistroTens, Totales } from "./core";
 import { BaseTens, guardarMetaTens, leerMetaTens } from "./datos/db";
 import { crearApiTens } from "./datos/api";
 import type { ApiTens, RespuestaEntrar } from "./datos/api";
@@ -30,7 +30,7 @@ import { BarraEstado } from "./ui/BarraEstado";
 export type Vista =
   | { p: "camas" }
   | { p: "paciente"; pid: string }
-  | { p: "anotar"; pid: string; tipo: "TEMPERATURA" | "PERDIDA"; corrige: RegistroTens | null }
+  | { p: "anotar"; pid: string; tipo: "TEMPERATURA" | "PERDIDA"; corrige: RegistroTens | null; clase: ClasePerdida | null }
   | { p: "resumen"; pid: string };
 
 /** Correo de quien tiene la sesión: el servidor lo usa como `autor` (sirve para R24 y para mostrar «tú»). */
@@ -258,17 +258,18 @@ export function App() {
           yo={correo}
           db={db}
           alVolver={volver}
-          alAnotar={(tipo, corrige) => navegar({ p: "anotar", pid: paciente.pid, tipo, corrige })}
+          alAnotar={(tipo, corrige, clase) => navegar({ p: "anotar", pid: paciente.pid, tipo, corrige, clase: clase ?? null })}
           alResumen={() => navegar({ p: "resumen", pid: paciente.pid })}
           alGuardado={() => { recargar(); sincronizarYa(); }}
         />
       )}
       {vista.p === "anotar" && paciente && (
         <Anotar
-          key={`${vista.tipo}-${vista.corrige?.id ?? "nuevo"}`}
+          key={`${vista.tipo}-${vista.clase ?? ""}-${vista.corrige?.id ?? "nuevo"}`}
           paciente={paciente}
           tipo={vista.tipo}
           corrige={vista.corrige}
+          claseFija={vista.corrige ? null : vista.clase}
           datos={datos}
           yo={correo}
           db={db}

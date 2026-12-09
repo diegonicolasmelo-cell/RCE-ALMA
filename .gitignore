@@ -14,3 +14,7 @@ __pycache__/
 
 # Lo escribe empaquetar.sh; nunca se versiona
 servidor/VERSION
+
+# Paquetes de servidor/despliegue/empaquetar.sh
+kaptus-*.tar.gz
+kaptus-*.tar.gz.sha256

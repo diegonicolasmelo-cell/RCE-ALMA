@@ -1,5 +1,6 @@
 import os
 import re
+from datetime import timedelta
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -138,6 +139,12 @@ def _ip_cabecera(texto):
 # Origen de la IP del cliente (la lee la Tarea 3): vacío = REMOTE_ADDR; si no, la clave de request.META de la
 # cabecera de la que se toma el ÚLTIMO valor (el que añadió el proxy de confianza).
 KAPTUS_IP_CABECERA = _ip_cabecera(os.environ.get("KAPTUS_IP_CABECERA", ""))
+
+# Límite de intentos (diferencia deliberada 6): (máximo, ventana). Pasado el máximo, entrar/activar (fallos) o toda
+# petición (peticiones) responden OCUPADO_REINTENTAR y se audita «limite».
+KAPTUS_LIMITE_FALLOS_ORIGEN = (20, timedelta(minutes=15))
+KAPTUS_LIMITE_FALLOS_CORREO = (10, timedelta(minutes=15))
+KAPTUS_LIMITE_PETICIONES_ORIGEN = (600, timedelta(minutes=1))
 
 
 def _cabecera_https(texto):

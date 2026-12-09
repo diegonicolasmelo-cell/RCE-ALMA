@@ -23,13 +23,13 @@ def test_cuerpo_de_mas_de_5_mb_es_formato(client):  # Foco 3
     assert r.status_code == 200 and r.json() == {"ok": False, "error": "FORMATO"}
 
 
-def test_cuerpo_justo_bajo_el_tope_llega_a_la_llave(client, llave):
+def test_cuerpo_justo_bajo_el_tope_llega_a_la_llave(client, llave, db):
     cuerpo = '{"llave": "' + "a" * 4_000_000 + '"}'
     r = client.post("/", data=cuerpo, content_type="text/plain")
     assert r.status_code == 200 and r.json() == {"ok": False, "error": "LLAVE"}
 
 
-def test_error_interno_no_filtra_detalle(client, llave, monkeypatch, caplog):  # Foco 3
+def test_error_interno_no_filtra_detalle(client, llave, db, monkeypatch, caplog):  # Foco 3
     from tens.servicio import sincronizar
 
     def falla(cuerpo, ahora):
@@ -53,12 +53,12 @@ def test_llave_equivocada_accion_inexistente_y_sesion_inventada(client, llave, d
     assert r.json() == {"ok": False, "error": "SESION"}
 
 
-def test_sin_llave_o_con_accion_que_no_es_texto(client, llave):
+def test_sin_llave_o_con_accion_que_no_es_texto(client, llave, db):
     assert _post(client, {"accion": "entrar"}).json() == {"ok": False, "error": "LLAVE"}
     assert _post(client, {"llave": llave, "accion": ["entrar"]}).json() == {"ok": False, "error": "ACCION"}
 
 
-def test_la_raiz_y_exec_son_la_misma_vista(client, llave):
+def test_la_raiz_y_exec_son_la_misma_vista(client, llave, db):
     for ruta in ("/", "/exec"):
         assert _post(client, {"llave": llave}, ruta=ruta).json() == {"ok": False, "error": "ACCION"}
 
@@ -149,7 +149,7 @@ def test_excepcion_al_leer_el_cuerpo_es_interno(client, monkeypatch):
     assert b"secreto" not in r.content
 
 
-def test_tope_se_mide_en_unidades_utf16(client, llave):
+def test_tope_se_mide_en_unidades_utf16(client, llave, db):
     envoltura = 11 + 2  # '{"llave": "' + '"}'
     # Justo 5 000 000 unidades (los emojis valen 2): pasa a la llave.
     relleno = "😀" * 2_499_993 + "a"

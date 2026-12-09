@@ -145,7 +145,7 @@ def test_0004_convierte_todas_las_tablas_de_tens_en_mysql():
     editor = _EditorEspia("mysql")
     _migracion_0004().colacion_binaria(apps, editor)
     tablas = sorted(m._meta.db_table for m in apps.get_app_config("tens").get_models())
-    assert len(tablas) == 8
+    assert len(tablas) == 9  # con tens_intento (0005); en la migración real la 0004 ve solo las 8 de entonces
     assert editor.sql == (
         ["SET FOREIGN_KEY_CHECKS = 0"]
         + [f"ALTER TABLE `{t}` CONVERT TO CHARACTER SET utf8mb4 COLLATE {COLACION}" for t in tablas]
@@ -172,6 +172,42 @@ def test_0004_reactiva_las_llaves_aunque_falle_un_alter():
     with pytest.raises(OperationalError):
         _migracion_0004().colacion_binaria(apps, editor)
     assert editor.sql[-1] == "SET FOREIGN_KEY_CHECKS = 1"
+
+
+# ---------------------------------------------------------------------------
+# Migración 0005: tens_intento nace con la colación por defecto; se convierte como la 0004
+# ---------------------------------------------------------------------------
+
+def _migracion_0005():
+    return importlib.import_module("tens.migrations.0005_intento_y_permiso")
+
+
+def test_0005_no_hace_nada_fuera_de_mysql():
+    from django.apps import apps
+
+    editor = _EditorEspia("sqlite")
+    _migracion_0005().colacion_intento(apps, editor)
+    assert editor.sql == []
+
+
+def test_0005_convierte_solo_tens_intento_en_mysql():
+    from django.apps import apps
+
+    editor = _EditorEspia("mysql")
+    _migracion_0005().colacion_intento(apps, editor)
+    assert editor.sql == [
+        "SET FOREIGN_KEY_CHECKS = 0",
+        f"ALTER TABLE `tens_intento` CONVERT TO CHARACTER SET utf8mb4 COLLATE {COLACION}",
+        "SET FOREIGN_KEY_CHECKS = 1",
+    ]
+
+
+def test_0005_corre_fuera_de_transaccion_y_despues_de_crear_la_tabla():
+    from django.db import migrations
+
+    ops = _migracion_0005().Migration.operations
+    assert isinstance(ops[0], migrations.CreateModel) and ops[0].name == "Intento"
+    assert isinstance(ops[-1], migrations.RunPython) and ops[-1].atomic is False
 
 
 # ---------------------------------------------------------------------------
@@ -220,7 +256,7 @@ def test_tablas_y_columnas_de_tens_con_colacion_binaria_sin_relleno():
         c.execute("SELECT TABLE_NAME, COLUMN_NAME, COLLATION_NAME FROM information_schema.COLUMNS "
                   "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'tens\\_%%' AND COLLATION_NAME IS NOT NULL")
         columnas = c.fetchall()
-    assert len(tablas) == 8
+    assert len(tablas) == 9 and "tens_intento" in tablas  # la 0005 convierte también la tabla nueva
     assert set(tablas.values()) == {COLACION}
     assert columnas and {col for _, _, col in columnas} == {COLACION}
 
@@ -261,3 +297,19 @@ def test_candado_tomado_por_otro_proceso_responde_ocupado():
     assert fallas == []
     assert r == acceso.error("OCUPADO_REINTENTAR")
     assert acceso.bajo_candado(lambda: {"ok": True}) == {"ok": True}
+
+
+@solo_mariadb
+@pytest.mark.django_db
+def test_clave_de_intento_distingue_mayusculas_y_espacio_final():
+    """Foco 1 y 5: «p:o:host-a», «p:o:HOST-A» y «p:o:host-a » son tres contadores distintos."""
+    from datetime import timedelta
+
+    from tens.pruebas.fabrica import AHORA
+    from tens.servicio import limite
+
+    limite.anotar("p:o:host-a", AHORA)
+    ventana = timedelta(minutes=15)
+    assert limite.excedido("p:o:host-a", AHORA, 1, ventana) is True
+    assert limite.excedido("p:o:HOST-A", AHORA, 1, ventana) is False
+    assert limite.excedido("p:o:host-a ", AHORA, 1, ventana) is False

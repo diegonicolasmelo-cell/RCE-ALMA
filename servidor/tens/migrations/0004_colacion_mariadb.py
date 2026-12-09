@@ -6,15 +6,12 @@ from django.db import migrations
 COLACION = "utf8mb4_nopad_bin"
 
 
-def colacion_binaria(apps, schema_editor):
+def convertir(schema_editor, tablas) -> None:
+    """ALTER … CONVERT TO utf8mb4_nopad_bin de cada tabla dada (solo en MariaDB/MySQL). La usa también la 0005."""
     conexion = schema_editor.connection
     if conexion.vendor != "mysql":
         return
     nombre = conexion.ops.quote_name
-    tablas = sorted(
-        m._meta.db_table for m in apps.get_app_config("tens").get_models()
-        if m._meta.managed and not m._meta.proxy
-    )
     # Hoy ninguna llave foránea es de texto (Sesion.persona apunta a un entero), pero si alguna lo fuera, convertir
     # una tabla antes que la otra dejaría la llave con colaciones distintas y MariaDB rechazaría el ALTER.
     schema_editor.execute("SET FOREIGN_KEY_CHECKS = 0")
@@ -25,6 +22,16 @@ def colacion_binaria(apps, schema_editor):
             )
     finally:
         schema_editor.execute("SET FOREIGN_KEY_CHECKS = 1")
+
+
+def colacion_binaria(apps, schema_editor):
+    if schema_editor.connection.vendor != "mysql":
+        return
+    tablas = sorted(
+        m._meta.db_table for m in apps.get_app_config("tens").get_models()
+        if m._meta.managed and not m._meta.proxy
+    )
+    convertir(schema_editor, tablas)
 
 
 class Migration(migrations.Migration):

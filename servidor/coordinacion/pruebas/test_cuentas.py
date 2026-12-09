@@ -15,7 +15,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection
 from django.test import Client
-from django_otp.oath import totp
+from django_otp.oath import TOTP, totp
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from coordinacion.models import InvitacionCoordinacion
@@ -41,6 +41,10 @@ def _usuario(correo, permiso=True, totp_confirmado=False):
 
 def _codigo(d, desfase=0):
     return f"{(totp(d.bin_key, d.step, d.t0, d.digits, d.drift) + desfase) % 10 ** d.digits:06d}"
+
+
+def totp_t(d):
+    return TOTP(d.bin_key, d.step, d.t0, d.digits, d.drift).t()
 
 
 def _entrar(client, correo, clave=CLAVE, **extra):
@@ -166,8 +170,8 @@ def test_codigo_totp_repetido_no_sirve_dos_veces(client, coordinadora_con_totp):
     codigo = _codigo(d)
     _entrar(client, u.username)
     assert _segundo(client, codigo).status_code == 302
-    d.refresh_from_db()
-    assert d.last_t >= 0  # django-otp anotó el paso usado
+    t_usado = TOTPDevice.objects.get(pk=d.pk).last_t
+    assert t_usado == totp_t(d)  # django-otp anotó el paso de este código
     client.post("/coordinacion/salir")
     assert client.get("/coordinacion/")["Location"] == "/coordinacion/entrar"
     _entrar(client, u.username)
@@ -250,7 +254,7 @@ def test_auditoria_de_entrar_y_fallar_sin_contraseña_ni_codigo(client, coordina
 # ---------------------------------------------------------------------------
 
 def test_comando_crear_no_acepta_contraseña_por_argumento(db):
-    for opcion in ("--password", "--contrasena"):
+    for opcion in ("--password", "--contrasena", "--contraseña", "--clave"):
         with pytest.raises(CommandError):
             call_command("kaptus_coordinacion_crear", "--correo", "m@e.test", opcion, "x")
     assert not get_user_model().objects.filter(username="m@e.test").exists()
@@ -308,7 +312,7 @@ def test_invitacion_crea_dispositivo_propio_y_se_usa_una_vez(client, db, url_pub
 
     r = client.get(ruta)
     assert r.status_code == 200 and "no-store" in r["Cache-Control"]
-    assert r["Referrer-Policy"] == "no-referrer"
+    assert r.get("Referrer-Policy") != "no-referrer"  # rompería el POST por CSRF (Origin: null)
     assert "<svg" in r.content.decode()  # el QR propio, sin JavaScript
     assert "<script" not in r.content.decode()
     d = TOTPDevice.objects.get(user=u, confirmed=False)
@@ -408,3 +412,66 @@ def test_la_cookie_que_sale_lleva_las_banderas(client, coordinadora, settings, s
 def test_existe_el_permiso_tens_administrar_despues_de_migrar(db):
     p = Permission.objects.get(content_type__app_label="tens", codename="administrar")
     assert p.content_type.model == "persona"
+
+
+# ---------------------------------------------------------------------------
+# Ronda 1 de revisión: CSRF real sobre HTTPS y rotación de la sesión
+# ---------------------------------------------------------------------------
+
+SITIO = "kaptus.e.test"
+CABECERAS = {"secure": True, "HTTP_HOST": SITIO, "HTTP_ORIGIN": "https://" + SITIO,
+             "HTTP_REFERER": "https://" + SITIO + "/coordinacion/entrar"}
+
+
+def _token_csrf(respuesta):
+    m = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', respuesta.content.decode())
+    assert m, "el formulario trae el token CSRF"
+    return m.group(1)
+
+
+@pytest.fixture
+def navegador(settings):
+    """Como un navegador sobre HTTPS: CSRF estricto, host de ensayo y cabeceras Origin/Referer del sitio."""
+    settings.ALLOWED_HOSTS = [SITIO]
+    return Client(enforce_csrf_checks=True)
+
+
+def test_entrar_en_dos_pasos_con_csrf_real_sobre_https(navegador, coordinadora_con_totp):
+    u, d = coordinadora_con_totp
+    r = navegador.get("/coordinacion/entrar", **CABECERAS)
+    r = navegador.post("/coordinacion/entrar", {"correo": u.username, "contrasena": CLAVE,
+                                                "csrfmiddlewaretoken": _token_csrf(r)}, **CABECERAS)
+    assert r.status_code == 302 and r["Location"] == "/coordinacion/segundo-factor"
+    r = navegador.get("/coordinacion/segundo-factor", **CABECERAS)
+    r = navegador.post("/coordinacion/segundo-factor", {"codigo": _codigo(d), "csrfmiddlewaretoken": _token_csrf(r)},
+                       **CABECERAS)
+    assert r.status_code == 302 and r["Location"] == "/coordinacion/"
+    assert navegador.get("/coordinacion/", **CABECERAS).status_code == 200
+
+
+def test_invitacion_completa_con_csrf_real_sobre_https(navegador, db, url_publica, capsys):
+    ruta, token, _ = _invitar("diego@e.test", capsys)
+    r = navegador.get(ruta, **CABECERAS)
+    assert r.status_code == 200
+    d = TOTPDevice.objects.get(user__username="diego@e.test", confirmed=False)
+    datos = {"contrasena": CLAVE, "contrasena2": CLAVE, "codigo": _codigo(d), "csrfmiddlewaretoken": _token_csrf(r)}
+    nulo = dict(CABECERAS, HTTP_ORIGIN="null")
+    assert navegador.post(ruta, datos, **nulo).status_code == 403  # lo que pasaría con Referrer-Policy no-referrer
+    r = navegador.post(ruta, datos, **dict(CABECERAS, HTTP_REFERER="https://" + SITIO + ruta))
+    assert r.status_code == 302 and r["Location"] == "/coordinacion/"
+    assert navegador.get("/coordinacion/", **CABECERAS).status_code == 200
+
+
+def test_la_clave_de_sesion_cambia_tras_la_contraseña_y_tras_el_totp(client, coordinadora_con_totp):
+    u, d = coordinadora_con_totp
+    client.get("/coordinacion/entrar")
+    client.session.save()  # una sesión anónima previa (la que intentaría fijar un atacante)
+    s = client.session
+    s["marca"] = 1
+    s.save()
+    antes = client.cookies["sessionid"].value
+    _entrar(client, u.username)
+    tras_contraseña = client.cookies["sessionid"].value
+    _segundo(client, _codigo(d))
+    tras_totp = client.cookies["sessionid"].value
+    assert len({antes, tras_contraseña, tras_totp}) == 3

@@ -33,8 +33,8 @@ def normalizar(correo: object) -> str:
 
 
 def huella(token: str) -> str:
-    """sha256 del token en hex, siempre en minúsculas (no depende de la colación de la base)."""
-    return hashlib.sha256(token.encode("utf-8", "surrogatepass")).hexdigest().lower()
+    """sha256 del token en hex (hexdigest ya es minúscula: no depende de la colación de la base)."""
+    return hashlib.sha256(token.encode("utf-8", "surrogatepass")).hexdigest()
 
 
 def clave_cuenta(correo: str) -> str:
@@ -85,10 +85,16 @@ def invitacion_vigente(token: str, ahora, bloquear: bool = False) -> "Invitacion
     return filas.filter(huella=huella(token), usada_en__isnull=True, vence__gte=ahora).first()
 
 
-def dispositivo_por_confirmar(usuario) -> TOTPDevice:
-    """El TOTP sin confirmar de la invitación; se crea la primera vez (recargar la página no cambia el QR)."""
-    d = TOTPDevice.objects.filter(user=usuario, confirmed=False).order_by("id").first()
-    return d or TOTPDevice.objects.create(user=usuario, name="invitacion", confirmed=False)
+def dispositivo_por_confirmar(token: str, ahora) -> "TOTPDevice | None":
+    """El TOTP sin confirmar de la invitación; se crea la primera vez (recargar la página no cambia el QR).
+    Serializado con la fila de la invitación bloqueada: dos visitas simultáneas no crean dos dispositivos, y se
+    vuelve a comprobar dentro de la transacción que siga sin usar y vigente (None si no)."""
+    with transaction.atomic():
+        inv = invitacion_vigente(token, ahora, bloquear=True)
+        if inv is None:
+            return None
+        d = TOTPDevice.objects.filter(user=inv.usuario, confirmed=False).order_by("id").first()
+        return d or TOTPDevice.objects.create(user=inv.usuario, name="invitacion", confirmed=False)
 
 
 def usar_invitacion(token: str, contrasena: str, codigo: str, ahora):

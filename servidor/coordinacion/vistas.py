@@ -152,8 +152,10 @@ def invitacion(request, token):
         except cuentas.Ocupado:
             error = OCUPADO
         formulario = InvitacionFormulario(usuario=usuario)  # vacío: ni la contraseña ni el código vuelven
-    dispositivo = cuentas.dispositivo_por_confirmar(usuario)
-    r = _pagina(request, "coordinacion/invitacion.html",
-                {"formulario": formulario, "error": error, "correo": usuario.get_username(), **_qr(dispositivo)})
-    r["Referrer-Policy"] = "no-referrer"
-    return r
+    dispositivo = cuentas.dispositivo_por_confirmar(token, ahora)
+    if dispositivo is None:  # la invitación se usó o venció entre medio
+        raise Http404()
+    # Sin Referrer-Policy propia: rige la global same-origin (con no-referrer el POST llegaría con Origin: null y
+    # CSRF lo rechazaría en HTTPS). La página no carga nada externo, así que el token no sale a terceros.
+    return _pagina(request, "coordinacion/invitacion.html",
+                   {"formulario": formulario, "error": error, "correo": usuario.get_username(), **_qr(dispositivo)})

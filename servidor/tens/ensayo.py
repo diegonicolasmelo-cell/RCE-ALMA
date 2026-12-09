@@ -5,10 +5,11 @@ Solo con KAPTUS_ENSAYO encendido (si no, las rutas responden 404). Rutas de cont
   POST /_ensayo/reloj         {iso:"..."} fija la hora del servidor (sigue corriendo desde ahí); {iso:null} la real
   POST /_ensayo/apagar-censo  {apagado?:boolean} simula el RCE caído (por defecto true)
   GET  /_ensayo/registros     los registros guardados (sin archivados), como la hoja REGISTROS
+  GET  /_ensayo/pertenencias  la hoja PERTENENCIAS (con el correo del autor, que no va a los teléfonos)
 
 Como el disparador de un minuto, el censo se refresca desde CensoEnsayo al atender una petición si pasaron más
 de 60 s (de reloj real, como setInterval) desde el último refresco y no está apagado.
-Solo datos ficticios: dos personas de ensayo y seis camas pid-01…pid-06.
+Solo datos ficticios: tres personas de ensayo y seis camas pid-01…pid-06.
 """
 import json
 import time
@@ -31,6 +32,7 @@ CADA_SEGUNDOS = 60
 PERSONAS = [
     {"correo": "tens1@ensayo.cl", "nombre": "TENS Uno (ensayo)", "turno": "T1", "rol": "TENS", "estado": "ACTIVA"},
     {"correo": "tens2@ensayo.cl", "nombre": "TENS Dos (ensayo)", "turno": "T2", "rol": "TENS", "estado": "ACTIVA"},
+    {"correo": "tens3@ensayo.cl", "nombre": "TENS Tres (ensayo)", "turno": "T3", "rol": "TENS", "estado": "ACTIVA"},
 ]
 # (pid, cama, días antes, hora local, sexo, edad), como censoInicial() del servidor de ensayo.
 CAMAS = [("pid-01", 1, 3, 10, "F", 67), ("pid-02", 2, 2, 15, "M", 54), ("pid-03", 3, 5, 9, "M", 71),
@@ -134,7 +136,7 @@ def reemplazar_censo(filas: list) -> dict:
 # ---------------------------------------------------------------------------
 
 def sembrar() -> None:
-    """Dos personas activadas con PIN 1234 y seis camas, como preparar(). Requiere una base vacía."""
+    """Tres personas activadas con PIN 1234 y seis camas, como preparar(). Requiere una base vacía."""
     ahora = reloj.ahora()
     for datos in PERSONAS:
         Persona.objects.create(**datos)
@@ -226,7 +228,14 @@ def _registros(_):
     return _responder(200, {"ok": True, "registros": [registro_a_json(f) for f in filas]})
 
 
+def _pertenencias(_):
+    from tens.servicio import pertenencias
+
+    return _responder(200, {"ok": True, "pertenencias": pertenencias.todas()})
+
+
 vista_censo = _control(_censo)
 vista_reloj = _control(_reloj)
 vista_apagar_censo = _control(_apagar)
 vista_registros = _control(_registros, metodo="GET")
+vista_pertenencias = _control(_pertenencias, metodo="GET")

@@ -8,7 +8,7 @@ from tens.models import CensoEnsayo, Paciente, Persona
 from tens.pruebas.conftest import LLAVE, PIN
 
 RUTAS = [("post", "/_ensayo/censo"), ("post", "/_ensayo/reloj"), ("post", "/_ensayo/apagar-censo"),
-         ("get", "/_ensayo/registros")]
+         ("get", "/_ensayo/registros"), ("get", "/_ensayo/pertenencias")]
 
 
 def _post(client, ruta, cuerpo):
@@ -147,6 +147,36 @@ def test_registros_de_ensayo_lista_lo_guardado(client, ensayo, dotacion, persona
     assert r.status_code == 200 and r.json() == {"ok": False, "error": "FORMATO"}
 
 
+def test_pertenencias_de_ensayo_lista_la_hoja_con_correo(client, ensayo, dotacion, persona_activa, censo_de_seis):
+    """GET /_ensayo/pertenencias: la hoja PERTENENCIAS tal cual (como almacen.leer), con el correo del autor."""
+    persona_activa("tens1@ensayo.cl")
+    sesion = _entrar(client)["sesion"]
+    escrito = reloj.ahora().isoformat()
+    filas = [{"id": "p-1", "pid": "pid-01", "tipo": "VERSION", "texto": "Lentes\nAudífonos", "previo": None,
+              "escritoEn": escrito},
+             {"id": "p-2", "pid": "pid-01", "tipo": "VERSION", "texto": "Lentes", "previo": "p-1",
+              "escritoEn": escrito}]
+    r = _post(client, "/exec", {"llave": LLAVE, "accion": "sincronizar", "sesion": sesion, "registros": [],
+                                "desde": "", "pertenencias": filas}).json()
+    assert r["pertenencias"]["aceptados"] == ["p-1", "p-2"]
+    assert all("correo" not in f for f in r["pertenencias"]["filas"])
+
+    r = client.get("/_ensayo/pertenencias")
+    assert r.status_code == 200
+    cuerpo = r.json()
+    assert cuerpo["ok"] is True and [f["id"] for f in cuerpo["pertenencias"]] == ["p-1", "p-2"]
+    primera = cuerpo["pertenencias"][0]
+    assert list(primera) == ["id", "pid", "cama", "version", "tipo", "texto", "entrega", "recibe", "anticipada",
+                             "cerrada", "previo", "autor", "correo", "escritoEn", "en"]
+    assert primera["correo"] == "tens1@ensayo.cl" and primera["autor"] == "TENS Uno"
+    assert primera["previo"] is None and primera["entrega"] == "" and primera["recibe"] == ""
+    assert primera["anticipada"] is False and primera["cerrada"] is False
+    assert primera["cama"] == 1 and primera["version"] == 1 and primera["texto"] == "Lentes\nAudífonos"
+    assert cuerpo["pertenencias"][1]["previo"] == "p-1" and cuerpo["pertenencias"][1]["version"] == 2
+    # Solo GET, como el servidor de ensayo.
+    assert client.post("/_ensayo/pertenencias", data="{}", content_type="text/plain").status_code == 404
+
+
 def test_siembra_igual_que_el_servidor_de_node(db, llave):
     from tens import ensayo
     from tens.servicio import acceso
@@ -157,9 +187,10 @@ def test_siembra_igual_que_el_servidor_de_node(db, llave):
     assert [(p.correo, p.nombre, p.turno, p.rol, p.estado) for p in personas] == [
         ("tens1@ensayo.cl", "TENS Uno (ensayo)", "T1", "TENS", "ACTIVA"),
         ("tens2@ensayo.cl", "TENS Dos (ensayo)", "T2", "TENS", "ACTIVA"),
+        ("tens3@ensayo.cl", "TENS Tres (ensayo)", "T3", "TENS", "ACTIVA"),
     ]
     assert all(p.pin and not p.codigo_huella and p.fallos == 0 and not p.bloqueada for p in personas)
-    for correo in ("tens1@ensayo.cl", "tens2@ensayo.cl"):
+    for correo in ("tens1@ensayo.cl", "tens2@ensayo.cl", "tens3@ensayo.cl"):
         r = acceso.entrar({"correo": correo, "pin": PIN}, reloj.ahora())
         assert r["ok"] is True
     origen = list(CensoEnsayo.objects.order_by("pid").values_list("pid", "cama", "sexo", "edad"))

@@ -1700,3 +1700,21 @@ html:not(.celular) .mpc{min-height:100vh}
 .sup .velo-inicio{position:fixed;z-index:50}
 .sup .barra-inf.sup-nav-inf{position:fixed;max-width:520px;margin:0 auto}
 .sup-cuerpo{max-width:1120px}
+
+/* 9-dic-2026 (Diego: «el celular horizontal que sea para la hoja de registro y exámenes y que ocupe toda la pantalla»).
+   Con el teléfono girado, la consulta por cama deja la columna de 520 px y toma la pantalla entera; la cabecera y las
+   pestañas van en UNA fila y el pie se achica, para que la altura quede para los datos. */
+@media (orientation:landscape) and (max-height:560px){
+  .consulta-cama{position:fixed;inset:0;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)}
+  .consulta-cama .sabana-cel-cab{grid-column:1;grid-row:1;border-bottom:0;padding:6px 8px;gap:6px}
+  .consulta-cama .sabana-cel-cab h2{font-size:15px;white-space:nowrap}
+  .consulta-cama .sabana-cel-cab .fa-cerrar{width:34px;height:34px}
+  .consulta-cama .fa-pestanas{grid-column:2;grid-row:1;margin:6px 10px 6px 0;align-self:center}
+  .consulta-cama .fa-pestanas button{padding:6px 4px;font-size:13px}
+  .consulta-cama .sabana-cel-extra{grid-column:1/-1;grid-row:2;padding:0 12px 4px}
+  .consulta-cama .sabana-cel-cuerpo{grid-column:1/-1;grid-row:3;min-height:0;border-top:1px solid var(--line)}
+  .consulta-cama .fa-pie{grid-column:1/-1;grid-row:4;padding:4px 10px calc(4px + env(safe-area-inset-bottom,0px))}
+  .consulta-cama .fa-pie .btn{min-height:32px;padding-top:4px;padding-bottom:4px}
+}
+/* La barra de la hoja queda vacía cuando la consulta ya trae sus pestañas: no ocupa altura. */
+.consulta-cama .sv-barra:empty{display:none}

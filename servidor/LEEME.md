@@ -74,6 +74,18 @@ salida trae la semilla TOTP (QR y clave manual) o el enlace con el token, y no d
 registro. El token de invitación va en la URL, así que puede quedar en el log de acceso de LiteSpeed mientras no se
 use: conviene usar el enlace pronto (vence a las 24 h y sirve una sola vez; usado o vencido responde 404).
 
+## Respaldo diario (etapa 2, Tarea 7)
+
+`manage.py kaptus_respaldo` (cron 03:45, `despliegue/crontab.txt`) vuelca la base (`mariadb-dump
+--defaults-extra-file=~/.my.cnf --single-transaction`; con SQLite, `iterdump`), exige la marca final del volcado,
+lo comprime, lo cifra con `age -R` (solo llave pública en el servidor) y lo sube con `rclone` a
+`KAPTUS_RESPALDO_REMOTO` como `diarios/AAAA-MM-DD.sql.gz.age` (y a `mensuales/AAAA-MM` el día 1 o si falta el del
+mes), con su `.huella.json` sin cifrar (conteos y sha256 de pk). Verifica el tamaño subido, rota (30 diarios, 12
+mensuales) y recién ahí escribe `RESPALDO_EN` (lo muestra `/salud`). Cualquier falla sale con código ≠ 0 y stderr
+al correo del cron, sin subir ni rotar. `--solo-local` cifra a `~/kaptus-data/predeploy/` (respaldo previo al
+despliegue). `manage.py kaptus_huella` imprime la huella de la base en JSON. El ensayo de restauración está en
+`despliegue/RESTAURAR.md`.
+
 ## Ensayo y paridad con Logica.gs
 ```bash
 cd servidor

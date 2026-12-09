@@ -170,6 +170,16 @@ AUTH_PASSWORD_VALIDATORS = [
 OTP_TOTP_ISSUER = "Kaptus TENS"
 # Dirección pública del servidor (p. ej. https://kaptus.ejemplo.cl), para el enlace de invitación de coordinación.
 KAPTUS_URL_PUBLICA = os.environ.get("KAPTUS_URL_PUBLICA", "").strip()
+# Respaldo diario cifrado (Tarea 7). Programas y rutas; «~» se expande al usarlas. La contraseña de la base va en
+# KAPTUS_RESPALDO_MYCNF (permisos 600, la carga Manuel), nunca en la línea de comandos ni en el entorno.
+KAPTUS_RESPALDO_VOLCADO = os.environ.get("KAPTUS_RESPALDO_VOLCADO") or "mariadb-dump"
+KAPTUS_RESPALDO_AGE = os.environ.get("KAPTUS_RESPALDO_AGE") or "age"
+KAPTUS_RESPALDO_RCLONE = os.environ.get("KAPTUS_RESPALDO_RCLONE") or "rclone"
+KAPTUS_RESPALDO_DESTINATARIO = os.environ.get("KAPTUS_RESPALDO_DESTINATARIO") or "~/kaptus-respaldo/llave-publica.txt"
+KAPTUS_RESPALDO_REMOTO = (os.environ.get("KAPTUS_RESPALDO_REMOTO") or "").strip()
+KAPTUS_RESPALDO_MYCNF = os.environ.get("KAPTUS_RESPALDO_MYCNF") or "~/.my.cnf"
+KAPTUS_RESPALDO_TMP = os.environ.get("KAPTUS_RESPALDO_TMP") or "~/kaptus-data/tmp"
+KAPTUS_RESPALDO_PREDEPLOY = os.environ.get("KAPTUS_RESPALDO_PREDEPLOY") or "~/kaptus-data/predeploy"
 # Límite de la pantalla de coordinación: contraseñas o códigos errados por cuenta y por origen.
 KAPTUS_LIMITE_COORD_CUENTA = (5, timedelta(minutes=15))
 KAPTUS_LIMITE_COORD_ORIGEN = (20, timedelta(minutes=15))

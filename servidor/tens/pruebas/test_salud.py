@@ -161,14 +161,16 @@ def test_crontab_usa_los_comandos_que_existen():
         assert m, l
         comandos.add(m.group(1))
         assert "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py" in l
-        # Minuto: todo al log (un correo por minuto sería ruido). Noche: solo stdout; stderr llega al correo del cron.
+        # Minuto: todo al log (un correo por minuto sería ruido). Noche y respaldo: solo stdout; stderr llega al
+        # correo del cron.
         if "kaptus_minuto" in l:
             assert l.endswith(">> ~/kaptus-data/cron.log 2>&1")
         else:
             assert l.endswith(">> ~/kaptus-data/cron.log") and "2>" not in l
-    assert comandos == {"kaptus_minuto", "kaptus_noche"}
+    assert comandos == {"kaptus_minuto", "kaptus_noche", "kaptus_respaldo"}
     assert comandos <= set(get_commands())
     assert lineas[0].startswith("* * * * * ") and lineas[1].startswith("20 3 * * * ")
+    assert lineas[2].startswith("45 3 * * * ")
 
 
 def test_sin_secretos_y_sin_debug_no_arranca(settings_sin_secretos):

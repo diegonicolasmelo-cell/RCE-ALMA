@@ -6,3 +6,4 @@ export * from "./sumas";
 export * from "./frescura";
 export * from "./validar";
 export * from "./censo";
+export * from "./pertenencias";

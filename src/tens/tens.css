@@ -203,3 +203,35 @@ h1,h2,h3,p{margin:0}
 .t-tabla tr.total th,.t-tabla tr.total td{color:var(--ink);font-weight:800;border-top:2px solid var(--ink)}
 .t-temps{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px 14px;font-family:var(--font-data);font-size:16px}
 .t-rechazos .t-item-valor{color:var(--crit-ink)}
+
+/* Pertenencias (PRD §9) */
+.t-fila-pert{width:100%}
+.t-fila-pert-txt{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.t-fila-pert-txt .muted{font-size:14px}
+.t-campo textarea.t-bloc{min-height:280px;font-family:var(--font-ui);font-size:17px;line-height:1.5;resize:vertical}
+.t-pert-pie{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+.t-pert-pie .t-btn{min-width:140px}
+.t-pert-texto{margin:6px 0 0;white-space:pre-wrap;word-break:break-word;font-family:var(--font-ui);font-size:15px;color:var(--ink)}
+.t-check{display:flex;align-items:flex-start;gap:10px;min-height:44px;cursor:pointer}
+.t-check input{width:24px;height:24px;flex:none;margin-top:2px;accent-color:var(--accent)}
+.t-entrega{display:flex;flex-direction:column;gap:12px}
+.t-entrega-a{min-height:44px;border:2px solid var(--line);border-radius:10px;background:var(--panel);padding:0 10px;font-size:16px;margin-left:34px}
+.t-entrega-lista{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;list-style:none}
+/* Imprimir: solo en pantallas anchas (PC), con la misma regla de ancho que la curva. */
+@media (max-width:767.98px){.t-solo-pc{display:none!important}}
+.t-imprimible{display:none}
+@media print{
+  html,body{background:#fff!important;color:#000!important}
+  .t-barra,.t-franja,.t-no-imprimir,.t-pie,.t-velo{display:none!important}
+  .t-app{max-width:none;min-height:0}
+  .t-imprimible{display:block;color:#000;font-size:12pt;padding:0 4mm}
+}
+.t-imprimible h1{font-size:18pt;margin:0 0 8px}
+.t-imprimible h2{font-size:13pt;margin:14px 0 6px}
+.t-imprimible ol{margin:0;padding-left:22px}
+.t-imp-datos,.t-imp-tabla{width:100%;border-collapse:collapse}
+.t-imp-datos th,.t-imp-datos td,.t-imp-tabla th,.t-imp-tabla td{border:1px solid #444;padding:4px 6px;text-align:left;vertical-align:top}
+.t-imp-mano{height:28px;color:#666;font-size:10pt}
+.t-imp-tabla .t-pert-texto{margin:0;font-size:10pt;color:#000}
+.t-imp-firmas{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:48px}
+.t-imp-firmas div{border-top:1px solid #000;padding-top:4px;font-size:10pt}

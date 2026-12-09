@@ -5,7 +5,7 @@
  *
  *   npm run tens:servidor          (puerto 8791, o PUERTO=...; escucha en 127.0.0.1, o HOST=...)
  *
- * Llave de la unidad: «ensayo». Personas: tens1@ensayo.cl y tens2@ensayo.cl, PIN 1234, ya activadas.
+ * Llave de la unidad: «ensayo». Personas: tens1@ensayo.cl, tens2@ensayo.cl y tens3@ensayo.cl, PIN 1234, ya activadas.
  * Censo: 6 camas ocupadas, pid-01 … pid-06.
  *
  * Rutas de control (solo ensayo):
@@ -13,6 +13,7 @@
  *   POST /_ensayo/reloj         {iso:"..."} fija la hora del servidor (sigue corriendo desde ahí); {iso:null} vuelve a la real
  *   POST /_ensayo/apagar-censo  {apagado?:boolean} simula el RCE caído (por defecto true)
  *   GET  /_ensayo/registros     la hoja REGISTROS
+ *   GET  /_ensayo/pertenencias  la hoja PERTENENCIAS (con el correo del autor, que no va a los teléfonos)
  */
 
 const http = require("node:http");
@@ -76,11 +77,12 @@ function refrescarCenso() {
 function preparar() {
   almacen.reemplazar("DOTACION", [
     { correo: "tens1@ensayo.cl", nombre: "TENS Uno (ensayo)", turno: "T1", rol: "TENS", estado: "ACTIVA" },
-    { correo: "tens2@ensayo.cl", nombre: "TENS Dos (ensayo)", turno: "T2", rol: "TENS", estado: "ACTIVA" }
+    { correo: "tens2@ensayo.cl", nombre: "TENS Dos (ensayo)", turno: "T2", rol: "TENS", estado: "ACTIVA" },
+    { correo: "tens3@ensayo.cl", nombre: "TENS Tres (ensayo)", turno: "T3", rol: "TENS", estado: "ACTIVA" }
   ]);
   almacen.reemplazar("CENSO_ENSAYO", censoInicial());
   refrescarCenso();
-  for (const correo of ["tens1@ensayo.cl", "tens2@ensayo.cl"]) {
+  for (const correo of ["tens1@ensayo.cl", "tens2@ensayo.cl", "tens3@ensayo.cl"]) {
     const codigo = L.tensCodigoActivacion(almacen, correo, util, ahora());
     const r = L.tensProcesar({ llave: "ensayo", accion: "activar", correo, codigo, pin: "1234" }, almacen, ahora(), util);
     if (!r.ok) throw new Error("No se pudo activar " + correo + ": " + r.error);
@@ -126,6 +128,9 @@ const servidor = http.createServer(async (req, res) => {
     if (req.method === "GET" && ruta === "/_ensayo/registros") {
       return enviar(res, 200, { ok: true, registros: almacen.leer("REGISTROS") });
     }
+    if (req.method === "GET" && ruta === "/_ensayo/pertenencias") {
+      return enviar(res, 200, { ok: true, pertenencias: almacen.leer("PERTENENCIAS") });
+    }
     if (req.method !== "POST") return enviar(res, 404, { ok: false, error: "RUTA" });
 
     const cuerpo = json(await leerCuerpo(req));
@@ -165,5 +170,5 @@ setInterval(refrescarCenso, 60_000).unref();
 const PUERTO = Number(process.env.PUERTO) || 8791;
 const HOST = process.env.HOST || "127.0.0.1";
 servidor.listen(PUERTO, HOST, () => {
-  console.log(`[tens-ensayo] http://${HOST === "0.0.0.0" ? "localhost" : HOST}:${PUERTO}  llave «ensayo» · tens1@ensayo.cl / tens2@ensayo.cl, PIN 1234 · 6 camas`);
+  console.log(`[tens-ensayo] http://${HOST === "0.0.0.0" ? "localhost" : HOST}:${PUERTO}  llave «ensayo» · tens1@ensayo.cl / tens2@ensayo.cl / tens3@ensayo.cl, PIN 1234 · 6 camas`);
 });

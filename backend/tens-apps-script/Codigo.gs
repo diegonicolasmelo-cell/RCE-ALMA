@@ -256,7 +256,10 @@ function tensPreguntarCorreo(titulo) {
   return correo || null;
 }
 
-/** Crea las ocho hojas con sus encabezados, la configuración por defecto y la pimienta. */
+/**
+ * Crea las hojas que falten (hoy nueve, con PERTENENCIAS) con sus encabezados, la configuración por defecto y
+ * la pimienta. Una hoja que ya existe no se toca: en una planilla montada, volver a correrlo solo agrega las nuevas.
+ */
 function tensMenuPreparar() {
   var almacen = tensAlmacenHojas();
   var libro = SpreadsheetApp.getActiveSpreadsheet();

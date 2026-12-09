@@ -32,9 +32,10 @@ PRIMERA VEZ
 
 5. Vuelve a la planilla y recargala: aparece el menu "Kaptus TENS".
    Kaptus TENS -> Preparar hojas. La primera vez pide permisos: aceptalos.
-   Crea las hojas REGISTROS, ARCHIVO, CENSO, CENSO_ENSAYO, DOTACION, SESIONES, CONFIG
-   y AUDITORIA, la configuracion por defecto y una "pimienta" secreta en las
-   propiedades del script.
+   Crea las hojas REGISTROS, ARCHIVO, CENSO, CENSO_ENSAYO, DOTACION, SESIONES, CONFIG,
+   AUDITORIA y PERTENENCIAS, la configuracion por defecto y una "pimienta" secreta en las
+   propiedades del script. Solo crea las que faltan: en una planilla ya montada, despues de
+   pegar Logica.gs y Codigo.gs nuevos, correrlo de nuevo agrega PERTENENCIAS sin tocar el resto.
 
 6. Kaptus TENS -> Crear llave de la unidad. Aparece la llave UNA sola vez: copiala a un
    lugar seguro. Va dentro del enlace con que se conectan los telefonos: se arma en la app,

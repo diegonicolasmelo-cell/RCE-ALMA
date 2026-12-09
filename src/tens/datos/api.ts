@@ -11,7 +11,7 @@
 
 import { CLASES_PERDIDA, CONFIG_POR_DEFECTO, pacienteDesdeCenso } from "../core";
 import { idEquipo } from "./sesion";
-import type { ClasePerdida, ConfigTens, PacienteTens, RegistroTens, Totales } from "../core";
+import type { ClasePerdida, ConfigTens, ItemEntrega, PacienteTens, PertenenciaTens, RegistroTens, Totales } from "../core";
 
 /** Errores del servidor (contrato) mas los del propio telefono: `RED` y `RESPUESTA_INVALIDA`. */
 export type ErrorTens =
@@ -60,12 +60,26 @@ export interface RespuestaSincronizar {
   totales: Record<string, Totales>;
   config: ConfigTens;
   servidorEn: string;
+  /** Solo si se mandaron pertenencias (aunque sea []) y el servidor ya las conoce; null en otro caso. */
+  pertenencias: RespuestaPertenencias | null;
+}
+
+export interface RespuestaPertenencias {
+  aceptados: string[];
+  rechazados: { id: string; motivo: string }[];
+  /** Todas las filas de los pacientes visibles. */
+  filas: PertenenciaTens[];
 }
 
 export interface ApiTens {
   entrar(correo: string, pin: string): Promise<ResultadoTens<RespuestaEntrar>>;
   activar(correo: string, codigo: string, pin: string): Promise<ResultadoTens<RespuestaEntrar>>;
-  sincronizar(sesion: string, registros: readonly RegistroTens[], desde: string | null): Promise<ResultadoTens<RespuestaSincronizar>>;
+  sincronizar(
+    sesion: string,
+    registros: readonly RegistroTens[],
+    desde: string | null,
+    pertenencias?: readonly PertenenciaTens[]
+  ): Promise<ResultadoTens<RespuestaSincronizar>>;
   salir(sesion: string): Promise<ResultadoTens<object>>;
 }
 
@@ -120,6 +134,43 @@ export function registroDesdeServidor(x: unknown): RegistroTens | null {
   };
 }
 
+/** Una fila de pertenencias del contrato, o null si la forma no calza. Solo pasan los campos conocidos. */
+export function pertenenciaDesdeServidor(x: unknown): PertenenciaTens | null {
+  if (!esObj(x)) return null;
+  const { id, pid, cama, version, tipo, texto, autor, escritoEn } = x;
+  if (!esTexto(id) || id === "" || !esTexto(pid) || pid === "") return null;
+  if (typeof cama !== "number" || !Number.isFinite(cama) || typeof version !== "number" || !Number.isFinite(version)) return null;
+  if (tipo !== "VERSION" && tipo !== "ENTREGA") return null;
+  if (!esTexto(texto) || !esTexto(autor) || !esTexto(escritoEn)) return null;
+  const recibe = textoONull(x["recibe"]);
+  const previo = textoONull(x["previo"]);
+  const en = textoONull(x["en"]);
+  if (recibe === undefined || previo === undefined || en === undefined) return null;
+  const entregaCruda = Array.isArray(x["entrega"]) ? x["entrega"] : [];
+  const entrega: ItemEntrega[] = [];
+  for (const it of entregaCruda) {
+    if (!esObj(it) || !esTexto(it["item"]) || typeof it["entregado"] !== "boolean") return null;
+    entrega.push({ item: it["item"], entregado: it["entregado"], a: esTexto(it["a"]) ? it["a"] : "" });
+  }
+  return {
+    id, pid, cama, version, tipo, texto, entrega, recibe, previo, autor, escritoEn, en,
+    anticipada: x["anticipada"] === true,
+    cerrada: x["cerrada"] === true
+  };
+}
+
+function pertenenciasDesde(x: unknown): RespuestaPertenencias | null {
+  if (!esObj(x) || !Array.isArray(x["aceptados"]) || !Array.isArray(x["rechazados"]) || !Array.isArray(x["filas"])) return null;
+  return {
+    aceptados: x["aceptados"].filter(esTexto),
+    rechazados: x["rechazados"]
+      .filter(esObj)
+      .filter((y) => esTexto(y["id"]))
+      .map((y) => ({ id: String(y["id"]), motivo: esTexto(y["motivo"]) ? y["motivo"] : "RECHAZADO" })),
+    filas: x["filas"].map(pertenenciaDesdeServidor).filter((y): y is PertenenciaTens => y !== null)
+  };
+}
+
 /** La configuracion del servidor; lo que falte o no sea numero queda con el valor por defecto. */
 export function configDesdeServidor(x: unknown): ConfigTens {
   const c: ConfigTens = { ...CONFIG_POR_DEFECTO };
@@ -166,7 +217,8 @@ function sincronizarDesde(r: Obj): ResultadoTens<RespuestaSincronizar> {
     censoEn,
     totales: esObj(r["totales"]) ? (r["totales"] as Record<string, Totales>) : {},
     config: configDesdeServidor(r["config"]),
-    servidorEn
+    servidorEn,
+    pertenencias: pertenenciasDesde(r["pertenencias"])
   };
 }
 
@@ -219,8 +271,12 @@ export function crearApiTens(url: string, llave: string, fetchFn?: typeof fetch,
       const r = await post({ accion: "activar", correo, codigo, pin, equipo: equipo() });
       return r["ok"] === true ? entrarDesde(r) : errorDe(r);
     },
-    async sincronizar(sesion, registros, desde) {
-      const r = await post({ accion: "sincronizar", sesion, registros, desde });
+    async sincronizar(sesion, registros, desde, pertenencias) {
+      const r = await post(
+        pertenencias === undefined
+          ? { accion: "sincronizar", sesion, registros, desde }
+          : { accion: "sincronizar", sesion, registros, desde, pertenencias }
+      );
       return r["ok"] === true ? sincronizarDesde(r) : errorDe(r);
     },
     async salir(sesion) {

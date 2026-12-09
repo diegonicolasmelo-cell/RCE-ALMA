@@ -176,6 +176,11 @@ KAPTUS_RESPALDO_VOLCADO = os.environ.get("KAPTUS_RESPALDO_VOLCADO") or "mariadb-
 KAPTUS_RESPALDO_AGE = os.environ.get("KAPTUS_RESPALDO_AGE") or "age"
 KAPTUS_RESPALDO_RCLONE = os.environ.get("KAPTUS_RESPALDO_RCLONE") or "rclone"
 KAPTUS_RESPALDO_DESTINATARIO = os.environ.get("KAPTUS_RESPALDO_DESTINATARIO") or "~/kaptus-respaldo/llave-publica.txt"
+# Llave pública de age fijada en el repo (la agrega Manuel con un PR): el destinatario del servidor debe ser idéntico.
+KAPTUS_RESPALDO_DESTINATARIO_FIJADO = (os.environ.get("KAPTUS_RESPALDO_DESTINATARIO_FIJADO")
+                                       or str(BASE_DIR / "despliegue" / "kaptus-respaldo.age.pub"))
+# Configuración de rclone (se pasa como --config); vacío = la de rclone por defecto.
+KAPTUS_RESPALDO_RCLONE_CONF = (os.environ.get("KAPTUS_RESPALDO_RCLONE_CONF") or "").strip()
 KAPTUS_RESPALDO_REMOTO = (os.environ.get("KAPTUS_RESPALDO_REMOTO") or "").strip()
 KAPTUS_RESPALDO_MYCNF = os.environ.get("KAPTUS_RESPALDO_MYCNF") or "~/.my.cnf"
 KAPTUS_RESPALDO_TMP = os.environ.get("KAPTUS_RESPALDO_TMP") or "~/kaptus-data/tmp"

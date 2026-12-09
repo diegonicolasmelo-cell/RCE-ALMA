@@ -5,6 +5,7 @@ shell en tmp_path que anotan sus argumentos (y su entorno) y apunta los ajustes 
 «remoto» falso es la carpeta tmp_path/nube."""
 import gzip
 import json
+import os
 import stat
 import textwrap
 from datetime import date, timedelta
@@ -22,8 +23,12 @@ from tens.servicio import config, respaldo
 from tens.servicio.respaldo import que_borrar
 
 CLAVE = "clave-secreta-de-prueba-9f3"
-VOLCADO_BUENO = (b"-- MariaDB dump 10.19\n--\nCREATE TABLE `tens_ajuste` (`clave` varchar(100));\n"
-                 b"INSERT INTO `tens_ajuste` VALUES ('a');\n-- Dump completed on 2026-12-09  3:45:01\n")
+TABLAS = ("tens_registro", "tens_paciente", "tens_censoensayo", "tens_persona", "tens_sesion", "tens_ajuste",
+          "tens_auditoria", "tens_candado", "tens_intento")
+VOLCADO_BUENO = (b"-- MariaDB dump 10.19\n--\n"
+                 + b"".join(f"CREATE TABLE `{t}` (\n  `id` int\n);\n".encode() for t in TABLAS)
+                 + b"INSERT INTO `tens_ajuste` VALUES ('a');\n-- Dump completed on 2026-12-09  3:45:01\n")
+LLAVE = "age1ensayo0000000000000000000000000000000000000000000000000"
 
 
 def dias(desde: date, n: int):
@@ -105,7 +110,10 @@ class ProgramasFalsos:
         self.mycnf = tmp_path / "my.cnf"
         for d in (self.bin, self.nube, self.llave.parent):
             d.mkdir(parents=True)
-        self.llave.write_text("# llave pública de ensayo\nage1ensayo0000000000000000000000000000000000000000000000000\n")
+        self.llave.write_text(f"# llave pública de ensayo\n{LLAVE}\n")
+        self.fijada = tmp_path / "repo" / "kaptus-respaldo.age.pub"
+        self.fijada.parent.mkdir()
+        self.fijada.write_text(f"# fijada en el repo (otro comentario)\n\n{LLAVE}\n")
         self.mycnf.write_text(f"[client]\nuser=kaptus\npassword={CLAVE}\n")
         self.mycnf.chmod(0o600)
         self.volcado_prog = _Programa("volcado", self.bin)
@@ -153,6 +161,7 @@ class ProgramasFalsos:
                 """,
             "rclone": f"""\
                 NOMBRE=rclone; anotar "$@"
+                [ "$1" = "--config" ] && shift 2
                 sub="$1"; shift
                 [ -e "{self.bin}/falla.rclone.*" ] && {{ echo "rclone: error de prueba" >&2; exit 1; }}
                 [ -e "{self.bin}/falla.rclone.$sub" ] && {{ echo "rclone: error de prueba en $sub" >&2; exit 1; }}
@@ -192,6 +201,8 @@ def programas_falsos(db, tmp_path, settings, monkeypatch):
     settings.KAPTUS_RESPALDO_AGE = str(p.bin / "age")
     settings.KAPTUS_RESPALDO_RCLONE = str(p.bin / "rclone")
     settings.KAPTUS_RESPALDO_DESTINATARIO = str(p.llave)
+    settings.KAPTUS_RESPALDO_DESTINATARIO_FIJADO = str(p.fijada)
+    settings.KAPTUS_RESPALDO_RCLONE_CONF = ""
     settings.KAPTUS_RESPALDO_REMOTO = "falso:respaldos"
     settings.KAPTUS_RESPALDO_MYCNF = str(p.mycnf)
     settings.KAPTUS_RESPALDO_TMP = str(p.tmp)
@@ -207,7 +218,7 @@ def programas_falsos(db, tmp_path, settings, monkeypatch):
 
 
 def _sin_temporales(p):
-    return not p.tmp.exists() or list(p.tmp.iterdir()) == []
+    return not p.tmp.exists() or [x.name for x in p.tmp.iterdir()] in ([], [respaldo.CANDADO])
 
 
 # --------------------------------------------------------------------------------------------- camino feliz
@@ -526,3 +537,82 @@ def test_ajustes_por_defecto():
     assert s.KAPTUS_RESPALDO_MYCNF == "~/.my.cnf"
     assert s.KAPTUS_RESPALDO_TMP == "~/kaptus-data/tmp" and s.KAPTUS_RESPALDO_PREDEPLOY == "~/kaptus-data/predeploy"
     assert s.KAPTUS_RESPALDO_DESTINATARIO == "~/kaptus-respaldo/llave-publica.txt"
+    assert s.KAPTUS_RESPALDO_DESTINATARIO_FIJADO == str(s.BASE_DIR / "despliegue" / "kaptus-respaldo.age.pub")
+    assert s.KAPTUS_RESPALDO_RCLONE_CONF == ""
+
+
+# --------------------------------------------------------------------------------------------- ronda 1 de arreglos
+
+def test_llave_fijada_ausente_no_respalda(programas_falsos):
+    programas_falsos.fijada.unlink()
+    _falla_sin_subir_ni_rotar(programas_falsos, "fijada")
+    with pytest.raises(CommandError):
+        call_command("kaptus_respaldo", "--solo-local")
+    assert not programas_falsos.predeploy.exists() or list(programas_falsos.predeploy.iterdir()) == []
+    assert programas_falsos.volcado_prog.llamadas == []
+
+
+def test_llave_del_servidor_distinta_de_la_fijada_no_respalda(programas_falsos):
+    programas_falsos.llave.write_text("age1otrallave000000000000000000000000000000000000000000000000\n")
+    _falla_sin_subir_ni_rotar(programas_falsos, "no es la fijada")
+    with pytest.raises(CommandError):
+        call_command("kaptus_respaldo", "--solo-local")
+    assert programas_falsos.volcado_prog.llamadas == []
+    # Una llave de más en el servidor también es distinta.
+    programas_falsos.llave.write_text(f"{LLAVE}\nage1otrallave000000000000000000000000000000000000000000000000\n")
+    _falla_sin_subir_ni_rotar(programas_falsos, "no es la fijada")
+
+
+def test_llaves_iguales_con_otros_comentarios_respalda(programas_falsos):
+    programas_falsos.llave.write_text(f"\n{LLAVE}\n# comentario distinto\n")
+    call_command("kaptus_respaldo")
+    assert "diarios/2026-12-09.sql.gz.age" in programas_falsos.en_la_nube()
+    call_command("kaptus_respaldo", "--solo-local")
+    assert len(list(programas_falsos.predeploy.glob("*.sql.gz.age"))) == 1
+
+
+def test_borra_restos_de_una_corrida_que_murio(programas_falsos):
+    p = programas_falsos
+    viejo = p.tmp / "respaldo-abc123"
+    viejo.mkdir(parents=True)
+    (viejo / "volcado.sql").write_text("datos en claro de una corrida matada")
+    (p.tmp / "volcado.sql.gz").write_bytes(b"resto")
+    (p.tmp / "otra-cosa.txt").write_text("no es del respaldo")
+    call_command("kaptus_respaldo", "--solo-local")
+    assert sorted(x.name for x in p.tmp.iterdir()) == [respaldo.CANDADO, "otra-cosa.txt"]
+
+
+def test_otro_respaldo_en_curso_falla_sin_tocar_sus_temporales(programas_falsos):
+    import fcntl
+
+    p = programas_falsos
+    p.tmp.mkdir(parents=True)
+    en_curso = p.tmp / "respaldo-en-curso"
+    en_curso.mkdir()
+    fd = os.open(p.tmp / respaldo.CANDADO, os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        with pytest.raises(CommandError) as e:
+            call_command("kaptus_respaldo")
+        assert "otro respaldo" in str(e.value)
+        assert en_curso.exists() and p.volcado_prog.llamadas == []
+    finally:
+        os.close(fd)
+
+
+def test_volcado_sin_create_table_de_una_tabla_falla(programas_falsos):
+    sin_tabla = VOLCADO_BUENO.replace(b"CREATE TABLE `tens_registro` (\n  `id` int\n);\n", b"")
+    programas_falsos.volcado(salida=sin_tabla)
+    _falla_sin_subir_ni_rotar(programas_falsos, "tens_registro")
+
+
+def test_volcado_de_una_base_vacia_falla(programas_falsos):
+    programas_falsos.volcado(salida=b"-- MariaDB dump 10.19\n--\n-- Dump completed on 2026-12-09  3:45:01\n")
+    _falla_sin_subir_ni_rotar(programas_falsos, "CREATE TABLE")
+
+
+def test_rclone_recibe_la_configuracion(programas_falsos, settings):
+    settings.KAPTUS_RESPALDO_RCLONE_CONF = str(programas_falsos.raiz / "rclone.conf")
+    call_command("kaptus_respaldo")
+    llamadas = programas_falsos.rclone.llamadas
+    assert llamadas and all(a[:2] == ["--config", str(programas_falsos.raiz / "rclone.conf")] for a in llamadas)

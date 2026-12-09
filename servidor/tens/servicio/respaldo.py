@@ -5,6 +5,7 @@ Foco 4 del plan: un respaldo vacío, cortado o mal cifrado falla en voz alta (Fa
 ≠ 0, stderr al correo del cron) y nunca sube ni rota. Las credenciales de la base van solo en el archivo de
 opciones (`--defaults-extra-file`, permisos 600): nunca en la línea de comandos ni en el entorno de los programas.
 Junto a cada respaldo sube `<fecha>.huella.json` sin cifrar: solo conteos y sha256 de los pk, nunca valores."""
+import fcntl
 import gzip
 import hashlib
 import json
@@ -32,6 +33,7 @@ MENSUALES = 12
 INTENTOS_VOLCADO = 3
 ESPERA_PROGRAMA = 30 * 60  # segundos; un volcado o una subida colgada no deja el cron pegado para siempre
 CABECERA_AGE = b"age-encryption.org/v1\n"
+CANDADO = ".candado"
 MARCA_FIN_MARIADB = "-- Dump completed"
 MARCA_FIN_SQLITE = "COMMIT;"
 
@@ -204,6 +206,23 @@ def _comprobar_volcado(ruta: Path, motor: str) -> None:
         raise FallaRespaldo(f"El volcado no termina con «{marca}» (quedó cortado): no se sube ni se rota nada.")
 
 
+def _comprobar_tablas(ruta: Path, h: dict) -> None:
+    """Cada tabla de la huella debe tener su CREATE TABLE en el volcado (un `.my.cnf` que apunta a otra base o a
+    una vacía también termina con la marca de fin)."""
+    creadas = set()
+    patron = re.compile(r'CREATE TABLE (?:IF NOT EXISTS )?[`"]?([^`"\s(]+)')
+    with open(ruta, encoding="utf-8", errors="replace") as f:
+        for linea in f:
+            if linea.startswith("CREATE TABLE"):
+                m = patron.match(linea)
+                if m:
+                    creadas.add(m.group(1))
+    faltan = sorted(set(h.get("tablas", {})) - creadas)
+    if faltan:
+        raise FallaRespaldo(f"El volcado no trae CREATE TABLE de {', '.join(faltan)}: ¿el .my.cnf apunta a otra base? "
+                            "No se sube ni se rota nada.")
+
+
 def _volcar_consistente(destino: Path) -> dict:
     """Vuelca y devuelve la huella de la base, que debe ser la misma antes y después del volcado; si la base
     cambió entre medio (alguien sincronizó), reintenta hasta INTENTOS_VOLCADO veces."""
@@ -216,6 +235,7 @@ def _volcar_consistente(destino: Path) -> dict:
             _volcar_sqlite(destino)
         _comprobar_volcado(destino, motor)
         if huella() == antes:
+            _comprobar_tablas(destino, antes)
             return antes
     raise FallaRespaldo(f"La base cambió durante el volcado en {INTENTOS_VOLCADO} intentos seguidos: la huella "
                         "no calzaría con el respaldo. Reintenta más tarde.")
@@ -239,24 +259,37 @@ def _comprimir(origen: Path, destino: Path) -> None:
         raise FallaRespaldo("gzip falló: el comprimido no tiene el largo del volcado.")
 
 
-def _revisar_destinatario() -> Path:
-    """El archivo de destinatarios de age debe traer solo llaves públicas (age1… o ssh-…), al menos una."""
-    ruta = _ruta("KAPTUS_RESPALDO_DESTINATARIO")
+def _llaves(ruta: Path, ajuste: str) -> "list[str]":
+    """Líneas de llave de un archivo de destinatarios de age: solo públicas (age1… o ssh-…), al menos una."""
     try:
         texto = ruta.read_text(encoding="utf-8")
     except (OSError, ValueError):
-        raise FallaRespaldo(f"No se pudo leer la llave pública {ruta} (KAPTUS_RESPALDO_DESTINATARIO).") from None
+        raise FallaRespaldo(f"No se pudo leer la llave pública {ruta} ({ajuste}).") from None
     if "AGE-SECRET-KEY" in texto.upper():
-        raise FallaRespaldo(f"{ruta} trae una llave privada de age: la privada nunca va en el servidor. "
-                            "Bórrala del servidor y deja solo la pública (age1…).")
+        raise FallaRespaldo(f"{ruta} trae una llave privada de age: la privada nunca va en el servidor ni en el repo. "
+                            "Bórrala y deja solo la pública (age1…).")
     llaves = [l.strip() for l in texto.splitlines() if l.strip() and not l.strip().startswith("#")]
     if not llaves or not all(l.startswith(("age1", "ssh-ed25519 ", "ssh-rsa ")) for l in llaves):
-        raise FallaRespaldo(f"{ruta} (KAPTUS_RESPALDO_DESTINATARIO) no trae una llave pública de age (age1…).")
+        raise FallaRespaldo(f"{ruta} ({ajuste}) no trae una llave pública de age (age1…).")
+    return llaves
+
+
+def _revisar_destinatario() -> Path:
+    """El destinatario del servidor debe traer exactamente las mismas llaves que la pública fijada en el repo
+    (KAPTUS_RESPALDO_DESTINATARIO_FIJADO): así un respaldo cifrado con otra llave falla antes de existir."""
+    fijado = _ruta("KAPTUS_RESPALDO_DESTINATARIO_FIJADO")
+    if not fijado.is_file():
+        raise FallaRespaldo(f"Falta la llave pública fijada en el repo {fijado} (KAPTUS_RESPALDO_DESTINATARIO_FIJADO): "
+                            "Manuel la agrega con un PR. Sin ella no se respalda.")
+    esperadas = _llaves(fijado, "KAPTUS_RESPALDO_DESTINATARIO_FIJADO")
+    ruta = _ruta("KAPTUS_RESPALDO_DESTINATARIO")
+    if sorted(_llaves(ruta, "KAPTUS_RESPALDO_DESTINATARIO")) != sorted(esperadas):
+        raise FallaRespaldo(f"La llave pública del servidor {ruta} no es la fijada en el repo ({fijado.name}): "
+                            "el respaldo quedaría cifrado con otra llave. No se respalda nada.")
     return ruta
 
 
-def _cifrar(origen: Path, destino: Path) -> None:
-    destinatario = _revisar_destinatario()
+def _cifrar(origen: Path, destino: Path, destinatario: Path) -> None:
     _ejecutar([_programa("KAPTUS_RESPALDO_AGE"), "-R", str(destinatario), "-o", str(destino), str(origen)],
               "El cifrado (age)")
     try:
@@ -283,7 +316,9 @@ def _remoto(nombre: str) -> str:
 
 
 def _rclone(*args: str, que: str) -> str:
-    return _ejecutar([_programa("KAPTUS_RESPALDO_RCLONE"), *args], que)
+    conf = str(getattr(settings, "KAPTUS_RESPALDO_RCLONE_CONF", "") or "").strip()
+    extra = ["--config", os.path.expanduser(conf)] if conf else []
+    return _ejecutar([_programa("KAPTUS_RESPALDO_RCLONE"), *extra, *args], que)
 
 
 def _tamano_remoto(nombre: str) -> int:
@@ -326,11 +361,35 @@ def respaldar(ahora: datetime, solo_local: bool = False) -> dict:
     hoy = local.date()
     if not solo_local and not str(settings.KAPTUS_RESPALDO_REMOTO).strip():
         raise FallaRespaldo("Falta KAPTUS_RESPALDO_REMOTO (p. ej. drive-kaptus:kaptus-respaldos) en el .env.")
-    _revisar_destinatario()
+    destinatario = _revisar_destinatario()
     if _motor() == "mysql":
         _revisar_mycnf()
 
-    trabajo = Path(tempfile.mkdtemp(prefix="respaldo-", dir=_carpeta_privada(_ruta("KAPTUS_RESPALDO_TMP"))))
+    carpeta_tmp = _carpeta_privada(_ruta("KAPTUS_RESPALDO_TMP"))
+    candado = os.open(carpeta_tmp / CANDADO, os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        try:
+            fcntl.flock(candado, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise FallaRespaldo("Hay otro respaldo en curso (candado tomado): no se corre otro a la vez.") from None
+        _borrar_restos(carpeta_tmp)
+        return _respaldar_con_candado(ahora, local, hoy, solo_local, destinatario, carpeta_tmp)
+    finally:
+        os.close(candado)  # cierra y suelta el candado
+
+
+def _borrar_restos(carpeta: Path) -> None:
+    """Borra lo que dejó una corrida que murió sin llegar a su finally (SIGKILL, OOM, límite del hosting): puede
+    ser un volcado en claro. Se llama con el candado tomado, así que no hay otra corrida usándolo."""
+    for resto in list(carpeta.glob("respaldo-*")) + list(carpeta.glob("volcado*")):
+        if resto.is_dir() and not resto.is_symlink():
+            shutil.rmtree(resto, ignore_errors=True)
+        else:
+            resto.unlink(missing_ok=True)
+
+
+def _respaldar_con_candado(ahora, local, hoy, solo_local, destinatario, carpeta_tmp) -> dict:
+    trabajo = Path(tempfile.mkdtemp(prefix="respaldo-", dir=carpeta_tmp))
     try:
         sql, comprimido, cifrado, archivo_huella = (trabajo / n for n in
                                                     ("volcado.sql", "volcado.sql.gz", "volcado.sql.gz.age", "huella.json"))
@@ -338,7 +397,7 @@ def respaldar(ahora: datetime, solo_local: bool = False) -> dict:
         h = _volcar_consistente(sql)
         os.close(os.open(comprimido, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
         _comprimir(sql, comprimido)
-        _cifrar(comprimido, cifrado)
+        _cifrar(comprimido, cifrado, destinatario)
         _escribir_privado(archivo_huella, huella_json(h))
         bytes_cifrados = cifrado.stat().st_size
 

@@ -86,6 +86,24 @@ al correo del cron, sin subir ni rotar. `--solo-local` cifra a `~/kaptus-data/pr
 despliegue). `manage.py kaptus_huella` imprime la huella de la base en JSON. El ensayo de restauración está en
 `despliegue/RESTAURAR.md`.
 
+- **Llave pública fijada en el repo.** `servidor/despliegue/kaptus-respaldo.age.pub` (ajuste
+  `KAPTUS_RESPALDO_DESTINATARIO_FIJADO`) lo agrega **Manuel con un PR**, con su llave pública de age (no es
+  secreta). Mientras no exista, `kaptus_respaldo` (también con `--solo-local`) falla sin respaldar nada. El
+  destinatario del servidor (`KAPTUS_RESPALDO_DESTINATARIO`) debe traer exactamente las mismas líneas `age1…`; si
+  difiere, falla: así un respaldo cifrado con otra llave no llega a existir.
+- **El primer respaldo real exige el ensayo completo de `RESTAURAR.md`** (Tarea 9, Paso 9) antes de dar el
+  respaldo por bueno.
+- **Programas en el servidor:** `age` y `rclone` no están en el PATH del cron. En `~/kaptus-app/.env` van
+  `KAPTUS_RESPALDO_AGE=~/gestor-offsite/bin/age`, `KAPTUS_RESPALDO_RCLONE=~/gestor-offsite/bin/rclone` y
+  `KAPTUS_RESPALDO_RCLONE_CONF=~/kaptus-respaldo/rclone.conf` (se pasa como `--config`; `RCLONE_CONFIG` también
+  llega a rclone si está en el entorno).
+- **Papelera de Drive:** `rclone deletefile` en Drive manda lo rotado a la papelera, que sigue ocupando cuota.
+  En la sección del remoto de `rclone.conf` va `use_trash = false` para que se borre de verdad.
+- Cada corrida toma un candado (`~/kaptus-data/tmp/.candado`): dos respaldos a la vez no corren. Con el candado
+  tomado, borra los restos `respaldo-*` y `volcado*` de una corrida que murió (podían ser un volcado en claro).
+  Además, exige un `CREATE TABLE` por cada tabla de la huella (un `.my.cnf` que apunta a otra base también trae la
+  marca de fin).
+
 ## Ensayo y paridad con Logica.gs
 ```bash
 cd servidor

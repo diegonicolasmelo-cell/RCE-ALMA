@@ -924,7 +924,7 @@ const hhmmCl = (iso) =>
     async function abrirPertenencias(pg, cama) {
       await abrirCama(pg, cama);
       await pg.click(".t-fila-pert");
-      await pg.waitForSelector('section[aria-label="Historial de pertenencias"]');
+      await pg.waitForSelector('section[aria-label="Lista vigente"], section[aria-label="Lista cerrada"]');
     }
     const guardarBloc = async (pg, texto) => {
       await pg.fill("#bloc", texto);
@@ -935,7 +935,7 @@ const hhmmCl = (iso) =>
     const LISTA2 = LISTA1 + "\nLentes ópticos";
 
     await fijar(H(11, 9, 10));
-    await punto("P-crear", "pertenencias: se crea la lista (versión 1) y llega al servicio con el nombre de DOTACION como autor", async () => {
+    await punto("P-crear", "pertenencias: se crea la lista (versión 1), llega al servicio con el nombre de DOTACION como autor y sin sección de cambios", async () => {
       await sincronizar(a, "A");
       await abrirPertenencias(a, 3);
       assert.match(await a.textContent('label[for="bloc"]'), /Sin nombres ni RUT/);
@@ -946,6 +946,7 @@ const hhmmCl = (iso) =>
       assert.equal(filas[0].version, 1);
       assert.equal(filas[0].autor, "TENS Uno (ensayo)");
       assert.equal(filas[0].texto, LISTA1);
+      assert.equal(await a.locator('section[aria-label="Historial de pertenencias"]').count(), 0, "con una sola versión no hay sección de cambios");
     });
     await punto("P-rut", "un texto con forma de RUT: la app avisa y no deja guardar; el servicio lo rechaza con RUT", async () => {
       await a.fill("#bloc", LISTA1 + "\nCédula 12.345.678-5");

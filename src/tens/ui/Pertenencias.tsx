@@ -155,6 +155,7 @@ export function Pertenencias({ paciente, datos, ahora, persona, db, alVolver, al
   };
 
   const historial = [...est.cadena].reverse();
+  const huboCambios = est.cadena.filter((f) => f.tipo === "VERSION").length > 1;
 
   return (
     <>
@@ -282,9 +283,10 @@ export function Pertenencias({ paciente, datos, ahora, persona, db, alVolver, al
           </section>
         )}
 
+        {/* El historial es de cambios: con una sola versión no hay nada que mostrar (pedido de Manuel, 9-dic-2026). */}
+        {huboCambios && (
         <section className="t-tarjeta" aria-label="Historial de pertenencias">
-          <h3 className="t-titulo-sec">Historial</h3>
-          {historial.length === 0 && <p className="muted" style={{ marginTop: 8 }}>Aún no hay nada guardado.</p>}
+          <h3 className="t-titulo-sec">Cambios</h3>
           <div className="t-lista">
             {historial.map((f) => (
               <div className="t-item t-pert-version" key={f.id}>
@@ -298,6 +300,7 @@ export function Pertenencias({ paciente, datos, ahora, persona, db, alVolver, al
             ))}
           </div>
         </section>
+        )}
       </main>
 
       {confirmar && (
@@ -362,7 +365,8 @@ function Imprimible({ paciente, est, ahora }: { paciente: PacienteTens; est: Ret
         <p>Pendiente: la lista sigue abierta.</p>
       )}
 
-      <h2>Historial de versiones</h2>
+      {versiones.length > 1 && (<>
+      <h2>Cambios en la lista</h2>
       <table className="t-imp-tabla">
         <thead><tr><th>Versión</th><th>Autor</th><th>Fecha</th><th>Texto</th></tr></thead>
         <tbody>
@@ -374,6 +378,7 @@ function Imprimible({ paciente, est, ahora }: { paciente: PacienteTens; est: Ret
           ))}
         </tbody>
       </table>
+      </>)}
 
       <div className="t-imp-firmas">
         <div><span>Entrega (TENS): nombre y firma</span></div>

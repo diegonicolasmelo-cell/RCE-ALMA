@@ -216,6 +216,7 @@ lo tenga se descarta y se copia la planilla tal cual (pregunta abierta 2):
 | D2 | Las 396 columnas de `EVOLUCIONES`: las que usan reglas, indicadores, REM y búsqueda como columnas propias; el resto en un campo JSON con las mismas claves. | Diego agrega columnas seguido; así una columna nueva no exige una migración de base. | 396 columnas reales (MariaDB lo soporta). |
 | D3 | `EVOLUCIONES` y `EVOLUCIONES_ARCHIVO` en una sola tabla con una marca de archivada; el alta la cambia en una transacción. Hacia la pantalla se conserva la distinción. | Elimina la clase de errores de filas que quedaban en la hoja viva por un alta a medias (caso de la pronación, 6-ago). | Dos tablas, con traslado en el alta como hoy. |
 | D4 | Restricción de unicidad (episodio, `TURNO_KEY`) en evoluciones. | Es la clave real de hoy; la base impide un duplicado. | Sin restricción, solo la regla del código. |
+| D5 | Un rol que el sistema no reconoce **no entra**; hoy Kaptus Kine lo trata como kinesiólogo clínico (`fijarDotacion`). | Un TENS cargado por error en la dotación de Kine entraría a escribir evoluciones. | Se conserva el comportamiento de hoy. |
 
 Filas huérfanas (evoluciones sin `PATIENT_ID`, episodios provisorios del celular `rce-<pid>` o «Sin nombre ·
 cama N») se migran tal cual y quedan marcadas para que coordinación las resuelva; no se inventa a qué episodio
@@ -269,8 +270,12 @@ pertenecen.
   en Django, no en el Apps Script que se va a dejar, y el equipo lo practica en el ensayo general de la etapa 4
   (pregunta abierta 3, la aprobación del ingreso en sí).
 - Modo Coordinación: cuentas de Django con segundo factor, como en TENS (`coordinacion/`).
-- Roles del teléfono iguales a los de hoy: `KINE_CLINICO`, `COORDINACION`, `INTERNO`, `MEDICO` (solo lectura),
-  `SUPERVISION`, aplicados en el servidor.
+- **Permisos iguales a los de hoy** (detalle en la parte 2 del mapa de datos): en la web, cualquier kinesiólogo
+  activo hace todo menos lo de coordinación; en el teléfono, `KINE_CLINICO` e `INTERNO` registran, `MEDICO` lee
+  todo y escribe solo historia médica y APACHE II/SOFA/Charlson, `SUPERVISION` lee y escribe solo pautas IAAS, y
+  `COORDINACION` corrige y anula. Las marcas `admin`, `tester` y `museo` y la llave de estación se conservan.
+  Médico y supervisión no existen hoy en la web y no se agregan. No existe un perfil de jefatura. Única diferencia:
+  D5.
 
 ### 6.6 Llaves por app
 
@@ -440,7 +445,15 @@ indicador que cambia sin declarar, el servidor caído más de 20 minutos, o una 
 4. ¿Diego acepta el congelamiento de dos semanas antes del corte (6.9)?
 5. ¿Qué plazo de conservación exige el hospital para estos registros?
 6. ¿Pulse sigue en uso, o se retira en la mudanza?
-7. Las excepciones de la tabla de cobertura del mapa de datos (lo que el RCE guarda y el diseño propone no
-   mudar): ¿se mudan igual o quedan fuera?
+7. Excepciones de la tabla de cobertura del mapa de datos (parte 4). Las llaves, secretos, cachés, la hoja
+   temporal `_llaves_para_rce`, la cola `MOVIL_PENDIENTES_RCE` (se vacía antes) y los respaldos de Drive (los
+   reemplaza el respaldo del servidor; se guarda el último como respaldo de la mudanza) **no se mudan**: decisión
+   mía, porque no son datos clínicos. Quedan cuatro para Manuel:
+   - `TURNOS` e `IMPORTAR`: no se ve uso en el código. Propuesta: mirar si tienen filas; vacías no se mudan.
+   - `REM_28`: es un formulario que se vuelve a generar desde los datos. Propuesta: guardar cada REM mensual
+     emitido como archivo, por si el hospital pide el que se envió.
+   - PDF de gases del laboratorio: traen nombre y RUT. Propuesta: guardar solo los valores, como hoy en
+     `GSA_IMPORTADAS`, y dejar los PDF donde están en Drive.
+
 Respondidas el 9-dic-2026: ensayos con copias reales (6.7), repo y mantención (6.9), cuándo llega el ingreso
 con PIN (6.5) y dueño del repo de la app (6.9).

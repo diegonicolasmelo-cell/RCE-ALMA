@@ -1,16 +1,30 @@
 # Servidor Kaptus (Django)
 
-Servidor que replica el contrato de `backend/tens-apps-script/Logica.gs`. Etapa 1: local.
+Servidor que replica el contrato de `backend/tens-apps-script/Logica.gs`. Etapa 1: local, solo datos de ensayo.
 
-## Arranque
+## Entorno virtual y pruebas
 ```bash
 cd servidor
-python3 -m venv .venv
+python3 -m venv .venv          # si Django 5.2 no instala con el Python 3.14 del Mac, crear el venv con 3.12 o 3.13
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pytest -q
 ```
+Python siempre dentro de `servidor/.venv`, nunca el del sistema.
 
-Sin `DEBUG=true`, el servidor exige `SECRET_KEY`, `KAPTUS_LLAVE_HASH` y `KAPTUS_PIMIENTA`, además de `ALLOWED_HOSTS` (hosts separados por coma) (ver `.env.example`).
+## Variables de entorno (ver `.env.example`; los valores reales los carga quien despliega)
+| Variable | Para qué |
+|---|---|
+| `DEBUG` | `true` enciende el modo debug; sin él se exigen `SECRET_KEY`, `KAPTUS_LLAVE_HASH` y `KAPTUS_PIMIENTA` y `ALLOWED_HOSTS` |
+| `SECRET_KEY` | llave de Django |
+| `KAPTUS_LLAVE_HASH` | hash de la llave que manda la app |
+| `KAPTUS_PIMIENTA` | pimienta del hash de los PIN |
+| `KAPTUS_ZONA` | zona de turnos y día de balance (por defecto `America/Santiago`) |
+| `KAPTUS_ORIGENES` | orígenes CORS separados por coma (`*` solo con `KAPTUS_ENSAYO=1`) |
+| `KAPTUS_ENSAYO` | `1` abre `/_ensayo/*` y los orígenes `*`; apagado por defecto, también con `DEBUG=true` |
+| `ALLOWED_HOSTS` | hosts permitidos, separados por coma |
+| `DATABASE_URL` | base real; el comando `tens_ensayo` la ignora |
+| `HOST`, `PUERTO` | dónde escucha `tens_ensayo` (por defecto `127.0.0.1:8791`) |
+| `TZ` | zona del proceso; la e2e fija `America/Santiago` |
 
 ## Ensayo y paridad con Logica.gs
 ```bash
@@ -20,7 +34,31 @@ cd .. && npm run tens:paridad                 # Node (Logica.gs) contra Django; 
 ```
 `tens_ensayo` usa `kaptus/settings_ensayo.py` (manage.py lo elige solo para ese comando): nunca la base real ni
 `DATABASE_URL`; la llave «ensayo» y la pimienta de ensayo las pone el propio comando. Escenarios en
-`servidor/paridad/escenarios/*.json`.
+`servidor/paridad/escenarios/*.json`. Resultado esperado: 4/4 IGUAL y 1 diferencia declarada.
+
+## Punta a punta: la app de TENS contra Django
+Playwright no se instala en el repo; se toma de una copia que ya exista y se pasa por `NODE_PATH`.
+```bash
+npm ci
+npm run build && npm run build:tens
+# En este Mac (copia existente de Playwright):
+E2E_TENS_SERVIDOR=django NODE_PATH=/Users/manuelfuentes/Developer/kaironda-demo-video/node_modules npm run e2e:tens
+# En general (Playwright instalado globalmente):
+E2E_TENS_SERVIDOR=django NODE_PATH=$(npm root -g) npm run e2e:tens
+```
+Sin `E2E_TENS_SERVIDOR`, la misma prueba corre contra el servidor de Node (`scripts/tens-servidor-ensayo.cjs`).
+Con `django` levanta `servidor/.venv/bin/python servidor/manage.py tens_ensayo` con las mismas `PUERTO`, `HOST` y
+`TZ`, espera a que responda y lo detiene al terminar. Ambos servidores dan hoy los mismos 24 puntos OK.
+Ningún punto de la e2e depende del rechazo `PACIENTE`, así que no hay punto que difiera por la diferencia 1.
+
+## Diferencias deliberadas con Logica.gs
+1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).
+2. **Dos horas por registro:** `recibido_en` (primera recepción, viaja en `recibidoEn`) y `cursor_en` (cuándo lo guardó este servidor; ordena la bajada y sale en `hasta`). En esta etapa valen lo mismo.
+3. **PIN:** se guarda con `make_password(pin + PIMIENTA)` de Django, no con sha256 y sal.
+4. **Archivo:** el registro lleva `archivado_en` en vez de una hoja aparte; un archivado no cuenta en vigencia, sumas ni novedades, y reenviar su `id` responde «aceptado» sin duplicar.
+5. **Hora sin zona:** `horaControl` (o `ingreso` del censo) sin `Z` ni desfase se rechaza por formato (`Date.parse` la tomaría como hora local del servidor).
+
+Además, un cuerpo roto (texto que no es JSON, arreglo, `null`, vacío o de más de 5 MB) responde `200 {ok:false, error:"FORMATO"}`; Logica.gs/`doPost` y el servidor de Node responden `LLAVE` (detalle en la Tarea 7 abajo).
 
 ## Discrepancias plan vs Logica.gs
 - Tarea 2: `normalizar(b)` mantiene la firma del plan (Logica.gs no le pasa la config). Igual que Logica.gs, **no** pone tope a `ml` ni a `tempC` (eso es «confirmar» en la app) y **recorta** `noMedida`/`obs`/`motivo` a 60/140/140 unidades UTF-16 en vez de rechazarlos.

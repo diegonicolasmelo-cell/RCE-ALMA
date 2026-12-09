@@ -105,10 +105,19 @@ const hhmmCl = (iso) =>
     }
   }
 
-  const servidor = spawn(process.execPath, [path.join(RAIZ, "scripts", "tens-servidor-ensayo.cjs")], {
-    env: { ...process.env, PUERTO: String(PUERTO_SRV), HOST: "127.0.0.1", TZ: ZONA },
-    stdio: ["ignore", "ignore", "inherit"]
-  });
+  // E2E_TENS_SERVIDOR=django levanta el servidor Django de ensayo en vez del de Node (mismo contrato).
+  const conDjango = process.env.E2E_TENS_SERVIDOR === "django";
+  const entornoSrv = { ...process.env, PUERTO: String(PUERTO_SRV), HOST: "127.0.0.1", TZ: ZONA };
+  const servidor = conDjango
+    ? spawn(path.join(RAIZ, "servidor", ".venv", "bin", "python"), [path.join(RAIZ, "servidor", "manage.py"), "tens_ensayo"], {
+        cwd: path.join(RAIZ, "servidor"),
+        env: entornoSrv,
+        stdio: ["ignore", "ignore", "inherit"]
+      })
+    : spawn(process.execPath, [path.join(RAIZ, "scripts", "tens-servidor-ensayo.cjs")], {
+        env: entornoSrv,
+        stdio: ["ignore", "ignore", "inherit"]
+      });
   const vista = spawn("npx", ["vite", "preview", "--port", String(PUERTO_WEB), "--strictPort"], { cwd: RAIZ, stdio: "ignore" });
 
   const ctl = async (ruta, cuerpo) => {

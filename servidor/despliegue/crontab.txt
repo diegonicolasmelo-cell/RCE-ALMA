@@ -4,3 +4,6 @@
 * * * * * cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py kaptus_minuto >> ~/kaptus-data/cron.log 2>&1
 # 03:20: archiva, borra intentos viejos y sesiones vencidas. Solo stdout va al log; stderr (las fallas) llega al correo del cron.
 20 3 * * * cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py kaptus_noche >> ~/kaptus-data/cron.log
+# 03:45: respaldo cifrado a Drive (30 diarios, 12 mensuales). Solo stdout va al log; si falla (volcado vacío o cortado,
+# age, rclone) sale con código ≠ 0 y su stderr llega al correo del cron.
+45 3 * * * cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py kaptus_respaldo >> ~/kaptus-data/cron.log

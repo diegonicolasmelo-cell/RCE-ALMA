@@ -7,9 +7,9 @@ RAIZ = Path(__file__).resolve().parent
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
-from kaptus.entorno import cargar_env  # noqa: E402
+from kaptus.entorno import cargar_env_del_proyecto  # noqa: E402
 
-cargar_env(RAIZ / ".env")  # antes de importar los ajustes; no imprime nada
+cargar_env_del_proyecto(RAIZ)  # antes de importar los ajustes; no imprime nada
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "kaptus.settings")
 

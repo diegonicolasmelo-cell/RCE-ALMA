@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -123,9 +124,20 @@ TIME_ZONE = "UTC"
 LANGUAGE_CODE = "es"
 
 
-# Origen de la IP del cliente (la lee la Tarea 3): vacío = REMOTE_ADDR; si no, nombre de la cabecera de la que se
-# toma el ÚLTIMO valor (el que añadió el proxy de confianza).
-KAPTUS_IP_CABECERA = os.environ.get("KAPTUS_IP_CABECERA", "").strip()
+def _ip_cabecera(texto):
+    """Acepta «X-Forwarded-For» o «HTTP_X_FORWARDED_FOR» y devuelve la clave de request.META (vacío = REMOTE_ADDR)."""
+    texto = texto.strip()
+    if not texto:
+        return ""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", texto):
+        raise ImproperlyConfigured("KAPTUS_IP_CABECERA solo admite letras, números, «-» y «_».")
+    clave = texto.upper().replace("-", "_")
+    return clave if clave.startswith("HTTP_") else "HTTP_" + clave
+
+
+# Origen de la IP del cliente (la lee la Tarea 3): vacío = REMOTE_ADDR; si no, la clave de request.META de la
+# cabecera de la que se toma el ÚLTIMO valor (el que añadió el proxy de confianza).
+KAPTUS_IP_CABECERA = _ip_cabecera(os.environ.get("KAPTUS_IP_CABECERA", ""))
 
 
 def _cabecera_https(texto):

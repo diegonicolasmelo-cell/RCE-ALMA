@@ -53,3 +53,8 @@ def cargar_env(ruta, debug=None):
         os.environ[clave] = valor
         cargadas[clave] = valor
     return cargadas
+
+
+def cargar_env_del_proyecto(raiz):
+    """Carga `<raiz>/.env` (lo usan passenger_wsgi.py y manage.py, para que el cron y SSH vean lo mismo)."""
+    return cargar_env(Path(raiz) / ".env")

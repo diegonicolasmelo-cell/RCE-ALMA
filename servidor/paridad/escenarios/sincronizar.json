@@ -1,0 +1,32 @@
+{
+  "nombre": "sincronizar",
+  "reloj": "2026-12-10T15:00:00.000Z",
+  "pasos": [
+    {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": "tens1@ensayo.cl", "pin": "1234", "equipo": "telefono-a"}, "guardar": {"sesion": "SA"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": "tens2@ensayo.cl", "pin": "1234", "equipo": "telefono-b"}, "guardar": {"sesion": "SB"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$SA", "desde": "", "registros": [
+      {"id": "s-01", "pid": "pid-01", "cama": 1, "tipo": "TEMPERATURA", "horaControl": "2026-12-10T14:30:00.000Z", "tempC": 37.84, "clase": null, "ml": null, "noMedida": null, "obs": "  axilar  ", "autor": "", "corrige": null, "anulado": false, "motivo": null, "recibidoEn": null, "revisar": false},
+      {"id": "s-02", "pid": "pid-01", "cama": 1, "tipo": "PERDIDA", "horaControl": "2026-12-10T14:35:00.000Z", "tempC": null, "clase": "DIURESIS", "ml": 350, "noMedida": null, "obs": null, "autor": "", "corrige": null, "anulado": false, "motivo": null, "recibidoEn": null, "revisar": false},
+      {"id": "s-03", "pid": "pid-02", "cama": 2, "tipo": "PERDIDA", "horaControl": "2026-12-10T11:00:00.000Z", "tempC": null, "clase": "VOMITO", "ml": null, "noMedida": "abundante", "obs": null, "autor": "", "corrige": null, "anulado": false, "motivo": null, "recibidoEn": null, "revisar": false},
+      {"id": "s-04", "pid": "pid-02", "cama": 2, "tipo": "OTRO", "horaControl": "2026-12-10T14:00:00.000Z", "clase": "DIURESIS", "ml": 10},
+      {"pid": "pid-02", "cama": 2, "tipo": "PERDIDA", "horaControl": "2026-12-10T14:00:00.000Z", "clase": "DIURESIS", "ml": 10},
+      {"id": "s-05", "pid": "pid-03", "cama": 3, "tipo": "PERDIDA", "horaControl": "2026-12-10T14:00:00.000Z", "clase": "DRENAJE", "ml": -5},
+      {"id": "s-06", "pid": "pid-03", "cama": 3, "tipo": "PERDIDA", "horaControl": "2026-12-09T23:10:00.000-03:00", "clase": "DRENAJE", "ml": 120}
+    ]}, "guardar": {"hasta": "HA"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$SA", "desde": "$HA", "registros": [
+      {"id": "s-01", "pid": "pid-01", "cama": 1, "tipo": "TEMPERATURA", "horaControl": "2026-12-10T14:30:00.000Z", "tempC": 37.84},
+      {"id": "s-02", "pid": "pid-01", "cama": 1, "tipo": "PERDIDA", "horaControl": "2026-12-10T14:35:00.000Z", "clase": "DIURESIS", "ml": 350}
+    ]}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$SB", "desde": "", "registros": []}, "guardar": {"hasta": "HB"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$SB", "desde": "$HB", "registros": [
+      {"id": "s-07", "pid": "pid-04", "cama": 4, "tipo": "PERDIDA", "horaControl": "2026-12-10T14:50:00.000Z", "clase": "DEPOSICION", "ml": 200, "obs": "telefono b"}
+    ]}, "guardar": {"hasta": "HB2"}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$SA", "desde": "$HA", "registros": []}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$SB", "desde": "$HB2", "registros": []}},
+    {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$SA", "desde": "", "registros": [
+      {"id": "s-08", "pid": "pid-05", "cama": 5, "tipo": "TEMPERATURA", "horaControl": "2026-12-10T14:55:00.000Z", "tempC": 38.25},
+      {"id": "s-09", "pid": "pid-05", "cama": 5, "tipo": "PERDIDA", "horaControl": "2026-12-10T14:56:00.000Z", "clase": "SNG", "ml": 50}
+    ]}},
+    {"control": "/_ensayo/registros"}
+  ]
+}

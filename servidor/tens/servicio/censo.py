@@ -44,12 +44,17 @@ def refrescar(ahora: datetime, filas_origen: object) -> dict:
         nuevos.append(p)
 
     def dentro():
-        for p in nuevos:
+        anteriores = list(Paciente.objects.exclude(pid__in=vistos).order_by("orden", "pid"))
+        for i, p in enumerate(nuevos):
             Paciente.objects.update_or_create(pid=p["pid"], defaults={
                 "cama": p["cama"], "ingreso": leer_iso(p["ingreso"]), "sexo": p["sexo"],
-                "rango_edad": p["rangoEdad"], "ocupando": True, "visto_en": ahora})
-        # Los que ya no aparecen quedan sin cama; visto_en queda en la última vez que aparecieron.
-        Paciente.objects.exclude(pid__in=vistos).filter(ocupando=True).update(ocupando=False)
+                "rango_edad": p["rangoEdad"], "ocupando": True, "visto_en": ahora, "orden": i})
+        # Los que ya no aparecen quedan sin cama, detrás y en su orden anterior (como la hoja CENSO);
+        # visto_en queda en la última vez que aparecieron.
+        for j, a in enumerate(anteriores):
+            a.ocupando = False
+            a.orden = len(nuevos) + j
+        Paciente.objects.bulk_update(anteriores, ["ocupando", "orden"])
         config.poner_prop("CENSO_EN", visto_en)
         return {"ok": True, "ocupadas": len(filas_origen)}
 
@@ -59,6 +64,6 @@ def refrescar(ahora: datetime, filas_origen: object) -> dict:
 def visibles(ahora: datetime) -> list:
     """Pacientes que ocupan cama o salieron hace menos de 7 días (R19), por cama, como tensPacienteVisible."""
     limite = ahora - timedelta(days=DIAS_VISIBLE)
-    todos = [p for p in Paciente.objects.all() if p.ocupando or p.visto_en >= limite]
-    todos.sort(key=lambda p: p.cama)
+    todos = [p for p in Paciente.objects.order_by("orden", "pid") if p.ocupando or p.visto_en >= limite]
+    todos.sort(key=lambda p: p.cama)  # estable: a igual cama manda el orden de la hoja CENSO
     return [paciente_a_json(p) for p in todos]

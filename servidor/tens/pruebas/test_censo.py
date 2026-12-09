@@ -103,3 +103,19 @@ def test_visibles_ocupan_o_salieron_hace_menos_de_7_dias_y_ordenan_por_cama(db):
     assert [p["ocupando"] for p in v] == [True, True, False]
     assert set(v[0]) == {"pid", "cama", "ingreso", "sexo", "rangoEdad", "ocupando", "vistoEn"}
     assert all(type(p["cama"]) is int for p in v)
+
+
+def test_misma_cama_ordena_como_la_hoja_censo(db):
+    """Hallado por la paridad (Tarea 8): una cama que se libera y se vuelve a ocupar deja dos pacientes con la misma
+    cama. Logica.gs ordena por cama con un sort estable sobre la hoja CENSO, que guarda primero las filas del
+    origen (en su orden) y después los que ya no aparecen (en su orden anterior): el que ocupa va antes."""
+    censo.refrescar(AHORA, [{"pid": "pid-06", "cama": 6, "ingreso": iso(AHORA - timedelta(days=1)), "sexo": "M"},
+                            {"pid": "pid-05", "cama": 5, "ingreso": iso(AHORA - timedelta(days=1)), "sexo": "M"}])
+    censo.refrescar(despues(1), [{"pid": "pid-07", "cama": 6, "ingreso": iso(despues(1)), "sexo": None},
+                                 {"pid": "pid-00", "cama": 6, "ingreso": iso(despues(1)), "sexo": None}])
+    assert [(p["pid"], p["ocupando"]) for p in censo.visibles(despues(2))] == [
+        ("pid-05", False), ("pid-07", True), ("pid-00", True), ("pid-06", False)]
+    # Al volver, pid-06 pasa a las filas del origen y los que faltan quedan detrás en su orden anterior.
+    censo.refrescar(despues(3), [{"pid": "pid-06", "cama": 6, "ingreso": iso(AHORA - timedelta(days=1)), "sexo": "M"}])
+    assert [(p["pid"], p["ocupando"]) for p in censo.visibles(despues(4))] == [
+        ("pid-05", False), ("pid-06", True), ("pid-07", False), ("pid-00", False)]

@@ -37,6 +37,9 @@ class Paciente(models.Model):
     rango_edad = models.CharField(max_length=16, blank=True, default="")
     ocupando = models.BooleanField(default=True)
     visto_en = models.DateTimeField()
+    # Posición en la hoja CENSO de Logica.gs: primero las filas del último origen (en su orden), después los que ya
+    # no aparecen (en su orden anterior). Desempata pacientes con la misma cama, como el sort estable de JS.
+    orden = models.IntegerField(default=0)
 
 
 class CensoEnsayo(models.Model):

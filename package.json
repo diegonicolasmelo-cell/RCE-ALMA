@@ -20,7 +20,8 @@
     "e2e:gas": "node e2e/gas.cjs",
     "e2e:tens": "node e2e/tens.cjs",
     "tens:servidor": "node scripts/tens-servidor-ensayo.cjs",
-    "tens:probar": "node scripts/tens-probar-servicio.cjs"
+    "tens:probar": "node scripts/tens-probar-servicio.cjs",
+    "tens:paridad": "node scripts/tens-paridad.cjs"
   },
   "dependencies": {
     "dexie": "4.0.11",

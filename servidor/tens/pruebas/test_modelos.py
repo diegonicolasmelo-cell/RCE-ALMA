@@ -67,7 +67,7 @@ def test_paciente_a_json_no_lleva_campos_extra():
 
 def test_paciente_sin_datos_identificables():
     nombres = {c.name for c in Paciente._meta.get_fields()}
-    assert nombres == {"pid", "cama", "ingreso", "sexo", "rango_edad", "ocupando", "visto_en"}
+    assert nombres == {"pid", "cama", "ingreso", "sexo", "rango_edad", "ocupando", "visto_en", "orden"}
     for prohibido in ("edad", "nombre", "rut", "diagnostico"):
         assert prohibido not in nombres
 

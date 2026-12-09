@@ -11,7 +11,7 @@ from django.core.exceptions import RequestDataTooBig
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
-from tens import reloj
+from tens import ensayo, reloj
 from tens.formato import largo_utf16
 from tens.servicio import acceso
 from tens.servicio.procesar import procesar
@@ -77,6 +77,7 @@ def entrada(request):
         cuerpo = _leer_cuerpo(request)
         if cuerpo is None:
             return _json(request, acceso.error("FORMATO"))
+        ensayo.refrescar_si_toca()  # solo en modo de ensayo, como el disparador de un minuto
         return _json(request, procesar(cuerpo, reloj.ahora()))
     except Exception:  # noqa: BLE001 — la traza va al log, nunca a la respuesta
         registro_log.exception("Kaptus TENS: error interno en el punto de entrada")

@@ -11,6 +11,7 @@ import type { ChangeEvent, MouseEvent, PointerEvent, ReactNode } from "react";
 import {
   ASPECTOS_SECRECIONES,
   CAMPOS_POR_MODALIDAD,
+  titularFio2,
   ESCALA_SAS,
   ESTADOS_VIGILIA,
   ETIQUETA_GRUPO_MODALIDAD,
@@ -38,7 +39,6 @@ import {
   momentoDeEvaluacion,
   pideMusculaturaAccesoria,
   sedoanalgesiaActivaEnBorrador,
-  semaforoCatecolamina,
   sugerirAnterior,
   suspenderInfusion,
   textoEscalon,
@@ -70,6 +70,7 @@ const GRUPOS_INF: readonly (readonly [GrupoInfusion, string])[] = [
   ["DVA", "Drogas vasoactivas"],
   ["INOTROPO", "Inotrópicos"],
   ["ANTIARRITMICO", "Antiarrítmicos"],
+  ["VASODILATADOR", "Vasodilatadores"],
   ["BNM", "Bloqueo neuromuscular"]
 ];
 const BANDA: Record<string, string> = { ULTRAPROTECTOR: "Ultraprotector", PROTECTOR: "Protector", SOBRE_META: "Sobre la meta" };
@@ -316,7 +317,6 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
           const previa = ultimo?.infusiones[def.id];
           const dosis = medicionDe(x.dosis);
           const esc = def.escalones ? textoEscalon(def.id, dosis) : "";
-          const sem = def.semaforo && dosis !== null ? semaforoCatecolamina(dosis) : "SIN_DVA";
           const titular = (s: 1 | -1): string => (def.escalones ? titularPorEscalon(def.id, x.dosis, s) : titularDosis(x.dosis, def.paso ?? 0.01, s));
           return (
             <div className={`fila inf${recientes.includes(def.id) ? " reciente" : ""}${oidos.has(`inf:${def.id}`) ? " voz-oida" : ""}${dictadas.has(`inf:${def.id}`) ? " voz-marcada" : ""}`} key={def.id} aria-label={def.nombre} data-voz={`inf:${def.id}`}>
@@ -326,8 +326,7 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
                 <button type="button" className="quitar" aria-label={`Suspender ${def.nombre}`} {...sinRobarFoco} onClick={() => suspender(def.id, def.nombre)}><X size={15} aria-hidden /></button>
                 <span className="ayuda">{previa ? `antes ${previa.dosis}` : "nueva"}</span>
                 {esc && <span className="ayuda esc">{esc}</span>}
-                {/* La linea del semaforo se reserva desde el comienzo: al titular la fila no crece ni salta. */}
-                {def.semaforo && <span className={`ayuda dva ${sem === "SIN_DVA" ? "" : sem.toLowerCase()}`}>{sem === "SIN_DVA" ? "DVA —" : `DVA ${sem.toLowerCase()}`}</span>}
+                {/* 9-dic-2026 (Diego): sin «DVA baja/media/alta»; solo la dosis numérica. */}
               </span>
               <div className="titular">
                 <button type="button" aria-label={`Bajar ${def.nombre}`} {...sinRobarFoco} onClick={() => setDosis(def.id, titular(-1))}>▼</button>
@@ -480,6 +479,13 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
                   ayuda={esVt ? <span className="esc">{mlKg(b.vent[c.campo])}</span> : c.campo === "ie" && ieAuto.current !== null && b.vent.ie === ieAuto.current ? "Igual al control anterior" : undefined} {...vz(c.campo)}>
                   {c.campo === "ie"
                     ? <span className="ie-par"><span className="ie-uno" aria-hidden>1 :</span><Num id="in-vent-ie" campo="ie" etiqueta="I:E, lo que va después del 1:" valor={b.vent.ie} onCambio={(v) => { ieAuto.current = null; setVent("ie", v); }} /></span>
+                    : c.campo === "fio2"
+                    ? <div className="titular">
+                        {/* 9-dic-2026 (Diego): la FiO₂ con flechas, como las dosis: 21, 24, 25, 26, 28, 30, 35… 100. */}
+                        <button type="button" aria-label="Bajar FiO₂" {...sinRobarFoco} onClick={() => setVent("fio2", titularFio2(b.vent.fio2, -1))}>▼</button>
+                        <Num id="in-vent-fio2" campo="fio2" etiqueta={c.etiqueta} valor={b.vent.fio2} onCambio={(v) => setVent("fio2", v)} />
+                        <button type="button" aria-label="Subir FiO₂" {...sinRobarFoco} onClick={() => setVent("fio2", titularFio2(b.vent.fio2, 1))}>▲</button>
+                      </div>
                     : <Num id={`in-vent-${c.campo}`} campo={c.campo} etiqueta={c.etiqueta} valor={bloq ? "" : b.vent[c.campo]} deshabilitado={bloq} placeholder={bloq ? "bloqueado" : ""} onCambio={(v) => setVent(c.campo, v)} />}
                 </Fila>
               );

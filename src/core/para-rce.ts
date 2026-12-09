@@ -128,6 +128,7 @@ export function controlParaRce(c: Control, ep: Episodio, eventos: readonly Event
   // nombres del RCE y el escalón más alto; sin escalón (dosis libre) es «Fuera de escalón».
   // Sin sedantes en el control es «Sin sedación»: el control siempre declara las infusiones.
   const sed = infusionesActivas(c.infusiones, "SEDANTE");
+  const otras = [...infusionesActivas(c.infusiones, "ANTIARRITMICO"), ...infusionesActivas(c.infusiones, "VASODILATADOR"), ...infusionesActivas(c.infusiones, "BNM")];
   const sedTipo = !sed.length ? "Sin sedación" : sed.some((x) => x.escalon === null) ? "Fuera de escalón" : `Escalón ${Math.max(...sed.map((x) => x.escalon ?? 0))}`;
   const sedFarmacos = sed.map((x) => SEDANTE_RCE[x.id]).filter((x): x is string => !!x);
   const aspecto = c.kineResp.aspecto ? ASPECTOS_SECRECIONES.find((a) => a.val === c.kineResp.aspecto)?.label ?? "" : "";
@@ -149,6 +150,9 @@ export function controlParaRce(c: Control, ep: Episodio, eventos: readonly Event
     KAP_DVA_DETALLE: dva.length ? dva.map(bomba).join(" · ").slice(0, 200) : null,
     KAP_DVA_NIVEL: dva.length ? semaforoDva(c.infusiones) : null,
     KAP_SED_DETALLE: sed.length ? sed.map(bomba).join(" · ").slice(0, 200) : null,
+    // 9-dic-2026 (Diego: «amiodarona, nitroglicerina, todo con su dosis»): el resto de las bombas en curso
+    // (antiarrítmicos, vasodilatadores y BNM), para la sábana y el texto del RCE.
+    KAP_OTRAS_DETALLE: otras.length ? otras.map(bomba).join(" · ").slice(0, 200) : null,
     // 30-nov-2026 (Diego): sin sedantes, el RCE muestra el estado de conciencia (vigil, somnoliento…) en vez del SAS.
     // 30-nov-2026 (Diego: «TOT N° y cm desde el celular; se pueden corregir en el PC»): el tubo y la cánula vigentes.
     KAP_TOT_N: ep.viaAereaActual === "TET" ? ep.calibreVia : null, KAP_TOT_CM: ep.viaAereaActual === "TET" ? ep.fijacionCm : null,

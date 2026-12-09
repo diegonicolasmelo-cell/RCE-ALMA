@@ -38,6 +38,7 @@ export function dosisDeEscalon(id: IdInfusion, escalon: number): number | null {
   const esc = definicionInfusion(id).escalones;
   if (!esc) return null;
   const n = Math.min(Math.max(Math.round(escalon), ESCALON_MIN), ESCALON_MAX);
+  if (esc.tabla) return esc.tabla[n - ESCALON_MIN]!;
   const paso = (esc.sexto - esc.primero) / (ESCALON_MAX - ESCALON_MIN);
   const f = 10 ** esc.decimales;
   return Math.round((esc.primero + paso * (n - ESCALON_MIN)) * f) / f;

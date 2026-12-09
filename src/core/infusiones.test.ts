@@ -189,3 +189,10 @@ describe("titulación de sedantes por su escalera (se guarda solo la dosis)", ()
     expect(textoEscalon("noradrenalina", 0.1)).toBe("");
   });
 });
+
+describe("Precedex con los escalones de la unidad (9-dic-2026)", () => {
+  it("0,2 · 0,5 · 0,8 · 1 · 1,2 · 1,5, no interpolados", () => {
+    expect(escalonesDe("dexmedetomidina").map((e) => e.dosis)).toEqual([0.2, 0.5, 0.8, 1.0, 1.2, 1.5]);
+    expect(titularPorEscalon("dexmedetomidina", "0.5", 1)).toBe("0.8");
+  });
+});

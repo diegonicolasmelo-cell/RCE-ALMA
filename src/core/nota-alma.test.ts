@@ -47,7 +47,7 @@ describe("texto en la prosa del RCE: forma", () => {
 
 describe("conciencia y hemodinamia", () => {
   it("sedoanalgesia con dosis y SAS; sin sedantes, la vigilia", () => {
-    expect(nota({ modo: "ULTIMA_ATENCION" })).toContain("Sedoanalgesia con fentanilo 1,2 mcg/kg/h, SAS 3.");
+    expect(nota({ modo: "ULTIMA_ATENCION" })).toContain("Sedado con fentanilo 1,2 mcg/kg/h, SAS 3.");
     expect(nota({ modo: "ULTIMA_ATENCION", controles: [unControl({ infusiones: {}, sas: null, vigilia: "SOMNOLIENTO" })] })).toContain("Sin sedoanalgesia, somnoliento.");
   });
 
@@ -60,7 +60,13 @@ describe("conciencia y hemodinamia", () => {
   it("HDN s/DVA, o c/DVA con las drogas; y la PAM calculada", () => {
     expect(nota({ modo: "ULTIMA_ATENCION" })).toContain("HDN s/DVA. FC 96 lpm, PA 112/62 mmHg (PAM 79 mmHg).");
     const n = nota({ modo: "ULTIMA_ATENCION", controles: [unControl({ infusiones: { noradrenalina: { dosis: 0.08, escalon: null }, vasopresina: { dosis: 0.02, escalon: null } } })] });
-    expect(n).toContain("HDN c/DVA: noradrenalina 0,08 mcg/kg/min y vasopresina 0,02 UI/min.");
+    expect(n).toContain("HDN con noradrenalina 0,08 mcg/kg/min y vasopresina 0,02 UI/min.");
+  });
+
+  it("nitroglicerina y amiodarona «en BIC a» su dosis, sin nombrar niveles", () => {
+    const n = nota({ modo: "ULTIMA_ATENCION", controles: [unControl({ infusiones: { noradrenalina: { dosis: 0.35, escalon: null }, amiodarona: { dosis: 30, escalon: null }, nitroglicerina: { dosis: 20, escalon: null } } })] });
+    expect(n).toContain("HDN con noradrenalina 0,35 mcg/kg/min. Amiodarona en BIC a 30 mg/h y nitroglicerina en BIC a 20 mcg/min.");
+    expect(n).not.toMatch(/dosis (alta|media|baja)|droga vasoactiva/i);
   });
 
   it("el resumen dice qué droga se suspendió en el turno", () => {
@@ -311,6 +317,6 @@ describe("catálogo de modalidades", () => {
     const a = INFUSIONES.find((i) => i.id === "amiodarona");
     expect(a?.grupo).toBe("ANTIARRITMICO");
     expect(a?.unidadConfirmada).toBe(false);
-    expect(INFUSIONES.filter((i) => i.unidadConfirmada === false).map((i) => i.id)).toEqual(["amiodarona", "rocuronio", "vecuronio", "atracurio"]);
+    expect(INFUSIONES.filter((i) => i.unidadConfirmada === false).map((i) => i.id)).toEqual(["amiodarona", "nitroglicerina", "rocuronio", "vecuronio", "atracurio"]);
   });
 });

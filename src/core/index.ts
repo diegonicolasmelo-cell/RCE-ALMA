@@ -16,6 +16,7 @@ export * from "./turnos";
 export * from "./equipos";
 export * from "./sala";
 export * from "./infusiones";
+export * from "./fio2";
 export * from "./eventos";
 export * from "./ajustes-rce";
 export * from "./apk";

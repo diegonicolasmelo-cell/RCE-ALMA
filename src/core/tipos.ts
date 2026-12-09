@@ -147,7 +147,8 @@ export type IdCardiovascular =
   | "vasopresina"
   | "dobutamina"
   | "milrinona"
-  | "amiodarona";
+  | "amiodarona"
+  | "nitroglicerina";
 /** Bloqueo neuromuscular: misma tarjeta que las demas infusiones (Iniciar, dosis, Suspender). */
 export type IdBnm = "rocuronio" | "vecuronio" | "atracurio";
 export type IdInfusion = IdSedante | IdCardiovascular | IdBnm;

@@ -324,6 +324,8 @@ def test_id_invalido_formato_con_id_como_string_de_js(dos, pert, b, rid):
 @pytest.mark.parametrize("cambio", [
     {"pid": ""}, {"pid": 5}, {"pid": "p" * 65}, {"tipo": "OTRO"}, {"tipo": None},
     {"escritoEn": "ayer"}, {"escritoEn": None}, {"escritoEn": "2026-12-08T10:00:00"},  # sin zona (diferencia 5)
+    # Fecha imposible: Date.parse de V8 la corre al 2 de marzo y Logica.gs la acepta; aquí es FORMATO (LEEME).
+    {"escritoEn": "2026-02-30T10:00:00.000Z"},
     {"previo": 3}, {"previo": "p" * 65}, {"texto": None}, {"texto": 5},
 ])
 def test_forma_mala_formato(dos, pert, cambio):

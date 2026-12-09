@@ -151,12 +151,13 @@ Resultados (8-dic-2026, solo lectura):
 - ✅ Cliente MariaDB 11.4.13; socket `/var/lib/mysql/mysql.sock` presente. Versión del **servidor**: pendiente hasta que exista la base.
 - ❌ `quota` no está instalado en el host; `du -sh ~` = 3,3 G usados. Cuota de la cuenta sin verificar.
 - ✅ `/usr/include/mysql/mysql.h` y `mysql_config` 11.4.13 presentes: indicio fuerte de que `mysqlclient` compila (Paso 2 sigue pendiente del OK de Manuel).
+- Resultado del 9-dic-2026: pkg-config del servidor roto (envoltorio que llama a rpm); se usa MYSQLCLIENT_CFLAGS/LDFLAGS desde mysql_config; Paso 2 sigue pendiente del OK de Manuel.
 - En CI (`mariadb:11.4`): la batería completa pasa sobre MariaDB (corrida 48214569029); sin la 0004 fallan 6 pruebas (corrida 48214383910).
 
 - [ ] **Paso 2 (agente, con OK de Manuel porque crea una carpeta temporal): ¿compila `mysqlclient`?**
 
 ```bash
-ssh -o BatchMode=yes ficli-hosting '/opt/alt/python312/bin/python3 -m venv ~/tmp/prueba-mysqlclient && ~/tmp/prueba-mysqlclient/bin/pip install "mysqlclient>=2.2.1,<2.3" "Django>=5.2.8,<5.3" && ~/tmp/prueba-mysqlclient/bin/python -c "import MySQLdb, django; print(MySQLdb.version_info, django.get_version())"; rm -rf ~/tmp/prueba-mysqlclient'
+ssh -o BatchMode=yes ficli-hosting '/opt/alt/python312/bin/python3 -m venv ~/tmp/prueba-mysqlclient && MYSQLCLIENT_CFLAGS="$(mysql_config --cflags)" MYSQLCLIENT_LDFLAGS="$(mysql_config --libs)" ~/tmp/prueba-mysqlclient/bin/pip install "mysqlclient>=2.2.1,<2.3" "Django>=5.2.8,<5.3" && ~/tmp/prueba-mysqlclient/bin/python -c "import MySQLdb, django; print(MySQLdb.version_info, django.get_version())"; rm -rf ~/tmp/prueba-mysqlclient'
 ```
 Esperado: imprime `(2, 2, …)` y `5.2.x`, y la carpeta se borra. **Si falla:** el plan pasa a la alternativa B
 (SQLite en archivo, `~/kaptus-data/kaptus.sqlite3`, que ya está probada en la etapa 1 con transacciones

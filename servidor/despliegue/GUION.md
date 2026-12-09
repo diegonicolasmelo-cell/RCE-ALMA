@@ -439,13 +439,29 @@ Salida esperada: `<C>` y `600 /home/<usuario>/kaptus-app/.env`.
 ### Paso 5. Dependencias en el virtualenv del selector
 
 ```bash
-ssh ficli-hosting 'MYSQLCLIENT_CFLAGS="$(mysql_config --cflags)" MYSQLCLIENT_LDFLAGS="$(mysql_config --libs)" ~/virtualenv/kaptus-app/3.12/bin/pip install -q -r ~/kaptus-app/requirements.txt && ~/virtualenv/kaptus-app/3.12/bin/pip check'
+ssh ficli-hosting 'MYSQLCLIENT_CFLAGS="$(mysql_config --cflags)" MYSQLCLIENT_LDFLAGS="-L/usr/lib64 -Wl,-rpath,/usr/lib64 -lmariadb" ~/virtualenv/kaptus-app/3.12/bin/pip install -q -r ~/kaptus-app/requirements.txt && ~/virtualenv/kaptus-app/3.12/bin/pip check'
 ```
 
 Salida esperada: `No broken requirements found.` La primera vez compila `mysqlclient`, que tarda. Las dos variables
 `MYSQLCLIENT_CFLAGS`/`MYSQLCLIENT_LDFLAGS` son obligatorias: el `pkg-config` del servidor está roto (es un envoltorio que
 llama a `rpm`, que no existe; comprobado el 9-dic-2026) y `mysqlclient` 2.2 solo se salta `pkg-config` si recibe ambas;
 `mysql_config` 11.4.13 y `/usr/include/mysql/mysql.h` sí existen.
+
+**Por qué `-Wl,-rpath,/usr/lib64` y no `$(mysql_config --libs)`** (visto en el primer despliegue, 9-dic-2026): las
+cabeceras son de MariaDB Connector/C 3.4.10, pero `/etc/ld.so.conf.d/mysqlclient18-x86_64.conf` (del hosting, no se
+toca) pone primero `/usr/lib64/mysqlclient-compat/libmariadb.so.3`, una copia vieja (10.5.5). Compilado sin `rpath`,
+`mysqlclient` carga esa y los tipos de columna no calzan: todo llega como DECIMAL y `migrate` cae antes de crear
+tablas con `decimal.InvalidOperation: [<class 'decimal.ConversionSyntax'>]`. Con el `rpath`, la ruta queda dentro
+del módulo y vale igual para Passenger, el cron y SSH. Comprobación (solo lectura):
+
+```bash
+ssh ficli-hosting 'ldd ~/virtualenv/kaptus-app/3.12/lib64/python3.12/site-packages/MySQLdb/_mysql*.so | grep libmariadb'
+```
+
+Salida esperada: `libmariadb.so.3 => /usr/lib64/libmariadb.so.3`. Si dice `mysqlclient-compat`, se detiene y se
+recompila solo `mysqlclient` con las mismas variables y
+`pip install --force-reinstall --no-cache-dir --no-binary mysqlclient mysqlclient==<versión>`, con la versión que
+muestra `pip show mysqlclient`.
 
 ### Paso 6. Migraciones y chequeo de despliegue
 

@@ -31,11 +31,11 @@ export const DOTACION_DEMO: readonly Profesional[] = [
   demo("Maria Jose Vega", "T2"),
   demo("Alvaro Wilson", "T2"),
   demo("Eduardo Gonzalez", "T3"),
-  { ...demo("Diego Melo", "T3"), museo: true },
+  { ...demo("Diego Melo", "T3"), museo: true, admin: true },
   demo("Karen Gonzalez", "T3"),
   demo("Carlos Morales", "T4"),
   demo("Andres Angel", "T4"),
-  demo("Manuel Fuentes", "T4"),
+  { ...demo("Manuel Fuentes", "T4"), admin: true },
   demo("Rodrigo Caamano", "SUBROGANCIA", "COORDINACION"),
   demo("Magdalena Contardo", "SUBROGANCIA", "COORDINACION"),
   demo("Aline Campos", "REEMPLAZO"),
@@ -86,7 +86,8 @@ export function fijarDotacion(lista: readonly unknown[]): readonly Profesional[]
     const rol: Profesional["rol"] = r.startsWith("SUPERV") ? "SUPERVISION" : r.startsWith("COORD") ? "COORDINACION" : r.startsWith("INTERN") ? "INTERNO" : r.startsWith("MED") || r.startsWith("MÉD") ? "MEDICO" : "KINE_CLINICO";
     const museo = /^(TRUE|SI|SÍ|1)$/i.test(String(o["museo"] ?? "").trim()) || o["museo"] === true;
     const tester = /^(TRUE|SI|SÍ|1)$/i.test(String(o["tester"] ?? "").trim()) || o["tester"] === true;
-    return [{ correo, nombre, turno, rol, ...(museo ? { museo: true } : {}), ...(tester ? { tester: true } : {}) }];
+    const admin = /^(TRUE|SI|SÍ|1)$/i.test(String(o["admin"] ?? "").trim()) || o["admin"] === true;
+    return [{ correo, nombre, turno, rol, ...(museo ? { museo: true } : {}), ...(tester ? { tester: true } : {}), ...(admin ? { admin: true } : {}) }];
   });
   indexar();
   return actual;

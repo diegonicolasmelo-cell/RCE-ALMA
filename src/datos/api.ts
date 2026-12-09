@@ -1,4 +1,5 @@
 import type { PautaAplicada, RegistroPauta } from "../supervision/tipos";
+import type { DatosAuditoria } from "../auditoria/tipos";
 import { VERSION_PCIAAS, cumplePauta, pautaDe } from "../supervision/catalogo";
 import type { CamaCensoRce, EnlacesRce, EquipoRce, HistoriaEntrega, ItemParaRce, PacienteRce, TomaExamen } from "@core/index";
 
@@ -106,6 +107,8 @@ export interface ClienteApi {
   pautaGuardar(pase: string, registro: RegistroPauta): Promise<Resultado<{ id: string; cumple?: string; repetida?: boolean }>>;
   pautaListar(pase: string, mes: string): Promise<Resultado<{ mes: string; items: readonly PautaAplicada[]; servicio?: string }>>;
   pautaAnular(pase: string, id: string): Promise<Resultado<{ id: string }>>;
+  /** 🛡️ Auditoría (9-dic-2026): solo administradores, con el pase del login. */
+  auditoriaLeer(pase: string): Promise<Resultado<DatosAuditoria>>;
 }
 
 // ---------------------------------------------------------------------------
@@ -283,6 +286,14 @@ export function crearApiRemota(t: Transporte, cfg: { readonly appToken: string; 
       return r["ok"] === true ? { ok: true, id } : { ok: false, error: errorDe(r) };
     },
 
+    async auditoriaLeer(pase) {
+      const r = await post({ token: cfg.appToken, accion: "auditoriaLeer", pase });
+      if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
+      const l = <T,>(k: string): readonly T[] => (Array.isArray(r[k]) ? (r[k] as T[]) : []);
+      return { ok: true, dias: Number(r["dias"] ?? 7), generado: String(r["generado"] ?? ""), noLlego: l("noLlego"), vinculo: l("vinculo"), enEspera: l("enEspera"),
+        identidad: l("identidad"), claves: l("claves"), cambios: l("cambios"), vm: l("vm"), registro: l("registro") };
+    },
+
     async leerHistorias(camas) {
       const r = await post({ token: cfg.appToken, accion: "historias", camas });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
@@ -417,6 +428,7 @@ export function crearApiLocal(): ClienteApi {
     const prof = pase.startsWith("demo-") ? buscarProfesional(pase.slice(5)) : undefined;
     return prof && (prof.rol === "SUPERVISION" || prof.rol === "COORDINACION") ? { nombre: prof.nombre } : null;
   };
+  const adminDemo = (pase: string): boolean => (pase.startsWith("demo-") ? buscarProfesional(pase.slice(5))?.admin === true : false);
   return {
     local: true,
     async login(correo, pin) {
@@ -424,7 +436,7 @@ export function crearApiLocal(): ClienteApi {
       if (!prof) return { ok: false, error: "USUARIO_NO_ENCONTRADO" };
       if (pin.trim().toLowerCase() !== PIN_DEMO.toLowerCase()) return { ok: false, error: "PIN_INCORRECTO" };
       // Demostración: Supervisión y Coordinación reciben un pase como en el servidor real.
-      return prof.rol === "SUPERVISION" || prof.rol === "COORDINACION" ? { ok: true, correo, pase: `demo-${prof.correo}`, paseVence: new Date(Date.now() + 12 * 3600_000).toISOString() } : { ok: true, correo };
+      return prof.rol === "SUPERVISION" || prof.rol === "COORDINACION" || prof.admin ? { ok: true, correo, pase: `demo-${prof.correo}`, paseVence: new Date(Date.now() + 12 * 3600_000).toISOString() } : { ok: true, correo };
     },
     async definirPin() {
       return { ok: true };
@@ -464,6 +476,10 @@ export function crearApiLocal(): ClienteApi {
     async pautaListar(pase, mes) {
       if (!paseDemo(pase)) return { ok: false, error: "SESION_PAUTAS" };
       return { ok: true, mes, items: pautasDemo.filter((x) => x.fecha.slice(0, 7) === mes), servicio: "UCI Adulto" };
+    },
+    async auditoriaLeer(pase) {
+      if (!adminDemo(pase)) return { ok: false, error: "NO_AUTORIZADO" };
+      return { ok: true, ...auditoriaDemo() };
     },
     async pautaAnular(pase, id) {
       if (!paseDemo(pase)) return { ok: false, error: "SESION_PAUTAS" };
@@ -525,3 +541,27 @@ export function crearApiLocal(): ClienteApi {
   };
 }
 
+
+/** Auditoría de la demostración: un ejemplo de cada problema, con horas relativas a ahora. */
+function auditoriaDemo(): DatosAuditoria {
+  const hace = (h: number): string => new Date(Date.now() - h * 3600_000).toISOString();
+  const local = (h: number): string => hace(h).slice(0, 16);
+  return {
+    dias: 7, generado: new Date().toISOString(),
+    noLlego: [
+      { id: "demo-1", cama: "5", tipo: "CONTROL", evento: "", hora: local(-0.5), firma: "KGB", motivo: "HORA_FUTURA", ts: hace(2) },
+      { id: "demo-2", cama: "7", tipo: "EVENTO", evento: "RECONEXION", hora: local(170), firma: "FGU", motivo: "VENCIDO", ts: hace(5) }
+    ],
+    vinculo: [{ id: "demo-3", cama: "11", tipo: "EVENTO", evento: "DESVINCULACION", hora: local(26), firma: "CMG", motivo: "PACIENTE_YA_NO_ESTA", ts: hace(25) }],
+    enEspera: [{ id: "demo-4", cama: "9", tipo: "CONTROL", evento: "", hora: local(1), firma: "DMV", creado: hace(1) }],
+    identidad: [],
+    claves: [{ ts: hace(3), quien: "natalia.parra@demo.upc" }, { ts: hace(3.01), quien: "natalia.parra@demo.upc" }, { ts: hace(3.02), quien: "natalia.parra@demo.upc" }],
+    cambios: [{ ts: hace(20), fuente: "rce", quien: "MCC", accion: "COORD_ANULAR_CONTROL", detalle: "Anula control (duplicado)", entidad: "ctl-123" }],
+    vm: [{ cama: "11", episodio: "EP-11", codigo: "DESVINCULACION", fecha: local(30).slice(0, 10), hora: local(30).slice(11, 16), firma: "CMG", estado: "", recibido: hace(30) }],
+    registro: [
+      { ts: hace(2), fuente: "celular", quien: "", accion: "rce_rechazo", detalle: "1 registro" },
+      { ts: hace(3), fuente: "celular", quien: "natalia.parra@demo.upc", accion: "login_fallido", detalle: "" },
+      { ts: hace(20), fuente: "rce", quien: "MCC", accion: "COORD_ANULAR_CONTROL", detalle: "Anula control (duplicado)" }
+    ]
+  };
+}

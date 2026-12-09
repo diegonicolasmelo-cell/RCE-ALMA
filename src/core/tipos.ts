@@ -756,4 +756,6 @@ export interface Profesional {
   readonly museo?: boolean;
   /** Ve las 2 camas de prueba del RCE (columna «tester», 28-nov-2026: Álvaro). Lo que haga ahí también llega al RCE. */
   readonly tester?: boolean;
+  /** Ve la 🛡️ Auditoría (columna «admin», 9-dic-2026: Diego y Manuel). El servidor lo vuelve a exigir. */
+  readonly admin?: boolean;
 }

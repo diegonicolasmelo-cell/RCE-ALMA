@@ -31,8 +31,8 @@ import {
   Wifi,
   Wrench,
   WifiOff,
-  X } from "lucide-react";
-import { CAMAS_UNIDAD, contextoFiltros, ETIQUETA_MODALIDAD, describirEvento, esViaAereaArtificial, hallazgosPendientes, hallazgosSugeridos, sinAnulados, etiquetaTurno, etiquetaRol, eventosSinMonitorizar, nombreCama, turnoDe, turnosVisiblesMisControles, HORAS_GRACIA_MIS_CONTROLES } from "@core/index";
+  ShieldCheck, X } from "lucide-react";
+import { CAMAS_UNIDAD, buscarProfesional, contextoFiltros, ETIQUETA_MODALIDAD, describirEvento, esViaAereaArtificial, hallazgosPendientes, hallazgosSugeridos, sinAnulados, etiquetaTurno, etiquetaRol, eventosSinMonitorizar, nombreCama, turnoDe, turnosVisiblesMisControles, HORAS_GRACIA_MIS_CONTROLES } from "@core/index";
 import type { Control, ElementoCircuito, Episodio, EventoClinico, TurnoGuardia } from "@core/index";
 import { baseEvento } from "./eventos-ui";
 import { ACENTOS, useApp } from "../app/store";
@@ -351,6 +351,8 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
   const vozOk = vozDisponible();
   const [avisoVoz, setAvisoVoz] = useState(false);
   const irA = useApp((s) => s.irA);
+  // 🛡️ Auditoría (9-dic-2026): solo quien tiene «admin» en la hoja «usuarios» (el servidor lo vuelve a exigir).
+  const admin = useApp((s) => (s.sesion ? buscarProfesional(s.sesion.rut)?.admin === true : false));
   // El panel sigue al dedo hacia la derecha; al soltar se va si recorrio mas de un tercio, o vuelve.
   const inicioX = useRef<number | null>(null);
   const caja = useRef<HTMLElement>(null);
@@ -396,6 +398,9 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
           </button>}
           {rol === "COORDINACION" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("supervision"); }}>
             <ClipboardList size={22} aria-hidden /><span>Pautas IAAS · Supervisión<small>Tablero, archivo y hojas de Enfermería</small></span><ChevronRight size={18} aria-hidden />
+          </button>}
+          {admin && rol !== "SUPERVISION" && rol !== "MEDICO" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("auditoria"); }}>
+            <ShieldCheck size={22} aria-hidden /><span>Auditoría<small>Lo que no llegó al RCE, vínculos y cambios · solo administradores</small></span><ChevronRight size={18} aria-hidden />
           </button>}
           {rol !== "MEDICO" && rol !== "SUPERVISION" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("ayuda"); }}>
             <CircleHelp size={22} aria-hidden /><span>Ayuda y tutorial</span><ChevronRight size={18} aria-hidden />

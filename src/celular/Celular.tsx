@@ -1,4 +1,5 @@
 import { Supervision } from "../supervision/Supervision";
+import { Auditoria } from "../auditoria/Auditoria";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, Lock, Wifi, WifiOff } from "lucide-react";
 import {
@@ -409,6 +410,7 @@ export function Celular() {
   if (vista === "supervision" && sesion.rol === "COORDINACION") return <Supervision onVolver={() => irA("camas")} />;
   if (vista === "pcr") return <div className="app-cel"><CodigoPcr /><TecladoPropio /></div>;
   if (vista === "elegir") return <div className="app-cel inicio elegir"><CabeceraMarca mini />{cabeceraInicio}<ElegirCamas /><PaisajeCoquimbo />{panel === "cuenta" && <PanelCuenta nombre={sesion.nombre} rol={sesion.rol} turno={turno} nMias={mias.length} sync={estadoSync} onCerrar={() => setPanel(null)} onSalir={() => setSesion(null)} />}</div>;
+  if (vista === "auditoria" && buscarProfesional(sesion.rut)?.admin) return marcoInicio(<><TituloVista>Auditoría</TituloVista><Auditoria /></>);
   if (vistaInicio) return marcoInicio(vistaInicio);
   if (!ep || !base || vista === "camas") return marcoInicio(<ListaCamas />, "camas");
 

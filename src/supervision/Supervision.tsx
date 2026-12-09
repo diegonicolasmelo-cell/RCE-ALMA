@@ -289,7 +289,7 @@ function FilaPauta({ x }: { x: PautaAplicada }) {
 }
 
 /** Sin pase (entró con huella, o venció): la clave otra vez. */
-function PedirClave({ correo, onPase }: { correo: string; onPase: (p: string) => void }) {
+export function PedirClave({ correo, onPase, sinAcceso = "Este usuario no tiene acceso a las pautas." }: { correo: string; onPase: (p: string) => void; sinAcceso?: string }) {
   const { api, db } = useServicios();
   const [clave, setClave] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -302,7 +302,7 @@ function PedirClave({ correo, onPase }: { correo: string; onPase: (p: string) =>
         const r = await api.login(correo, clave);
         setCargando(false);
         if (!r.ok) return setError(r.error === "PIN_INCORRECTO" ? "Clave incorrecta." : "No se pudo confirmar la clave. Revisa la conexión.");
-        if (!r.pase) return setError("Este usuario no tiene acceso a las pautas.");
+        if (!r.pase) return setError(sinAcceso);
         await guardarPase(db, { correo, pase: r.pase, vence: r.paseVence ?? "" });
         onPase(r.pase);
       })();

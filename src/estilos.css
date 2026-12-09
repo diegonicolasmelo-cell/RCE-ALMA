@@ -1718,3 +1718,26 @@ html:not(.celular) .mpc{min-height:100vh}
 }
 /* La barra de la hoja queda vacía cuando la consulta ya trae sus pestañas: no ocupa altura. */
 .consulta-cama .sv-barra:empty{display:none}
+
+/* ---- 🛡️ Auditoría (9-dic-2026): solo administradores ---- */
+.aud{gap:14px}
+.aud-cab{display:flex;gap:8px;align-items:center;flex-shrink:0}
+.aud-cab .aud-pestanas{flex:1;margin:0}
+.aud-nota{margin:0}
+.aud-sec{display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+.aud-sec h2{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 0;font-size:16px}
+.aud-sec>p{margin:0}
+.aud-n{min-width:26px;height:24px;border-radius:12px;padding:0 8px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;background:var(--panel-2);color:var(--ink-2)}
+.aud-n.crit{background:var(--crit);color:#fff}
+.aud-n.warn{background:var(--warn);color:#1b1b1b}
+.aud-n.info{background:var(--accent-soft);color:var(--accent)}
+.aud-vacio{margin:0;font-size:14px;color:var(--ink-2)}
+.aud-lista{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.aud-fila{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-top:1px solid var(--line);font-size:14px}
+.aud-fila:first-child{border-top:0}
+.aud-fila span{color:var(--ink)}
+.aud-fila small{color:var(--ink-2);font-size:12px}
+.aud-fila.anulada b{text-decoration:line-through;opacity:.65}
+.aud-fila.alerta b{color:var(--crit-ink)}
+.aud-filtros{display:grid;grid-template-columns:1fr auto;gap:8px}
+.aud-filtros input,.aud-filtros select{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:10px;padding:9px 10px;font:inherit;min-height:42px;min-width:0}

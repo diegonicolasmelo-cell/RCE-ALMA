@@ -4,7 +4,6 @@ que suma la pantalla de coordinación (alta y edición de personas, escritura, c
 Corren bajo el mismo candado que el servicio. Auditan con `quien` (por defecto «coordinacion», como los comandos de
 manage.py; la pantalla pasa el correo de la cuenta) y con detalle = el correo de la persona: nunca el código, el
 PIN ni el nombre."""
-import re
 import secrets
 from datetime import datetime
 

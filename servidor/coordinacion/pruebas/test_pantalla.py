@@ -117,7 +117,8 @@ def test_censo_ensayo_guarda_y_no_devuelve_edades(cliente_coord, db):
     r = cliente_coord.post("/coordinacion/censo-ensayo", {"filas": texto}, follow=True)
     html = r.content.decode()
     assert sorted(Paciente.objects.values_list("pid", flat=True)) == ["pid-90", "pid-91"]
-    assert "pid-90" in html and "65–69" in html and "67" not in html.replace("pid-90", "")
+    tabla = re.search(r"<table>.*?</table>", html, re.S).group(0)  # el token CSRF de la página puede traer «67»
+    assert "pid-90" in tabla and "65–69" in tabla and "67" not in tabla.replace("pid-90", "")
     assert Auditoria.objects.get(accion="censo_ensayo").quien == CORREO_COORD
 
 
@@ -127,6 +128,14 @@ def test_censo_ensayo_con_formato_malo_no_guarda_nada(cliente_coord, db, texto):
     cliente_coord.post("/coordinacion/censo-ensayo", {"filas": "base;1;2026-12-05T10:00:00-03:00;M;50"})
     r = cliente_coord.post("/coordinacion/censo-ensayo", {"filas": texto}, follow=True)
     assert "No se guardó nada" in r.content.decode()
+    assert list(Paciente.objects.values_list("pid", flat=True)) == ["base"]
+
+
+def test_censo_ensayo_con_texto_demasiado_largo_se_rechaza_sin_truncar(cliente_coord, db):
+    cliente_coord.post("/coordinacion/censo-ensayo", {"filas": "base;1;2026-12-05T10:00:00-03:00;M;50"})
+    largo = "base2;2;2026-12-05T10:00:00-03:00;M;50\n" + " " * 100_001
+    r = cliente_coord.post("/coordinacion/censo-ensayo", {"filas": largo}, follow=True)
+    assert "supera los 100.000 caracteres" in r.content.decode()
     assert list(Paciente.objects.values_list("pid", flat=True)) == ["base"]
 
 

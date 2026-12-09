@@ -2,6 +2,8 @@ from django import forms
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
+from tens.servicio.coordinacion import ROLES, TURNOS
+
 
 class EntrarFormulario(forms.Form):
     correo = forms.CharField(label="Correo", max_length=254)
@@ -34,8 +36,6 @@ class InvitacionFormulario(CodigoFormulario):
         return datos
 
 
-from tens.servicio.coordinacion import ROLES, TURNOS  # noqa: E402
-
 
 class AltaFormulario(forms.Form):
     correo = forms.CharField(label="Correo", max_length=254)
@@ -55,6 +55,7 @@ class EscrituraFormulario(forms.Form):
 
 
 FORMATO_FILA = "pid;cama;ingreso;sexo;edad"
+MAX_TEXTO_CENSO = 100_000
 
 
 def filas_de_texto(texto: str) -> "list | None":

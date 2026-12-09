@@ -17,7 +17,7 @@ from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from coordinacion import cuentas
 from coordinacion.formularios import (AltaFormulario, CodigoFormulario, EdicionFormulario, EntrarFormulario,
-                                      EscrituraFormulario, InvitacionFormulario, filas_de_texto)
+                                      EscrituraFormulario, InvitacionFormulario, MAX_TEXTO_CENSO, filas_de_texto)
 from coordinacion.permisos import ENTRAR, SEGUNDO_FACTOR, coordinacion_requerida, verificado
 from tens import reloj
 from tens.models import Paciente, Persona
@@ -221,8 +221,11 @@ def censo_ensayo(request):
     """Solo censo de ensayo (datos ficticios). Lo escrito no se devuelve en la página: ni siquiera si hay un error,
     para que ninguna respuesta repita una edad."""
     if request.method == "POST":
-        filas = filas_de_texto(request.POST.get("filas", "")[:100_000])
-        if filas is None:
+        texto = request.POST.get("filas", "")
+        filas = None if len(texto) > MAX_TEXTO_CENSO else filas_de_texto(texto)
+        if len(texto) > MAX_TEXTO_CENSO:
+            messages.error(request, f"No se guardó nada: el texto supera los {MAX_TEXTO_CENSO:,} caracteres.".replace(",", "."))
+        elif filas is None:
             messages.error(request, "No se guardó nada: cada línea debe ser pid;cama;ingreso;sexo;edad y debe haber al menos una.")
         else:
             r = coordinacion.guardar_censo_ensayo(filas, _quien(request))

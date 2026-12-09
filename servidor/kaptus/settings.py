@@ -56,12 +56,26 @@ WSGI_APPLICATION = "kaptus.wsgi.application"
 _SQLITE_OPCIONES = {"transaction_mode": "IMMEDIATE", "timeout": 10}
 
 
-def _base_de_datos():
-    url = os.environ.get("DATABASE_URL", "")
+# MariaDB/MySQL: utf8mb4 (emoji y todo el plano Unicode), modo estricto (un texto largo falla, no se trunca),
+# «read committed» y a lo más 10 s de espera por el candado (como el `timeout` de SQLite; InnoDB trae 50 s).
+# La colación binaria sin relleno de las tablas la pone la migración 0004 (y la base de pruebas, por TEST).
+_MYSQL_COLACION = "utf8mb4_nopad_bin"
+_MYSQL_OPCIONES = {
+    "charset": "utf8mb4",
+    "isolation_level": "read committed",
+    "init_command": "SET sql_mode='STRICT_TRANS_TABLES', innodb_lock_wait_timeout=10",
+}
+
+
+def _base_de_datos(url=None):
+    """Lee DATABASE_URL (o `url`). Usuario, contraseña y nombre van url-encoded (p. ej. `@` como `%40`).
+    Los errores nombran la variable, nunca muestran la URL ni la contraseña."""
+    if url is None:
+        url = os.environ.get("DATABASE_URL", "")
     if not url:
         return {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3",
                 "OPTIONS": dict(_SQLITE_OPCIONES)}
-    from urllib.parse import urlparse
+    from urllib.parse import unquote, urlparse
 
     u = urlparse(url)
     if u.scheme in ("sqlite", "sqlite3"):
@@ -74,14 +88,26 @@ def _base_de_datos():
     }
     if u.scheme not in motores:
         raise ImproperlyConfigured("DATABASE_URL con esquema no soportado.")
-    return {
+    try:
+        puerto = u.port or ""
+    except ValueError:
+        raise ImproperlyConfigured("DATABASE_URL con puerto inválido.") from None
+    nombre = unquote(u.path.lstrip("/"))
+    if not nombre:
+        raise ImproperlyConfigured("DATABASE_URL sin nombre de base.")
+    base = {
         "ENGINE": motores[u.scheme],
-        "NAME": u.path.lstrip("/"),
-        "USER": u.username or "",
-        "PASSWORD": u.password or "",
+        "NAME": nombre,
+        "USER": unquote(u.username or ""),
+        "PASSWORD": unquote(u.password or ""),
         "HOST": u.hostname or "",
-        "PORT": u.port or "",
+        "PORT": puerto,
     }
+    if u.scheme == "mysql":
+        base["OPTIONS"] = dict(_MYSQL_OPCIONES)
+        base["CONN_MAX_AGE"] = 60
+        base["TEST"] = {"CHARSET": "utf8mb4", "COLLATION": _MYSQL_COLACION}
+    return base
 
 
 DATABASES = {"default": _base_de_datos()}

@@ -11,6 +11,22 @@ python3 -m venv .venv          # si Django 5.2 no instala con el Python 3.14 del
 ```
 Python siempre dentro de `servidor/.venv`, nunca el del sistema.
 
+`requirements.txt` trae `mysqlclient`, que se compila: en local hacen falta las cabeceras de MySQL/MariaDB y
+`pkg-config` (en CI se instalan `libmysqlclient-dev` y `pkg-config`). Sin ellas, instalar a mano lo demás
+(`Django`, `pytest`, `pytest-django`) y correr las pruebas sobre SQLite.
+
+**Pruebas sobre MariaDB** (etapa 2): `KAPTUS_PRUEBAS_DB=mysql://usuario:clave@host:puerto/base .venv/bin/pytest -q`
+(la clave url-encoded; Django crea y borra `test_<base>` con `utf8mb4_nopad_bin`). Sin la variable corren sobre
+SQLite y las pruebas `solo_mariadb` de `tens/pruebas/test_mariadb.py` se saltan. El trabajo `pruebas-mariadb` de
+`.github/workflows/servidor.yml` las corre contra `mariadb:11.4`.
+
+**MariaDB en el servidor:** `DATABASE_URL=mysql://usuario:clave@host:puerto/base` (clave url-encoded, p. ej. `@`
+como `%40`) conecta con `utf8mb4`, `sql_mode='STRICT_TRANS_TABLES'`, `read committed`, a lo más 10 s de espera por
+el candado (`innodb_lock_wait_timeout=10`) y `CONN_MAX_AGE=60`. La migración `0004` pasa todas las tablas de `tens`
+a `utf8mb4_nopad_bin` (binaria y sin relleno: `a1`, `A1` y `a1 ` son tres `id` distintos, como en SQLite). Un
+candado que no llega a tiempo (MariaDB 1205/1213) responde `OCUPADO_REINTENTAR`, igual que «database is locked».
+Una tabla nueva de `tens` en una migración futura necesita la misma conversión (o crear la base con esa colación).
+
 ## Variables de entorno (ver `.env.example`; los valores reales los carga quien despliega)
 | Variable | Para qué |
 |---|---|
@@ -22,7 +38,8 @@ Python siempre dentro de `servidor/.venv`, nunca el del sistema.
 | `KAPTUS_ORIGENES` | orígenes CORS separados por coma; `*` también vale si se escribe explícito. Vacío: ninguno, salvo que `KAPTUS_ENSAYO=1`, que lo pone en `*` |
 | `KAPTUS_ENSAYO` | `1` abre `/_ensayo/*` y los orígenes `*`; apagado por defecto, también con `DEBUG=true` |
 | `ALLOWED_HOSTS` | hosts permitidos, separados por coma |
-| `DATABASE_URL` | base real; el comando `tens_ensayo` la ignora |
+| `DATABASE_URL` | base real (`sqlite:///…` o `mysql://…`); el comando `tens_ensayo` la ignora |
+| `KAPTUS_PRUEBAS_DB` | solo pytest: base de pruebas `mysql://…`; sin ella, SQLite en memoria |
 | `HOST`, `PUERTO` | dónde escucha `tens_ensayo` (por defecto `127.0.0.1:8791`) |
 | `TZ` | zona del proceso; la e2e fija `America/Santiago` |
 

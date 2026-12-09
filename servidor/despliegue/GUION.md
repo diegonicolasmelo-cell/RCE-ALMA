@@ -59,10 +59,13 @@ Salida esperada: líneas con `-I/usr/include/mysql…` y `-L…`/`-lmariadb` (o 
 
 ### 0.1 Base de datos y usuario — Manuel (panel)
 
-Panel de DirectAdmin → MySQL Management → crear la base `ficli_kaptus` y el usuario `ficli_kaptus` con una
-contraseña nueva. Si el panel deja elegir la colación, se usa `utf8mb4_nopad_bin`. Si no la deja elegir, no pasa
-nada: la migración `tens.0004` convierte las tablas de `tens` a `utf8mb4_nopad_bin` (los `id` `a1`, `A1` y `a1 `
-siguen siendo tres registros distintos).
+Panel de DirectAdmin → menú lateral «Databases» → sección «Create Database» → campo «Database Name», que ya trae
+el prefijo `ficli_` puesto: se escribe solo `kaptus` → botón «CREATE». En modo simple el panel crea también el
+usuario `ficli_kaptus` con una contraseña generada (Manuel la guarda para el `.env` y el `~/.my.cnf`).
+
+El modo simple **no deja elegir el charset**: la base nace en `latin1` / `latin1_swedish_ci` (visto en el panel el
+9-dic-2026, MariaDB 11.4.13). Eso **sí importa**: hay que pasarla a `utf8mb4` antes del primer `migrate`, en el
+0.10.
 
 La comprobación se hace después del 0.5, cuando ya existe `~/.my.cnf`. Es de solo lectura y no muestra la
 contraseña:
@@ -72,11 +75,16 @@ ssh ficli-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf ficli_kaptus -N 
 ```
 
 Salida esperada: una línea con `11.4.x-MariaDB…`, `ficli_kaptus`, `ficli_kaptus@localhost` y la colación de la
-base. Si la versión es menor que 10.5, se detiene (Django 5.2 no la admite).
+base (antes del 0.10, `latin1_swedish_ci`). Si la versión es menor que 10.5, se detiene (Django 5.2 no la admite).
 
 ### 0.2 Subdominio y certificado — Manuel (panel), o el agente con OK si el panel tiene API (sin verificar)
 
-Panel → Subdomains: `kaptus.ficli.nexsecure.cl`. Panel → SSL Certificates: Let's Encrypt para ese subdominio.
+Panel → «Menu» → «Subdomain Management» → «ADD SUBDOMAIN»: en el campo «Subdomain» se escribe `kaptus` (el panel
+agrega `.ficli.nexsecure.cl`).
+
+Certificado: en «SSL/TLS Certificates» no hay botón para pedirlo a mano. El certificado es automático (ACME) y no
+es comodín, así que el subdominio nuevo debería entrar solo. Se espera y se comprueba con el `curl` de abajo;
+mientras no dé `ssl=0`, no se sigue con lo que dependa de HTTPS.
 
 Comprobación (agente):
 
@@ -94,7 +102,7 @@ de entrada `application`. **No se carga ninguna variable de entorno en el panel*
 `passenger_wsgi.py` desde `~/kaptus-app/.env`.
 
 La sintaxis sale de la documentación de CloudLinux y **no se verificó en este servidor**. Si falla, Manuel la crea
-en el panel (Setup Python App) con los mismos valores. La salida se filtra para no mostrar nada más que el
+en el panel («Setup Python App» → «CREATE APPLICATION») con los mismos valores. La salida se filtra para no mostrar nada más que el
 resultado:
 
 ```bash
@@ -276,6 +284,41 @@ Salida esperada:
 
 Si alguno no dice `600`, se detiene y Manuel lo corrige con `chmod 600`.
 
+### 0.10 Charset de la base a `utf8mb4` — agente con OK, antes del primer `migrate`
+
+Por qué: la base nace en `latin1` (0.1). Las migraciones `tens.0004/0005/0006` convierten a `utf8mb4_nopad_bin`
+solo las tablas `tens_*`; las de `auth`, `contenttypes`, `sessions`, `otp_totp`, `coordinacion` y
+`django_migrations` heredan el charset de la base. Con la conexión en `utf8mb4` y `STRICT_TRANS_TABLES`
+(`servidor/kaptus/settings.py`), un carácter fuera de `latin1` en esas tablas haría fallar la escritura. El CI no lo
+ve porque su base de pruebas nace en `utf8mb4`.
+
+Por qué `utf8mb4_unicode_520_ci`: es estable, existe también en MySQL y no ata una restauración a MariaDB 11.4. Las
+tablas `tens_*` pasan igual a la binaria en sus migraciones.
+
+Si el 0.5 dejó la credencial en `~/kaptus-respaldo/my.cnf` (porque ya existía un `~/.my.cnf`), aquí se usa ese
+archivo en `--defaults-extra-file`, igual que deberían usarlo el 0.1 y el 0.9. El archivo lo crea Manuel (600) y
+nunca se muestra.
+
+(a) Comprobación de solo lectura, la base no tiene tablas:
+
+```bash
+ssh ficli-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf ficli_kaptus -N -e 'SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()'"
+```
+
+Salida esperada: `0`. Si sale otro número, se detiene: la base ya tiene tablas y el cambio no se hace a ciegas.
+
+(b) Con OK de Manuel, el cambio y su verificación:
+
+```bash
+ssh ficli-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf ficli_kaptus -e 'ALTER DATABASE ficli_kaptus CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci'"
+```
+
+```bash
+ssh ficli-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf ficli_kaptus -N -e 'SELECT @@character_set_database, @@collation_database'"
+```
+
+Salida esperada: `utf8mb4	utf8mb4_unicode_520_ci`. Si sale otra cosa, se detiene y no se corre el Paso 6.
+
 ---
 
 ## Despliegue (cada vez)
@@ -405,8 +448,24 @@ ssh ficli-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python ma
 ```
 
 Salida esperada: en el primer despliegue, una lista de `Applying … OK` que termina en
-`tens.0005_intento_y_permiso`, o en la última migración que traiga el commit. Las siguientes veces,
-`No migrations to apply.` o solo las migraciones nuevas del cambio.
+`tens.0006_pertenencia`, o en la última migración que traiga el commit. Las siguientes veces,
+`No migrations to apply.` o solo las migraciones nuevas del cambio. En el primer despliegue, antes de esto tiene
+que estar hecho el 0.10 (base en `utf8mb4`).
+
+Si falla una de las migraciones con conversión de colación (`0004`, `0005`, `0006`: `RunPython` con
+`atomic=False`) después de crear su tabla, no se puede repetir sin arreglo a mano, porque MariaDB no deshace el DDL.
+Se detiene, **no se reintenta**, y antes de volver a migrar se deja la base como estaba: desde el segundo despliegue,
+restaurándola con el respaldo del Paso 1a; en el primero (que se salta el 1a y la base estaba vacía), o en
+cualquiera de los dos si basta con eso, borrando la tabla a medias con OK de Manuel.
+
+Comprobación de solo lectura después del `migrate`, ninguna tabla fuera de `utf8mb4`:
+
+```bash
+ssh ficli-hosting "n=\$(mariadb --defaults-extra-file=\$HOME/.my.cnf ficli_kaptus -N -e \"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_COLLATION NOT LIKE 'utf8mb4%'\") && test \"\$n\" = 0 && echo SIN_TABLAS_FUERA_DE_UTF8MB4 || { echo \"DETENER: \$n tablas fuera de utf8mb4\"; mariadb --defaults-extra-file=\$HOME/.my.cnf ficli_kaptus -N -e \"SELECT TABLE_NAME, TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_COLLATION NOT LIKE 'utf8mb4%'\"; false; }"
+```
+
+Salida esperada: `SIN_TABLAS_FUERA_DE_UTF8MB4`. Si dice `DETENER`, lista las tablas, sale con error y se detiene el
+despliegue.
 
 ```bash
 ssh ficli-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py check --deploy"

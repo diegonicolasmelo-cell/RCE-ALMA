@@ -2,7 +2,7 @@
 from datetime import datetime
 from pathlib import Path
 
-from django.db import DatabaseError, connection
+from django.db import Error as ErrorDeBase, connection
 
 from tens.formato import iso
 from tens.servicio import config
@@ -14,7 +14,7 @@ RUTA_VERSION = Path(__file__).resolve().parents[2] / "VERSION"
 def _version() -> str:
     try:
         texto = RUTA_VERSION.read_text(encoding="utf-8").strip()
-    except OSError:
+    except (OSError, ValueError):  # ValueError cubre UnicodeDecodeError
         return "desconocida"
     return texto or "desconocida"
 
@@ -25,7 +25,7 @@ def _base_responde() -> bool:
             cursor.execute("SELECT 1")
             cursor.fetchone()
         return True
-    except DatabaseError:
+    except ErrorDeBase:
         return False
 
 
@@ -37,7 +37,7 @@ def estado(ahora: datetime) -> dict:
         try:
             censo_en = config.prop("CENSO_EN") or None
             respaldo_en = config.prop("RESPALDO_EN") or None
-        except DatabaseError:
+        except ErrorDeBase:
             base_ok = False
             censo_en = respaldo_en = None
     return {"ok": base_ok, "base": "ok" if base_ok else "falla", "version": _version(),

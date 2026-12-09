@@ -8,7 +8,7 @@ from django.core.management import call_command, get_commands
 from django.db import OperationalError, connection
 
 from tens.formato import iso
-from tens.models import Ajuste, Intento, Paciente
+from tens.models import Ajuste, Intento, Paciente, Registro
 from tens.pruebas.fabrica import AHORA
 
 CAMPOS = {"ok", "base", "version", "censoEn", "respaldoEn", "servidorEn"}
@@ -50,6 +50,8 @@ def test_salud_version_desde_archivo(db, tmp_path, monkeypatch):
     assert salud.estado(AHORA)["version"] == "abc1234"
     (tmp_path / "VERSION").write_text("  \n")
     assert salud.estado(AHORA)["version"] == "desconocida"
+    (tmp_path / "VERSION").write_bytes(b"\xff\xfe\x00")
+    assert salud.estado(AHORA)["version"] == "desconocida"
 
 
 def test_salud_503_si_la_base_falla(client, db):
@@ -66,6 +68,19 @@ def test_salud_503_si_la_base_falla(client, db):
     assert d["ok"] is False and d["base"] == "falla"
     assert d["censoEn"] is None and d["respaldoEn"] is None
     assert set(d) == CAMPOS
+
+
+def test_salud_503_con_interface_error(client, db):
+    from django.db import InterfaceError
+    from django.db.backends.utils import CursorWrapper
+
+    def falla(self, *a, **k):
+        raise InterfaceError("conexión cerrada")
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(CursorWrapper, "execute", falla)
+        r = client.get("/salud")
+    assert r.status_code == 503 and r.json()["base"] == "falla"
 
 
 def test_salud_por_https_con_debug_apagado(settings, client, db):
@@ -101,6 +116,9 @@ def test_noche_archiva_y_limpia_intentos_viejos(db, censo_de_seis, capsys):
     from django.contrib.sessions.models import Session
     from django.utils import timezone
 
+    Paciente.objects.filter(pid="pid-06").update(ocupando=False, visto_en=AHORA - timedelta(days=10))
+    Registro.objects.create(id="r-vieja", pid="pid-06", cama=6, tipo="PERDIDA", hora_control=AHORA,
+                            recibido_en=AHORA, cursor_en=AHORA)
     Intento.objects.create(clave="o:x", en=AHORA - timedelta(hours=30))
     Intento.objects.create(clave="o:y", en=AHORA - timedelta(hours=1))
     vencida = SessionStore()
@@ -117,6 +135,7 @@ def test_noche_archiva_y_limpia_intentos_viejos(db, censo_de_seis, capsys):
         call_command("kaptus_noche")
     finally:
         reloj.fijar(None)
+    assert Registro.objects.get(id="r-vieja").archivado_en is not None
     assert list(Intento.objects.values_list("clave", flat=True)) == ["o:y"]
     claves = set(Session.objects.values_list("session_key", flat=True))
     assert vencida.session_key not in claves and viva.session_key in claves
@@ -142,7 +161,11 @@ def test_crontab_usa_los_comandos_que_existen():
         assert m, l
         comandos.add(m.group(1))
         assert "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py" in l
-        assert l.endswith(">> ~/kaptus-data/cron.log 2>&1")
+        # Minuto: todo al log (un correo por minuto sería ruido). Noche: solo stdout; stderr llega al correo del cron.
+        if "kaptus_minuto" in l:
+            assert l.endswith(">> ~/kaptus-data/cron.log 2>&1")
+        else:
+            assert l.endswith(">> ~/kaptus-data/cron.log") and "2>" not in l
     assert comandos == {"kaptus_minuto", "kaptus_noche"}
     assert comandos <= set(get_commands())
     assert lineas[0].startswith("* * * * * ") and lineas[1].startswith("20 3 * * * ")

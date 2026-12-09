@@ -40,6 +40,7 @@ def test_mysql_url_completa(settings_sin_secretos, monkeypatch):
     assert base["CONN_MAX_AGE"] == 60
     assert base["OPTIONS"]["charset"] == "utf8mb4"
     assert base["OPTIONS"]["isolation_level"] == "read committed"
+    assert base["OPTIONS"]["connect_timeout"] == 5
     assert "SET sql_mode='STRICT_TRANS_TABLES'" in base["OPTIONS"]["init_command"]
     # La espera por el candado no pasa de 10 s (como el `timeout` de SQLite), no los 50 s por defecto de InnoDB.
     assert "innodb_lock_wait_timeout=10" in base["OPTIONS"]["init_command"]

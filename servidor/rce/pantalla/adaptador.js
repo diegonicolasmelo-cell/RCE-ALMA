@@ -8,7 +8,8 @@
  *    guardado (p. ej. una evolución), se reintenta solo si vuelve a entrar LA MISMA persona; si entra otra, la
  *    página se recarga y nada sale firmado por quien dejó el equipo.
  * 3. Agrega el paciente que la pantalla tiene a la vista (patientId / PATIENT_ID) cuando la pantalla no lo manda:
- *    EVAL_REGISTRAR, EPISODIO_ESCALA, ANEXAR_EVENTO y GUARDAR_EVOLUCION, y las acciones de cama (arreglo A2):
+ *    EVAL_REGISTRAR, EPISODIO_ESCALA, ANEXAR_EVENTO, GUARDAR_EVOLUCION y ANULAR_EVENTO (revisión del PR #75), y las
+ *    acciones de cama (arreglo A2):
  *    DAR_ALTA, GUARDAR_IDENTIFICACION, GUARDAR_METAS, CONFIRMAR_DISPOSITIVOS, GUARDAR_HISTORIA_ENTREGA,
  *    LIMPIAR_CAMA, EQUIPO_FILTRO_FECHA, ASIGNAR_STOCK (al asignar), MOVER_A_CAMA_VACIA (patientId del origen) e
  *    INTERCAMBIAR_CAMAS (patientIdA y patientIdB). Se toma el que la cama tenía cuando se abrió el formulario (egreso,
@@ -131,6 +132,11 @@
       } else if (accion === 'GUARDAR_EVOLUCION' && vacio(d.PATIENT_ID)) {
         var p = visto.panel && visto.panel.cama === String(d.ID_CAMA) ? visto.panel.pid : pidEnPantalla(d.ID_CAMA);
         if (p) d = Object.assign({}, d, { PATIENT_ID: p });
+      } else if (accion === 'ANULAR_EVENTO' && vacio(d.patientId)) {
+        // Revisión del PR #75: el paciente del panel abierto (la franja de eventos vive en él); si no, el de la grilla.
+        // Solo un PATIENT_ID real: sin él el servidor pide recargar (una cama sin PATIENT_ID no se anula desde aquí).
+        var pa = visto.panel && visto.panel.cama === String(d.idCama) ? visto.panel.pid : pidEnPantalla(d.idCama);
+        if (pa) d = Object.assign({}, d, { patientId: pa });
       } else if (Object.prototype.hasOwnProperty.call(DE_CAMA, accion) && vacio(d.patientId)
                  && !(accion === 'ASIGNAR_STOCK' && !(Number(d.delta) > 0))) {
         var cama = vacio(d.idCama) ? d.ID_CAMA : d.idCama;

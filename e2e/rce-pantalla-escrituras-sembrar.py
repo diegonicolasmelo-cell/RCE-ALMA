@@ -8,7 +8,7 @@ marca `window.__xssEsc*` por si alguno se ejecutara.
 E2E_PASO:
 - (vacío): siembra;
 - cambiar:<cama>: otra pestaña dio de alta e ingresó a otro paciente en esa cama (PATIENT_ID → <pid>b);
-- evo:<cama>: una evolución del turno 2026-12-10-Dia para el paciente que la cama tiene ahora, con un cambio de tubo
+- evo:<cama>[:<sufijo>]: una evolución del turno 2026-12-10-Dia para el paciente que la cama tiene ahora, con un cambio de tubo
   registrado (para anular el evento desde la pantalla, ANULAR_EVENTO con motivo);
 - totp: el código vigente del segundo factor de la cuenta de coordinación inventada (COORD_ENTRAR lo exige);
 - leer: imprime en JSON el estado de las camas, los archivados, los gases, las evoluciones y la auditoría."""
@@ -44,13 +44,14 @@ if paso.startswith("cambiar:"):
     repo.actualizar("CAMAS_ESTADO", "ID_CAMA", cama, {"PATIENT_ID": actual["PATIENT_ID"] + "b"})
     print(json.dumps({"cama": cama, "pid": actual["PATIENT_ID"] + "b"}))
 elif paso.startswith("evo:"):
-    cama = paso.split(":", 1)[1]
+    cama, _, sufijo = paso.split(":", 1)[1].partition(":")
     pid = repo.buscar("CAMAS_ESTADO", "ID_CAMA", cama)["PATIENT_ID"]
-    repo.insertar("EVOLUCIONES", {"ID_EVOLUCION": f"CAMA_{cama}_2026-12-10-Dia", "ID_CAMA": cama, "PATIENT_ID": pid,
+    id_evo = f"CAMA_{cama}_2026-12-10-Dia" + ("_" + sufijo if sufijo else "")
+    repo.insertar("EVOLUCIONES", {"ID_EVOLUCION": id_evo, "ID_CAMA": cama, "PATIENT_ID": pid,
                                   "TURNO_KEY": "2026-12-10-Dia", "FECHA": "2026-12-10", "TURNO": "Dia",
                                   "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "TOT_CAMBIO": True,
                                   "TOT_CAMBIO_MOTIVO": "Inventado", "PROC_JSON": '["CAMBIO TOT"]'})
-    print(json.dumps({"cama": cama, "pid": pid}))
+    print(json.dumps({"cama": cama, "pid": pid, "id": id_evo}))
 elif paso == "totp":
     from django_otp.oath import totp
     from django_otp.plugins.otp_totp.models import TOTPDevice

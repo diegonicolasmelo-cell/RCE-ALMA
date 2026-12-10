@@ -1625,6 +1625,12 @@ Para traerla: `manage.py rce_pantalla_traer --desde <repo de Diego con ese commi
 - **Adaptador:** todas las funciones que envuelve siguen en 0b22283 con la misma firma (`__rceSinEnvolver` vacío).
   Se quitó el envoltorio de `gsaBandejaAsignar` (Diego retiró la bandeja de gases por PDF) y `GSA_ASIGNAR` de `DE_CAMA`.
   La prueba `test_el_adaptador_envuelve_funciones_que_existen_en_la_copia_de_diego` ahora fija la lista exacta.
+- **ANULAR_EVENTO lleva el paciente a la vista (MEDIO de la revisión del PR #75).** Antes, una pestaña vieja anulaba
+  el evento del paciente que la cama tiene ahora. El adaptador manda `patientId`: el del panel abierto o, si no, el de
+  la grilla. ANULAR_EVENTO está en `pid_pantalla.CAMPOS`, así que desde la pantalla es obligatorio. El servidor ubica la
+  evolución por ese paciente y la cruza con la cama bajo el candado; si no calza, la rechaza sin escribir. La lógica
+  ya hacía esa comparación y no se tocó. Pruebas: `test_pestana_vieja.py` (pid ausente, vacío, en blanco, ajeno y de
+  la pestaña vieja) y el caso (c) de `e2e/rce-pantalla-escrituras.cjs`.
 - **ANULAR_EVENTO y GENERAR_REM ya funcionan desde la pantalla.** No hubo que tocar el adaptador: `anularEvento` manda
   el `motivo` de la lista y `generarREMui` manda `coordToken: COORD_TK`.
 - **Acciones que la pantalla 0b22283 llama y Django no tiene:**
@@ -2070,6 +2076,7 @@ candado de cada acción. El mensaje no nombra a ningún paciente.
 | Acción | Campo | Qué paciente es |
 |---|---|---|
 | DAR_ALTA, GUARDAR_IDENTIFICACION, GUARDAR_METAS, CONFIRMAR_DISPOSITIVOS, GUARDAR_HISTORIA_ENTREGA, LIMPIAR_CAMA, EQUIPO_FILTRO_FECHA | `patientId` | el de `idCama` |
+| ANULAR_EVENTO (revisión del PR #75) | `patientId` | el del panel abierto (o el de la grilla); el servidor ubica la evolución por él y la cruza con la cama |
 | GSA_PEGAR (revisión del PR #68) | `patientId` | el de `idCama` (la de la tarjeta). GSA_ASIGNAR salió con la bandeja (Diego 7.29) |
 | ASIGNAR_STOCK (solo con `delta > 0`) | `patientId` | el de `idCama`. Devolver (`delta < 0`) no lo lleva: sirve para vaciar la cama de un paciente que ya se fue |
 | MOVER_A_CAMA_VACIA | `patientId` | el de la cama de **origen**. El destino no lleva paciente: el servidor ya exige, bajo el candado, que siga libre («La cama destino no está libre») |

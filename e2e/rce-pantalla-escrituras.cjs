@@ -311,8 +311,10 @@ async function marcasXss(pag) {
       document.getElementById("cBed").value = "2"; document.getElementById("gDate").value = "2026-12-10"; SHIFT = "Dia";
       anularEvento("cambio_tot", "Cambio de tubo");
     });
-    const tieneCambio = () => { const e = leer().evos.find((x) => x.id === "CAMA_2_2026-12-10-Dia");
+    const tieneCambio = (id) => { const e = leer().evos.find((x) => x.id === id);
       return !!e && (e.totCambio === true || e.totCambio === "TRUE" || e.totCambio === 1 || e.totCambio === "1"); };
+    const copias = () => leer().audit.filter((a) => a.accion === "ANULAR_EVENTO_COPIA");
+    await pag.evaluate(() => abrirPanel("2", false));   // la persona abre la cama 2 (paciente a la vista)
     // (1) Sin elegir motivo: la pantalla avisa y no manda nada.
     await prepararAnular();
     await pag.waitForSelector("#ucOvl.on");
@@ -320,14 +322,31 @@ async function marcasXss(pag) {
     let antesPedidas = pedidas.length;
     await pag.click("#ucOk");
     const tSinMotivo = await esperarToast(pag, /motivo/);
-    ok(!pedidas.slice(antesPedidas).includes("ANULAR_EVENTO") && tieneCambio(),
+    ok(!pedidas.slice(antesPedidas).includes("ANULAR_EVENTO") && tieneCambio(evo2.id),
       "ANULAR_EVENTO sin motivo: la pantalla no lo manda y el evento sigue («" + tSinMotivo + "»)");
     // (2) Motivo vacío directo al servidor (una pantalla vieja o un cliente cualquiera): rechazo sin escribir.
-    const anularVacio = await pag.evaluate(() => api("ANULAR_EVENTO", { idCama: "2", turnoKey: "2026-12-10-Dia", tipo: "cambio_tot", motivo: "  " })
-      .then(() => "anuló", (e) => e.message));
-    ok(/motivo/.test(anularVacio) && tieneCambio() && !leer().audit.some((a) => a.accion === "ANULAR_EVENTO_COPIA"),
+    const anularVacio = await pag.evaluate((pid) => api("ANULAR_EVENTO", { idCama: "2", turnoKey: "2026-12-10-Dia", tipo: "cambio_tot",
+      motivo: "  ", patientId: pid }).then(() => "anuló", (e) => e.message), evo2.pid);
+    ok(/motivo/.test(anularVacio) && tieneCambio(evo2.id) && copias().length === 0,
       "ANULAR_EVENTO con motivo vacío: el servidor lo rechaza sin anular («" + anularVacio + "»)");
-    // (3) Con un motivo de la lista: anula, con la copia de lo anulado en la auditoría.
+    // (3) Pestaña vieja (revisión del PR #75): la cama 2 cambió de paciente después de abrirla y el nuevo también tiene
+    //     un cambio de tubo en ese turno. Anular desde la pestaña vieja no toca a ninguno de los dos.
+    const pid2n = cambiar("2");
+    const evo2n = paso("evo:2:nuevo");
+    await prepararAnular();
+    await pag.waitForSelector("#ucOvl.on");
+    await pag.selectOption("#anuMot", "Duplicado");
+    await limpiarToasts(pag);
+    antesPedidas = pedidas.length;
+    await pag.click("#ucOk");
+    const tAnularViejo = await esperarToast(pag, /❌|Error|anulado/i);
+    ok(pedidas.slice(antesPedidas).includes("ANULAR_EVENTO") && !/anulado/.test(tAnularViejo)
+       && tieneCambio(evo2.id) && tieneCambio(evo2n.id) && copias().length === 0,
+      "(c) ANULAR_EVENTO de una pestaña vieja se rechaza sin anular el evento del paciente nuevo (" + pid2n + ") («" + tAnularViejo + "»)");
+    await cerrarModales(pag);
+    // (4) Recargada la pantalla, con un motivo de la lista: anula el del paciente que la cama tiene ahora.
+    await recargarHasta(pag, "2", pid2n);
+    await pag.evaluate(() => abrirPanel("2", false));
     await prepararAnular();
     await pag.waitForSelector("#ucOvl.on");
     await pag.selectOption("#anuMot", "Duplicado");
@@ -336,10 +355,10 @@ async function marcasXss(pag) {
     await pag.click("#ucOk");
     const tAnulado = await esperarToast(pag, /anulado|motivo|❌|Error/i);
     est = leer();
-    ok(pedidas.slice(antesPedidas).includes("ANULAR_EVENTO") && !tieneCambio()
-       && est.audit.some((a) => a.accion === "ANULAR_EVENTO_COPIA" && a.pid === evo2.pid)
+    ok(pedidas.slice(antesPedidas).includes("ANULAR_EVENTO") && !tieneCambio(evo2n.id) && tieneCambio(evo2.id)
+       && est.audit.some((a) => a.accion === "ANULAR_EVENTO_COPIA" && a.pid === pid2n)
        && est.audit.some((a) => a.accion === "ANULAR_EVENTO" && a.email === CORREO),
-      "ANULAR_EVENTO con el motivo de la lista anula el cambio de tubo de " + evo2.pid + " («" + tAnulado + "»)");
+      "(a) ANULAR_EVENTO con el motivo de la lista anula el cambio de tubo de " + pid2n + " y no el de " + evo2.pid + " («" + tAnulado + "»)");
     await cerrarModales(pag);
 
     // ── GENERAR_REM: generarREMui de Diego (solo coordinación, con su coordToken; Diego 7.27) ─────────────────────

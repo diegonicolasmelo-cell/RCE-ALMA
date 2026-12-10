@@ -77,9 +77,9 @@ def test_no_se_registra_una_accion_que_api_gs_no_tiene():
 
 @con_bases
 def test_accion_pendiente_dice_su_familia(pedir, sesion):
-    r = pedir("GET_GSA_DIA", token=sesion)
+    r = pedir("GET_ENTREGA_TURNO", token=sesion)   # 2g y 2j ya están portadas: queda 2h
     assert r == {"ok": False, "codigo": "INTERNO",
-                 "error": 'La acción "GET_GSA_DIA" todavía no está en este servidor (familia 2j de la mudanza).'}
+                 "error": 'La acción "GET_ENTREGA_TURNO" todavía no está en este servidor (familia 2h de la mudanza).'}
 
 
 # --- Autorizar -------------------------------------------------------------------------------------------------------

@@ -182,3 +182,33 @@ def test_anular_con_fallo_al_rehacer_el_timeline_revierte(pedir, sesion, unidad,
     r = pedir("ANULAR_EVENTO", {"idCama": "1", "turnoKey": TK, "tipo": "pve_ext"}, token=sesion)
     assert r["ok"] is False and r["codigo"] == "INTERNO"
     assert len(repo.leer("TIMELINE")) == n_tl and repo.leer("EVOLUCIONES")[0]["EXT_OCURRIO"] is True
+
+
+# --- 4. El PATIENT_ID sale de la cama, nunca del cliente (revisión del PR #53) ----------------------------------------
+# `_rechazo_por_cama` compara el PATIENT_ID del cliente recortado; antes se escribía el valor crudo, así que "  " o
+# " pid-inventado-1 " pasaban y quedaban en la evolución y en CAMAS_ESTADO, desligando al paciente real de su cama.
+
+@con_bases
+@pytest.mark.parametrize("pid", ["  ", "\t", " pid-inventado-1 "])
+def test_pid_del_cliente_nunca_se_escribe_en_cama_ocupada(pedir, sesion, unidad, pid):
+    r = pedir("GUARDAR_EVOLUCION", _evo(PATIENT_ID=pid), token=sesion)
+    assert r["ok"] is True, r
+    assert r["data"]["patientId"] == "pid-inventado-1"
+    assert [e["PATIENT_ID"] for e in repo.leer("EVOLUCIONES")] == ["pid-inventado-1"]
+    assert _cama()["PATIENT_ID"] == "pid-inventado-1"
+    assert all(h["PATIENT_ID"] == "pid-inventado-1" for h in repo.leer("TIMELINE"))
+
+
+@con_bases
+@pytest.mark.parametrize("pid", ["  ", "\t"])
+def test_pid_en_blanco_en_ingreso_sobre_cama_libre_genera_uno_nuevo(pedir, sesion, unidad, pid):
+    r = pedir("GUARDAR_EVOLUCION", _evo(ID_CAMA="2", ES_INGRESO=True, PATIENT_ID=pid, PAC_NOMBRE=NOMBRE,
+                                        PAC_FECHA_INGRESO="2026-12-10", PAC_HORA_INGRESO="10:30",
+                                        PAC_DIAGNOSTICO="Dx inventado", VENT_SOPORTE="Ambiente",
+                                        VENT_VIA_AEREA="Natural"), token=sesion)
+    assert r["ok"] is True, r
+    nuevo = r["data"]["patientId"]
+    assert nuevo.strip() and nuevo == nuevo.strip() and nuevo != pid
+    assert [e["PATIENT_ID"] for e in repo.leer("EVOLUCIONES")] == [nuevo]
+    assert _cama("2")["PATIENT_ID"] == nuevo
+    assert _cama("1")["PATIENT_ID"] == "pid-inventado-1"

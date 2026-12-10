@@ -986,6 +986,13 @@ Pruebas: `rce/api/pruebas/test_evoluciones_residuos_pr51.py`. Antes de cambiar s
   `CAMAS_ESTADO.TIMELINE_JSON` sin tragar el error (si falla, se revierte la anulación) y anota los textos quitados en
   la copia cifrada de AUDIT_LOG (`hitosQuitados`). Paridad: `2_04_eventos_anular` declara `hojas.TIMELINE`,
   `CAMAS_ESTADO[0|1].TIMELINE_JSON` y el nuevo RESUMEN de AUDIT_LOG.
+- **GUARDAR_EVOLUCION: el PATIENT_ID se escribe SIEMPRE desde la cama** leída bajo candado (o se genera un uuid en un
+  ingreso sobre cama libre); el del cliente solo se compara, recortado, y se rechaza si difiere. Diego usa
+  `datos.PATIENT_ID || cama.PATIENT_ID`: un `"  "`, `"\t"` o `" pid-… "` pasaba la comparación y quedaba escrito en la
+  evolución, en CAMAS_ESTADO y en TIMELINE, desligando al paciente real de su cama (revisión del PR #53). La pantalla
+  de Diego no manda PATIENT_ID, así que ninguna grabación cambia (paridad igual, sin entrada en `diferencias.json`).
+  En `evolucion_efectos.py` no queda escritura con el pid del cliente: los hitos se arman en el servidor sin
+  `patientId` y el cultivo, la reintubación y la evaluación leen el de la cama o el de la evolución ya corregida.
 
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).

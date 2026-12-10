@@ -1,0 +1,105 @@
+{
+ "nombre": "05_guardia_ktm_variantes",
+ "hereda": "_comun",
+ "descripcion": "build/checks/ktm_otro_fundamento.js §9-10: «egreso», «Egreso», «EGRESO» y «Egreso » son una fila; solo «Otro» entra al subregistro; el hueco sin razón va aparte.",
+ "siembra": {
+  "EVOLUCIONES": [
+   {
+    "PATIENT_ID": "pid-inventado-k1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-01",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-01-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "KTM_NO_REALIZADA": "TRUE",
+    "KTM_NO_RAZON": "Otro",
+    "KTM_NO_COMENTARIO": "egreso"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-02",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-02-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "KTM_NO_REALIZADA": "TRUE",
+    "KTM_NO_RAZON": "Otro",
+    "KTM_NO_COMENTARIO": "Egreso"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-03",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-03-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "KTM_NO_REALIZADA": "TRUE",
+    "KTM_NO_RAZON": "Otro",
+    "KTM_NO_COMENTARIO": "EGRESO"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-04",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-04-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "KTM_NO_REALIZADA": "TRUE",
+    "KTM_NO_RAZON": "Otro",
+    "KTM_NO_COMENTARIO": "Egreso "
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-05",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-05-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "KTM_NO_REALIZADA": "TRUE",
+    "KTM_NO_RAZON": "Otro",
+    "KTM_NO_COMENTARIO": "Extubación programada"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-06",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-06-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "KTM_NO_REALIZADA": "TRUE",
+    "KTM_NO_RAZON": ""
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-07",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-07-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "KTM_NO_REALIZADA": "TRUE",
+    "KTM_NO_RAZON": "Indicación médica",
+    "KTM_NO_COMENTARIO": "Reposo estricto"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-08",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-08-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "KTM_NO_REALIZADA": "TRUE",
+    "KTM_NO_RAZON": "Rechazo familiar"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "GET_STATS",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-08-01",
+    "hasta": "2026-08-31"
+   }
+  }
+ ]
+}

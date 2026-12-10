@@ -1,0 +1,70 @@
+{
+ "nombre": "03_guardia_dos_reintubaciones",
+ "hereda": "_comun",
+ "descripcion": "build/checks/indicadores.js: un paciente con tres extubaciones y dos reintubaciones → 3 intentos, 2 fracasos (precoz y tardío), 66,7 %.",
+ "siembra": {
+  "EVOLUCIONES": [
+   {
+    "PATIENT_ID": "pid-inventado-dosveces",
+    "FECHA": "2026-07-01",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-07-01-Dia",
+    "VENT_SOPORTE": "VM"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-dosveces",
+    "FECHA": "2026-07-03",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-07-03-Dia",
+    "VENT_SOPORTE": "VM",
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "protocolo",
+    "EXT_HORA": "10:00"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-dosveces",
+    "FECHA": "2026-07-08",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-07-08-Dia",
+    "VENT_SOPORTE": "VM",
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "protocolo",
+    "EXT_HORA": "09:00"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-dosveces",
+    "FECHA": "2026-07-14",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-07-14-Dia",
+    "VENT_SOPORTE": "VM",
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "protocolo",
+    "EXT_HORA": "10:00"
+   }
+  ],
+  "REINTUBACIONES": [
+   {
+    "ID_REINTUB": "CAMA_4_2026-07-04-Dia_REINTUB",
+    "PATIENT_ID": "pid-inventado-dosveces",
+    "FECHA": "2026-07-04",
+    "HORA_REINTUBACION": "08:00"
+   },
+   {
+    "ID_REINTUB": "CAMA_4_2026-07-09-Noche_REINTUB",
+    "PATIENT_ID": "pid-inventado-dosveces",
+    "FECHA": "2026-07-09",
+    "HORA_REINTUBACION": "20:00"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-07-01",
+    "hasta": "2026-07-31"
+   }
+  }
+ ]
+}

@@ -76,3 +76,15 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 1_lecturas | GET_EVOLUCION (sin turno, por clave, por episodio con espacios e id numérico, archivada, ambigua, inexistente, sin sesión), GET_EVOLUCION_PREVIA (previa de Día, racha de válvula de fonación, sin turno), GET_EVOLUCIONES_RECIENTES (límites 2, sin límite, «abc», -1, «3», 0), GET_EVOS_DEL_DIA, GET_REINTUB_N |
 | 1_evo_turno | GET_EVO_TURNO: cama rotada, previa, pronación abierta y su cierre con supino, controles y eventos del celular del turno, cama sin evoluciones, episodio solo con eventos, sin turno, token desconocido |
 | 1_plantillas | GET_PLANTILLAS, PLANTILLA_GUARDAR (validaciones, comodines, crear, editar, ajena, inexistente, de la unidad sin y con sesión de coordinación), PLANTILLA_RETIRAR (inexistente, ajena, propia, de la unidad sin y con sesión) |
+
+## Cobertura de la familia 2i, parte 1 (7 escenarios, 32 pasos; base `_comun.json`)
+
+| Escenario | Acciones |
+|---|---|
+| 01_unidad_inventada | GET_STATS (sin sesión, sin fechas, al revés, con hora, una sola fecha, cortes MRC raros), GET_INDICADORES (diciembre, dos meses, al revés, formato malo, vacío, 2026-02-30, un día), GET_PIVOT (rango, sin fechas, solo desde, solo hasta) sobre un mes inventado con todos los eventos |
+| 02_guardia_indicadores | GET_INDICADORES y GET_STATS con el caso a mano de `build/checks/indicadores.js` |
+| 03_guardia_dos_reintubaciones | GET_INDICADORES: tres extubaciones y dos reintubaciones del mismo paciente (66,7 %) |
+| 04_guardia_ktm_mes | GET_STATS y GET_PIVOT: `ktm_otro_fundamento.js` §3-5 (vivos y egresados, subregistro) |
+| 05_guardia_ktm_variantes | GET_STATS: `ktm_otro_fundamento.js` §9-10 (variantes de mayúsculas, el hueco aparte) |
+| 06_guardia_pve | GET_STATS, GET_PIVOT y GET_INDICADORES: `pve_otra_motivo.js` §4-8 |
+| 07_guardia_pivot | GET_PIVOT: `pivot.js` (lista blanca aunque la fila traiga nombre y RUT inventados, rango, al revés, sin sesión) |

@@ -49,39 +49,79 @@
   }
   function ocupada(c) { return !!c && (c.OCUPADA === true || String(c.OCUPADA).toUpperCase() === 'TRUE'); }
   function pidEnPantalla(id) { var c = camaEnPantalla(id); return ocupada(c) ? String(c.PATIENT_ID || '') : ''; }
+  // Para las acciones de cama (A2): una cama ocupada SIN PATIENT_ID se nombra con el marcador `sin-pid:<cama>`, que el
+  // servidor acepta solo si la cama sigue así bajo el candado (M2 de la revisión del PR #68).
+  function pidCama(id) {
+    var c = camaEnPantalla(id);
+    if (!ocupada(c)) return '';
+    return String(c.PATIENT_ID || '').trim() || 'sin-pid:' + String(id).trim();
+  }
+  // Lo que la grilla mostraba en su último pintado (M3): el paciente que la persona VIO, no el que DB tenga al enviar.
+  var pintado = {};
+  function fotoGrilla() {
+    var db = (typeof DB !== 'undefined' && Array.isArray(DB)) ? DB : [];
+    var f = {};
+    for (var i = 0; i < db.length; i++) f[String(db[i].ID_CAMA)] = pidCama(db[i].ID_CAMA);
+    pintado = f;
+  }
+  var sinEnvolver = window.__rceSinEnvolver = [];
   function envolver(nombre, antes) {
     try {
       var original = window[nombre];
-      if (typeof original !== 'function') return;
+      if (typeof original !== 'function') {   // M3: nunca en silencio (Diego renombró o cambió la función)
+        sinEnvolver.push(nombre);
+        try { console.warn('[rce-adaptador] no se pudo envolver ' + nombre + ': el paciente se tomará de la grilla.'); } catch (e) {}
+        return;
+      }
       var envuelta = function () { try { antes.apply(this, arguments); } catch (e) { /* nunca rompe a Diego */ }
         return original.apply(this, arguments); };
       // Misma aridad que la de Diego (su guardia ficha_y_antes mira abrirPanel.length === 3; bloque 4b).
       try { Object.defineProperty(envuelta, 'length', { value: original.length }); } catch (e) { /* sigue igual */ }
       window[nombre] = envuelta;
-    } catch (e) { /* sin la función, sin captura: queda el estado al guardar */ }
+    } catch (e) { sinEnvolver.push(nombre); }
   }
-  envolver('abrirPanel', function (id, esIng) { visto.panel = { cama: String(id), pid: esIng ? '' : pidEnPantalla(id) }; });
+  envolver('abrirPanel', function (id, esIng) {
+    visto.panel = { cama: String(id), pid: esIng ? '' : pidEnPantalla(id), marca: esIng ? '' : pidCama(id) };
+  });
   envolver('escalaDesdeTarjeta', function (id) { visto['escala:' + id] = pidEnPantalla(id); });
   envolver('medirDesdeTarjeta', function (kind, id) { visto['eval:' + id] = pidEnPantalla(id); });
   // A2: los formularios de cama recuerdan el paciente que tenía la cama al abrirse.
-  function recordar(clave) { return function (id) { visto[clave] = { cama: String(id), pid: pidEnPantalla(id) }; }; }
+  function recordar(clave) { return function (id) { visto[clave] = { cama: String(id), pid: pidCama(id) }; }; }
   envolver('egreso', recordar('alta'));
   envolver('identAbrir', recordar('ident'));
   envolver('historiaAbrir', recordar('historia'));
   envolver('metasAbrir', recordar('metas'));
+  envolver('labPegarAbrir', function (id) { if (id) visto.lab = { cama: String(id), pid: pidCama(id) }; });   // GSA_PEGAR
+  envolver('gsaBandejaAsignar', function (i) {   // GSA_ASIGNAR: la cama elegida, cuando se aprieta «Asignar»
+    var sel = document.getElementById('gsaCama' + i);
+    if (sel && sel.value) visto.gsa = { cama: String(sel.value), pid: pidCama(sel.value) };
+  });
+  envolver('eqFechaMenu', recordar('eqFecha'));            // EQUIPO_FILTRO_FECHA
+  envolver('eqElegir', recordar('eqStock'));               // ASIGNAR_STOCK desde Equipos
+  envolver('stkAbrirCama', function (id, n) { visto.eqStock = { cama: String(n), pid: pidCama(n) }; });   // desde Stock
+  envolver('renderGrid', fotoGrilla);
+  envolver('_eqRender', fotoGrilla);
+  var hayMovecama = true;
+  try { void MOVECAMA; } catch (e) {
+    hayMovecama = false; sinEnvolver.push('MOVECAMA');
+    try { console.warn('[rce-adaptador] no se encontró MOVECAMA: el traslado tomará el paciente de la grilla.'); } catch (e2) {}
+  }
   envolver('mover', function (id) {   // primer clic: el origen; segundo clic: el destino
     var origen = null;
-    try { origen = MOVECAMA; } catch (e) { /* sin MOVECAMA, sin captura */ }
-    if (origen === null || origen === undefined) visto.moverOrigen = { cama: String(id), pid: pidEnPantalla(id) };
-    else visto.moverDestino = { cama: String(id), pid: pidEnPantalla(id) };
+    if (hayMovecama) try { origen = MOVECAMA; } catch (e) { /* sin MOVECAMA, sin captura */ }
+    if (origen === null || origen === undefined) visto.moverOrigen = { cama: String(id), pid: pidCama(id) };
+    else visto.moverDestino = { cama: String(id), pid: pidCama(id) };
   });
+  // Lo que la persona vio: el formulario abierto para esa cama; si no, el último pintado de la grilla; si no, DB.
   function pidVisto(clave, cama) {
-    var x = visto[clave];
-    return x && typeof x === 'object' && x.cama === String(cama) ? x.pid : pidEnPantalla(cama);
+    var x = clave && visto[clave];
+    if (x && typeof x === 'object' && x.cama === String(cama)) return x.pid;
+    if (Object.prototype.hasOwnProperty.call(pintado, String(cama))) return pintado[String(cama)];
+    return pidCama(cama);
   }
   var DE_CAMA = { DAR_ALTA: 'alta', GUARDAR_IDENTIFICACION: 'ident', GUARDAR_HISTORIA_ENTREGA: 'historia',
-                  GUARDAR_METAS: 'metas', CONFIRMAR_DISPOSITIVOS: 'panel', LIMPIAR_CAMA: '', EQUIPO_FILTRO_FECHA: '',
-                  ASIGNAR_STOCK: '' };
+                  GUARDAR_METAS: 'metas', CONFIRMAR_DISPOSITIVOS: 'panel', LIMPIAR_CAMA: '',
+                  EQUIPO_FILTRO_FECHA: 'eqFecha', ASIGNAR_STOCK: 'eqStock', GSA_PEGAR: 'lab', GSA_ASIGNAR: 'gsa' };
   function vacio(v) { return v === undefined || v === null || String(v).trim() === ''; }
   function completar(accion, datos) {
     var d = datos || {};
@@ -96,8 +136,12 @@
       } else if (Object.prototype.hasOwnProperty.call(DE_CAMA, accion) && vacio(d.patientId)
                  && !(accion === 'ASIGNAR_STOCK' && !(Number(d.delta) > 0))) {
         var cama = vacio(d.idCama) ? d.ID_CAMA : d.idCama;
-        var pc = DE_CAMA[accion] ? pidVisto(DE_CAMA[accion], cama) : pidEnPantalla(cama);
+        var pc = accion === 'CONFIRMAR_DISPOSITIVOS' && visto.panel && visto.panel.cama === String(cama)
+          ? visto.panel.marca : pidVisto(DE_CAMA[accion], cama);
         if (pc) d = Object.assign({}, d, { patientId: pc });
+      } else if (accion === 'DESEGRESAR' && vacio(d.patientId) && !vacio(d.idCama)) {
+        // Diego manda el patientId de la fila de Archivados; un egreso sin paciente va con el marcador de su cama.
+        d = Object.assign({}, d, { patientId: 'sin-pid:' + String(d.idCama).trim() });
       } else if (accion === 'MOVER_A_CAMA_VACIA' && vacio(d.patientId)) {
         var po = pidVisto('moverOrigen', d.idOrigen);
         if (po) d = Object.assign({}, d, { patientId: po });
@@ -149,14 +193,16 @@
   // ── 6. Aviso de solo lectura ─────────────────────────────────────────────────────────────────────────────
   var MSG_SOLO_LECTURA = 'El RCE está en modo solo lectura (cambio de servidor en curso): no se guardó nada. ' +
     'Anota lo que ibas a registrar y vuelve a intentarlo cuando desaparezca el aviso amarillo.';
+  var soloLectura = false;
   var aviso = document.createElement('div');
   aviso.id = 'rceSoloLectura';
   aviso.setAttribute('role', 'status');
   aviso.textContent = '🔒 Modo solo lectura: puedes consultar todo, pero por ahora no se guardan cambios ' +
     '(cambio de servidor en curso).';
-  function avisoSoloLectura() {
-    if (!aviso.parentNode && document.body) document.body.appendChild(aviso);
+  function avisoSoloLectura() {   // en el flujo, arriba de todo: empuja la barra de Diego en vez de taparla
+    if (!aviso.parentNode && document.body) document.body.insertBefore(aviso, document.body.firstChild);
     aviso.classList.add('on');
+    soloLectura = true; pintarBoton();
   }
   window.__rceAvisoSoloLectura = avisoSoloLectura;
   try { api = apiDjango; } catch (e) { /* api ya quedó en window */ }
@@ -188,7 +234,7 @@
   var bCambiar = el('button', { type: 'button', id: 'rceCambiar', title: 'Cierra tu sesión en este equipo para que entre otra persona' }, '');
 
   function pintarBoton() {
-    bCambiar.textContent = yo ? '👤 ' + (yo.firma || yo.correo) + ' · Cambiar de persona' : '';
+    bCambiar.textContent = yo ? (soloLectura ? '🔒 Solo lectura · ' : '') + '👤 ' + (yo.firma || yo.correo) + ' · Cambiar de persona' : '';
     bCambiar.classList.toggle('on', !!yo);
   }
   function abrir(modo) {

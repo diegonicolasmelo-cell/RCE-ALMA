@@ -305,3 +305,20 @@ def test_cuerpo_grande_o_ilegible(client, equipo, reloj_fijo):
     assert _post(client, "/rce/ingreso", {"correo": "x" * 5000})["codigo"] == "VALIDACION"
     r = client.post("/rce/ingreso", data="{roto", content_type="text/plain")
     assert r.json()["codigo"] == "VALIDACION"
+
+
+def test_el_adaptador_envuelve_funciones_que_existen_en_la_copia_de_diego():
+    """M3 de la revisión del PR #68: si Diego renombra una función que el adaptador envuelve para recordar el paciente
+    a la vista, el adaptador avisa en la consola (`__rceSinEnvolver`); esta prueba lo detecta antes, contra la copia
+    congelada (se salta si no está traída: el CI no tiene el repo de Diego; el e2e lo comprueba en local)."""
+    import re
+    copia = pagina.AQUI / "diego" / "index.html"
+    if not copia.exists():
+        pytest.skip("sin la copia congelada de Diego (manage.py rce_pantalla_traer)")
+    html = copia.read_text(encoding="utf-8")
+    adaptador = (pagina.AQUI / "adaptador.js").read_text(encoding="utf-8")
+    nombres = re.findall(r"envolver\('(\w+)'", adaptador)
+    assert len(nombres) >= 15
+    faltan = [n for n in nombres if not re.search(r"\bfunction\s+" + re.escape(n) + r"\s*\(", html)]
+    assert faltan == [], faltan
+    assert re.search(r"\blet\s+MOVECAMA\b", html)

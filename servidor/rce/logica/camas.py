@@ -50,14 +50,27 @@ def err(msg: str, codigo: str = INTERNO) -> dict:
     return {"ok": False, "error": msg, "codigo": codigo or INTERNO}
 
 
+MARCA_SIN_PID = "sin-pid:"
+
+
+def pid_coincide(pid_cliente, cama: "dict | None", id_cama) -> bool:
+    """¿El paciente que manda la pantalla es el de la cama? Una cama ocupada SIN PATIENT_ID (ingreso antiguo o por el
+    celular; M2 de la revisión del PR #68) se nombra con el marcador `sin-pid:<idCama>`: vale solo si esa misma cama
+    sigue sin PATIENT_ID bajo el candado. Así no queda inoperable desde la pantalla y un marcador nunca calza con un
+    paciente real ni con otra cama."""
+    pid = js.recortar(js.texto(pid_cliente))
+    actual = js.recortar(s((cama or {}).get("PATIENT_ID")))
+    if pid == MARCA_SIN_PID + js.recortar(js.texto(id_cama)):
+        return cama is not None and actual == ""
+    return actual != "" and pid == actual
+
+
 def otro_paciente(pid_cliente, cama: "dict | None", id_cama) -> "dict | None":
     """Pestaña vieja (arreglo A2 de las escrituras de la pantalla): si el cliente manda el paciente que tenía a la vista y
     no es el de la cama leída bajo el candado, la cama cambió de paciente (alta + ingreso, traslado) y la acción se
     rechaza sin escribir. Sin paciente del cliente no compara (como Diego): desde la pantalla, `rce.api.pid_pantalla`
     ya exigió que venga. Nunca nombra a ninguno de los dos pacientes."""
-    if not js.verdad(pid_cliente):
-        return None
-    if js.recortar(js.texto(pid_cliente)) == js.recortar(s((cama or {}).get("PATIENT_ID"))):
+    if not js.verdad(pid_cliente) or pid_coincide(pid_cliente, cama, id_cama):
         return None
     return err(f"La cama {js.texto(id_cama)} tiene ahora otro paciente: recarga la pantalla con 🔄. No se guardó nada.",
                VALIDACION)

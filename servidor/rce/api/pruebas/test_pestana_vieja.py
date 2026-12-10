@@ -22,7 +22,7 @@ OTRA = "kine.dos@inventado.test"
 PIN = "4321"
 # Lo que una acción de cama puede escribir (AUDIT_LOG no: el rechazo deja su fila <ACCION>_RECHAZADO).
 HOJAS = ("CAMAS_ESTADO", "ARCHIVO_PACIENTES", "EVOLUCIONES", "EVOLUCIONES_ARCHIVO", "TIMELINE", "STOCK_EQUIPOS",
-         "MOVIMIENTOS_STOCK")
+         "MOVIMIENTOS_STOCK", "GSA_IMPORTADAS")
 
 
 @pytest.fixture
@@ -35,6 +35,12 @@ def unidad(db, sesion):
             "COD_PACIENTE": "COD-" + cama, "FECHA_INGRESO": "2026-12-01", "SOPORTE": "VM"})
     repo.insertar("STOCK_EQUIPOS", {"ID_STOCK": "STK-1", "NOMBRE": "Aerogen", "CANTIDAD": 10, "ACTIVO": True,
                                     "ASIGNACION_JSON": "{}"})
+    repo.insertar("GSA_IMPORTADAS", {"ID_GSA": "gsa_inventado_1", "FECHA": "2026-12-10", "HORA": "04:00", "PH": 7.3,
+                                     "ARCHIVO": "gsa1.pdf", "ARCHIVO_ID": "d1", "ESTADO": "sin_emparejar"})
+    # M2: una cama ocupada sin PATIENT_ID (ingreso antiguo o por el celular)
+    repo.escribir_fila("CAMAS_ESTADO", repo.buscar_fila("CAMAS_ESTADO", "ID_CAMA", "4"), {
+        "ID_CAMA": "4", "OCUPADA": True, "PATIENT_ID": "", "NOMBRE": "Paciente Sin Pid Inventado",
+        "FECHA_INGRESO": "2026-12-01", "SOPORTE": "VM"})
 
 
 def _foto() -> str:
@@ -53,6 +59,8 @@ CASOS = [
     ("ASIGNAR_STOCK", {"id": "STK-1", "idCama": "1", "delta": 1}, {"patientId": A}),
     ("MOVER_A_CAMA_VACIA", {"idOrigen": "1", "idDestino": "3"}, {"patientId": A}),
     ("INTERCAMBIAR_CAMAS", {"idCamaA": "1", "idCamaB": "2"}, {"patientIdA": A, "patientIdB": B}),
+    ("GSA_PEGAR", {"idCama": "1", "fecha": "2026-12-10", "hora": "10:00", "valores": {"PH": 7.31}}, {"patientId": A}),
+    ("GSA_ASIGNAR", {"idGsa": "gsa_inventado_1", "idCama": "1"}, {"patientId": A}),
 ]
 IDS = [c[0] for c in CASOS]
 
@@ -74,7 +82,7 @@ def test_paciente_distinto_se_rechaza_sin_escribir(pedir, sesion, unidad, accion
         malos = {**pids, campo: "pid-de-una-pestana-vieja"}
         r = pedir(accion, {**datos, **malos}, token=sesion, ahora=AHORA)
         assert r["ok"] is False and r["codigo"] == "VALIDACION", r
-        assert "otro paciente" in r["error"], r["error"]
+        assert "otro paciente" in r["error"] or "cambió de paciente" in r["error"], r["error"]
         assert "pid-de-una-pestana-vieja" not in r["error"] and A not in r["error"]
         assert _foto() == antes, f"{accion} escribió con {campo} distinto"
     rechazos = [f for f in repo.leer("AUDIT_LOG") if f["ACCION"] == accion + "_RECHAZADO"]
@@ -211,3 +219,78 @@ def test_persona_igual_sin_importar_mayusculas_ni_codificacion(pantalla):
 @con_bases
 def test_persona_no_corre_en_la_publica(pantalla):
     assert pantalla.api("GET_LOGIN_INFO", persona="nadie@inventado.test")["ok"] is True
+
+
+# --- M2 de la revisión del PR #68: cama ocupada sin PATIENT_ID ---------------------------------------------------------
+
+SIN_PID = [  # (acción, datos sobre la cama 4, que está ocupada sin PATIENT_ID)
+    ("DAR_ALTA", {"idCama": "4", "motivoEgreso": "Alta"}),
+    ("GUARDAR_IDENTIFICACION", {"idCama": "4", "nombre": "Nombre Corregido Inventado"}),
+    ("GUARDAR_METAS", {"idCama": "4", "metas": {"protPulm": True}}),
+    ("CONFIRMAR_DISPOSITIVOS", {"idCama": "4"}),
+    ("GUARDAR_HISTORIA_ENTREGA", {"idCama": "4", "texto": "Historia inventada", "firma": "KU1"}),
+    ("LIMPIAR_CAMA", {"idCama": "4"}),
+    ("EQUIPO_FILTRO_FECHA", {"idCama": "4", "k": "hme", "fecha": "2026-12-09"}),
+    ("ASIGNAR_STOCK", {"id": "STK-1", "idCama": "4", "delta": 1}),
+    ("MOVER_A_CAMA_VACIA", {"idOrigen": "4", "idDestino": "3"}),
+]
+
+
+@con_bases
+@pytest.mark.parametrize("accion,datos", SIN_PID, ids=[c[0] for c in SIN_PID])
+def test_cama_sin_pid_se_opera_con_el_marcador(pantalla, accion, datos):
+    """La pantalla manda `sin-pid:<cama>`; el servidor lo acepta solo si la cama sigue ocupada sin PATIENT_ID."""
+    antes = _foto()
+    r = pantalla.api(accion, {**datos, "patientId": "sin-pid:1"})   # marcador de otra cama
+    assert r["ok"] is False and _foto() == antes, r
+    assert pantalla.api(accion, {**datos, "patientId": "sin-pid:4"})["ok"] is True
+
+
+@con_bases
+def test_el_marcador_no_vale_si_la_cama_ya_tiene_paciente(pantalla):
+    antes = _foto()
+    for accion, datos in (("GUARDAR_METAS", {"idCama": "1", "metas": {}}), ("DAR_ALTA", {"idCama": "1"}),
+                          ("LIMPIAR_CAMA", {"idCama": "1"}), ("ASIGNAR_STOCK", {"id": "STK-1", "idCama": "1", "delta": 1})):
+        r = pantalla.api(accion, {**datos, "patientId": "sin-pid:1"})
+        assert r["codigo"] == "VALIDACION" and "otro paciente" in r["error"], (accion, r)
+    assert _foto() == antes
+
+
+@con_bases
+def test_intercambiar_con_una_cama_sin_pid(pantalla):
+    assert pantalla.api("INTERCAMBIAR_CAMAS", {"idCamaA": "1", "idCamaB": "4", "patientIdA": A,
+                                                "patientIdB": "sin-pid:4"})["ok"] is True
+    assert repo.buscar("CAMAS_ESTADO", "ID_CAMA", "4")["PATIENT_ID"] == A
+
+
+@con_bases
+def test_gas_en_cama_sin_pid_sigue_rechazado(pantalla):
+    """Un gas necesita un paciente: el marcador no lo habilita."""
+    r = pantalla.api("GSA_PEGAR", {"idCama": "4", "patientId": "sin-pid:4", "valores": {"PH": 7.3}})
+    assert r["codigo"] == "VALIDACION"
+
+
+@con_bases
+@pytest.mark.parametrize("accion,datos", [("DAR_ALTA", {"idCama": "3"}), ("GUARDAR_METAS", {"idCama": "3", "metas": {}})])
+def test_cama_libre_con_pid_se_rechaza(pantalla, accion, datos):
+    antes = _foto()
+    assert pantalla.api(accion, {**datos, "patientId": A})["codigo"] == "VALIDACION" and _foto() == antes
+
+
+@con_bases
+@pytest.mark.parametrize("accion", [None, 5, ["DAR_ALTA"], {"a": 1}])
+def test_accion_que_no_es_texto_con_cookie(pantalla, accion):
+    r = pantalla.api(accion, {"idCama": "1"})
+    assert r["ok"] is False
+
+
+@con_bases
+def test_desegresar_un_egreso_sin_pid_con_el_marcador(pantalla):
+    """Diego manda el `patientId` de la fila de Archivados (v2/index.html:17694); si el egreso no tenía paciente, el
+    adaptador manda `sin-pid:<cama de origen>`, que vale solo para un egreso sin PATIENT_ID."""
+    id_archivo = pantalla.api("DAR_ALTA", {"idCama": "4", "patientId": "sin-pid:4",
+                                           "motivoEgreso": "Alta"})["data"]["idArchivo"]
+    assert pantalla.api("DESEGRESAR", {"idArchivo": id_archivo, "idCama": "4", "patientId": "sin-pid:1",
+                                       "motivo": "Motivo inventado"})["codigo"] == "VALIDACION"
+    assert pantalla.api("DESEGRESAR", {"idArchivo": id_archivo, "idCama": "4", "patientId": "sin-pid:4",
+                                       "motivo": "Motivo inventado"})["ok"] is True

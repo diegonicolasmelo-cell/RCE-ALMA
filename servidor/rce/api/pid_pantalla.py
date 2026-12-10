@@ -9,6 +9,9 @@ qué pasa si el paciente NO viene:
   lo más seguro es no adivinar y pedir recargar;
 - por el `token` del cuerpo (ensayos, paridad con Diego): opcional, como en Diego.
 
+Una cama ocupada sin PATIENT_ID se nombra con el marcador `sin-pid:<idCama>` (`camas.pid_coincide`, M2 de la revisión
+del PR #68): cuenta como paciente presente y el servidor lo acepta solo si la cama sigue así bajo el candado.
+
 `CAMPOS`: acción → los campos de paciente que debe traer. ASIGNAR_STOCK solo al asignar (delta > 0): devolver unidades
 de una cama cuyo paciente ya se fue no lleva paciente. EQUIPO_CHECK (equipos revisados de la cama en el turno) y
 EQUIPO_EN_USO (un ventilador) no son del paciente y no están."""
@@ -28,6 +31,9 @@ CAMPOS = {
     "INTERCAMBIAR_CAMAS": ("patientIdA", "patientIdB"),
     "EQUIPO_FILTRO_FECHA": ("patientId",),
     "ASIGNAR_STOCK": ("patientId",),
+    # M1 de la revisión del PR #68: un gas de una pestaña vieja iría al paciente nuevo (gases.py, _cama_con_paciente).
+    "GSA_PEGAR": ("patientId",),
+    "GSA_ASIGNAR": ("patientId",),
 }
 
 

@@ -12,7 +12,8 @@ traído de la planilla: así no pasan por las validaciones del servidor y se pru
 Con E2E_PASO=cambiar_paciente simula otra pestaña que dio de alta e ingresó a otro paciente en la cama 1. Con
 E2E_PASO=leer_cama2 imprime el NOMBRE y el DIAGNOSTICO guardados de la cama 2 (JSON). Con leer_cama1, el estado de la
 cama 1 y cuántos egresos hay; con leer_metas2, las metas de la cama 2 y el correo de la última auditoría de
-GUARDAR_METAS. Un segundo kine (kine.dos.e2e) para las dos pestañas en el mismo equipo."""
+GUARDAR_METAS; con cambiar_paciente2, otro paciente en la cama 2; con leer_estado, cuántos gases hay y la cama 2.
+Un segundo kine (kine.dos.e2e) para las dos pestañas en el mismo equipo."""
 import json
 import os
 
@@ -33,6 +34,11 @@ NOMBRE_2, DX_2 = "O'Ryan \"Toto\" D'Angelo R&B", "Dx \"grave\" &#39; C:\\ruta `x
 if os.environ.get("E2E_PASO") == "cambiar_paciente":
     repo.escribir_fila("CAMAS_ESTADO", repo.buscar_fila("CAMAS_ESTADO", "ID_CAMA", "1"), {
         **repo.buscar("CAMAS_ESTADO", "ID_CAMA", "1"), "PATIENT_ID": "pid-e2e-otro", "NOMBRE": NOMBRE_XSS})
+elif os.environ.get("E2E_PASO") == "cambiar_paciente2":
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "2", {"PATIENT_ID": "pid-e2e-nuevo2"})
+elif os.environ.get("E2E_PASO") == "leer_estado":
+    c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "2")
+    print(json.dumps({"gsa": len(repo.leer("GSA_IMPORTADAS")), "cama2": [bool(c["OCUPADA"]), c["PATIENT_ID"]]}))
 elif os.environ.get("E2E_PASO") == "leer_cama1":
     c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "1")
     print(json.dumps({"OCUPADA": bool(c["OCUPADA"]), "PATIENT_ID": c["PATIENT_ID"], "METAS_JSON": c.get("METAS_JSON") or "",

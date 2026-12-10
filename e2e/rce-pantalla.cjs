@@ -196,7 +196,9 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
     // 4b: una pestaña vieja (la cama cambió de paciente después de abrir el formulario) se rechaza
     await pagina.evaluate(() => abrirPanel("1", false));
     // A2: el egreso y las metas de la cama 1 se abren con el paciente de antes
-    await pagina.evaluate(() => { metasAbrir("1"); egreso("1"); });
+    await pagina.evaluate(() => { metasAbrir("1"); egreso("1"); labPegarAbrir("1"); labCerrar(); });
+    ok((await pagina.evaluate(() => window.__rceSinEnvolver)).length === 0,
+      "M3: el adaptador envolvió todas las funciones de Diego que necesita (__rceSinEnvolver vacío)");
     sembrar({ E2E_PASO: "cambiar_paciente" });
     const vieja = await pagina.evaluate((tk) => api("GUARDAR_EVOLUCION", { ID_CAMA: "1", TURNO_KEY: tk, PLAN_FIRMA_KINE: "KE2E" })
       .then(() => "guardó", (e) => e.message), `${hoy}-${turno}`);
@@ -210,6 +212,11 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
     await pagina.evaluate(() => { document.getElementById("tc").innerHTML = ""; document.getElementById("mt_protPulm").checked = true; metasGuardar("1"); });
     await esperar(pagina, () => /otro paciente/.test(document.getElementById("tc").innerText));
     ok(true, "A2: GUARDAR_METAS de una pestaña vieja (metas de Diego) se rechaza: «" + (await toasts(pagina)).slice(0, 70) + "…»");
+    const gsaAntes = leerJson("leer_estado").gsa;
+    const gas = await pagina.evaluate(() => api("GSA_PEGAR", { idCama: "1", fecha: "2026-12-10", hora: "10:00", valores: { PH: 7.31 } })
+      .then(() => "guardó", (e) => e.message));
+    ok(/cambió de paciente/.test(gas) && leerJson("leer_estado").gsa === gsaAntes,
+      "M1: GSA_PEGAR (laboratorio pegado en la tarjeta) de una pestaña vieja se rechaza y no inserta el gas («" + gas.slice(0, 50) + "…»)");
     const cama1 = leerJson("leer_cama1");
     ok(cama1.OCUPADA === true && cama1.PATIENT_ID === "pid-e2e-otro" && !cama1.METAS_JSON && cama1.archivados === 0,
       "A2: la cama 1 sigue con el paciente nuevo, sin metas y sin egreso " + JSON.stringify(cama1));
@@ -235,6 +242,15 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
     ok(reintento === "guardó" && /protPulm/.test(metasDespues.METAS_JSON) && metasDespues.email === CORREO,
       "A4: al volver a entrar quien tenía la pestaña, se reintenta y sale a su nombre " + JSON.stringify(metasDespues));
     await pestanaB.close();
+
+    // M3: la grilla mostraba al paciente de la cama 2; DB se refresca sin volver a pintar y el servidor ya tiene otro.
+    await pagina.evaluate(() => renderGrid());
+    sembrar({ E2E_PASO: "cambiar_paciente2" });
+    await pagina.evaluate(() => { DB.find((c) => String(c.ID_CAMA) === "2").PATIENT_ID = "pid-e2e-nuevo2"; });
+    const limpiar = await pagina.evaluate(() => api("LIMPIAR_CAMA", { idCama: "2" }).then(() => "guardó", (e) => e.message));
+    const est = leerJson("leer_estado");
+    ok(/otro paciente/.test(limpiar) && est.cama2[0] === true && est.cama2[1] === "pid-e2e-nuevo2",
+      "M3: LIMPIAR_CAMA manda el paciente que se VIO (no el de DB al enviar) y se rechaza; la cama 2 sigue ocupada");
 
     // Cambiar de persona
     await pagina.click("#rceCambiar");
@@ -266,6 +282,10 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
     await esperar(sl, () => typeof DB !== "undefined" && DB.length === 4);
     ok(await sl.isVisible("#rceSoloLectura.on") && /solo lectura/i.test(await sl.innerText("#rceSoloLectura")),
       "A5: con RCE_SOLO_LECTURA se ve el aviso «" + (await sl.innerText("#rceSoloLectura")).slice(0, 40) + "…»");
+    const tapa = await sl.evaluate(() => { const a = document.getElementById("rceSoloLectura").getBoundingClientRect();
+      const h = document.querySelector(".hdr"); const r = h ? h.getBoundingClientRect() : null;
+      return !r || a.bottom <= r.top + 0.5; });
+    ok(tapa, "A5: el aviso va en el flujo, arriba de la barra de Diego, sin taparla");
     const metasSL = leerJson("leer_metas2");
     await sl.evaluate(() => { document.getElementById("tc").innerHTML = ""; metasAbrir("2"); document.getElementById("mt_protPulm").checked = false; metasGuardar("2"); });
     await esperar(sl, () => /solo lectura/.test(document.getElementById("tc").innerText));

@@ -18,7 +18,7 @@ from rce import esquema
 from . import auditoria, config, fechas, js, repo
 from .camas import (NO_ENCONTRADO, VALIDACION, _archivar_evoluciones_de_cama, _reetiquetar_episodio_a_cama,
                     _sincronizar_timeline_cama, agregar_hito_interno, buscar_completa, completa, con_candado, err,
-                    leer_todos, limpiar_cama_interno, ok, otro_paciente, rut_normal, s, sin_acentos)
+                    leer_todos, limpiar_cama_interno, ok, otro_paciente, pid_coincide, rut_normal, s, sin_acentos)
 
 _ISO = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _FECHA = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
@@ -252,7 +252,7 @@ def desegresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora) -> dic
 
         id_cama, pid = s(arch["CAMA_ORIGEN"]), s(arch["PATIENT_ID"])
         # A2: el paciente que la pantalla tenía en Archivados debe ser el del egreso que se deshace.
-        if js.verdad(datos.get("patientId")) and js.recortar(js.texto(datos["patientId"])) != pid:
+        if js.verdad(datos.get("patientId")) and not pid_coincide(datos["patientId"], {"PATIENT_ID": pid}, id_cama):
             return err("Ese egreso es de otro paciente: recarga Archivados con 🔄. No se guardó nada.", VALIDACION)
         f_egr = _iso_crudo(arch["FECHA_EGRESO"])[:10]
         if f_egr != fechas.hoy(ahora):

@@ -1969,6 +1969,7 @@ candado de cada acción. El mensaje no nombra a ningún paciente.
 | Acción | Campo | Qué paciente es |
 |---|---|---|
 | DAR_ALTA, GUARDAR_IDENTIFICACION, GUARDAR_METAS, CONFIRMAR_DISPOSITIVOS, GUARDAR_HISTORIA_ENTREGA, LIMPIAR_CAMA, EQUIPO_FILTRO_FECHA | `patientId` | el de `idCama` |
+| GSA_PEGAR, GSA_ASIGNAR (revisión del PR #68) | `patientId` | el de `idCama` (la de la tarjeta o la elegida en la bandeja) |
 | ASIGNAR_STOCK (solo con `delta > 0`) | `patientId` | el de `idCama`. Devolver (`delta < 0`) no lo lleva: sirve para vaciar la cama de un paciente que ya se fue |
 | MOVER_A_CAMA_VACIA | `patientId` | el de la cama de **origen**. El destino no lleva paciente: el servidor ya exige, bajo el candado, que siga libre («La cama destino no está libre») |
 | INTERCAMBIAR_CAMAS | `patientIdA`, `patientIdB` | el de cada cama; basta uno distinto para rechazar |
@@ -2034,6 +2035,32 @@ adaptador y van por `textContent`; no llevan datos.
     reintenta a su nombre;
   - solo lectura: un segundo servidor con `RCE_SOLO_LECTURA=true` sobre las mismas bases muestra el aviso y el
     mensaje, sin escribir; con el interruptor apagado no hay aviso.
+
+### Arreglos de la revisión independiente del PR #68
+
+- **M1 (gases):** GSA_PEGAR (laboratorio pegado en la tarjeta) y GSA_ASIGNAR (bandeja de gases sin emparejar) entran en
+  `pid_pantalla.CAMPOS`: desde la pantalla exigen el paciente y `gases._cama_con_paciente` ya lo compara. El adaptador
+  lo toma al abrir el pegado (`labPegarAbrir`) o al apretar «Asignar» (`gsaBandejaAsignar`, cama elegida). Antes, una
+  pestaña vieja registraba el gas en el paciente nuevo. Pruebas: los dos casos en `test_pestana_vieja.py` y el e2e.
+- **M2 (cama ocupada sin PATIENT_ID):** desde la pantalla quedaba inoperable para siempre (recargar no lo arreglaba).
+  Salida elegida: el adaptador nombra esa cama con el marcador `sin-pid:<idCama>`. El servidor
+  (`camas.pid_coincide`) lo acepta solo si ESA cama sigue ocupada sin PATIENT_ID bajo el candado. No calza con un
+  paciente real ni con otra cama, y si la cama recibe un PATIENT_ID entre tanto, se rechaza. Un gas sigue exigiendo un
+  paciente real. DESEGRESAR de un egreso sin paciente usa `sin-pid:<cama de origen>` y vale solo si la fila de archivo
+  tampoco lo tiene. Las acciones que ya comparaban antes (GUARDAR_EVOLUCION, escalas, anexos) no reciben el marcador.
+- **M3 (el paciente que se VIO, no el de DB al enviar):** EQUIPO_FILTRO_FECHA lo toma al abrir `eqFechaMenu`;
+  ASIGNAR_STOCK, al abrir `eqElegir` o `stkAbrirCama`. Lo demás, como LIMPIAR_CAMA o el arrastre del tablero, usa la
+  foto de la grilla en su último pintado (envuelve `renderGrid` y `_eqRender`); solo sin foto usa `DB`. Si `envolver`
+  no encuentra una función de Diego (o `MOVECAMA`), lo anota en `window.__rceSinEnvolver` y avisa con `console.warn`.
+  Lo detectan `test_el_adaptador_envuelve_funciones_que_existen_en_la_copia_de_diego` (se salta en el CI, que no tiene
+  la copia de Diego) y el e2e. El e2e también cambia `DB` sin volver a pintar entre ver y enviar.
+- **M4 (`RCE_API_TOKEN_CUERPO`):** **debe quedar apagado en producción** (es el valor por defecto). Encendido, una
+  sesión del celular por el `token` del cuerpo pierde estas guardas: el paciente vuelve a ser opcional y no hay
+  `X-RCE-Persona`. No da más permisos que los que ya tiene ese kine. Solo lo encienden las pruebas y la paridad.
+- **M5:** Diego sí manda `patientId` en DESEGRESAR desde Archivados (`~/Developer/RCE-KINE/v2/index.html:17694`,
+  `patientId:a.patientId`, de GET_ARCHIVADOS). El aviso de solo lectura dejó de ser `fixed`: va en el flujo, como
+  primer hijo del `body`, y empuja la barra de Diego en vez de taparla (comprobado en el e2e). Además el botón
+  «Cambiar de persona» dice «🔒 Solo lectura».
 
 ### Decisiones tomadas sin preguntar
 

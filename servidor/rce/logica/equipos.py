@@ -24,7 +24,7 @@ import unicodedata
 from pathlib import Path
 
 from . import config, dispositivos, fechas, ids, js, repo
-from .camas import (VALIDACION, completa, con_candado, err, leer_donde, leer_todos, ok, s, stat_iso)
+from .camas import (VALIDACION, completa, con_candado, err, leer_donde, leer_todos, ok, pid_coincide, s, stat_iso)
 
 registro_log = logging.getLogger(__name__)
 
@@ -290,7 +290,7 @@ def paciente_distinto(d: dict, cama: dict) -> bool:
     """Regla de la casa: el paciente sale de la cama leída bajo el candado. Si el cliente manda `patientId` (la
     pantalla de Diego no lo manda en estas acciones) y no es el de la cama, la cama cambió de paciente."""
     pid = d.get("patientId")
-    return js.verdad(pid) and js.recortar(s(pid)) != js.recortar(s(cama.get("PATIENT_ID")))
+    return js.verdad(pid) and not pid_coincide(pid, cama, cama.get("ID_CAMA"))
 
 
 def _eq_disp_edit(cama: dict) -> dict:

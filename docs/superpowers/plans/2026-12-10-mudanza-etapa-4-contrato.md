@@ -143,6 +143,10 @@ al final de su familia.
 
 ### Bloque 3 — Pulse
 
+**Retirado por decisión de Manuel, 10-dic-2026** («Pulse está descartado, lo podemos eliminar»; cierra la pregunta
+abierta 6). Queda solo `POST /pulse/exec` respondiendo siempre `PUERTA_CERRADA` sin leer el cuerpo
+(`servidor/pulse/vistas.py`, sección «Pulse: retirado» de `servidor/LEEME.md`). Lo que sigue era el alcance original:
+
 `POST /pulse/exec` con su llave propia (6.6) y `PULSE_ACTIVO`. `lectura` con la lista cerrada de 55 campos: un
 campo de más rechaza toda la respuesta, y nunca sale nombre, RUT ni diagnóstico (prueba dedicada). Sesiones por
 firma que vencen en el corte de turno, con 60 minutos de gracia para `subirControles`. Antes de empezar se

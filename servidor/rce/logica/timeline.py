@@ -12,13 +12,14 @@ columna PATIENT_ID entera de cada hoja y filtra en memoria).
 Un filtro que no vino (`datos.idCama` ausente) se compara con el texto «undefined», como el simulador de Diego
 (`String(undefined)`); el `repoLeerTodos` de producción devolvería la hoja entera (ver servidor/LEEME.md, 2e)."""
 import re
+from datetime import date, timedelta
 
 from django.db.models import Q
 
 from rce import esquema
 
 from . import camas, config, fechas, js, repo
-from .camas import INTERNO, completa, err, ok
+from .camas import INTERNO, VALIDACION, completa, err, ok, s
 from .evoluciones_lectura import HOJAS_EVO, _filas_donde, cadena, controles_de_episodio, eventos_de_episodio
 from .kaptus_lote import controles_de_filas, eventos_de_filas
 
@@ -182,7 +183,83 @@ def obtener_historial_unidad(*, ahora) -> dict:
 # Escritura
 # ---------------------------------------------------------------------------
 
-def agregar_hito(hito: dict, *, ahora) -> dict:
-    """agregarHito(hito): un hito a mano, bajo el candado (conLock de Diego)."""
-    return camas.con_candado("agregarHito", lambda: ok(camas.agregar_hito_interno(hito, ahora=ahora)))
+# Revisión de seguridad del PR #52 (diferencias deliberadas con Diego, en servidor/LEEME.md, 2e).
+# Un hito a mano solo puede ser de estos tipos: la pantalla de Diego (499358a) no llama AGREGAR_HITO, y en la línea de
+# tiempo los únicos tipos «de persona» son 'general' (el que Diego pone si no viene) y 'nota'. Los demás los genera el
+# sistema (anexo, evaluacion, via_aerea, procedimiento, kine, cultivo, evento…) y uno falso confundiría al ➕ y al
+# historial.
+TIPOS_HITO_MANUAL = ("general", "nota")
+# Una fecha clínica puede ser de hoy o de antes (correcciones retroactivas) y, como mucho, de mañana (el turno Noche
+# que se registra pasada la medianoche fecha el día en que empezó; el margen cubre un reloj algo corrido).
+MARGEN_FUTURO_DIAS = 1
+_FECHA = re.compile(r"^\d{4}-\d{2}-\d{2}\Z", re.ASCII)
+
+
+def exigir_escrito(hecho: bool, que: str) -> None:
+    """Una escritura que no encontró su fila (`repo.actualizar` → False) no puede pasar como hecha: lanza, y el candado
+    deshace todo y responde INTERNO."""
+    if not hecho:
+        raise RuntimeError("no se encontró " + que)
+
+
+def fecha_invalida(fecha, ahora) -> "str | None":
+    """El motivo del rechazo de una fecha que manda el cliente, o None: AAAA-MM-DD, que exista, y no más allá de
+    MARGEN_FUTURO_DIAS después de hoy."""
+    f = fecha if isinstance(fecha, str) else js.texto(fecha)
+    if not _FECHA.match(f):
+        return "La fecha debe venir como AAAA-MM-DD."
+    try:
+        d = date.fromisoformat(f)
+    except ValueError:
+        return "La fecha " + f + " no existe."
+    if d > date.fromisoformat(fechas.hoy(ahora)) + timedelta(days=MARGEN_FUTURO_DIAS):
+        return "La fecha " + f + " está en el futuro."
+    return None
+
+
+def paciente_de_la_cama(id_cama: str, pid_cliente, sin_paciente: str):
+    """(cama, pid) de una cama ocupada, o el rechazo err(): la cama no existe, está vacía (mensaje `sin_paciente`) o el
+    cliente dice otro paciente (una pestaña vieja tras un alta y un ingreso en la misma cama). Se llama bajo el
+    candado: el paciente sale siempre de la cama, nunca del cliente."""
+    cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_cama)
+    if not cama:
+        return None, err("No existe la cama " + id_cama + ".", VALIDACION)
+    pid = s(cama.get("PATIENT_ID"))
+    if not pid or not config.es_verdadero(cama.get("OCUPADA")):
+        return None, err(sin_paciente, VALIDACION)
+    if js.verdad(pid_cliente) and js.recortar(js.texto(pid_cliente)) != pid:
+        return None, err("La cama " + id_cama + " ya tiene a otro paciente: actualiza con 🔄 y vuelve a intentarlo. "
+                         "No se guardó nada.", VALIDACION)
+    return (cama, pid), None
+
+
+def agregar_hito(datos: dict, ctx: dict, *, ahora) -> dict:
+    """agregarHito(hito): un hito a mano, bajo el candado (conLock de Diego). Además de Diego: cama obligatoria y
+    ocupada, paciente de la cama, autor y correo de la sesión, tipo de TIPOS_HITO_MANUAL y fecha validada."""
+    datos = datos if isinstance(datos, dict) else {}
+    id_cama = js.recortar(s(datos.get("idCama")))
+    if not id_cama:
+        return err("Falta la cama del hito.", VALIDACION)
+    tipo = js.texto(js.o(datos.get("tipo"), "general"))
+    if tipo not in TIPOS_HITO_MANUAL:
+        return err('Un hito a mano no puede ser de tipo "' + tipo + '" (solo ' + " o ".join(TIPOS_HITO_MANUAL) + ").",
+                   VALIDACION)
+    if js.verdad(datos.get("fecha")):
+        motivo = fecha_invalida(datos["fecha"], ahora)
+        if motivo:
+            return err(motivo, VALIDACION)
+
+    def hacer():
+        hallado, rechazo = paciente_de_la_cama(id_cama, datos.get("patientId"),
+                                               "La cama " + id_cama + " no tiene paciente ingresado.")
+        if rechazo:
+            return rechazo
+        pid = hallado[1]
+        hito = {**datos, "idCama": id_cama, "patientId": pid, "tipo": tipo,
+                "autor": js.o(ctx.get("firma"), ""), "autorEmail": js.o(ctx.get("email"), "")}
+        r = ok(camas.agregar_hito_interno(hito, ahora=ahora))
+        r["_auditoria"] = {"idCama": id_cama, "patientId": pid}
+        return r
+
+    return camas.con_candado("agregarHito", hacer)
 

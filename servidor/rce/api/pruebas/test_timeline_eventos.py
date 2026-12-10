@@ -61,9 +61,9 @@ def test_2e_registrada_entera():
     assert set(registro.FAMILIAS["2e"][1]) <= set(portadas)
     for nombre in ("AGREGAR_HITO", "ANEXAR_EVENTO", "ANULAR_ANEXO", "EVAL_REGISTRAR", "EPISODIO_ESCALA"):
         assert portadas[nombre].auditada and not portadas[nombre].identidad, nombre
-    for nombre in ("GET_HISTORIAL_PACIENTE", "GET_HISTORIAL_UNIDAD", "GET_CAMBIOS_NOCHE"):
+    for nombre in ("GET_HISTORIAL_PACIENTE", "GET_HISTORIAL_UNIDAD", "GET_CAMBIOS_NOCHE", "GET_TIMELINE"):
         assert portadas[nombre].identidad and not portadas[nombre].auditada, nombre
-    for nombre in ("GET_TIMELINE", "GET_PROCEDIMIENTOS", "GET_EVALUACIONES"):
+    for nombre in ("GET_PROCEDIMIENTOS", "GET_EVALUACIONES"):
         assert not portadas[nombre].identidad and not portadas[nombre].auditada, nombre
 
 
@@ -81,6 +81,7 @@ def test_lecturas_con_nombre_dejan_registro_de_acceso(pedir, sesion, unidad):
         (KINE, "rce:GET_HISTORIAL_PACIENTE", [A]),
         (KINE, "rce:GET_HISTORIAL_UNIDAD", [A]),          # la de B no trae nombre ni código
         (KINE, "rce:GET_CAMBIOS_NOCHE", [A, "sin-pid:cama:3"]),   # la cama 2 viene sin nombre
+        (KINE, "rce:GET_TIMELINE", [A]),                  # revisión del PR #52: entrega hitos de la cama
     ]
 
 
@@ -158,15 +159,17 @@ def test_error_interno_deshace_todo_y_no_deja_datos_en_el_log(pedir, sesion, uni
 # --- Auditoría -------------------------------------------------------------------------------------------------------
 
 @con_bases
-def test_auditoria_con_el_kine_aunque_el_hito_diga_otra_cosa(pedir, sesion, unidad):
+def test_auditoria_y_hito_con_el_kine_aunque_el_cliente_diga_otra_cosa(pedir, sesion, unidad):
     assert pedir("AGREGAR_HITO", {"idCama": "1", "texto": "Hito inventado", "autor": "OTRA",
                                   "autorEmail": "otra@inventado.test"}, token=sesion)["ok"]
     assert pedir("ANEXAR_EVENTO", {"idCama": "1", "turnoKey": "2026-12-10-Dia", "tipo": "otro",
                                    "detalle": "nota inventada"}, token=sesion)["ok"]
-    filas = [(f["ACCION"], f["USUARIO_EMAIL"], f["FIRMA"]) for f in repo.leer("AUDIT_LOG")]
-    assert filas == [("AGREGAR_HITO", KINE, "KU1"), ("ANEXAR_EVENTO", KINE, "KU1")]
+    filas = [(f["ACCION"], f["USUARIO_EMAIL"], f["FIRMA"], f.get("ID_ENTIDAD", ""), f.get("PATIENT_ID", ""))
+             for f in repo.leer("AUDIT_LOG")]
+    assert filas == [("AGREGAR_HITO", KINE, "KU1", "1", A), ("ANEXAR_EVENTO", KINE, "KU1", "1", A)]
     hito = [h for h in repo.leer("TIMELINE") if h.get("TEXTO") == "Hito inventado"][0]
-    assert (hito["AUTOR"], hito["AUTOR_EMAIL"]) == ("OTRA", "otra@inventado.test")   # Diego: el cliente lo pisa
+    # Diego deja que el cliente pise autor y correo; desde la revisión del PR #52 van los de la sesión.
+    assert (hito["AUTOR"], hito["AUTOR_EMAIL"], hito["PATIENT_ID"]) == ("KU1", KINE, A)
     anexo = [h for h in repo.leer("TIMELINE") if "nota inventada" in h.get("TEXTO", "")][0]
     assert anexo["AUTOR_EMAIL"] == KINE and anexo["TEXTO"].endswith(" · KU1")
 

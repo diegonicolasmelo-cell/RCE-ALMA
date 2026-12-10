@@ -5,7 +5,16 @@
 Dos cosas distintas, como Diego: MRC, FSS, CPAx, Pimáx… se repiten (hoja EVALUACIONES, una fila por medición; corregir
 agrega y anula, nunca borra) y ECF, Barthel y Charlson son dato único del episodio (CAMAS_ESTADO, se corrige encima).
 Las escrituras van bajo `con_candado` (conLock de Diego). `eval_registrar_interno` queda expuesta sin candado para el
-guardado de la evolución (Diego la llama desde `guardarEvolucion`, que ya tiene el candado)."""
+guardado de la evolución (Diego la llama desde `guardarEvolucion`, que ya tiene el candado).
+
+Además de Diego (revisión de seguridad del PR #52; diferencias deliberadas en servidor/LEEME.md, 2e):
+- EVAL_REGISTRAR: el paciente sale de la cama (ocupada), nunca del cliente; un `patientId` que no es el de la cama
+  (pestaña vieja tras un alta y un ingreso) es un rechazo sin escribir nada. La pantalla no tiene un flujo para medir a
+  un paciente que no está en esa cama (`medirDesdeTarjeta` solo manda idCama).
+- La firma es la de la sesión; si el cliente manda otra, rechazo (EVAL_REGISTRAR y EPISODIO_ESCALA).
+- `anulaId` solo anula una medición vigente del mismo paciente y la misma escala; si no, rechazo.
+- `fecha`: AAAA-MM-DD que exista y no más de un día en el futuro (`timeline.fecha_invalida`).
+- Un `repo.actualizar` que no encuentra su fila (espejo en la cama, anulación, escala del episodio) lanza y deshace."""
 import logging
 import math
 import re
@@ -16,6 +25,7 @@ from tens.formato import largo_utf16
 from . import camas, config, fechas, ids, js, repo
 from .camas import VALIDACION, con_candado, err, ok, s
 from .evoluciones_lectura import _filas_donde
+from .timeline import exigir_escrito, fecha_invalida, paciente_de_la_cama
 
 registro_log = logging.getLogger("rce")
 
@@ -96,7 +106,16 @@ def _espejo_cama(id_cama, escala, fila) -> None:
     if "firma" in d:
         campos[d["firma"]] = fila["FIRMA"] or ""
     if campos:
-        repo.actualizar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama), campos)
+        exigir_escrito(repo.actualizar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama), campos), "la cama")
+
+
+def firma_ajena(declarada, ctx: dict) -> "dict | None":
+    """El rechazo si el cliente firma como otro kine (la firma es la de la sesión), o None. Vacía = la de la sesión."""
+    decl = js.recortar(js.texto(declarada)) if js.verdad(declarada) else ""
+    propia = js.recortar(js.texto(js.o(ctx.get("firma"), "")))
+    if decl and decl != propia:
+        return err("No puedes firmar como " + decl + ": tu firma es " + propia + ".", VALIDACION)
+    return None
 
 
 def _nulo(datos: dict, clave: str) -> bool:
@@ -123,14 +142,31 @@ def eval_registrar_interno(datos: dict, ctx: dict, *, ahora) -> dict:
         n = camas.flotante(total.replace(",", ".", 1))
         if math.isnan(n) or n < 0 or n > d["max"]:
             return err(f"{escala} fuera de rango (0-{d['max']}): {total}", VALIDACION)
-    cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_cama)
-    if not cama:
-        return err("No existe la cama " + id_cama + ".", VALIDACION)
-    pid = s(js.o(datos.get("patientId"), datos.get("PATIENT_ID"), cama.get("PATIENT_ID"), ""))
-    if not pid:
-        return err("La cama " + id_cama + " no tiene episodio: ingresa al paciente antes de medir.", VALIDACION)
-    firma = _firma_corta(datos.get("firma"), datos.get("FIRMA"), ctx.get("firma"))
-    fecha = js.texto(js.o(datos.get("fecha"), datos.get("FECHA"), fechas.hoy(ahora)))
+    hallado, rechazo = paciente_de_la_cama(
+        id_cama, js.o(datos.get("patientId"), datos.get("PATIENT_ID")),
+        "La cama " + id_cama + " no tiene episodio: ingresa al paciente antes de medir.")
+    if rechazo:
+        return rechazo
+    pid = hallado[1]
+    rechazo = firma_ajena(js.o(datos.get("firma"), datos.get("FIRMA")), ctx)
+    if rechazo:
+        return rechazo
+    firma = _firma_corta(ctx.get("firma"))
+    fecha_cliente = js.o(datos.get("fecha"), datos.get("FECHA"))
+    if js.verdad(fecha_cliente):
+        motivo = fecha_invalida(fecha_cliente, ahora)
+        if motivo:
+            return err(motivo, VALIDACION)
+    anula = js.texto(datos["anulaId"]) if js.verdad(datos.get("anulaId")) else ""
+    if anula:
+        previa = repo.buscar("EVALUACIONES", "ID_EVAL", anula)
+        if not previa or s(previa.get("PATIENT_ID")) != pid or s(previa.get("ESCALA")) != escala:
+            return err("La medición que se corrige no es de este paciente y esta escala (o ya no existe): no se "
+                       "guardó nada.", VALIDACION)
+        if config.es_verdadero(previa.get("ANULADA")):
+            return err("La medición que se corrige ya estaba anulada (otro colega pudo haberla corregido): actualiza "
+                       "con 🔄. No se guardó nada.", VALIDACION)
+    fecha = js.texto(js.o(fecha_cliente, fechas.hoy(ahora)))
     turno = js.texto(js.o(datos.get("turno"), datos.get("TURNO"), _turno_actual(ahora)))
     items = datos["items"] if not _nulo(datos, "items") else ("" if _nulo(datos, "ITEMS_JSON") else datos["ITEMS_JSON"])
     items = _items(items)
@@ -143,11 +179,8 @@ def eval_registrar_interno(datos: dict, ctx: dict, *, ahora) -> dict:
         "ANULADA": False, "TIMESTAMP": fechas.ahora_ts(ahora),
     }
     repo.insertar("EVALUACIONES", fila)
-    if js.verdad(datos.get("anulaId")):
-        try:
-            repo.actualizar("EVALUACIONES", "ID_EVAL", js.texto(datos["anulaId"]), {"ANULADA": True})
-        except Exception:  # noqa: BLE001 — Diego: try {…} catch (e) {}
-            pass
+    if anula:   # Diego: try {…} catch (e) {}; aquí ya se validó arriba y una anulación que no se escribe deshace todo
+        exigir_escrito(repo.actualizar("EVALUACIONES", "ID_EVAL", anula, {"ANULADA": True}), "la medición corregida")
     ult = _ultima(pid, escala)
     if ult and ult.get("ID_EVAL") == fila["ID_EVAL"]:
         _espejo_cama(id_cama, escala, fila)
@@ -164,7 +197,8 @@ def eval_registrar_interno(datos: dict, ctx: dict, *, ahora) -> dict:
     except Exception as e:  # noqa: BLE001 — Diego: console.warn y sigue
         registro_log.warning("evalRegistrar hito: %s", type(e).__name__)
     return {"entidad": "EVALUACIONES", "accion": "medicion", "escala": escala, "total": total,
-            "idEval": fila["ID_EVAL"], "firma": firma, "fecha": fecha}
+            "idEval": fila["ID_EVAL"], "firma": firma, "fecha": fecha,
+            "_auditoria": {"idCama": id_cama, "patientId": pid}}
 
 
 def eval_registrar(datos: dict, ctx: dict, *, ahora) -> dict:
@@ -173,7 +207,10 @@ def eval_registrar(datos: dict, ctx: dict, *, ahora) -> dict:
         r = eval_registrar_interno(datos, ctx, ahora=ahora)
         if isinstance(r, dict) and r.get("error"):
             return r
-        return ok(r)
+        auditoria = r.pop("_auditoria", None)
+        salida = ok(r)
+        salida["_auditoria"] = auditoria     # el despachador lo saca de la respuesta y lo usa en AUDIT_LOG
+        return salida
     return con_candado("evalRegistrar", hacer)
 
 
@@ -222,9 +259,12 @@ def episodio_escala(datos: dict, ctx: dict, *, ahora) -> dict:
             return err("No existe la cama " + id_cama + ".", VALIDACION)
         if not config.es_verdadero(cama.get("OCUPADA")) or not js.verdad(cama.get("PATIENT_ID")):
             return err("La cama " + id_cama + " no tiene paciente ingresado.", VALIDACION)
-        firma = _firma_corta(datos.get("firma"), ctx.get("firma"))
+        rechazo = firma_ajena(datos.get("firma"), ctx)
+        if rechazo:
+            return rechazo
+        firma = _firma_corta(ctx.get("firma"))
         antes = "" if cama.get(col) is None else js.texto(cama.get(col))
-        repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, {col: valor})
+        exigir_escrito(repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, {col: valor}), "la cama")
         items = _items(datos["items"] if not _nulo(datos, "items") else "")
         camas.agregar_hito_sin_sync({
             "idCama": id_cama, "patientId": cama["PATIENT_ID"], "tipo": "evaluacion",
@@ -235,7 +275,9 @@ def episodio_escala(datos: dict, ctx: dict, *, ahora) -> dict:
             "datos": {"escala": escala, "valor": valor, "antes": antes, "firma": firma, "items": items},
         }, ahora=ahora)
         camas._sincronizar_timeline_cama(id_cama)
-        return ok({"entidad": "CAMAS_ESTADO", "accion": "escala " + escala, "idCama": id_cama, "valor": valor,
-                   "antes": antes, "firma": firma})
+        salida = ok({"entidad": "CAMAS_ESTADO", "accion": "escala " + escala, "idCama": id_cama, "valor": valor,
+                     "antes": antes, "firma": firma})
+        salida["_auditoria"] = {"idCama": id_cama, "patientId": s(cama["PATIENT_ID"])}
+        return salida
 
     return con_candado("episodioEscala", hacer)

@@ -8,8 +8,10 @@ Además de Diego (decisiones 2e, en servidor/LEEME.md):
 - GET_HISTORIAL_PACIENTE y GET_HISTORIAL_UNIDAD entregan evoluciones enteras (PAC_NOMBRE, COD_PACIENTE) y
   GET_CAMBIOS_NOCHE el NOMBRE de cada cama: van con `identidad=True` (registro de accesos, 6.3).
 - Todo texto de entrada tiene largo máximo y tipo (`rce.api.topes`), antes de leer o escribir nada.
-- AGREGAR_HITO, como Diego, mezcla `{autor: ctx.firma, autorEmail: ctx.email}` con `datos` (el cliente puede pisarlos
-  en el hito); la fila de AUDIT_LOG lleva siempre el kine de la sesión."""
+- Revisión de seguridad del PR #52: AGREGAR_HITO exige cama ocupada, toma el paciente de la cama, firma con la
+  sesión (el cliente ya no pisa autor ni correo), limita el tipo y valida la fecha; EVAL_REGISTRAR y EPISODIO_ESCALA
+  firman con la sesión y EVAL_REGISTRAR toma el paciente de la cama; las tres dejan paciente y cama en AUDIT_LOG.
+  GET_TIMELINE deja registro de acceso (entrega hitos de ocupantes anteriores de la cama)."""
 from rce.logica import evaluaciones, eventos, js, timeline
 from rce.logica.evoluciones_lectura import INDEFINIDO, cadena
 
@@ -46,10 +48,15 @@ def _d(datos: dict, clave: str):
 
 # --- Lecturas ------------------------------------------------------------------------------------------------------
 
-@accion("GET_TIMELINE")
+@accion("GET_TIMELINE", identidad=True)
 @_con_topes
-def get_timeline(datos, ctx, ahora):
-    return timeline.obtener_timeline(cadena(_d(datos, "idCama")))
+def get_timeline(datos, ctx, ahora, entregados):
+    r = timeline.obtener_timeline(cadena(_d(datos, "idCama")))
+    if r.get("ok"):
+        for h in r["data"]:
+            entregados.append(js.texto(h["PATIENT_ID"]) if js.verdad(h.get("PATIENT_ID"))
+                              else f"sin-pid:hito:{js.texto(js.o(h.get('ID_CAMA'), '?'))}")
+    return r
 
 
 @accion("GET_PROCEDIMIENTOS")
@@ -95,7 +102,7 @@ def get_evaluaciones(datos, ctx, ahora):
 @accion("AGREGAR_HITO", auditada=True)
 @_con_topes
 def agregar_hito(datos, ctx, ahora):
-    return timeline.agregar_hito({"autor": ctx["firma"], "autorEmail": ctx["email"], **datos}, ahora=ahora)
+    return timeline.agregar_hito(datos, ctx, ahora=ahora)
 
 
 @accion("ANEXAR_EVENTO", auditada=True)

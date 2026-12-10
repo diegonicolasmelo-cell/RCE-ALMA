@@ -22,12 +22,13 @@ from tens.formato import cortar_utf16
 from . import camas, config, coordinacion, dispositivos, fechas, ids, js, repo
 from .camas import INTERNO, VALIDACION, completa, con_candado, err, ok, s, stat_iso
 from .evoluciones_lectura import _filas_donde, prono_abierto_ts, ubicar_evolucion_de_turno
-from .timeline import hito_anexo_prefijo, proc_clave_hito
+from .timeline import exigir_escrito, hito_anexo_prefijo, proc_clave_hito
 
 NO_AUTORIZADO = "NO_AUTORIZADO"
-_TURNO_KEY = re.compile(r"^(\d{4}-\d{2}-\d{2})-(Dia|Noche)$")
-_ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
-_TS = re.compile(r"^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$")
+# re.ASCII: \d solo 0-9 (no dígitos de otros alfabetos); \Z: sin el salto de línea final que `$` deja pasar.
+_TURNO_KEY = re.compile(r"^(\d{4}-\d{2}-\d{2})-(Dia|Noche)\Z", re.ASCII)
+_ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})\Z", re.ASCII)
+_TS = re.compile(r"^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?\Z", re.ASCII)
 
 
 # ---------------------------------------------------------------------------
@@ -437,8 +438,16 @@ def anular_anexo(datos: dict, ctx: dict, *, ahora) -> dict:
                 repo.escribir_fila(ubic["hoja"], ubic["fila"], _con_procs(evo, ciclo, procs))
 
         camas._sincronizar_timeline_cama(id_cama)
-        if not _filas_donde("TIMELINE", "ID_CAMA", id_cama):
-            repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, {"TIMELINE_JSON": "[]"})
+        # Diego vacía la tarjeta solo si la cama se queda sin hitos; pero la tarjeta muestra los del episodio vigente
+        # y `_sincronizar_timeline_cama` no la toca si ese episodio se quedó sin ninguno (aunque queden hitos de
+        # ocupantes anteriores): el anexo borrado seguiría en la tarjeta. Revisión de seguridad del PR #52.
+        cama_ahora = repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_cama)
+        pid_ahora = s(cama_ahora.get("PATIENT_ID") if cama_ahora else "")
+        quedan = [h for h in _filas_donde("TIMELINE", "ID_CAMA", id_cama)
+                  if not pid_ahora or not s(h.get("PATIENT_ID")) or s(h.get("PATIENT_ID")) == pid_ahora]
+        if cama_ahora and not quedan:
+            exigir_escrito(repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, {"TIMELINE_JSON": "[]"}),
+                           "la tarjeta de la cama")
         return ok({
             "entidad": "PROCEDIMIENTOS", "idCama": id_cama, "patientId": js.o(pid_proc, pid_evo),
             "idEvolucion": s(evo.get("ID_EVOLUCION")) if evo else "",

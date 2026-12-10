@@ -1,7 +1,7 @@
 {
  "nombre": "04_escalas_hitos",
  "hereda": "_comun",
- "descripcion": "EVAL_REGISTRAR (validaciones, rangos con coma, cama sin episodio, firma larga, ítems como objeto, corrección retroactiva con anulaId que no pisa el espejo, cultivo sin valor, alias en mayúsculas), GET_EVALUACIONES después, EPISODIO_ESCALA (validaciones, cama libre, ECF, corrección, Barthel con ítems, Charlson) y AGREGAR_HITO (con y sin cama; autorEmail del cliente).",
+ "descripcion": "EVAL_REGISTRAR (validaciones, rangos con coma, cama sin episodio, ítems como objeto, corrección retroactiva con anulaId que no pisa el espejo, cultivo sin valor, alias en mayúsculas, patientId que coincide con la cama), GET_EVALUACIONES después, EPISODIO_ESCALA (validaciones, cama libre, ECF, corrección, Barthel con ítems, Charlson) y AGREGAR_HITO (nota y general con cama). Solo flujos legítimos: los casos hostiles de la revisión del PR #52 están en 05_revision.",
  "siembra": {
   "EVALUACIONES": [
    {
@@ -118,8 +118,7 @@
    "datos": {
     "idCama": "1",
     "escala": "FSS-ICU",
-    "total": "20,5",
-    "firma": "FIRMA-DEMASIADO-LARGA"
+    "total": "20,5"
    }
   },
   {
@@ -142,7 +141,7 @@
     "ID_CAMA": "2",
     "ESCALA": "PIM",
     "TOTAL": "-35",
-    "FIRMA": "KU9",
+    "FIRMA": "KU1",
     "ITEMS_JSON": "[1,2]"
    }
   },
@@ -161,7 +160,7 @@
     "idCama": "2",
     "escala": "dinamo",
     "total": "18.5",
-    "patientId": "pid-inventado-declarado",
+    "patientId": "pid-inventado-b",
     "idEvolucion": "CAMA_2_2026-12-10-Dia"
    }
   },
@@ -297,9 +296,9 @@
    "api": "AGREGAR_HITO",
    "token": "tok-kine1",
    "datos": {
+    "idCama": "2",
     "tipo": "general",
-    "texto": "Hito sin cama",
-    "autorEmail": "otra@inventado.test",
+    "texto": "Hito con cama dos",
     "datos": {
      "hora": "10:00"
     }

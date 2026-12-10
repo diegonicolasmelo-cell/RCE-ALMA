@@ -1188,16 +1188,25 @@ Diferencias deliberadas (reglas de la casa; todas declaradas en `paridad/rce/2f/
   GUARDAR_SUGERENCIA y la `nota` de SET_SUGERENCIA_ESTADO se leen en claro (NOTIFICACIONES.DETALLE, SUGERENCIAS.TEXTO
   y NOTA_COORD; GET_SUGERENCIAS los entrega a cualquiera), así que `rce/logica/identidad_texto.py` los rechaza
   (VALIDACION, sin escribir, leyendo los pacientes bajo el candado) si traen: algo con forma de RUT (7 a 9 dígitos
-  seguidos, o 1-2 + 3 + 3 dígitos separados por puntos, espacios, guiones, guiones bajos, apóstrofos o puntos medios;
-  con o sin DV, también K; tras NFKC, con los dígitos de otras escrituras pasados a ASCII y sin caracteres
-  invisibles); dos palabras del nombre (en cualquier orden, sin acentos ni mayúsculas, sin «de», «la»…) de un paciente
+  seguidos; 1-2 + 3 + 3 dígitos separados por 1 a 4 caracteres de entre espacio, guion, guion bajo, apóstrofo, punto
+  medio, punto, coma, «/» y «:»; o, en un barrido, grupos de dígitos unidos solo por 1 a 4 signos —nada de letras ni
+  «%»— que suman 7 a 9 dígitos, como «1234 5678», «1 2 3 4 5 6 7 8» o «12 3456 78», tras tapar horas y fechas
+  válidas; con o sin DV, también K; tras NFKC, con los dígitos de otras escrituras pasados a ASCII, sin caracteres
+  invisibles, todo guion Unicode —categoría Pd, como U+2011 o «–», y el signo menos U+2212— como «-» y todo espacio
+  —saltos de línea incluidos— como « »; ampliado en la segunda revisión, `test_identidad_texto_rut.py`, con una
+  prueba de tiempo: 50.000 caracteres patológicos en menos de 50 ms, medido ~14 ms el peor); dos palabras del nombre (en cualquier orden, sin acentos ni mayúsculas, sin «de», «la»…) de un paciente
   de una cama ocupada o de un egreso de los últimos 30 días (solo NOMBRE y COD_PACIENTE de esos egresos); o su código
   como palabra entera (antes era subcadena: «PIU-010» ya no choca con «PIU-01»). **Es un filtro de mejor esfuerzo, no
   una garantía:** un nombre mal escrito, un apodo, un nombre o un apellido suelto, un egreso más antiguo o un RUT
-  deletreado pasan, y eso sigue dependiendo de quien escribe. Falsos positivos aceptados (lado seguro): 7 a 9 cifras
-  seguidas (un teléfono sin espacios, un folio) y tres grupos «1-2 + 3 + 3» separados por espacios («5 100 200»).
-  Probados por los dos lados: números de cama, fechas, horas, dosis, parámetros del ventilador y un teléfono con
-  espacios siguen pasando (`test_notificaciones_revision_pr54.py`, escenario `04_identidad`).
+  deletreado pasan, y eso sigue dependiendo de quien escribe; tampoco un RUT con letras entre los dígitos, separado
+  por 5 o más caracteres, rellenado hasta 10 dígitos o más («00 1234 5678») o cuyos dígitos formen horas o fechas
+  válidas («12:34 56:78», «12-11-5678»). Falsos positivos aceptados (lado seguro): 7 a 9 cifras seguidas (un teléfono
+  sin espacios, un folio), tres grupos «1-2 + 3 + 3» separados por espacios («5 100 200») y toda lista de números
+  unida solo por signos que sume 7 a 9 dígitos («camas 1, 2, 3, 4, 5, 6, 7», «PA 120/80 - 85», «BH 1.250/2.300», un
+  celular «9 1234 5678» sin prefijo; con el «+56» delante suma 11 y pasa). Probados por los dos lados: números de
+  cama, fechas, horas y listas de horas, dosis, parámetros del ventilador, gases («PaO2/FiO2 230»), electrolitos
+  («Na 138 K 4,1») y un teléfono con prefijo siguen pasando (`test_notificaciones_revision_pr54.py`,
+  `test_identidad_texto_rut.py`, escenario `04_identidad`).
 - **Nota de la sugerencia (no es diferencia: arreglo de paridad del PR #54):** se corta a 500 unidades UTF-16 (`cortar_utf16`), como `slice(0, 500)` de Diego (antes
   se cortaba por caracteres de Python: un emoji contaba 1 y no 2).
 - **Registro de accesos:** GET_ALERTAS (estado clínico por cama) anota el PATIENT_ID de cada cama con alerta;

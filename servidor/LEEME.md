@@ -343,6 +343,12 @@ Cada petición cuya respuesta entrega nombre o RUT de un paciente deja **una** f
 5. Bloqueo de 15 min al 5.º fallo seguido también en `definirPin` (un PIN actual errado cuenta como fallo). El límite
    por origen y por correo usa `tens.limite` con claves propias (`mf:o:`, `mf:c:#`) y los mismos topes que TENS.
 6. `MOVIL_AUDITORIA` gana tres acciones nuevas: `login_bloqueado`, `pin_bloqueado` y `pin_fallido`.
+7. **Desviación declarada del plan (sección 5, punto 3).** El plan dice que dos teléfonos a la vez no duplican filas
+   porque «la base lo impide con una restricción». Lo construido no usa una restricción de unicidad: usa el candado
+   «movil» (una fila de `rce_x_candado` tomada con `SELECT … FOR UPDATE`) y, bajo él, revisa si el `id` ya está. Las
+   tablas espejo de las hojas (`MOVIL_*`, `KAPTUS_*`) no pueden llevar una restricción única: el traslado de los datos
+   reales de la planilla, que sí traen duplicados, fallaría. Lo fijan `movil/pruebas/test_revision.py` (candado
+   simulado en SQLite y candado real en MariaDB, `solo_mariadb`) y la paridad.
 
 ### Diferencias deliberadas con `svc_movil.gs` (lista viva en `movil/puerta.py`, `DIFERENCIAS`)
 1. Una excepción responde `ERROR_INTERNO` sin `detalle`; al log va solo el tipo y la acción.

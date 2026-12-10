@@ -1,0 +1,369 @@
+"""Lo que un guardado de evolución deja fuera de EVOLUCIONES (commit de Diego 499358a):
+`_guardarProcedimientosInterno` y `_clasificarProcedimiento` (svc_procedimientos.gs), `_timelineDelGuardado`
+(svc_timeline.gs), `_evalDesdeEvolucion`, `_evalRegistrarInterno` y `_cultivoALaSerie` (svc_evaluaciones.gs) y
+`_registrarReintubacion` / `_tiempoExtubado` (svc_evoluciones.gs). Todo corre dentro del candado de quien llama."""
+import re
+
+from . import fechas, ids, js, repo
+from .camas import _sincronizar_timeline_cama, completa, flotante, leer_donde
+from .config import es_verdadero
+from .evolucion_comun import s, ts_evento_turno
+
+# --- Procedimientos -------------------------------------------------------------------------------------------------
+
+
+def clasificar_procedimiento(nombre) -> str:
+    n = js.texto(nombre).lower()
+    if any(x in n for x in ("vía aérea", "tot", "tqt", "decanulación")):
+        return "via_aerea"
+    if any(x in n for x in ("ktm", "movilización", "marcha", "cicloergo", "verticalización", "rehabilitación")):
+        return "kine"
+    if any(x in n for x in ("instalación", "punción", "drenaje", "broncoscop", "sbt", "bdt")):
+        return "procedimiento"
+    return "general"
+
+
+def guardar_procedimientos(id_evolucion, id_cama, patient_id, fecha, turno, lista, autor_email, *, ahora) -> None:
+    pid = s(patient_id)
+    borrar = []
+    for fila, c in repo.leer_columnas("PROCEDIMIENTOS", ["ID_EVOLUCION", "PATIENT_ID"]):
+        if js.texto(c.get("ID_EVOLUCION", "")) != js.texto(id_evolucion):
+            continue
+        pf = s(c.get("PATIENT_ID"))
+        if pid and pf and pf != pid:
+            continue
+        borrar.append(fila)
+    if borrar:
+        repo.borrar_filas("PROCEDIMIENTOS", borrar)
+    for nom in lista:
+        nombre = js.recortar(s(nom))
+        if not nombre:
+            continue
+        repo.insertar("PROCEDIMIENTOS", {
+            "ID_PROC": ids.nuevo_uid("PROC", ahora), "ID_EVOLUCION": id_evolucion, "ID_CAMA": js.texto(id_cama),
+            "PATIENT_ID": js.o(patient_id, ""), "FECHA": fecha, "TURNO": turno,
+            "TIPO_PROC": clasificar_procedimiento(nombre), "NOMBRE_PROC": nombre, "DESCRIPCION": "",
+            "AUTOR_EMAIL": js.o(autor_email, ""), "TIMESTAMP": fechas.ahora_ts(ahora)})
+
+
+# --- Timeline -------------------------------------------------------------------------------------------------------
+
+_V, _P, _K = "via_aerea", "procedimiento", "kine"
+PROC_TO_HITO = {
+    "INGRESO": ("ingreso", "Ingreso a UCI"), "INTUBACIÓN": (_V, "Intubación orotraqueal"),
+    "PVE": (_V, "PVE (Prueba de Ventilación Espontánea)"), "EXTUBACIÓN C/PROTOCOLO": (_V, "Extubación c/protocolo"),
+    "EXTUBACIÓN S/PROTOCOLO": (_V, "Extubación s/protocolo"), "AUTOEXTUBACIÓN": (_V, "Autoextubación"),
+    "EXTUBACIÓN ACCIDENTAL": (_V, "Extubación accidental"), "REINTUBACIÓN": (_V, "Reintubación"),
+    "DESVINCULACIÓN": (_V, "Desvinculación de VM"), "CAMBIO TOT": (_V, "Cambio de TOT"), "TQT": (_V, "Traqueostomía"),
+    "CAMBIO TQT": (_V, "Cambio de TQT"), "DECANULACIÓN": (_V, "Decanulación"), "RECANULACIÓN": (_V, "Recanulación"),
+    "PRONO": (_P, "Decúbito prono"), "SUPINO": (_P, "Decúbito supino"), "IMAGENOLOGÍA": (_P, "Imagenología"),
+    "CULTIVO DE SECRECIONES": (_P, "Cultivo de secreciones"), "ECOGRAFÍA": (_P, "Ecografía"),
+    "TEST APNEA": (_P, "Test de apnea"), "PABELLÓN": (_P, "Traslado a pabellón"),
+    "RCP": ("general", "Reanimación cardiopulmonar (RCP)"), "FALLECE": ("egreso", "Fallece"),
+    "ASISTENCIA EN PROCEDIMIENTO MÉDICO": (_P, "Asistencia en procedimiento médico"),
+    "EDUCACIÓN A USUARIO/FAMILIA": (_K, "Educación a usuario/familia"),
+    "EVALUACIÓN INTERMEDIA": (_K, "Evaluación kinésica intermedia"), "PCR COVID": (_P, "PCR COVID"),
+    "Hito Motor 1": (_K, "Hito Motor 1 — Sedestación borde de cama"),
+    "Hito Motor 2": (_K, "Hito Motor 2 — Bipedestación asistida"),
+    "Hito Motor 3": (_K, "Hito Motor 3 — Marcha asistida"),
+    "Hito Motor 4": (_K, "Hito Motor 4 — Marcha autónoma corta"),
+    "Hito Motor 5": (_K, "Hito Motor 5 — Marcha autónoma extendida"),
+    "IMT": (_K, "IMT (entrenamiento muscular inspiratorio)"), "EMS": (_K, "Electroestimulación muscular"),
+}
+_TIPOS_AUTO = ("via_aerea", "procedimiento", "kine", "general", "nota")
+_SIGLAS = set(("RCP TQT TOT VNI CNAF VM VMI VMNI PCR COVID NAVM HEPA HME SDRA EPOC UCI GSA PVE IMT EMS KTM KTR MRC FSS "
+               "CPAX APK RHB DVA BNM SAS TEC HIC HSA EPA PAFI FILMARRAY ECMO VAFO NRC OAF BPAP CPAP TAC ECG PIM PEM "
+               "FEM S5Q").split(" "))
+
+
+def proc_clave_hito(proc) -> str:
+    k = js.recortar(s(proc)).upper()
+    k = re.sub(r"\s+[0-9]{1,2}:[0-9]{2}\s*HRS?$", "", k, count=1)
+    k = re.sub(r"\s+[0-9]+\s+CICLOS?$", "", k, count=1)
+    return "SUPINO" if k in ("SUPINACIÓN", "SUPINACION") else k
+
+
+def proc_label_generico(proc) -> str:
+    t = js.recortar(s(proc))
+    if not t or t != t.upper():
+        return t
+
+    def palabra(w):
+        limpio = re.sub(r"[^A-ZÁÉÍÓÚÑ0-9]", "", w)
+        if re.search(r"[0-9]", w) or limpio in _SIGLAS:
+            return w
+        return w[:1] + w[1:].lower()
+    return " ".join(palabra(w) for w in t.split(" "))
+
+
+def _datos_json(d) -> str:
+    if not js.verdad(d):
+        return ""
+    return d if isinstance(d, str) else js.stringify(d)
+
+
+def timeline_del_guardado(id_cama, fecha, turno, procs, autor, autor_email, patient_id, hitos_extra, datos_por_proc,
+                          *, ahora) -> str:
+    id_ = js.texto(id_cama)
+    todos = [(f, completa("TIMELINE", c)) for f, c in repo.leer_con_fila("TIMELINE")]
+    pid_ep = s(patient_id)
+
+    def del_turno_auto(h):
+        if not (js.texto(h["ID_CAMA"]) == id_ and js.texto(h["FECHA"]) == js.texto(fecha) and h["TURNO"] == turno
+                and h["TIPO"] in _TIPOS_AUTO):
+            return False
+        hp = s(h["PATIENT_ID"])
+        return not pid_ep or not hp or hp == pid_ep
+
+    borrar = [f for f, h in todos if del_turno_auto(h)]
+    if borrar:
+        repo.borrar_filas("TIMELINE", borrar)
+    sobreviven = [h for _, h in todos if not del_turno_auto(h)]
+    pid = s(patient_id)
+
+    def es_ingreso(h):
+        if js.texto(h["TIPO"]) != "ingreso":
+            return False
+        if pid:
+            return s(h["PATIENT_ID"]) == pid
+        return js.texto(h["ID_CAMA"]) == id_ and js.texto(h["FECHA"]) == js.texto(fecha)
+    hay_ingreso = any(es_ingreso(h) for h in sobreviven)
+    anexos = {}
+    for h in sobreviven:
+        if js.texto(h["TIPO"]) != "anexo" or js.texto(h["ID_CAMA"]) != id_ or js.texto(h["FECHA"]) != js.texto(fecha) \
+                or h["TURNO"] != turno:
+            continue
+        t = s(h["TEXTO"])
+        anexos[t] = anexos.get(t, 0) + 1
+
+    def descontar(proc):
+        pref = "🔧 " + s(proc)
+        for t in anexos:
+            if anexos[t] > 0 and t.startswith(pref):
+                anexos[t] -= 1
+                return True
+        return False
+
+    nuevos = []
+    puesto = [hay_ingreso]
+
+    def agregar(h):
+        if js.texto(h.get("tipo")) == "ingreso":
+            if puesto[0]:
+                return
+            puesto[0] = True
+        nuevos.append({
+            "ID_HITO": ids.nuevo_uid("HITO", ahora), "ID_CAMA": id_, "PATIENT_ID": js.o(h.get("patientId"), patient_id, ""),
+            "FECHA": js.o(h.get("fecha"), fecha), "TURNO": js.o(h.get("turno"), turno), "TIPO": js.o(h.get("tipo"), "general"),
+            "TEXTO": js.o(h.get("texto"), ""), "AUTOR": js.o(h.get("autor"), autor, ""),
+            "AUTOR_EMAIL": js.o(h.get("autorEmail"), autor_email, ""), "TIMESTAMP": fechas.ahora_ts(ahora),
+            "DATOS_JSON": _datos_json(h.get("datos"))})
+
+    for h in hitos_extra:
+        agregar(h)
+    for proc in procs:
+        if descontar(proc):
+            continue
+        clave = proc_clave_hito(proc)
+        tipo, label = PROC_TO_HITO.get(clave) or ("procedimiento", proc_label_generico(proc))
+        if not label:
+            continue
+        agregar({"tipo": tipo, "texto": label, "datos": (datos_por_proc or {}).get(clave)})
+    for h in nuevos:
+        repo.insertar("TIMELINE", h)
+    cama = [h for _, h in todos if js.texto(h["ID_CAMA"]) == id_ and not del_turno_auto(h)
+            and (not pid_ep or not s(h["PATIENT_ID"]) or s(h["PATIENT_ID"]) == pid_ep)] + nuevos
+    cama.sort(key=lambda h: js.texto(h["TIMESTAMP"]), reverse=True)   # estable: los empates quedan en su orden
+    return js.stringify(cama[:30])
+
+
+# --- Evaluaciones ---------------------------------------------------------------------------------------------------
+
+EVAL_SERIE = {
+    "MRC": {"ult": "ULT_MRC", "fecha": "ULT_MRC_FECHA", "firma": "ULT_MRC_FIRMA", "max": 60},
+    "FSS": {"ult": "ULT_FSS", "fecha": "ULT_FSS_FECHA", "firma": "ULT_FSS_FIRMA", "max": 35},
+    "PIM": {"ult": "ULT_PIM", "fecha": "ULT_PIM_FECHA", "firma": "ULT_PIM_FIRMA"},
+    "DINAMO": {"ult": "ULT_DINAMO"}, "CPAX": {"max": 50}, "PEM": {}, "FEM": {}, "ECO": {}, "DEGLUCION": {}, "CULTIVO": {},
+}
+_NOMBRE = {"MRC": "MRC-ss", "FSS": "FSS-ICU", "CPAX": "CPAx", "PIM": "Pimáx", "PEM": "PEM", "FEM": "FEM",
+           "DINAMO": "Dinamometría", "ECO": "Ecografía", "DEGLUCION": "Deglución", "CULTIVO": "Cultivo"}
+
+
+def eval_del_episodio(pid) -> list:
+    if not js.verdad(pid):
+        return []
+    filas = [e for e in leer_donde("EVALUACIONES", "PATIENT_ID", js.texto(pid)) if not es_verdadero(e["ANULADA"])]
+    return sorted(filas, key=lambda e: (js.texto(e["FECHA"]), js.texto(e["TIMESTAMP"])))
+
+
+def _eval_registrar(d: dict, ctx: dict, *, ahora) -> bool:
+    """_evalRegistrarInterno con lo que manda _evalDesdeEvolucion. True si registró."""
+    id_cama = js.recortar(s(d["idCama"]))
+    escala = d["escala"]
+    total = js.recortar(js.texto(d["total"]))
+    if not id_cama or (total == "" and escala != "CULTIVO"):
+        return False
+    mx = EVAL_SERIE[escala].get("max")
+    if mx is not None:
+        n = flotante(total.replace(",", ".", 1))
+        if n != n or n < 0 or n > mx:
+            return False
+    cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_cama)
+    if cama is None:
+        return False
+    pid = s(cama.get("PATIENT_ID"))
+    if not pid:
+        return False
+    firma = js.recortar(s(js.o(d.get("firma"), ctx.get("firma"))))
+    if len(firma) > 15 or "\n" in firma:
+        firma = ""
+    items = d.get("items")
+    items = items if isinstance(items, str) else (js.stringify(items) if js.verdad(items) else "")
+    fila = {"ID_EVAL": ids.nuevo_uid("EVAL", ahora), "PATIENT_ID": pid, "ID_CAMA": id_cama, "FECHA": d["fecha"],
+            "TURNO": d["turno"], "ESCALA": escala, "TOTAL": total, "ITEMS_JSON": js.o(items, ""), "FIRMA": firma,
+            "ORIGEN": "turno", "ID_EVOLUCION": js.texto(d["idEvolucion"]), "ANULADA": False,
+            "TIMESTAMP": fechas.ahora_ts(ahora)}
+    repo.insertar("EVALUACIONES", fila)
+    serie = [e for e in eval_del_episodio(pid) if e["ESCALA"] == escala]
+    if serie and serie[-1]["ID_EVAL"] == fila["ID_EVAL"]:
+        defn, campos = EVAL_SERIE[escala], {}
+        if "ult" in defn:
+            campos[defn["ult"]] = total
+        if "fecha" in defn:
+            campos[defn["fecha"]] = fila["FECHA"]
+        if "firma" in defn:
+            campos[defn["firma"]] = firma
+        if campos:
+            repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, campos)
+    repo.insertar("TIMELINE", {
+        "ID_HITO": ids.nuevo_uid("HITO", ahora), "ID_CAMA": id_cama, "PATIENT_ID": pid, "FECHA": d["fecha"],
+        "TURNO": d["turno"], "TIPO": "evaluacion",
+        "TEXTO": "📐 " + _NOMBRE.get(escala, escala) + " " + total + (f" ({firma})" if firma else ""),
+        "AUTOR": firma, "AUTOR_EMAIL": js.o(ctx.get("email"), ""), "TIMESTAMP": fechas.ahora_ts(ahora),
+        "DATOS_JSON": js.stringify({"escala": escala, "total": total, "firma": firma, "fecha": d["fecha"]})})
+    _sincronizar_timeline_cama(id_cama)
+    return True
+
+
+_AUSENTE = object()
+
+
+def _arr(evo, claves):
+    """Un arreglo de JS con valores que pueden faltar: undefined se escribe null en JSON."""
+    return [evo.get(k) for k in claves]
+
+
+def _obj(evo, pares):
+    """Un objeto de JS: una llave cuyo valor es undefined no se escribe."""
+    return {n: evo[k] for n, k in pares if k in evo}
+
+
+def eval_desde_evolucion(evo, id_cama, id_evolucion, ctx, *, ahora) -> None:
+    firma = s(js.o(evo.get("PLAN_FIRMA_KINE"), ctx.get("firma")))
+    fecha = js.texto(js.o(evo.get("FECHA"), fechas.hoy(ahora)))
+    turno = js.texto(js.o(evo.get("TURNO"), "Dia"))
+    mrc = {"D": _arr(evo, [f"EVAL_MRC_D{i}" for i in range(1, 7)]), "I": _arr(evo, [f"EVAL_MRC_I{i}" for i in range(1, 7)])}
+    eco = _obj(evo, (("cuadD", "EVAL_T_CUAD_D"), ("cuadI", "EVAL_T_CUAD_I"), ("heckmatt", "EVAL_T_HECKMATT"),
+                     ("fedD", "EVAL_T_FED_D"), ("fedI", "EVAL_T_FED_I"), ("excD", "EVAL_T_EXC_D"),
+                     ("excI", "EVAL_T_EXC_I"), ("hallazgos", "EVAL_T_HALLAZGOS")))
+    pares = [("MRC", evo.get("EVAL_T_MRC"), mrc),
+             ("FSS", evo.get("EVAL_T_FSS"), _arr(evo, [f"EVAL_FSS_IT{i}" for i in range(1, 6)])),
+             ("CPAX", evo.get("CPAX_TOTAL"), _arr(evo, [f"CPAX_IT{i}" for i in range(1, 11)])),
+             ("PIM", evo.get("EVAL_T_PIM"), None), ("PEM", evo.get("EVAL_T_PEM"), None),
+             ("FEM", evo.get("EVAL_T_FEM"), None), ("DINAMO", evo.get("EVAL_T_DINAMO"), None),
+             ("ECO", evo.get("EVAL_T_GROSOR"), eco), ("DEGLUCION", evo.get("EVAL_DEGLUCION"), None)]
+    for escala, total, items in pares:
+        if total is None or (isinstance(total, str) and total == ""):
+            continue
+        ya = any(e["ESCALA"] == escala and not es_verdadero(e["ANULADA"]) and js.texto(e["TOTAL"]) == js.texto(total)
+                 for e in leer_donde("EVALUACIONES", "ID_EVOLUCION", js.texto(id_evolucion)))
+        if ya:
+            continue
+        _eval_registrar({"idCama": id_cama, "escala": escala, "total": total, "items": items, "firma": firma,
+                         "fecha": fecha, "turno": turno, "idEvolucion": id_evolucion}, ctx, ahora=ahora)
+    _cultivo_a_la_serie(evo, id_cama, id_evolucion, firma, fecha, turno, ctx, ahora=ahora)
+
+
+def _lista_json(x) -> list:
+    try:
+        a = js.parse(s(x) or "[]")
+    except ValueError:
+        return []
+    return [y for y in a if js.verdad(y)] if isinstance(a, list) else []
+
+
+def _cultivo_a_la_serie(evo, id_cama, id_evolucion, firma, fecha, turno, ctx, *, ahora) -> None:
+    cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama)) or {}
+    pid = s(js.o(cama.get("PATIENT_ID"), evo.get("PATIENT_ID")))
+    if not pid:
+        return
+    res = js.o(js.recortar(s(evo.get("EX_CULT_RESULTADO"))), ", ".join(js.texto(x) for x in _lista_json(evo.get("MUE_RESULTADOS_JSON"))))
+    serie = [e for e in eval_del_episodio(pid) if e["ESCALA"] == "CULTIVO"]
+    base = {"idCama": id_cama, "escala": "CULTIVO", "firma": firma, "fecha": fecha, "turno": turno,
+            "idEvolucion": id_evolucion}
+    if es_verdadero(evo.get("MUE_REALIZADAS")):
+        det = {"tipos": _lista_json(evo.get("MUE_TIPOS_JSON")), "hora": s(evo.get("MUE_HORA_TOMA")),
+               "conATB": es_verdadero(evo.get("MUE_CON_ATB")), "objetivo": s(evo.get("RESP_CULT_OBJ"))}
+        mia = next((e for e in serie if js.texto(e["ID_EVOLUCION"]) == js.texto(id_evolucion)), None)
+        total = res or "pendiente"
+        if mia is None:
+            _eval_registrar({**base, "total": total, "items": det}, ctx, ahora=ahora)
+        elif js.texto(mia["TOTAL"]) != total or s(mia["ITEMS_JSON"]) != js.stringify(det):
+            repo.actualizar("EVALUACIONES", "ID_EVAL", js.texto(mia["ID_EVAL"]), {"TOTAL": total, "ITEMS_JSON": js.stringify(det)})
+        return
+    if not res:
+        return
+    pend = [e for e in serie if js.texto(e["TOTAL"]) == "pendiente"]
+    if pend:
+        p = pend[-1]
+        try:
+            it = js.parse(s(p["ITEMS_JSON"]) or "{}")
+            it = it if isinstance(it, dict) else {}
+        except ValueError:
+            it = {}
+        it["resultadoFecha"], it["resultadoFirma"] = fecha, firma
+        repo.actualizar("EVALUACIONES", "ID_EVAL", js.texto(p["ID_EVAL"]), {"TOTAL": res, "ITEMS_JSON": js.stringify(it)})
+        return
+    if serie and js.texto(serie[-1]["TOTAL"]) == res:
+        return
+    _eval_registrar({**base, "total": res, "items": {"sinToma": True}}, ctx, ahora=ahora)
+
+
+# --- Reintubación ---------------------------------------------------------------------------------------------------
+
+def _tiempo_extubado(evo, id_cama, fecha, turno, evos) -> str:
+    try:
+        hora_re = js.o(evo.get("REINTUB_HORA"), evo.get("EXT_HORA"), "")
+        if not js.verdad(hora_re):
+            return ""
+        ts_re = ts_evento_turno(fecha, turno, hora_re)
+        ts_ext = (ts_evento_turno(fecha, turno, evo.get("EXT_HORA"))
+                  if (es_verdadero(evo.get("EXT_OCURRIO")) and js.verdad(evo.get("EXT_HORA"))) else "")
+        if not ts_ext:
+            cand = [e for e in evos if es_verdadero(e.get("EXT_OCURRIO")) and js.verdad(e.get("EXT_HORA"))
+                    and js.texto(e.get("PATIENT_ID")) == s(evo.get("PATIENT_ID"))
+                    and js.texto(e.get("TURNO_KEY")) <= s(evo.get("TURNO_KEY"))]
+            cand.sort(key=lambda e: js.texto(e.get("TURNO_KEY")), reverse=True)
+            if cand:
+                from .camas import stat_iso
+                ts_ext = ts_evento_turno(stat_iso(cand[0].get("FECHA")), cand[0].get("TURNO"), cand[0].get("EXT_HORA"))
+        if not ts_ext:
+            return ""
+        h = fechas.horas_entre_ts(ts_ext, ts_re)
+        return "" if h == "" else js.numero(h) + " h"
+    except Exception:  # noqa: BLE001 — como Diego: sin tiempo, '' y sigue
+        return ""
+
+
+def registrar_reintubacion(evo, id_cama, id_evolucion, fecha, turno, ctx, evos, *, ahora) -> None:
+    id_r = id_evolucion + "_REINTUB"
+    fila = {"ID_REINTUB": id_r, "PATIENT_ID": js.o(evo.get("PATIENT_ID"), ""), "TIMESTAMP": fechas.ahora_ts(ahora),
+            "FECHA": fecha, "TURNO": turno, "ID_CAMA": js.texto(id_cama), "ID_EVOLUCION": id_evolucion,
+            "NOMBRE": js.o(evo.get("PAC_NOMBRE"), ""), "COD_PACIENTE": js.o(evo.get("PAC_COD"), ""),
+            "DIAGNOSTICO": js.o(evo.get("PAC_DIAGNOSTICO"), ""), "TIPO_DESVINCULACION": js.o(evo.get("EXT_TIPO"), ""),
+            "MOTIVO": js.o(evo.get("EXT_REINTUB_RAZ"), ""),
+            "SOPORTE_PREVIO": js.o(evo.get("REINTUB_SOP_PREV"), evo.get("EXT_PE_SOP"), ""),
+            "TIEMPO_EXTUBADO": _tiempo_extubado(evo, id_cama, fecha, turno, evos),
+            "HORA_REINTUBACION": js.o(evo.get("REINTUB_HORA"), evo.get("EXT_HORA"), ""),
+            "KINESIOLOGO": js.o(evo.get("PLAN_FIRMA_KINE"), ""), "AUTOR_EMAIL": js.o(ctx.get("email"), "")}
+    repo.upsert("REINTUBACIONES", "ID_REINTUB", fila)

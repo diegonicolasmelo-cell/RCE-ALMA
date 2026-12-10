@@ -24,12 +24,6 @@
  "2_04_eventos_anular": [
   {
    "paso": "final",
-   "ruta": "hojas.CAMAS_ESTADO[0].VA_PREV_DIAS",
-   "motivo": "Regla filas_ralas_del_simulador, en un re-guardado o una anulación (anularEvento también lee la fila entera): Diego fusiona la fila previa leída con repoLeerFila; en Apps Script (esquemaFilaAObjeto) trae todas las columnas, VA_EXTERNO incluida y vacía, así `evo.VA_EXTERNO === undefined` es falso y _syncCamaDesdeEvolucion escribe 0; el simulador guarda solo las celdas escritas, VA_EXTERNO queda undefined y escribe ''. Django da lo de Apps Script.",
-   "esperadoDjango": 0
-  },
-  {
-   "paso": "final",
    "ruta": "hojas.CAMAS_ESTADO[1].VA_PREV_DIAS",
    "motivo": "Regla filas_ralas_del_simulador, en un re-guardado o una anulación (anularEvento también lee la fila entera): Diego fusiona la fila previa leída con repoLeerFila; en Apps Script (esquemaFilaAObjeto) trae todas las columnas, VA_EXTERNO incluida y vacía, así `evo.VA_EXTERNO === undefined` es falso y _syncCamaDesdeEvolucion escribe 0; el simulador guarda solo las celdas escritas, VA_EXTERNO queda undefined y escribe ''. Django da lo de Apps Script.",
    "esperadoDjango": 0
@@ -37,7 +31,7 @@
   {
    "paso": "final",
    "ruta": "hojas.AUDIT_LOG",
-   "motivo": "Revisión de seguridad del PR #51: cada ANULAR_EVENTO que sale bien deja antes de su fila de auditoría una fila ANULAR_EVENTO_COPIA con la copia de lo que borró (grupo de columnas, PROC_JSON, estado final de la vía aérea) en RESUMEN, que se guarda cifrado. Diego no la deja y el borrado no se puede deshacer. Son 3 filas más (pasos 4, 8 y 10); el resto de AUDIT_LOG es idéntico al oráculo, corrido un lugar. Desde el PR de residuos del #51, la copia trae además `hitosQuitados`: los textos de los hitos del timeline que la anulación borró.",
+   "motivo": "Revisión de seguridad del PR #51: cada ANULAR_EVENTO que sale bien deja antes de su fila de auditoría una fila ANULAR_EVENTO_COPIA con la copia de lo que borró (grupo de columnas, PROC_JSON, estado final de la vía aérea) en RESUMEN, que se guarda cifrado. Diego no la deja y el borrado no se puede deshacer. Son 3 filas más (pasos 4, 8 y 10); el resto de AUDIT_LOG es idéntico al oráculo, corrido un lugar. Desde 0b22283 la copia trae también el `motivo` de la anulación (Diego lo exige pero no lo guarda en ninguna parte). Desde el PR de residuos del #51, la copia trae además `hitosQuitados`: los textos de los hitos del timeline que la anulación borró.",
    "esperadoDjango": [
     {
      "ID": "«id»",
@@ -92,7 +86,7 @@
      "ENTIDAD": "EVOLUCIONES",
      "ID_ENTIDAD": "CAMA_1_2026-12-10-Dia",
      "PATIENT_ID": "pid-inventado-1",
-     "RESUMEN": "{\"tipos\":[\"pve_ext\",\"reintub\"],\"turnoKey\":\"2026-12-10-Dia\",\"antes\":{\"PVE_RESULTADO\":\"superada\",\"PVE_VAL\":\"si\",\"EXT_OCURRIO\":true,\"EXT_HORA\":\"10:00\",\"EXT_TIPO\":\"con_protocolo\",\"EXT_PE_MODO\":\"MR\",\"REINTUB_TOT_N\":\"8\",\"REINTUB_TOT_CM\":\"23\",\"REINTUB_MODO\":\"ACVC\",\"REINTUB_PARAMS\":\"VT 400\",\"REINTUB_HORA\":\"11:30\",\"EXT_REINTUB\":true,\"EXT_REINTUB_RAZ\":\"Falla respiratoria inventada\",\"N_REINTUB\":\"1\",\"PROC_JSON\":\"[\\\"PVE\\\",\\\"EXTUBACIÓN C/PROTOCOLO\\\",\\\"REINTUBACIÓN\\\"]\",\"VENT_VIA_AEREA_FINAL\":\"TOT\",\"VENT_SOPORTE_FINAL\":\"VM\"},\"hitosQuitados\":[\"PVE (Prueba de Ventilación Espontánea)\",\"Extubación c/protocolo\",\"Reintubación\"]}"
+     "RESUMEN": "{\"tipos\":[\"pve_ext\",\"reintub\"],\"turnoKey\":\"2026-12-10-Dia\",\"antes\":{\"PVE_RESULTADO\":\"superada\",\"PVE_VAL\":\"si\",\"EXT_OCURRIO\":true,\"EXT_HORA\":\"10:00\",\"EXT_TIPO\":\"con_protocolo\",\"EXT_PE_MODO\":\"MR\",\"REINTUB_TOT_N\":\"8\",\"REINTUB_TOT_CM\":\"23\",\"REINTUB_MODO\":\"ACVC\",\"REINTUB_PARAMS\":\"VT 400\",\"REINTUB_HORA\":\"11:30\",\"EXT_REINTUB\":true,\"EXT_REINTUB_RAZ\":\"Falla respiratoria inventada\",\"N_REINTUB\":\"1\",\"PROC_JSON\":\"[\\\"PVE\\\",\\\"EXTUBACIÓN C/PROTOCOLO\\\",\\\"REINTUBACIÓN\\\"]\",\"VENT_VIA_AEREA_FINAL\":\"TOT\",\"VENT_SOPORTE_FINAL\":\"VM\"},\"motivo\":\"Error de digitación\",\"hitosQuitados\":[\"PVE (Prueba de Ventilación Espontánea)\",\"Extubación c/protocolo\",\"Reintubación\"]}"
     },
     {
      "ID": "«id»",
@@ -147,7 +141,7 @@
      "ENTIDAD": "EVOLUCIONES",
      "ID_ENTIDAD": "CAMA_2_2026-12-11-Dia",
      "PATIENT_ID": "pid-inventado-2",
-     "RESUMEN": "{\"tipos\":[\"cambio_tot\"],\"turnoKey\":\"2026-12-11-Dia\",\"antes\":{\"TOT_CAMBIO\":true,\"TOT_CAMBIO_MOTIVO\":\"fuga inventada\",\"PROC_JSON\":\"[\\\"TQT\\\"]\"},\"hitosQuitados\":[]}"
+     "RESUMEN": "{\"tipos\":[\"cambio_tot\"],\"turnoKey\":\"2026-12-11-Dia\",\"antes\":{\"TOT_CAMBIO\":true,\"TOT_CAMBIO_MOTIVO\":\"fuga inventada\",\"PROC_JSON\":\"[\\\"TQT\\\"]\"},\"motivo\":\"Paciente equivocado\",\"hitosQuitados\":[]}"
     },
     {
      "ID": "«id»",
@@ -180,7 +174,7 @@
      "ENTIDAD": "EVOLUCIONES",
      "ID_ENTIDAD": "CAMA_2_2026-12-12-Dia",
      "PATIENT_ID": "pid-inventado-2",
-     "RESUMEN": "{\"tipos\":[\"decan\"],\"turnoKey\":\"2026-12-12-Dia\",\"antes\":{\"DECAN_OCURRIO\":true,\"DECAN_TIPO\":\"protocolo\",\"DECAN_QUEDA_DISP\":\"naricera\",\"DECAN_QUEDA_FLUJO\":\"2 L\",\"DECAN_QUEDA_SPO2\":\"96\",\"PROC_JSON\":\"[\\\"DECANULACIÓN\\\"]\",\"VENT_VIA_AEREA_FINAL\":\"Natural\"},\"hitosQuitados\":[\"Decanulación\"]}"
+     "RESUMEN": "{\"tipos\":[\"decan\"],\"turnoKey\":\"2026-12-12-Dia\",\"antes\":{\"DECAN_OCURRIO\":true,\"DECAN_TIPO\":\"protocolo\",\"DECAN_QUEDA_DISP\":\"naricera\",\"DECAN_QUEDA_FLUJO\":\"2 L\",\"DECAN_QUEDA_SPO2\":\"96\",\"PROC_JSON\":\"[\\\"DECANULACIÓN\\\"]\",\"VENT_VIA_AEREA_FINAL\":\"Natural\"},\"motivo\":\"Otro: se marcó en el turno equivocado\",\"hitosQuitados\":[\"Decanulación\"]}"
     },
     {
      "ID": "«id»",
@@ -203,6 +197,50 @@
      "ID_ENTIDAD": "1",
      "PATIENT_ID": "pid-inventado-1",
      "RESUMEN": "crear"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-11 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "1",
+     "PATIENT_ID": "",
+     "RESUMEN": "Elige el motivo de la anulación."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-11 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "1",
+     "PATIENT_ID": "",
+     "RESUMEN": "Elige el motivo de la anulación."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-11 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "1",
+     "PATIENT_ID": "",
+     "RESUMEN": "Elige el motivo de la anulación."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-11 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "1",
+     "PATIENT_ID": "",
+     "RESUMEN": "Elige el motivo de la anulación."
     }
    ]
   },
@@ -283,6 +321,80 @@
    "paso": "final",
    "ruta": "hojas.CAMAS_ESTADO[2].VA_PREV_DIAS",
    "motivo": "Regla filas_ralas_del_simulador, en un re-guardado o una anulación (anularEvento también lee la fila entera): Diego fusiona la fila previa leída con repoLeerFila; en Apps Script (esquemaFilaAObjeto) trae todas las columnas, VA_EXTERNO incluida y vacía, así `evo.VA_EXTERNO === undefined` es falso y _syncCamaDesdeEvolucion escribe 0; el simulador guarda solo las celdas escritas, VA_EXTERNO queda undefined y escribe ''. Django da lo de Apps Script.",
+   "esperadoDjango": 0
+  }
+ ],
+ "2_06_diego_731": [
+  {
+   "paso": 6,
+   "ruta": "data.TEXTO_GENERADO",
+   "motivo": "Residuo de la segunda revisión del PR #51 (ya declarado en servidor/LEEME.md): ES_INGRESO solo vale con la cama LIBRE; sobre la cama 3 ocupada el paso 6 no es un ingreso y Django guarda ES_INGRESO falso, así que el texto no dice «— INGRESO». El paso 6 está para probar que el freno de identidad cruzada de Diego no mira un ingreso (homónimos), y eso calza: los dos guardan.",
+   "esperadoDjango": "KINESIOLOGÍA TURNO DÍA\nPaciente en día 9 de estadía en UCI.\nSin sedoanalgesia. GCS ?/15 (O:?, V:?, M:?).\nVentila espontáneo sin O2 adicional."
+  },
+  {
+   "paso": 7,
+   "ruta": "data.TEXTO_GENERADO",
+   "motivo": "Residuo de la segunda revisión del PR #51 (ya declarado en servidor/LEEME.md): ES_INGRESO solo vale con la cama LIBRE; sobre la cama 3 ocupada el paso 6 no es un ingreso y Django guarda ES_INGRESO falso, así que el texto no dice «— INGRESO». El paso 6 está para probar que el freno de identidad cruzada de Diego no mira un ingreso (homónimos), y eso calza: los dos guardan.",
+   "esperadoDjango": "KINESIOLOGÍA TURNO DÍA\nPaciente en día 9 de estadía en UCI.\nSin sedoanalgesia. GCS ?/15 (O:?, V:?, M:?).\nVentila espontáneo sin O2 adicional.\nEvaluaciones funcionales: MRC-ss 41/60; FSS-ICU 20.5/35; PIM 60 cmH₂O."
+  },
+  {
+   "paso": 8,
+   "ruta": "data.TEXTO_GENERADO",
+   "motivo": "Residuo de la segunda revisión del PR #51 (ya declarado en servidor/LEEME.md): ES_INGRESO solo vale con la cama LIBRE; sobre la cama 3 ocupada el paso 6 no es un ingreso y Django guarda ES_INGRESO falso, así que el texto no dice «— INGRESO». El paso 6 está para probar que el freno de identidad cruzada de Diego no mira un ingreso (homónimos), y eso calza: los dos guardan.",
+   "esperadoDjango": "KINESIOLOGÍA TURNO DÍA\nPaciente en día 9 de estadía en UCI.\nSin sedoanalgesia. GCS ?/15 (O:?, V:?, M:?).\nVentila espontáneo sin O2 adicional.\nEvaluaciones funcionales: MRC-ss 30/60; FSS-ICU 21/35; PIM 60 cmH₂O."
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.EVOLUCIONES[0].ES_INGRESO",
+   "motivo": "Residuo de la segunda revisión del PR #51 (ya declarado en servidor/LEEME.md): ES_INGRESO solo vale con la cama LIBRE; sobre la cama 3 ocupada el paso 6 no es un ingreso y Django guarda ES_INGRESO falso, así que el texto no dice «— INGRESO». El paso 6 está para probar que el freno de identidad cruzada de Diego no mira un ingreso (homónimos), y eso calza: los dos guardan.",
+   "esperadoDjango": false
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.EVOLUCIONES[0].TEXTO_GENERADO",
+   "motivo": "Residuo de la segunda revisión del PR #51 (ya declarado en servidor/LEEME.md): ES_INGRESO solo vale con la cama LIBRE; sobre la cama 3 ocupada el paso 6 no es un ingreso y Django guarda ES_INGRESO falso, así que el texto no dice «— INGRESO». El paso 6 está para probar que el freno de identidad cruzada de Diego no mira un ingreso (homónimos), y eso calza: los dos guardan.",
+   "esperadoDjango": "KINESIOLOGÍA TURNO DÍA\nPaciente en día 9 de estadía en UCI.\nSin sedoanalgesia. GCS ?/15 (O:?, V:?, M:?).\nVentila espontáneo sin O2 adicional.\nEvaluaciones funcionales: MRC-ss 30/60; FSS-ICU 21/35; PIM 60 cmH₂O."
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.EVOLUCIONES[0].TEXTO_AUTO",
+   "motivo": "Residuo de la segunda revisión del PR #51 (ya declarado en servidor/LEEME.md): ES_INGRESO solo vale con la cama LIBRE; sobre la cama 3 ocupada el paso 6 no es un ingreso y Django guarda ES_INGRESO falso, así que el texto no dice «— INGRESO». El paso 6 está para probar que el freno de identidad cruzada de Diego no mira un ingreso (homónimos), y eso calza: los dos guardan.",
+   "esperadoDjango": "KINESIOLOGÍA TURNO DÍA\nPaciente en día 9 de estadía en UCI.\nSin sedoanalgesia. GCS ?/15 (O:?, V:?, M:?).\nVentila espontáneo sin O2 adicional.\nEvaluaciones funcionales: MRC-ss 30/60; FSS-ICU 21/35; PIM 60 cmH₂O."
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[2].TEXTO_EVO_DIA",
+   "motivo": "Residuo de la segunda revisión del PR #51 (ya declarado en servidor/LEEME.md): ES_INGRESO solo vale con la cama LIBRE; sobre la cama 3 ocupada el paso 6 no es un ingreso y Django guarda ES_INGRESO falso, así que el texto no dice «— INGRESO». El paso 6 está para probar que el freno de identidad cruzada de Diego no mira un ingreso (homónimos), y eso calza: los dos guardan.",
+   "esperadoDjango": "KINESIOLOGÍA TURNO DÍA\nPaciente en día 9 de estadía en UCI.\nSin sedoanalgesia. GCS ?/15 (O:?, V:?, M:?).\nVentila espontáneo sin O2 adicional.\nEvaluaciones funcionales: MRC-ss 30/60; FSS-ICU 21/35; PIM 60 cmH₂O."
+  },
+  {
+   "paso": 9,
+   "ruta": "data.serie[1].items",
+   "motivo": "Regla filas_ralas_del_simulador: el simulador no trae las columnas EVAL_MRC_D*/EVAL_FSS_IT* que el formulario no mandó (null en el arreglo de ítems) y en el re-guardado VA_EXTERNO queda undefined; en Apps Script (esquemaFilaAObjeto) son celdas vacías. Django da lo de Apps Script.",
+   "esperadoDjango": "{\"D\":[\"\",\"\",\"\",\"\",\"\",\"\"],\"I\":[\"\",\"\",\"\",\"\",\"\",\"\"]}"
+  },
+  {
+   "paso": 9,
+   "ruta": "data.serie[2].items",
+   "motivo": "Regla filas_ralas_del_simulador: el simulador no trae las columnas EVAL_MRC_D*/EVAL_FSS_IT* que el formulario no mandó (null en el arreglo de ítems) y en el re-guardado VA_EXTERNO queda undefined; en Apps Script (esquemaFilaAObjeto) son celdas vacías. Django da lo de Apps Script.",
+   "esperadoDjango": "[\"\",\"\",\"\",\"\",\"\"]"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.EVALUACIONES[1].ITEMS_JSON",
+   "motivo": "Regla filas_ralas_del_simulador: el simulador no trae las columnas EVAL_MRC_D*/EVAL_FSS_IT* que el formulario no mandó (null en el arreglo de ítems) y en el re-guardado VA_EXTERNO queda undefined; en Apps Script (esquemaFilaAObjeto) son celdas vacías. Django da lo de Apps Script.",
+   "esperadoDjango": "{\"D\":[\"\",\"\",\"\",\"\",\"\",\"\"],\"I\":[\"\",\"\",\"\",\"\",\"\",\"\"]}"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.EVALUACIONES[2].ITEMS_JSON",
+   "motivo": "Regla filas_ralas_del_simulador: el simulador no trae las columnas EVAL_MRC_D*/EVAL_FSS_IT* que el formulario no mandó (null en el arreglo de ítems) y en el re-guardado VA_EXTERNO queda undefined; en Apps Script (esquemaFilaAObjeto) son celdas vacías. Django da lo de Apps Script.",
+   "esperadoDjango": "[\"\",\"\",\"\",\"\",\"\"]"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[2].VA_PREV_DIAS",
+   "motivo": "Regla filas_ralas_del_simulador: el simulador no trae las columnas EVAL_MRC_D*/EVAL_FSS_IT* que el formulario no mandó (null en el arreglo de ítems) y en el re-guardado VA_EXTERNO queda undefined; en Apps Script (esquemaFilaAObjeto) son celdas vacías. Django da lo de Apps Script.",
    "esperadoDjango": 0
   }
  ]

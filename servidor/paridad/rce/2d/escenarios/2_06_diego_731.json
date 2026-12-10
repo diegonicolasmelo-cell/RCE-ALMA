@@ -1,0 +1,255 @@
+{
+  "nombre": "2_06_diego_731",
+  "hereda": "_comun_2",
+  "descripcion": "Diego 0b22283: freno de identidad cruzada de GUARDAR_EVOLUCION (7.24: nombre o RUT del formulario que son de OTRA cama ocupada → rechazo; no aplica a un ingreso), el mensaje de la pestaña vieja (falla 1) y _evalYaDelCelular (7.31: la escala que el celular ya midió igual ese día no se repite en EVALUACIONES).",
+  "siembra": {
+    "CAMAS_ESTADO": [
+      {
+        "ID_CAMA": "3",
+        "OCUPADA": true,
+        "STATUS_CAMA": "Ocupada",
+        "PATIENT_ID": "pid-inventado-3",
+        "COD_PACIENTE": "011226X3",
+        "NOMBRE": "Carla Gama Inventada",
+        "RUT": "11.111.111-1",
+        "EDAD": 50,
+        "SEXO": "F",
+        "DIAGNOSTICO": "Neumonía inventada",
+        "FECHA_INGRESO": "2026-12-01",
+        "TS_INGRESO": "2026-12-01 10:00",
+        "VIA_AEREA": "Natural",
+        "SOPORTE": "Ambiente"
+      },
+      {
+        "ID_CAMA": "4",
+        "OCUPADA": true,
+        "STATUS_CAMA": "Ocupada",
+        "PATIENT_ID": "pid-inventado-4",
+        "COD_PACIENTE": "011226X4",
+        "NOMBRE": "Darío Delta Inventado",
+        "RUT": "22.222.222-2",
+        "EDAD": 50,
+        "SEXO": "F",
+        "DIAGNOSTICO": "Neumonía inventada",
+        "FECHA_INGRESO": "2026-12-01",
+        "TS_INGRESO": "2026-12-01 10:00",
+        "VIA_AEREA": "Natural",
+        "SOPORTE": "Ambiente"
+      }
+    ],
+    "KAPTUS_EVENTOS": [
+      {
+        "ID_EVENTO": "EV-MRC",
+        "ID_CAMA": "3",
+        "PATIENT_ID": "pid-inventado-3",
+        "FECHA": "2026-12-10",
+        "TURNO": "Dia",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "HORA": "2026-12-10 09:00",
+        "CODIGO": "EVALUACION",
+        "FIRMA": "KU1",
+        "ESTADO": "ok",
+        "DATOS_JSON": {
+          "escala": "MRC-SS",
+          "total": "41"
+        }
+      },
+      {
+        "ID_EVENTO": "EV-FSS",
+        "ID_CAMA": "3",
+        "PATIENT_ID": "pid-inventado-3",
+        "FECHA": "2026-12-10",
+        "TURNO": "Dia",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "HORA": "2026-12-10 09:00",
+        "CODIGO": "EVALUACION",
+        "FIRMA": "KU1",
+        "ESTADO": "ok",
+        "DATOS_JSON": {
+          "escala": "FSS-ICU",
+          "total": "20,5"
+        }
+      },
+      {
+        "ID_EVENTO": "EV-PIM",
+        "ID_CAMA": "3",
+        "PATIENT_ID": "pid-inventado-3",
+        "FECHA": "2026-12-10",
+        "TURNO": "Dia",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "HORA": "2026-12-10 09:00",
+        "CODIGO": "EVALUACION",
+        "FIRMA": "KU1",
+        "ESTADO": "anulado",
+        "DATOS_JSON": {
+          "escala": "PIM",
+          "total": 60
+        }
+      },
+      {
+        "ID_EVENTO": "EV-MRC-AYER",
+        "ID_CAMA": "3",
+        "PATIENT_ID": "pid-inventado-3",
+        "FECHA": "2026-12-09",
+        "TURNO": "Dia",
+        "TURNO_KEY": "2026-12-09-Dia",
+        "HORA": "2026-12-09 09:00",
+        "CODIGO": "EVALUACION",
+        "FIRMA": "KU1",
+        "ESTADO": "ok",
+        "DATOS_JSON": {
+          "escala": "MRC",
+          "total": "30"
+        }
+      },
+      {
+        "ID_EVENTO": "EV-OTRO",
+        "ID_CAMA": "3",
+        "PATIENT_ID": "pid-inventado-4",
+        "FECHA": "2026-12-10",
+        "TURNO": "Dia",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "HORA": "2026-12-10 09:00",
+        "CODIGO": "EVALUACION",
+        "FIRMA": "KU1",
+        "ESTADO": "ok",
+        "DATOS_JSON": {
+          "escala": "MRC",
+          "total": "45"
+        }
+      }
+    ]
+  },
+  "pasos": [
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "3",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "VENT_VIA_AEREA": "Natural",
+        "VENT_SOPORTE": "Ambiente",
+        "PAC_NOMBRE": "  dario   DELTA inventado "
+      },
+      "nota": "nombre del paciente de la cama 4 (sin tilde, mayúsculas y espacios): rechazo"
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "3",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "VENT_VIA_AEREA": "Natural",
+        "VENT_SOPORTE": "Ambiente",
+        "PAC_RUT": "22222222-2"
+      },
+      "nota": "RUT del paciente de la cama 4: rechazo"
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "3",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "VENT_VIA_AEREA": "Natural",
+        "VENT_SOPORTE": "Ambiente",
+        "PAC_NOMBRE": "Carla Gama Inventada",
+        "PAC_RUT": "11.111.111-1"
+      },
+      "nota": "nombre y RUT propios: se guarda"
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "3",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "VENT_VIA_AEREA": "Natural",
+        "VENT_SOPORTE": "Ambiente",
+        "PAC_NOMBRE": "Carla Gama Corregida Inventada"
+      },
+      "nota": "nombre que no es de nadie: se guarda"
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "3",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "VENT_VIA_AEREA": "Natural",
+        "VENT_SOPORTE": "Ambiente",
+        "PATIENT_ID": "pid-viejo-inventado"
+      },
+      "nota": "pestaña vieja: rechazo con el mensaje de Diego"
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "3",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "VENT_VIA_AEREA": "Natural",
+        "VENT_SOPORTE": "Ambiente",
+        "PATIENT_ID": "pid-viejo-inventado",
+        "PAC_RUT": "22.222.222-2"
+      },
+      "nota": "las dos cosas: manda la identidad cruzada"
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "3",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "VENT_VIA_AEREA": "Natural",
+        "VENT_SOPORTE": "Ambiente",
+        "ES_INGRESO": true,
+        "PAC_NOMBRE": "Darío Delta Inventado"
+      },
+      "nota": "con ES_INGRESO no se frena (homónimos)"
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "3",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "VENT_VIA_AEREA": "Natural",
+        "VENT_SOPORTE": "Ambiente",
+        "EVAL_T_MRC": 41,
+        "EVAL_T_FSS": "20.5",
+        "EVAL_T_PIM": 60
+      },
+      "nota": "MRC y FSS iguales a los del celular de hoy: no se repiten; PIM anulado en el celular: se registra"
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "3",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "VENT_VIA_AEREA": "Natural",
+        "VENT_SOPORTE": "Ambiente",
+        "EVAL_T_MRC": 30,
+        "EVAL_T_FSS": "21"
+      },
+      "nota": "MRC igual al del celular de AYER y FSS distinto: se registran"
+    },
+    {
+      "api": "GET_EVALUACIONES",
+      "token": "tok-kine1",
+      "datos": {
+        "patientId": "pid-inventado-3"
+      }
+    }
+  ]
+}

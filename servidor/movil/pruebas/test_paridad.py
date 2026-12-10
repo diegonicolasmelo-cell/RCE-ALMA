@@ -36,9 +36,18 @@ def test_paridad(nombre, parte, client, settings):
     assert not errores, f"{len(errores)} diferencias no declaradas:\n" + "\n".join(errores[:40])
 
 
+def diferencias_0b22283(nombre) -> list:
+    """Lo que el RCE de Django ya hace como Diego 0b22283 (PR A de la mudanza: restos del episodio y marca del celular
+    en camas) y estas grabaciones del celular, de 499358a, no traen. Solo lo final del RCE, con valor esperado exacto.
+    Se borra el archivo al regrabar el celular contra 0b22283 (PR D)."""
+    import json
+    archivo = paridad.CARPETA / "diferencias_0b22283.json"
+    return json.loads(archivo.read_text(encoding="utf-8")).get(nombre, []) if archivo.exists() else []
+
+
 def errores_de(nombre, parte, client, settings) -> list:
     grab, obtenidas, final = _correr(nombre, client, settings)
-    declaradas = paridad.diferencias(nombre)
+    declaradas = paridad.diferencias(nombre) + diferencias_0b22283(nombre)
     errores = []
     if parte == "pasos":
         assert len(obtenidas) == len(grab["pasos"])

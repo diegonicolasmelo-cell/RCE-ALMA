@@ -944,11 +944,11 @@ Diferencias deliberadas con Diego (todas rechazan con VALIDACION **antes de escr
 - **Hito de ingreso sin diagnóstico:** «Ingreso UCI. Dx: Sin especificar», nunca el nombre (TIMELINE.TEXTO y
   CAMAS_ESTADO.TIMELINE_JSON van en claro). No se cifraron esas columnas: el timeline se lee y se filtra en muchos
   lugares (lecturas, sábana, entrega, coordinación) y el texto neutro cierra la fuga con menos superficie.
-- **ANULAR_EVENTO:** todas las lecturas y validaciones dentro del candado (Diego las hacía antes de tomarlo); exige la
+- **ANULAR_EVENTO:** todas las lecturas y validaciones dentro del candado (desde 0b22283 Diego también); exige la
   evolución **viva** (en EVOLUCIONES: una archivada se rechaza y no se revive ni reocupa la cama, Diego la recreaba en
   EVOLUCIONES) y la cama existente y ocupada; deja en AUDIT_LOG una fila `ANULAR_EVENTO_COPIA` (antes de la fila
-  ANULAR_EVENTO) con la copia de lo borrado en RESUMEN, que se guarda cifrado; va en la misma transacción: sin copia
-  no hay anulación. Paridad: `2_04_eventos_anular`, ruta `hojas.AUDIT_LOG` declarada con lo que da Django.
+  ANULAR_EVENTO) con la copia de lo borrado en RESUMEN, que se guarda cifrado, y desde 0b22283 el `motivo` (Diego lo
+  exige pero no lo guarda en ninguna parte); va en la misma transacción: sin copia no hay anulación. Paridad: `2_04_eventos_anular`, ruta `hojas.AUDIT_LOG` declarada con lo que da Django.
 - **Plantillas (PR #50):** una plantilla personal solo se guarda o retira si `dueno` es la firma de la sesión
   (NO_AUTORIZADO, después de los rechazos de Diego, que conservan su mensaje); ACTUALIZADO_POR sale de la sesión (la de
   coordinación al retirar una de la UNIDAD: Diego escribía «coordinacion»; declarado en `1_plantillas`). No hay caso
@@ -960,7 +960,7 @@ Diferencias deliberadas con Diego (todas rechazan con VALIDACION **antes de escr
   `js.entero`) y `ToNumber` ya solo leen dígitos ASCII, como JS (`float('٣')` de Python da 3).
 
 Decisiones de Manuel y Diego que **no** se cambiaron (quedan listadas en el PR): un kine puede re-guardar la evolución
-de otro (sin control de versión); ANULAR_EVENTO no pide motivo ni coordinación; la nota del turno va a
+de otro (sin control de versión); ANULAR_EVENTO no pide coordinación (el motivo sí, desde 0b22283); la nota del turno va a
 NOTIFICACIONES.DETALLE en claro. El pendiente del timeline al anular quedó resuelto en los residuos (abajo).
 
 ### Residuos de la segunda revisión del PR #51
@@ -996,6 +996,61 @@ Pruebas: `rce/api/pruebas/test_evoluciones_residuos_pr51.py`. Antes de cambiar s
   de Diego no manda PATIENT_ID, así que ninguna grabación cambia (paridad igual, sin entrada en `diferencias.json`).
   En `evolucion_efectos.py` no queda escritura con el pid del cliente: los hitos se arman en el servidor sin
   `patientId` y el cultivo, la reintubación y la evaluación leen el de la cama o el de la evolución ya corregida.
+
+### Diego 0b22283 (7.17-7.31): paridad de las 4 fallas y camas (PR A)
+
+El port era contra 499358a; Diego publicó hasta 0b22283. Este PR trae lo que toca a camas, evoluciones y escalas y
+regraba 2c, 2d y 2e contra 0b22283 (salvo `2d/2_02_vm_texto`, que cambia por el texto con dosis numéricas de 7.23 y
+queda en 499358a hasta el PR C). Clasificación completa del diff: nota de la sesión (diego-731-clasificacion.md).
+
+Portado (con la paridad del oráculo de 0b22283):
+- **Restos del episodio** (`_CAMA_RESTOS_EPISODIO`, `camas.CAMA_RESTOS_EPISODIO`): ULT_PS, ULT_PIM*, firmas de
+  MRC/FSS/PIM, AET_*, UPOT_*, VA_PREV_DIAS, TS_DATOS_VA, DISP_CONFIRMADO y APACHE2 se vacían en el alta y en
+  LIMPIAR_CAMA (`limpiar_cama_interno`, con CORRECCIONES_JSON) y el ingreso los barre de una cama libre sucia.
+  Escenario `2c/06_restos_episodio`.
+- **Hora exacta del ingreso:** con `fechaIngreso` AAAA-MM-DD y `horaIngreso` válida, TS_INGRESO/TS_INICIO_VA/
+  TS_INICIO_SOPORTE son esa fecha y hora (antes la hora iba a «hoy o ayer»); como Diego, la fecha solo se mira por
+  forma. El ingreso del celular (`kaptus_acciones`, con `ts`) deja además la marca CORRECCIONES_JSON
+  `[{c:'FECHA_INGRESO', f:'CELULAR', …}]`. **Diferencia deliberada:** por /rce/api el `origen` del cliente se ignora
+  (Diego lo toma de `datos.origen`; su pantalla nunca lo manda): la marca congela FECHA_INGRESO frente a la evolución,
+  así que solo la pone el enlace (`camas.ingresar_paciente(…, origen_celular=True)`).
+- **Identidad cruzada** (`_identidadDeOtraCama`, 7.24): GUARDAR_EVOLUCION rechaza un PAC_NOMBRE (sin tildes,
+  mayúsculas ni espacios de más) o PAC_RUT que no son los de la cama y sí los de otra cama ocupada; no aplica a un
+  ingreso (ES_INGRESO, homónimos) ni a una cama libre. Va antes del chequeo de PATIENT_ID, como Diego.
+- **Pestaña vieja en GUARDAR_EVOLUCION** (falla 1): Django ya rechazaba; ahora con el mensaje de Diego.
+- **ANULAR_EVENTO exige motivo** (7.26): «Elige el motivo de la anulación.» si `motivo` recortado tiene menos de 4
+  unidades UTF-16; se revisa, como en Diego, antes que el tipo y fuera del candado. El servidor de Diego solo mira el
+  largo: la lista (Error de digitación, Paciente equivocado, Duplicado, No ocurrió, Otro: …) vive en su pantalla
+  (`ED_MOTIVOS`); no se inventó una lista en el servidor. Aquí el motivo (a lo más 200) queda en la copia cifrada.
+- **`_evalYaDelCelular`** (7.31, `evolucion_efectos.eval_ya_del_celular`): al guardar la evolución, una escala con el
+  mismo valor que un evento EVALUACION vigente del celular de ese día y episodio no se repite en EVALUACIONES.
+  Escenario `2d/2_06_diego_731` (con la identidad cruzada).
+- **GET_TIMELINE/GET_PROCEDIMIENTOS sin id** y los mensajes de EVAL_REGISTRAR: ver 2e, puntos 1, 4 y 5.
+
+Diferencias declaradas que se quitaron (Diego ya hace lo mismo): `2e/05_revision` pasos 2-6 (patientId de pestaña
+vieja y los cuatro `anulaId` que no calzan: Diego ahora rechaza con el mismo mensaje y la misma fila `_RECHAZADO`; la
+entrada final de AUDIT_LOG se rehízo con esos mensajes); `2d/2_04_eventos_anular` CAMAS_ESTADO[0].VA_PREV_DIAS (ya no
+difería: Django y el oráculo dan ''). ANULAR_EVENTO «dentro del candado» deja de ser diferencia (texto arriba). Nuevas:
+`2c/06_restos_episodio` (la misma regla filas_ralas de `02_ingreso_alta`) y `2d/2_06_diego_731` (ES_INGRESO sobre cama
+ocupada, residuo ya declarado del PR #51, y filas ralas). La copia de ANULAR_EVENTO trae el motivo.
+
+Escenarios tocados: `2d/2_04_eventos_anular` (los pasos que anulan traen motivo; 4 pasos nuevos sin motivo o corto) y
+`2d/2_05_ingreso_rotacion` (los dos controles de Kaptus tienen hora distinta: 0b22283 cuenta una vez las copias
+idénticas del toque doble, que es del PR C; con horas distintas el escenario sigue probando «dos controles = 2 KTR»).
+
+Grabaciones del celular (`paridad/movil`, de 499358a): `08`, `09` y `14` ven en lo final del RCE los AET_ACTIVA/
+UPOT_ACTIVO en falso y la marca del celular; se declaran con valor exacto en `paridad/movil/diferencias_0b22283.json`
+(lo leen `movil/pruebas/test_paridad.py` y `rce/pruebas/test_logica_kaptus_lote_paridad.py`) y el archivo se borra al
+regrabar el celular contra 0b22283 (PR D).
+
+Pendiente (no hecho, no se toca sin Manuel): **limpiar las camas libres sucias al migrar.** En la planilla real puede
+haber camas libres con restos del paciente anterior (y marcas en CORRECCIONES_JSON) de antes del 10-dic; Diego dejó
+`limpiarRestosCamasLibres()` para correr una vez desde el editor. El traslado a Django las copiaría tal cual. Opciones:
+que Diego corra su función antes del corte, o un paso de `rce/traslado` que vacíe CAMA_RESTOS_EPISODIO y
+CORRECCIONES_JSON solo en camas con OCUPADA falso (con ensayo sobre una copia del respaldo). El ingreso las barre igual.
+
+No portado aquí (otros PR): texto con dosis numéricas y KAP_OTRAS_DETALLE, deduplicación de controles (PR C), REM e
+indicadores, retiro de gases (PR B), COORD_* nuevas (PR C), celular y pantalla (PR D).
 
 ### Familia 2e: Timeline, procedimientos, eventos y escalas (11 acciones)
 
@@ -1036,9 +1091,9 @@ Decisiones tomadas sin preguntar (2e):
    (`repoLeerTodos` con filtro); aquí la base adelanta el superconjunto exacto y después se aplica la comparación de
    Diego (con o sin recortar, según la suya). GET_HISTORIAL_UNIDAD filtra por los PATIENT_ID de las camas ocupadas.
    CAMAS_ESTADO (una fila por cama) y CONFIG se leen enteras, como Diego.
-5. **Un filtro que no vino** (GET_TIMELINE sin `idCama`, GET_PROCEDIMIENTOS sin `idEvolucion`) se compara con el texto
-   «undefined», como el simulador de Diego: responde `[]`. El `repoLeerTodos` de producción, con valor `undefined`,
-   devuelve la hoja ENTERA (todos los pacientes); no se porta eso.
+5. **Un filtro que no vino** (GET_TIMELINE sin `idCama`, GET_PROCEDIMIENTOS sin `idEvolucion`): desde 0b22283 (falla 5)
+   Diego responde VALIDACION «Falta la cama.» / «Falta la evolución.» (antes el `repoLeerTodos` de producción devolvía
+   la hoja ENTERA y el simulador `[]`); Django igual, en paridad (`2e/01_lecturas`). Ya no es diferencia.
 6. **Fechas como V8:** `_fechaEfectivaTurno`/`refTurno` corren los días que no existen (2026-02-30 → 2 de marzo) y con
    mes 13 o día 32 lanzan (INTERNO), como `new Date(...).toISOString()`.
 7. Oráculo: `scripts/rce-oraculo.cjs` carga además `gsaDeEpisodio` de svc_gsa.gs (sin ella el simulador respondería
@@ -1060,7 +1115,10 @@ eligió el rechazo (no la variante «guardar sin espejo»).
    o no OCUPADA) es rechazo, y un `patientId`/`PATIENT_ID` distinto del de la cama (pestaña vieja con P1 tras el alta de
    P1 y el ingreso de P2) es rechazo sin escribir nada: ni medición, ni hito, ni espejo `ULT_*`. Límite: la pantalla no
    manda `patientId`, así que una pestaña vieja que no lo mande mide al paciente que está hoy en la cama (para cerrarlo,
-   la pantalla del bloque 4 debe mandar el `patientId` que tiene a la vista).
+   la pantalla del bloque 4 debe mandar el `patientId` que tiene a la vista). Desde 0b22283 (falla 3) Diego también
+   rechaza el `patientId` ajeno, con su mensaje («Esa medición es de un paciente que ya no está en la cama…»), que
+   Django usa: ya no es diferencia. Sigue siéndolo la cama sin episodio u OCUPADA falsa con un `patientId` del cliente
+   (Diego mide a ese paciente; aquí, rechazo).
 2. **AGREGAR_HITO:** `idCama` obligatoria, de una cama ocupada con PATIENT_ID; paciente de la cama (otro `patientId`
    es rechazo); AUTOR y AUTOR_EMAIL siempre de la sesión (Diego deja que el cliente los pise); `tipo` solo `general` (el
    de Diego si no viene) o `nota` (los tipos «de persona» que pinta la línea de tiempo; `anexo`, `evaluacion`,
@@ -1069,7 +1127,9 @@ eligió el rechazo (no la variante «guardar sin espejo»).
    más de 15 caracteres) → rechazo «No puedes firmar como X: tu firma es Y.» (Diego guarda la que mande el cliente).
    Puede rechazar la firma que `_pedirFirma` recuerde de otro kine en un computador compartido: es lo buscado.
 4. **`anulaId`:** solo anula una medición del mismo paciente y la misma escala, vigente; si no existe, no calza o ya
-   estaba anulada, rechazo sin escribir (Diego guarda igual y anula lo que sea, o nada, en un try/catch vacío).
+   estaba anulada, rechazo sin escribir. Desde 0b22283 (falla 3) Diego hace lo mismo, con un solo mensaje para los
+   cuatro casos, que Django usa: ya no es diferencia (se quitaron los pasos 2-6 de `2e/05_revision` de
+   `2e/diferencias.json`).
 5. **`fecha` de EVAL_REGISTRAR** (y de AGREGAR_HITO): AAAA-MM-DD (`re.ASCII`, `\Z`), que exista, y a lo más un día
    después de hoy (`timeline.MARGEN_FUTURO_DIAS`: el turno Noche fecha el día en que empezó, el margen cubre un reloj
    corrido); hacia atrás no hay límite (correcciones retroactivas). Diego guarda cualquier texto y lo espeja en
@@ -1600,7 +1660,8 @@ acción sin clasificar (`GET_ACCION_NUEVA_DE_DIEGO`, `accionNuevaDelCelular`) se
   (`index.html:9330`) **no** lo mandan.
 - El adaptador agrega `patientId` o `PATIENT_ID` con el paciente que la cama tenía cuando se abrió el formulario o
   la escala. Si no se abrió por ahí, usa el que la grilla tiene en `DB`.
-- Una pestaña vieja recibe «La cama X tiene ahora otro paciente» (comprobado en `e2e/rce-pantalla.cjs`).
+- Una pestaña vieja recibe «Este formulario es de un paciente que ya no está en la cama X (una pestaña antigua)…»
+  (el mensaje de Diego 0b22283; antes «La cama X tiene ahora otro paciente»).
 
 **4c. XSS almacenado: GRAVE, confirmado en navegador.**
 - Sin escapar, con innerHTML:

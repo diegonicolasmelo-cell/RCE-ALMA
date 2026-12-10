@@ -141,7 +141,8 @@ def test_dar_alta_archiva_limpia_y_deja_el_equipo_sin_uso():
     assert "NOMBRE" not in foto["cama"] and "RUT" not in foto["cama"] and foto["cama"]["ID_CAMA"] == "3"
     assert cama(3) == {"ID_CAMA": "3", "OCUPADA": False, "STATUS_CAMA": "Libre", "AISLAMIENTO": False,
                        "VIA_AEREA": "Natural", "SOPORTE": "Ambiente", "MODO": "Sin soporte", "KTM_SUSP": False,
-                       "WEAN_CAND_PVE": False}
+                       "WEAN_CAND_PVE": False,
+                       "AET_ACTIVA": False, "UPOT_ACTIVO": False}   # Diego 0b22283: _CAMA_RESTOS_EPISODIO
     assert repo.buscar("VENTILADORES", "ID_VM", "vm-inv-01")["EN_USO"] is False
     assert [h["TIPO"] for h in repo.leer("TIMELINE")] == ["egreso"]
     otra = camas.dar_alta_paciente({"idCama": "3"}, ahora=AHORA)
@@ -221,3 +222,25 @@ def test_guardar_identificacion():
         assert camas.guardar_identificacion({"idCama": "5", **extra}, ahora=AHORA)["error"] == msg
     assert camas.guardar_identificacion({"idCama": "6", "nombre": "A"}, ahora=AHORA)["error"] == \
         "La cama no tiene paciente."
+
+
+
+@con_base
+def test_ingreso_con_fecha_y_hora_exactas_y_marca_del_celular():
+    """Diego 0b22283 (7.20/7.26): fecha AAAA-MM-DD + hora válida = ese momento exacto (antes la hora iba a «hoy o
+    ayer»); la marca de arrastre de FECHA_INGRESO solo la deja el enlace del celular; el ingreso barre los restos."""
+    sembrar()
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "4", {"ULT_PIM": "-40", "AET_ACTIVA": True, "VA_PREV_DIAS": 3,
+                                                      "CORRECCIONES_JSON": '[{"c":"FECHA_INGRESO","f":"KU1"}]'})
+    base = {"nombre": "Paciente Ficticio Nuevo", "firmaKine": "APF", "viaAerea": "TOT", "soporte": "VM",
+            "fechaIngreso": "2026-06-29", "horaIngreso": "08:00"}
+    assert camas.ingresar_paciente({**base, "idCama": "4", "origen": "CELULAR"}, ahora=AHORA)["ok"]
+    c4 = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "4")
+    assert (c4["TS_INGRESO"], c4["TS_INICIO_VA"], c4["TS_INICIO_SOPORTE"]) == ("2026-06-29 08:00",) * 3
+    assert "ULT_PIM" not in c4 and c4["AET_ACTIVA"] is False and "VA_PREV_DIAS" not in c4
+    assert "CORRECCIONES_JSON" not in c4          # `origen` del cliente no deja la marca: solo el enlace
+    assert camas.ingresar_paciente({**base, "idCama": "6"}, ahora=AHORA, origen_celular=True)["ok"]
+    marca = json.loads(repo.buscar("CAMAS_ESTADO", "ID_CAMA", "6")["CORRECCIONES_JSON"])
+    assert marca == [{"c": "FECHA_INGRESO", "a": "", "n": "2026-06-29 08:00", "f": "CELULAR", "ts": "2026-07-01 10:00"}]
+    assert camas.ingresar_paciente({**base, "idCama": "7", "fechaIngreso": "2026-6-29"}, ahora=AHORA)["ok"]
+    assert repo.buscar("CAMAS_ESTADO", "ID_CAMA", "7")["TS_INGRESO"] == "2026-07-01 08:00"   # mal escrita: hoy o ayer

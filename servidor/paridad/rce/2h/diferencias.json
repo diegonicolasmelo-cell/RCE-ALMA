@@ -1,0 +1,164 @@
+{
+ "04_endurecimientos": [
+  {
+   "paso": 0,
+   "ruta": "",
+   "motivo": "Endurecimiento 2h: `idCamas` tiene que ser una lista (rce.api.topes). Diego cae en «idCamas.map is not a function» (INTERNO).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "El campo «idCamas» debe ser una lista.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 1,
+   "ruta": "",
+   "motivo": "Endurecimiento 2h: la fecha tiene que ser aaaa-mm-dd y el turno Dia o Noche, antes de leer nada. Diego, con la fecha vacía y turno Noche, lanza en _fechaEfectivaTurno («Invalid time value», INTERNO).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "Fecha inválida (se espera aaaa-mm-dd).",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 2,
+   "ruta": "",
+   "motivo": "Endurecimiento 2h: un turno que no es Dia ni Noche es VALIDACION. Diego arma una entrega con la clave «2026-12-10-Tarde» (ninguna evolución calza y las fichas salen heredadas o vacías).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "Turno inválido (Dia o Noche).",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 3,
+   "ruta": "",
+   "motivo": "Endurecimiento 2h: la asignación tiene que ser un objeto {team, assign}. Con «null» Diego lanza leyendo `.team` (INTERNO).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "La asignación debe ser un objeto {team, assign}.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 4,
+   "ruta": "",
+   "motivo": "Endurecimiento 2h: `assign` tiene que ser un objeto {cama: firma}. Diego guarda una lista (typeof [] === 'object').",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "Las camas («assign») deben ser un objeto {cama: firma} de a lo más 100 camas.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 5,
+   "ruta": "",
+   "motivo": "Endurecimiento 2h: `team` solo admite firmas (texto o número de a lo más 20). Diego guarda «[object Object]».",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "El equipo («team») debe ser una lista de firmas de a lo más 20 caracteres.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 7,
+   "ruta": "",
+   "motivo": "Endurecimiento 2h: `resumen` tiene que ser un objeto con números de camas. Diego lee `.ocupadas` de un texto y guarda la fila con OCUPADAS y EN_VM vacíos.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "El campo «resumen» debe ser un objeto.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "Consecuencia de los endurecimientos de los pasos 3, 4, 5 y 7: sus rechazos VALIDACION quedan como <ACCION>_RECHAZADO (Diego audita los pasos 4, 5 y 7 como guardados y no audita el 3, que fue INTERNO).",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "SET_ASIGNACION_TURNO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "La asignación debe ser un objeto {team, assign}."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "SET_ASIGNACION_TURNO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "Las camas («assign») deben ser un objeto {cama: firma} de a lo más 100 camas."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "SET_ASIGNACION_TURNO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "El equipo («team») debe ser una lista de firmas de a lo más 20 caracteres."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_ENTREGA_TURNO",
+     "ENTIDAD": "ENTREGAS_TURNO",
+     "ID_ENTIDAD": "ENT_1796914800000",
+     "PATIENT_ID": "",
+     "RESUMEN": "GUARDAR_ENTREGA_TURNO"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:01:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_ENTREGA_TURNO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "El campo «resumen» debe ser un objeto."
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.ENTREGAS_TURNO",
+   "motivo": "KINE_ENTREGA sale de la sesión (regla de la casa: firma y autor de la sesión, nunca de `datos`): el paso 6 manda kineEntrega «OTRA» y queda KU1, la firma de tok-kine1. Además el paso 7 (resumen que no es objeto) no escribe.",
+   "esperadoDjango": [
+    {
+     "ID": "ENT_1796914800000",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "FECHA": "2026-12-10",
+     "TURNO": "Dia",
+     "KINE_ENTREGA": "KU1",
+     "KINE_RECIBE": "",
+     "AUTOR_EMAIL": "kine.uno@inventado.test",
+     "CAMAS_N": 1,
+     "OCUPADAS": "",
+     "EN_VM": "",
+     "CAMAS_IDS": "3",
+     "NOTAS": "",
+     "SNAPSHOT_JSON": ""
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "propiedades",
+   "motivo": "Los pasos 4 y 5 (assign lista, objeto en el equipo) son VALIDACION y no escriben la asignación.",
+   "esperadoDjango": {}
+  }
+ ]
+}

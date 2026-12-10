@@ -1,0 +1,96 @@
+{
+ "nombre": "04_endurecimientos",
+ "hereda": "_comun",
+ "descripcion": "Diferencias deliberadas de la familia 2h: idCamas que no es lista, fecha vacía con turno Noche, turno inventado, asignación null / con lista en assign / con objeto en el equipo, quien entrega sale de la sesión y resumen que no es objeto.",
+ "siembra": {
+  "CAMAS_ESTADO": [
+   {
+    "ID_CAMA": "3",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-3",
+    "NOMBRE": "Paciente Tres Inventado"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "GET_ENTREGA_TURNO",
+   "datos": {
+    "idCamas": "3",
+    "fecha": "2026-12-10",
+    "turno": "Dia"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GET_ENTREGA_TURNO",
+   "datos": {
+    "idCamas": [
+     "3"
+    ],
+    "fecha": "",
+    "turno": "Noche"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GET_ENTREGA_TURNO",
+   "datos": {
+    "idCamas": [
+     "3"
+    ],
+    "fecha": "2026-12-10",
+    "turno": "Tarde"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "SET_ASIGNACION_TURNO",
+   "datos": {
+    "key": "2026-12-10-Dia",
+    "data": "null"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "SET_ASIGNACION_TURNO",
+   "datos": {
+    "key": "2026-12-10-Dia",
+    "data": "{\"team\":[],\"assign\":[\"1\"]}"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "SET_ASIGNACION_TURNO",
+   "datos": {
+    "key": "2026-12-10-Noche",
+    "data": "{\"team\":[{\"x\":1}],\"assign\":{}}"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GUARDAR_ENTREGA_TURNO",
+   "datos": {
+    "fecha": "2026-12-10",
+    "turno": "Dia",
+    "kineEntrega": "OTRA",
+    "idCamas": [
+     "3"
+    ]
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GUARDAR_ENTREGA_TURNO",
+   "datos": {
+    "fecha": "2026-12-10",
+    "turno": "Dia",
+    "resumen": "3"
+   },
+   "token": "tok-kine1",
+   "reloj": {
+    "hora": "12:01"
+   }
+  }
+ ]
+}

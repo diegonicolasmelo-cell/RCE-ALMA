@@ -1,0 +1,34 @@
+{
+ "nombre": "_comun",
+ "descripcion": "Base de la familia 2h: dos kinesiólogos de turno (tok-kine1 → KU1, tok-kine2 → KD2). Pacientes y nombres inventados.",
+ "reloj": {
+  "fecha": "2026-12-10",
+  "hora": "12:00"
+ },
+ "tokens": {
+  "tok-kine1": {
+   "email": "kine.uno@inventado.test",
+   "aud": "cliente-inventado.apps.test"
+  },
+  "tok-kine2": {
+   "email": "kine.dos@inventado.test",
+   "aud": "cliente-inventado.apps.test"
+  }
+ },
+ "siembra": {
+  "KINESIOLOGOS": [
+   {
+    "FIRMA": "KU1",
+    "NOMBRE": "Kine Uno Inventada",
+    "EMAIL": "kine.uno@inventado.test",
+    "ACTIVO": true
+   },
+   {
+    "FIRMA": "KD2",
+    "NOMBRE": "Kine Dos Inventado",
+    "EMAIL": "kine.dos@inventado.test",
+    "ACTIVO": true
+   }
+  ]
+ }
+}

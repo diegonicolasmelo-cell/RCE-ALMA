@@ -1,0 +1,207 @@
+{
+  "nombre": "2_04_eventos_anular",
+  "hereda": "_comun_2",
+  "descripcion": "Eventos de vía aérea con texto del servidor y ANULAR_EVENTO: cama 1 (TOT, VM) PVE superada con extubación y reintubación (hito, procedimientos, REINTUBACIONES con tiempo extubado), anular pve_ext (arrastra reintub) y sus rechazos; cama 2 intubación, al día siguiente traqueostomía, luego decanulación y anular decan; anular cambio_tot; anular con turnos posteriores.",
+  "pasos": [
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "1",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "VENT_VIA_AEREA": "TOT",
+        "VENT_SOPORTE": "VM",
+        "VENT_MODO": "CPAP/PS",
+        "VENT_VIA_AEREA_FINAL": "TOT",
+        "VENT_SOPORTE_FINAL": "VM",
+        "PVE_VAL": "si",
+        "PVE_RESULTADO": "superada",
+        "EXT_OCURRIO": true,
+        "EXT_HORA": "10:00",
+        "EXT_TIPO": "con_protocolo",
+        "EXT_PE_MODO": "MR",
+        "EXT_REINTUB": true,
+        "EXT_REINTUB_RAZ": "Falla respiratoria inventada",
+        "REINTUB_HORA": "11:30",
+        "REINTUB_TOT_N": "8",
+        "REINTUB_TOT_CM": "23",
+        "REINTUB_MODO": "ACVC",
+        "REINTUB_PARAMS": "VT 400",
+        "N_REINTUB": "1",
+        "PROC_JSON": "[\"PVE\",\"EXTUBACIÓN C/PROTOCOLO\",\"REINTUBACIÓN\"]"
+      }
+    },
+    {
+      "api": "ANULAR_EVENTO",
+      "token": "tok-kine1",
+      "datos": {
+        "idCama": "1",
+        "turnoKey": "2026-12-10-Dia"
+      },
+      "nota": "sin tipo: VALIDACION"
+    },
+    {
+      "api": "ANULAR_EVENTO",
+      "token": "tok-kine1",
+      "datos": {
+        "idCama": "1",
+        "turnoKey": "2026-12-10-Dia",
+        "tipo": "otro"
+      },
+      "nota": "tipo desconocido"
+    },
+    {
+      "api": "ANULAR_EVENTO",
+      "token": "tok-kine1",
+      "datos": {
+        "idCama": "1",
+        "turnoKey": "2026-12-09-Dia",
+        "tipo": "pve_ext"
+      },
+      "nota": "sin evolución en ese turno"
+    },
+    {
+      "api": "ANULAR_EVENTO",
+      "token": "tok-kine1",
+      "datos": {
+        "idCama": "1",
+        "turnoKey": "2026-12-10-Dia",
+        "tipo": "pve_ext"
+      },
+      "nota": "anula extubación y reintubación: texto regenerado, procedimientos fuera, fila de REINTUBACIONES borrada"
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "2",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "VENT_VIA_AEREA": "Natural",
+        "VENT_SOPORTE": "Ambiente",
+        "VENT_VIA_AEREA_FINAL": "TOT",
+        "VENT_SOPORTE_FINAL": "VM",
+        "VENT_MODO_FINAL": "ACVC",
+        "INTUB_OCURRIO": true,
+        "INTUB_HORA": "09:30",
+        "INTUB_DET": "insuficiencia respiratoria inventada",
+        "INTUB_SOP_PREVIO": "Oxigenoterapia",
+        "INTUB_TOT_N": "7.5",
+        "INTUB_TOT_CM": "21",
+        "INTUB_MODO_POST": "ACVC",
+        "INTUB_VT": "420",
+        "INTUB_PEEP": "8",
+        "INTUB_FIO2": "60",
+        "PROC_JSON": "[\"INTUBACIÓN\"]"
+      }
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "reloj": {
+        "fecha": "2026-12-11",
+        "hora": "12:00"
+      },
+      "datos": {
+        "ID_CAMA": "2",
+        "TURNO_KEY": "2026-12-11-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "VENT_VIA_AEREA": "TOT",
+        "VENT_SOPORTE": "VM",
+        "VENT_MODO": "ACVC",
+        "VENT_VIA_AEREA_FINAL": "TQT",
+        "TQT_OCURRIO": true,
+        "TQT_HORA": "10:00",
+        "TQT_TECNICA": "Percutánea",
+        "VENT_TQT_CALIBRE": "8",
+        "VENT_TQT_TIPO": "Con cuff",
+        "TQT_DET": "sin incidentes",
+        "TQT_SOP_POST": "VM",
+        "TQT_MODO_POST": "CPAP/PS",
+        "TQT_PARAMS": "PS 10",
+        "PROC_JSON": "[\"TQT\"]",
+        "TOT_CAMBIO": true,
+        "TOT_CAMBIO_MOTIVO": "fuga inventada"
+      }
+    },
+    {
+      "api": "ANULAR_EVENTO",
+      "token": "tok-kine1",
+      "datos": {
+        "idCama": "2",
+        "turnoKey": "2026-12-10-Dia",
+        "tipo": "intub"
+      },
+      "nota": "hay un turno posterior: VALIDACION"
+    },
+    {
+      "api": "ANULAR_EVENTO",
+      "token": "tok-kine1",
+      "datos": {
+        "idCama": "2",
+        "turnoKey": "2026-12-11-Dia",
+        "tipo": "cambio_tot"
+      },
+      "nota": "cambio de TOT: no toca soporte ni fechas"
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "reloj": {
+        "fecha": "2026-12-12",
+        "hora": "12:00"
+      },
+      "datos": {
+        "ID_CAMA": "2",
+        "TURNO_KEY": "2026-12-12-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "VENT_VIA_AEREA": "TQT",
+        "VENT_SOPORTE": "Ambiente",
+        "VENT_MODO": "Válvula de fonación",
+        "VENT_VIA_AEREA_FINAL": "Natural",
+        "DECAN_OCURRIO": true,
+        "DECAN_TIPO": "protocolo",
+        "DECAN_HORA": "11:00",
+        "DECAN_QUEDA_DISP": "naricera",
+        "DECAN_QUEDA_FLUJO": "2 L",
+        "DECAN_QUEDA_SPO2": "96",
+        "PROC_JSON": "[\"DECANULACIÓN\"]"
+      }
+    },
+    {
+      "api": "ANULAR_EVENTO",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "2",
+        "TURNO_KEY": "2026-12-12-Dia",
+        "tipo": "decan",
+        "patientId": "pid-inventado-2"
+      }
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "reloj": {
+        "fecha": "2026-12-11",
+        "hora": "12:00"
+      },
+      "datos": {
+        "ID_CAMA": "1",
+        "TURNO_KEY": "2026-12-11-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "VENT_VIA_AEREA": "TOT",
+        "VENT_SOPORTE": "VM",
+        "VENT_MODO": "ACVC",
+        "EXT_OCURRIO": true,
+        "EXT_HORA": "08:00",
+        "EXT_TIPO": "autoextubacion",
+        "EXT_REINTUB": true,
+        "EXT_REINTUB_RAZ": "Desaturación inventada",
+        "REINTUB_HORA": "09:15",
+        "PROC_JSON": "[\"AUTOEXTUBACIÓN\",\"REINTUBACIÓN\"]"
+      },
+      "nota": "autoextubación y reintubación: queda la fila de REINTUBACIONES con el tiempo extubado"
+    }
+  ]
+}

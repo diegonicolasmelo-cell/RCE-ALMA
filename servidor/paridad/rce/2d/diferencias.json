@@ -6,5 +6,19 @@
    "motivo": "Regla filas_ralas_del_simulador, en un re-guardado: Diego fusiona la fila previa leída con repoLeerFila; en Apps Script (esquemaFilaAObjeto) trae todas las columnas, VA_EXTERNO incluida y vacía, así `evo.VA_EXTERNO === undefined` es falso y _syncCamaDesdeEvolucion escribe 0; el simulador guarda solo las celdas escritas, VA_EXTERNO queda undefined y escribe ''. Django da lo de Apps Script.",
    "esperadoDjango": 0
   }
+ ],
+ "2_04_eventos_anular": [
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[0].VA_PREV_DIAS",
+   "motivo": "Regla filas_ralas_del_simulador, en un re-guardado o una anulación (anularEvento también lee la fila entera): Diego fusiona la fila previa leída con repoLeerFila; en Apps Script (esquemaFilaAObjeto) trae todas las columnas, VA_EXTERNO incluida y vacía, así `evo.VA_EXTERNO === undefined` es falso y _syncCamaDesdeEvolucion escribe 0; el simulador guarda solo las celdas escritas, VA_EXTERNO queda undefined y escribe ''. Django da lo de Apps Script.",
+   "esperadoDjango": 0
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[1].VA_PREV_DIAS",
+   "motivo": "Regla filas_ralas_del_simulador, en un re-guardado o una anulación (anularEvento también lee la fila entera): Diego fusiona la fila previa leída con repoLeerFila; en Apps Script (esquemaFilaAObjeto) trae todas las columnas, VA_EXTERNO incluida y vacía, así `evo.VA_EXTERNO === undefined` es falso y _syncCamaDesdeEvolucion escribe 0; el simulador guarda solo las celdas escritas, VA_EXTERNO queda undefined y escribe ''. Django da lo de Apps Script.",
+   "esperadoDjango": 0
+  }
  ]
 }

@@ -5,7 +5,6 @@ Reutiliza la comparación del bloque 1 (`movil.pruebas.paridad`: `comparar`, `en
 una cosa del simulador equivale a otra de Django están en `REGLAS`; las diferencias de un escenario, en
 `servidor/paridad/rce/<familia>/diferencias.json`."""
 import copy
-import hashlib
 import json
 import re
 from contextlib import contextmanager
@@ -54,13 +53,6 @@ REGLAS = {
                               "ID_EVENTO de una marca de corrección (anul…/corr…, con Math.random) como «az».",
     "datos_de_un_paso_anterior": "«dato:N:campo» en los datos de un paso es `data[campo]` de la respuesta del paso N "
                                  "(p. ej. el idArchivo que devolvió DAR_ALTA, que es un id al azar en los dos lados).",
-    "importador_de_gases": "un paso {\"importador\": {\"nuevos\": [...]}} del oráculo deja esos PDF en la carpeta de "
-                           "entrada de un Drive de mentira y corre gsaImportarDesdeTrigger (la rutina de las 06:30) con la "
-                           "conversión PDF→texto devolviendo el texto del escenario; en Django la corrida hace lo del "
-                           "Apps Script chico del importador (diseño 6.8): manda a POST /rce/gases, con la llave "
-                           "inventada, los de entrada y después los de «sin emparejar» (a lo más 40) y mueve cada uno "
-                           "a su `destino`. Las dos respuestas traen `archivos` (en el oráculo, la carpeta en que quedó "
-                           "cada PDF).",
     "memos_por_peticion":"el oráculo olvida entre pasos el memo de ventiladores de svc_eventos.gs y devuelve copias de "
                           "las filas (en Apps Script cada petición es un proceso nuevo); Django no memoriza entre "
                           "peticiones.",
@@ -111,13 +103,9 @@ def diferencias(familia: str, nombre: str) -> list:
     return json.loads(archivo.read_text(encoding="utf-8")).get(nombre, []) if archivo.exists() else []
 
 
-LLAVE_GASES = "llave-gases-inventada"
-
-
 class Ctx:
     def __init__(self, esc):
         self.esc = esc
-        self.drive = []   # regla importador_de_gases: los PDF del Drive de mentira, con su carpeta
         self.reloj = {"fecha": "2026-07-01", "hora": "10:00", **(esc.get("reloj") or {})}
         self.config = {**CONFIG_BASE, **esc.get("config", {})}
         self.inicial = {}
@@ -136,8 +124,6 @@ def corrida(esc: dict):
     cache.clear()
     limite_real = settings.RCE_LIMITE_PETICIONES_ORIGEN
     settings.RCE_LIMITE_PETICIONES_ORIGEN = (10 ** 6, limite_real[1])   # regla limite_de_peticiones
-    llave_real = getattr(settings, "RCE_GASES_LLAVE_HASH", "")
-    settings.RCE_GASES_LLAVE_HASH = hashlib.sha256(LLAVE_GASES.encode()).hexdigest()   # regla importador_de_gases
     reloj.ahora = lambda: ctx.ahora()
     ids.fijar(p1.IdsSim())
     try:
@@ -145,7 +131,6 @@ def corrida(esc: dict):
     finally:
         reloj.ahora = ahora_real
         settings.RCE_LIMITE_PETICIONES_ORIGEN = limite_real
-        settings.RCE_GASES_LLAVE_HASH = llave_real
         ids.fijar(None)
 
 
@@ -265,8 +250,6 @@ def ejecutar_paso(paso: dict, ctx: Ctx, cliente, anteriores=()):
             else:
                 config.fijar_propiedad(clave, valor if isinstance(valor, str) else js.stringify(valor), ctx.ahora())
         return {"_propiedades": list(paso["propiedades"])}
-    if "importador" in paso:
-        return _importador(paso["importador"], ctx, cliente)
     if "api" in paso:
         datos = _con_tokens(paso.get("datos", {}), list(anteriores))
         if paso["api"] == "COORD_ENTRAR" and isinstance(datos, dict) and "codigo" not in datos:
@@ -278,20 +261,6 @@ def ejecutar_paso(paso: dict, ctx: Ctx, cliente, anteriores=()):
             r = {**r, "data": {**r["data"], "token": "«id»"}, "_token": anteriores_token}
         return r
     raise ValueError("paso sin acción")
-
-
-def _importador(paso: dict, ctx: Ctx, cliente) -> dict:
-    """Regla importador_de_gases: lo que hace el Apps Script chico de la carpeta de Drive."""
-    ctx.drive += [{**n, "carpeta": "entrada"} for n in paso.get("nuevos", [])]
-    cola = [a for a in ctx.drive if a["carpeta"] == "entrada"][:40]
-    cola += [a for a in ctx.drive if a["carpeta"] == "sin emparejar"][:40 - len(cola)]
-    informes = [{k: a[k] for k in ("archivo", "archivoId", "texto", "error") if k in a} for a in cola]
-    cuerpo = {"llave": LLAVE_GASES, "informes": informes}
-    r = cliente.post("/rce/gases", data=js.stringify(cuerpo), content_type="text/plain;charset=utf-8").json()
-    for a, x in zip(cola, (r.get("data") or {}).get("archivos", []) if r.get("ok") else []):
-        if x.get("destino"):
-            a["carpeta"] = x["destino"]
-    return r
 
 
 def ejecutar(ctx: Ctx, cliente) -> list:

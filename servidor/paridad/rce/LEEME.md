@@ -140,17 +140,14 @@ paso, filas de `_REM_POS`) y las compara `rce/api/pruebas/test_rem.py`, no el co
 | 03_auditoria | GET_AUDITORIA: huecos, transiciones sin evento, evaluaciones, PVE, clones, textos a mano, cortes de CONFIG, orden de camas |
 | 04_rem_celular | GENERAR_REM de diciembre con KAPTUS_CONTROLES y KAPTUS_EVENTOS sembrados (Diego 7.27/7.30): FUENTE_REM por defecto (PARALELO: dos columnas, avisos y diferencias por casilla), CELULAR, «evolucion» en minúsculas, valor desconocido, FUENTE_REM_DESDE posterior y noviembre (siempre evolución); anulados, sin ficha, sin PATIENT_ID, DATOS_JSON en texto o roto, EMS una vez por turno, PTO del episodio, escalas formales (y «dinamometría» con tilde, que no cuenta), vía aérea e inicio de VNI |
 
-## Cobertura de la familia 2j (4 escenarios, 51 pasos)
+## Cobertura de la familia 2j (3 escenarios, 31 pasos; grabados contra 0b22283)
 
-Paso propio: `{"importador": {"nuevos": [{archivo, archivoId, texto | error}]}}`. El oráculo deja esos PDF en la
-carpeta de entrada de un Drive de mentira (solo en 2j; persiste entre pasos) y corre `gsaImportarDesdeTrigger` tal
-cual, con la conversión PDF→texto devolviendo el `texto` del escenario (o fallando con `error`); a la respuesta le
-suma `archivos` (la carpeta en que quedó cada PDF). La corrida de Django hace lo del Apps Script chico del importador:
-manda a `POST /rce/gases` los de entrada y después los de «sin emparejar» y mueve cada uno a su `destino`.
+Diego retiró en la 7.29 la importación de gases por PDF (GSA_IMPORTAR, GET_GSA_PENDIENTES, GSA_ASIGNAR,
+GSA_DESCARTAR y el disparador de las 06:30): el paso propio `importador` y el Drive de mentira del oráculo salieron con
+ella. Las filas que ya se importaron se siembran tal cual en GSA_IMPORTADAS.
 
 | Escenario | Acciones |
 |---|---|
-| 01_importar | Importador: cama, egresado, dos egresos, dos camas con el mismo RUT, ceros a la izquierda, cama sin PATIENT_ID, petición repetida, error de lectura, sin RUT / RUT malo / sin fecha / sin hora / texto vacío, madrugada y noche, venoso, PaFi derivada y en mmHg/%, negritas duplicadas, etiquetas en otro renglón, hora del informe; aviso del buzón; reintento de la bandeja; GET_GSA_PENDIENTES, GET_GSA_DIA |
-| 02_bandeja | GET_GSA_PENDIENTES (cama sugerida, PDF vacío), GSA_ASIGNAR (validaciones, fecha u hora faltantes, petición ya cargada, madrugada, dos veces), GSA_DESCARTAR (motivo largo, sin motivo, ya descartado), sin sesión |
+| 01_importadas | GET_GSA_DIA sobre filas «ok», «sin emparejar» y «descartado» que dejó la importación: todas, por pacientes, otra fecha, sin fecha, pid vacío, sin sesión |
+| 02_retiradas | Las 4 retiradas con datos que antes escribían, con y sin sesión: no escriben nada; GET_GSA_DIA igual antes y después (diferencia declarada: el mensaje del VALIDACION) |
 | 03_pegar | GSA_PEGAR (cama libre, inexistente o sin id, sin valores, textos y no numéricos, fecha y hora del informe o las de ahora, repetido, mismo minuto con otro valor, LEUCOCITOS), GET_GSA_DIA |
-| 04_importar_pantalla | GSA_IMPORTAR desde la pantalla (diferencia deliberada: ya no lee Drive) |

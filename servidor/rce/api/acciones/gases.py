@@ -1,10 +1,11 @@
-"""Familia 2j: gases del laboratorio (v2/api.gs; svc_gsa.gs, commit de Diego 499358a). La lógica vive en
+"""Familia 2j: gases del laboratorio (v2/api.gs; svc_gsa.gs, commit de Diego 0b22283). La lógica vive en
 `rce/logica/gases.py`.
+
+Diego retiró en la 7.29 la importación por PDF y su bandeja (GSA_IMPORTAR, GET_GSA_PENDIENTES, GSA_ASIGNAR,
+GSA_DESCARTAR): quedan GET_GSA_DIA y GSA_PEGAR. Las retiradas las responde el despachador (`registro.RETIRADAS`).
 
 Como en Diego, las escrituras pasan por `_auditar` (`auditada=True`) y las lecturas no. Además de Diego (sección
 «Familia 2j» de servidor/LEEME.md):
-- GSA_IMPORTAR desde la pantalla ya no lee Drive: responde NO_ENCONTRADO y explica que los gases llegan solos por el
-  importador (`POST /rce/gases`, con su llave; `rce/api/importador.py`).
 - GET_GSA_DIA entrega valores de laboratorio por paciente (historia clínica): deja los episodios en el registro de
   accesos (6.3).
 - Todo texto de entrada tiene largo máximo y tipo (`rce.api.topes`); `pids` es una lista (de a lo más 200)."""
@@ -13,15 +14,11 @@ from rce.logica import gases, js
 from .. import topes
 from ..registro import accion
 
-NO_ENCONTRADO, VALIDACION = "NO_ENCONTRADO", "VALIDACION"
+VALIDACION = "VALIDACION"
 MAX_PIDS = 200
-_TOPES = {"idCama": 20, "idGsa": 80, "patientId": 80, "fecha": 30, "hora": 10, "motivo": 500, "pids": 80,
-          "valores": 40}
-_SOLO_TEXTO = frozenset(("patientId", "fecha", "hora", "motivo"))
-_IDS = frozenset(("idCama", "idGsa"))
-
-IMPORTAR_NO_APLICA = ("Los gases del laboratorio ya no se importan desde este botón: el importador de la carpeta de "
-                      "Drive los envía solo al servidor. Los que no se pudieron emparejar están en la bandeja.")
+_TOPES = {"idCama": 20, "patientId": 80, "fecha": 30, "hora": 10, "pids": 80, "valores": 40}
+_SOLO_TEXTO = frozenset(("patientId", "fecha", "hora"))
+_IDS = frozenset(("idCama",))
 
 
 def _con_topes(fn):
@@ -46,31 +43,7 @@ def get_gsa_dia(datos, ctx, ahora, entregados):
     return gases.del_dia(fecha, pids, ahora=ahora, entregados=entregados)
 
 
-@accion("GET_GSA_PENDIENTES")
-@_con_topes
-def get_gsa_pendientes(datos, ctx, ahora):
-    return gases.pendientes()
-
-
-@accion("GSA_IMPORTAR", auditada=True)
-@_con_topes
-def gsa_importar(datos, ctx, ahora):
-    return {"ok": False, "error": IMPORTAR_NO_APLICA, "codigo": NO_ENCONTRADO}
-
-
 @accion("GSA_PEGAR", auditada=True)
 @_con_topes
 def gsa_pegar(datos, ctx, ahora):
     return gases.pegar(datos, ctx, ahora=ahora)
-
-
-@accion("GSA_ASIGNAR", auditada=True)
-@_con_topes
-def gsa_asignar(datos, ctx, ahora):
-    return gases.asignar(datos, ctx, ahora=ahora)
-
-
-@accion("GSA_DESCARTAR", auditada=True)
-@_con_topes
-def gsa_descartar(datos, ctx, ahora):
-    return gases.descartar(datos, ctx, ahora=ahora)

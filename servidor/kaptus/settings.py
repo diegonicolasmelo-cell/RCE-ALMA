@@ -186,12 +186,6 @@ elif DEBUG:
 # la de estación (diseño 6.6); sin ellas la puerta responde PUERTA_CERRADA y nada más. Distintas de la de TENS.
 MOVIL_LLAVE_HASH = os.environ.get("MOVIL_LLAVE_HASH", "").strip().lower()
 MOVIL_LLAVE_ESTACION_HASH = os.environ.get("MOVIL_LLAVE_ESTACION_HASH", "").strip().lower()
-# Importador de gases del laboratorio (POST /rce/gases, diseño 6.6 y 6.8): SHA-256 (hex) de su llave; solo escribe
-# gases. Vacía = la puerta responde PUERTA_CERRADA. Distinta de las demás llaves.
-RCE_GASES_LLAVE_HASH = os.environ.get("RCE_GASES_LLAVE_HASH", "").strip().lower()
-if RCE_GASES_LLAVE_HASH and RCE_GASES_LLAVE_HASH in (MOVIL_LLAVE_HASH, MOVIL_LLAVE_ESTACION_HASH,
-                                                     (KAPTUS_LLAVE_HASH or "").strip().lower()):
-    raise ImproperlyConfigured("RCE_GASES_LLAVE_HASH debe ser distinta de las llaves del celular y de TENS.")
 # Pimienta del PIN del celular, propia (no la de TENS): obligatoria en cuanto la puerta tiene llave y DEBUG está apagado.
 MOVIL_PIMIENTA = os.environ.get("MOVIL_PIMIENTA", "")
 if not MOVIL_PIMIENTA:

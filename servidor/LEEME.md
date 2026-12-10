@@ -1015,8 +1015,11 @@ Código: `rce/api/acciones/rem.py`, `rce/logica/rem.py` (svc_rem.gs) y `rce/logi
 que escribe AUDIT_LOG). Pruebas: `rce/api/pruebas/test_rem.py` (incluye la guardia `build/checks/rem.js` de Diego) y
 la paridad `paridad/rce/2i-2/` (3 escenarios, 15 pasos).
 
-- **GENERAR_REM**: escritura auditada como en Diego; todo (lectura de las 5 hojas, cálculo y upsert de
-  ESTADISTICAS_REM por MES) corre bajo `con_candado` (Diego no tomaba candado). Idempotente como Diego: el mismo mes
+- **GENERAR_REM**: escritura auditada como en Diego. La lectura de las 5 hojas y el cálculo corren FUERA del candado
+  (revisión del PR #56, MEDIO: un REM lento no debe dejar en LOCK_TIMEOUT a un kine que guarda un turno); solo el
+  upsert de ESTADISTICAS_REM por MES va bajo `con_candado`, con `anio`/`mes` validados de nuevo dentro (Diego no
+  tomaba candado). El REM es una foto: lo que se guarde mientras se calcula entra en el siguiente. Un fallo del
+  cálculo responde `generarREM: <tipo>` (INTERNO) sin tomar el candado ni escribir. Idempotente como Diego: el mismo mes
   reescribe su fila (cambia `GENERADO_TS`). `GENERADO_POR` sale de la sesión. Las cifras son las de Diego: la paridad
   compara respuesta, conciliación (`detalle`) y ESTADISTICAS_REM, y `test_rem.py` compara las 801 casillas de la
   hoja REM_28 que escribió el código de Diego en el oráculo con `celdas_rem28(data.rem28)`.
@@ -1027,7 +1030,8 @@ la paridad `paridad/rce/2i-2/` (3 escenarios, 15 pasos).
   que la hoja no se genera, en vez de «✅ Hoja «REM_28» actualizada…». El oráculo pone un libro de Sheets de mentira
   solo durante GENERAR_REM y graba esas cifras aparte (`hojaREM28` del paso).
 - **Endurecimientos:** `mes` tiene que ser 1..12 (Diego aceptaba 0 y 13..99, titulaba «enero de 2027» y dejaba la
-  fila «2026-13»); `anio`/`mes` texto o número de hasta 10 caracteres (`topes`). Un fallo al escribir revierte y
+  fila «2026-13»); `anio` tiene que estar entre 2020 y 2100 (`rem.ANIO_MIN`/`ANIO_MAX`; Diego aceptaba 0000..9999 y
+  dejaba filas basura como «0000-11»; revisión del PR #56, MENOR), con el mismo rechazo VALIDACION sin escribir; `anio`/`mes` texto o número de hasta 10 caracteres (`topes`). Un fallo al escribir revierte y
   responde `generarREM: <tipo>` sin datos.
 - **Identidad:** la conciliación trae el nombre del paciente (nunca el RUT), como Diego, así que GENERAR_REM deja
   registro de acceso con los PATIENT_ID de las filas que salen (las recortadas a 300 no cuentan; «(sin nombre)» no
@@ -1036,7 +1040,7 @@ la paridad `paridad/rce/2i-2/` (3 escenarios, 15 pasos).
 - **Portado tal cual (para que Diego decida):** GET_AUDITORIA no se audita y es visible para cualquier kine con
   sesión; la conciliación del REM expone nombres a quien genere el REM. `localeCompare` (orden de TURNO_KEY y de
   fechas en la conciliación) se porta como orden de texto: igual para fechas ISO y `AAAA-MM-DD-Dia|Noche`.
-- **Rendimiento (pendiente):** GENERAR_REM lee EVOLUCIONES y EVOLUCIONES_ARCHIVO enteras (como Diego) dentro del
+- **Rendimiento (pendiente):** GENERAR_REM lee EVOLUCIONES y EVOLUCIONES_ARCHIVO enteras (como Diego), ya fuera del
   candado; con datos reales conviene medirlo y, si pesa, leer solo las columnas que usa (`repo.leer_columnas`).
 
 ## Diferencias deliberadas con Logica.gs

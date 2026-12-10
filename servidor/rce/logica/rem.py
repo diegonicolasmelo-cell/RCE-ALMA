@@ -10,8 +10,9 @@ Diferencias deliberadas (servidor/LEEME.md, «Familia 2i, parte 2»):
   filas y columnas de la plantilla; la prueba las compara con lo que escribió el código de Diego en el oráculo.
   `data.hoja` vale "" y la última línea de `textoREM` dice que la hoja no se genera, en vez de «✅ Hoja «REM_28»
   actualizada…».
-- Todo corre bajo el candado de escritura (Diego no lo tomaba) y `mes` tiene que ser 1..12 (Diego aceptaba 0, 13…99
-  y escribía una fila «2026-13» en ESTADISTICAS_REM).
+- El cálculo corre fuera del candado y solo el upsert de ESTADISTICAS_REM (con anio/mes validados de nuevo) va bajo
+  `con_candado` (Diego no lo tomaba). `mes` tiene que ser 1..12 (Diego aceptaba 0, 13…99 y escribía una fila
+  «2026-13») y `anio` 2020..2100 (Diego aceptaba 0000..9999).
 - `GENERADO_POR` es el correo de la sesión.
 
 Los `Object.keys` de Diego se recorren en el orden de JS (`js.claves`) y las comparaciones de texto son las de JS
@@ -22,7 +23,8 @@ La conciliación (`detalle`) trae el nombre del paciente (nunca el RUT), como Di
 import re
 
 from . import config, fechas, js, repo
-from .camas import (VALIDACION, con_candado, err, leer_todos, numero_js, ok, redondear, s, stat_iso, v)
+from .camas import (INTERNO, VALIDACION, con_candado, err, leer_todos, numero_js, ok, redondear, registro_log, s,
+                    stat_iso, v)
 
 RANGOS = ("15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49", "50-54", "55-59", "60-64", "65-69",
           "70-74", "75-79", "80+")
@@ -42,6 +44,7 @@ _MES = re.compile(r"^\d{1,2}$", re.ASCII)
 _MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
           "noviembre", "diciembre")
 TOPE_DETALLE = 300
+ANIO_MIN, ANIO_MAX = 2020, 2100   # año del REM aceptado (decisión 2i-2; Diego: 0000..9999)
 
 # _REM_POS de svc_rem_plantilla.gs: fila de la plantilla (numeración del formulario original) de cada casilla.
 POS = {"totalIng": 27, "pti": 28, "egAlta": 57, "egFallece": 59, "b2Kine": 67, "b2Total": 74, "b3Kine": 79,
@@ -402,17 +405,38 @@ def _texto(c: dict, mes_largo: str) -> str:
     return "\n".join(lineas)
 
 
+def validar(anio, mes):
+    """(anio, mm) si `anio`/`mes` sirven; si no, None. Año de 4 dígitos entre ANIO_MIN y ANIO_MAX (Diego aceptaba
+    0000..9999) y mes 1..12 (Diego aceptaba 0 y 13..99)."""
+    a = js.recortar(s(anio))
+    m = js.recortar(s(mes))
+    if not _ANIO.match(a) or not _MES.match(m) or not 1 <= int(m) <= 12 or not ANIO_MIN <= int(a) <= ANIO_MAX:
+        return None
+    return a, ("0" + m if len(m) == 1 else m)
+
+
 def generar_rem(anio, mes, *, email: str, ahora, entregados: list) -> dict:
-    """generarREM(anio, mes, ctx). `entregados` recibe los PATIENT_ID cuyos nombres salen en `detalle`."""
-    def hacer():
-        a = js.recortar(s(anio))
-        m = js.recortar(s(mes))
-        if not _ANIO.match(a) or not _MES.match(m) or not 1 <= int(m) <= 12:
-            return err("Indica año y mes válidos.", VALIDACION)
-        mm = "0" + m if len(m) == 1 else m
-        prefijo = a + "-" + mm
+    """generarREM(anio, mes, ctx). `entregados` recibe los PATIENT_ID cuyos nombres salen en `detalle`.
+
+    El cálculo (lectura de las 5 hojas y conteo) corre FUERA del candado de escrituras de la unidad, para que un REM
+    lento no deje a un kine que guarda un turno esperando LOCK_TIMEOUT; el candado se toma solo para validar de nuevo
+    y escribir la fila de ESTADISTICAS_REM. Un fallo del cálculo responde como uno de escritura (`generarREM: <tipo>`,
+    INTERNO, sin escribir)."""
+    am = validar(anio, mes)
+    if am is None:
+        return err("Indica año y mes válidos.", VALIDACION)
+    a, mm = am
+    prefijo = a + "-" + mm
+    try:
         c = _calcular(a, mm, prefijo)
         texto_rem = _texto(c, nombre_mes(a, mm))
+    except Exception as e:  # noqa: BLE001 — como con_candado: la función responde err(), no lanza
+        registro_log.warning("generarREM: %s", type(e).__name__)
+        return err(f"generarREM: {type(e).__name__}", INTERNO)
+
+    def hacer():
+        if validar(anio, mes) != am:   # las validaciones, también dentro del candado
+            return err("Indica año y mes válidos.", VALIDACION)
         n = c["dias_cama"]
         repo.upsert("ESTADISTICAS_REM", "MES", {
             "MES": prefijo, "INGRESOS": c["n_ingresos"], "DIAS_CAMA": n, "TURNOS_VM": c["t_vm"],

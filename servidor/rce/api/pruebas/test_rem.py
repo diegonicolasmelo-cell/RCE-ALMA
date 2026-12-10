@@ -147,6 +147,66 @@ def test_candado_ocupado_no_escribe(pedir, sesion, unidad, monkeypatch):
 
 
 @con_bases
+@pytest.mark.parametrize("anio", ["0000", "1999", "2019", "2101", "9999"])
+def test_anio_fuera_de_2020_a_2100_se_rechaza_sin_escribir(pedir, sesion, unidad, anio):
+    r = pedir("GENERAR_REM", {"anio": anio, "mes": "11"}, token=sesion)
+    assert r == {"ok": False, "codigo": "VALIDACION", "error": "Indica año y mes válidos."}
+    assert repo.leer("ESTADISTICAS_REM") == [] and _accesos() == []
+    assert [f["ACCION"] for f in repo.leer("AUDIT_LOG")] == ["GENERAR_REM_RECHAZADO"]
+
+
+@pytest.mark.parametrize("anio, ok_", [("2020", True), ("2100", True), (2026, True), ("2019", False), ("2101", False)])
+def test_bordes_del_anio(anio, ok_):
+    assert (rem.validar(anio, "1") is not None) is ok_
+
+
+@con_bases
+def test_el_calculo_corre_fuera_del_candado_y_el_upsert_dentro(pedir, sesion, unidad, monkeypatch):
+    original_candado, original_calcular, original_upsert = candado.bajo_candado, rem._calcular, repo.upsert
+    dentro, visto = [False], []
+
+    @contextmanager
+    def espia(nombre, espera_s=30):
+        with original_candado(nombre, espera_s):
+            dentro[0] = True
+            try:
+                yield
+            finally:
+                dentro[0] = False
+
+    def calcular(*a, **k):
+        visto.append(("calcular", dentro[0]))
+        return original_calcular(*a, **k)
+
+    def upsert(*a, **k):
+        visto.append(("upsert", dentro[0]))
+        return original_upsert(*a, **k)
+
+    monkeypatch.setattr(candado, "bajo_candado", espia)
+    monkeypatch.setattr(rem, "_calcular", calcular)
+    monkeypatch.setattr(repo, "upsert", upsert)
+    r = pedir("GENERAR_REM", {"anio": "2026", "mes": "11"}, token=sesion)
+    assert r["ok"] and r["data"]["ingresos"] == 1
+    assert visto == [("calcular", False), ("upsert", True)]
+
+
+@con_bases
+def test_un_fallo_del_calculo_no_toma_candado_ni_escribe(pedir, sesion, unidad, monkeypatch, caplog):
+    def falla(*a, **k):
+        raise RuntimeError(NOMBRE1)
+
+    def sin_candado(*a, **k):
+        raise AssertionError("no debía tomar el candado")
+
+    monkeypatch.setattr(rem, "_calcular", falla)
+    monkeypatch.setattr(candado, "bajo_candado", sin_candado)
+    with caplog.at_level(logging.DEBUG):
+        r = pedir("GENERAR_REM", {"anio": "2026", "mes": "11"}, token=sesion)
+    assert r == {"ok": False, "codigo": "INTERNO", "error": "generarREM: RuntimeError"}
+    assert NOMBRE1 not in caplog.text and repo.leer("ESTADISTICAS_REM") == [] and _accesos() == []
+
+
+@con_bases
 def test_un_fallo_al_escribir_no_se_traga_ni_deja_nombres_en_el_log(pedir, sesion, unidad, monkeypatch, caplog):
     def falla(*a, **k):
         raise RuntimeError(NOMBRE1)

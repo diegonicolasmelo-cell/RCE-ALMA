@@ -1140,6 +1140,23 @@ esta puerta solo escribe GSA_IMPORTADAS, su aviso en NOTIFICACIONES y su fila de
 arranque se niega si es igual a la del celular, la de estación o la de TENS. Comparte el límite por origen y el tope
 de cuerpo de `/rce/api`.
 
+⚠️ **La puerta no se bloquea por llaves erróneas** (revisión de seguridad del PR #59): no hay contador de intentos
+fallidos ni bloqueo por llave; lo único que frena a quien prueba llaves es el límite por origen. Por eso la llave tiene
+que ser aleatoria y larga (≥ 32 bytes de azar), nunca una palabra ni algo que se pueda adivinar. Cómo generarla sin
+que aparezca en pantalla (queda en un archivo solo legible por Manuel; al `.env` va solo su SHA-256):
+
+```bash
+cd ~ && umask 077 && python3 -c "import secrets; print(secrets.token_urlsafe(48), end='')" > llave-gases.txt
+```
+
+```bash
+cd ~ && python3 -c "import hashlib, pathlib; print(hashlib.sha256(pathlib.Path('llave-gases.txt').read_bytes()).hexdigest())"
+```
+
+El primero escribe 48 bytes de azar (64 caracteres) en `~/llave-gases.txt` sin mostrarlos; el segundo muestra solo la
+huella, que es lo que va en `RCE_GASES_LLAVE_HASH`. La llave misma se copia del archivo a las propiedades del Apps
+Script chico (nunca al chat ni al repo) y después el archivo se borra.
+
 **RUT.** El RUT del informe nunca se guarda ni se escribe en logs, TIMELINE, NOTIFICACIONES ni AUDIT_LOG (prueba
 dedicada). Para emparejar se buscan las filas por `x_huella_rut` (la huella con llave de la etapa 2) y entre esas se
 compara el RUT descifrado con `_rutNormal` de Diego, así que el resultado es exactamente el suyo (un «011.111.111-1»
@@ -1152,6 +1169,8 @@ no calza con «11.111.111-1», como en Apps Script, aunque la huella sí los jun
 3. Toda la corrida va bajo el candado y es todo o nada: si una escritura falla, no queda ninguna fila ni aviso, el
    importador no mueve ningún PDF y AUDIT_LOG anota `ERROR …`. Diego atrapaba el error archivo por archivo y seguía.
    Un PDF que el Apps Script no pudo convertir llega como `error` y queda en `errores`, sin moverse, como en Diego.
+   El texto de los informes se lee ANTES de tomar el candado (leer es puro, no toca la base): un informe lento no deja
+   esperando a las demás escrituras del RCE (revisión de seguridad del PR #59).
 4. Si es reintento lo decide la base, no la carpeta: un `archivoId` con fila «sin_emparejar» es reintento (no se anota
    otra fila); uno cuyas filas ya no están sin emparejar (asignado o descartado en la bandeja, o emparejado en una
    corrida cuya respuesta se perdió) va a «copiados» sin escribir nada y cuenta en `repetidos`. En Diego
@@ -1164,9 +1183,18 @@ no calza con «11.111.111-1», como en Apps Script, aunque la huella sí los jun
 6. Topes (`rce.api.topes`): `idCama` ≤ 20, `idGsa` ≤ 80, `patientId` ≤ 80, `fecha` ≤ 30, `hora` ≤ 10, `motivo` ≤ 500
    (se guarda cortado a 120, como Diego), cada valor pegado ≤ 40; `patientId`, `fecha`, `hora` y `motivo` solo texto.
    GET_GSA_DIA: `pids` tiene que ser lista (de a lo más 200, sin objetos ni booleanos): en Diego otra cosa era INTERNO.
-   Importador: a lo más 40 informes, `texto` ≤ 200 000, `archivo`, `archivoId` y `error` ≤ 300; `archivoId` obligatorio.
+   Importador: a lo más 40 informes, `texto` ≤ 50 000 (un informe real pesa unos pocos KB; era 200 000 hasta la
+   revisión de seguridad del PR #59), `archivo`, `archivoId` y `error` ≤ 300; `archivoId` obligatorio.
 7. GET_GSA_DIA entrega valores de laboratorio por paciente: deja los episodios en el registro de accesos (6.3).
    GET_GSA_PENDIENTES no (sus filas no están unidas a ningún paciente).
+8. El lector no se cuelga con un informe malicioso (revisión de seguridad del PR #59). Dos formas de las expresiones
+   de Diego tardaban tiempo cuadrático en Python: `^\s*X` con bandera m (desde cada inicio de renglón se recorrían
+   todos los saltos siguientes: 50 000 saltos tardaban 48 s, y bajo el candado) y `\s*:?\s*` tras «RUT», «Petición» y
+   las fechas (dos `\s*` seguidos se reparten el mismo blanco: 50 000 espacios tras «Petición», 12 s). Se escriben
+   `^[blancos sin salto]*X` y `\s*(?::\s*)?`, que encuentran exactamente lo mismo (prueba que compara las viejas con
+   las nuevas en 20 000 textos al azar —200 000 en una corrida a mano—: mismo final y mismos grupos; la paridad 2j
+   sigue limpia). Medido con un
+   informe patológico del tope: 10 ms; prueba `test_un_informe_patologico_del_tope_se_lee_en_menos_de_medio_segundo`.
 
 **Comportamientos de Diego portados tal cual (para que él decida):**
 - Un reintento cuyo informe trae una petición que ya quedó «ok» por otro camino cuenta como repetido y va a «copiados»,

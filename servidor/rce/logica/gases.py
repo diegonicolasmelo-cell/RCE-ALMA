@@ -40,34 +40,41 @@ MAX_POR_CORRIDA = 40
 
 # Los espacios de `\s` de JavaScript (Python suma \x1c-\x1f y no cuenta ﻿): así cada regla lee igual que en JS.
 _S = "[\t\n\v\f\r    -     　﻿]"
+# Los mismos sin el salto de línea, para lo que va pegado a un `^` (revisión de seguridad del PR #59): `^\s*X` con
+# re.M probaba, desde cada inicio de renglón, todos los saltos que siguen (tiempo cuadrático: 50.000 saltos = 48 s y
+# bajo el candado). `^[blancos sin salto]*X` encuentra exactamente lo mismo: si entre un inicio de renglón y X hay
+# saltos, X también es alcanzable desde el inicio del ÚLTIMO de esos renglones, y la coincidencia termina igual.
+_SL = _S.replace("\n", "")
 _SIN_PALABRA = "(?![A-Za-z0-9_])"   # `\b` de JS después de una letra o dígito (JS sin bandera u: solo ASCII)
 
 # Qué se lee de cada informe: [columna, expresión que ubica la línea] (las mismas de `_GSA_CAMPOS`).
 _CAMPOS = (
-    ("PH", re.compile(rf"^{_S}*pH{_S}", re.M)),        # sensible a mayúsculas: «PH Y GASES» es el título
+    ("PH", re.compile(rf"^{_SL}*pH{_S}", re.M)),        # sensible a mayúsculas: «PH Y GASES» es el título
     ("PACO2", re.compile(rf"Presi[oó]n{_S}+CO2", re.M | re.I)),
     ("PAO2", re.compile(rf"Presi[oó]n{_S}+O2", re.M | re.I)),
     ("EB", re.compile(r"Exceso de Base", re.M | re.I)),
     ("HCO3", re.compile(r"Bicarbonato", re.M | re.I)),
-    ("FIO2", re.compile(rf"^{_S}*FIO2{_SIN_PALABRA}", re.M | re.I)),
+    ("FIO2", re.compile(rf"^{_SL}*FIO2{_SIN_PALABRA}", re.M | re.I)),
     ("PAFI", re.compile(rf"PO2{_S}*/{_S}*FIO2", re.M | re.I)),
     ("SATO2", re.compile(r"Saturaci[oó]n de O2", re.M | re.I)),
-    ("LACTATO", re.compile(rf"^{_S}*Lactato{_SIN_PALABRA}", re.M | re.I)),
-    ("HB", re.compile(rf"^{_S}*Hemoglobina{_SIN_PALABRA}", re.M | re.I)),
-    ("HTO", re.compile(rf"^{_S}*Hematocrito{_SIN_PALABRA}", re.M | re.I)),
+    ("LACTATO", re.compile(rf"^{_SL}*Lactato{_SIN_PALABRA}", re.M | re.I)),
+    ("HB", re.compile(rf"^{_SL}*Hemoglobina{_SIN_PALABRA}", re.M | re.I)),
+    ("HTO", re.compile(rf"^{_SL}*Hematocrito{_SIN_PALABRA}", re.M | re.I)),
     ("PLAQUETAS", re.compile(rf"Rcto\.?{_S}*Plaquetas", re.M | re.I)),
-    ("INR", re.compile(rf"^{_S}*INR{_SIN_PALABRA}", re.M)),
-    ("K", re.compile(rf"^{_S}*K\+", re.M)),
-    ("NA", re.compile(rf"^{_S}*Na\+", re.M)),
-    ("GLICEMIA", re.compile(rf"^{_S}*Glucosa{_SIN_PALABRA}", re.M | re.I)),
+    ("INR", re.compile(rf"^{_SL}*INR{_SIN_PALABRA}", re.M)),
+    ("K", re.compile(rf"^{_SL}*K\+", re.M)),
+    ("NA", re.compile(rf"^{_SL}*Na\+", re.M)),
+    ("GLICEMIA", re.compile(rf"^{_SL}*Glucosa{_SIN_PALABRA}", re.M | re.I)),
     ("PCR", re.compile(r"Prote[ií]na C Reactiva", re.M | re.I)),
 )
 _VALORES = ("PH", "PACO2", "PAO2", "HCO3", "EB", "SATO2", "FIO2", "PAFI", "LACTATO", "HB", "HTO", "PLAQUETAS", "INR",
             "K", "NA", "GLICEMIA", "PCR")
 VALORES_PEGAR = _VALORES + ("LEUCOCITOS",)
 
-_RUT = re.compile(rf"RUT{_S}*:?{_S}*([0-9][0-9.]{{4,}}{_S}?-?{_S}?[0-9kK]){_SIN_PALABRA}")
-_PETICION = re.compile(rf"Petici[oó]n{_S}*:?{_S}*([0-9]{{4,}})", re.I)
+# `\s*(?::\s*)?` es el `\s*:?\s*` de Diego (mismo lenguaje, misma coincidencia) sin dos `\s*` seguidos que se
+# reparten el mismo blanco de n² maneras cuando no hay dos puntos (revisión de seguridad del PR #59).
+_RUT = re.compile(rf"RUT{_S}*(?::{_S}*)?([0-9][0-9.]{{4,}}{_S}?-?{_S}?[0-9kK]){_SIN_PALABRA}")
+_PETICION = re.compile(rf"Petici[oó]n{_S}*(?::{_S}*)?([0-9]{{4,}})", re.I)
 _HORA_INICIO = re.compile(rf"{_S}*([0-9]{{1,2}}):([0-9]{{2}})")
 _VENOSOS = re.compile(r"Gases Venosos", re.I)
 _ARTERIALES = re.compile(r"Gases Arteriales", re.I)
@@ -137,7 +144,7 @@ def numero_tras(texto: str, patron: "re.Pattern"):
 
 
 def _fecha_hora(texto: str, etiqueta: str):
-    m = re.search(etiqueta + rf"{_S}*:?{_S}*([0-9]{{2}})/([0-9]{{2}})/([0-9]{{4}})", texto, re.I)
+    m = re.search(etiqueta + rf"{_S}*(?::{_S}*)?([0-9]{{2}})/([0-9]{{2}})/([0-9]{{4}})", texto, re.I)
     if not m:
         return None
     h = _HORA_INICIO.match(_ventana(texto, m.end(), 60))
@@ -246,12 +253,18 @@ def importar(informes: list, ahora) -> dict:
     lo que Diego hacía con `moveTo`. Si es un reintento lo decide la base, no la carpeta: un archivo con una fila
     «sin_emparejar» es un reintento; uno cuyas filas ya no están sin emparejar (alguien lo asignó o lo descartó en la
     bandeja, o el importador no alcanzó a moverlo la vez anterior) va a «copiados» sin escribir nada."""
+    # El texto se lee ANTES de tomar el candado (revisión de seguridad del PR #59): leer es puro (no toca la base) y
+    # así un informe lento no deja esperando a las demás escrituras del RCE.
+    lotes = informes[:MAX_POR_CORRIDA]
+    leidos = [None if js.verdad(item.get("error")) or not isinstance(item.get("texto"), str) else parsear(item["texto"])
+              for item in lotes]
+
     def hacer():
         ya_pet = {s(g.get("PETICION")) for _, g in repo.leer_columnas(HOJA, ("PETICION", "ESTADO"))
                   if js.verdad(g.get("PETICION")) and s(g.get("ESTADO")) == "ok"}
         res = {"importados": [], "sinEmparejar": [], "repetidos": 0, "errores": [], "reintentados": 0}
         archivos = []
-        for item in informes[:MAX_POR_CORRIDA]:
+        for item, leido in zip(lotes, leidos):
             nombre, id_arch = s(item.get("archivo")), s(item.get("archivoId"))
             if js.verdad(item.get("error")) or not isinstance(item.get("texto"), str):
                 res["errores"].append(nombre + ": " + s(js.o(item.get("error"), "sin texto")))
@@ -263,7 +276,7 @@ def importar(informes: list, ahora) -> dict:
                 res["repetidos"] += 1
                 archivos.append({"archivoId": id_arch, "destino": SUB_COPIADOS})
                 continue
-            p = parsear(item["texto"])
+            p = leido
             if p["peticion"] and p["peticion"] in ya_pet:
                 res["repetidos"] += 1
                 archivos.append({"archivoId": id_arch, "destino": SUB_COPIADOS})

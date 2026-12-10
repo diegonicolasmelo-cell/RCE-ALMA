@@ -16,6 +16,7 @@ import pytest
 from django.db import connections
 
 from rce import esquema
+from rce.api.importador import TOPE_TEXTO
 from rce.api.pruebas.test_despachador import AHORA, con_bases, pedir, sesion  # noqa: F401 — fixtures
 from rce.enrutador import ALIAS
 from rce.logica import gases, repo
@@ -94,7 +95,7 @@ def test_la_llave_del_celular_no_abre_los_gases(importar, unidad, llave, setting
 @pytest.mark.parametrize("informes", [
     None, [], "texto", [{"archivo": "a.pdf", "texto": "x"}], [{"archivo": "a.pdf", "archivoId": " ", "texto": "x"}],
     [{"archivo": "a.pdf", "archivoId": "d1", "texto": 5}], [{"archivo": ["a"], "archivoId": "d1", "texto": "x"}],
-    [{"archivo": "a.pdf", "archivoId": "d1", "texto": "x" * 200_001}], ["no es objeto"],
+    [{"archivo": "a.pdf", "archivoId": "d1", "texto": "x" * (TOPE_TEXTO + 1)}], ["no es objeto"],
     [{"archivo": f"{i}.pdf", "archivoId": f"d{i}", "texto": "x"} for i in range(41)],
 ])
 def test_informes_mal_formados_se_rechazan_sin_escribir(importar, unidad, llave, informes):
@@ -272,3 +273,82 @@ def test_parsear_casos_de_diego():
     assert gases.parsear("Gases Venosos\nGases Arteriales")["venoso"] is False
     assert gases.parsear(None)["valores"] == {}
     assert gases.cama_del_nombre("GSA 07.PDF") == "7" and gases.cama_del_nombre("otro.pdf") == ""
+
+
+# --- 8. Revisión de seguridad del PR #59: un informe malicioso no cuelga el lector ni el candado ---------------------
+
+_PATOLOGICOS = {   # lo que hacía tardar al lector (tiempo cuadrático en las expresiones)
+    "saltos": ("", "\n"),             # `^\s*pH` con re.M: cada inicio de línea recorría todos los saltos siguientes
+    "saltos y espacios": ("", "\n "),
+    "RUT y espacios": ("RUT", " "),   # `\s*:?\s*`: dos `\s*` seguidos se reparten el mismo blanco de n² formas
+    "Petición y espacios": ("Petición", " "),
+    "Fecha de Ingreso y espacios": ("Fecha de Ingreso", " "),
+    "Fecha de Informe y tabs": ("Fecha de Informe", "\t"),
+}
+
+
+@pytest.mark.parametrize("nombre", list(_PATOLOGICOS))
+def test_un_informe_patologico_del_tope_se_lee_en_menos_de_medio_segundo(nombre):
+    import time
+    cabeza, relleno = _PATOLOGICOS[nombre]
+    texto = cabeza + relleno * ((TOPE_TEXTO - len(cabeza)) // len(relleno))
+    t0 = time.perf_counter()
+    gases.parsear(texto)
+    assert time.perf_counter() - t0 < 0.5, nombre
+
+
+def test_el_tope_del_texto_de_un_informe_es_razonable():
+    assert 20_000 <= TOPE_TEXTO <= 50_000   # un informe real pesa unos pocos KB
+
+
+def test_el_arreglo_no_cambia_lo_que_se_lee():
+    # La etiqueta sigue valiendo con renglones en blanco (y blancos) antes, en medio del texto o al principio.
+    p = gases.parsear("\n\n  \n\t pH 7.30\nx\n\n \n  Lactato 2,1\n\n\nK+ 4\nRUT\n\n:\n\n12.345.678-5\n"
+                      "Petición \n:\n 123456\nFecha de Ingreso \n\n 04/09/2026 03:41\n")
+    assert p["valores"] == {"PH": 7.3, "LACTATO": 2.1, "K": 4.0}
+    assert (p["rut"], p["peticion"], p["fecha"], p["hora"]) == ("12.345.678-5", "123456", "2026-09-04", "03:41")
+    # Y sigue sin valer si la etiqueta no abre su renglón (el `^` de Diego).
+    assert gases.parsear("x pH 7.30\nfoo Lactato 2\n")["valores"] == {}
+
+
+def test_las_expresiones_nuevas_encuentran_lo_mismo_que_las_de_diego():
+    import random
+    import re
+    _S, SP = gases._S, gases._SIN_PALABRA
+    pares = [(re.compile("^" + _S + "*" + et, fl), patron) for (et, fl), (_, patron) in zip(
+        ((f"pH{_S}", re.M), (f"FIO2{SP}", re.M | re.I), (f"INR{SP}", re.M), (r"K\+", re.M)),   # orden de _CAMPOS
+        [c for c in gases._CAMPOS if c[0] in ("PH", "FIO2", "K", "INR")])]
+    pares += [(re.compile(rf"RUT{_S}*:?{_S}*([0-9][0-9.]{{4,}}{_S}?-?{_S}?[0-9kK]){SP}"), gases._RUT),
+              (re.compile(rf"Petici[oó]n{_S}*:?{_S}*([0-9]{{4,}})", re.I), gases._PETICION)]
+    piezas = ["\n", " ", "\t", " ", "pH", "PH", "FIO2", "K+", "INR", ":", "RUT", "Petición", "12.345.678", "1",
+              "-", "5", "k", "x"]
+    azar = random.Random(7)
+    for _ in range(20_000):
+        t = "".join(azar.choice(piezas) for _ in range(azar.randint(0, 14)))
+        for viejo, nuevo in pares:
+            a, b = viejo.search(t), nuevo.search(t)
+            assert (a and (a.end(), a.groups())) == (b and (b.end(), b.groups())), (nuevo.pattern, t)
+
+
+@con_bases
+def test_el_texto_se_lee_fuera_del_candado(importar, unidad, llave, monkeypatch):
+    dentro = {"si": False}
+    original_candado, original_parsear = gases.con_candado, gases.parsear
+
+    def candado(nombre, hacer):
+        def envuelto():
+            dentro["si"] = True
+            try:
+                return hacer()
+            finally:
+                dentro["si"] = False
+        return original_candado(nombre, envuelto)
+
+    def parsear(texto):
+        assert not dentro["si"], "parsear corrió bajo el candado"
+        return original_parsear(texto)
+
+    monkeypatch.setattr(gases, "con_candado", candado)
+    monkeypatch.setattr(gases, "parsear", parsear)
+    r = importar([{"archivo": "gsa1.pdf", "archivoId": "d1", "texto": _informe()}])
+    assert r["ok"] is True and len(r["data"]["importados"]) == 1, r

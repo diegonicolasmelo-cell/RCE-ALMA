@@ -34,7 +34,7 @@ from .vistas import DEMASIADO_GRANDE, OCUPADO, _largo_declarado, a_json, limite_
 registro_log = logging.getLogger("rce")
 
 EMAIL_IMPORTADOR = "importador-gases"
-TOPE_TEXTO = 200_000       # un informe del laboratorio pesa unos pocos KB
+TOPE_TEXTO = 50_000        # un informe del laboratorio pesa unos pocos KB (revisión PR #59: antes 200_000)
 TOPE_NOMBRE = 300
 TOPE_ERROR = 300
 

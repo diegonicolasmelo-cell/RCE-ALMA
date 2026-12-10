@@ -70,6 +70,34 @@ case "$(tar --version 2>/dev/null || true)" in
     tar --format=ustar --no-xattrs --no-acls --owner=0 --group=0 --numeric-owner \
       -rf "$TRABAJO/paquete.tar" -C "$TRABAJO/extra" servidor/VERSION ;;
 esac
+# Pantalla del RCE (bloque 4a, opcional): con RCE_KINE_DIR, la copia congelada del index.html de Diego entra al paquete
+# desde el commit y con el sha256 de servidor/rce/pantalla/diego/HUELLA (git show, nunca la carpeta de trabajo).
+if [ -n "${RCE_KINE_DIR:-}" ]; then
+  if ! HUELLA="$(git -C "$REPO" show "$COMPLETO:servidor/rce/pantalla/diego/HUELLA" 2>/dev/null)"; then
+    echo "El commit $CORTO no trae servidor/rce/pantalla/diego/HUELLA: sin pantalla del RCE." >&2
+    exit 1
+  fi
+  read -r D_COMMIT D_RUTA D_SHA <<< "$HUELLA"
+  mkdir -p "$TRABAJO/extra/servidor/rce/pantalla/diego"
+  D_ARCHIVO="$TRABAJO/extra/servidor/rce/pantalla/diego/index.html"
+  git -C "$RCE_KINE_DIR" show "$D_COMMIT:$D_RUTA" > "$D_ARCHIVO"
+  if command -v sha256sum >/dev/null 2>&1; then D_OBT="$(sha256sum "$D_ARCHIVO" | cut -d' ' -f1)"
+  else D_OBT="$(shasum -a 256 "$D_ARCHIVO" | cut -d' ' -f1)"; fi
+  if [ "$D_OBT" != "$D_SHA" ]; then
+    echo "La copia de $D_RUTA ($D_COMMIT) no calza con HUELLA: no se escribe el paquete." >&2
+    exit 1
+  fi
+  chmod 644 "$D_ARCHIVO"
+  TZ=UTC0 touch -t "$(TZ=UTC0 git -C "$REPO" log -1 --format=%cd --date=format-local:%Y%m%d%H%M.%S "$COMPLETO")" "$D_ARCHIVO"
+  case "$(tar --version 2>/dev/null || true)" in
+    *bsdtar*)
+      COPYFILE_DISABLE=1 tar --format ustar --no-xattrs --no-mac-metadata --no-acls --uid 0 --gid 0 --uname root \
+        --gname root -rf "$TRABAJO/paquete.tar" -C "$TRABAJO/extra" servidor/rce/pantalla/diego/index.html ;;
+    *)
+      tar --format=ustar --no-xattrs --no-acls --owner=0 --group=0 --numeric-owner \
+        -rf "$TRABAJO/paquete.tar" -C "$TRABAJO/extra" servidor/rce/pantalla/diego/index.html ;;
+  esac
+fi
 gzip -n -9 "$TRABAJO/paquete.tar"
 
 # Nada que no deba viajar: secretos, bases, entornos ni cachés.

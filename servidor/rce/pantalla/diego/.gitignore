@@ -1,0 +1,3 @@
+# La copia congelada del index.html de Diego NO se versiona aquí: la traen `manage.py rce_pantalla_traer` (desarrollo)
+# o empaquetar.sh con RCE_KINE_DIR (despliegue) desde el commit anotado en HUELLA; su sha256 se comprueba al servirla.
+index.html

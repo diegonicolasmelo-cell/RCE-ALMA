@@ -1,0 +1,130 @@
+#!/usr/bin/env node
+/*
+ * e2e mínimo de la pantalla del RCE servida por Django (bloque 4a de la etapa 4). Datos INVENTADOS.
+ *
+ *   NODE_PATH=<carpeta con playwright> node e2e/rce-pantalla.cjs
+ *
+ * Levanta Django (servidor/.venv, DEBUG, dos SQLite temporales), siembra (e2e/rce-pantalla-sembrar.py) y con
+ * Chromium: abre /rce/, entra con correo + PIN, ve las camas, guarda una evolución inventada por el api() de la
+ * pantalla (el adaptador: cookie + CSRF + patientId), comprueba que una pestaña vieja se rechaza (4b), que el
+ * <img onerror> sembrado NO se ejecuta con el adaptador y SÍ sin su neutralización (4c), y «Cambiar de persona».
+ * Necesita la copia congelada: `cd servidor && .venv/bin/python manage.py rce_pantalla_traer`.
+ */
+const { spawn, execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+const RAIZ = path.resolve(__dirname, "..");
+const SRV = path.join(RAIZ, "servidor");
+const PY = path.join(SRV, ".venv", "bin", "python");
+const PUERTO = 8000 + Math.floor(Math.random() * 900);
+const BASE = `http://127.0.0.1:${PUERTO}`;
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "rce-pantalla-e2e-"));
+const ENV = {
+  ...process.env, DEBUG: "true", SECRET_KEY: "e2e-no-secreto", KAPTUS_LLAVE_HASH: "", KAPTUS_PIMIENTA: "e2e-no-secreto",
+  DATABASE_URL: `sqlite:///${TMP}/default.sqlite3`, DATABASE_RCE_URL: `sqlite:///${TMP}/rce.sqlite3`,
+  RCE_LLAVE_IDENTIDAD: "e2e-no-secreto-identidad", RCE_LLAVE_HUELLA_RUT: "e2e-no-secreto-huella",
+  MOVIL_PIMIENTA: "e2e-no-secreto-pimienta", RCE_API_TOKEN_CUERPO: "false",
+};
+const CORREO = "kine.e2e@inventado.test", PIN = "2468";
+let fallas = 0;
+function ok(cond, texto) { console.log((cond ? "  ✓ " : "  ✗ ") + texto); if (!cond) fallas++; }
+function manage(args, extra) { return execFileSync(PY, ["manage.py", ...args], { cwd: SRV, env: { ...ENV, ...extra }, encoding: "utf8" }); }
+// waitForFunction evalúa un texto y la CSP (sin 'unsafe-eval') lo prohíbe: se sondea con evaluate.
+async function esperar(pag, fn, arg, ms = 20000) {
+  const fin = Date.now() + ms;
+  while (Date.now() < fin) { if (await pag.evaluate(fn, arg).catch(() => false)) return; await new Promise((r) => setTimeout(r, 150)); }
+  throw new Error("No llegó a tiempo: " + String(fn).slice(0, 80));
+}
+const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__dirname, "rce-pantalla-sembrar.py"), "utf8")], extra);
+
+(async () => {
+  manage(["migrate", "-v0"]);
+  manage(["migrate", "--database", "rce", "-v0"]);
+  sembrar({});
+  const srv = spawn(PY, ["manage.py", "runserver", `127.0.0.1:${PUERTO}`, "--noreload"], { cwd: SRV, env: ENV, stdio: ["ignore", "ignore", "pipe"] });
+  let log = ""; srv.stderr.on("data", (d) => { log += d; });
+  const navegador = await chromium.launch();
+  try {
+    for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + "/salud")).ok) break; } catch (_) {} await new Promise((r) => setTimeout(r, 200)); }
+    const pagina = await navegador.newPage();
+    const errores = []; pagina.on("pageerror", (e) => errores.push(String(e)));
+    const r = await pagina.goto(BASE + "/rce/");
+    ok(r.status() === 200, "GET /rce/ responde 200");
+    const csp = r.headers()["content-security-policy"] || "";
+    ok(/frame-ancestors 'none'/.test(csp) && r.headers()["x-frame-options"] === "DENY", "CSP y X-Frame-Options");
+    await pagina.waitForSelector("#rceIng.on", { timeout: 10000 });
+    ok(await pagina.evaluate(() => typeof DB === "undefined" || DB.length === 0), "sin sesión no se cargan camas");
+    await pagina.fill("#rceCorreo", CORREO);
+    await pagina.fill("#rcePin", "0000");
+    await pagina.click("#rceEntrar");
+    await esperar(pagina, () => /incorrecto/.test(document.querySelector("#rceIngMsg").textContent));
+    ok(true, "PIN errado: «Correo o PIN incorrecto»");
+    await pagina.fill("#rcePin", PIN);
+    await pagina.click("#rceEntrar");
+    await esperar(pagina, () => typeof DB !== "undefined" && DB.length === 3);
+    ok(!(await pagina.isVisible("#rceIng.on")), "entra con correo + PIN y se cierra el ingreso");
+    await esperar(pagina, () => /Paciente/.test(document.querySelector("#bedGrid").innerText));
+    ok(true, "ve las camas (cama 1 con su paciente en la grilla)");
+    ok(/KE2E/.test(await pagina.innerText("#rceCambiar")), "botón «Cambiar de persona» con la firma");
+    const cookies = await pagina.context().cookies();
+    const galleta = cookies.find((c) => c.name === "rce_sesion");
+    ok(galleta && galleta.httpOnly && galleta.sameSite === "Strict", "cookie de sesión HttpOnly + SameSite=Strict");
+    ok(await pagina.evaluate(() => !document.cookie.includes("rce_sesion")), "el JS de la página no ve la sesión");
+
+    // 4c: XSS almacenado (NOMBRE y DIAGNOSTICO con <img onerror>)
+    await pagina.waitForTimeout(800);
+    ok(await pagina.evaluate(() => window.__xss === undefined), "4c: el <img onerror> sembrado NO se ejecuta");
+    ok(/‹img/.test(await pagina.innerText("#bedGrid")), "4c: se ve como texto («‹img…»)");
+
+    // Guardar una evolución inventada por el api() de la pantalla
+    const hoy = await pagina.evaluate(() => (typeof v === "function" && v("gDate")) || hoy());
+    const turno = await pagina.evaluate(() => SHIFT);
+    await pagina.evaluate(() => abrirPanel("1", false));
+    const guardado = await pagina.evaluate((tk) => api("GUARDAR_EVOLUCION", { ID_CAMA: "1", TURNO_KEY: tk,
+      PLAN_FIRMA_KINE: "KE2E", PLAN_NOTA_TURNO: "Evolución inventada e2e" }).then((d) => ({ ok: true, d }), (e) => ({ ok: false, e: e.message })), `${hoy}-${turno}`);
+    ok(guardado.ok, "guarda una evolución inventada" + (guardado.ok ? "" : ": " + guardado.e));
+    const evos = await pagina.evaluate((f) => api("GET_EVOS_DEL_DIA", { fecha: f }), hoy);
+    ok(Array.isArray(evos) && evos.some((e) => String(e.ID_CAMA) === "1" && e.PLAN_FIRMA_KINE === "KE2E"), "la evolución vuelve con la firma de la sesión");
+
+    // 4b: una pestaña vieja (la cama cambió de paciente después de abrir el formulario) se rechaza
+    await pagina.evaluate(() => abrirPanel("1", false));
+    sembrar({ E2E_PASO: "cambiar_paciente" });
+    const vieja = await pagina.evaluate((tk) => api("GUARDAR_EVOLUCION", { ID_CAMA: "1", TURNO_KEY: tk, PLAN_FIRMA_KINE: "KE2E" })
+      .then(() => "guardó", (e) => e.message), `${hoy}-${turno}`);
+    ok(/otro paciente/.test(vieja), "4b: GUARDAR_EVOLUCION de una pestaña vieja se rechaza («" + vieja.slice(0, 60) + "…»)");
+    const escala = await pagina.evaluate(() => api("EPISODIO_ESCALA", { idCama: "1", escala: "ECF", valor: "3", items: "" })
+      .then(() => "guardó", (e) => e.message));
+    ok(/otro paciente/.test(escala), "4b: EPISODIO_ESCALA con el paciente de la pantalla vieja se rechaza");
+
+    // Cambiar de persona
+    await pagina.click("#rceCambiar");
+    await pagina.waitForSelector("#rceIng.on");
+    ok((await pagina.inputValue("#rceCorreo")) === "", "«Cambiar de persona» cierra la sesión y pide correo + PIN");
+    const tras = await pagina.evaluate(() => fetch("/rce/api", { method: "POST", body: JSON.stringify({ accion: "WHOAMI", datos: {}, token: "" }) }).then((r) => r.json()));
+    ok(tras.ok === false, "tras cambiar de persona el servidor ya no atiende la sesión anterior");
+
+    // 4c sin la neutralización del adaptador: el mismo dato SÍ se ejecuta (prueba de que el riesgo es real)
+    const otra = await navegador.newPage();
+    await otra.route(BASE + "/rce/", async (ruta) => {
+      const resp = await ruta.fetch();
+      const cuerpo = (await resp.text()).replace("var ETIQUETA = /<(?!\\/?b>)(?=[A-Za-z\\/!?])/g;", "var ETIQUETA = /(?!)/g;");
+      await ruta.fulfill({ response: resp, body: cuerpo });
+    });
+    await otra.goto(BASE + "/rce/");
+    await otra.fill("#rceCorreo", CORREO); await otra.fill("#rcePin", PIN); await otra.click("#rceEntrar");
+    await esperar(otra, () => typeof DB !== "undefined" && DB.length === 3);
+    await otra.waitForTimeout(1500);
+    const n = await otra.evaluate(() => window.__xss);
+    ok(n > 0, `4c: sin la neutralización el <img onerror> SÍ se ejecuta (${n} veces) — la mitigación hace falta`);
+    ok(errores.length === 0, "sin errores de JS en la página" + (errores.length ? ": " + errores.slice(0, 2).join(" | ") : ""));
+  } finally {
+    await navegador.close();
+    srv.kill();
+    fs.rmSync(TMP, { recursive: true, force: true });
+  }
+  if (fallas) { console.log(`\n${fallas} comprobación(es) fallaron.\n` + log.split("\n").filter((l) => /Error|Traceback/.test(l)).slice(0, 10).join("\n")); process.exit(1); }
+  console.log("\nTodo bien.");
+})().catch((e) => { console.error(e); process.exit(1); });

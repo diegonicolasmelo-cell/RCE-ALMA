@@ -120,7 +120,9 @@ def test_las_tablas_clinicas_comparan_texto_byte_a_byte():
             "SELECT TABLE_NAME, TABLE_COLLATION FROM information_schema.TABLES "
             "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'rce\\_%%'")
         colaciones = dict(cursor.fetchall())
-    assert len(colaciones) == len(esquema.hojas()) + 4
+    # Una tabla por modelo de la app (las de las hojas más las propias: propiedades, huérfanas, accesos, candados, cola…).
+    from django.apps import apps
+    assert len(colaciones) == len(list(apps.get_app_config("rce").get_models()))
     assert set(colaciones.values()) == {"utf8mb4_nopad_bin"}
     models.Config.objects.create(fila=2, CLAVE="a1")
     models.Config.objects.create(fila=3, CLAVE="A1")

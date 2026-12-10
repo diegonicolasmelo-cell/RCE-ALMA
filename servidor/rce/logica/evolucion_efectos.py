@@ -1,13 +1,18 @@
 """Lo que un guardado de evolución deja fuera de EVOLUCIONES (commit de Diego 499358a):
 `_guardarProcedimientosInterno` y `_clasificarProcedimiento` (svc_procedimientos.gs), `_timelineDelGuardado`
 (svc_timeline.gs), `_evalDesdeEvolucion`, `_evalRegistrarInterno` y `_cultivoALaSerie` (svc_evaluaciones.gs) y
-`_registrarReintubacion` / `_tiempoExtubado` (svc_evoluciones.gs). Todo corre dentro del candado de quien llama."""
+`_registrarReintubacion` / `_tiempoExtubado` (svc_evoluciones.gs). Todo corre dentro del candado de quien llama.
+
+Diferencias deliberadas (revisión de seguridad del PR #51, en servidor/LEEME.md): un `repo.actualizar` que no encuentra
+su fila lanza (`exigir`) y revierte el guardado; una evaluación corregida en el mismo turno reemplaza a la anterior
+(la anterior queda ANULADA y su hito sale del timeline) en vez de sumar una segunda; `quitar_reintubacion` borra la
+fila de REINTUBACIONES del turno cuando se re-guarda con EXT_REINTUB desmarcado."""
 import re
 
 from . import fechas, ids, js, repo
 from .camas import _sincronizar_timeline_cama, completa, flotante, leer_donde
 from .config import es_verdadero
-from .evolucion_comun import s, ts_evento_turno
+from .evolucion_comun import exigir, s, ts_evento_turno
 
 # --- Procedimientos -------------------------------------------------------------------------------------------------
 
@@ -234,15 +239,35 @@ def _eval_registrar(d: dict, ctx: dict, *, ahora) -> bool:
         if "firma" in defn:
             campos[defn["firma"]] = firma
         if campos:
-            repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, campos)
-    repo.insertar("TIMELINE", {
+            exigir(repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, campos), "la cama " + id_cama)
+    fila_hito = {
         "ID_HITO": ids.nuevo_uid("HITO", ahora), "ID_CAMA": id_cama, "PATIENT_ID": pid, "FECHA": d["fecha"],
         "TURNO": d["turno"], "TIPO": "evaluacion",
         "TEXTO": "📐 " + _NOMBRE.get(escala, escala) + " " + total + (f" ({firma})" if firma else ""),
         "AUTOR": firma, "AUTOR_EMAIL": js.o(ctx.get("email"), ""), "TIMESTAMP": fechas.ahora_ts(ahora),
-        "DATOS_JSON": js.stringify({"escala": escala, "total": total, "firma": firma, "fecha": d["fecha"]})})
+        "DATOS_JSON": js.stringify({"escala": escala, "total": total, "firma": firma, "fecha": d["fecha"]})}
+    repo.insertar("TIMELINE", fila_hito)
     _sincronizar_timeline_cama(id_cama)
     return True
+
+
+def _eval_reemplazada(e: dict) -> None:
+    """La evaluación que una corrección del mismo turno deja atrás: ANULADA (no se borra) y su hito fuera."""
+    exigir(repo.actualizar("EVALUACIONES", "ID_EVAL", js.texto(e["ID_EVAL"]), {"ANULADA": True}), "la evaluación")
+
+    def es_su_hito(h):
+        if js.texto(h["TIPO"]) != "evaluacion" or js.texto(h["ID_CAMA"]) != js.texto(e["ID_CAMA"]) \
+                or s(h["PATIENT_ID"]) != s(e["PATIENT_ID"]) or js.texto(h["FECHA"]) != js.texto(e["FECHA"]) \
+                or js.texto(h["TURNO"]) != js.texto(e["TURNO"]):
+            return False
+        try:
+            dj = js.parse(s(h["DATOS_JSON"]) or "{}")
+        except ValueError:
+            return False
+        return isinstance(dj, dict) and dj.get("escala") == e["ESCALA"] and js.texto(dj.get("total")) == js.texto(e["TOTAL"])
+    filas = [f for f, h in repo.leer_con_fila("TIMELINE") if es_su_hito(completa("TIMELINE", h))]
+    if filas:
+        repo.borrar_filas("TIMELINE", filas[:1])
 
 
 _AUSENTE = object()
@@ -275,12 +300,16 @@ def eval_desde_evolucion(evo, id_cama, id_evolucion, ctx, *, ahora) -> None:
     for escala, total, items in pares:
         if total is None or (isinstance(total, str) and total == ""):
             continue
-        ya = any(e["ESCALA"] == escala and not es_verdadero(e["ANULADA"]) and js.texto(e["TOTAL"]) == js.texto(total)
-                 for e in leer_donde("EVALUACIONES", "ID_EVOLUCION", js.texto(id_evolucion)))
-        if ya:
+        mias = [e for e in leer_donde("EVALUACIONES", "ID_EVOLUCION", js.texto(id_evolucion))
+                if e["ESCALA"] == escala and not es_verdadero(e["ANULADA"])]
+        if any(js.texto(e["TOTAL"]) == js.texto(total) for e in mias):
             continue
-        _eval_registrar({"idCama": id_cama, "escala": escala, "total": total, "items": items, "firma": firma,
-                         "fecha": fecha, "turno": turno, "idEvolucion": id_evolucion}, ctx, ahora=ahora)
+        d = {"idCama": id_cama, "escala": escala, "total": total, "items": items, "firma": firma,
+             "fecha": fecha, "turno": turno, "idEvolucion": id_evolucion}
+        if _eval_registrar(d, ctx, ahora=ahora) and mias:
+            for e in mias:
+                _eval_reemplazada(e)
+            _sincronizar_timeline_cama(id_cama)
     _cultivo_a_la_serie(evo, id_cama, id_evolucion, firma, fecha, turno, ctx, ahora=ahora)
 
 
@@ -309,7 +338,8 @@ def _cultivo_a_la_serie(evo, id_cama, id_evolucion, firma, fecha, turno, ctx, *,
         if mia is None:
             _eval_registrar({**base, "total": total, "items": det}, ctx, ahora=ahora)
         elif js.texto(mia["TOTAL"]) != total or s(mia["ITEMS_JSON"]) != js.stringify(det):
-            repo.actualizar("EVALUACIONES", "ID_EVAL", js.texto(mia["ID_EVAL"]), {"TOTAL": total, "ITEMS_JSON": js.stringify(det)})
+            exigir(repo.actualizar("EVALUACIONES", "ID_EVAL", js.texto(mia["ID_EVAL"]),
+                                   {"TOTAL": total, "ITEMS_JSON": js.stringify(det)}), "la evaluación")
         return
     if not res:
         return
@@ -322,7 +352,8 @@ def _cultivo_a_la_serie(evo, id_cama, id_evolucion, firma, fecha, turno, ctx, *,
         except ValueError:
             it = {}
         it["resultadoFecha"], it["resultadoFirma"] = fecha, firma
-        repo.actualizar("EVALUACIONES", "ID_EVAL", js.texto(p["ID_EVAL"]), {"TOTAL": res, "ITEMS_JSON": js.stringify(it)})
+        exigir(repo.actualizar("EVALUACIONES", "ID_EVAL", js.texto(p["ID_EVAL"]),
+                               {"TOTAL": res, "ITEMS_JSON": js.stringify(it)}), "la evaluación")
         return
     if serie and js.texto(serie[-1]["TOTAL"]) == res:
         return
@@ -367,3 +398,8 @@ def registrar_reintubacion(evo, id_cama, id_evolucion, fecha, turno, ctx, evos, 
             "HORA_REINTUBACION": js.o(evo.get("REINTUB_HORA"), evo.get("EXT_HORA"), ""),
             "KINESIOLOGO": js.o(evo.get("PLAN_FIRMA_KINE"), ""), "AUTOR_EMAIL": js.o(ctx.get("email"), "")}
     repo.upsert("REINTUBACIONES", "ID_REINTUB", fila)
+
+
+def quitar_reintubacion(id_evolucion) -> int:
+    """La fila de REINTUBACIONES de este turno, si el re-guardado ya no marca la reintubación."""
+    return repo.borrar("REINTUBACIONES", "ID_REINTUB", js.texto(id_evolucion) + "_REINTUB")

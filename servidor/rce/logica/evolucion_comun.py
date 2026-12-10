@@ -475,7 +475,17 @@ def sync_cama_desde_evolucion(id_cama, cama, evo, turno, turno_key, fecha, patie
             nueva[k] = "" if x is None else x
         repo.escribir_fila("CAMAS_ESTADO", fila_cama, nueva)
     else:
-        repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, campos)
+        exigir(repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, campos), "la cama " + js.texto(id_cama))
+
+
+class EscrituraFallida(RuntimeError):
+    """Un `repo.actualizar` no encontró la fila que debía cambiar (revisión de seguridad del PR #51): se lanza para
+    que `con_candado` revierta todo el guardado en vez de seguir con la escritura a medias."""
+
+
+def exigir(hecho: bool, que: str) -> None:
+    if not hecho:
+        raise EscrituraFallida(que)
 
 
 def cama_completa(id_cama):

@@ -11,7 +11,17 @@ Además de Diego (decisiones 2d-2, en servidor/LEEME.md):
   Sheets: lo que Apps Script tampoco podría guardar). Solo los identificadores (cama, turno) y la firma tienen tipo.
 - La firma: `autorizar` ya exige que PLAN_FIRMA_KINE sea la del kinesiólogo de la sesión (como Diego); si falta,
   Diego rechaza («Falta firma del kinesiólogo») y la auditoría registra al kine de `ctx`.
-- Ninguna de las dos entrega nombre ni RUT (la respuesta trae ids y el texto clínico, que no los lleva)."""
+- Ninguna de las dos entrega nombre ni RUT (la respuesta trae ids y el texto clínico, que no los lleva).
+- Revisión de seguridad del PR #51: un JSON en texto (`*_JSON`, TEXTO_BLOQUES) anidado más de
+  `topes.PROFUNDIDAD_MAX` niveles, y un número que no es finito, pasa de `NUMERO_MAX` en valor absoluto o trae
+  dígitos que no son ASCII en un campo numérico (toda llave que no sea una columna de texto de EVOLUCIONES ni un
+  texto de paso conocido), son VALIDACION antes de escribir nada (antes respondían INTERNO: RecursionError,
+  OverflowError o el desborde de una columna entera). PATIENT_ID solo texto."""
+import math
+import re
+from functools import lru_cache
+
+from rce import esquema
 from rce.logica import evolucion_escritura as escritura
 
 from .. import topes
@@ -21,15 +31,60 @@ TOPE_CAMPO = 5000
 TOPE_TEXTO = 50000
 _LARGOS = ("TEXTO_GENERADO", "TEXTO_AUTO", "TEXTO_BLOQUES", "PLAN_PLANES", "PLAN_NOTA_TURNO")
 _IDS = frozenset(("ID_CAMA", "idCama", "TURNO_KEY", "turnoKey"))
-_SOLO_TEXTO = frozenset(("PLAN_FIRMA_KINE", "TEXTO_GENERADO", "TEXTO_AUTO", "TEXTO_BLOQUES", "tipo", "patientId"))
+NUMERO_MAX = 1e15       # bajo 2**53 (enteros exactos de JS) y bajo el tope de una columna BIGINT
+_NUMERO = re.compile(r"\s*[+-]?(?:Infinity|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)\s*")
+_TEXTOS_DE_PASO = frozenset(("PAC_NOMBRE", "PAC_RUT", "PAC_COD_HOSPITAL", "PAC_RESIDENTE", "PAC_COD", "PAC_FECHA_INGRESO",
+                             "PAC_HORA_INGRESO", "TRANS_MOTIVO", "PATIENT_ID", "patientId", "tipo"))
+_SOLO_TEXTO = frozenset(("PLAN_FIRMA_KINE", "TEXTO_GENERADO", "TEXTO_AUTO", "TEXTO_BLOQUES", "tipo", "patientId",
+                         "PATIENT_ID"))
 
 
 def _revisar(datos) -> "dict | None":
     if not isinstance(datos, dict):
         return None
     t = {k: (TOPE_TEXTO if (k in _LARGOS or str(k).endswith("_JSON")) else TOPE_CAMPO) for k in datos}
-    t.update({k: 40 for k in _IDS}, PLAN_FIRMA_KINE=200, tipo=40, patientId=80)
-    return topes.revisar(datos, t, _SOLO_TEXTO, _IDS)
+    t.update({k: 40 for k in _IDS}, PLAN_FIRMA_KINE=200, tipo=40, patientId=80, PATIENT_ID=80)
+    return topes.revisar(datos, t, _SOLO_TEXTO, _IDS) or _revisar_numeros_y_json(datos)
+
+
+def _es_texto_libre(clave) -> bool:
+    if clave in _SOLO_TEXTO or clave in _LARGOS or clave in _IDS or clave in _TEXTOS_DE_PASO:
+        return True
+    if str(clave).endswith("_JSON"):
+        return True
+    tipo = _tipos_evo().get(clave)
+    return tipo is not None and tipo not in esquema.TIPOS_NUMERICOS and tipo != "bool"
+
+
+@lru_cache(maxsize=1)
+def _tipos_evo() -> dict:
+    return {c.nombre: c.tipo for c in esquema.hoja("EVOLUCIONES").columnas}
+
+
+def _revisar_numeros_y_json(datos: dict) -> "dict | None":
+    for clave, valor in datos.items():
+        nombre = str(clave)[:40]
+        if isinstance(valor, str) and (str(clave).endswith("_JSON") or clave == "TEXTO_BLOQUES"):
+            if topes.profundidad_json(valor) > topes.PROFUNDIDAD_MAX:
+                return topes._err(f"El campo «{nombre}» está anidado demasiado hondo.")
+            continue
+        if _es_texto_libre(clave):
+            continue
+        if isinstance(valor, bool) or valor is None:
+            continue
+        if isinstance(valor, (int, float)):
+            n = float(valor) if not isinstance(valor, int) or abs(valor) < 10 ** 300 else math.inf
+        elif isinstance(valor, str):
+            if any(ch.isdigit() and not ch.isascii() for ch in valor):
+                return topes._err(f"El campo «{nombre}» solo acepta dígitos 0-9.")
+            if not _NUMERO.fullmatch(valor):
+                continue
+            n = math.inf if "Infinity" in valor else float(valor)
+        else:
+            continue
+        if not math.isfinite(n) or abs(n) > NUMERO_MAX:
+            return topes._err(f"El campo «{nombre}» trae un número fuera de rango.")
+    return None
 
 
 @accion("GUARDAR_EVOLUCION", auditada=True)

@@ -11,7 +11,7 @@ from tens.formato import es_numero
 
 _MAX_SEGURO = 2 ** 53
 _INDICE = re.compile(r"^(0|[1-9][0-9]*)$")
-_ENTERO = re.compile(r"^[+-]?\d+")
+_ENTERO = re.compile(r"^[+-]?\d+", re.ASCII)
 # Espacios que quita String.prototype.trim y que parseInt salta al principio.
 _ESPACIOS_JS = "\t\n\v\f\r              " \
                "    　﻿"

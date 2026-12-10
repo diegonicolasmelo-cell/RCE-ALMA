@@ -3,7 +3,13 @@
 
 Como Diego: una plantilla es de una persona (su firma, que manda el cliente en `dueno`) o de la UNIDAD (exige la
 sesión de coordinación, `datos.token`); nada se borra (se retira con ACTIVO=false); los comodines salen solo del
-catálogo. Las dos escrituras corren bajo el candado de escritura del RCE (`conLock` de Diego)."""
+catálogo. Las dos escrituras corren bajo el candado de escritura del RCE (`conLock` de Diego).
+
+Diferencia deliberada (revisión de seguridad del PR #51): Diego confía en el `dueno` que manda el cliente («sin login
+no hay cómo probar que quien manda MCC es MCC»). Aquí hay sesión: una plantilla personal solo se guarda o retira si
+`dueno` es la firma de la sesión (`ctx`), y ACTUALIZADO_POR sale de la sesión (la de coordinación para las de la
+UNIDAD). Los rechazos de Diego van antes, con su mismo mensaje; este es el último. La pantalla manda como dueño
+`_plantFirma()` (la firma del formulario, que `autorizar` ya exige que sea la de la sesión) o UNIDAD."""
 import re
 
 from rce.enrutador import ALIAS
@@ -51,12 +57,17 @@ def comodines_malos(cuerpo: str) -> str:
     return ", ".join("{" + k + "}" for k in _COMODIN.findall(cuerpo) if js.recortar(k).lower() not in COMODINES)
 
 
+def _firma_de_sesion(ctx) -> str:
+    """La firma del kinesiólogo de la sesión, como se comparan los dueños (sin espacios, en mayúsculas)."""
+    return js.recortar(_s((ctx or {}).get("firma"))).upper()
+
+
 def _cuantas() -> int:
     """repoLeerTodos('PLANTILLAS_EVOLUCION').length, contado por la base."""
     return modelo(HOJA).objects.using(ALIAS).count()
 
 
-def guardar(datos: dict, ahora) -> dict:
+def guardar(datos: dict, ahora, ctx: "dict | None" = None) -> dict:
     """plantillaGuardar: crea o edita. datos: {id?, dueno, caso, nombre, cuerpo, token?}."""
     def hacer():
         dueno = js.recortar(_s(datos.get("dueno"))).upper()
@@ -96,10 +107,14 @@ def guardar(datos: dict, ahora) -> dict:
                 return err("Esa plantilla ya no existe.", NO_ENCONTRADO)
             if js.texto(previa["DUENO"]) != dueno:
                 return err("No puedes editar la plantilla de otra persona: cópiala como tuya.", NO_AUTORIZADO)
+        mia = _firma_de_sesion(ctx)
+        if dueno != "UNIDAD" and dueno != mia:
+            return err(f"No puedes guardar una plantilla a nombre de {dueno}: tu firma es {mia or '(ninguna)'}.",
+                       NO_AUTORIZADO)
         fila = {"ID": id_ or ids.nuevo_uid("pl", ahora), "DUENO": dueno, "CASO": caso, "NOMBRE": nombre,
                 "CUERPO": cuerpo, "ACTIVO": True,
                 "ORDEN": previa["ORDEN"] if previa is not None else _cuantas() + 1,
-                "ACTUALIZADO": fechas.ahora_ts(ahora), "ACTUALIZADO_POR": firma or dueno}
+                "ACTUALIZADO": fechas.ahora_ts(ahora), "ACTUALIZADO_POR": firma or mia}
         repo.upsert(HOJA, "ID", fila)
         return ok({"id": fila["ID"], "plantilla": {
             "id": fila["ID"], "dueno": dueno, "caso": caso, "nombre": nombre, "cuerpo": cuerpo, "activo": True,
@@ -108,7 +123,7 @@ def guardar(datos: dict, ahora) -> dict:
     return con_candado("plantillaGuardar", hacer)
 
 
-def desactivar(datos: dict, ahora) -> dict:
+def desactivar(datos: dict, ahora, ctx: "dict | None" = None) -> dict:
     """plantillaDesactivar: retira (ACTIVO=false; nada se borra) la propia, o la de la unidad con la sesión de
     coordinación."""
     def hacer():
@@ -117,13 +132,21 @@ def desactivar(datos: dict, ahora) -> dict:
         if p is None:
             return err("Esa plantilla no existe.", NO_ENCONTRADO)
         dueno = js.recortar(_s(datos.get("dueno"))).upper()
+        mia = _firma_de_sesion(ctx)
         if js.texto(p["DUENO"]) == "UNIDAD":
             g = coordinacion.exigir_sesion(datos.get("token"), ahora)
             if not g.get("ok"):
                 return g
+            por = js.o(g.get("firma"), "coordinacion")
         elif js.texto(p["DUENO"]) != dueno:
             return err("Solo el dueño de la plantilla puede retirarla.", NO_AUTORIZADO)
-        repo.actualizar(HOJA, "ID", id_, {"ACTIVO": False, "ACTUALIZADO": fechas.ahora_ts(ahora),
-                                          "ACTUALIZADO_POR": dueno or "coordinacion"})
+        elif dueno != mia:
+            return err(f"No puedes retirar una plantilla a nombre de {dueno}: tu firma es {mia or '(ninguna)'}.",
+                       NO_AUTORIZADO)
+        else:
+            por = mia
+        if not repo.actualizar(HOJA, "ID", id_, {"ACTIVO": False, "ACTUALIZADO": fechas.ahora_ts(ahora),
+                                                 "ACTUALIZADO_POR": por}):
+            raise RuntimeError("plantilla sin fila")
         return ok({"id": id_, "accion": "plantilla_retirada", "entidad": HOJA})
     return con_candado("plantillaDesactivar", hacer)

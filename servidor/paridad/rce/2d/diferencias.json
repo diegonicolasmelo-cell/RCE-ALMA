@@ -5,6 +5,12 @@
    "ruta": "hojas.AUDIT_LOG[0].USUARIO_EMAIL",
    "motivo": "La misma diferencia de 2b (revisión de seguridad del PR #46): la fila COORD_ENTRADA del paso 0 registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion»; la cuenta de coordinación sigue en FIRMA e ID_ENTIDAD. Las filas de PLANTILLA_GUARDAR/RETIRAR son idénticas a Diego.",
    "esperadoDjango": "kine.uno@inventado.test"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.PLANTILLAS_EVOLUCION[1].ACTUALIZADO_POR",
+   "motivo": "Revisión de seguridad del PR #51: ACTUALIZADO_POR sale de la sesión, no del cliente. Al retirar la plantilla de la UNIDAD (paso 23, sin `dueno`) Diego escribe «coordinacion»; Django escribe la firma de la sesión de coordinación que autorizó el retiro (MCC, la de coord1).",
+   "esperadoDjango": "MCC"
   }
  ],
  "2_01_minimo": [
@@ -27,6 +33,178 @@
    "ruta": "hojas.CAMAS_ESTADO[1].VA_PREV_DIAS",
    "motivo": "Regla filas_ralas_del_simulador, en un re-guardado o una anulación (anularEvento también lee la fila entera): Diego fusiona la fila previa leída con repoLeerFila; en Apps Script (esquemaFilaAObjeto) trae todas las columnas, VA_EXTERNO incluida y vacía, así `evo.VA_EXTERNO === undefined` es falso y _syncCamaDesdeEvolucion escribe 0; el simulador guarda solo las celdas escritas, VA_EXTERNO queda undefined y escribe ''. Django da lo de Apps Script.",
    "esperadoDjango": 0
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "Revisión de seguridad del PR #51: cada ANULAR_EVENTO que sale bien deja antes de su fila de auditoría una fila ANULAR_EVENTO_COPIA con la copia de lo que borró (grupo de columnas, PROC_JSON, estado final de la vía aérea) en RESUMEN, que se guarda cifrado. Diego no la deja y el borrado no se puede deshacer. Son 3 filas más (pasos 4, 8 y 10); el resto de AUDIT_LOG es idéntico al oráculo, corrido un lugar.",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_EVOLUCION",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "1",
+     "PATIENT_ID": "pid-inventado-1",
+     "RESUMEN": "crear"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "1",
+     "PATIENT_ID": "",
+     "RESUMEN": "Faltan idCama/turnoKey/tipo."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "1",
+     "PATIENT_ID": "",
+     "RESUMEN": "Tipo de evento desconocido: otro"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "1",
+     "PATIENT_ID": "",
+     "RESUMEN": "No existe evolución para ese turno."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_COPIA",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "CAMA_1_2026-12-10-Dia",
+     "PATIENT_ID": "pid-inventado-1",
+     "RESUMEN": "{\"tipos\":[\"pve_ext\",\"reintub\"],\"turnoKey\":\"2026-12-10-Dia\",\"antes\":{\"PVE_RESULTADO\":\"superada\",\"PVE_VAL\":\"si\",\"EXT_OCURRIO\":true,\"EXT_HORA\":\"10:00\",\"EXT_TIPO\":\"con_protocolo\",\"EXT_PE_MODO\":\"MR\",\"REINTUB_TOT_N\":\"8\",\"REINTUB_TOT_CM\":\"23\",\"REINTUB_MODO\":\"ACVC\",\"REINTUB_PARAMS\":\"VT 400\",\"REINTUB_HORA\":\"11:30\",\"EXT_REINTUB\":true,\"EXT_REINTUB_RAZ\":\"Falla respiratoria inventada\",\"N_REINTUB\":\"1\",\"PROC_JSON\":\"[\\\"PVE\\\",\\\"EXTUBACIÓN C/PROTOCOLO\\\",\\\"REINTUBACIÓN\\\"]\",\"VENT_VIA_AEREA_FINAL\":\"TOT\",\"VENT_SOPORTE_FINAL\":\"VM\"}}"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "1",
+     "PATIENT_ID": "pid-inventado-1",
+     "RESUMEN": "anular_pve_ext+reintub"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_EVOLUCION",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
+     "RESUMEN": "crear"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-11 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_EVOLUCION",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
+     "RESUMEN": "crear"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-11 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "",
+     "RESUMEN": "Solo se puede anular un evento desde la ÚLTIMA evolución del paciente (hay 1 turnos posteriores que se construyeron sobre este estado)."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-11 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_COPIA",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "CAMA_2_2026-12-11-Dia",
+     "PATIENT_ID": "pid-inventado-2",
+     "RESUMEN": "{\"tipos\":[\"cambio_tot\"],\"turnoKey\":\"2026-12-11-Dia\",\"antes\":{\"TOT_CAMBIO\":true,\"TOT_CAMBIO_MOTIVO\":\"fuga inventada\",\"PROC_JSON\":\"[\\\"TQT\\\"]\"}}"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-11 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
+     "RESUMEN": "anular_cambio_tot"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-12 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_EVOLUCION",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
+     "RESUMEN": "crear"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-12 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_COPIA",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "CAMA_2_2026-12-12-Dia",
+     "PATIENT_ID": "pid-inventado-2",
+     "RESUMEN": "{\"tipos\":[\"decan\"],\"turnoKey\":\"2026-12-12-Dia\",\"antes\":{\"DECAN_OCURRIO\":true,\"DECAN_TIPO\":\"protocolo\",\"DECAN_QUEDA_DISP\":\"naricera\",\"DECAN_QUEDA_FLUJO\":\"2 L\",\"DECAN_QUEDA_SPO2\":\"96\",\"PROC_JSON\":\"[\\\"DECANULACIÓN\\\"]\",\"VENT_VIA_AEREA_FINAL\":\"Natural\"}}"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-12 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
+     "RESUMEN": "anular_decan"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-11 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_EVOLUCION",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "1",
+     "PATIENT_ID": "pid-inventado-1",
+     "RESUMEN": "crear"
+    }
+   ]
   }
  ],
  "2_05_ingreso_rotacion": [

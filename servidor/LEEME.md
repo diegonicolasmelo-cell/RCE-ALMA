@@ -1877,7 +1877,9 @@ cd servidor && .venv/bin/pytest -q movil/pruebas/test_meta7.py   # lo mismo que 
 - (b) `manage.py meta7_turno` (se niega sin DEBUG; bases SQLite temporales que borra) repite el turno contra
   `/movil/exec` y `POST /rce/api` con los dos corredores de paridad y compara en tres facetas: **lo que baja al
   teléfono** (respuestas de la puerta y bajada final), **lo que muestra el RCE** (respuestas de `/rce/api` y la vista
-  de Kaptus por episodio y turno) y **lo guardado** (hojas y propiedades de datos).
+  de Kaptus por episodio y turno) y **lo guardado** (hojas y propiedades de datos). La pantalla entra como la
+  servida por Django (bloque 4a): sesión de pantalla solo en la cookie `rce_sesion`, CSRF de verdad, sin `token` en el
+  cuerpo; la prueba apaga `RCE_API_TOKEN_CUERPO` (como en producción) para que no lo tape.
 - Resultado hoy (10-dic-2026): **las tres facetas iguales, 0 diferencias declaradas.** Se compara con las reglas de
   equivalencia ya documentadas de los bloques 1 y 2 (`movil/pruebas/paridad.py` y `rce/api/pruebas/paridad.py`:
   llaves en el `.env`, sesión en `login`, PIN en `Credencial`, ids al azar, filas ralas del simulador…; el informe
@@ -1894,7 +1896,10 @@ node scripts/ensayo-corte.cjs            # código 1 si algún paso FALLA
 ```
 La copia inventada es el turno de la meta 7 hasta la historia de la 4, corrido en el Apps Script de Diego (Node);
 Django es `manage.py ensayo_corte <carpeta>` (lo llama el guion; se niega sin DEBUG, bases temporales y llaves de
-identidad de un solo uso que borra). Cada paso termina en OK, SUSTITUTO, PENDIENTE, FALTA o FALLA:
+identidad de un solo uso que borra). La pantalla entra como la servida por Django (bloque 4a): sesión de pantalla solo
+en la cookie `rce_sesion`, con CSRF de verdad (cliente con `enforce_csrf_checks`); no usa `RCE_API_TOKEN_CUERPO`.
+Cada paso termina en OK, SUSTITUTO, PENDIENTE, FALTA o FALLA (resultado con 4a y 4b en develop, 11-dic-2026:
+OK 10 · SUSTITUTO 1 · FALTA 10):
 
 | Paso (7.1) | Qué comprueba | Hoy |
 |---|---|---|
@@ -1904,9 +1909,9 @@ identidad de un solo uso que borra). Cada paso termina en OK, SUSTITUTO, PENDIEN
 | 3c censo | GET_TODAS_CAMAS de Django = el del Apps Script | OK |
 | 4 servidor.json | el del corte (`usar: django`) y el de hoy, con el validador real de la app | OK |
 | 5 tras el corte | el teléfono vacía su cola en Django, anota, toma camas; la sábana lo muestra | OK |
-| V1 Django solo lectura | `RCE_SOLO_LECTURA`: teléfono OCUPADO_REINTENTAR, pantalla SOLO_LECTURA, nada se escribe | PENDIENTE (bloque 4a); probado OK con 4a mezclado en local sin commit |
+| V1 Django solo lectura | `RCE_SOLO_LECTURA`: teléfono OCUPADO_REINTENTAR, pantalla SOLO_LECTURA, nada se escribe | OK |
 | V3 revertir servidor.json | vuelve a `enlace` | OK |
-| V4 apagar solo lectura del RCE | la cola del teléfono llega al Apps Script | PENDIENTE (4a); OK con 4a |
+| V4 apagar solo lectura del RCE | la cola del teléfono llega al Apps Script | OK |
 | V6 | la planilla conserva todo lo de antes del corte | OK |
 
 **Lo que exige a Diego, al hosting, a datos reales o una pieza por construir (FALTA; no se simula como hecho):**

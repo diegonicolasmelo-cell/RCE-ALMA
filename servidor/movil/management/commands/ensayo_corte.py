@@ -33,8 +33,8 @@ def _sha(texto: str) -> str:
 
 
 class _Ensayo:
-    def __init__(self, carpeta: Path, cliente):
-        self.carpeta, self.cliente = carpeta, cliente
+    def __init__(self, carpeta: Path, cliente, pantalla_cliente):
+        self.carpeta, self.cliente, self.pantalla_cliente = carpeta, cliente, pantalla_cliente
         self.datos = json.loads((carpeta / "corte.json").read_text(encoding="utf-8"))
         self.pasos, self.ahora = [], None
 
@@ -66,11 +66,23 @@ class _Ensayo:
                                  content_type="text/plain;charset=utf-8").json()
 
     def pantalla(self, accion: str, datos: dict) -> dict:
+        """Como la pantalla servida por Django (bloque 4a): sesión de pantalla SOLO en la cookie `rce_sesion`, con CSRF
+        de verdad (cliente con `enforce_csrf_checks`, cookie `csrftoken` + cabecera + Origin) y nada en el cuerpo.
+        Cada pedido abre su sesión, como quien entra con correo + PIN (el PIN no se prueba aquí: lo cubre 4a)."""
+        from django.middleware.csrf import _get_new_csrf_string
+
         from movil import ingreso
         from rce.logica import js
-        sesion, _ = ingreso.abrir_sesion(self.datos["correoRce"], self.ahora)
-        cuerpo = {"accion": accion, "datos": self.sustituir(datos), "token": sesion}
-        return self.cliente.post("/rce/api", data=js.stringify(cuerpo), content_type="text/plain;charset=utf-8").json()
+        from rce.pantalla import sesion as sesion_pantalla
+        token, _ = ingreso.abrir_sesion(self.datos["correoRce"], self.ahora)
+        sesion_pantalla.marcar_de_pantalla(token, self.ahora)
+        csrf = _get_new_csrf_string()
+        self.pantalla_cliente.cookies[sesion_pantalla.COOKIE] = token
+        self.pantalla_cliente.cookies["csrftoken"] = csrf
+        cuerpo = {"accion": accion, "datos": self.sustituir(datos)}
+        return self.pantalla_cliente.post("/rce/api", data=js.stringify(cuerpo), content_type="text/plain;charset=utf-8",
+                                          HTTP_X_CSRFTOKEN=csrf, HTTP_ORIGIN="http://testserver",
+                                          HTTP_X_RCE_USO="1").json()
 
     @staticmethod
     def filas_por_hoja() -> dict:
@@ -223,7 +235,7 @@ class Command(BaseCommand):
             call_command("migrate", verbosity=0, interactive=False)
             call_command("migrate", database="rce", verbosity=0, interactive=False)
             setup_test_environment()
-            resultado = _Ensayo(carpeta, Client()).correr()
+            resultado = _Ensayo(carpeta, Client(), Client(enforce_csrf_checks=True)).correr()
         finally:
             connections.close_all()
             shutil.rmtree(bases, ignore_errors=True)

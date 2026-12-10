@@ -11,6 +11,9 @@ from movil.pruebas.conftest import con_bases
 
 @pytest.fixture
 def corrida(client, settings):
+    # Como en producción (revisión del PR #64, M1): la pantalla entra solo con su cookie; settings_pruebas lo enciende
+    # para los corredores de paridad, y con él encendido la meta 7 no vería si la pantalla deja de funcionar sin él.
+    settings.RCE_API_TOKEN_CUERPO = False
     return meta7.correr(client, settings)
 
 

@@ -68,12 +68,36 @@ def sembrar(ctx) -> None:
     p1.sembrar(ctx)
 
 
+def pantalla(paso: dict, ctx, cliente_pantalla) -> dict:
+    """Un paso de la pantalla como la sirve Django (bloque 4a): la sesión de la persona SOLO en la cookie `rce_sesion`
+    (regla token_google_es_sesion: el token de Google inventado que el oráculo acepta = una sesión de pantalla abierta en
+    el mismo paso), con CSRF de verdad (cliente con `enforce_csrf_checks`) y sin `token` en el cuerpo. No depende de
+    RCE_API_TOKEN_CUERPO (apagado por defecto)."""
+    from django.middleware.csrf import _get_new_csrf_string
+
+    from rce.logica import js
+    from rce.pantalla import sesion as sesion_pantalla
+    if paso.get("reloj"):
+        ctx.reloj.update(paso["reloj"])
+    token = p2._token(paso, ctx)
+    if not isinstance(token, str) or token == paso.get("token"):
+        raise ValueError("meta7: el turno solo usa tokens que el oráculo acepta")
+    sesion_pantalla.marcar_de_pantalla(token, ctx.ahora())
+    csrf = _get_new_csrf_string()
+    cliente_pantalla.cookies[sesion_pantalla.COOKIE] = token
+    cliente_pantalla.cookies["csrftoken"] = csrf
+    cuerpo = {"accion": paso["api"], "datos": p1.sustituir(paso.get("datos", {}), ctx)}
+    return cliente_pantalla.post("/rce/api", data=js.stringify(cuerpo), content_type="text/plain;charset=utf-8",
+                                 HTTP_X_CSRFTOKEN=csrf, HTTP_ORIGIN="http://testserver", HTTP_X_RCE_USO="1").json()
+
+
 def ejecutar(ctx, cliente) -> list:
+    from django.test import Client
+    cliente_pantalla = Client(enforce_csrf_checks=True)
     respuestas = []
     for paso in ctx.esc.get("pasos", []):
         if "api" in paso:
-            paso = {**paso, "datos": p1.sustituir(paso.get("datos", {}), ctx)}
-            respuestas.append(p2.ejecutar_paso(paso, ctx, cliente, respuestas))
+            respuestas.append(pantalla(paso, ctx, cliente_pantalla))
         else:
             respuestas.append(p1.ejecutar_paso(paso, ctx, cliente))
     return respuestas

@@ -1,0 +1,69 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2i",
+  "escenario": "03_guardia_dos_reintubaciones",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "desde": "2026-07-01",
+          "hasta": "2026-07-31",
+          "diasRango": 31,
+          "pacienteDias": 4,
+          "diasVM": 4,
+          "extubaciones": 3,
+          "fracaso": 2,
+          "fracasoPrecoz": 1,
+          "fracasoTardio": 1,
+          "fracasoPct": 66.7,
+          "autoextubaciones": 0,
+          "autoextPor100VM": 0,
+          "fueraProtocolo": 0,
+          "fueraPct": 0,
+          "motivosFuera": {},
+          "pve": 0,
+          "pvePor100PacDia": 0,
+          "tqt": 0,
+          "medianaVMpreTQT": null,
+          "ventilados": 1,
+          "vmProlongada": 0,
+          "vmProlongadaPct": 0,
+          "atenciones": 0,
+          "desvinculaciones": 0,
+          "desvincPacientes": 0,
+          "desvincReconexiones": 0,
+          "desvincHorasTotal": 0,
+          "desvincMedianaHoras": null,
+          "vfonTurnos": 0,
+          "vfonMinutos": 0,
+          "cuffTurnos": 0,
+          "cuffVerificados": 0,
+          "cuffAjustes": 0,
+          "cuffAdherenciaPct": null,
+          "atencionesPorPacDia": 0,
+          "ocupacionProm": 0.1,
+          "personasConRut": 0,
+          "reingresos": 0,
+          "egresos": 0,
+          "fallecidos": 0,
+          "mortalidadPct": null,
+          "tendencia": [{"mes":"2026-07","fuente":"rce","fracasoPct":66.7}]
+        }
+      }
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [],
+      "NOTIFICACIONES": []
+    },
+    "propiedades": {}
+  }
+}

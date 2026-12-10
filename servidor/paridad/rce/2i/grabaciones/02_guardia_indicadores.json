@@ -1,0 +1,132 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2i",
+  "escenario": "02_guardia_indicadores",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "desde": "2026-07-01",
+          "hasta": "2026-07-31",
+          "diasRango": 31,
+          "pacienteDias": 15,
+          "diasVM": 12,
+          "extubaciones": 2,
+          "fracaso": 2,
+          "fracasoPrecoz": 1,
+          "fracasoTardio": 1,
+          "fracasoPct": 100,
+          "autoextubaciones": 1,
+          "autoextPor100VM": 8.33,
+          "fueraProtocolo": 1,
+          "fueraPct": 50,
+          "motivosFuera": {"Agitación psicomotora":{"total":1,"noche":1}},
+          "pve": 1,
+          "pvePor100PacDia": 6.67,
+          "tqt": 1,
+          "medianaVMpreTQT": 9,
+          "ventilados": 4,
+          "vmProlongada": 1,
+          "vmProlongadaPct": 25,
+          "atenciones": 7,
+          "desvinculaciones": 0,
+          "desvincPacientes": 0,
+          "desvincReconexiones": 0,
+          "desvincHorasTotal": 0,
+          "desvincMedianaHoras": null,
+          "vfonTurnos": 0,
+          "vfonMinutos": 0,
+          "cuffTurnos": 3,
+          "cuffVerificados": 2,
+          "cuffAjustes": 1,
+          "cuffAdherenciaPct": 67,
+          "atencionesPorPacDia": 0.47,
+          "ocupacionProm": 0.5,
+          "personasConRut": 2,
+          "reingresos": 1,
+          "egresos": 2,
+          "fallecidos": 1,
+          "mortalidadPct": 50,
+          "tendencia": [{"mes":"2026-05","fuente":"planilla","fracasoPct":20},{"mes":"2026-07","fuente":"rce","fracasoPct":100}]
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "desde": "2026-07-01",
+          "hasta": "2026-07-31",
+          "evos": {"total":17,"dia":14,"noche":3},
+          "pacientes": {"atendidos":4,"ingresos":0,"egresos":2,"ventilados":3},
+          "vm": {"turnosVM":11,"diasPacienteVM":11},
+          "eventos": {
+            "intubaciones": 0,
+            "extubaciones": 3,
+            "extubProgramadas": 0,
+            "autoextubaciones": 1,
+            "reintubaciones": 2,
+            "tasaReintubPct": 66.7,
+            "pveRealizadas": 1,
+            "pveSuperadas": 1,
+            "pveSupSinExt": 0,
+            "pveFrustras": 0,
+            "pveExitoPct": 100,
+            "decanulaciones": 0,
+            "recanulaciones": 0,
+            "cambiosTOT": 0
+          },
+          "pve": {"noRealizadas":0,"motivosNo":{},"otros":[],"sinDetalle":0,"sinMotivo":{"n":0,"meses":{}}},
+          "ktm": {
+            "realizada": 1,
+            "contraindicada": 0,
+            "noRealizada": 0,
+            "realizadaPct": 100,
+            "niveles": {},
+            "motivosNo": {},
+            "motivosContra": {},
+            "motivosNoReal": {},
+            "otros": [],
+            "sinFundamento": 0,
+            "sinMotivo": {"n":0,"noReal":0,"contra":0,"meses":{}},
+            "tiempoPromMin": 0,
+            "ktrSesiones": 5,
+            "imtSesiones": 0
+          },
+          "procs": {},
+          "rem": {"Sin grupo":4},
+          "catResp": {},
+          "catMotor": {},
+          "dauciActual": {"ingresados":1,"evaluados":0,"dauci":0,"severa":0,"dauciPct":0,"corte":48,"corteSev":36},
+          "egresos": {
+            "total": 2,
+            "destinos": {"Sin destino":2},
+            "motivos": {"Traslado a sala":1,"Fallecimiento":1},
+            "diasEstadiaProm": 0,
+            "dauci": 0,
+            "dauciPct": 0,
+            "mrcProm": 0,
+            "fssProm": 0,
+            "cpaxProm": 0,
+            "mrcInterp": {},
+            "fssInterp": {}
+          }
+        }
+      }
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [],
+      "NOTIFICACIONES": []
+    },
+    "propiedades": {}
+  }
+}

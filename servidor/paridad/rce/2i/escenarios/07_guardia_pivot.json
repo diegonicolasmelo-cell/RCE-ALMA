@@ -1,0 +1,120 @@
+{
+ "nombre": "07_guardia_pivot",
+ "hereda": "_comun",
+ "descripcion": "build/checks/pivot.js: filtra por rango (archivadas entran), lista blanca sin nombre ni RUT aunque la fila los traiga, MES, KTM legible, extubación vacía y numéricos presentes.",
+ "siembra": {
+  "EVOLUCIONES": [
+   {
+    "TURNO_KEY": "2026-07-10-Dia",
+    "FECHA": "2026-07-10",
+    "TURNO": "Dia",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-v1",
+    "PAC_NOMBRE": "Paciente Inventado Pivot",
+    "PAC_RUT": "11.111.111-1",
+    "COD_PACIENTE": "100726Pinvp1",
+    "PAC_SEXO": "M",
+    "PAC_EDAD": 60,
+    "PAC_DIAG_REM": "Neumonía",
+    "FASE_JSON": "[\"Weaning\"]",
+    "VENT_VIA_AEREA": "TOT",
+    "VENT_SOPORTE": "VM",
+    "VENT_MODO": "ACVC",
+    "DIA_ESTADIA": 3,
+    "RESP_KTR_CANT": 3,
+    "KTM_REALIZADA": true,
+    "KTM_NIVEL_KTR": "2",
+    "KTM_IMT": true,
+    "EVAL_IMS": 4,
+    "PVE_VAL": "si",
+    "PVE_RESULTADO": "superada",
+    "VENT_FIO2": 40,
+    "VENT_CUFF_EST": "rango",
+    "VENT_PAFI": 280,
+    "EVAL_T_MRC": 42
+   },
+   {
+    "TURNO_KEY": "2026-07-10-Noche",
+    "FECHA": "2026-07-10",
+    "TURNO": "Noche",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-v1",
+    "PAC_NOMBRE": "Paciente Inventado Pivot",
+    "PAC_SEXO": "M",
+    "RESP_KTR_CANT": 2,
+    "VENT_SOPORTE": "VM",
+    "EXT_OCURRIO": true,
+    "FASE_JSON": "\"Weaning\"",
+    "KTM_SUSPENDIDA": "TRUE",
+    "KTM_REALIZADA": "true"
+   },
+   {
+    "TURNO_KEY": "2026-08-01-Dia",
+    "FECHA": "2026-08-01",
+    "TURNO": "Dia",
+    "ID_CAMA": "4",
+    "RESP_KTR_CANT": 1,
+    "FASE_JSON": "{\"0\":\"Rehabilitación\"}"
+   },
+   {
+    "TURNO_KEY": "2026-07-01-Noche",
+    "FECHA": "2026-07-01",
+    "TURNO": "Noche",
+    "ID_CAMA": 5,
+    "FASE_JSON": "[]",
+    "EXT_OCURRIO": "TRUE",
+    "EXT_TIPO": "protocolo",
+    "EVAL_IMS": 0,
+    "PAC_EDAD": 0
+   }
+  ],
+  "EVOLUCIONES_ARCHIVO": [
+   {
+    "TURNO_KEY": "2026-07-02-Dia",
+    "FECHA": "2026-07-02",
+    "TURNO": "Dia",
+    "ID_CAMA": "9",
+    "PATIENT_ID": "pid-inventado-v9",
+    "PAC_NOMBRE": "Otra Persona Inventada",
+    "PAC_SEXO": "F",
+    "RESP_KTR_CANT": 4,
+    "KTM_SUSPENDIDA": true,
+    "FASE_JSON": "no es json"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "GET_PIVOT",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-07-01",
+    "hasta": "2026-07-31"
+   }
+  },
+  {
+   "api": "GET_PIVOT",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "",
+    "hasta": ""
+   }
+  },
+  {
+   "api": "GET_PIVOT",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-07-31",
+    "hasta": "2026-07-01"
+   }
+  },
+  {
+   "api": "GET_PIVOT",
+   "token": null,
+   "datos": {
+    "desde": "2026-07-01",
+    "hasta": "2026-07-31"
+   }
+  }
+ ]
+}

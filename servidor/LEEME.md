@@ -53,7 +53,6 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `MOVIL_PIMIENTA` | pimienta del PIN del celular (propia, no la de TENS); obligatoria si hay llave y `DEBUG` está apagado |
 | `MOVIL_EXIGIR_SESION` | `1` = toda acción del celular exige la sesión de `login`; apagado por defecto (la app de hoy no la manda) |
 | `MOVIL_PRIMER_PIN` | `temporal` (por defecto: el primer PIN exige el PIN temporal de `manage.py movil_pin_temporal`) o `libre` (como hoy) |
-| `RCE_GASES_LLAVE_HASH` | SHA-256 (hex) de la llave del importador de gases del laboratorio (`POST /rce/gases`, familia 2j); vacía = `PUERTA_CERRADA`; distinta de las demás llaves |
 
 ## Cuentas de coordinación (etapa 2, Tarea 4)
 Administrar se hace solo en `/coordinacion/` (diferencia 8), con una cuenta de Django que tenga el permiso
@@ -573,7 +572,7 @@ Hallazgos menores de la revisión independiente del bloque 1 que no se arreglaro
 
 `rce/api/`: el despachador `api(accion, datos, token)` de `v2/api.gs` (commit de Diego 499358a), `autorizar`, la
 auditoría `AUDIT_LOG` (`_auditar`, con `<ACCION>_RECHAZADO`) y un **registro por familias** (`rce/api/registro.py`):
-las 99 acciones de `api.gs` quedan declaradas en 2a…2j; una familia se porta creando su módulo en
+las 99 acciones de `api.gs` quedan declaradas en 2a…2j (95 desde que Diego retiró 4 de gases en la 7.29: `RETIRADAS`); una familia se porta creando su módulo en
 `rce/api/acciones/` con `@accion("NOMBRE", auditada=…, identidad=…)`, sin tocar el despachador. Una acción declarada
 sin función responde `{ok:false, codigo:'INTERNO', error:'La acción "X" todavía no está en este servidor (familia
 2c de la mudanza).'}`. Paridad: `servidor/paridad/rce/LEEME.md` (`node scripts/rce-oraculo.cjs …`).
@@ -1120,74 +1119,35 @@ Comportamientos de Diego portados tal cual (2e, para que él decida):
 - ANULAR_ANEXO sin clave de coordinación anula un anexo AJENO (de otro kine) del turno de hoy y del paciente en la cama:
   no mira el autor (2ª revisión del PR #52, decisión pendiente de Manuel/Diego).
 
-### Familia 2j: Gases (6 acciones)
+### Familia 2j: Gases (2 acciones; 4 retiradas por Diego en la 7.29)
 
-`rce/api/acciones/gases.py` (las 6 de `api.gs`), `rce/logica/gases.py` (porte de `svc_gsa.gs`, commit de Diego 499358a)
-y la puerta nueva del importador, `POST /rce/gases` (`rce/api/importador.py`). Paridad: `servidor/paridad/rce/2j/`
-(4 escenarios, 51 pasos; el oráculo corre el `gsaImportarDesdeTrigger` real con un Drive de mentira).
+`rce/api/acciones/gases.py` (GET_GSA_DIA y GSA_PEGAR) y `rce/logica/gases.py` (porte de `svc_gsa.gs`, commit de Diego
+0b22283). Paridad: `servidor/paridad/rce/2j/` (3 escenarios, 31 pasos, grabados contra 0b22283).
 
-**El importador reemplaza a Drive (diseño 6.6 y 6.8).** Lo determinista se portó 1:1 y está en paridad: leer los
-valores del TEXTO del informe (`gsaParsear`, con los valores en negrita duplicados y las etiquetas en otro renglón),
-emparejar por RUT (cama ocupada; si no, el egreso que contiene la fecha; con duda, «sin emparejar»), el turno
-(`turnoLogicoServidor`), no cargar dos veces la misma petición, el reintento de la bandeja y el aviso del buzón. Lo que
-NO se portó: leer la carpeta, convertir el PDF a texto y mover el PDF. Eso lo hace un Apps Script chico de la cuenta
-de Diego (todavía no escrito; no vive en este repo): a las 06:30 junta los PDF de la entrada y después los de «sin
-emparejar» (a lo más 40), les saca el texto como hoy y manda `{llave, informes: [{archivo, archivoId, texto | error}]}`
-a `POST /rce/gases`; la respuesta es la de Diego más `archivos: [{archivoId, destino}]` (`copiados`, `sin emparejar` o
-'' = no moverlo), que el Apps Script aplica. La corrida de paridad hace justo eso (regla `importador_de_gases`).
+**Retiro de la importación por PDF (Diego 7.29, 10-dic-2026).** Diego sacó de `api.gs` GSA_IMPORTAR, GET_GSA_PENDIENTES,
+GSA_ASIGNAR y GSA_DESCARTAR (la bandeja «sin emparejar»), el disparador de las 06:30 y su importador chico para Django,
+y dijo que `POST /rce/gases` podía salir. Aquí salió todo: la puerta `POST /rce/gases` (`rce/api/importador.py`), su
+llave `RCE_GASES_LLAVE_HASH` (settings y `.env.example`; si queda en un `.env` se ignora), el lector del texto del
+informe y el emparejamiento por RUT. Las cuatro acciones están en `registro.RETIRADAS` (fuera de `FAMILIAS`, de
+`solo_lectura` y de `pid_pantalla`). Las filas que ya se importaron siguen en GSA_IMPORTADAS y GET_GSA_DIA las lee
+igual (escenario 2j/01).
 
-**Llave:** `RCE_GASES_LLAVE_HASH` (SHA-256 en hex de la llave del importador; la carga Manuel en el `.env`). Sin ella la
-puerta responde `PUERTA_CERRADA`; llave equivocada, `NO_AUTORIZADO` sin escribir nada. Solo sirve para esta puerta y
-esta puerta solo escribe GSA_IMPORTADAS, su aviso en NOTIFICACIONES y su fila de AUDIT_LOG (`importador-gases`). El
-arranque se niega si es igual a la del celular, la de estación o la de TENS. Comparte el límite por origen y el tope
-de cuerpo de `/rce/api`.
+**Diferencia declarada (2j/02, hasta que se suba la pantalla).** La pantalla congelada (499358a) todavía llama a las
+cuatro (botón 🧪, bandeja; el adaptador sigue poniéndole el paciente a GSA_ASIGNAR, sin efecto). Diego responde
+«Acción desconocida: "…"» (VALIDACION); Django responde el mismo VALIDACION, después de autorizar y sin escribir nada
+(ni la fila `_RECHAZADO` de AUDIT_LOG), con un mensaje que dice qué hacer: «La importación de gases por PDF se retiró
+(RCE 7.29): … Pega el informe del laboratorio desde la tarjeta de la cama. No se guardó nada.». Con
+`RCE_SOLO_LECTURA` se cortan como cualquier acción sin clasificar.
 
-⚠️ **La puerta no se bloquea por llaves erróneas** (revisión de seguridad del PR #59): no hay contador de intentos
-fallidos ni bloqueo por llave; lo único que frena a quien prueba llaves es el límite por origen. Por eso la llave tiene
-que ser aleatoria y larga (≥ 32 bytes de azar), nunca una palabra ni algo que se pueda adivinar. Cómo generarla sin
-que aparezca en pantalla (queda en un archivo solo legible por Manuel; al `.env` va solo su SHA-256):
-
-```bash
-cd ~ && umask 077 && python3 -c "import secrets; print(secrets.token_urlsafe(48), end='')" > llave-gases.txt
-```
-
-```bash
-cd ~ && python3 -c "import hashlib, pathlib; print(hashlib.sha256(pathlib.Path('llave-gases.txt').read_bytes()).hexdigest())"
-```
-
-El primero escribe 48 bytes de azar (64 caracteres) en `~/llave-gases.txt` sin mostrarlos; el segundo muestra solo la
-huella, que es lo que va en `RCE_GASES_LLAVE_HASH`. La llave misma se copia del archivo a las propiedades del Apps
-Script chico (nunca al chat ni al repo) y después el archivo se borra.
-
-**RUT.** El RUT del informe nunca se guarda ni se escribe en logs, TIMELINE, NOTIFICACIONES ni AUDIT_LOG (prueba
-dedicada). Para emparejar se buscan las filas por `x_huella_rut` (la huella con llave de la etapa 2) y entre esas se
-compara el RUT descifrado con `_rutNormal` de Diego, así que el resultado es exactamente el suyo (un «011.111.111-1»
-no calza con «11.111.111-1», como en Apps Script, aunque la huella sí los junte).
-
-**Diferencias deliberadas y endurecimientos (también en el PR):**
-1. GSA_IMPORTAR desde el botón 🧪 responde NO_ENCONTRADO con la explicación (como GET_DOCUMENTOS): la pantalla ya no lee
-   Drive (escenario 2j/04).
-2. La fila de AUDIT_LOG de cada corrida dice `importador-gases` en vez de `trigger` (escenario 2j/01).
-3. Toda la corrida va bajo el candado y es todo o nada: si una escritura falla, no queda ninguna fila ni aviso, el
-   importador no mueve ningún PDF y AUDIT_LOG anota `ERROR …`. Diego atrapaba el error archivo por archivo y seguía.
-   Un PDF que el Apps Script no pudo convertir llega como `error` y queda en `errores`, sin moverse, como en Diego.
-   El texto de los informes se lee ANTES de tomar el candado (leer es puro, no toca la base): un informe lento no deja
-   esperando a las demás escrituras del RCE (revisión de seguridad del PR #59).
-4. Si es reintento lo decide la base, no la carpeta: un `archivoId` con fila «sin_emparejar» es reintento (no se anota
-   otra fila); uno cuyas filas ya no están sin emparejar (asignado o descartado en la bandeja, o emparejado en una
-   corrida cuya respuesta se perdió) va a «copiados» sin escribir nada y cuenta en `repetidos`. En Diego
-   ASIGNAR/DESCARTAR movían el PDF en Drive; aquí no hay Drive, así que el importador lo saca de la bandeja la próxima
-   vez.
-5. GSA_PEGAR y GSA_ASIGNAR: la cama y su paciente se leen bajo el candado; si la pantalla manda `patientId` y no es el
-   de la cama, rechazo VALIDACION sin escribir. Fecha imposible («2026-02-30») u hora imposible («25:10», «24:00») son
-   VALIDACION (Diego solo miraba la forma y guardaba el turno mal calculado). En GSA_PEGAR un valor booleano, lista u
-   objeto es VALIDACION (en Diego `Number(true)` es 1 y `Number([7])` es 7).
-6. Topes (`rce.api.topes`): `idCama` ≤ 20, `idGsa` ≤ 80, `patientId` ≤ 80, `fecha` ≤ 30, `hora` ≤ 10, `motivo` ≤ 500
-   (se guarda cortado a 120, como Diego), cada valor pegado ≤ 40; `patientId`, `fecha`, `hora` y `motivo` solo texto.
-   GET_GSA_DIA: `pids` tiene que ser lista (de a lo más 200, sin objetos ni booleanos): en Diego otra cosa era INTERNO.
-   Importador: a lo más 40 informes, `texto` ≤ 50 000 (un informe real pesa unos pocos KB; era 200 000 hasta la
-   revisión de seguridad del PR #59), `archivo`, `archivoId` y `error` ≤ 300; `archivoId` obligatorio.
-7. GET_GSA_DIA entrega valores de laboratorio por paciente: deja los episodios en el registro de accesos (6.3).
+**Endurecimientos (también en el PR):**
+1. GSA_PEGAR: la cama y su paciente se leen bajo el candado; si la pantalla manda `patientId` y no es el de la cama,
+   rechazo VALIDACION sin escribir (desde la pantalla el `patientId` es obligatorio: `pid_pantalla`, PR #68). Fecha
+   imposible («2026-02-30») u hora imposible («25:10») son VALIDACION (Diego solo miraba la forma). Un valor booleano,
+   lista u objeto es VALIDACION (en Diego `Number(true)` es 1 y `Number([7])` es 7).
+2. Topes (`rce.api.topes`): `idCama` ≤ 20, `patientId` ≤ 80, `fecha` ≤ 30, `hora` ≤ 10, cada valor pegado ≤ 40;
+   `patientId`, `fecha` y `hora` solo texto. GET_GSA_DIA: `pids` tiene que ser lista (de a lo más 200, sin objetos ni
+   booleanos): en Diego otra cosa era INTERNO.
+3. GET_GSA_DIA entrega valores de laboratorio por paciente: deja los episodios en el registro de accesos (6.3).
    GET_GSA_PENDIENTES no (sus filas no están unidas a ningún paciente).
 8. El lector no se cuelga con un informe malicioso (revisión de seguridad del PR #59). Dos formas de las expresiones
    de Diego tardaban tiempo cuadrático en Python: `^\s*X` con bandera m (desde cada inicio de renglón se recorrían
@@ -1570,17 +1530,16 @@ cambia HUELLA a la versión nueva y se vuelve a traer.
 
 Con `RCE_SOLO_LECTURA=1`:
 - `/rce/api` responde `{ok:false, codigo:'SOLO_LECTURA'}`, antes de autenticar, a toda acción que no sea lectura.
-  La lista de permitidas (`LECTURAS` en `rce/api/solo_lectura.py`) nombra una por una las 44 GET_*, más WHOAMI,
+  La lista de permitidas (`LECTURAS` en `rce/api/solo_lectura.py`) nombra una por una las 43 GET_*, más WHOAMI,
   COORD_ESTADO, COORD_ENTRAR, COORD_SALIR, COORD_FICHA, COORD_SUPERVISIONES y GENERAR_REM. Desde la revisión del
   PR #64 (M2) ya no basta el prefijo `GET_`: una acción nueva, aunque se llame GET_ algo, queda cortada hasta
-  declararla, y las 48 que escriben están en `ESCRITURAS`.
+  declararla, y las 45 que escriben están en `ESCRITURAS` (las 4 de gases que Diego retiró, en ninguna).
 - `/movil/exec` también usa lista de permitidas (`MOVIL_LECTURAS`: registrarLlaves, registrarEstacion, login,
   definirPin, historias, inventario). Toda otra acción, también una nueva, responde OCUPADO_REINTENTAR.
-- `/rce/gases` responde SOLO_LECTURA.
 - GET_BOOT no anota la «versión vista» del buzón.
 - Las lecturas solo escriben el registro de accesos, AUDIT_LOG (GENERAR_REM) y sesiones.
 
-Pruebas: `rce/api/pruebas/test_solo_lectura.py` recorre las 99 acciones y comprueba que ninguna cambia la base
+Pruebas: `rce/api/pruebas/test_solo_lectura.py` recorre las acciones portadas (95; las 4 retiradas de gases aparte) y comprueba que ninguna cambia la base
 clínica; `movil/pruebas/test_solo_lectura.py` hace lo mismo con las del celular. Las dos fallan si una acción de
 api.gs o de la puerta del celular no está en exactamente una lista (lectura o escritura), y comprueban que una
 acción sin clasificar (`GET_ACCION_NUEVA_DE_DIEGO`, `accionNuevaDelCelular`) se corta.

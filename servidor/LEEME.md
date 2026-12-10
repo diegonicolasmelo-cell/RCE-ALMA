@@ -315,6 +315,22 @@ Sin el alias `rce` (producción de hoy, sin `DATABASE_RCE_URL`) responde `SIN_BA
 - Variables nuevas: `MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`.
 - Pruebas: `movil/pruebas/` y `rce/pruebas/test_logica_*.py`.
 
+### Registro de accesos (diseño 6.3)
+Cada petición cuya respuesta entrega nombre o RUT de un paciente deja **una** fila en `rce.RegistroAcceso`
+(`rce_x_registro_acceso`, base clínica): `en` (la hora de la petición), `quien` (correo de la sesión; si no hay, el
+`correo` del cuerpo; si no, vacío), `desde` (el origen de `tens.vistas.origen_de`, nada más), `accion` y `episodios`
+(los `PATIENT_ID` que salieron). Código: `movil/accesos.py` y `puerta._con_registro`. Pruebas: `movil/pruebas/test_accesos.py`.
+- Entregan identidad: `historias` (`pacientes[]` con nombre o RUT) e `ingresoRce` (`paciente{nombre, rut}`, también
+  con `sin_cambios`). Si el censo del RCE no trae el episodio de una cama, se anota `cama:N`.
+- No la entregan: `egresoRce`, `guardarHistoria` (el texto vuelve anonimizado), `inventario`, `ubicarEquipos`,
+  `altaEquipo`, `fichaEquipo`, `misCamas`, `sincronizar`, la lectura, la dotación (nombres del personal, no de
+  pacientes) y `login`. El nombre provisorio «Sin nombre · cama N» no cuenta como nombre.
+- `?recurso=referencia` no se registra: devuelve el bloque cifrado en el PC, no nombre ni RUT en claro.
+- Sin nombre ni RUT en la respuesta (interruptores apagados, cama vacía, error) no hay fila.
+- Si la fila no se puede escribir, la petición responde `ERROR_INTERNO` y la identidad no sale. Lo que la acción ya
+  escribió en el RCE queda (un reintento de `ingresoRce` responde `sin_cambios` y sí queda registrado).
+- La paridad no lo ve: el volcado final solo trae hojas del RCE y del celular.
+
 ### Decisiones tomadas sin preguntar (puerta del celular)
 1. Las propiedades protegidas (6.2) son la tabla `PropiedadScript` que ya llena el traslado (con un campo
    `actualizado` nuevo), no un modelo aparte: otra tabla dejaría sin ver las propiedades trasladadas. Solo admite

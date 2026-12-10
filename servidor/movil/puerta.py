@@ -7,7 +7,7 @@ from django.conf import settings
 
 from rce.logica import js
 
-from . import acciones, dotacion, ingreso, llaves, registros
+from . import accesos, acciones, dotacion, ingreso, llaves, registros
 
 # Diferencias deliberadas con svc_movil.gs / webapp.gs (se copian a servidor/LEEME.md).
 DIFERENCIAS = (
@@ -36,6 +36,16 @@ TOKEN_INVALIDO = {"ok": False, "error": "TOKEN_INVALIDO"}
 REGISTRO_CERRADO = {"ok": False, "error": "REGISTRO_CERRADO"}
 
 
+def _con_registro(accion: str, cuerpo: dict, ahora: datetime, origen: str, hacer) -> dict:
+    """Corre una acción que puede entregar nombre o RUT y deja su fila en el registro de accesos (diseño 6.3) antes
+    de devolver la respuesta. Si el registro falla, la excepción sube (ERROR_INTERNO): sin registro no sale nada."""
+    entregados: list = []
+    respuesta = hacer(entregados)
+    accesos.registrar(ahora=ahora, quien=accesos.quien(cuerpo, ahora), desde=origen, accion=accion,
+                      episodios=entregados)
+    return respuesta
+
+
 def _acciones() -> dict:
     """{accion: función(cuerpo, ahora, origen)}. Se arma en cada llamada para que una prueba pueda reemplazar una."""
     return {
@@ -45,10 +55,12 @@ def _acciones() -> dict:
         "definirPin": ingreso.definir_pin,
         "registrarEstacion": lambda c, a, o: dict(REGISTRO_CERRADO),
         "sincronizar": lambda c, a, o: registros.sincronizar(c, a),
-        "historias": lambda c, a, o: acciones.historias(c.get("camas"), a),
+        "historias": lambda c, a, o: _con_registro("historias", c, a, o,
+                                                   lambda e: acciones.historias(c.get("camas"), a, e)),
         "inventario": lambda c, a, o: acciones.inventario(a),
         "ubicarEquipos": lambda c, a, o: acciones.ubicar_equipos(c.get("correo"), c.get("movimientos"), a),
-        "ingresoRce": lambda c, a, o: acciones.ingreso_rce(c.get("correo"), c.get("datos"), a),
+        "ingresoRce": lambda c, a, o: _con_registro("ingresoRce", c, a, o,
+                                                    lambda e: acciones.ingreso_rce(c.get("correo"), c.get("datos"), a, e)),
         "egresoRce": lambda c, a, o: acciones.egreso_rce(c.get("correo"), c.get("cama"), c.get("pid"),
                                                          c.get("destino"), a),
         "altaEquipo": lambda c, a, o: acciones.alta_equipo(c.get("correo"), c.get("nombre"), c.get("categoria"),

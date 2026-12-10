@@ -19,6 +19,7 @@ _DIA = re.compile(r"^\d{4}-\d{2}-\d{2}$", re.ASCII)
 _URL = re.compile(r"^https?://[^\s\"'<>]{3,300}$")
 _RESIDENTE = re.compile(r"^R\d$", re.ASCII)
 APAGADO = {"ok": False, "error": "RCE_ENLACE_APAGADO"}
+SIN_NOMBRE = "Sin nombre · cama "  # nombre provisorio del RCE (KAPTUS_SIN_NOMBRE): no es identidad
 
 
 def _g(d, llave):
@@ -81,7 +82,18 @@ def _lista(x) -> list:
 
 # ---------------------------------------------------------------------------
 
-def historias(camas, ahora: datetime) -> dict:
+def _pid_por_cama(censo) -> dict:
+    """cama → PATIENT_ID según el censo que devolvió el RCE (sin filtrar), para el registro de accesos."""
+    out = {}
+    for c in _lista(js.o(censo, [])):
+        if isinstance(c, dict) and c.get("ocupada") is True and js.verdad(c.get("pid")):
+            out.setdefault(_cama(c.get("cama")), js.texto(c.get("pid")))
+    return out
+
+
+def historias(camas, ahora: datetime, entregados: "list | None" = None) -> dict:
+    """`entregados`, si se pasa, recibe los episodios cuyo nombre o RUT salen en la respuesta (registro de accesos,
+    diseño 6.3); una cama sin episodio en el censo del RCE queda como «cama:N»."""
     if not enlace.activo():
         return {"ok": True, "historias": [], "estado": "apagado"}
     lista = []
@@ -118,7 +130,7 @@ def historias(camas, ahora: datetime) -> dict:
             continue
         out.append({"cama": _numero(_g(h, "cama")), "texto": texto, "firma": js.texto(js.o(_g(h, "firma"), "")),
                     "fecha": js.texto(js.o(_g(h, "fecha"), "")), "pendientes": pend, "plan": plan})
-    pacientes = []
+    pacientes, pid_de = [], (_pid_por_cama(resp.get("censo")) if entregados is not None else {})
     for p in _lista(js.o(resp.get("pacientes"), [])):
         if len(pacientes) >= 20:
             break
@@ -137,6 +149,8 @@ def historias(camas, ahora: datetime) -> dict:
         if rut:
             fila["rut"] = rut
         pacientes.append(fila)
+        if entregados is not None:
+            entregados.append(pid_de.get(_cama(_g(p, "cama"))) or f"cama:{js.texto(_g(p, 'cama'))}")
     res = {"ok": True, "historias": out}
     if pacientes:
         res["pacientes"] = pacientes
@@ -243,7 +257,8 @@ def _con_firma(cuerpo: dict, correo) -> dict:
     return cuerpo
 
 
-def ingreso_rce(correo, datos, ahora: datetime) -> dict:
+def ingreso_rce(correo, datos, ahora: datetime, entregados: "list | None" = None) -> dict:
+    """`entregados`, si se pasa, recibe el episodio si la respuesta lleva nombre (no el provisorio) o RUT."""
     if not enlace.activo():
         return dict(APAGADO)
     d = datos if js.verdad(datos) else {}
@@ -272,9 +287,11 @@ def ingreso_rce(correo, datos, ahora: datetime) -> dict:
         return error
     p = resp.get("paciente") if js.verdad(resp.get("paciente")) else {}
     pid_r = js.texto(js.o(resp.get("pid"), ""))
+    nombre_r, rut_r = _t(_g(p, "nombre"), 80), _t(_g(p, "rut"), 14)
+    if entregados is not None and ((nombre_r and not nombre_r.startswith(SIN_NOMBRE)) or rut_r):
+        entregados.append(pid_r or f"cama:{n}")
     return {"ok": True, "estado": js.texto(js.o(resp.get("estado"), "")), "pid": pid_r if _PID.match(pid_r) else "",
-            "paciente": {"cama": n, "nombre": _t(_g(p, "nombre"), 80), "edad": _numero(_g(p, "edad")) or None,
-                         "rut": _t(_g(p, "rut"), 14)},
+            "paciente": {"cama": n, "nombre": nombre_r, "edad": _numero(_g(p, "edad")) or None, "rut": rut_r},
             "avisos": js.o(resp.get("avisos"), [])}
 
 

@@ -1508,6 +1508,20 @@ la paridad `paridad/rce/2i-2/` (3 escenarios, 15 pasos).
 - **Rendimiento (pendiente):** GENERAR_REM lee EVOLUCIONES y EVOLUCIONES_ARCHIVO enteras (como Diego), ya fuera del
   candado; con datos reales conviene medirlo y, si pesa, leer solo las columnas que usa (`repo.leer_columnas`).
 
+## Pulse: retirado (bloque 3 de la etapa 4)
+
+**Retirado por decisión de Manuel, 10-dic-2026** («Pulse está descartado, lo podemos eliminar»; responde la pregunta
+abierta 6). No se porta `v2/svc_pulse.gs` (login, definirPin, lectura de 55 campos) ni `kaptusSubirControles`.
+
+- Queda solo `/pulse/exec` (`pulse/vistas.py`): con cualquier método y cuerpo responde HTTP 200
+  `{"ok": false, "error": "PUERTA_CERRADA"}` sin leer el cuerpo, sin tocar la base y sin registrar nada.
+- **Decisión tomada sin preguntar:** se deja la dirección con PUERTA_CERRADA en vez de quitarla (404), para que un
+  cliente viejo de Pulse reciba el mismo error claro que da hoy Apps Script con `PULSE_ACTIVO` en FALSE.
+- No hay llave, PIN, sesión, modelo ni migración de Pulse, ni variables `PULSE_*` en settings o `.env.example`. La
+  fila `PULSE_ACTIVO` de CONFIG y las columnas PIN_* de KINESIOLOGOS se trasladan o no como ya decía el traslado;
+  ningún código las lee.
+- Prueba: `cd servidor && .venv/bin/pytest -q pulse`.
+
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).
 2. **Dos horas por registro:** `recibido_en` (primera recepción, viaja en `recibidoEn`) y `cursor_en` (cuándo lo guardó este servidor; ordena la bajada y sale en `hasta`). En esta etapa valen lo mismo.

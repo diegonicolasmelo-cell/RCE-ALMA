@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "tens",
     "coordinacion",
     "rce",
+    "movil",
 ]
 # SecurityMiddleware aplica la redirección a HTTPS, HSTS, nosniff y la política de referencia (sin él no valen).
 # Sesión, CSRF, usuario y segundo factor son para la pantalla de coordinación; la API del teléfono (POST / y
@@ -180,6 +181,19 @@ elif DEBUG:
     # Solo sin DATABASE_RCE_URL (desarrollo y pruebas con datos inventados, en el SQLite propio).
     RCE_LLAVE_IDENTIDAD = RCE_LLAVE_IDENTIDAD or "ensayo-no-secreto-rce_llave_identidad"
     RCE_LLAVE_HUELLA_RUT = RCE_LLAVE_HUELLA_RUT or "ensayo-no-secreto-rce_llave_huella_rut"
+
+# Puerta del celular de kinesiología (`movil/`, mudanza etapa 4). Huellas SHA-256 (hex) de la llave de la app y de
+# la de estación (diseño 6.6); sin ellas la puerta responde PUERTA_CERRADA y nada más. Distintas de la de TENS.
+MOVIL_LLAVE_HASH = os.environ.get("MOVIL_LLAVE_HASH", "").strip().lower()
+MOVIL_LLAVE_ESTACION_HASH = os.environ.get("MOVIL_LLAVE_ESTACION_HASH", "").strip().lower()
+# Pimienta del PIN del celular, propia (no la de TENS): obligatoria en cuanto la puerta tiene llave y DEBUG está apagado.
+MOVIL_PIMIENTA = os.environ.get("MOVIL_PIMIENTA", "")
+if not MOVIL_PIMIENTA:
+    if (MOVIL_LLAVE_HASH or MOVIL_LLAVE_ESTACION_HASH) and not DEBUG:
+        raise ImproperlyConfigured("Con MOVIL_LLAVE_HASH hace falta MOVIL_PIMIENTA (obligatoria con DEBUG apagado).")
+    MOVIL_PIMIENTA = "ensayo-no-secreto-movil_pimienta" if DEBUG else ""
+# Sesión del teléfono: se emite siempre; se EXIGE solo con MOVIL_EXIGIR_SESION=1 (decisión 1 del plan, bloque 5).
+MOVIL_EXIGIR_SESION = _bool("MOVIL_EXIGIR_SESION", False)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 USE_TZ = True

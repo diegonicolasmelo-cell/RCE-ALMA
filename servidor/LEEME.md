@@ -1252,6 +1252,41 @@ Comportamientos de Diego portados tal cual (para que él decida):
   queda hecha.
 - El orden de los nombres usa `localeCompare('es', {numeric: true})`; Django lo aproxima (`equipos.clave_es`).
 
+### Familia 2i, parte 2: GENERAR_REM y GET_AUDITORIA (2 de 5 acciones de 2i)
+
+Código: `rce/api/acciones/rem.py`, `rce/logica/rem.py` (svc_rem.gs) y `rce/logica/auditoria_calidad.py`
+(svc_auditoria.gs y `_turnoCandidatoPve` de svc_entrega.gs, portado aquí; no confundir con `rce/logica/auditoria.py`,
+que escribe AUDIT_LOG). Pruebas: `rce/api/pruebas/test_rem.py` (incluye la guardia `build/checks/rem.js` de Diego) y
+la paridad `paridad/rce/2i-2/` (3 escenarios, 15 pasos).
+
+- **GENERAR_REM**: escritura auditada como en Diego. La lectura de las 5 hojas y el cálculo corren FUERA del candado
+  (revisión del PR #56, MEDIO: un REM lento no debe dejar en LOCK_TIMEOUT a un kine que guarda un turno); solo el
+  upsert de ESTADISTICAS_REM por MES va bajo `con_candado`, con `anio`/`mes` validados de nuevo dentro (Diego no
+  tomaba candado). El REM es una foto: lo que se guarde mientras se calcula entra en el siguiente. Un fallo del
+  cálculo responde `generarREM: <tipo>` (INTERNO) sin tomar el candado ni escribir. Idempotente como Diego: el mismo mes
+  reescribe su fila (cambia `GENERADO_TS`). `GENERADO_POR` sale de la sesión. Las cifras son las de Diego: la paridad
+  compara respuesta, conciliación (`detalle`) y ESTADISTICAS_REM, y `test_rem.py` compara las 801 casillas de la
+  hoja REM_28 que escribió el código de Diego en el oráculo con `celdas_rem28(data.rem28)`.
+- **Hoja visual REM_28 (diferencia deliberada):** aquí no hay planilla; no se escribe la copia con formato del
+  formulario. Sus cifras vuelven en `data.rem28` (secciones A, B.2, B.3, B.4, B.6 y códigos, con el desglose por
+  sexo, rango etario y diagnóstico) y `rem.celdas_rem28` las ubica en las filas y columnas de la plantilla (base
+  para un XLSX o una vista, pendiente). `data.hoja` vale "" y la última línea de `textoREM` (y de TEXTO_REM) dice
+  que la hoja no se genera, en vez de «✅ Hoja «REM_28» actualizada…». El oráculo pone un libro de Sheets de mentira
+  solo durante GENERAR_REM y graba esas cifras aparte (`hojaREM28` del paso).
+- **Endurecimientos:** `mes` tiene que ser 1..12 (Diego aceptaba 0 y 13..99, titulaba «enero de 2027» y dejaba la
+  fila «2026-13»); `anio` tiene que estar entre 2020 y 2100 (`rem.ANIO_MIN`/`ANIO_MAX`; Diego aceptaba 0000..9999 y
+  dejaba filas basura como «0000-11»; revisión del PR #56, MENOR), con el mismo rechazo VALIDACION sin escribir; `anio`/`mes` texto o número de hasta 10 caracteres (`topes`). Un fallo al escribir revierte y
+  responde `generarREM: <tipo>` sin datos.
+- **Identidad:** la conciliación trae el nombre del paciente (nunca el RUT), como Diego, así que GENERAR_REM deja
+  registro de acceso con los PATIENT_ID de las filas que salen (las recortadas a 300 no cuentan; «(sin nombre)» no
+  es nombre). GET_AUDITORIA trae nombre y código de cada cama con hallazgos: registro de acceso con sus PATIENT_ID.
+  Ningún nombre va a AUDIT_LOG, ESTADISTICAS_REM ni a los logs.
+- **Portado tal cual (para que Diego decida):** GET_AUDITORIA no se audita y es visible para cualquier kine con
+  sesión; la conciliación del REM expone nombres a quien genere el REM. `localeCompare` (orden de TURNO_KEY y de
+  fechas en la conciliación) se porta como orden de texto: igual para fechas ISO y `AAAA-MM-DD-Dia|Noche`.
+- **Rendimiento (pendiente):** GENERAR_REM lee EVOLUCIONES y EVOLUCIONES_ARCHIVO enteras (como Diego), ya fuera del
+  candado; con datos reales conviene medirlo y, si pesa, leer solo las columnas que usa (`repo.leer_columnas`).
+
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).
 2. **Dos horas por registro:** `recibido_en` (primera recepción, viaja en `recibidoEn`) y `cursor_en` (cuándo lo guardó este servidor; ordena la bajada y sale en `hasta`). En esta etapa valen lo mismo.

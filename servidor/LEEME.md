@@ -958,8 +958,34 @@ Diferencias deliberadas con Diego (todas rechazan con VALIDACION **antes de escr
 
 Decisiones de Manuel y Diego que **no** se cambiaron (quedan listadas en el PR): un kine puede re-guardar la evolución
 de otro (sin control de versión); ANULAR_EVENTO no pide motivo ni coordinación; la nota del turno va a
-NOTIFICACIONES.DETALLE en claro. Queda pendiente (la revisión lo nombró, no se pidió arreglarlo aquí): ANULAR_EVENTO
-no saca del timeline los hitos del evento anulado (como Diego).
+NOTIFICACIONES.DETALLE en claro. El pendiente del timeline al anular quedó resuelto en los residuos (abajo).
+
+### Residuos de la segunda revisión del PR #51
+
+Pruebas: `rce/api/pruebas/test_evoluciones_residuos_pr51.py`. Antes de cambiar se miró la pantalla de Diego
+(`v2/index.html`): `ES_INGRESO` sale de `cIng`, que solo vale `'true'` al abrir con «+ Ingresar Paciente» (cama libre);
+«✏️ Ver / editar» abre con `abrirPanel(id, false)`, así el re-guardado del turno de ingreso manda `ES_INGRESO: false`
+(el servidor hereda la marca de la evolución previa) y el campo de fecha de ingreso va oculto. Diferencias deliberadas:
+- **ES_INGRESO solo vale con la cama libre.** Sobre una cama ocupada se ignora como ingreso: corre el chequeo de fecha
+  normal (Diego se lo saltaba), no reescribe `FECHA_INGRESO`/`TS_INGRESO` y la evolución nueva no queda marcada como
+  ingreso ni deja hito de ingreso. El re-guardado del turno de ingreso sigue andando y conserva la marca heredada; la
+  fecha de ingreso solo se mueve por COORD_CORREGIR. (Se porta tal cual de Diego: cualquier guardado con
+  `PAC_HORA_INGRESO` distinta ajusta la HORA de `TS_INGRESO`, nunca la fecha.)
+- **Un solo criterio de verdad para ES_INGRESO** (`esVerdadero`): Diego validaba con `=== true || 'true'` y procesaba
+  con `esVerdadero`, así un `"SI"` o un `1` se saltaba la validación del ingreso (nombre obligatorio) y aun así ocupaba
+  la cama. Se normaliza al entrar.
+- **Tope de futuro para TURNO_KEY:** el turno vigente (`turno_logico` de la hora del servidor) más **un turno** de
+  margen (la pantalla puede abrir el turno siguiente justo antes del cambio). Más adelante → VALIDACION sin escribir
+  (un `2099-…` adelantaba `ULTIMO_TURNO_KEY` y los guardados reales dejaban de sincronizar la cama).
+- **ANULAR_EVENTO, evolución sin PATIENT_ID** (legada): se rechaza; el cruce de paciente no puede hacerse. Solo
+  pasaría si la cama tampoco tuviera PATIENT_ID, y una cama así ya se rechaza como libre.
+- **ANULAR_EVENTO saca del timeline los hitos del evento anulado** (Diego los dejaba): los hitos de TIMELINE de la
+  misma cama, paciente (igual, nunca vacío), fecha y turno, de tipo automático y con el TEXTO exacto de `PROC_TO_HITO`
+  de los procedimientos que la anulación quitó de PROC_JSON. Si para un procedimiento hay más hitos que veces que
+  figuraba (otro origen escribió uno igual) no se sabe cuál es: esos se dejan. Después rehace
+  `CAMAS_ESTADO.TIMELINE_JSON` sin tragar el error (si falla, se revierte la anulación) y anota los textos quitados en
+  la copia cifrada de AUDIT_LOG (`hitosQuitados`). Paridad: `2_04_eventos_anular` declara `hojas.TIMELINE`,
+  `CAMAS_ESTADO[0|1].TIMELINE_JSON` y el nuevo RESUMEN de AUDIT_LOG.
 
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).

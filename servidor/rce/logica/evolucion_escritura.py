@@ -17,7 +17,10 @@ Diferencias deliberadas con Diego (revisión de seguridad del PR #51; detalle en
   EXT_REINTUB quita la fila de REINTUBACIONES del turno. Un `repo.actualizar` sin fila revierte todo (`exigir`).
 - El hito de ingreso sin diagnóstico dice «Sin especificar», nunca el nombre del paciente.
 - ANULAR_EVENTO lee y valida todo dentro del candado, exige la evolución viva (EVOLUCIONES, no el archivo) y la cama
-  ocupada por ese paciente, y deja en AUDIT_LOG (RESUMEN, cifrado) la copia de lo que borró."""
+  ocupada por ese paciente, y deja en AUDIT_LOG (RESUMEN, cifrado) la copia de lo que borró.
+- Residuos de la segunda revisión: ES_INGRESO solo vale con la cama libre (y se lee con esVerdadero en todas
+  partes); TURNO_KEY no puede pasar del turno siguiente al vigente; ANULAR_EVENTO rechaza una evolución sin
+  PATIENT_ID y saca del timeline los hitos del evento anulado."""
 import logging
 import re
 from datetime import date
@@ -32,10 +35,10 @@ from .config import es_verdadero
 from .evolucion_comun import (EVO, cama_completa, calcular_respiratorio, disp_aplicar_ultima_edicion, disp_orig_de,
                               evolucion_previa, exigir, ingreso_escrito, ktm_cantidad, s, sync_cama_desde_evolucion,
                               ts_evento_turno, ts_fecha, ts_hora, validar_payload_evolucion, validar_transicion_va,
-                              vm_por_horas, vv)
+                              vm_por_horas)
 from .evoluciones_lectura import prono_abierto_ts, ubicar_evolucion_de_turno
-from .evolucion_efectos import (eval_desde_evolucion, guardar_procedimientos, quitar_reintubacion, registrar_reintubacion,
-                                timeline_del_guardado)
+from .evolucion_efectos import (eval_desde_evolucion, guardar_procedimientos, quitar_hitos_anulados, quitar_reintubacion,
+                                registrar_reintubacion, timeline_del_guardado)
 from .kaptus_lote import controles_del_turno
 from .notificaciones import notif_registrar
 from .texto_clinico import generar_texto_evolucion
@@ -124,13 +127,31 @@ def _historial(base, columna, turno_key, fecha, resultado) -> str:
     return js.stringify(hist)
 
 
+def tope_turno_key(ahora) -> str:
+    """El turno más adelantado que se acepta: el vigente (`turno_logico` de ahora) más un turno de margen (la
+    pantalla puede abrir el turno siguiente unos minutos antes del cambio, o con el reloj del equipo algo adelantado)."""
+    z = fechas.zona()
+    t = fechas.turno_logico(fechas.hoy(ahora, z), fechas.hora(ahora, z))
+    if t["TURNO"] == "Dia":
+        return t["FECHA"] + "-Noche"
+    return fechas.restar_dias(t["FECHA"], -1) + "-Dia"
+
+
 def guardar_evolucion(datos: dict, ctx: "dict | None", *, ahora) -> dict:
+    if isinstance(datos, dict) and "ES_INGRESO" in datos:
+        # Un solo criterio de verdad (esVerdadero) para ES_INGRESO: Diego valida con `=== true || 'true'` y procesa
+        # con esVerdadero, así un "SI" se saltaba la validación del ingreso y se procesaba como ingreso.
+        datos["ES_INGRESO"] = es_verdadero(datos["ES_INGRESO"])
     errs = validar_payload_evolucion(datos)
     if errs:
         return err("Validación: " + "; ".join(errs), VALIDACION)
     turno_key = js.texto(js.o(datos.get("TURNO_KEY"), datos.get("turnoKey"), ""))
     if not turno_key_valido(turno_key):
         return err("TURNO_KEY inválido: se espera AAAA-MM-DD-Dia o AAAA-MM-DD-Noche.", VALIDACION)
+    tope = tope_turno_key(ahora)
+    if js.menor(tope, turno_key):
+        return err(f"El turno {turno_key} es posterior al turno siguiente al vigente ({tope}): no se guarda una "
+                   "evolución del futuro. Revisa la fecha del turno.", VALIDACION)
     pid = datos.get("PATIENT_ID")
     if pid is not None and not isinstance(pid, str):
         return err("El campo «PATIENT_ID» debe ser texto.", VALIDACION)
@@ -161,6 +182,12 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
     rechazo = _rechazo_por_cama(datos, fila_cama, cama, id_cama, fecha)
     if rechazo:
         return rechazo
+    # ES_INGRESO solo vale con la cama LIBRE (revisión del PR #51): sobre una cama ocupada no es un ingreso, así que
+    # pasa por la validación normal y nunca reescribe FECHA_INGRESO/TS_INGRESO (eso se corrige con COORD_CORREGIR).
+    # El re-guardado del turno de ingreso (la pantalla manda ES_INGRESO false) conserva la marca de la evolución.
+    ingreso_libre = es_verdadero(datos.get("ES_INGRESO")) and not es_verdadero(cama.get("OCUPADA"))
+    if not ingreso_libre and "ES_INGRESO" in datos:
+        datos["ES_INGRESO"] = False
     errs = validar_transicion_va(datos, cama)
     if errs:
         return err("Validación: " + "; ".join(errs), VALIDACION)
@@ -223,7 +250,7 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
     pfi = s(datos.get("PAC_FECHA_INGRESO"))
     f_form = pfi if _FECHA.fullmatch(pfi) else ""
     ts_ing = (f_form + " " + (h_form or fechas.hora(ahora))) if f_form else (ts_evento_turno(fecha, turno, h_form) if h_form else "")
-    if es_verdadero(datos.get("ES_INGRESO")) and f_form and not coordinacion.campo_corregido(cama, "FECHA_INGRESO"):
+    if ingreso_libre and f_form and not coordinacion.campo_corregido(cama, "FECHA_INGRESO"):
         cama["FECHA_INGRESO"], cama["TS_INGRESO"] = f_form, ts_ing
     if not js.verdad(cama.get("FECHA_INGRESO")):
         cama["FECHA_INGRESO"] = ts_fecha(ts_ing) if ts_ing else fecha
@@ -357,7 +384,7 @@ def _rechazo_por_cama(datos, fila_cama, cama, id_cama, fecha) -> "dict | None":
     pid_cama = js.recortar(s(cama.get("PATIENT_ID")))
     pid_cli = js.recortar(s(datos.get("PATIENT_ID")))
     if not es_verdadero(cama.get("OCUPADA")):
-        if not vv(datos.get("ES_INGRESO")):
+        if not es_verdadero(datos.get("ES_INGRESO")):
             return err(f"La cama {id_cama} está libre: un paciente nuevo se registra con «+ Ingresar Paciente». "
                        "No se guardó nada.", VALIDACION)
         if pid_cli:
@@ -367,7 +394,8 @@ def _rechazo_por_cama(datos, fila_cama, cama, id_cama, fecha) -> "dict | None":
     if pid_cli and pid_cli != pid_cama:
         return err(f"La cama {id_cama} tiene ahora otro paciente: recarga la pantalla. No se guardó nada.", VALIDACION)
     fi = stat_iso(cama.get("FECHA_INGRESO"))
-    if not vv(datos.get("ES_INGRESO")) and _FECHA.fullmatch(fi or "") and js.menor(fecha, fechas.restar_dias(fi, 1)):
+    # Con la cama ocupada ES_INGRESO no cuenta: el chequeo de fecha corre siempre.
+    if _FECHA.fullmatch(fi or "") and js.menor(fecha, fechas.restar_dias(fi, 1)):
         return err(f"El turno es anterior al ingreso del paciente que está hoy en la cama {id_cama}: no se guarda "
                    "sobre él. No se guardó nada.", VALIDACION)
     return None
@@ -517,7 +545,13 @@ def _anular_validado(id_cama, turno_key, tipo, pid_cli, ctx, ahora) -> dict:
     pid_cama, pid_evo = s(cama_act.get("PATIENT_ID")), s(evo.get("PATIENT_ID"))
     if not es_verdadero(cama_act.get("OCUPADA")) or not pid_cama:
         return err(f"La cama {id_cama} está libre: anular desde aquí la volvería a ocupar.", VALIDACION)
-    if pid_cama and pid_evo and pid_cama != pid_evo:
+    if not pid_evo:
+        # Diego deja pasar una evolución legada sin PATIENT_ID: el cruce de paciente no puede hacerse y anular le
+        # reescribiría el estado al paciente de la cama. Solo pasaría si la cama tampoco tuviera PATIENT_ID, y una
+        # cama sin PATIENT_ID ya se rechaza arriba.
+        return err("Esa evolución no tiene paciente asociado (registro antiguo): no se puede anular un evento desde "
+                   "ella. Avisar a coordinación.", VALIDACION)
+    if pid_cama != pid_evo:
         return err(f"Esa evolución es de un episodio anterior de la cama {id_cama}. Anular desde aquí le reescribiría "
                    "el estado al paciente que está ahora.", VALIDACION)
     posteriores = [e for e in leer_donde(EVO, "PATIENT_ID", evo.get("PATIENT_ID"))
@@ -544,6 +578,10 @@ def _copia_de_lo_anulado(evo, tipos) -> dict:
 
 def _anular(evo, tipo, tipos, id_cama, turno_key, ctx, ahora) -> dict:
     copia = _copia_de_lo_anulado(evo, tipos)
+    try:
+        procs_antes = js.parse(s(js.o(evo.get("PROC_JSON"), "[]")))
+    except ValueError:
+        procs_antes = []
     for t in tipos:
         for c in _GRUPOS[t]:
             evo[c] = ""
@@ -577,6 +615,9 @@ def _anular(evo, tipo, tipos, id_cama, turno_key, ctx, ahora) -> dict:
     cama = rc["data"] if rc.get("ok") and isinstance(rc.get("data"), dict) else {}
     sync_cama_desde_evolucion(id_cama, cama, evo, evo.get("TURNO"), turno_key, fecha, evo.get("PATIENT_ID"), None, None,
                               ahora=ahora)
+    quitados = [p for p in (procs_antes if isinstance(procs_antes, list) else []) if p not in procs]
+    copia["hitosQuitados"] = quitar_hitos_anulados(id_cama, s(evo.get("PATIENT_ID")), fecha, js.texto(evo.get("TURNO")),
+                                                   quitados)
     if tipo not in ("cambio_tot", "cambio_tqt"):
         campos = {}
         dvm, dva = js.entero(evo.get("DIAS_VM")) or 0, js.entero(evo.get("DIAS_VA")) or 0

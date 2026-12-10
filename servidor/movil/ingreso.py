@@ -256,12 +256,40 @@ def _autores_declarados(cuerpo: dict) -> set:
     return {dotacion.correo_normal(a) for a in autores if js.verdad(a)} - {""}
 
 
+# Acciones que firman con el `correo` del cuerpo: con la sesión exigida, tiene que venir y ser el de la sesión.
+ACCIONES_CON_CORREO = ("ubicarEquipos", "ingresoRce", "egresoRce", "altaEquipo", "fichaEquipo", "misCamas",
+                       "guardarHistoria")
+
+
+def _falta_autor(cuerpo: dict) -> bool:
+    """Revisión M1: con la sesión exigida, todo ítem de paraRce trae `autor`, todo registro trae algún autor
+    (`rutAutor`, `rutTitular` o `autor`) y las acciones que firman traen `correo`."""
+    if cuerpo.get("accion") in ACCIONES_CON_CORREO and not js.verdad(cuerpo.get("correo")):
+        return True
+    for tabla in ("episodios", "controles", "eventos", "apk", "paraRce"):
+        filas = cuerpo.get(tabla)
+        for f in filas if isinstance(filas, list) else []:
+            campos = ("autor",) if tabla == "paraRce" else ("rutAutor", "rutTitular", "autor")
+            if not isinstance(f, dict) or not any(js.verdad(f.get(c)) for c in campos):
+                return True
+    return False
+
+
 def revisar_sesion(cuerpo: dict, ahora: datetime) -> "dict | None":
-    """Con MOVIL_EXIGIR_SESION: None si la sesión vale y todo autor declarado es el de la sesión; si no,
-    SESION_INVALIDA. Sin el ajuste no revisa nada (la app de hoy no manda sesión)."""
+    """Con MOVIL_EXIGIR_SESION: None si la sesión vale, no falta ningún autor y todo autor declarado es el de la
+    sesión; si no, SESION_INVALIDA. Sin el ajuste no revisa nada (la app de hoy no manda sesión)."""
     if not getattr(settings, "MOVIL_EXIGIR_SESION", False):
         return None
     correo = sesion_vigente(cuerpo.get("sesion"), ahora)
-    if correo is None or any(a != correo for a in _autores_declarados(cuerpo)):
+    if correo is None or _falta_autor(cuerpo) or any(a != correo for a in _autores_declarados(cuerpo)):
         return acceso.error("SESION_INVALIDA")
+    quitar_firmas(cuerpo)
     return None
+
+
+def quitar_firmas(cuerpo: dict) -> None:
+    """Con la sesión exigida, la firma no la pone el cliente: el servidor la saca del autor (enlace.con_firma)."""
+    filas = cuerpo.get("paraRce")
+    for f in filas if isinstance(filas, list) else []:
+        if isinstance(f, dict):
+            f.pop("firma", None)

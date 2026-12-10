@@ -120,3 +120,50 @@ def test_sesion_exigida(pedir, leer, dotacion, settings):
     assert leer(token=LLAVE_ESTACION, recurso="referencia")["ok"] is True  # la estación no la exige
     assert pedir({**sincronizar, "sesion": sesion}, ahora=AHORA + timedelta(hours=9)) == {
         "ok": False, "error": "SESION_INVALIDA"}  # venció a las 21:00
+
+
+@con_bases
+def test_sesion_exigida_obliga_a_firmar_como_la_sesion(pedir, dotacion, settings):
+    """Revisión M1: con la sesión exigida, cada ítem de paraRce y cada registro llevan autor y es el de la sesión;
+    las acciones con `correo` lo exigen igual al de la sesión; la `firma` del cliente se descarta. Nada se escribe
+    si algo no calza."""
+    from movil import enlace
+    from rce.logica import repo
+    _definir(pedir)
+    settings.MOVIL_EXIGIR_SESION = True
+    sesion = _login(pedir)["sesion"]
+    item = {"id": "ctl-imp-0001", "tipo": "CONTROL", "cama": 3, "horaToma": "2026-12-10 11:50",
+            "datos": {"KAP_FC": 80}}
+    malos = [
+        {"paraRce": [item]},                                           # ítem sin autor
+        {"paraRce": [{**item, "autor": KINE2}]},                      # ítem de otro
+        {"controles": [{"id": "c1"}]},                                # registro sin autor
+        {"controles": [{"id": "c1", "rutAutor": KINE}, {"id": "c2", "rutAutor": KINE2}]},
+    ]
+    for lote in malos:
+        assert pedir({"accion": "sincronizar", "sesion": sesion, **lote}) == {"ok": False, "error": "SESION_INVALIDA"}
+    assert repo.leer("MOVIL_CONTROLES") == []
+    for accion in ({"accion": "guardarHistoria", "cama": 3, "texto": "x"},
+                   {"accion": "misCamas", "camas": [1]}, {"accion": "egresoRce", "cama": 3, "pid": "pid-inventado-1"}):
+        assert pedir({**accion, "sesion": sesion}) == {"ok": False, "error": "SESION_INVALIDA"}, accion
+    enviados = []
+    monkey = enlace.reenviar_al_rce
+    try:
+        enlace.reenviar_al_rce = lambda para_rce, ahora: enviados.extend(para_rce) or {"estado": "apagado"}
+        r = pedir({"accion": "sincronizar", "sesion": sesion, "paraRce": [{**item, "autor": KINE, "firma": "OTR"}]})
+    finally:
+        enlace.reenviar_al_rce = monkey
+    assert r["ok"] is True and enviados and "firma" not in enviados[0]
+
+
+@con_bases
+def test_sin_sesion_exigida_la_firma_del_cliente_pasa_como_hoy(pedir, dotacion):
+    from movil import enlace
+    enviados = []
+    monkey = enlace.reenviar_al_rce
+    try:
+        enlace.reenviar_al_rce = lambda para_rce, ahora: enviados.extend(para_rce) or {"estado": "apagado"}
+        pedir({"accion": "sincronizar", "paraRce": [{"id": "x1", "firma": "OTR"}]})
+    finally:
+        enlace.reenviar_al_rce = monkey
+    assert enviados[0]["firma"] == "OTR"

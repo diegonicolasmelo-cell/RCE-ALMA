@@ -421,6 +421,12 @@ Las que tomaron los agentes al construir:
     `primer_pin_libre`). **Pendiente para el bloque 5:** comprobar que la app de hoy deja escribir el PIN temporal
     como «PIN actual» al definir el primero. Si no lo deja, el corte usa `libre` solo durante la ventana de
     enrolamiento: lo deciden Manuel y Diego.
+23. **Revisión M1: con la sesión exigida nadie firma como otro.** Con `MOVIL_EXIGIR_SESION` encendido, todo ítem
+    de `paraRce` debe traer `autor` igual al correo de la sesión, todo registro (`episodios`, `controles`,
+    `eventos`, `apk`) algún autor (`rutAutor`, `rutTitular` o `autor`) igual a ese correo, y las acciones que firman
+    (`ubicarEquipos`, `ingresoRce`, `egresoRce`, `altaEquipo`, `fichaEquipo`, `misCamas`, `guardarHistoria`) su
+    `correo`. Si falta o difiere: `SESION_INVALIDA` y no se escribe nada. La `firma` que manda el cliente en
+    `paraRce` se descarta: la calcula el servidor desde el autor. Con el ajuste apagado, como hoy.
 
 ### Diferencias deliberadas con `svc_movil.gs`
 Lista única: es `movil/puerta.py::DIFERENCIAS`, en el mismo orden y con el mismo texto. Las diferencias por escenario
@@ -442,7 +448,9 @@ de `paridad/movil/diferencias.json` citan estos números.
 11. Si el reenvío al RCE lanza, `rce` es {estado:'error'} sin `detalle`.
 12. El enlace con el RCE es una llamada interna: desaparece KAPTUS_SERVIDOR_TOKEN y RCE_SIN_RESPUESTA no lleva `http`.
 13. Con MOVIL_EXIGIR_SESION=1 toda acción con la llave de la app (salvo login y definirPin) exige `sesion` y que los
-    autores declarados sean el de la sesión (SESION_INVALIDA). Apagado por defecto: igual que hoy.
+    autores declarados sean el de la sesión (SESION_INVALIDA); además todo ítem de paraRce trae `autor`, todo registro
+    algún autor y las acciones que firman su `correo`, y la `firma` del cliente se descarta (la pone el servidor).
+    Apagado por defecto: igual que hoy.
 14. Sin la base clínica (alias `rce`) toda petición responde SIN_BASE_CLINICA y nada más.
 15. historias e ingresoRce dejan una fila en el registro de accesos (diseño 6.3) cuando entregan nombre o RUT; si la
     fila no se puede escribir, responden ERROR_INTERNO y la identidad no sale.

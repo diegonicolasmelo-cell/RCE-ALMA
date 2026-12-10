@@ -27,7 +27,9 @@ DIFERENCIAS = (
     "Si el reenvío al RCE lanza, `rce` es {estado:'error'} sin `detalle`.",
     "El enlace con el RCE es una llamada interna: desaparece KAPTUS_SERVIDOR_TOKEN y RCE_SIN_RESPUESTA no lleva `http`.",
     "Con MOVIL_EXIGIR_SESION=1 toda acción con la llave de la app (salvo login y definirPin) exige `sesion` y que "
-    "los autores declarados sean el de la sesión (SESION_INVALIDA). Apagado por defecto: igual que hoy.",
+    "los autores declarados sean el de la sesión (SESION_INVALIDA); además todo ítem de paraRce trae `autor`, todo "
+    "registro algún autor y las acciones que firman su `correo`, y la `firma` del cliente se descarta (la pone el "
+    "servidor). Apagado por defecto: igual que hoy.",
     "Sin la base clínica (alias `rce`) toda petición responde SIN_BASE_CLINICA y nada más.",
     "historias e ingresoRce dejan una fila en el registro de accesos (diseño 6.3) cuando entregan nombre o RUT; si "
     "la fila no se puede escribir, responden ERROR_INTERNO y la identidad no sale.",

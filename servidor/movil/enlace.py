@@ -1,0 +1,290 @@
+"""El enlace del celular con el RCE: lo que en Apps Script hace `svc_kaptus.gs` cuando `svc_movil.gs` le entrega un
+pedido en memoria (`mov_UrlFetchLocal` → `pulseAtender`). En Django es una llamada directa entre módulos: la llave
+`KAPTUS_SERVIDOR_TOKEN` desaparece y el enlace está encendido o apagado solo según CONFIG `KAPTUS_ENLACE_ACTIVO`.
+
+Contrato de cada función de este módulo (lo usa `movil/acciones.py`, que ya porta el lado de `svc_movil`):
+- devuelve el dict que respondería la acción de `svc_kaptus` (`{"ok": True, …}` o `{"ok": False, "error": …}`), o
+  `None` si no hubo respuesta válida (la puerta responde entonces RCE_SIN_RESPUESTA);
+- recibe la hora por parámetro (`ahora`) y no toma candados de `movil`: si necesita uno, el suyo (`rce.logica.candado`).
+
+El lado del RCE vive en `rce.logica.kaptus_lote` (desdeKaptus) y `rce.logica.kaptus_acciones` (acciones sueltas),
+importados de forma perezosa; la cola MOVIL_PENDIENTES_RCE es la tabla `rce.PendienteRce` de la base clínica."""
+import re
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from rce.logica import config
+
+_APAGADO = {"ok": False, "error": "ENLACE_APAGADO"}
+
+
+def activo() -> bool:
+    """kaptusEnlaceActivo(): CONFIG KAPTUS_ENLACE_ACTIVO = TRUE (por defecto FALSE)."""
+    return config.valor("KAPTUS_ENLACE_ACTIVO", "FALSE").strip().upper() == "TRUE"
+
+
+# ---------------------------------------------------------------------------
+# Lo que llaman sincronizar y la lectura incremental
+# ---------------------------------------------------------------------------
+
+MAX_DIAS_PENDIENTE = 7
+MAX_POR_ENVIO = 200
+
+
+def _lote():
+    """rce.logica.kaptus_lote (desdeKaptus), o None mientras no exista: importación perezosa."""
+    try:
+        from rce.logica import kaptus_lote
+    except ImportError:
+        return None
+    return kaptus_lote
+
+
+def pendientes() -> list:
+    """mov_pendientesRce_: [(pk, item, creado)] de la cola, en orden; un JSON ilegible se salta."""
+    from rce.enrutador import ALIAS
+    from rce.logica import js
+    from rce.models import PendienteRce
+
+    salida = []
+    for pk, texto, creado in PendienteRce.objects.using(ALIAS).order_by("id").values_list("id", "json", "creado"):
+        try:
+            salida.append((pk, js.parse(texto), creado))
+        except ValueError:
+            continue
+    return salida
+
+
+def con_firma(items: list) -> list:
+    """mov_conFirmaRce_: a cada ítem le pone `firma` = iniciales de quien lo anotó, si su correo está en la dotación."""
+    from . import dotacion
+
+    por_correo = {u["correo"]: dotacion.iniciales_rce(u["nombre"]) for u in dotacion.leer_dotacion()}
+    salida = []
+    for it in items:
+        f = por_correo.get(dotacion.correo_normal(it.get("autor") if isinstance(it, dict) else None))
+        salida.append({**it, "firma": f} if f else it)
+    return salida
+
+
+def _id(x):
+    return x.get("id") if isinstance(x, dict) else None
+
+
+def reenviar_al_rce(para_rce, ahora: datetime) -> dict:
+    """mov_reenviarAlRce_(paraRce): manda al RCE lo nuevo más lo que espera en la cola MOVIL_PENDIENTES_RCE
+    (`rce.PendienteRce`), a lo más 200 por envío, y devuelve el campo `rce` de la respuesta de `sincronizar`:
+    `{estado: "apagado"|"nada"|"entregado"|"en_espera", …}`. Lo confirmado (recibido o rechazado) sale de la cola; lo
+    rechazado no se reintenta (auditoría `rce_rechazo`); sin respuesta, lo nuevo espera y lo que lleva más de 7 días
+    se suelta (auditoría `rce_perdido`). Se llama después del guardado y fuera de su candado: si lanza, `sincronizar`
+    responde igual con `rce: {estado: "error"}`."""
+    lote = _lote()
+    if lote is None or not activo():
+        return {"estado": "apagado"}
+    from datetime import timedelta
+
+    from rce.enrutador import ALIAS
+    from rce.logica import js
+    from rce.logica.candado import Ocupado, bajo_candado
+    from rce.models import PendienteRce
+    from tens.formato import iso, leer_iso
+
+    from . import auditoria
+
+    nuevos = para_rce if isinstance(para_rce, list) else []
+    espera = pendientes()
+    vistos, items = set(), []
+    for x in nuevos:
+        if len(items) >= MAX_POR_ENVIO:
+            break
+        if js.verdad(_id(x)) and js.texto(_id(x)) not in vistos:
+            vistos.add(js.texto(_id(x)))
+            items.append(x)
+    for _, it, _c in espera:
+        if len(items) >= MAX_POR_ENVIO:
+            break
+        if js.verdad(_id(it)) and js.texto(_id(it)) not in vistos:
+            vistos.add(js.texto(_id(it)))
+            items.append(it)
+    if not items:
+        return {"estado": "nada"}
+    try:
+        resp = lote.desde_servidor(con_firma(items), ahora=ahora)
+    except Exception:  # noqa: BLE001 — como el enlace local de hoy: una falla del RCE es «sin respuesta»
+        resp = None
+    entregado = isinstance(resp, dict) and resp.get("ok") is True
+    cola = PendienteRce.objects.using(ALIAS)
+    try:
+        with bajo_candado("movil", 30):
+            espera = pendientes()  # se relee bajo el candado
+            if entregado:
+                confirmados = {js.texto(x) for x in js.o(resp.get("recibidos"), [])}
+                confirmados |= {js.texto(x["id"]) for x in js.o(resp.get("rechazados"), [])
+                                if isinstance(x, dict) and js.verdad(x.get("id"))}
+                cola.filter(pk__in=[pk for pk, it, _ in espera
+                                    if js.texto(_id(it)) in vistos and js.texto(_id(it)) in confirmados]).delete()
+                ya_esperan = {js.texto(_id(it)) for _, it, _ in espera if js.verdad(_id(it))}
+                faltan = []
+                for nw in nuevos:
+                    clave = js.texto(_id(nw))
+                    if js.verdad(_id(nw)) and clave not in confirmados and clave not in ya_esperan:
+                        ya_esperan.add(clave)
+                        faltan.append(PendienteRce(id_item=clave, creado=iso(ahora), json=js.stringify(nw)))
+                cola.bulk_create(faltan)
+                rech = js.o(resp.get("rechazados"), [])
+                if rech:
+                    auditoria.registrar(ahora, "", "rce_rechazo", js.stringify(rech)[:4000])
+                return {"estado": "entregado", "enviados": len(items), "rechazados": len(rech), "enEspera": len(faltan)}
+            limite = ahora - timedelta(days=MAX_DIAS_PENDIENTE)
+            en_espera = {js.texto(_id(it)) for _, it, _ in espera if js.verdad(_id(it))}
+            viejas = [(pk, it) for pk, it, creado in espera if (leer_iso(creado) or ahora) < limite]
+            nuevas = []
+            for x in nuevos:
+                clave = js.texto(_id(x))
+                if js.verdad(_id(x)) and clave not in en_espera:
+                    en_espera.add(clave)
+                    nuevas.append(PendienteRce(id_item=clave, creado=iso(ahora), json=js.stringify(x)))
+            cola.bulk_create(nuevas)
+            if viejas:
+                texto = (f"{len(viejas)} items con mas de {MAX_DIAS_PENDIENTE} dias sin entregarse: "
+                         + js.stringify([it for _, it in viejas]))
+                auditoria.registrar(ahora, "", "rce_perdido", texto[:45000])
+                cola.filter(pk__in=[pk for pk, _ in viejas]).delete()
+            return {"estado": "en_espera", "pendientes": len(espera) - len(viejas) + len(nuevas)}
+    except Ocupado:
+        ids_nuevos = [_id(x) if isinstance(x, dict) else None for x in nuevos]
+        auditoria.registrar(ahora, "", "rce_sin_candado", js.stringify(ids_nuevos)[:4000])
+        return {"estado": "entregado" if entregado else "en_espera"}
+
+
+def _kaptus():
+    """rce.logica.kaptus_acciones (tarea 1.5, otro agente), o None mientras no exista: importación perezosa."""
+    try:
+        from rce.logica import kaptus_acciones
+    except ImportError:
+        return None
+    return kaptus_acciones
+
+
+_MARCA_CORRECCIONES = "movil:rce_corr_reciente"  # CacheService «rce_corr_reciente» (60 s): no es dato clínico
+
+
+def traer_correcciones_rce(ahora: datetime) -> int:
+    """mov_traerCorreccionesRce_(): al inicio de cada lectura incremental, trae las correcciones y anulaciones
+    hechas en el RCE (`kaptusCorreccionesEventos`) y las agrega a MOVIL_EVENTOS; devuelve cuántas agregó. Como mucho
+    una vez por minuto (la marca se pone ANTES de preguntar); el cursor es la propiedad MOVIL_RCE_CORR_DESDE y avanza
+    aunque la corrección se descarte. Si lanza, la lectura sigue igual."""
+    ka = _kaptus()
+    if ka is None or not activo():
+        return 0
+    from django.core.cache import cache
+
+    from rce.logica import js, repo
+    from rce.logica.candado import Ocupado, bajo_candado
+    from tens.formato import iso
+
+    from . import registros
+
+    # La marca guarda hasta cuándo vale, medido con `ahora` (el reloj del servidor, que las pruebas fijan).
+    hasta = cache.get(_MARCA_CORRECCIONES)
+    if hasta and ahora < hasta:
+        return 0
+    cache.set(_MARCA_CORRECCIONES, ahora + timedelta(seconds=60), 120)
+    desde = config.propiedad("MOVIL_RCE_CORR_DESDE") or ""
+    try:
+        resp = ka.correcciones_eventos({"desde": desde}, ahora=ahora)
+    except Exception:  # noqa: BLE001 — si el RCE no responde no pasa nada: se pregunta al minuto siguiente
+        return 0
+    if not isinstance(resp, dict) or resp.get("ok") is not True:
+        return 0
+    lista = js.o(resp.get("correcciones"), [])
+    if not isinstance(lista, list) or not lista:
+        return 0
+    episodio_de = {js.texto(c.get("id", "")): js.texto(c.get("episodioId", "")) for c in repo.leer("MOVIL_EVENTOS")}
+    momento = iso(ahora)
+    nuevos, cursor = [], desde
+    for c in lista[:100]:
+        c = c if isinstance(c, dict) else {}
+        recibido = js.texto(js.o(c.get("recibido"), ""))
+        if js.menor(cursor, recibido):
+            cursor = recibido
+        ep = episodio_de.get(js.texto(js.o(c.get("corrige"), "")))
+        en = js.texto(js.o(c.get("en"), ""))
+        if not ep or not re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", en):
+            continue
+        base = re.sub(r"[^A-Za-z0-9_-]", "", js.texto(c.get("id")))[:60]
+        comunes = {"motivo": js.texto(js.o(c.get("motivo"), ""))[:200], "origen": "RCE", "hora": en[11:16],
+                   "registradoEn": momento, "rutAutor": "rce:" + js.texto(js.o(c.get("firma"), ""))[:8], "comentario": ""}
+        if c.get("anula") is True:
+            nuevos.append({"id": "anul-rce-" + base, "episodioId": ep, "tipo": "ANULACION_EVENTO",
+                           "anulaId": js.texto(c.get("corrige")), **comunes})
+            continue
+        local = datetime.strptime(en, "%Y-%m-%d %H:%M").replace(tzinfo=ZoneInfo("America/Santiago"))
+        nuevos.append({"id": "corr-rce-" + base, "episodioId": ep, "tipo": "CORRECCION_EVENTO",
+                       "corrigeId": js.texto(c.get("corrige")), "en": iso(local), **comunes})
+    try:
+        with bajo_candado("movil", 10):
+            if nuevos:
+                registros.agregar_registros("MOVIL_EVENTOS", nuevos)
+            if cursor:
+                config.fijar_propiedad("MOVIL_RCE_CORR_DESDE", cursor, ahora)
+    except Ocupado:
+        return 0
+    return len(nuevos)
+
+
+# ---------------------------------------------------------------------------
+# Acciones sueltas del enlace (svc_kaptus.gs → rce.logica.kaptus_acciones). Cada una recibe el cuerpo que hoy arma
+# svc_movil, sin `token`. Mientras kaptus_acciones no exista, responden ENLACE_APAGADO.
+# ---------------------------------------------------------------------------
+
+def _llamar(nombre: str, cuerpo: dict, ahora: datetime) -> "dict | None":
+    ka = _kaptus()
+    if ka is None:
+        return dict(_APAGADO)
+    return getattr(ka, nombre)(cuerpo, ahora=ahora)
+
+
+def historias_entrega(camas: list, ahora: datetime) -> "dict | None":
+    """kaptusHistoriasEntrega({camas}) → {ok, historias, pacientes, censo, enlaces?}."""
+    return _llamar("historias_entrega", {"camas": camas}, ahora)
+
+
+def inventario_equipos(ahora: datetime) -> "dict | None":
+    """kaptusInventarioEquipos() → {ok, equipos}."""
+    return _llamar("inventario_equipos", {}, ahora)
+
+
+def ubicar_equipos(cuerpo: dict, ahora: datetime) -> "dict | None":
+    """kaptusUbicarEquipos({autor, firma, movimientos}) → {ok, movidos, avisos}."""
+    return _llamar("ubicar_equipos", cuerpo, ahora)
+
+
+def ingreso_kaptus(cuerpo: dict, ahora: datetime) -> "dict | None":
+    """kaptusIngreso({autor, cama, ts, via, …, firma?}) → {ok, estado, pid, paciente, avisos}."""
+    return _llamar("ingreso", cuerpo, ahora)
+
+
+def egreso_kaptus(cuerpo: dict, ahora: datetime) -> "dict | None":
+    """kaptusEgreso({autor, cama, pid, destino, firma?}) → {ok, estado}."""
+    return _llamar("egreso", cuerpo, ahora)
+
+
+def alta_equipo(cuerpo: dict, ahora: datetime) -> "dict | None":
+    """kaptusAltaEquipo({autor, nombre, categoria, modelo, firma?}) → {ok, estado, equipo, ubicacion}."""
+    return _llamar("alta_equipo", cuerpo, ahora)
+
+
+def ficha_equipo(cuerpo: dict, ahora: datetime) -> "dict | None":
+    """kaptusFichaEquipo({autor, equipo, confirmar, serie?, firma?}) → {ok, equipo, serie, confirmado}."""
+    return _llamar("ficha_equipo", cuerpo, ahora)
+
+
+def mis_camas(cuerpo: dict, ahora: datetime) -> "dict | None":
+    """kaptusMisCamas({autor, firma, camas}) → {ok, firma, turno, camas}."""
+    return _llamar("mis_camas", cuerpo, ahora)
+
+
+def guardar_historia(cuerpo: dict, ahora: datetime) -> "dict | None":
+    """kaptusGuardarHistoria({autor, firma, cama, texto}) → {ok, cama, texto, firma, fecha}."""
+    return _llamar("guardar_historia", cuerpo, ahora)

@@ -1,0 +1,42 @@
+{
+  "nombre": "01_lecturas",
+  "hereda": "_comun",
+  "descripcion": "Lecturas de 2g: GET_VENTILADORES (orden numérico, categoría deducida, dado de baja), GET_MOVIMIENTOS_VM (por equipo, de todos, límites raros), GET_FALLAS_VM, GET_HISTORIAL_EQUIPO (sin equipo, mezcla y límite), GET_STOCK (reparto con basura, último ajuste, inactivos fuera), GET_MOVS_STOCK y GET_GRILLA_EQUIPOS (camas, filtros, alertas, check del turno, bodega desglosada, flota). Sin sesión.",
+  "siembra": {
+    "CHECK_EQUIPOS": [
+      {"ID_CHECK": "CHK-1", "TURNO_KEY": "2026-12-10-Dia", "FECHA": "2026-12-10", "TURNO": "Dia", "ID_CAMA": "3", "HORA": "10:00",
+       "FIRMA": "KU1", "AUTOR_EMAIL": "kine.uno@inventado.test", "ESTADO": "ok", "DETALLE_JSON": "{}", "TIMESTAMP": "2026-12-10 10:00:00"},
+      {"ID_CHECK": "CHK-2", "TURNO_KEY": "2026-12-10-Dia", "FECHA": "2026-12-10", "TURNO": "Dia", "ID_CAMA": "5", "HORA": "10:05",
+       "FIRMA": "KU1", "AUTOR_EMAIL": "kine.uno@inventado.test", "ESTADO": "ok", "DETALLE_JSON": "{}", "TIMESTAMP": "2026-12-10 10:05:00"},
+      {"ID_CHECK": "CHK-3", "TURNO_KEY": "2026-12-10-Dia", "FECHA": "2026-12-10", "TURNO": "Dia", "ID_CAMA": "5", "HORA": "10:30",
+       "FIRMA": "KU1", "AUTOR_EMAIL": "kine.uno@inventado.test", "ESTADO": "anulado", "DETALLE_JSON": "{}", "TIMESTAMP": "2026-12-10 10:30:00"},
+      {"ID_CHECK": "CHK-4", "TURNO_KEY": "2026-12-09-Noche", "FECHA": "2026-12-09", "TURNO": "Noche", "ID_CAMA": "6", "HORA": "23:00",
+       "FIRMA": "KU1", "AUTOR_EMAIL": "kine.uno@inventado.test", "ESTADO": "ok", "DETALLE_JSON": "{}", "TIMESTAMP": "2026-12-09 23:00:00"}
+    ]
+  },
+  "pasos": [
+    {"api": "GET_VENTILADORES", "token": "tok-kine1", "datos": {}},
+    {"api": "GET_MOVIMIENTOS_VM", "token": "tok-kine1", "datos": {"idVm": "VM-A1"}},
+    {"api": "GET_MOVIMIENTOS_VM", "token": "tok-kine1", "datos": {}},
+    {"api": "GET_MOVIMIENTOS_VM", "token": "tok-kine1", "datos": {"idVm": "VM-A1", "limite": 1}},
+    {"api": "GET_MOVIMIENTOS_VM", "token": "tok-kine1", "datos": {"limite": "abc"}},
+    {"api": "GET_MOVIMIENTOS_VM", "token": "tok-kine1", "datos": {"limite": -1}},
+    {"api": "GET_MOVIMIENTOS_VM", "token": "tok-kine1", "datos": {"limite": " 2 "}},
+    {"api": "GET_MOVIMIENTOS_VM", "token": "tok-kine1", "datos": {"idVm": "no-existe"}},
+    {"api": "GET_FALLAS_VM", "token": "tok-kine1", "datos": {"idVm": "VM-A1"}},
+    {"api": "GET_FALLAS_VM", "token": "tok-kine1", "datos": {"idVm": "VM-B1", "limite": "0"}},
+    {"api": "GET_FALLAS_VM", "token": "tok-kine1", "datos": {}},
+    {"api": "GET_HISTORIAL_EQUIPO", "token": "tok-kine1", "datos": {}},
+    {"api": "GET_HISTORIAL_EQUIPO", "token": "tok-kine1", "datos": {"idVm": "VM-A1"}},
+    {"api": "GET_HISTORIAL_EQUIPO", "token": "tok-kine1", "datos": {"idVm": "VM-A1", "limite": 2}},
+    {"api": "GET_HISTORIAL_EQUIPO", "token": "tok-kine1", "datos": {"idVm": "VM-A1", "limite": "-1"}},
+    {"api": "GET_STOCK", "token": "tok-kine1", "datos": {}},
+    {"api": "GET_MOVS_STOCK", "token": "tok-kine1", "datos": {"id": "STK-1"}},
+    {"api": "GET_MOVS_STOCK", "token": "tok-kine1", "datos": {"id": "STK-1", "limite": 1}},
+    {"api": "GET_MOVS_STOCK", "token": "tok-kine1", "datos": {"id": "STK-1", "limite": 500}},
+    {"api": "GET_MOVS_STOCK", "token": "tok-kine1", "datos": {}},
+    {"api": "GET_GRILLA_EQUIPOS", "token": "tok-kine1", "datos": {}},
+    {"api": "GET_GRILLA_EQUIPOS", "token": "tok-kine1", "datos": {}, "reloj": {"fecha": "2026-12-11", "hora": "03:00"}},
+    {"api": "GET_VENTILADORES", "datos": {}}
+  ]
+}

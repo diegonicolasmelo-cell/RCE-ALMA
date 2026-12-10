@@ -1,0 +1,381 @@
+{
+ "nombre": "01_asignacion",
+ "hereda": "_comun",
+ "descripcion": "GET_ASIGNACION_TURNO (sin clave, clave inválida, vacía, sembrada, no JSON, lista) y SET_ASIGNACION_TURNO (clave inválida, JSON roto, equipo de más de 6, claves numéricas desordenadas, claves extra, sin data, número en el equipo, sin sesión) con la poda de las 30 claves más recientes.",
+ "propiedades": {
+  "ASIG_TURNO_2026-11-01-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-02-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-03-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-04-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-05-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-06-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-07-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-08-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-09-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-10-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-11-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-12-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-13-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-14-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-15-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-16-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-17-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-18-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-19-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-20-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-21-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-22-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-23-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-24-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-25-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-26-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-27-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-28-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-29-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-11-30-Dia": {
+   "team": [
+    "KU1"
+   ],
+   "assign": {
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-12-09-Noche": {
+   "team": [
+    "KD2",
+    "KU1"
+   ],
+   "assign": {
+    "2": "KD2",
+    "10": "KU1",
+    "1": "KU1"
+   }
+  },
+  "ASIG_TURNO_2026-12-08-Dia": "esto no es json",
+  "ASIG_TURNO_2026-12-07-Dia": "[1,2]",
+  "MOVIL_DATOS_EPOCA": "epoca-inventada"
+ },
+ "pasos": [
+  {
+   "api": "GET_ASIGNACION_TURNO",
+   "datos": {},
+   "token": "tok-kine1",
+   "nota": "sin clave"
+  },
+  {
+   "api": "GET_ASIGNACION_TURNO",
+   "datos": {
+    "key": "2026-12-10-Tarde"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GET_ASIGNACION_TURNO",
+   "datos": {
+    "key": "2026-12-10-Dia"
+   },
+   "token": "tok-kine1",
+   "nota": "vacía"
+  },
+  {
+   "api": "GET_ASIGNACION_TURNO",
+   "datos": {
+    "key": "2026-12-09-Noche"
+   },
+   "token": "tok-kine1",
+   "nota": "sembrada"
+  },
+  {
+   "api": "GET_ASIGNACION_TURNO",
+   "datos": {
+    "key": "2026-12-08-Dia"
+   },
+   "token": "tok-kine1",
+   "nota": "no es JSON"
+  },
+  {
+   "api": "GET_ASIGNACION_TURNO",
+   "datos": {
+    "key": "2026-12-07-Dia"
+   },
+   "token": "tok-kine1",
+   "nota": "una lista"
+  },
+  {
+   "api": "SET_ASIGNACION_TURNO",
+   "datos": {
+    "key": "2026-12-10",
+    "data": "{}"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "SET_ASIGNACION_TURNO",
+   "datos": {
+    "key": "2026-12-10-Dia",
+    "data": "{malo"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "SET_ASIGNACION_TURNO",
+   "token": "tok-kine1",
+   "nota": "equipo de 7, claves desordenadas y una extra",
+   "datos": {
+    "key": "2026-12-10-Dia",
+    "data": "{\"team\": [\"KU1\", \"KD2\", \"AA1\", \"BB2\", \"CC3\", \"DD4\", \"EE5\"], \"assign\": {\"12\": \"KU1\", \"b\": \"KD2\", \"3\": \"KD2\", \"1\": \"KU1\", \"7\": null}, \"extra\": 1}"
+   }
+  },
+  {
+   "api": "GET_ASIGNACION_TURNO",
+   "datos": {
+    "key": "2026-12-10-Dia"
+   },
+   "token": "tok-kine2"
+  },
+  {
+   "api": "SET_ASIGNACION_TURNO",
+   "datos": {
+    "key": "2026-12-11-Noche"
+   },
+   "token": "tok-kine1",
+   "nota": "sin data"
+  },
+  {
+   "api": "SET_ASIGNACION_TURNO",
+   "datos": {
+    "key": "2026-12-11-Dia",
+    "data": "{\"team\":[\"KU1\",7],\"assign\":{\"4\":7}}"
+   },
+   "token": "tok-kine2",
+   "nota": "número en el equipo"
+  },
+  {
+   "api": "SET_ASIGNACION_TURNO",
+   "datos": {
+    "key": "2026-12-12-Dia",
+    "data": "{}"
+   },
+   "nota": "sin sesión"
+  },
+  {
+   "api": "GET_ASIGNACION_TURNO",
+   "datos": {
+    "key": "2026-11-01-Dia"
+   },
+   "token": "tok-kine1",
+   "nota": "podada"
+  },
+  {
+   "api": "GET_ASIGNACION_TURNO",
+   "datos": {
+    "key": "2026-11-05-Dia"
+   },
+   "token": "tok-kine1",
+   "nota": "sigue"
+  }
+ ]
+}

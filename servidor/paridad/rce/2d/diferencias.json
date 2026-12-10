@@ -1,0 +1,289 @@
+{
+ "1_plantillas": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[0].USUARIO_EMAIL",
+   "motivo": "La misma diferencia de 2b (revisión de seguridad del PR #46): la fila COORD_ENTRADA del paso 0 registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion»; la cuenta de coordinación sigue en FIRMA e ID_ENTIDAD. Las filas de PLANTILLA_GUARDAR/RETIRAR son idénticas a Diego.",
+   "esperadoDjango": "kine.uno@inventado.test"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.PLANTILLAS_EVOLUCION[1].ACTUALIZADO_POR",
+   "motivo": "Revisión de seguridad del PR #51: ACTUALIZADO_POR sale de la sesión, no del cliente. Al retirar la plantilla de la UNIDAD (paso 23, sin `dueno`) Diego escribe «coordinacion»; Django escribe la firma de la sesión de coordinación que autorizó el retiro (MCC, la de coord1).",
+   "esperadoDjango": "MCC"
+  }
+ ],
+ "2_01_minimo": [
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[1].VA_PREV_DIAS",
+   "motivo": "Regla filas_ralas_del_simulador, en un re-guardado: Diego fusiona la fila previa leída con repoLeerFila; en Apps Script (esquemaFilaAObjeto) trae todas las columnas, VA_EXTERNO incluida y vacía, así `evo.VA_EXTERNO === undefined` es falso y _syncCamaDesdeEvolucion escribe 0; el simulador guarda solo las celdas escritas, VA_EXTERNO queda undefined y escribe ''. Django da lo de Apps Script.",
+   "esperadoDjango": 0
+  }
+ ],
+ "2_04_eventos_anular": [
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[0].VA_PREV_DIAS",
+   "motivo": "Regla filas_ralas_del_simulador, en un re-guardado o una anulación (anularEvento también lee la fila entera): Diego fusiona la fila previa leída con repoLeerFila; en Apps Script (esquemaFilaAObjeto) trae todas las columnas, VA_EXTERNO incluida y vacía, así `evo.VA_EXTERNO === undefined` es falso y _syncCamaDesdeEvolucion escribe 0; el simulador guarda solo las celdas escritas, VA_EXTERNO queda undefined y escribe ''. Django da lo de Apps Script.",
+   "esperadoDjango": 0
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[1].VA_PREV_DIAS",
+   "motivo": "Regla filas_ralas_del_simulador, en un re-guardado o una anulación (anularEvento también lee la fila entera): Diego fusiona la fila previa leída con repoLeerFila; en Apps Script (esquemaFilaAObjeto) trae todas las columnas, VA_EXTERNO incluida y vacía, así `evo.VA_EXTERNO === undefined` es falso y _syncCamaDesdeEvolucion escribe 0; el simulador guarda solo las celdas escritas, VA_EXTERNO queda undefined y escribe ''. Django da lo de Apps Script.",
+   "esperadoDjango": 0
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "Revisión de seguridad del PR #51: cada ANULAR_EVENTO que sale bien deja antes de su fila de auditoría una fila ANULAR_EVENTO_COPIA con la copia de lo que borró (grupo de columnas, PROC_JSON, estado final de la vía aérea) en RESUMEN, que se guarda cifrado. Diego no la deja y el borrado no se puede deshacer. Son 3 filas más (pasos 4, 8 y 10); el resto de AUDIT_LOG es idéntico al oráculo, corrido un lugar. Desde el PR de residuos del #51, la copia trae además `hitosQuitados`: los textos de los hitos del timeline que la anulación borró.",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_EVOLUCION",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "1",
+     "PATIENT_ID": "pid-inventado-1",
+     "RESUMEN": "crear"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "1",
+     "PATIENT_ID": "",
+     "RESUMEN": "Faltan idCama/turnoKey/tipo."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "1",
+     "PATIENT_ID": "",
+     "RESUMEN": "Tipo de evento desconocido: otro"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "1",
+     "PATIENT_ID": "",
+     "RESUMEN": "No existe evolución para ese turno."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_COPIA",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "CAMA_1_2026-12-10-Dia",
+     "PATIENT_ID": "pid-inventado-1",
+     "RESUMEN": "{\"tipos\":[\"pve_ext\",\"reintub\"],\"turnoKey\":\"2026-12-10-Dia\",\"antes\":{\"PVE_RESULTADO\":\"superada\",\"PVE_VAL\":\"si\",\"EXT_OCURRIO\":true,\"EXT_HORA\":\"10:00\",\"EXT_TIPO\":\"con_protocolo\",\"EXT_PE_MODO\":\"MR\",\"REINTUB_TOT_N\":\"8\",\"REINTUB_TOT_CM\":\"23\",\"REINTUB_MODO\":\"ACVC\",\"REINTUB_PARAMS\":\"VT 400\",\"REINTUB_HORA\":\"11:30\",\"EXT_REINTUB\":true,\"EXT_REINTUB_RAZ\":\"Falla respiratoria inventada\",\"N_REINTUB\":\"1\",\"PROC_JSON\":\"[\\\"PVE\\\",\\\"EXTUBACIÓN C/PROTOCOLO\\\",\\\"REINTUBACIÓN\\\"]\",\"VENT_VIA_AEREA_FINAL\":\"TOT\",\"VENT_SOPORTE_FINAL\":\"VM\"},\"hitosQuitados\":[\"PVE (Prueba de Ventilación Espontánea)\",\"Extubación c/protocolo\",\"Reintubación\"]}"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "1",
+     "PATIENT_ID": "pid-inventado-1",
+     "RESUMEN": "anular_pve_ext+reintub"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_EVOLUCION",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
+     "RESUMEN": "crear"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-11 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_EVOLUCION",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
+     "RESUMEN": "crear"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-11 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "",
+     "RESUMEN": "Solo se puede anular un evento desde la ÚLTIMA evolución del paciente (hay 1 turnos posteriores que se construyeron sobre este estado)."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-11 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_COPIA",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "CAMA_2_2026-12-11-Dia",
+     "PATIENT_ID": "pid-inventado-2",
+     "RESUMEN": "{\"tipos\":[\"cambio_tot\"],\"turnoKey\":\"2026-12-11-Dia\",\"antes\":{\"TOT_CAMBIO\":true,\"TOT_CAMBIO_MOTIVO\":\"fuga inventada\",\"PROC_JSON\":\"[\\\"TQT\\\"]\"},\"hitosQuitados\":[]}"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-11 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
+     "RESUMEN": "anular_cambio_tot"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-12 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_EVOLUCION",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
+     "RESUMEN": "crear"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-12 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO_COPIA",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "CAMA_2_2026-12-12-Dia",
+     "PATIENT_ID": "pid-inventado-2",
+     "RESUMEN": "{\"tipos\":[\"decan\"],\"turnoKey\":\"2026-12-12-Dia\",\"antes\":{\"DECAN_OCURRIO\":true,\"DECAN_TIPO\":\"protocolo\",\"DECAN_QUEDA_DISP\":\"naricera\",\"DECAN_QUEDA_FLUJO\":\"2 L\",\"DECAN_QUEDA_SPO2\":\"96\",\"PROC_JSON\":\"[\\\"DECANULACIÓN\\\"]\",\"VENT_VIA_AEREA_FINAL\":\"Natural\"},\"hitosQuitados\":[\"Decanulación\"]}"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-12 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ANULAR_EVENTO",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
+     "RESUMEN": "anular_decan"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-11 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_EVOLUCION",
+     "ENTIDAD": "EVOLUCIONES",
+     "ID_ENTIDAD": "1",
+     "PATIENT_ID": "pid-inventado-1",
+     "RESUMEN": "crear"
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.TIMELINE",
+   "motivo": "Residuo de la revisión del PR #51: ANULAR_EVENTO saca de TIMELINE los hitos automáticos del evento anulado (misma cama, paciente, fecha y turno, el TEXTO exacto de PROC_TO_HITO y no más hitos que veces que el procedimiento figuraba en PROC_JSON; si hay más, se dejan por ambiguos) y rehace CAMAS_ESTADO.TIMELINE_JSON. Diego los deja: la línea de tiempo mostraba una extubación o decanulación que ya no existe. Aquí: el paso 4 quita PVE, extubación y reintubación de la cama 1 del 10-dic; el paso 10, la decanulación de la cama 2 del 12-dic.",
+   "esperadoDjango": [
+    {
+     "ID_HITO": "HITO_«id»",
+     "ID_CAMA": "2",
+     "PATIENT_ID": "pid-inventado-2",
+     "FECHA": "2026-12-10",
+     "TURNO": "Dia",
+     "TIPO": "via_aerea",
+     "TEXTO": "Intubación orotraqueal",
+     "AUTOR": "KU1",
+     "AUTOR_EMAIL": "kine.uno@inventado.test",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "DATOS_JSON": "{\"evento\":\"intubacion\",\"hora\":\"09:30\",\"totN\":\"7.5\",\"totCm\":\"21\",\"sopPrevio\":\"Oxigenoterapia\",\"detalle\":\"insuficiencia respiratoria inventada\",\"firma\":\"KU1\"}"
+    },
+    {
+     "ID_HITO": "HITO_«id»",
+     "ID_CAMA": "2",
+     "PATIENT_ID": "pid-inventado-2",
+     "FECHA": "2026-12-11",
+     "TURNO": "Dia",
+     "TIPO": "via_aerea",
+     "TEXTO": "Traqueostomía",
+     "AUTOR": "KU1",
+     "AUTOR_EMAIL": "kine.uno@inventado.test",
+     "TIMESTAMP": "2026-12-11 12:00:00",
+     "DATOS_JSON": "{\"evento\":\"tqt\",\"hora\":\"10:00\",\"tecnica\":\"Percutánea\",\"tipo\":\"Con cuff\",\"calibre\":\"8\",\"detalle\":\"sin incidentes\",\"firma\":\"KU1\"}"
+    },
+    {
+     "ID_HITO": "HITO_«id»",
+     "ID_CAMA": "1",
+     "PATIENT_ID": "pid-inventado-1",
+     "FECHA": "2026-12-11",
+     "TURNO": "Dia",
+     "TIPO": "via_aerea",
+     "TEXTO": "Autoextubación",
+     "AUTOR": "KU1",
+     "AUTOR_EMAIL": "kine.uno@inventado.test",
+     "TIMESTAMP": "2026-12-11 12:00:00",
+     "DATOS_JSON": "{\"evento\":\"extubacion\",\"hora\":\"08:00\",\"ts\":\"\",\"tipo\":\"autoextubacion\",\"motivo\":\"\",\"pve\":\"\",\"pveResultado\":\"\",\"quedaVA\":\"\",\"quedaSop\":\"\",\"quedaModo\":\"\",\"firma\":\"KU1\"}"
+    },
+    {
+     "ID_HITO": "HITO_«id»",
+     "ID_CAMA": "1",
+     "PATIENT_ID": "pid-inventado-1",
+     "FECHA": "2026-12-11",
+     "TURNO": "Dia",
+     "TIPO": "via_aerea",
+     "TEXTO": "Reintubación",
+     "AUTOR": "KU1",
+     "AUTOR_EMAIL": "kine.uno@inventado.test",
+     "TIMESTAMP": "2026-12-11 12:00:00",
+     "DATOS_JSON": "{\"evento\":\"reintubacion\",\"hora\":\"09:15\",\"razon\":\"Desaturación inventada\",\"n\":\"\",\"totN\":\"\",\"totCm\":\"\",\"modo\":\"\",\"firma\":\"KU1\"}"
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[0].TIMELINE_JSON",
+   "motivo": "Residuo de la revisión del PR #51: ANULAR_EVENTO saca de TIMELINE los hitos automáticos del evento anulado (misma cama, paciente, fecha y turno, el TEXTO exacto de PROC_TO_HITO y no más hitos que veces que el procedimiento figuraba en PROC_JSON; si hay más, se dejan por ambiguos) y rehace CAMAS_ESTADO.TIMELINE_JSON. Diego los deja: la línea de tiempo mostraba una extubación o decanulación que ya no existe. Aquí: el paso 4 quita PVE, extubación y reintubación de la cama 1 del 10-dic; el paso 10, la decanulación de la cama 2 del 12-dic.",
+   "esperadoDjango": "[{\"ID_HITO\":\"HITO_«id»\",\"ID_CAMA\":\"1\",\"PATIENT_ID\":\"pid-inventado-1\",\"FECHA\":\"2026-12-11\",\"TURNO\":\"Dia\",\"TIPO\":\"via_aerea\",\"TEXTO\":\"Autoextubación\",\"AUTOR\":\"KU1\",\"AUTOR_EMAIL\":\"kine.uno@inventado.test\",\"TIMESTAMP\":\"2026-12-11 12:00:00\",\"DATOS_JSON\":\"{\\\"evento\\\":\\\"extubacion\\\",\\\"hora\\\":\\\"08:00\\\",\\\"ts\\\":\\\"\\\",\\\"tipo\\\":\\\"autoextubacion\\\",\\\"motivo\\\":\\\"\\\",\\\"pve\\\":\\\"\\\",\\\"pveResultado\\\":\\\"\\\",\\\"quedaVA\\\":\\\"\\\",\\\"quedaSop\\\":\\\"\\\",\\\"quedaModo\\\":\\\"\\\",\\\"firma\\\":\\\"KU1\\\"}\"},{\"ID_HITO\":\"HITO_«id»\",\"ID_CAMA\":\"1\",\"PATIENT_ID\":\"pid-inventado-1\",\"FECHA\":\"2026-12-11\",\"TURNO\":\"Dia\",\"TIPO\":\"via_aerea\",\"TEXTO\":\"Reintubación\",\"AUTOR\":\"KU1\",\"AUTOR_EMAIL\":\"kine.uno@inventado.test\",\"TIMESTAMP\":\"2026-12-11 12:00:00\",\"DATOS_JSON\":\"{\\\"evento\\\":\\\"reintubacion\\\",\\\"hora\\\":\\\"09:15\\\",\\\"razon\\\":\\\"Desaturación inventada\\\",\\\"n\\\":\\\"\\\",\\\"totN\\\":\\\"\\\",\\\"totCm\\\":\\\"\\\",\\\"modo\\\":\\\"\\\",\\\"firma\\\":\\\"KU1\\\"}\"}]"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[1].TIMELINE_JSON",
+   "motivo": "Residuo de la revisión del PR #51: ANULAR_EVENTO saca de TIMELINE los hitos automáticos del evento anulado (misma cama, paciente, fecha y turno, el TEXTO exacto de PROC_TO_HITO y no más hitos que veces que el procedimiento figuraba en PROC_JSON; si hay más, se dejan por ambiguos) y rehace CAMAS_ESTADO.TIMELINE_JSON. Diego los deja: la línea de tiempo mostraba una extubación o decanulación que ya no existe. Aquí: el paso 4 quita PVE, extubación y reintubación de la cama 1 del 10-dic; el paso 10, la decanulación de la cama 2 del 12-dic.",
+   "esperadoDjango": "[{\"ID_HITO\":\"HITO_«id»\",\"ID_CAMA\":\"2\",\"PATIENT_ID\":\"pid-inventado-2\",\"FECHA\":\"2026-12-11\",\"TURNO\":\"Dia\",\"TIPO\":\"via_aerea\",\"TEXTO\":\"Traqueostomía\",\"AUTOR\":\"KU1\",\"AUTOR_EMAIL\":\"kine.uno@inventado.test\",\"TIMESTAMP\":\"2026-12-11 12:00:00\",\"DATOS_JSON\":\"{\\\"evento\\\":\\\"tqt\\\",\\\"hora\\\":\\\"10:00\\\",\\\"tecnica\\\":\\\"Percutánea\\\",\\\"tipo\\\":\\\"Con cuff\\\",\\\"calibre\\\":\\\"8\\\",\\\"detalle\\\":\\\"sin incidentes\\\",\\\"firma\\\":\\\"KU1\\\"}\"},{\"ID_HITO\":\"HITO_«id»\",\"ID_CAMA\":\"2\",\"PATIENT_ID\":\"pid-inventado-2\",\"FECHA\":\"2026-12-10\",\"TURNO\":\"Dia\",\"TIPO\":\"via_aerea\",\"TEXTO\":\"Intubación orotraqueal\",\"AUTOR\":\"KU1\",\"AUTOR_EMAIL\":\"kine.uno@inventado.test\",\"TIMESTAMP\":\"2026-12-10 12:00:00\",\"DATOS_JSON\":\"{\\\"evento\\\":\\\"intubacion\\\",\\\"hora\\\":\\\"09:30\\\",\\\"totN\\\":\\\"7.5\\\",\\\"totCm\\\":\\\"21\\\",\\\"sopPrevio\\\":\\\"Oxigenoterapia\\\",\\\"detalle\\\":\\\"insuficiencia respiratoria inventada\\\",\\\"firma\\\":\\\"KU1\\\"}\"}]"
+  }
+ ],
+ "2_05_ingreso_rotacion": [
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[2].VA_PREV_DIAS",
+   "motivo": "Regla filas_ralas_del_simulador, en un re-guardado o una anulación (anularEvento también lee la fila entera): Diego fusiona la fila previa leída con repoLeerFila; en Apps Script (esquemaFilaAObjeto) trae todas las columnas, VA_EXTERNO incluida y vacía, así `evo.VA_EXTERNO === undefined` es falso y _syncCamaDesdeEvolucion escribe 0; el simulador guarda solo las celdas escritas, VA_EXTERNO queda undefined y escribe ''. Django da lo de Apps Script.",
+   "esperadoDjango": 0
+  }
+ ]
+}

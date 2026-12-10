@@ -1,0 +1,26 @@
+{
+  "nombre": "09_efectos_egreso",
+  "hereda": "_comun",
+  "descripcion": "Evento EGRESO del celular: no se guarda como evento; tras soltar el candado el RCE da el alta oficial (ARCHIVO_PACIENTES, cama libre) si la cama sigue con ese episodio. Destino → motivo (Domicilio, fallecimiento, OTROS), relleno se ignora, pid que ya no está.",
+  "siembra": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "7", "OCUPADA": true, "PATIENT_ID": "pid-inventado-0007", "COD_PACIENTE": "COD-INV-07", "NOMBRE": "Paciente Ficticio Siete", "EDAD": 80, "SEXO": "M",
+        "VIA_AEREA": "Natural", "SOPORTE": "Ambiente", "FECHA_INGRESO": "2026-06-25", "TS_INGRESO": "2026-06-25 11:00" },
+      { "ID_CAMA": "8", "OCUPADA": true, "PATIENT_ID": "pid-inventado-0008", "COD_PACIENTE": "COD-INV-08", "NOMBRE": "Paciente Ficticia Ocho", "EDAD": 55, "SEXO": "F",
+        "VIA_AEREA": "Natural", "SOPORTE": "Ambiente", "FECHA_INGRESO": "2026-06-29", "TS_INGRESO": "2026-06-29 11:00" }
+    ]
+  },
+  "pasos": [
+    { "nota": "egreso a domicilio de la cama 5 (y un control del mismo lote, que sí se guarda)", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ctl-egr-0001", "tipo": "CONTROL", "cama": 5, "horaToma": "2026-07-01 09:30", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 80 } },
+      { "id": "ev-egr-0001", "tipo": "EVENTO", "evento": "EGRESO", "cama": 5, "pid": "pid-inventado-0005", "horaToma": "2026-07-01 09:40", "autor": "ana.prueba@inventado.test", "datos": { "destino": "Domicilio" } } ] } },
+    { "nota": "fallecimiento (por motivo) en la cama 7 y egreso con motivo OTROS en la 8; un EGRESO relleno en la 3 no hace nada", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ev-egr-0002", "tipo": "EVENTO", "evento": "EGRESO", "cama": 7, "horaToma": "2026-07-01 09:41", "autor": "bruno.ensayo@inventado.test", "datos": { "destino": "Medicina", "motivo": "FALLECIMIENTO" } },
+      { "id": "ev-egr-0003", "tipo": "EVENTO", "evento": "EGRESO", "cama": 8, "horaToma": "2026-07-01 09:42", "autor": "dario.sinrce@inventado.test", "datos": { "destino": "Lugar inventado", "motivo": "OTROS" } },
+      { "id": "ev-egr-0004", "tipo": "EVENTO", "evento": "EGRESO", "relleno": true, "cama": 3, "horaToma": "2026-07-01 09:43", "autor": "ana.prueba@inventado.test", "datos": { "destino": "Domicilio" } } ] } },
+    { "nota": "egreso de un episodio que ya no está (pid de la cama 5 ya egresada): PACIENTE_YA_NO_ESTA", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ev-egr-0005", "tipo": "EVENTO", "evento": "EGRESO", "cama": 5, "pid": "pid-inventado-0005", "horaToma": "2026-07-01 09:44", "autor": "ana.prueba@inventado.test", "datos": { "destino": "Domicilio" } } ] } },
+    { "nota": "reenvío del primer egreso: confirmado sin efecto", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ev-egr-0001", "tipo": "EVENTO", "evento": "EGRESO", "cama": 5, "pid": "pid-inventado-0005", "horaToma": "2026-07-01 09:40", "autor": "ana.prueba@inventado.test", "datos": { "destino": "Domicilio" } } ] } }
+  ]
+}

@@ -1,0 +1,155 @@
+# Paridad de la pantalla del RCE (bloque 2 de la etapa 4)
+
+Una carpeta por familia (`2a/`, luego `2b/` …). En cada una:
+
+- `escenarios/<nombre>.json`: guion con datos INVENTADOS (`@inventado.test`, `pid-inventado-…`). `_comun.json` es la
+  base que heredan (`"hereda"`): `config`, `propiedades` y `tokens` se mezclan por clave, `siembra` se suma por hoja y
+  los `pasos` de la base van primero.
+- `grabaciones/<nombre>.json`: lo que respondió y guardó el código real de Diego (anota su commit).
+- `diferencias.json`: diferencias deliberadas por escenario `{paso | "final", ruta, motivo, esperadoDjango}`.
+
+Pasos: `{"api": "ACCION", "datos": {…}, "token": "tok-…"}`, `{"config": {…}}` (como `escribirConfig`),
+`{"sembrar": {HOJA: [filas]}}`, `{"propiedades": {…}}`; cualquiera puede traer `"reloj": {"fecha", "hora"}`.
+`coordinacion` declara las cuentas `coordN` (`clave`, `correo`, `temporal`): el oráculo pone la clave con
+`_coordGuardarClave` de Diego y la corrida de Django crea la cuenta de coordinación con segundo factor; en los datos
+de un paso, `«coord:N»` es el token que devolvió el paso N. `«dato:N:campo»` es `data[campo]` de la respuesta del paso N (familia 2c: el `idArchivo` de un DAR_ALTA). `tokens` declara los ID tokens de Google inventados que el doble de `tokeninfo` reconoce (`email`, `aud`,
+`verificado`, `expMin`).
+
+```bash
+cd ~/Developer/RCE-ALMA
+node scripts/rce-oraculo.cjs grabar 2a          # regenera las grabaciones (necesita ~/Developer/RCE-KINE o RCE_KINE_DIR)
+node scripts/rce-oraculo.cjs comprobar          # falla si el código de Diego cambió de comportamiento
+node scripts/rce-oraculo.cjs ver 2a 06_boot_unidad
+cd servidor && .venv/bin/pytest -q rce/api      # repite cada escenario contra POST /rce/api y compara
+```
+
+## Qué hace el oráculo además del simulador de Diego (`build/sim/sim_srv.js`)
+
+- Carga los `.gs` reales que el simulador no trae: `infra_lock.gs`, `infra_log.gs`, `infra_auth.gs` (reemplazan los
+  dobles de `conLock`, `auditar` y `autorizar`), `svc_plantillas.gs`, `svc_notificaciones.gs`, `svc_docs.gs`, y de
+  `mantenimiento.gs` solo `_cierreDatosAnio` y `avisoCierreAnio`.
+- `UrlFetchApp` responde como `tokeninfo` con los tokens del escenario; `Date` sigue al reloj del escenario.
+- Refleja el mapa CONFIG del simulador en la hoja CONFIG antes de cada paso (`obtenerHistoricos` lee la hoja).
+- Devuelve COPIAS de las filas en `repoLeerTodos`/`repoLeerFiltrado` y olvida el memo de ventiladores de
+  `svc_eventos.gs` entre pasos: en Apps Script cada petición es un proceso nuevo; en el simulador
+  `obtenerTodasLasCamas` mutaba la hoja en memoria y el memo sobrevivía de un paso a otro.
+
+Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/paridad.py` (`REGLAS`).
+
+## Cobertura de la familia 2a (8 escenarios, 66 pasos)
+
+| Escenario | Acciones |
+|---|---|
+| 01_identidad | GET_LOGIN_INFO, WHOAMI (sin token, otra app, sin verificar, no registrado, inactivo, firma ajena), acción desconocida, escritura sin token |
+| 02_modo_prueba | AUTH_DEV_MODE=TRUE (diferencia deliberada) |
+| 03_config_catalogos | GET_CONFIG_UI (defectos y valores raros, CAT_MATRICES), GET_CATALOGO, GET_FECHA_HOY, GET_HISTORICOS |
+| 04_escrituras | SET_BANNER, AGREGAR_FASE (felices, rechazos auditados `_RECHAZADO`, firma ajena) |
+| 05_boot_basico | GET_BOOT: config, fases, plantillas, cumpleaños, dotación, asignación, versión vista y buzón |
+| 06_boot_unidad | GET_BOOT con camas ocupadas: días, VM, equipos, metas, evoluciones del día, anexos y campana |
+| 07_boot_cierre | GET_BOOT: aviso de cierre de año dentro y fuera de la ventana |
+| 08_documentos | GET_DOCUMENTOS (diferencia deliberada: Drive) |
+
+## Cobertura de la familia 2b (5 escenarios, 80 pasos)
+
+| Escenario | Acciones |
+|---|---|
+| 01_sesion | COORD_ESTADO, COORD_ENTRAR (desconocido, clave mala, espera de 15 min, sin sesión de persona), COORD_SALIR, vencimiento por inactividad |
+| 02_claves | COORD_PEDIR_CODIGO y COORD_RECUPERAR (apagadas y con COORD_RECUPERA_CORREO=TRUE: diferencia deliberada), COORD_CAMBIAR_CLAVE, COORD_RESTABLECER, clave temporal |
+| 03_ficha_corregir | COORD_FICHA (cama, archivo, no encontrado), COORD_CORREGIR (lista blanca, tipos, RUT, marca de hora, días del egresado, fechas al revés) |
+| 04_supervisiones_eventos | COORD_SUPERVISIONES (meses, anuladas, RUT de cama y archivo), COORD_CORREGIR_EVENTO (validaciones, madrugada, segunda corrección, anular) |
+| 05_pin | COORD_PIN_RESTABLECER (PIN del celular: diferencia deliberada) |
+
+## Cobertura de la familia 2c (5 escenarios, 90 pasos)
+
+| Escenario | Acciones |
+|---|---|
+| 01_lecturas | GET_TODAS_CAMAS, GET_CAMA (ocupada, libre, inexistente, sin id), GET_ARCHIVADOS (desde/hasta/q/limite, deshacible), GET_BUSCAR_PACIENTE (corto, cama, número, sin acentos, en cualquier orden, RUT), GET_RUT_PREVIO, sin sesión |
+| 02_ingreso_alta | INGRESAR_PACIENTE (validación, ocupada, edad, firma ajena, ingreso completo), DAR_ALTA (libre, con evoluciones y ventilador), DESEGRESAR (motivo, sin id, otro día, sin instantánea, desegreso, doble clic, cama ocupada por otro, activo en otra cama, al día siguiente) |
+| 03_traslados | INTERCAMBIAR_CAMAS (inexistente, dos ocupadas, con una libre), MOVER_A_CAMA_VACIA (origen libre, destino ocupado, inexistente, traslado), LIMPIAR_CAMA (con evoluciones, sin ellas, inexistente) |
+| 04_identificacion | GUARDAR_IDENTIFICACION (validaciones y guardado), GUARDAR_HISTORIA_ENTREGA (nombre y RUT en el texto, borrar), GUARDAR_METAS, CONFIRMAR_DISPOSITIVOS |
+| 05_revision | GET_ARCHIVADOS con los filtros que la base adelanta (fechas reales, prefijos, fechas fuera de tipo, empates, límite con q, límite negativo); INGRESAR_PACIENTE con fechaIngreso y horaIngreso basura (revisión del PR #48) |
+
+## Cobertura de la familia 2d, parte 1 (3 escenarios `1_*`, 62 pasos; base `_comun_1.json`)
+
+| Escenario | Acciones |
+|---|---|
+| 1_lecturas | GET_EVOLUCION (sin turno, por clave, por episodio con espacios e id numérico, archivada, ambigua, inexistente, sin sesión), GET_EVOLUCION_PREVIA (previa de Día, racha de válvula de fonación, sin turno), GET_EVOLUCIONES_RECIENTES (límites 2, sin límite, «abc», -1, «3», 0), GET_EVOS_DEL_DIA, GET_REINTUB_N |
+| 1_evo_turno | GET_EVO_TURNO: cama rotada, previa, pronación abierta y su cierre con supino, controles y eventos del celular del turno, cama sin evoluciones, episodio solo con eventos, sin turno, token desconocido |
+| 1_plantillas | GET_PLANTILLAS, PLANTILLA_GUARDAR (validaciones, comodines, crear, editar, ajena, inexistente, de la unidad sin y con sesión de coordinación), PLANTILLA_RETIRAR (inexistente, ajena, propia, de la unidad sin y con sesión) |
+
+## Cobertura de la familia 2h (4 escenarios, 46 pasos; base `_comun.json`)
+
+| Escenario | Acciones |
+|---|---|
+| 01_asignacion | GET_ASIGNACION_TURNO (sin clave, clave inválida, vacía, sembrada, no JSON, lista, podada), SET_ASIGNACION_TURNO (clave inválida, JSON roto, equipo de 7, claves numéricas desordenadas, clave extra, sin data, número en el equipo, sin sesión) y la poda a 30 claves |
+| 02_entrega | GET_ENTREGA_TURNO: episodio largo con todos los eventos y el corte a 8, weaning prolongado, racha de candidato a PVE, dispositivos (HEPA fijo, HME por modo, T.Care), alertas, último cultivo, cama rotada, ficha heredada, cama libre, cama inexistente, ids numéricos, turno Noche, CONFIG de cortes, sin camas, sin sesión |
+| 03_historial | GUARDAR_ENTREGA_TURNO (completa, ceros, sin camas, snapshot cortado a 45 000, otra firma, sin sesión), GET_ENTREGAS_TURNO (sin límite, 1, «abc», -1, «2», 0) |
+| 04_endurecimientos | Diferencias deliberadas: idCamas que no es lista, fecha vacía en Noche, turno inventado, asignación null / assign lista / objeto en el equipo, KINE_ENTREGA de la sesión, resumen que no es objeto; GUARDAR_ENTREGA_TURNO sin fecha, 2026-02-30, con hora, turno «Tarde» y sin turno (revisión del PR #58) |
+
+## Cobertura de la familia 2g (4 escenarios, 114 pasos)
+
+| Escenario | Acciones |
+|---|---|
+| 01_lecturas | GET_VENTILADORES, GET_MOVIMIENTOS_VM (por equipo, todos, límites 1, «abc», -1, « 2 »), GET_FALLAS_VM, GET_HISTORIAL_EQUIPO, GET_STOCK (reparto con basura, último ajuste), GET_MOVS_STOCK (tope 100), GET_GRILLA_EQUIPOS (de día y de madrugada), sin sesión |
+| 02_ventiladores | GUARDAR_VENTILADOR, MOVER_VENTILADOR (validaciones, choque de VM, VNI junto al VM, enUso), MOVER_VENTILADORES_LOTE (problemas juntos, choque en el estado final, intercambio), BAJA_VENTILADOR, EQUIPO_EN_USO, REGISTRAR_FALLA_VM sin foto |
+| 03_camas_stock | EQUIPO_FILTRO_FECHA, EQUIPO_CHECK (de día y de madrugada), GUARDAR_STOCK, AJUSTAR_STOCK, ASIGNAR_STOCK (límites, asignar, devolver, devolver de una cama que no existe) |
+| 04_endurecimientos | Diferencias deliberadas (`2g/diferencias.json`): registros dados de baja, EN_USO y reparto al editar, cama libre o inexistente, patientId ajeno, topes de tipo |
+
+## Cobertura de la familia 2f (4 escenarios, 46 pasos)
+
+| Escenario | Acciones |
+|---|---|
+| 01_alertas | GET_ALERTAS sobre la unidad de 2a/06 (con fecha, sin fecha, otro día, otra CONFIG) y fechas que Django rechaza (marca de hora, 2099, número: diferencia deliberada), sin sesión |
+| 02_buzon_aviso | GET_NOTIFICACIONES (límite por defecto, 2, «1», 500), COORD_AVISO (sin sesión, sesión mala, vacío, 501 caracteres, bien) y avisos con RUT, nombre completo o código de un internado (diferencia deliberada) |
+| 03_sugerencias | GUARDAR_SUGERENCIA (bien, vacía, sin firma, firma ajena y texto numérico: diferencias deliberadas, más de 1000), GET_SUGERENCIAS, SET_SUGERENCIA_ESTADO (bien, con nota, estado desconocido, id que no existe) |
+| 04_identidad | Revisión del PR #54: RUT con espacios y sin DV, nombre en otro orden y egreso reciente en COORD_AVISO; RUT de ancho completo en GUARDAR_SUGERENCIA; nombre en la nota de SET_SUGERENCIA_ESTADO (diferencias deliberadas); aviso y sugerencia legítimos con camas, fechas, horas y dosis, y la nota cortada en 500 unidades UTF-16 (iguales a Diego) |
+
+## Cobertura de la familia 2e (6 escenarios, 120 pasos)
+
+| Escenario | Acciones |
+|---|---|
+| 01_lecturas | GET_TIMELINE (cama, número, sin cama), GET_PROCEDIMIENTOS, GET_HISTORIAL_PACIENTE (episodio, desde la cama, cama libre, egresado), GET_HISTORIAL_UNIDAD (evoluciones completas en columnas, gases, celular), GET_CAMBIOS_NOCHE, GET_EVALUACIONES, sin sesión |
+| 02_anexar | ANEXAR_EVENTO: validaciones, ambiguo, candado de coordinación (sin token, vencido, con sesión), dispositivos (hoy, madrugada, hacia atrás), procedimientos, prono/supino con sello del ciclo, cultivo, otro, tipo desconocido |
+| 03_anular | ANULAR_ANEXO: validaciones, sin hito, duplicados (TIMESTAMP más cercano), pronación (apaga el reloj), turno pasado sin y con coordinación, doble clic |
+| 04_escalas_hitos | EVAL_REGISTRAR (validaciones, rangos, alias, corrección con anulaId), GET_EVALUACIONES, EPISODIO_ESCALA (validaciones, correcciones), AGREGAR_HITO (solo flujos legítimos) |
+| 05_revision | Revisión de seguridad del PR #52 (diferencias deliberadas): firma ajena, `patientId` de pestaña vieja, `anulaId` que no calza, fechas inválidas y futuras, AGREGAR_HITO sin cama, en cama vacía o inexistente, con tipos del sistema, autor ajeno o fecha futura |
+| 06_revision_2 | 2ª revisión de seguridad del PR #52 (diferencias deliberadas): ANEXAR_EVENTO y ANULAR_ANEXO sobre una evolución del archivo, ANEXAR_EVENTO en cama libre sin evolución, con `patientId` de pestaña vieja, con fecha que V8 corre o futura; EPISODIO_ESCALA con `patientId` ajeno; AGREGAR_HITO con turno inventado; un ANEXAR_EVENTO de control |
+
+## Cobertura de la familia 2i, parte 1 (7 escenarios, 32 pasos; base `_comun.json`)
+
+| Escenario | Acciones |
+|---|---|
+| 01_unidad_inventada | GET_STATS (sin sesión, sin fechas, al revés, con hora, una sola fecha, cortes MRC raros), GET_INDICADORES (diciembre, dos meses, al revés, formato malo, vacío, 2026-02-30, un día), GET_PIVOT (rango, sin fechas, solo desde, solo hasta) sobre un mes inventado con todos los eventos |
+| 02_guardia_indicadores | GET_INDICADORES y GET_STATS con el caso a mano de `build/checks/indicadores.js` |
+| 03_guardia_dos_reintubaciones | GET_INDICADORES: tres extubaciones y dos reintubaciones del mismo paciente (66,7 %) |
+| 04_guardia_ktm_mes | GET_STATS y GET_PIVOT: `ktm_otro_fundamento.js` §3-5 (vivos y egresados, subregistro) |
+| 05_guardia_ktm_variantes | GET_STATS: `ktm_otro_fundamento.js` §9-10 (variantes de mayúsculas, el hueco aparte) |
+| 06_guardia_pve | GET_STATS, GET_PIVOT y GET_INDICADORES: `pve_otra_motivo.js` §4-8 |
+| 07_guardia_pivot | GET_PIVOT: `pivot.js` (lista blanca aunque la fila traiga nombre y RUT inventados, rango, al revés, sin sesión) |
+
+## Cobertura de la familia 2i, parte 2 (carpeta `2i-2/`, 3 escenarios, 15 pasos)
+
+GENERAR_REM además escribe la hoja visual REM_28 con SpreadsheetApp: el oráculo carga `svc_rem_plantilla.gs` y, solo
+durante ese paso, pone un libro de mentira; las cifras que Diego escribe en la hoja se graban aparte (`hojaREM28` del
+paso, filas de `_REM_POS`) y las compara `rce/api/pruebas/test_rem.py`, no el corredor de paridad.
+
+| Escenario | Acciones |
+|---|---|
+| 01_rem_validacion | GENERAR_REM: sin sesión, año/mes faltantes o mal escritos, mes 13 (diferencia deliberada), números, espacios, mes vacío |
+| 02_rem_mes | GENERAR_REM con activos y egresados: ingresos y excluidos, egresos (fallecimiento, óbito, sin motivo, PCR), B.2/B.3/B.4/B.6, PTO, vía aérea, conciliación; el mismo mes dos veces y octubre |
+| 03_auditoria | GET_AUDITORIA: huecos, transiciones sin evento, evaluaciones, PVE, clones, textos a mano, cortes de CONFIG, orden de camas |
+
+## Cobertura de la familia 2j (4 escenarios, 51 pasos)
+
+Paso propio: `{"importador": {"nuevos": [{archivo, archivoId, texto | error}]}}`. El oráculo deja esos PDF en la
+carpeta de entrada de un Drive de mentira (solo en 2j; persiste entre pasos) y corre `gsaImportarDesdeTrigger` tal
+cual, con la conversión PDF→texto devolviendo el `texto` del escenario (o fallando con `error`); a la respuesta le
+suma `archivos` (la carpeta en que quedó cada PDF). La corrida de Django hace lo del Apps Script chico del importador:
+manda a `POST /rce/gases` los de entrada y después los de «sin emparejar» y mueve cada uno a su `destino`.
+
+| Escenario | Acciones |
+|---|---|
+| 01_importar | Importador: cama, egresado, dos egresos, dos camas con el mismo RUT, ceros a la izquierda, cama sin PATIENT_ID, petición repetida, error de lectura, sin RUT / RUT malo / sin fecha / sin hora / texto vacío, madrugada y noche, venoso, PaFi derivada y en mmHg/%, negritas duplicadas, etiquetas en otro renglón, hora del informe; aviso del buzón; reintento de la bandeja; GET_GSA_PENDIENTES, GET_GSA_DIA |
+| 02_bandeja | GET_GSA_PENDIENTES (cama sugerida, PDF vacío), GSA_ASIGNAR (validaciones, fecha u hora faltantes, petición ya cargada, madrugada, dos veces), GSA_DESCARTAR (motivo largo, sin motivo, ya descartado), sin sesión |
+| 03_pegar | GSA_PEGAR (cama libre, inexistente o sin id, sin valores, textos y no numéricos, fecha y hora del informe o las de ahora, repetido, mismo minuto con otro valor, LEUCOCITOS), GET_GSA_DIA |
+| 04_importar_pantalla | GSA_IMPORTAR desde la pantalla (diferencia deliberada: ya no lee Drive) |

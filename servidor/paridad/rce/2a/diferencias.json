@@ -1,0 +1,23 @@
+{
+ "02_modo_prueba": [
+  {"paso": 0, "ruta": "", "motivo": "AUTH_DEV_MODE no abre la puerta en Django: sin sesión, NO_AUTORIZADO (decisión 2a-2).",
+   "esperadoDjango": {"ok": false, "error": "Sesión no válida. Inicia sesión con Google.", "codigo": "NO_AUTORIZADO"}},
+  {"paso": 1, "ruta": "", "motivo": "AUTH_DEV_MODE no abre la puerta en Django, aunque el formulario declare una firma (decisión 2a-2).",
+   "esperadoDjango": {"ok": false, "error": "Sesión no válida. Inicia sesión con Google.", "codigo": "NO_AUTORIZADO"}},
+  {"paso": 2, "ruta": "data", "motivo": "Con sesión válida Django da la identidad real aunque AUTH_DEV_MODE esté en TRUE (Apps Script la pisa con dev@local).",
+   "esperadoDjango": {"email": "kine.uno@inventado.test", "firma": "KU1", "dev": false}},
+  {"paso": 3, "ruta": "", "motivo": "Sin sesión no se escribe la portada aunque AUTH_DEV_MODE esté en TRUE (decisión 2a-2).",
+   "esperadoDjango": {"ok": false, "error": "Sesión no válida. Inicia sesión con Google.", "codigo": "NO_AUTORIZADO"}},
+  {"paso": "final", "ruta": "hojas.CONFIG", "motivo": "El paso 3 no escribe BANNER_E en Django.",
+   "esperadoDjango": [{"CLAVE": "NUM_CAMAS", "VALOR": "12"}, {"CLAVE": "AUTH_DEV_MODE", "VALOR": "TRUE"},
+                      {"CLAVE": "OAUTH_CLIENT_ID", "VALOR": "cliente-inventado.apps.test"}, {"CLAVE": "AUTH_DEV_FIRMA", "VALOR": "DEV1"}]},
+  {"paso": "final", "ruta": "hojas.AUDIT_LOG", "motivo": "El paso 3 no se audita en Django (no llegó a autorizarse).",
+   "esperadoDjango": []}
+ ],
+ "08_documentos": [
+  {"paso": 0, "ruta": "", "motivo": "GET_DOCUMENTOS: la carpeta de Drive no se lee desde Django; responde NO_ENCONTRADO con un mensaje claro (el simulador tampoco tiene Drive y responde INTERNO).",
+   "esperadoDjango": {"ok": false, "error": "Los documentos de la unidad siguen en Drive: este servidor todavía no los lista.", "codigo": "NO_ENCONTRADO"}},
+  {"paso": 1, "ruta": "", "motivo": "Igual que el paso 0, con refrescar.",
+   "esperadoDjango": {"ok": false, "error": "Los documentos de la unidad siguen en Drive: este servidor todavía no los lista.", "codigo": "NO_ENCONTRADO"}}
+ ]
+}

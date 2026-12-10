@@ -1,0 +1,32 @@
+{
+  "nombre": "16_referencia",
+  "hereda": "_comun",
+  "descripcion": "Canal de identidad (llave de estación): guardarReferencia (nuevas, upsert por episodioId que reemplaza la fila, dato no cifrado con escritura parcial, sin episodioId, >200, lista vacía, candado ocupado), purgarReferencia (borrado físico, ids inexistentes, la fila _verificacion se puede purgar) y GET referencia.",
+  "siembra": {
+    "MOVIL_REFERENCIA": [
+      { "id": "_verificacion", "episodioId": "_verificacion", "registradoEn": "2026-06-01T12:00:00.000Z", "dato": { "episodioId": "_verificacion", "registradoEn": "2026-06-01T12:00:00.000Z", "dato": "v1.QUJDRA==.WFlaVw==" } }
+    ]
+  },
+  "pasos": [
+    { "nota": "dos referencias nuevas (los campos extra no se guardan)", "post": { "accion": "guardarReferencia", "token": "@estacion", "referencias": [
+      { "episodioId": "ep-ref-0001", "registradoEn": "2026-07-01T13:00:00.000Z", "dato": "v1.aXZpbnZlbnRhZG8=.ZGF0b3NpbnZlbnRhZG9z", "nombre": "no se guarda" },
+      { "episodioId": "ep-ref-0002", "dato": "v1.aXYy.ZGF0b3My" } ] } },
+    { "nota": "upsert: ep-ref-0001 se reemplaza y entra ep-ref-0003", "post": { "accion": "guardarReferencia", "token": "@estacion", "referencias": [
+      { "episodioId": "ep-ref-0001", "registradoEn": "2026-07-01T13:30:00.000Z", "dato": "v1.bnVldm8=.bnVldm9kYXRv" },
+      { "episodioId": "ep-ref-0003", "registradoEn": "2026-07-01T13:31:00.000Z", "dato": "v1.aXYz.ZGF0b3Mz" } ] } },
+    { "nota": "dato no cifrado en el segundo: el primero (existente) ya quedó actualizado; el nuevo no se agrega", "post": { "accion": "guardarReferencia", "token": "@estacion", "referencias": [
+      { "episodioId": "ep-ref-0002", "registradoEn": "2026-07-01T13:40:00.000Z", "dato": "v1.cGFyY2lhbA==.cGFyY2lhbA==" },
+      { "episodioId": "ep-ref-0004", "dato": "Nombre Ficticio en claro" } ] } },
+    { "nota": "dato que no es texto", "post": { "accion": "guardarReferencia", "token": "@estacion", "referencias": [ { "episodioId": "ep-ref-0005", "dato": { "v": 1 } } ] } },
+    { "nota": "sin episodioId", "post": { "accion": "guardarReferencia", "token": "@estacion", "referencias": [ { "dato": "v1.YQ==.Yg==" } ] } },
+    { "nota": "lista vacía", "post": { "accion": "guardarReferencia", "token": "@estacion", "referencias": [] } },
+    { "nota": "más de 200", "post": { "accion": "guardarReferencia", "token": "@estacion", "referencias": { "@repetir": 201, "plantilla": { "episodioId": "ep-mucho-{n}", "dato": "v1.YQ==.Yg==" } } } },
+    { "nota": "candado ocupado", "candadoFalla": [1], "post": { "accion": "guardarReferencia", "token": "@estacion", "referencias": [ { "episodioId": "ep-ref-0006", "dato": "v1.YQ==.Yg==" } ] } },
+    { "nota": "GET referencia (todas, sin filtro)", "get": { "token": "@estacion", "recurso": "referencia", "desde": "2099-01-01" } },
+    { "nota": "purgar dos (una no existe) y la de verificación", "post": { "accion": "purgarReferencia", "token": "@estacion", "episodioIds": [ "ep-ref-0001", "no-existe-0001", "_verificacion" ] } },
+    { "nota": "purgar sin lista", "post": { "accion": "purgarReferencia", "token": "@estacion" } },
+    { "nota": "purgar con el candado ocupado", "candadoFalla": [1], "post": { "accion": "purgarReferencia", "token": "@estacion", "episodioIds": [ "ep-ref-0002" ] } },
+    { "nota": "purgar con la llave de app", "post": { "accion": "purgarReferencia", "token": "@app", "episodioIds": [ "ep-ref-0002" ] } },
+    { "get": { "token": "@estacion", "recurso": "referencia" } }
+  ]
+}

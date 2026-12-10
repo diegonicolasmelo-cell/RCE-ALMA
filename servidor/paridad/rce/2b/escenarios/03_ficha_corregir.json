@@ -1,0 +1,259 @@
+{
+ "nombre": "03_ficha_corregir",
+ "hereda": "_comun",
+ "descripcion": "COORD_FICHA y COORD_CORREGIR sobre una cama ocupada y un egresado: lista blanca, validación por tipo, marca de hora, días del archivo y sello.",
+ "siembra": {
+  "CAMAS_ESTADO": [
+   {
+    "ID_CAMA": "3",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-3",
+    "NOMBRE": "Paciente Inventado Tres",
+    "RUT": "11.111.111-1",
+    "EDAD": 70,
+    "SEXO": "M",
+    "DIAGNOSTICO": "Neumonía inventada",
+    "FECHA_INGRESO": "2026-12-01",
+    "TS_INGRESO": "2026-12-01 14:30",
+    "FECHA_INICIO_SOPORTE": "2026-12-02"
+   }
+  ],
+  "ARCHIVO_PACIENTES": [
+   {
+    "ID_ARCHIVO": "ARC-inv-1",
+    "PATIENT_ID": "pid-inventado-9",
+    "CAMA_ORIGEN": "5",
+    "NOMBRE": "Paciente Archivado Inventado",
+    "FECHA_INGRESO": "2026-11-01",
+    "FECHA_EGRESO": "2026-11-02",
+    "DIAS_TOTAL": 1,
+    "DIAS_VM_TOTAL": 1,
+    "MOTIVO_EGRESO": "Alta",
+    "DESTINO_EGRESO": "Sala"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "clave-inventada-uno"
+   }
+  },
+  {
+   "api": "COORD_FICHA",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "idCama": "3"
+   }
+  },
+  {
+   "api": "COORD_FICHA",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "patientId": "pid-inventado-9"
+   }
+  },
+  {
+   "api": "COORD_FICHA",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "patientId": "pid-no-existe"
+   }
+  },
+  {
+   "api": "COORD_FICHA",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "malo",
+    "idCama": "3"
+   }
+  },
+  {
+   "api": "COORD_CORREGIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "idCama": "3",
+    "cambios": {
+     "CAMPO_RARO": "x"
+    }
+   }
+  },
+  {
+   "api": "COORD_CORREGIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "idCama": "3",
+    "cambios": {
+     "FECHA_EGRESO": "2026-12-05"
+    }
+   }
+  },
+  {
+   "api": "COORD_CORREGIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "idCama": "3",
+    "cambios": {
+     "FECHA_INGRESO": "2026-13-01"
+    }
+   }
+  },
+  {
+   "api": "COORD_CORREGIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "idCama": "3",
+    "cambios": {
+     "FECHA_INGRESO": "01-12-2026"
+    }
+   }
+  },
+  {
+   "api": "COORD_CORREGIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "idCama": "3",
+    "cambios": {
+     "EDAD": "1000"
+    }
+   }
+  },
+  {
+   "api": "COORD_CORREGIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "idCama": "3",
+    "cambios": {
+     "RUT": "11.111.111-2"
+    }
+   }
+  },
+  {
+   "api": "COORD_CORREGIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "idCama": "3",
+    "cambios": {
+     "FECHA_INGRESO": "2026-12-01",
+     "EDAD": 70
+    }
+   }
+  },
+  {
+   "api": "COORD_CORREGIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "patientId": "pid-inventado-3",
+    "cambios": {
+     "FECHA_INGRESO": "2026-11-28",
+     "RUT": "11111111-1",
+     "NOMBRE": "  Paciente Inventado Tres Corregido "
+    }
+   },
+   "reloj": {
+    "hora": "12:05"
+   }
+  },
+  {
+   "api": "COORD_CORREGIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "idCama": "3",
+    "cambios": {
+     "FECHA_INICIO_SOPORTE": "2026-11-29"
+    },
+    "horas": {
+     "FECHA_INICIO_SOPORTE": "07:15"
+    }
+   }
+  },
+  {
+   "api": "COORD_CORREGIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "idCama": "3",
+    "cambios": {
+     "FECHA_INICIO_VA": ""
+    }
+   }
+  },
+  {
+   "api": "COORD_FICHA",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "idCama": "3"
+   }
+  },
+  {
+   "api": "COORD_CORREGIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "patientId": "pid-inventado-9",
+    "cambios": {
+     "FECHA_INGRESO": "2026-10-20",
+     "FECHA_EGRESO": "2026-11-03",
+     "MOTIVO_EGRESO": "Traslado inventado"
+    }
+   }
+  },
+  {
+   "api": "COORD_CORREGIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "patientId": "pid-inventado-9",
+    "cambios": {
+     "FECHA_EGRESO": "2026-10-01"
+    }
+   }
+  },
+  {
+   "api": "COORD_CORREGIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "idCama": "3",
+    "cambios": [
+     "x"
+    ]
+   }
+  },
+  {
+   "api": "COORD_FICHA",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "patientId": "pid-inventado-9"
+   }
+  },
+  {
+   "api": "COORD_CORREGIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "malo",
+    "idCama": "3",
+    "cambios": {
+     "EDAD": "71"
+    }
+   }
+  }
+ ]
+}

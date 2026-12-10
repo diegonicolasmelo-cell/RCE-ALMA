@@ -1,0 +1,51 @@
+{
+ "origen": "v2/svc_notificaciones.gs NOVEDADES, commit 499358a",
+ "novedades": {
+  "7.09-ventiladores-y-piel": [
+   "🎨 La app estrena aspecto: botones y barras más claros y legibles. La hoja impresa sale igual que siempre.",
+   "🔧 Ventiladores abre en una LISTA por cama (VM en uso · equipo · filtros · check por turno) y tiene «Ronda» para recorrer la unidad con el teléfono.",
+   "📅 Las fechas de Trachcare, HEPA y HME se escriben desde la lista o desde la evolución: es el mismo dato y manda la última edición.",
+   "📝 Arriba de vía aérea: «¿Qué pasó hoy con la vía aérea?». Se declara el evento primero; las escalas ECF, Barthel y Charlson se miden desde la tarjeta de la cama.",
+   "✍️ Cada MRC, FSS y Pimáx queda con fecha e iniciales de quien lo midió; los días de VM se cuentan por bloques de 24 horas.",
+   "↩️ Un egreso hecho por error HOY se puede deshacer desde el archivo con «Deshacer egreso».",
+   "0️⃣ Un 0 anotado (AutoPEEP, PEEP, PS, EB…) ya se guarda como 0 y no como vacío."
+  ],
+  "7.06-ventiladores-rapido": [
+   "⚡ La lista de ventiladores ya no hace esperar: al tocar algo la pantalla cambia al instante y el registro se anota por detrás.",
+   "↩️ Si el servidor rechaza un cambio, se deshace solo y lo dice. Ya no aparece un «guardado» de golpe, minutos después.",
+   "🔁 Cambiar el ventilador de una cama es una sola operación: el que sale va a bodega y el que entra queda puesto, sin pasos intermedios.",
+   "➕ En cada fila hay un ＋ para agregar VNI, CNAF o equipos de apoyo a la cama. Conviven con el ventilador, porque van con el paciente.",
+   "🚶 La Ronda abre en su propia ventana: elegir equipo, fechar un filtro o ver la ficha se hacen ahí dentro, con «← Volver».",
+   "🔒 Sin cambios en la evolución, en las cifras ni en el esquema: no hay que reparar la estructura."
+  ],
+  "7.05-ventiladores-por-cama": [
+   "🔧 Ventiladores abre en una LISTA por cama, como la hoja de entrega de turno: VM en uso · equipo · filtros · check. Se lee entera en el teléfono.",
+   "🚶 Botón «Ronda»: la misma lista una cama a la vez, con botones grandes, para recorrer la unidad con el teléfono en la mano.",
+   "✓ El check es por cama y se reinicia cada turno; queda con hora y sigla. Arriba se ve cuántas camas van revisadas.",
+   "📅 Las fechas de Trachcare, HEPA y HME se pueden escribir desde la lista o desde la evolución: es el mismo dato, y manda la última edición.",
+   "📦 La bodega se muestra por nombre (Vela 2, Vela 3…) y el stock sin número (capnógrafos) por cantidad. Tocar un equipo abre su ficha: mover, falla, historial.",
+   "🗺️ El tablero de arrastre sigue existiendo como tercera vista, para mover equipos entre bodega, pasillo y camas.",
+   "🔒 Sin cambios en la evolución ni en las cifras: las 396 columnas siguen igual."
+  ],
+  "7.02-con-resiembra-plantillas": [
+   "📋 Las escalas ECF, Barthel y Charlson se miden desde la tarjeta de la cama, sin abrir la evolución; se ven pendientes mientras falten.",
+   "✍️ Cada MRC, FSS y Pimáx queda con fecha y con las iniciales de quien lo midió. El dato lo usa cualquiera; la firma dice de dónde salió.",
+   "📝 Arriba del bloque de vía aérea hay una fila nueva: «¿Qué pasó hoy con la vía aérea?». Se declara el evento primero y él fija el tubo.",
+   "🔒 La vía aérea ya no se cambia a mano sin evento. Si de verdad no hubo evento, se escribe por qué y queda en la línea de tiempo.",
+   "🧍 Para registrar sedente al borde de cama (KTM nivel 3) el paciente tiene que tener al menos un FSS-ICU en el episodio.",
+   "📅 Al ingresar un paciente ahora se escriben la FECHA y la HORA de ingreso (vienen sugeridas con el momento actual): de ahí salen los días.",
+   "⏱️ Los días de VM se cuentan por bloques de 24 horas desde la hora de ingreso (si llegó ventilado) o desde la hora de intubación.",
+   "🖨️ Las hojas impresas traen la fecha y la hora de ingreso, y en la carilla neuromuscular VISAGE ya no sale apilado.",
+   "📋 Coordinación puede re-sembrar las plantillas de la unidad: el orden nuevo llega a la planilla que ya las tenía cargadas."
+  ],
+  "6.24-mauri-sin-suelo": [
+   "🎊 Del 16 al 20 de septiembre don Mauri se pone de huaso: celebra en la pantalla de carga y juega al emboque abajo a la derecha.",
+   "🧪 En la tarjeta del paciente hay un botón nuevo con el logo de cobas: copia el RUT y abre el laboratorio, para no tener que teclearlo.",
+   "🧪 Los gases de la mañana se copian solos desde los PDF del laboratorio y salen en la hoja del día, sin pasarlos a mano.",
+   "📥 El que no se pudo emparejar queda en «Sin emparejar», al lado del botón de importar: se le elige la cama y listo.",
+   "🖨️ La hoja del día trae el gas de la mañana, con Hb, Hto y K⁺ en observaciones y el último cultivo con su resultado.",
+   "🩺 La auscultación ya no pierde ruidos: si anotas más de uno, la evolución los nombra todos. Antes escribía solo el primero.",
+   "📋 Las plantillas de evolución quedan apagadas por ahora: el texto vuelve a ser el de siempre mientras coordinación las termina de armar."
+  ]
+ }
+}

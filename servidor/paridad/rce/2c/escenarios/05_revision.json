@@ -1,0 +1,41 @@
+{
+  "nombre": "05_revision",
+  "hereda": "_comun",
+  "descripcion": "Revisión del PR #48: GET_ARCHIVADOS con filtros que la base adelanta (desde/hasta con fecha real, con prefijo de fecha y sin fecha, egresos con la fecha fuera de tipo, empates de fecha, límite con q y límite negativo) e INGRESAR_PACIENTE con fechaIngreso y horaIngreso basura (Diego guarda la fecha tal cual y la hora la ignora).",
+  "siembra": {
+    "ARCHIVO_PACIENTES": [
+      {"ID_ARCHIVO": "ARC-r-1", "PATIENT_ID": "pid-inventado-21", "CAMA_ORIGEN": "4", "COD_PACIENTE": "011126Aalfa50",
+       "NOMBRE": "Ana Alfa Inventada", "EDAD": 50, "DIAGNOSTICO": "EPOC inventado", "FECHA_INGRESO": "2026-11-01",
+       "FECHA_EGRESO": "2026-11-15", "MOTIVO_EGRESO": "Alta"},
+      {"ID_ARCHIVO": "ARC-r-2", "PATIENT_ID": "pid-inventado-22", "CAMA_ORIGEN": "5", "COD_PACIENTE": "011226Bbeta60",
+       "NOMBRE": "Beto Beta Inventado", "EDAD": 60, "DIAGNOSTICO": "Sepsis inventada", "FECHA_INGRESO": "2026-12-01",
+       "FECHA_EGRESO": "2026-12-05", "MOTIVO_EGRESO": "Traslado"},
+      {"ID_ARCHIVO": "ARC-r-3", "PATIENT_ID": "pid-inventado-23", "CAMA_ORIGEN": "6", "COD_PACIENTE": "011226Cgama70",
+       "NOMBRE": "Carla Gama Inventada", "EDAD": 70, "DIAGNOSTICO": "Neumonía inventada", "FECHA_INGRESO": "2026-12-01",
+       "FECHA_EGRESO": "2026-12-05", "MOTIVO_EGRESO": "Alta"},
+      {"ID_ARCHIVO": "ARC-r-4", "PATIENT_ID": "pid-inventado-24", "CAMA_ORIGEN": "7", "COD_PACIENTE": "011226Ddelta40",
+       "NOMBRE": "Dino Delta Inventado", "EDAD": 40, "DIAGNOSTICO": "Trauma inventado", "FECHA_INGRESO": "2026-12-01",
+       "FECHA_EGRESO": "sin fecha", "MOTIVO_EGRESO": "Alta"},
+      {"ID_ARCHIVO": "ARC-r-5", "PATIENT_ID": "pid-inventado-25", "CAMA_ORIGEN": "8", "COD_PACIENTE": "011226Eeps30",
+       "NOMBRE": "Eva Épsilon Inventada", "EDAD": 30, "DIAGNOSTICO": "Sepsis archivada", "FECHA_INGRESO": "2026-12-02",
+       "FECHA_EGRESO": "2026-12-09", "MOTIVO_EGRESO": "Fallecido"}
+    ]
+  },
+  "pasos": [
+    {"api": "GET_ARCHIVADOS", "token": "tok-kine1", "datos": {"desde": "2026-12-05"}},
+    {"api": "GET_ARCHIVADOS", "token": "tok-kine1", "datos": {"hasta": "2026-12-05"}},
+    {"api": "GET_ARCHIVADOS", "token": "tok-kine1", "datos": {"desde": "2026-12"}, "nota": "desde sin día: la base no filtra"},
+    {"api": "GET_ARCHIVADOS", "token": "tok-kine1", "datos": {"desde": "2026-12-05T00:00"}, "nota": "desde con hora"},
+    {"api": "GET_ARCHIVADOS", "token": "tok-kine1", "datos": {"hasta": "2026-12-05zz"}, "nota": "hasta con cola"},
+    {"api": "GET_ARCHIVADOS", "token": "tok-kine1", "datos": {"desde": "2026-02-31"}, "nota": "fecha imposible"},
+    {"api": "GET_ARCHIVADOS", "token": "tok-kine1", "datos": {"desde": "s"}, "nota": "texto: deja las fechas fuera de tipo"},
+    {"api": "GET_ARCHIVADOS", "token": "tok-kine1", "datos": {"limite": 2, "q": "sepsis"}},
+    {"api": "GET_ARCHIVADOS", "token": "tok-kine1", "datos": {"limite": -2}, "nota": "límite negativo: slice(0, -2)"},
+    {"api": "GET_ARCHIVADOS", "token": "tok-kine1", "datos": {"limite": 3, "desde": "2026-12-01", "hasta": "2026-12-31"}},
+    {"api": "INGRESAR_PACIENTE", "token": "tok-kine1",
+     "datos": {"idCama": "3", "nombre": "Fecha Rara Inventada", "edad": 50, "firmaKine": "KU1",
+               "fechaIngreso": "no-es-fecha", "horaIngreso": "99:99"},
+     "nota": "Diego guarda fechaIngreso tal cual (defecto portado) e ignora la hora inválida"},
+    {"api": "GET_CAMA", "token": "tok-kine1", "datos": {"idCama": "3"}}
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2i",
+  "escenario": "05_guardia_ktm_variantes",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "desde": "2026-08-01",
+          "hasta": "2026-08-31",
+          "evos": {"total":8,"dia":8,"noche":0},
+          "pacientes": {"atendidos":1,"ingresos":0,"egresos":0,"ventilados":0},
+          "vm": {"turnosVM":0,"diasPacienteVM":0},
+          "eventos": {
+            "intubaciones": 0,
+            "extubaciones": 0,
+            "extubProgramadas": 0,
+            "autoextubaciones": 0,
+            "reintubaciones": 0,
+            "tasaReintubPct": 0,
+            "pveRealizadas": 0,
+            "pveSuperadas": 0,
+            "pveSupSinExt": 0,
+            "pveFrustras": 0,
+            "pveExitoPct": 0,
+            "decanulaciones": 0,
+            "recanulaciones": 0,
+            "cambiosTOT": 0
+          },
+          "pve": {"noRealizadas":0,"motivosNo":{},"otros":[],"sinDetalle":0,"sinMotivo":{"n":0,"meses":{}}},
+          "ktm": {
+            "realizada": 0,
+            "contraindicada": 0,
+            "noRealizada": 8,
+            "realizadaPct": 0,
+            "niveles": {},
+            "motivosNo": {"Otro":5,"Sin motivo registrado":1,"Indicación médica":1,"Rechazo familiar":1},
+            "motivosContra": {},
+            "motivosNoReal": {"Otro":5,"Sin motivo registrado":1,"Indicación médica":1,"Rechazo familiar":1},
+            "otros": [
+              {"grupo":"noReal","motivo":"Otro","fundamento":"Egreso","n":4,"meses":{"2026-08":4},"variantes":3},
+              {
+                "grupo": "noReal",
+                "motivo": "Otro",
+                "fundamento": "Extubación programada",
+                "n": 1,
+                "meses": {"2026-08":1},
+                "variantes": 0
+              }
+            ],
+            "sinFundamento": 0,
+            "sinMotivo": {"n":1,"noReal":1,"contra":0,"meses":{"2026-08":1}},
+            "tiempoPromMin": 0,
+            "ktrSesiones": 0,
+            "imtSesiones": 0
+          },
+          "procs": {},
+          "rem": {"Respiratorio":1},
+          "catResp": {},
+          "catMotor": {},
+          "dauciActual": {"ingresados":0,"evaluados":0,"dauci":0,"severa":0,"dauciPct":0,"corte":48,"corteSev":36},
+          "egresos": {
+            "total": 0,
+            "destinos": {},
+            "motivos": {},
+            "diasEstadiaProm": 0,
+            "dauci": 0,
+            "dauciPct": 0,
+            "mrcProm": 0,
+            "fssProm": 0,
+            "cpaxProm": 0,
+            "mrcInterp": {},
+            "fssInterp": {}
+          }
+        }
+      }
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [],
+      "NOTIFICACIONES": []
+    },
+    "propiedades": {}
+  }
+}

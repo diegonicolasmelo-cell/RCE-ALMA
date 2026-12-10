@@ -1,0 +1,26 @@
+{
+  "nombre": "07_boot_cierre",
+  "hereda": "_comun",
+  "descripcion": "Aviso de cierre de año en GET_BOOT (y su alerta en la campana): dentro de la ventana con evoluciones del año por trasladar, con el cierre ya hecho, y fuera de la ventana.",
+  "reloj": {"fecha": "2026-12-28", "hora": "15:00"},
+  "siembra": {
+    "CAMAS_ESTADO": [{"ID_CAMA": "1", "OCUPADA": true, "PATIENT_ID": "pid-inventado-1", "FECHA_INGRESO": "2026-12-20", "SOPORTE": "O2"}],
+    "ARCHIVO_PACIENTES": [
+      {"ID_ARCHIVO": "arc-1", "PATIENT_ID": "pid-egresado-1", "FECHA_EGRESO": "2026-03-04"},
+      {"ID_ARCHIVO": "arc-2", "PATIENT_ID": "pid-egresado-2", "FECHA_EGRESO": "2025-11-04"}
+    ],
+    "EVOLUCIONES_ARCHIVO": [
+      {"ID_EVOLUCION": "ea-1", "ID_CAMA": "4", "TURNO_KEY": "2026-03-03-Dia", "PATIENT_ID": "pid-egresado-1"},
+      {"ID_EVOLUCION": "ea-2", "ID_CAMA": "4", "TURNO_KEY": "2026-03-04-Dia", "PATIENT_ID": "pid-egresado-1"},
+      {"ID_EVOLUCION": "ea-3", "ID_CAMA": "6", "TURNO_KEY": "2025-11-03-Dia", "PATIENT_ID": "pid-egresado-2"}
+    ]
+  },
+  "pasos": [
+    {"api": "GET_BOOT", "token": "tok-kine1"},
+    {"reloj": {"fecha": "2027-01-15"}, "api": "GET_BOOT", "token": "tok-kine1", "nota": "enero: el año que se cierra es el anterior"},
+    {"config": {"CIERRE_2026": "hecho"}},
+    {"api": "GET_BOOT", "token": "tok-kine1", "nota": "cierre hecho"},
+    {"reloj": {"fecha": "2026-12-25"}, "api": "GET_BOOT", "token": "tok-kine1", "nota": "antes de la ventana"},
+    {"reloj": {"fecha": "2027-03-01"}, "api": "GET_BOOT", "token": "tok-kine1", "nota": "después de la ventana"}
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2b",
+  "escenario": "05_pin",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave.",
+        "codigo": "NO_AUTORIZADO"
+      }
+    },
+    {"respuesta":{"ok":true,"data":{"token":"«id»","firma":"MCC","minutos":30,"debeCambiarClave":false}}},
+    {"respuesta":{"ok":false,"error":"Esa firma no existe en KINESIOLOGOS.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":true,"data":{"firma":"KU1","accion":"pin_restablecido","pinTemporal":"«pin»"}}},
+    {
+      "respuesta": {"ok":true,"data":{"firma":"KD2","accion":"pin_restablecido","pinTemporal":"«pin»"}},
+      "nota": "sin correo en la dotación del celular"
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_ENTRADA","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord1","PATIENT_ID":"","RESUMEN":"entró al modo coordinación"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_PIN_RESTABLECER","ENTIDAD":"PULSE","ID_ENTIDAD":"KU1","PATIENT_ID":"","RESUMEN":"MCC restableció el PIN de Pulse de KU1 (temporal entregado en persona)"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_PIN_RESTABLECER","ENTIDAD":"PULSE","ID_ENTIDAD":"KD2","PATIENT_ID":"","RESUMEN":"MCC restableció el PIN de Pulse de KD2 (temporal entregado en persona)"}
+      ],
+      "NOTIFICACIONES": [],
+      "KINESIOLOGOS": [
+        {"FIRMA":"KU1","NOMBRE":"Kine Uno Inventada","EMAIL":"kine.uno@inventado.test","APOYO":"","ACTIVO":true,"TRATAMIENTO":"","CUMPLE":"","PIN_SAL":"«id»","PIN_HUELLA":"7ghqUjTsj22zVp2dEph3DRjE7yaQWhsbGZcidsy0Xhc=","PIN_FALLIDOS":0,"PIN_BLOQUEO_HASTA":"","PIN_TEMPORAL":true},
+        {"FIRMA":"MCC","NOMBRE":"Coordinadora Inventada","EMAIL":"mcc@inventado.test","APOYO":"","ACTIVO":true,"TRATAMIENTO":"","CUMPLE":"","PIN_SAL":"","PIN_HUELLA":"","PIN_FALLIDOS":"","PIN_BLOQUEO_HASTA":"","PIN_TEMPORAL":""},
+        {"FIRMA":"DMV","NOMBRE":"Respaldo Inventado","EMAIL":"dmv@inventado.test","APOYO":"","ACTIVO":true,"TRATAMIENTO":"","CUMPLE":"","PIN_SAL":"","PIN_HUELLA":"","PIN_FALLIDOS":"","PIN_BLOQUEO_HASTA":"","PIN_TEMPORAL":""},
+        {"FIRMA":"MFB","NOMBRE":"Respaldo Dos Inventado","EMAIL":"mfb@inventado.test","APOYO":"","ACTIVO":true,"TRATAMIENTO":"","CUMPLE":"","PIN_SAL":"","PIN_HUELLA":"","PIN_FALLIDOS":"","PIN_BLOQUEO_HASTA":"","PIN_TEMPORAL":""},
+        {"FIRMA":"KD2","NOMBRE":"Kine Dos Inventado","EMAIL":"kine.dos@inventado.test","APOYO":"","ACTIVO":true,"TRATAMIENTO":"","CUMPLE":"","PIN_SAL":"«id»","PIN_HUELLA":"OAefBt5mn5dPooJNehyLsAakfVCZehoWewZ/yBMnHFI=","PIN_FALLIDOS":0,"PIN_BLOQUEO_HASTA":"","PIN_TEMPORAL":true}
+      ]
+    },
+    "propiedades": {}
+  }
+}

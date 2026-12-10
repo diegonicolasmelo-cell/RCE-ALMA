@@ -1,0 +1,21 @@
+{
+  "nombre": "_comun",
+  "descripcion": "Base de la familia 2a: kinesiólogos inventados (uno inactivo, uno sin firma) y los tokens de Google inventados que el doble de tokeninfo reconoce.",
+  "reloj": {"fecha": "2026-12-10", "hora": "12:00"},
+  "tokens": {
+    "tok-kine1": {"email": "kine.uno@inventado.test", "aud": "cliente-inventado.apps.test", "name": "Kine Uno"},
+    "tok-kine2": {"email": "kine.dos@inventado.test", "aud": "cliente-inventado.apps.test"},
+    "tok-inactivo": {"email": "kine.inactivo@inventado.test", "aud": "cliente-inventado.apps.test"},
+    "tok-desconocido": {"email": "nadie@inventado.test", "aud": "cliente-inventado.apps.test"},
+    "tok-otra-app": {"email": "kine.uno@inventado.test", "aud": "otra-app-inventada.apps.test"},
+    "tok-sin-verificar": {"email": "kine.uno@inventado.test", "aud": "cliente-inventado.apps.test", "verificado": false}
+  },
+  "siembra": {
+    "KINESIOLOGOS": [
+      {"FIRMA": "KU1", "NOMBRE": "Kine Uno Inventada", "TRATAMIENTO": "Klga.", "EMAIL": "kine.uno@inventado.test", "ACTIVO": true, "CUMPLE": "10-12"},
+      {"FIRMA": "kd2", "NOMBRE": "Kine Dos Inventado", "TRATAMIENTO": "Klgo.", "EMAIL": "kine.dos@inventado.test", "ACTIVO": true, "APOYO": true, "CUMPLE": "11/12"},
+      {"FIRMA": "KI3", "NOMBRE": "Kine Inactivo Inventado", "EMAIL": "kine.inactivo@inventado.test", "ACTIVO": false, "CUMPLE": "10-12-1990"},
+      {"FIRMA": "", "NOMBRE": "Fila sin firma", "EMAIL": "sin.firma@inventado.test", "ACTIVO": true}
+    ]
+  }
+}

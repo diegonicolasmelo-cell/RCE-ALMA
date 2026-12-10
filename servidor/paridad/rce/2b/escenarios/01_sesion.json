@@ -1,0 +1,173 @@
+{
+ "nombre": "01_sesion",
+ "hereda": "_comun",
+ "descripcion": "COORD_ESTADO, COORD_ENTRAR (usuario desconocido, clave mala, espera tras 3 fallos), COORD_SALIR y la sesión que vence por inactividad.",
+ "pasos": [
+  {
+   "api": "COORD_ESTADO",
+   "token": "tok-kine1",
+   "datos": {}
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": " COORD1 ",
+    "clave": "clave-inventada-uno"
+   }
+  },
+  {
+   "api": "COORD_ESTADO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»"
+   }
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord9",
+    "clave": "x"
+   },
+   "nota": "usuario desconocido"
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord2",
+    "clave": "mala-1"
+   }
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord2",
+    "clave": "mala-2"
+   }
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord2",
+    "clave": "mala-3"
+   },
+   "nota": "tercer fallo: espera"
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord2",
+    "clave": "clave-inventada-dos"
+   },
+   "nota": "en espera aunque la clave sea buena"
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord2",
+    "clave": "clave-inventada-dos"
+   },
+   "reloj": {
+    "hora": "12:14"
+   }
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord2",
+    "clave": "clave-inventada-dos"
+   },
+   "reloj": {
+    "hora": "12:16"
+   }
+  },
+  {
+   "api": "COORD_FICHA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1"
+   },
+   "nota": "sin sesión de coordinación"
+  },
+  {
+   "api": "COORD_SALIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»"
+   }
+  },
+  {
+   "api": "COORD_SALIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»"
+   }
+  },
+  {
+   "api": "COORD_SALIR",
+   "token": "tok-kine1",
+   "datos": {}
+  },
+  {
+   "api": "COORD_ESTADO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»"
+   }
+  },
+  {
+   "api": "COORD_ESTADO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:9»"
+   },
+   "reloj": {
+    "hora": "12:40"
+   }
+  },
+  {
+   "api": "COORD_ESTADO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:9»"
+   },
+   "reloj": {
+    "hora": "13:09"
+   }
+  },
+  {
+   "api": "COORD_ESTADO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:9»"
+   },
+   "reloj": {
+    "hora": "13:40"
+   },
+   "nota": "31 minutos sin uso"
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "clave-inventada-uno"
+   },
+   "nota": "sin sesión de persona"
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "clave-inventada-uno"
+   }
+  }
+ ]
+}

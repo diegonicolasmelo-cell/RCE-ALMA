@@ -1,0 +1,1133 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2g",
+  "escenario": "02_ventiladores",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {"respuesta":{"ok":false,"error":"El ventilador necesita un nombre/código.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":true,"data":{"id":"VM_«id»","accion":"alta","entidad":"VENTILADORES"}}},
+    {"respuesta":{"ok":true,"data":{"id":"VM_«id»","accion":"alta","entidad":"VENTILADORES"}}},
+    {"respuesta":{"ok":true,"data":{"id":"VM-A2","accion":"editar","entidad":"VENTILADORES"}}},
+    {"respuesta":{"ok":false,"error":"Ventilador no encontrado: VM-NO","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Ventilador no encontrado.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"El ventilador está dado de baja.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Destino inválido.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Indica el número de cama.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Indica la unidad del préstamo.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {"ok":false,"error":"La cama 3 ya tiene asignado PB 840 10. Muévelo primero.","codigo":"VALIDACION"}
+    },
+    {
+      "respuesta": {"ok":true,"data":{"id":"VM-C1","accion":"mover","entidad":"VENTILADORES","resumen":"Cama 6 → Cama 3"}}
+    },
+    {
+      "respuesta": {"ok":true,"data":{"id":"VM-A2","accion":"mover","entidad":"VENTILADORES","resumen":"Bodega → Cama 4"}}
+    },
+    {
+      "respuesta": {"ok":true,"data":{"id":"VM-A2","accion":"mover","entidad":"VENTILADORES","resumen":"Cama 4 → Pasillo"}}
+    },
+    {
+      "respuesta": {"ok":true,"data":{"id":"VM-A2","accion":"mover","entidad":"VENTILADORES","resumen":"Pasillo → Cama 4"}}
+    },
+    {"respuesta":{"ok":false,"error":"No hay movimientos que aplicar.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"No hay movimientos que aplicar.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "No se aplicó ningún movimiento:\n· Movimiento 1: ventilador no encontrado.\n· Avea 1: está dado de baja.\n· Servo U 2: destino inválido.\n· Capnógrafo 1: falta el número de cama.\n· MR850 3: falta la unidad del préstamo.\n· Airvo 2 1: aparece dos veces en la lista.",
+        "codigo": "VALIDACION"
+      }
+    },
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "No se aplicó ningún movimiento:\n· La cama 3 quedaría con dos ventiladores: PB 840 10 y Servo U 2.",
+        "codigo": "VALIDACION"
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "entidad": "VENTILADORES",
+          "accion": "mover 3 equipos",
+          "total": 3,
+          "detalle": ["PB 840 10: Cama 3 → Cama 5","Servo U 2: Cama 5 → Cama 3","PB 840 9: Cama 4 → Bodega"]
+        }
+      }
+    },
+    {"respuesta":{"ok":false,"error":"Ventilador no encontrado.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":true,"data":{"id":"VM-E2","accion":"baja","entidad":"VENTILADORES"}}},
+    {"respuesta":{"ok":false,"error":"Ventilador no encontrado.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"El ventilador está dado de baja.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Para marcarlo en uso primero asígnalo a una cama.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {"ok":true,"data":{"id":"VM-C1","entidad":"VENTILADORES","enUso":false,"accion":"sin uso: V60 1"}}
+    },
+    {
+      "respuesta": {"ok":true,"data":{"id":"VM-B1","entidad":"VENTILADORES","enUso":true,"accion":"en uso: Servo U 2"}}
+    },
+    {"respuesta":{"ok":false,"error":"Falta el ventilador.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"La descripción de la falla es obligatoria.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Ventilador no encontrado.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"El archivo debe ser una imagen.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"No puedes firmar como OTRO: tu firma es KU1.","codigo":"NO_AUTORIZADO"}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "idVm": "VM-B1",
+          "items": [
+            {
+              "tipo": "mov",
+              "ts": "2026-12-10 12:00:00",
+              "fecha": "2026-12-09",
+              "desde": "Cama 5",
+              "hacia": "Cama 3",
+              "motivo": "",
+              "firma": "KU1"
+            },
+            {
+              "tipo": "mov",
+              "ts": "2026-12-05 09:00:00",
+              "fecha": "2026-12-05",
+              "desde": "Bodega",
+              "hacia": "Cama 5",
+              "motivo": "Ingreso",
+              "firma": "KU1"
+            }
+          ],
+          "total": 2
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "id": "VM-D1",
+            "nombre": "Airvo 2 1",
+            "marca": "Fisher",
+            "modelo": "Airvo 2",
+            "ubicTipo": "PRESTAMO",
+            "ubicDetalle": "Urgencias",
+            "fechaUbicacion": "2026-12-02",
+            "estado": "Operativo",
+            "activo": true,
+            "obs": "",
+            "fechaMant": "",
+            "fechaMantProx": "",
+            "categoria": "CNAF",
+            "deCama": false,
+            "enUso": false
+          },
+          {
+            "id": "VM_«id»",
+            "nombre": "Airvo 2 4",
+            "marca": "",
+            "modelo": "",
+            "serie": "",
+            "inventario": "",
+            "anio": "",
+            "ubicTipo": "PRESTAMO",
+            "ubicDetalle": "UTI",
+            "fechaUbicacion": "2026-12-10",
+            "estado": "Operativo",
+            "activo": true,
+            "obs": "",
+            "fechaMant": "",
+            "fechaMantProx": "",
+            "categoria": "CNAF",
+            "deCama": false,
+            "enUso": false
+          },
+          {
+            "id": "VM-Z9",
+            "nombre": "Avea 1",
+            "marca": "Avea",
+            "modelo": "Avea",
+            "ubicTipo": "BODEGA",
+            "ubicDetalle": "",
+            "fechaUbicacion": "2026-10-01",
+            "estado": "De baja",
+            "activo": false,
+            "obs": "Sin calibración (inventado)",
+            "fechaMant": "",
+            "fechaMantProx": "",
+            "categoria": "VM",
+            "deCama": true,
+            "enUso": false
+          },
+          {
+            "id": "VM-E1",
+            "nombre": "Capnógrafo 1",
+            "marca": "Nihon",
+            "modelo": "OLG",
+            "ubicTipo": "PASILLO",
+            "ubicDetalle": "",
+            "fechaUbicacion": "2026-12-03",
+            "estado": "En mantención",
+            "activo": true,
+            "obs": "",
+            "fechaMant": "",
+            "fechaMantProx": "",
+            "categoria": "APOYO",
+            "deCama": false,
+            "enUso": false
+          },
+          {
+            "id": "VM_«id»",
+            "nombre": "Mek 12",
+            "marca": "Mindray",
+            "modelo": "SV300",
+            "serie": "S-INV-9",
+            "inventario": "INV-9",
+            "anio": "2024",
+            "ubicTipo": "BODEGA",
+            "ubicDetalle": "",
+            "fechaUbicacion": "2026-12-09",
+            "estado": "Operativo",
+            "activo": true,
+            "obs": "",
+            "fechaMant": "2026-11-30",
+            "fechaMantProx": "",
+            "categoria": "VM",
+            "deCama": true,
+            "enUso": false
+          },
+          {
+            "id": "VM-E2",
+            "nombre": "MR850 3",
+            "marca": "Fisher",
+            "modelo": "MR850",
+            "ubicTipo": "BODEGA",
+            "ubicDetalle": "",
+            "fechaUbicacion": "2026-12-10",
+            "estado": "De baja",
+            "activo": false,
+            "obs": "",
+            "fechaMant": "",
+            "fechaMantProx": "",
+            "categoria": "APOYO",
+            "deCama": false,
+            "enUso": false
+          },
+          {
+            "id": "VM-A2",
+            "nombre": "PB 840 9",
+            "marca": "Puritan Bennett",
+            "modelo": "840",
+            "serie": "S-INV-2",
+            "inventario": "",
+            "anio": "",
+            "ubicTipo": "BODEGA",
+            "ubicDetalle": "",
+            "fechaUbicacion": "2026-12-10",
+            "estado": "Operativo",
+            "activo": true,
+            "obs": "Revisado (inventado)",
+            "fechaMant": "2026-12-01",
+            "fechaMantProx": "2027-06-01",
+            "categoria": "VM",
+            "deCama": true,
+            "enUso": false
+          },
+          {
+            "id": "VM-A1",
+            "nombre": "PB 840 10",
+            "marca": "Puritan Bennett",
+            "modelo": "840",
+            "serie": "S-INV-1",
+            "inventario": "INV-1",
+            "anio": "2019",
+            "ubicTipo": "CAMA",
+            "ubicDetalle": "5",
+            "fechaUbicacion": "2026-12-10",
+            "estado": "Operativo",
+            "activo": true,
+            "obs": "",
+            "fechaMant": "",
+            "fechaMantProx": "",
+            "categoria": "VM",
+            "deCama": true,
+            "enUso": false
+          },
+          {
+            "id": "VM-B1",
+            "nombre": "Servo U 2",
+            "marca": "Maquet",
+            "modelo": "Servo-u",
+            "ubicTipo": "CAMA",
+            "ubicDetalle": "3",
+            "fechaUbicacion": "2026-12-09",
+            "estado": "Operativo",
+            "activo": true,
+            "obs": "",
+            "fechaMant": "",
+            "fechaMantProx": "",
+            "categoria": "VM",
+            "deCama": true,
+            "enUso": true
+          },
+          {
+            "id": "VM-C1",
+            "nombre": "V60 1",
+            "marca": "Philips",
+            "modelo": "V60",
+            "ubicTipo": "CAMA",
+            "ubicDetalle": "3",
+            "fechaUbicacion": "2026-12-10",
+            "estado": "Operativo",
+            "activo": true,
+            "obs": "",
+            "fechaMant": "",
+            "fechaMantProx": "",
+            "categoria": "VNI",
+            "deCama": false,
+            "enUso": false
+          }
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "fecha": "2026-12-10",
+          "turno": "Dia",
+          "turnoKey": "2026-12-10-Dia",
+          "hora": "12:00",
+          "numCamas": 12,
+          "camas": [
+            {
+              "cama": "1",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "2",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "3",
+              "ocupada": true,
+              "enVM": true,
+              "viaAerea": "TOT",
+              "vm": {
+                "id": "VM-B1",
+                "nombre": "Servo U 2",
+                "marca": "Maquet",
+                "modelo": "Servo-u",
+                "serie": "",
+                "categoria": "VM",
+                "estado": "Operativo",
+                "enUso": true,
+                "obs": "",
+                "ubicTipo": "CAMA",
+                "ubicDetalle": "3",
+                "fechaUbicacion": "2026-12-09",
+                "fechaMantProx": ""
+              },
+              "otros": [
+                {
+                  "id": "VM-C1",
+                  "nombre": "V60 1",
+                  "marca": "Philips",
+                  "modelo": "V60",
+                  "serie": "",
+                  "categoria": "VNI",
+                  "estado": "Operativo",
+                  "enUso": false,
+                  "obs": "",
+                  "ubicTipo": "CAMA",
+                  "ubicDetalle": "3",
+                  "fechaUbicacion": "2026-12-10",
+                  "fechaMantProx": ""
+                }
+              ],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "2026-12-09",
+                  "aplica": true,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "2026-12-12",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "2026-12-01",
+                  "aplica": true,
+                  "fija": false,
+                  "vence": true,
+                  "estaNoche": false,
+                  "fechaCambio": "2026-12-04",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "2026-12-08",
+                  "aplica": true,
+                  "fija": false,
+                  "vence": true,
+                  "estaNoche": false,
+                  "fechaCambio": "2026-12-10",
+                  "edit": {"ts":"2026-12-08 10:00:00","f":"KU1","o":"grilla"}
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "4",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "5",
+              "ocupada": true,
+              "enVM": true,
+              "viaAerea": "TQT",
+              "vm": {
+                "id": "VM-A1",
+                "nombre": "PB 840 10",
+                "marca": "Puritan Bennett",
+                "modelo": "840",
+                "serie": "S-INV-1",
+                "categoria": "VM",
+                "estado": "Operativo",
+                "enUso": false,
+                "obs": "",
+                "ubicTipo": "CAMA",
+                "ubicDetalle": "5",
+                "fechaUbicacion": "2026-12-10",
+                "fechaMantProx": ""
+              },
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "2026-12-09",
+                  "aplica": true,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": true,
+                  "fechaCambio": "2026-12-11",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": "vm_sin_uso"
+            },
+            {
+              "cama": "6",
+              "ocupada": true,
+              "enVM": false,
+              "viaAerea": "Natural",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "7",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "8",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "9",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "10",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "11",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "12",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            }
+          ],
+          "revisadas": 0,
+          "bodega": {
+            "VM": [
+              {
+                "id": "VM_«id»",
+                "nombre": "Mek 12",
+                "marca": "Mindray",
+                "modelo": "SV300",
+                "serie": "S-INV-9",
+                "categoria": "VM",
+                "estado": "Operativo",
+                "enUso": false,
+                "obs": "",
+                "ubicTipo": "BODEGA",
+                "ubicDetalle": "",
+                "fechaUbicacion": "2026-12-09",
+                "fechaMantProx": ""
+              },
+              {
+                "id": "VM-A2",
+                "nombre": "PB 840 9",
+                "marca": "Puritan Bennett",
+                "modelo": "840",
+                "serie": "S-INV-2",
+                "categoria": "VM",
+                "estado": "Operativo",
+                "enUso": false,
+                "obs": "Revisado (inventado)",
+                "ubicTipo": "BODEGA",
+                "ubicDetalle": "",
+                "fechaUbicacion": "2026-12-10",
+                "fechaMantProx": "2027-06-01"
+              }
+            ],
+            "VNI": [],
+            "CNAF": [],
+            "APOYO": [],
+            "stock": [
+              {
+                "id": "STK-1",
+                "nombre": "Aerogen Pro-X",
+                "categoria": "APOYO",
+                "cantidad": 5,
+                "enUso": 3,
+                "disponible": 2,
+                "asignacion": {"3":1,"7":2}
+              },
+              {
+                "id": "STK-2",
+                "nombre": "Capnógrafo portátil",
+                "categoria": "APOYO",
+                "cantidad": 2,
+                "enUso": 0,
+                "disponible": 2,
+                "asignacion": {}
+              }
+            ]
+          },
+          "pasillo": [
+            {
+              "id": "VM-E1",
+              "nombre": "Capnógrafo 1",
+              "marca": "Nihon",
+              "modelo": "OLG",
+              "serie": "",
+              "categoria": "APOYO",
+              "estado": "En mantención",
+              "enUso": false,
+              "obs": "",
+              "ubicTipo": "PASILLO",
+              "ubicDetalle": "",
+              "fechaUbicacion": "2026-12-03",
+              "fechaMantProx": ""
+            }
+          ],
+          "equipos": [],
+          "prestamo": [
+            {
+              "id": "VM-D1",
+              "nombre": "Airvo 2 1",
+              "marca": "Fisher",
+              "modelo": "Airvo 2",
+              "serie": "",
+              "categoria": "CNAF",
+              "estado": "Operativo",
+              "enUso": false,
+              "obs": "",
+              "ubicTipo": "PRESTAMO",
+              "ubicDetalle": "Urgencias",
+              "fechaUbicacion": "2026-12-02",
+              "fechaMantProx": ""
+            },
+            {
+              "id": "VM_«id»",
+              "nombre": "Airvo 2 4",
+              "marca": "",
+              "modelo": "",
+              "serie": "",
+              "categoria": "CNAF",
+              "estado": "Operativo",
+              "enUso": false,
+              "obs": "",
+              "ubicTipo": "PRESTAMO",
+              "ubicDetalle": "UTI",
+              "fechaUbicacion": "2026-12-10",
+              "fechaMantProx": ""
+            }
+          ],
+          "flota": [
+            {
+              "id": "VM-B1",
+              "nombre": "Servo U 2",
+              "marca": "Maquet",
+              "modelo": "Servo-u",
+              "serie": "",
+              "categoria": "VM",
+              "estado": "Operativo",
+              "enUso": true,
+              "obs": "",
+              "ubicTipo": "CAMA",
+              "ubicDetalle": "3",
+              "fechaUbicacion": "2026-12-09",
+              "fechaMantProx": ""
+            },
+            {
+              "id": "VM_«id»",
+              "nombre": "Mek 12",
+              "marca": "Mindray",
+              "modelo": "SV300",
+              "serie": "S-INV-9",
+              "categoria": "VM",
+              "estado": "Operativo",
+              "enUso": false,
+              "obs": "",
+              "ubicTipo": "BODEGA",
+              "ubicDetalle": "",
+              "fechaUbicacion": "2026-12-09",
+              "fechaMantProx": ""
+            },
+            {
+              "id": "VM-A2",
+              "nombre": "PB 840 9",
+              "marca": "Puritan Bennett",
+              "modelo": "840",
+              "serie": "S-INV-2",
+              "categoria": "VM",
+              "estado": "Operativo",
+              "enUso": false,
+              "obs": "Revisado (inventado)",
+              "ubicTipo": "BODEGA",
+              "ubicDetalle": "",
+              "fechaUbicacion": "2026-12-10",
+              "fechaMantProx": "2027-06-01"
+            },
+            {
+              "id": "VM-A1",
+              "nombre": "PB 840 10",
+              "marca": "Puritan Bennett",
+              "modelo": "840",
+              "serie": "S-INV-1",
+              "categoria": "VM",
+              "estado": "Operativo",
+              "enUso": false,
+              "obs": "",
+              "ubicTipo": "CAMA",
+              "ubicDetalle": "5",
+              "fechaUbicacion": "2026-12-10",
+              "fechaMantProx": ""
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_VENTILADOR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"El ventilador necesita un nombre/código."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_VENTILADOR","ENTIDAD":"VENTILADORES","ID_ENTIDAD":"VM_«id»","PATIENT_ID":"","RESUMEN":"alta"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_VENTILADOR","ENTIDAD":"VENTILADORES","ID_ENTIDAD":"VM_«id»","PATIENT_ID":"","RESUMEN":"alta"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_VENTILADOR","ENTIDAD":"VENTILADORES","ID_ENTIDAD":"VM-A2","PATIENT_ID":"","RESUMEN":"editar"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_VENTILADOR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"VM-NO","PATIENT_ID":"","RESUMEN":"Ventilador no encontrado: VM-NO"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"MOVER_VENTILADOR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Ventilador no encontrado."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"MOVER_VENTILADOR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"El ventilador está dado de baja."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"MOVER_VENTILADOR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Destino inválido."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"MOVER_VENTILADOR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Indica el número de cama."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"MOVER_VENTILADOR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Indica la unidad del préstamo."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"MOVER_VENTILADOR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"La cama 3 ya tiene asignado PB 840 10. Muévelo primero."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"MOVER_VENTILADOR","ENTIDAD":"VENTILADORES","ID_ENTIDAD":"VM-C1","PATIENT_ID":"","RESUMEN":"mover"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"MOVER_VENTILADOR","ENTIDAD":"VENTILADORES","ID_ENTIDAD":"VM-A2","PATIENT_ID":"","RESUMEN":"mover"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"MOVER_VENTILADOR","ENTIDAD":"VENTILADORES","ID_ENTIDAD":"VM-A2","PATIENT_ID":"","RESUMEN":"mover"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"MOVER_VENTILADOR","ENTIDAD":"VENTILADORES","ID_ENTIDAD":"VM-A2","PATIENT_ID":"","RESUMEN":"mover"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"MOVER_VENTILADORES_LOTE_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"No hay movimientos que aplicar."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"MOVER_VENTILADORES_LOTE_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"No hay movimientos que aplicar."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"MOVER_VENTILADORES_LOTE_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"No se aplicó ningún movimiento:\n· Movimiento 1: ventilador no encontrado.\n· Avea 1: está dado de baja.\n· Servo U 2: destino inválido.\n· Capnógrafo 1: falta el número de cama.\n· MR850 3: falta la unidad del préstamo.\n· Airvo 2 1: aparece dos veces en la lista."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"MOVER_VENTILADORES_LOTE_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"No se aplicó ningún movimiento:\n· La cama 3 quedaría con dos ventiladores: PB 840 10 y Servo U 2."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"MOVER_VENTILADORES_LOTE","ENTIDAD":"VENTILADORES","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"mover 3 equipos"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"BAJA_VENTILADOR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Ventilador no encontrado."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"BAJA_VENTILADOR","ENTIDAD":"VENTILADORES","ID_ENTIDAD":"VM-E2","PATIENT_ID":"","RESUMEN":"baja"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_EN_USO_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Ventilador no encontrado."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_EN_USO_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"El ventilador está dado de baja."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_EN_USO_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Para marcarlo en uso primero asígnalo a una cama."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_EN_USO","ENTIDAD":"VENTILADORES","ID_ENTIDAD":"VM-C1","PATIENT_ID":"","RESUMEN":"sin uso: V60 1"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_EN_USO","ENTIDAD":"VENTILADORES","ID_ENTIDAD":"VM-B1","PATIENT_ID":"","RESUMEN":"en uso: Servo U 2"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"REGISTRAR_FALLA_VM_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Falta el ventilador."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"REGISTRAR_FALLA_VM_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"La descripción de la falla es obligatoria."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"REGISTRAR_FALLA_VM_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Ventilador no encontrado."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"REGISTRAR_FALLA_VM_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"El archivo debe ser una imagen."}
+      ],
+      "NOTIFICACIONES": [],
+      "MOVIMIENTOS_VM": [
+        {"ID_MOV":"MOV-1","ID_VM":"VM-A1","TIMESTAMP":"2026-11-01 09:00:00","FECHA":"2026-11-01","DESDE":"ALTA EN INVENTARIO","HACIA":"Bodega","MOTIVO":"Ingreso al inventario","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"},
+        {"ID_MOV":"MOV-2","ID_VM":"VM-A1","TIMESTAMP":"2026-12-01 09:00:00","FECHA":"2026-12-01","DESDE":"Bodega","HACIA":"Cama 3","MOTIVO":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"},
+        {"ID_MOV":"MOV-3","ID_VM":"VM-B1","TIMESTAMP":"2026-12-05 09:00:00","FECHA":"2026-12-05","DESDE":"Bodega","HACIA":"Cama 5","MOTIVO":"Ingreso","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"},
+        {"ID_MOV":"MOV_«id»","ID_VM":"VM_«id»","TIMESTAMP":"2026-12-10 12:00:00","FECHA":"2026-12-09","DESDE":"ALTA EN INVENTARIO","HACIA":"Bodega","MOTIVO":"Ingreso al inventario","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"},
+        {"ID_MOV":"MOV_«id»","ID_VM":"VM_«id»","TIMESTAMP":"2026-12-10 12:00:00","FECHA":"2026-12-10","DESDE":"ALTA EN INVENTARIO","HACIA":"Préstamo: UTI","MOTIVO":"Llegó prestado (inventado)","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"},
+        {"ID_MOV":"MOV_«id»","ID_VM":"VM-C1","TIMESTAMP":"2026-12-10 12:00:00","FECHA":"2026-12-10","DESDE":"Cama 6","HACIA":"Cama 3","MOTIVO":"VNI junto al VM (inventado)","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"},
+        {"ID_MOV":"MOV_«id»","ID_VM":"VM-A2","TIMESTAMP":"2026-12-10 12:00:00","FECHA":"2026-12-10","DESDE":"Bodega","HACIA":"Cama 4","MOTIVO":"Preparar cama","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"},
+        {"ID_MOV":"MOV_«id»","ID_VM":"VM-A2","TIMESTAMP":"2026-12-10 12:00:00","FECHA":"2026-12-10","DESDE":"Cama 4","HACIA":"Pasillo","MOTIVO":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"},
+        {"ID_MOV":"MOV_«id»","ID_VM":"VM-A2","TIMESTAMP":"2026-12-10 12:00:00","FECHA":"2026-12-10","DESDE":"Pasillo","HACIA":"Cama 4","MOTIVO":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"},
+        {"ID_MOV":"MOV_«id»","ID_VM":"VM-A1","TIMESTAMP":"2026-12-10 12:00:00","FECHA":"2026-12-10","DESDE":"Cama 3","HACIA":"Cama 5","MOTIVO":"Intercambio (inventado)","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"},
+        {"ID_MOV":"MOV_«id»","ID_VM":"VM-B1","TIMESTAMP":"2026-12-10 12:00:00","FECHA":"2026-12-09","DESDE":"Cama 5","HACIA":"Cama 3","MOTIVO":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"},
+        {"ID_MOV":"MOV_«id»","ID_VM":"VM-A2","TIMESTAMP":"2026-12-10 12:00:00","FECHA":"2026-12-10","DESDE":"Cama 4","HACIA":"Bodega","MOTIVO":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"},
+        {"ID_MOV":"MOV_«id»","ID_VM":"VM-E2","TIMESTAMP":"2026-12-10 12:00:00","FECHA":"2026-12-10","DESDE":"Equipos médicos","HACIA":"BAJA DE INVENTARIO","MOTIVO":"Sin repuesto (inventado)","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"}
+      ],
+      "VENTILADORES": [
+        {"ID_VM":"VM-A1","NOMBRE":"PB 840 10","MARCA":"Puritan Bennett","MODELO":"840","NUM_SERIE":"S-INV-1","NUM_INVENTARIO":"INV-1","ANIO_ADQ":"2019","UBIC_TIPO":"CAMA","UBIC_DETALLE":"5","FECHA_UBICACION":"2026-12-10","ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"2026-12-10 12:00:00","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"VM","EN_USO":false},
+        {"ID_VM":"VM-A2","NOMBRE":"PB 840 9","MARCA":"Puritan Bennett","MODELO":"840","NUM_SERIE":"S-INV-2","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"BODEGA","UBIC_DETALLE":"","FECHA_UBICACION":"2026-12-10","ESTADO":"Operativo","ACTIVO":true,"OBS":"Revisado (inventado)","TIMESTAMP":"2026-12-10 12:00:00","FECHA_MANT":"2026-12-01","FECHA_MANT_PROX":"2027-06-01","CATEGORIA":"VM","EN_USO":false},
+        {"ID_VM":"VM-B1","NOMBRE":"Servo U 2","MARCA":"Maquet","MODELO":"Servo-u","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"CAMA","UBIC_DETALLE":"3","FECHA_UBICACION":"2026-12-09","ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"2026-12-10 12:00:00","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"VM","EN_USO":true},
+        {"ID_VM":"VM-C1","NOMBRE":"V60 1","MARCA":"Philips","MODELO":"V60","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"CAMA","UBIC_DETALLE":"3","FECHA_UBICACION":"2026-12-10","ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"2026-12-10 12:00:00","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"","EN_USO":false},
+        {"ID_VM":"VM-D1","NOMBRE":"Airvo 2 1","MARCA":"Fisher","MODELO":"Airvo 2","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"PRESTAMO","UBIC_DETALLE":"Urgencias","FECHA_UBICACION":"2026-12-02","ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"2026-12-02 09:00:00","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"","EN_USO":""},
+        {"ID_VM":"VM-E1","NOMBRE":"Capnógrafo 1","MARCA":"Nihon","MODELO":"OLG","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"PASILLO","UBIC_DETALLE":"","FECHA_UBICACION":"2026-12-03","ESTADO":"En mantención","ACTIVO":true,"OBS":"","TIMESTAMP":"2026-12-03 09:00:00","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"APOYO","EN_USO":""},
+        {"ID_VM":"VM-E2","NOMBRE":"MR850 3","MARCA":"Fisher","MODELO":"MR850","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"BODEGA","UBIC_DETALLE":"","FECHA_UBICACION":"2026-12-10","ESTADO":"De baja","ACTIVO":false,"OBS":"","TIMESTAMP":"2026-12-10 12:00:00","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"","EN_USO":""},
+        {"ID_VM":"VM-Z9","NOMBRE":"Avea 1","MARCA":"Avea","MODELO":"Avea","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"BODEGA","UBIC_DETALLE":"","FECHA_UBICACION":"2026-10-01","ESTADO":"De baja","ACTIVO":false,"OBS":"Sin calibración (inventado)","TIMESTAMP":"2026-10-01 09:00:00","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"VM","EN_USO":""},
+        {"ID_VM":"VM_«id»","NOMBRE":"Mek 12","MARCA":"Mindray","MODELO":"SV300","NUM_SERIE":"S-INV-9","NUM_INVENTARIO":"INV-9","ANIO_ADQ":"2024","UBIC_TIPO":"BODEGA","UBIC_DETALLE":"","FECHA_UBICACION":"2026-12-09","ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"2026-12-10 12:00:00","FECHA_MANT":"2026-11-30","FECHA_MANT_PROX":"","CATEGORIA":"VM","EN_USO":""},
+        {"ID_VM":"VM_«id»","NOMBRE":"Airvo 2 4","MARCA":"","MODELO":"","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"PRESTAMO","UBIC_DETALLE":"UTI","FECHA_UBICACION":"2026-12-10","ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"2026-12-10 12:00:00","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"CNAF","EN_USO":""}
+      ]
+    },
+    "propiedades": {}
+  }
+}

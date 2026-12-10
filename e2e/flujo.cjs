@@ -7,6 +7,7 @@
  * Requiere Playwright (npx playwright install chromium). Si Playwright esta
  * instalado globalmente: NODE_PATH=$(npm root -g) node e2e/flujo.cjs
  * Variable opcional: PLAYWRIGHT_CHROMIUM_PATH apunta a un Chromium ya instalado.
+ * Con E2E_SERVIDOR=django corre en cambio la prueba contra Django (e2e/kine-django.cjs).
  */
 const { spawn } = require("node:child_process");
 const assert = require("node:assert/strict");
@@ -46,7 +47,13 @@ async function esperarServidor() {
   throw new Error("vite preview no arranco");
 }
 
-(async () => {
+// Contra Django en este equipo (mudanza, bloque 5): otra prueba, en e2e/kine-django.cjs.
+if (process.env.E2E_SERVIDOR === "django") {
+  require("./kine-django.cjs")().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+} else (async () => {
   const servidor = spawn("npx", ["vite", "preview", "--port", String(PUERTO), "--strictPort"], { stdio: "ignore" });
   const errores = [];
   let navegador;

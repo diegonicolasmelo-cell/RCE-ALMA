@@ -5,6 +5,8 @@ on:
     paths:
       - 'servidor/**'
       - 'scripts/tens-paridad.cjs'
+      - 'scripts/movil-oraculo.cjs'
+      - 'scripts/rce-oraculo.cjs'
       - '.github/workflows/servidor.yml'
       - '!**/*.md'
       - '!docs/**'
@@ -13,6 +15,8 @@ on:
     paths:
       - 'servidor/**'
       - 'scripts/tens-paridad.cjs'
+      - 'scripts/movil-oraculo.cjs'
+      - 'scripts/rce-oraculo.cjs'
       - '.github/workflows/servidor.yml'
       - '!**/*.md'
       - '!docs/**'

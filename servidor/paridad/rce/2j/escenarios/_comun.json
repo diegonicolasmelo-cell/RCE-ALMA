@@ -1,0 +1,68 @@
+{
+ "nombre": "_comun",
+ "descripcion": "Base de la familia 2j: un kinesiólogo de turno (tok-kine1 → KU1), la carpeta de gases configurada y cinco camas ocupadas (dos con el mismo RUT; una sin PATIENT_ID). Pacientes, RUT y nombres inventados.",
+ "reloj": {
+  "fecha": "2026-12-10",
+  "hora": "06:30"
+ },
+ "config": {
+  "GSA_CARPETA_ID": "carpeta-gases-inventada"
+ },
+ "tokens": {
+  "tok-kine1": {
+   "email": "kine.uno@inventado.test",
+   "aud": "cliente-inventado.apps.test"
+  }
+ },
+ "siembra": {
+  "KINESIOLOGOS": [
+   {
+    "FIRMA": "KU1",
+    "NOMBRE": "Kine Uno Inventada",
+    "EMAIL": "kine.uno@inventado.test",
+    "ACTIVO": true
+   }
+  ],
+  "CAMAS_ESTADO": [
+   {
+    "ID_CAMA": "1",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-1",
+    "NOMBRE": "Paciente Uno Inventado",
+    "RUT": "11.111.111-1",
+    "FECHA_INGRESO": "2026-12-01"
+   },
+   {
+    "ID_CAMA": "2",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-2",
+    "NOMBRE": "Paciente Dos Inventado",
+    "RUT": "22222222-2",
+    "FECHA_INGRESO": "2026-12-05"
+   },
+   {
+    "ID_CAMA": "3",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-3",
+    "NOMBRE": "Paciente Tres Inventado",
+    "RUT": "33.333.333-3",
+    "FECHA_INGRESO": "2026-12-06"
+   },
+   {
+    "ID_CAMA": "4",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-4",
+    "NOMBRE": "Paciente Cuatro Inventado",
+    "RUT": "33333333-3",
+    "FECHA_INGRESO": "2026-12-07"
+   },
+   {
+    "ID_CAMA": "5",
+    "OCUPADA": true,
+    "NOMBRE": "Paciente Cinco Inventado",
+    "RUT": "55.555.555-5",
+    "FECHA_INGRESO": "2026-12-09"
+   }
+  ]
+ }
+}

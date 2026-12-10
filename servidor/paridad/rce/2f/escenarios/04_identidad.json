@@ -1,0 +1,145 @@
+{
+ "nombre": "04_identidad",
+ "hereda": "_comun",
+ "descripcion": "Revisión de seguridad del PR #54: RUT con otras formas y nombres en otro orden o de un egreso reciente en COORD_AVISO, GUARDAR_SUGERENCIA y la nota de SET_SUGERENCIA_ESTADO (Django rechaza; Diego publica), avisos y sugerencias legítimos con camas, fechas, horas y dosis (pasan igual), y la nota cortada en unidades UTF-16.",
+ "siembra": {
+  "CAMAS_ESTADO": [
+   {
+    "ID_CAMA": "1",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-1",
+    "NOMBRE": "Paciente Inventado Uno",
+    "COD_PACIENTE": "PIU-01",
+    "FECHA_INGRESO": "2026-12-01"
+   }
+  ],
+  "ARCHIVO_PACIENTES": [
+   {
+    "ID_ARCHIVO": "arch-inventado-4",
+    "PATIENT_ID": "pid-inventado-4",
+    "NOMBRE": "Egresada Inventada Cuatro",
+    "COD_PACIENTE": "EIC-04",
+    "FECHA_INGRESO": "2026-11-20",
+    "FECHA_EGRESO": "2026-12-07"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "clave-inventada-uno"
+   }
+  },
+  {
+   "reloj": {
+    "hora": "12:01"
+   },
+   "api": "COORD_AVISO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "texto": "Revisar 12 345 678 sin dígito"
+   },
+   "nota": "RUT con espacios y sin DV: Django rechaza"
+  },
+  {
+   "reloj": {
+    "hora": "12:02"
+   },
+   "api": "COORD_AVISO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "texto": "Ojo: Inventado Paciente en la 1"
+   },
+   "nota": "nombre en otro orden: Django rechaza"
+  },
+  {
+   "reloj": {
+    "hora": "12:03"
+   },
+   "api": "COORD_AVISO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "texto": "Cuatro Egresada volvió a control"
+   },
+   "nota": "egreso reciente: Django rechaza"
+  },
+  {
+   "reloj": {
+    "hora": "12:04"
+   },
+   "api": "COORD_AVISO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "texto": "Reunión en la cama 1 a las 08:00 del 10-12-2026; dosis 1.000 mg, PEEP 8"
+   },
+   "nota": "legítimo: pasa igual"
+  },
+  {
+   "reloj": {
+    "hora": "12:05"
+   },
+   "api": "GUARDAR_SUGERENCIA",
+   "token": "tok-kine1",
+   "datos": {
+    "texto": "Idea: el RUT １２.３４５.６７８-５ no se ve",
+    "firma": "KU1"
+   },
+   "nota": "RUT de ancho completo: Django rechaza"
+  },
+  {
+   "reloj": {
+    "hora": "12:06"
+   },
+   "api": "GUARDAR_SUGERENCIA",
+   "token": "tok-kine1",
+   "datos": {
+    "texto": "Idea: que la cama 12 muestre a las 08:00 la dosis de 1.000 mg",
+    "firma": "KU1"
+   },
+   "nota": "legítima: pasa igual"
+  },
+  {
+   "reloj": {
+    "hora": "12:07"
+   },
+   "api": "SET_SUGERENCIA_ESTADO",
+   "token": "tok-kine1",
+   "datos": {
+    "id": "«dato:6:id»",
+    "estado": "aplicada",
+    "nota": "Hablado con uno inventado"
+   },
+   "nota": "nombre en la nota: Django rechaza"
+  },
+  {
+   "reloj": {
+    "hora": "12:08"
+   },
+   "api": "SET_SUGERENCIA_ESTADO",
+   "token": "tok-kine1",
+   "datos": {
+    "id": "«dato:6:id»",
+    "estado": "considerada",
+    "nota": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   },
+   "nota": "nota cortada en 500 unidades UTF-16: igual"
+  },
+  {
+   "api": "GET_SUGERENCIAS",
+   "token": "tok-kine2",
+   "datos": {}
+  },
+  {
+   "api": "GET_NOTIFICACIONES",
+   "token": "tok-kine2",
+   "datos": {}
+  }
+ ]
+}

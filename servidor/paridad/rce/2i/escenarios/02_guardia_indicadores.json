@@ -1,0 +1,246 @@
+{
+ "nombre": "02_guardia_indicadores",
+ "hereda": "_comun",
+ "descripcion": "El caso a mano de build/checks/indicadores.js (Diego): fracaso precoz y tardío con y sin hora, autoextubación fuera del denominador, día con VM por el soporte final, TQT con días archivados, cuff, reingreso por RUT con formatos distintos, mortalidad y tendencia con histórico.",
+ "siembra": {
+  "EVOLUCIONES": [
+   {
+    "PATIENT_ID": "pid-inventado-g1",
+    "FECHA": "2026-07-01",
+    "TURNO_KEY": "2026-07-01-Dia",
+    "VENT_SOPORTE": "VM",
+    "RESP_KTR_CANT": 2,
+    "TURNO": "Dia"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g1",
+    "FECHA": "2026-07-02",
+    "TURNO_KEY": "2026-07-02-Dia",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "si",
+    "PVE_RESULTADO": "superada",
+    "RESP_KTR_CANT": 3,
+    "TURNO": "Dia"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g1",
+    "FECHA": "2026-07-03",
+    "TURNO_KEY": "2026-07-03-Dia",
+    "VENT_SOPORTE": "VM",
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "protocolo",
+    "EXT_HORA": "10:00",
+    "KTM_REALIZADA": true,
+    "KTM_CANT": "2",
+    "TURNO": "Dia"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g2",
+    "FECHA": "2026-07-09",
+    "TURNO_KEY": "2026-07-09-Dia",
+    "VENT_SOPORTE": "VM",
+    "TURNO": "Dia"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g2",
+    "FECHA": "2026-07-10",
+    "TURNO_KEY": "2026-07-10-Noche",
+    "VENT_SOPORTE": "VM",
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "sin_protocolo",
+    "EXT_MOTIVO": "Agitación psicomotora",
+    "TURNO": "Noche"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g2",
+    "FECHA": "2026-07-20",
+    "TURNO_KEY": "2026-07-20-Dia",
+    "VENT_SOPORTE": "VM",
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "autoextubacion",
+    "TURNO": "Dia"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g4",
+    "FECHA": "2026-07-14",
+    "TURNO_KEY": "2026-07-14-Dia",
+    "VENT_SOPORTE": "VMNI",
+    "VENT_SOPORTE_FINAL": "VM",
+    "TURNO": "Dia"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g3",
+    "FECHA": "2026-07-05",
+    "TURNO_KEY": "2026-07-05-Dia",
+    "VENT_SOPORTE": "VM",
+    "TQT_OCURRIO": true,
+    "TURNO": "Dia"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g1",
+    "FECHA": "2026-07-06",
+    "TURNO_KEY": "2026-07-06-Dia",
+    "VENT_VIA_AEREA": "TOT",
+    "VENT_CUFF_EST": "rango",
+    "TURNO": "Dia"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g1",
+    "FECHA": "2026-07-06",
+    "TURNO_KEY": "2026-07-06-Noche",
+    "VENT_VIA_AEREA": "TOT",
+    "VENT_CUFF_EST": "ajuste",
+    "VENT_CUFF_CMH2O": 16,
+    "TURNO": "Noche"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g1",
+    "FECHA": "2026-07-07",
+    "TURNO_KEY": "2026-07-07-Dia",
+    "VENT_VIA_AEREA": "TQT",
+    "VENT_CUFF_EST": "",
+    "TURNO": "Dia"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g1",
+    "FECHA": "2026-07-07",
+    "TURNO_KEY": "2026-07-07-Noche",
+    "VENT_VIA_AEREA": "TQT",
+    "VENT_CUFF_EST": "desinflado",
+    "TURNO": "Noche"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g1",
+    "FECHA": "2026-07-08",
+    "TURNO_KEY": "2026-07-08-Dia",
+    "VENT_VIA_AEREA": "Natural",
+    "VENT_CUFF_EST": "",
+    "TURNO": "Dia"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g3",
+    "FECHA": "2026-07-01",
+    "TURNO_KEY": "2026-07-01-Dia",
+    "VENT_SOPORTE": "VM",
+    "TURNO": "Dia"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g3",
+    "FECHA": "2026-07-02",
+    "TURNO_KEY": "2026-07-02-Dia",
+    "VENT_SOPORTE": "VM",
+    "TURNO": "Dia"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g3",
+    "FECHA": "2026-07-03",
+    "TURNO_KEY": "2026-07-03-Dia",
+    "VENT_SOPORTE": "VM",
+    "TURNO": "Dia"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g3",
+    "FECHA": "2026-07-04",
+    "TURNO_KEY": "2026-07-04-Dia",
+    "VENT_SOPORTE": "VM",
+    "TURNO": "Dia"
+   }
+  ],
+  "EVOLUCIONES_ARCHIVO": [
+   {
+    "PATIENT_ID": "pid-inventado-g3",
+    "FECHA": "2026-06-27",
+    "TURNO_KEY": "2026-06-27-Dia",
+    "TURNO": "Dia",
+    "VENT_SOPORTE": "VM"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g3",
+    "FECHA": "2026-06-28",
+    "TURNO_KEY": "2026-06-28-Dia",
+    "TURNO": "Dia",
+    "VENT_SOPORTE": "VM"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g3",
+    "FECHA": "2026-06-29",
+    "TURNO_KEY": "2026-06-29-Dia",
+    "TURNO": "Dia",
+    "VENT_SOPORTE": "VM"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g3",
+    "FECHA": "2026-06-30",
+    "TURNO_KEY": "2026-06-30-Dia",
+    "TURNO": "Dia",
+    "VENT_SOPORTE": "VM"
+   }
+  ],
+  "REINTUBACIONES": [
+   {
+    "PATIENT_ID": "pid-inventado-g1",
+    "FECHA": "2026-07-04",
+    "HORA_REINTUBACION": "08:00"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g2",
+    "FECHA": "2026-07-12",
+    "HORA_REINTUBACION": ""
+   }
+  ],
+  "ARCHIVO_PACIENTES": [
+   {
+    "PATIENT_ID": "pid-inventado-g1",
+    "RUT": "11.111.111-1",
+    "FECHA_EGRESO": "2026-07-15",
+    "MOTIVO_EGRESO": "Traslado a sala"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g0",
+    "RUT": "11111111-1",
+    "FECHA_EGRESO": "2026-03-01",
+    "MOTIVO_EGRESO": "Alta"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-g2",
+    "RUT": "9.999.999-9",
+    "FECHA_EGRESO": "2026-07-25",
+    "MOTIVO_EGRESO": "Fallecimiento"
+   }
+  ],
+  "CAMAS_ESTADO": [
+   {
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-g3",
+    "OCUPADA": true,
+    "RUT": ""
+   }
+  ],
+  "INDICADORES_HISTORICO": [
+   {
+    "MES": "2026-05",
+    "FUENTE": "planilla",
+    "EXTUBACIONES": 20,
+    "REINTUB_48H": 4
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-07-01",
+    "hasta": "2026-07-31"
+   }
+  },
+  {
+   "api": "GET_STATS",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-07-01",
+    "hasta": "2026-07-31"
+   }
+  }
+ ]
+}

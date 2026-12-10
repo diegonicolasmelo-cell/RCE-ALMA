@@ -1,0 +1,609 @@
+{
+ "nombre": "02_ingreso_alta",
+ "hereda": "_comun",
+ "descripcion": "INGRESAR_PACIENTE (validación, ocupada, firma ajena, ingreso completo), DAR_ALTA (libre, alta con evoluciones y ventilador en uso) y DESEGRESAR (motivo, sin id, otro día, sin instantánea, el desegreso, doble clic, cama ya ocupada por otro y paciente activo en otra cama).",
+ "siembra": {
+  "CAMAS_ESTADO": [
+   {
+    "ID_CAMA": "4",
+    "OCUPADA": true,
+    "STATUS_CAMA": "Ocupada",
+    "PATIENT_ID": "pid-inventado-4",
+    "COD_PACIENTE": "011226Lrojasi60",
+    "NOMBRE": "Luis Rojas Inventado",
+    "EDAD": 60,
+    "SEXO": "M",
+    "TALLA_CM": 170,
+    "PESO_IDEAL_KG": "",
+    "BARTHEL": 90,
+    "ECF": "",
+    "DIAGNOSTICO": "Neumonía inventada",
+    "DIAG_REM": "",
+    "AISLAMIENTO": "",
+    "AISL_MICRO": "",
+    "VIA_AEREA": "TOT",
+    "TOT_NUMERO": "",
+    "TOT_CM_LABIO": "",
+    "TQT_TIPO": "",
+    "SOPORTE": "VM",
+    "MODO": "ACVC",
+    "FECHA_INGRESO": "2026-12-01",
+    "FECHA_INICIO_VA": "2026-12-01",
+    "FECHA_INICIO_SOPORTE": "2026-12-01",
+    "FASE_JSON": "",
+    "KTM_NIVEL": "",
+    "KTM_SUSP": "",
+    "FIRMA_KINE": "",
+    "AUTOR_EMAIL": "",
+    "TEXTO_EVO_DIA": "",
+    "TEXTO_EVO_NOCHE": "",
+    "ULTIMO_TURNO_KEY": "",
+    "TIMELINE_JSON": "",
+    "KTR_DIA": "",
+    "KTM_DIA": "",
+    "PROC_DIA": "",
+    "FIRMA_DIA": "",
+    "KEY_DIA": "",
+    "KTR_NOCHE": "",
+    "PROC_NOCHE": "",
+    "FIRMA_NOCHE": "",
+    "KEY_NOCHE": "",
+    "CHARLSON": "",
+    "INGRESO_TIPO": "",
+    "CAT_KINE": "",
+    "CAT_RESP_PJE": "",
+    "CAT_MOTOR_PJE": "",
+    "CAT_RESP_NIVEL": "",
+    "CAT_MOTOR_NIVEL": "",
+    "ULT_COOP": "",
+    "ULT_MRC": "",
+    "ULT_MRC_FECHA": "",
+    "ULT_FSS": "",
+    "ULT_FSS_FECHA": "",
+    "ULT_DINAMO": "",
+    "DISP_HME_FECHA": "",
+    "DISP_HEPA_FECHA": "",
+    "DISP_TC_FECHA": "",
+    "DISP_HUMID_FECHA": "",
+    "WEAN_PVE_JSON": "",
+    "WEAN_CAND_PVE": "",
+    "RUT": "11.111.111-1",
+    "DISP_CONFIRMADO": "",
+    "APACHE2": "",
+    "TQT_CALIBRE": "",
+    "TS_INGRESO": "2026-12-01 09:00",
+    "TS_INICIO_VA": "2026-12-01 09:00",
+    "TS_INICIO_SOPORTE": "2026-12-01 09:00",
+    "CORRECCIONES_JSON": "",
+    "ULT_PS": "",
+    "ULT_PIM": "",
+    "ULT_PIM_FECHA": "",
+    "ULT_MRC_FIRMA": "",
+    "ULT_FSS_FIRMA": "",
+    "ULT_PIM_FIRMA": "",
+    "AET_ACTIVA": "",
+    "AET_NIVEL": "",
+    "AET_FECHA": "",
+    "UPOT_ACTIVO": "",
+    "UPOT_MEDIDAS": "",
+    "UPOT_FECHA": "",
+    "DISP_EDIT_JSON": "",
+    "HISTORIA_ENTREGA": "Historia inventada",
+    "HISTORIA_FIRMA": "",
+    "HISTORIA_FECHA": "",
+    "VA_PREV_DIAS": "",
+    "TS_DATOS_VA": "",
+    "METAS_JSON": "{\"pamMin\":65}",
+    "TS_METAS": "",
+    "VA_KAPTUS_JSON": "",
+    "COD_HOSPITAL": "",
+    "RESIDENTE": ""
+   },
+   {
+    "ID_CAMA": "6",
+    "OCUPADA": true,
+    "STATUS_CAMA": "",
+    "PATIENT_ID": "pid-inventado-6",
+    "COD_PACIENTE": "051226Mgili50",
+    "NOMBRE": "Marta Gil Inventada",
+    "EDAD": 50,
+    "SEXO": "F",
+    "TALLA_CM": "",
+    "PESO_IDEAL_KG": "",
+    "BARTHEL": "",
+    "ECF": "",
+    "DIAGNOSTICO": "",
+    "DIAG_REM": "",
+    "AISLAMIENTO": "",
+    "AISL_MICRO": "",
+    "VIA_AEREA": "Natural",
+    "TOT_NUMERO": "",
+    "TOT_CM_LABIO": "",
+    "TQT_TIPO": "",
+    "SOPORTE": "Ambiente",
+    "MODO": "",
+    "FECHA_INGRESO": "2026-12-05",
+    "FECHA_INICIO_VA": "",
+    "FECHA_INICIO_SOPORTE": "",
+    "FASE_JSON": "",
+    "KTM_NIVEL": "",
+    "KTM_SUSP": "",
+    "FIRMA_KINE": "",
+    "AUTOR_EMAIL": "",
+    "TEXTO_EVO_DIA": "",
+    "TEXTO_EVO_NOCHE": "",
+    "ULTIMO_TURNO_KEY": "",
+    "TIMELINE_JSON": "",
+    "KTR_DIA": "",
+    "KTM_DIA": "",
+    "PROC_DIA": "",
+    "FIRMA_DIA": "",
+    "KEY_DIA": "",
+    "KTR_NOCHE": "",
+    "PROC_NOCHE": "",
+    "FIRMA_NOCHE": "",
+    "KEY_NOCHE": "",
+    "CHARLSON": "",
+    "INGRESO_TIPO": "",
+    "CAT_KINE": "",
+    "CAT_RESP_PJE": "",
+    "CAT_MOTOR_PJE": "",
+    "CAT_RESP_NIVEL": "",
+    "CAT_MOTOR_NIVEL": "",
+    "ULT_COOP": "",
+    "ULT_MRC": "",
+    "ULT_MRC_FECHA": "",
+    "ULT_FSS": "",
+    "ULT_FSS_FECHA": "",
+    "ULT_DINAMO": "",
+    "DISP_HME_FECHA": "",
+    "DISP_HEPA_FECHA": "",
+    "DISP_TC_FECHA": "",
+    "DISP_HUMID_FECHA": "",
+    "WEAN_PVE_JSON": "",
+    "WEAN_CAND_PVE": "",
+    "RUT": "",
+    "DISP_CONFIRMADO": "",
+    "APACHE2": "",
+    "TQT_CALIBRE": "",
+    "TS_INGRESO": "",
+    "TS_INICIO_VA": "",
+    "TS_INICIO_SOPORTE": "",
+    "CORRECCIONES_JSON": "",
+    "ULT_PS": "",
+    "ULT_PIM": "",
+    "ULT_PIM_FECHA": "",
+    "ULT_MRC_FIRMA": "",
+    "ULT_FSS_FIRMA": "",
+    "ULT_PIM_FIRMA": "",
+    "AET_ACTIVA": "",
+    "AET_NIVEL": "",
+    "AET_FECHA": "",
+    "UPOT_ACTIVO": "",
+    "UPOT_MEDIDAS": "",
+    "UPOT_FECHA": "",
+    "DISP_EDIT_JSON": "",
+    "HISTORIA_ENTREGA": "",
+    "HISTORIA_FIRMA": "",
+    "HISTORIA_FECHA": "",
+    "VA_PREV_DIAS": "",
+    "TS_DATOS_VA": "",
+    "METAS_JSON": "",
+    "TS_METAS": "",
+    "VA_KAPTUS_JSON": "",
+    "COD_HOSPITAL": "",
+    "RESIDENTE": ""
+   },
+   {
+    "ID_CAMA": "7",
+    "OCUPADA": true,
+    "STATUS_CAMA": "",
+    "PATIENT_ID": "pid-inventado-7",
+    "COD_PACIENTE": "071226Rpazi40",
+    "NOMBRE": "Raúl Paz Inventado",
+    "EDAD": 40,
+    "SEXO": "M",
+    "TALLA_CM": "",
+    "PESO_IDEAL_KG": "",
+    "BARTHEL": "",
+    "ECF": "",
+    "DIAGNOSTICO": "",
+    "DIAG_REM": "",
+    "AISLAMIENTO": "",
+    "AISL_MICRO": "",
+    "VIA_AEREA": "Natural",
+    "TOT_NUMERO": "",
+    "TOT_CM_LABIO": "",
+    "TQT_TIPO": "",
+    "SOPORTE": "Ambiente",
+    "MODO": "",
+    "FECHA_INGRESO": "2026-12-07",
+    "FECHA_INICIO_VA": "",
+    "FECHA_INICIO_SOPORTE": "",
+    "FASE_JSON": "",
+    "KTM_NIVEL": "",
+    "KTM_SUSP": "",
+    "FIRMA_KINE": "",
+    "AUTOR_EMAIL": "",
+    "TEXTO_EVO_DIA": "",
+    "TEXTO_EVO_NOCHE": "",
+    "ULTIMO_TURNO_KEY": "",
+    "TIMELINE_JSON": "",
+    "KTR_DIA": "",
+    "KTM_DIA": "",
+    "PROC_DIA": "",
+    "FIRMA_DIA": "",
+    "KEY_DIA": "",
+    "KTR_NOCHE": "",
+    "PROC_NOCHE": "",
+    "FIRMA_NOCHE": "",
+    "KEY_NOCHE": "",
+    "CHARLSON": "",
+    "INGRESO_TIPO": "",
+    "CAT_KINE": "",
+    "CAT_RESP_PJE": "",
+    "CAT_MOTOR_PJE": "",
+    "CAT_RESP_NIVEL": "",
+    "CAT_MOTOR_NIVEL": "",
+    "ULT_COOP": "",
+    "ULT_MRC": "",
+    "ULT_MRC_FECHA": "",
+    "ULT_FSS": "",
+    "ULT_FSS_FECHA": "",
+    "ULT_DINAMO": "",
+    "DISP_HME_FECHA": "",
+    "DISP_HEPA_FECHA": "",
+    "DISP_TC_FECHA": "",
+    "DISP_HUMID_FECHA": "",
+    "WEAN_PVE_JSON": "",
+    "WEAN_CAND_PVE": "",
+    "RUT": "7.654.321-6",
+    "DISP_CONFIRMADO": "",
+    "APACHE2": "",
+    "TQT_CALIBRE": "",
+    "TS_INGRESO": "",
+    "TS_INICIO_VA": "",
+    "TS_INICIO_SOPORTE": "",
+    "CORRECCIONES_JSON": "",
+    "ULT_PS": "",
+    "ULT_PIM": "",
+    "ULT_PIM_FECHA": "",
+    "ULT_MRC_FIRMA": "",
+    "ULT_FSS_FIRMA": "",
+    "ULT_PIM_FIRMA": "",
+    "AET_ACTIVA": "",
+    "AET_NIVEL": "",
+    "AET_FECHA": "",
+    "UPOT_ACTIVO": "",
+    "UPOT_MEDIDAS": "",
+    "UPOT_FECHA": "",
+    "DISP_EDIT_JSON": "",
+    "HISTORIA_ENTREGA": "",
+    "HISTORIA_FIRMA": "",
+    "HISTORIA_FECHA": "",
+    "VA_PREV_DIAS": "",
+    "TS_DATOS_VA": "",
+    "METAS_JSON": "",
+    "TS_METAS": "",
+    "VA_KAPTUS_JSON": "",
+    "COD_HOSPITAL": "",
+    "RESIDENTE": ""
+   }
+  ],
+  "EVOLUCIONES": [
+   {
+    "ID_EVOLUCION": "CAMA_4_2026-12-09-Dia",
+    "ID_CAMA": "4",
+    "PATIENT_ID": "pid-inventado-4",
+    "TURNO_KEY": "2026-12-09-Dia",
+    "FECHA": "2026-12-09",
+    "TURNO": "Dia",
+    "VENT_SOPORTE": "VM",
+    "VENT_VIA_AEREA": "TOT",
+    "RESP_KTR_CANT": 2,
+    "KTM_REALIZADA": true,
+    "EVAL_T_FSS": 20,
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "protocolo"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_4_2026-12-10-Dia",
+    "ID_CAMA": "4",
+    "PATIENT_ID": "pid-inventado-4",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "VENT_SOPORTE": "Ambiente",
+    "VENT_VIA_AEREA": "Natural",
+    "RESP_KTR_CANT": 1,
+    "KTM_SUSPENDIDA": true,
+    "DIAS_VM": 8
+   },
+   {
+    "ID_EVOLUCION": "CAMA_6_2026-12-10-Dia",
+    "ID_CAMA": "6",
+    "PATIENT_ID": "pid-inventado-6",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia"
+   }
+  ],
+  "VENTILADORES": [
+   {
+    "ID_VM": "vm-inv-1",
+    "NOMBRE": "Vela inventado",
+    "ESTADO": "Operativo",
+    "ACTIVO": true,
+    "UBIC_TIPO": "CAMA",
+    "UBIC_DETALLE": "4",
+    "EN_USO": true
+   }
+  ],
+  "ARCHIVO_PACIENTES": [
+   {
+    "ID_ARCHIVO": "ARC-viejo",
+    "PATIENT_ID": "pid-inventado-v",
+    "CAMA_ORIGEN": "8",
+    "NOMBRE": "Egreso de Ayer Inventado",
+    "FECHA_INGRESO": "2026-12-01",
+    "FECHA_EGRESO": "2026-12-09",
+    "DESEGRESO_JSON": "{\"v\":1,\"cama\":{\"OCUPADA\":true}}"
+   },
+   {
+    "ID_ARCHIVO": "ARC-sinfoto",
+    "PATIENT_ID": "pid-inventado-s",
+    "CAMA_ORIGEN": "9",
+    "NOMBRE": "Egreso sin Foto Inventado",
+    "FECHA_INGRESO": "2026-12-01",
+    "FECHA_EGRESO": "2026-12-10"
+   }
+  ],
+  "TIMELINE": [
+   {
+    "ID_HITO": "hito-inv-4",
+    "ID_CAMA": "4",
+    "PATIENT_ID": "pid-inventado-4",
+    "FECHA": "2026-12-01",
+    "TURNO": "Dia",
+    "TIPO": "ingreso",
+    "TEXTO": "Ingreso inventado",
+    "AUTOR": "",
+    "AUTOR_EMAIL": "",
+    "TIMESTAMP": "2026-12-01 09:00:00",
+    "DATOS_JSON": ""
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "INGRESAR_PACIENTE",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2"
+   }
+  },
+  {
+   "api": "INGRESAR_PACIENTE",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "4",
+    "nombre": "Otro Paciente Inventado",
+    "firmaKine": "KU1",
+    "edad": 60
+   }
+  },
+  {
+   "api": "INGRESAR_PACIENTE",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "nombre": "Otro Paciente Inventado",
+    "firmaKine": "KU1",
+    "edad": 12
+   }
+  },
+  {
+   "api": "INGRESAR_PACIENTE",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "nombre": "Otro Paciente Inventado",
+    "firmaKine": "XX9"
+   },
+   "nota": "firma ajena"
+  },
+  {
+   "api": "INGRESAR_PACIENTE",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "nombre": "María José Fuentes Inventada",
+    "rut": "15.432.109-8",
+    "edad": 65,
+    "sexo": "F",
+    "talla": 160,
+    "diagnostico": "Neumonía inventada",
+    "viaAerea": "TOT",
+    "soporte": "VM",
+    "modo": "ACVC",
+    "totNum": "7.5",
+    "totCm": "22",
+    "firmaKine": "KU1",
+    "horaIngreso": "09:30",
+    "codHospital": "  H-77  ",
+    "residente": "ab"
+   }
+  },
+  {
+   "api": "GET_CAMA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2"
+   }
+  },
+  {
+   "api": "DAR_ALTA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "motivoEgreso": "Alta"
+   }
+  },
+  {
+   "api": "DAR_ALTA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "4",
+    "motivoEgreso": "Traslado inventado",
+    "destinoEgreso": "Sala inventada",
+    "fssEgreso": 30,
+    "mrcSsEgreso": 40,
+    "dinamoEgreso": 12,
+    "firmaKine": "KU1",
+    "observaciones": "Observación inventada"
+   }
+  },
+  {
+   "api": "GET_ARCHIVADOS",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-12-10"
+   }
+  },
+  {
+   "api": "DESEGRESAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idArchivo": "ARC-viejo",
+    "motivo": "abc"
+   }
+  },
+  {
+   "api": "DESEGRESAR",
+   "token": "tok-kine1",
+   "datos": {
+    "motivo": "Equivocación inventada"
+   }
+  },
+  {
+   "api": "DESEGRESAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idArchivo": "ARC-viejo",
+    "motivo": "Equivocación inventada"
+   }
+  },
+  {
+   "api": "DESEGRESAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idArchivo": "ARC-sinfoto",
+    "motivo": "Equivocación inventada"
+   }
+  },
+  {
+   "api": "DESEGRESAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idArchivo": "«dato:7:idArchivo»",
+    "motivo": "Alta en la cama equivocada (inventado)"
+   }
+  },
+  {
+   "api": "DESEGRESAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idArchivo": "«dato:7:idArchivo»",
+    "motivo": "Alta en la cama equivocada (inventado)",
+    "idCama": "4",
+    "patientId": "pid-inventado-4"
+   },
+   "nota": "doble clic"
+  },
+  {
+   "api": "DESEGRESAR",
+   "token": "tok-kine1",
+   "datos": {
+    "id": "«dato:7:idArchivo»",
+    "motivo": "Alta en la cama equivocada (inventado)"
+   }
+  },
+  {
+   "api": "GET_CAMA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "4"
+   }
+  },
+  {
+   "api": "DAR_ALTA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "6",
+    "motivoEgreso": "Alta"
+   }
+  },
+  {
+   "sembrar": {
+    "CAMAS_ESTADO": [
+     {
+      "ID_CAMA": "6",
+      "OCUPADA": true,
+      "PATIENT_ID": "pid-otro-6",
+      "NOMBRE": "Otro Ocupante Inventado"
+     }
+    ]
+   }
+  },
+  {
+   "api": "DESEGRESAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idArchivo": "«dato:17:idArchivo»",
+    "motivo": "Equivocación inventada"
+   }
+  },
+  {
+   "api": "DAR_ALTA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "7",
+    "motivoEgreso": "Alta"
+   }
+  },
+  {
+   "sembrar": {
+    "CAMAS_ESTADO": [
+     {
+      "ID_CAMA": "8",
+      "OCUPADA": true,
+      "PATIENT_ID": "pid-reingreso-8",
+      "RUT": "7654321-6",
+      "NOMBRE": "Raúl Paz Inventado"
+     }
+    ]
+   }
+  },
+  {
+   "api": "DESEGRESAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idArchivo": "«dato:20:idArchivo»",
+    "motivo": "Equivocación inventada"
+   }
+  },
+  {
+   "api": "DESEGRESAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idArchivo": "«dato:20:idArchivo»",
+    "motivo": "Equivocación inventada"
+   },
+   "reloj": {
+    "fecha": "2026-12-11",
+    "hora": "08:00"
+   },
+   "nota": "al día siguiente"
+  }
+ ]
+}

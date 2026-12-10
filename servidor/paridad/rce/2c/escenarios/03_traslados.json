@@ -1,0 +1,304 @@
+{
+ "nombre": "03_traslados",
+ "hereda": "_comun",
+ "descripcion": "INTERCAMBIAR_CAMAS (inexistente, dos ocupadas con evoluciones e hitos, con una libre), MOVER_A_CAMA_VACIA (origen libre, destino ocupado, inexistente, traslado) y LIMPIAR_CAMA (con evoluciones, sin ellas, inexistente).",
+ "siembra": {
+  "CAMAS_ESTADO": [
+   {
+    "ID_CAMA": "1",
+    "OCUPADA": true,
+    "STATUS_CAMA": "Ocupada",
+    "PATIENT_ID": "pid-A",
+    "NOMBRE": "Paciente A Inventado",
+    "COD_PACIENTE": "A-01",
+    "EDAD": 70,
+    "FECHA_INGRESO": "2026-12-01",
+    "SOPORTE": "VM",
+    "VIA_AEREA": "TOT"
+   },
+   {
+    "ID_CAMA": "2",
+    "OCUPADA": true,
+    "STATUS_CAMA": "Ocupada",
+    "PATIENT_ID": "pid-B",
+    "NOMBRE": "Paciente B Inventado",
+    "COD_PACIENTE": "B-02",
+    "EDAD": 50,
+    "FECHA_INGRESO": "2026-12-05",
+    "SOPORTE": "Ambiente",
+    "VIA_AEREA": "Natural"
+   },
+   {
+    "ID_CAMA": "6",
+    "OCUPADA": true,
+    "STATUS_CAMA": "Ocupada",
+    "PATIENT_ID": "pid-C",
+    "NOMBRE": "Paciente C Inventado",
+    "COD_PACIENTE": "C-06",
+    "EDAD": 40,
+    "FECHA_INGRESO": "2026-12-08"
+   },
+   {
+    "ID_CAMA": "3",
+    "OCUPADA": false,
+    "STATUS_CAMA": "",
+    "PATIENT_ID": "",
+    "COD_PACIENTE": "",
+    "NOMBRE": "",
+    "EDAD": "",
+    "SEXO": "",
+    "TALLA_CM": "",
+    "PESO_IDEAL_KG": "",
+    "BARTHEL": "",
+    "ECF": "",
+    "DIAGNOSTICO": "",
+    "DIAG_REM": "",
+    "AISLAMIENTO": "",
+    "AISL_MICRO": "",
+    "VIA_AEREA": "",
+    "TOT_NUMERO": "",
+    "TOT_CM_LABIO": "",
+    "TQT_TIPO": "",
+    "SOPORTE": "",
+    "MODO": "",
+    "FECHA_INGRESO": "",
+    "FECHA_INICIO_VA": "",
+    "FECHA_INICIO_SOPORTE": "",
+    "FASE_JSON": "",
+    "KTM_NIVEL": "",
+    "KTM_SUSP": "",
+    "FIRMA_KINE": "",
+    "AUTOR_EMAIL": "",
+    "TEXTO_EVO_DIA": "",
+    "TEXTO_EVO_NOCHE": "",
+    "ULTIMO_TURNO_KEY": "",
+    "TIMELINE_JSON": "",
+    "KTR_DIA": "",
+    "KTM_DIA": "",
+    "PROC_DIA": "",
+    "FIRMA_DIA": "",
+    "KEY_DIA": "",
+    "KTR_NOCHE": "",
+    "PROC_NOCHE": "",
+    "FIRMA_NOCHE": "",
+    "KEY_NOCHE": "",
+    "CHARLSON": "",
+    "INGRESO_TIPO": "",
+    "CAT_KINE": "",
+    "CAT_RESP_PJE": "",
+    "CAT_MOTOR_PJE": "",
+    "CAT_RESP_NIVEL": "",
+    "CAT_MOTOR_NIVEL": "",
+    "ULT_COOP": "",
+    "ULT_MRC": "",
+    "ULT_MRC_FECHA": "",
+    "ULT_FSS": "",
+    "ULT_FSS_FECHA": "",
+    "ULT_DINAMO": "",
+    "DISP_HME_FECHA": "",
+    "DISP_HEPA_FECHA": "",
+    "DISP_TC_FECHA": "",
+    "DISP_HUMID_FECHA": "",
+    "WEAN_PVE_JSON": "",
+    "WEAN_CAND_PVE": "",
+    "RUT": "",
+    "DISP_CONFIRMADO": "",
+    "APACHE2": "",
+    "TQT_CALIBRE": "",
+    "TS_INGRESO": "",
+    "TS_INICIO_VA": "",
+    "TS_INICIO_SOPORTE": "",
+    "CORRECCIONES_JSON": "",
+    "ULT_PS": "",
+    "ULT_PIM": "",
+    "ULT_PIM_FECHA": "",
+    "ULT_MRC_FIRMA": "",
+    "ULT_FSS_FIRMA": "",
+    "ULT_PIM_FIRMA": "",
+    "AET_ACTIVA": "",
+    "AET_NIVEL": "",
+    "AET_FECHA": "",
+    "UPOT_ACTIVO": "",
+    "UPOT_MEDIDAS": "",
+    "UPOT_FECHA": "",
+    "DISP_EDIT_JSON": "",
+    "HISTORIA_ENTREGA": "",
+    "HISTORIA_FIRMA": "",
+    "HISTORIA_FECHA": "",
+    "VA_PREV_DIAS": "",
+    "TS_DATOS_VA": "",
+    "METAS_JSON": "",
+    "TS_METAS": "",
+    "VA_KAPTUS_JSON": "",
+    "COD_HOSPITAL": "",
+    "RESIDENTE": ""
+   }
+  ],
+  "EVOLUCIONES": [
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-10-Dia",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-A",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "FECHA": "2026-12-10"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-09-Noche~pid-A",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-A",
+    "TURNO_KEY": "2026-12-09-Noche",
+    "FECHA": "2026-12-09"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_2_2026-12-10-Dia",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-B",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "FECHA": "2026-12-10"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_6_2026-12-10-Dia",
+    "ID_CAMA": "6",
+    "PATIENT_ID": "pid-C",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "FECHA": "2026-12-10"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_6_2026-12-09-Dia",
+    "ID_CAMA": "6",
+    "PATIENT_ID": "",
+    "TURNO_KEY": "2026-12-09-Dia",
+    "FECHA": "2026-12-09"
+   }
+  ],
+  "TIMELINE": [
+   {
+    "ID_HITO": "hito-A",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-A",
+    "FECHA": "2026-12-01",
+    "TURNO": "Dia",
+    "TIPO": "ingreso",
+    "TEXTO": "Ingreso A inventado",
+    "AUTOR": "",
+    "AUTOR_EMAIL": "",
+    "TIMESTAMP": "2026-12-01 09:00:00",
+    "DATOS_JSON": ""
+   },
+   {
+    "ID_HITO": "hito-B",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-B",
+    "FECHA": "2026-12-05",
+    "TURNO": "Dia",
+    "TIPO": "ingreso",
+    "TEXTO": "Ingreso B inventado",
+    "AUTOR": "",
+    "AUTOR_EMAIL": "",
+    "TIMESTAMP": "2026-12-05 09:00:00",
+    "DATOS_JSON": ""
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "INTERCAMBIAR_CAMAS",
+   "token": "tok-kine1",
+   "datos": {
+    "idCamaA": "1",
+    "idCamaB": "99"
+   }
+  },
+  {
+   "api": "INTERCAMBIAR_CAMAS",
+   "token": "tok-kine1",
+   "datos": {
+    "idA": "1",
+    "idB": "2"
+   }
+  },
+  {
+   "api": "GET_CAMA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1"
+   }
+  },
+  {
+   "api": "GET_CAMA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2"
+   }
+  },
+  {
+   "api": "MOVER_A_CAMA_VACIA",
+   "token": "tok-kine1",
+   "datos": {
+    "idOrigen": "5",
+    "idDestino": "3"
+   }
+  },
+  {
+   "api": "MOVER_A_CAMA_VACIA",
+   "token": "tok-kine1",
+   "datos": {
+    "idOrigen": "1",
+    "idDestino": "2"
+   }
+  },
+  {
+   "api": "MOVER_A_CAMA_VACIA",
+   "token": "tok-kine1",
+   "datos": {
+    "idOrigen": "1",
+    "idDestino": "99"
+   }
+  },
+  {
+   "api": "MOVER_A_CAMA_VACIA",
+   "token": "tok-kine1",
+   "datos": {
+    "idOrigen": "1",
+    "idDestino": "5"
+   }
+  },
+  {
+   "api": "GET_CAMA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "5"
+   }
+  },
+  {
+   "api": "LIMPIAR_CAMA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "6"
+   }
+  },
+  {
+   "api": "LIMPIAR_CAMA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "6"
+   }
+  },
+  {
+   "api": "LIMPIAR_CAMA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "99"
+   }
+  },
+  {
+   "api": "INTERCAMBIAR_CAMAS",
+   "token": "tok-kine1",
+   "datos": {
+    "idCamaA": "2",
+    "idCamaB": "3"
+   },
+   "nota": "con una cama libre"
+  }
+ ]
+}

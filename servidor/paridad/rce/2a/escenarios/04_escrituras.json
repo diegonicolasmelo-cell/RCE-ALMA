@@ -1,0 +1,19 @@
+{
+  "nombre": "04_escrituras",
+  "hereda": "_comun",
+  "descripcion": "SET_BANNER y AGREGAR_FASE: caminos felices, rechazos de validación (que se auditan como <ACCION>_RECHAZADO) y lo que queda en CONFIG, CATALOGOS y AUDIT_LOG.",
+  "pasos": [
+    {"api": "SET_BANNER", "token": "tok-kine1", "datos": {"tab": "P", "valor": "Aviso inventado"}},
+    {"api": "SET_BANNER", "token": "tok-kine1", "datos": {"tab": "X", "valor": "no", "idCama": "4"}, "nota": "pestaña inválida"},
+    {"reloj": {"hora": "12:05"}, "api": "SET_BANNER", "token": "tok-kine1", "datos": {"tab": "P", "valor": ""}},
+    {"api": "SET_BANNER", "token": "tok-kine1", "datos": {"tab": "G"}, "nota": "sin valor"},
+    {"api": "GET_CONFIG_UI", "token": "tok-kine1"},
+    {"reloj": {"hora": "12:10"}, "api": "AGREGAR_FASE", "token": "tok-kine1", "datos": {"nombre": "  Fase inventada  "}},
+    {"api": "AGREGAR_FASE", "token": "tok-kine1", "datos": {"nombre": "fase INVENTADA", "idCama": "3", "patientId": "pid-inventado-3"}, "nota": "duplicada"},
+    {"api": "AGREGAR_FASE", "token": "tok-kine1", "datos": {}, "nota": "vacía"},
+    {"api": "AGREGAR_FASE", "token": "tok-kine2", "datos": {"nombre": "Otra fase inventada", "firmaKine": "kd2"}},
+    {"api": "GET_CATALOGO", "token": "tok-kine1", "datos": {"tipo": "FASE_CLINICA"}},
+    {"reloj": {"hora": "12:20"}, "api": "SET_BANNER", "token": "tok-kine2", "datos": {"tab": "V", "valor": "Ventiladores inventados", "PLAN_FIRMA_KINE": "kd2"}},
+    {"api": "SET_BANNER", "token": "tok-kine2", "datos": {"tab": "A", "valor": "x", "firmaKine": "KU1"}, "nota": "firma ajena: no llega a escribir"}
+  ]
+}

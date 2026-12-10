@@ -1,0 +1,66 @@
+{
+ "nombre": "05_pin",
+ "hereda": "_comun",
+ "descripcion": "COORD_PIN_RESTABLECER: sin sesión, firma inexistente, firma en la dotación del celular y firma que no está en ella.",
+ "siembra": {
+  "KINESIOLOGOS": [
+   {
+    "FIRMA": "KD2",
+    "NOMBRE": "Kine Dos Inventado",
+    "EMAIL": "kine.dos@inventado.test",
+    "ACTIVO": true
+   }
+  ],
+  "MOVIL_USUARIOS": [
+   {
+    "correo": "kine.uno@inventado.test",
+    "nombre": "Kine Uno Inventada",
+    "turno": "A",
+    "rol": "KINE_CLINICO"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "COORD_PIN_RESTABLECER",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "malo",
+    "firma": "KU1"
+   }
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "clave-inventada-uno"
+   }
+  },
+  {
+   "api": "COORD_PIN_RESTABLECER",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "firma": "nadie"
+   }
+  },
+  {
+   "api": "COORD_PIN_RESTABLECER",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "firma": " ku1 "
+   }
+  },
+  {
+   "api": "COORD_PIN_RESTABLECER",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "firma": "KD2"
+   },
+   "nota": "sin correo en la dotación del celular"
+  }
+ ]
+}

@@ -1,0 +1,56 @@
+{
+  "nombre": "01_lecturas",
+  "hereda": "_comun",
+  "descripcion": "GET_TODAS_CAMAS, GET_CAMA (ocupada, libre, inexistente, sin id), GET_ARCHIVADOS (filtros desde/hasta/q/limite y deshacible), GET_BUSCAR_PACIENTE (corto, cama, número, sin acentos, en cualquier orden, RUT) y GET_RUT_PREVIO.",
+  "siembra": {
+    "CAMAS_ESTADO": [
+      {"ID_CAMA": "1", "OCUPADA": true, "PATIENT_ID": "pid-inventado-1", "NOMBRE": "José Pérez Inventado",
+       "RUT": "12.345.678-5", "COD_PACIENTE": "011226Jperezi70", "EDAD": 70, "SEXO": "M",
+       "DIAGNOSTICO": "Neumonía inventada", "FECHA_INGRESO": "2026-12-01", "SOPORTE": "VM",
+       "FECHA_INICIO_SOPORTE": "2026-12-02", "TS_INICIO_SOPORTE": "2026-12-02 08:00", "VIA_AEREA": "TOT",
+       "FECHA_INICIO_VA": "2026-12-02"},
+      {"ID_CAMA": "10", "OCUPADA": true, "PATIENT_ID": "pid-inventado-10", "NOMBRE": "Ana Soto Inventada",
+       "RUT": "22222222-2", "COD_PACIENTE": "081226Asotoi55", "EDAD": 55, "SEXO": "F",
+       "DIAGNOSTICO": "Sepsis inventada", "FECHA_INGRESO": "2026-12-08", "SOPORTE": "Ambiente", "VIA_AEREA": "Natural"},
+      {"ID_CAMA": "2", "OCUPADA": false, "PATIENT_ID": "", "NOMBRE": ""}
+    ],
+    "ARCHIVO_PACIENTES": [
+      {"ID_ARCHIVO": "ARC-inv-1", "PATIENT_ID": "pid-inventado-9", "CAMA_ORIGEN": "5", "COD_PACIENTE": "011126Jmunoza80",
+       "NOMBRE": "José Muñoz Archivado", "RUT": "12345678-5", "EDAD": 80, "SEXO": "M", "DIAGNOSTICO": "EPOC inventado",
+       "FECHA_INGRESO": "2026-11-01", "FECHA_EGRESO": "2026-11-02", "DIAS_TOTAL": 1, "DIAS_VM_TOTAL": 1,
+       "MOTIVO_EGRESO": "Alta", "DESTINO_EGRESO": "Sala", "KTR_TOTAL": 4, "EXTUBACION_OK": true, "DAUCI": "FALSE"},
+      {"ID_ARCHIVO": "ARC-inv-2", "PATIENT_ID": "pid-inventado-8", "CAMA_ORIGEN": "10", "COD_PACIENTE": "011226Priosa60",
+       "NOMBRE": "Pedro Ríos Archivado", "EDAD": 60, "DIAGNOSTICO": "Trauma inventado", "DIAG_REM": "Trauma",
+       "FECHA_INGRESO": "2026-12-01", "FECHA_EGRESO": "2026-12-10", "DIAS_TOTAL": 9, "MOTIVO_EGRESO": "Traslado",
+       "DESEGRESO_JSON": "{\"v\":1,\"cama\":{\"OCUPADA\":true}}", "REINTUBACION": "TRUE", "DAUCI": true},
+      {"ID_ARCHIVO": "ARC-inv-3", "PATIENT_ID": "pid-inventado-7", "CAMA_ORIGEN": "3", "COD_PACIENTE": "201126Lvegaa45",
+       "NOMBRE": "Luisa Vega Archivada", "EDAD": 45, "DIAGNOSTICO": "Neumonía archivada",
+       "FECHA_INGRESO": "2026-11-20", "FECHA_EGRESO": "2026-12-05", "DIAS_TOTAL": 15, "MOTIVO_EGRESO": "Fallecido"}
+    ]
+  },
+  "pasos": [
+    {"api": "GET_TODAS_CAMAS", "token": "tok-kine1", "datos": {}},
+    {"api": "GET_CAMA", "token": "tok-kine1", "datos": {"idCama": "1"}},
+    {"api": "GET_CAMA", "token": "tok-kine1", "datos": {"idCama": "2"}},
+    {"api": "GET_CAMA", "token": "tok-kine1", "datos": {"idCama": "99"}},
+    {"api": "GET_CAMA", "token": "tok-kine1", "datos": {}, "nota": "sin idCama"},
+    {"api": "GET_ARCHIVADOS", "token": "tok-kine1", "datos": {}},
+    {"api": "GET_ARCHIVADOS", "token": "tok-kine1", "datos": {"desde": "2026-12-01", "hasta": "2026-12-10"}},
+    {"api": "GET_ARCHIVADOS", "token": "tok-kine1", "datos": {"q": "MUÑOZ"}},
+    {"api": "GET_ARCHIVADOS", "token": "tok-kine1", "datos": {"q": "trauma"}},
+    {"api": "GET_ARCHIVADOS", "token": "tok-kine1", "datos": {"limite": 1}},
+    {"api": "GET_ARCHIVADOS", "token": "tok-kine1", "datos": {"limite": "2"}, "nota": "límite como texto"},
+    {"api": "GET_BUSCAR_PACIENTE", "token": "tok-kine1", "datos": {"q": "j"}},
+    {"api": "GET_BUSCAR_PACIENTE", "token": "tok-kine1", "datos": {"q": "cama 10"}},
+    {"api": "GET_BUSCAR_PACIENTE", "token": "tok-kine1", "datos": {"q": "5"}},
+    {"api": "GET_BUSCAR_PACIENTE", "token": "tok-kine1", "datos": {"q": "jose perez"}},
+    {"api": "GET_BUSCAR_PACIENTE", "token": "tok-kine1", "datos": {"q": "Inventado  JOSÉ"}},
+    {"api": "GET_BUSCAR_PACIENTE", "token": "tok-kine1", "datos": {"q": "12.345.678-5"}},
+    {"api": "GET_BUSCAR_PACIENTE", "token": "tok-kine1", "datos": {"q": "neumonia"}},
+    {"api": "GET_BUSCAR_PACIENTE", "token": "tok-kine1", "datos": {}},
+    {"api": "GET_RUT_PREVIO", "token": "tok-kine1", "datos": {"rut": "12345678-5"}},
+    {"api": "GET_RUT_PREVIO", "token": "tok-kine1", "datos": {"rut": ""}},
+    {"api": "GET_RUT_PREVIO", "token": "tok-kine1", "datos": {"rut": "7.654.321-6"}},
+    {"api": "GET_TODAS_CAMAS", "datos": {}, "nota": "sin sesión de persona"}
+  ]
+}

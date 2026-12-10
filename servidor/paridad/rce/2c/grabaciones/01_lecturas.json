@@ -1,0 +1,604 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2c",
+  "escenario": "01_lecturas",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "ID_CAMA": "1",
+            "OCUPADA": true,
+            "PATIENT_ID": "pid-inventado-1",
+            "NOMBRE": "José Pérez Inventado",
+            "RUT": "12.345.678-5",
+            "COD_PACIENTE": "011226Jperezi70",
+            "EDAD": 70,
+            "SEXO": "M",
+            "DIAGNOSTICO": "Neumonía inventada",
+            "FECHA_INGRESO": "2026-12-01",
+            "SOPORTE": "VM",
+            "FECHA_INICIO_SOPORTE": "2026-12-02",
+            "TS_INICIO_SOPORTE": "2026-12-02 08:00",
+            "VIA_AEREA": "TOT",
+            "FECHA_INICIO_VA": "2026-12-02",
+            "DIA_ESTADIA": 9,
+            "DIAS_VM": 8,
+            "DIAS_VA": 8,
+            "TIMELINE": [],
+            "VM_TAG": "",
+            "VM_TAG_ESTADO": "",
+            "VM_TAG_ID": "",
+            "EQUIPOS_PACIENTE": []
+          },
+          {
+            "ID_CAMA": "2",
+            "OCUPADA": false,
+            "PATIENT_ID": "",
+            "NOMBRE": "",
+            "DIA_ESTADIA": 0,
+            "DIAS_VM": 0,
+            "DIAS_VA": 0,
+            "TIMELINE": [],
+            "VM_TAG": "",
+            "VM_TAG_ESTADO": "",
+            "VM_TAG_ID": "",
+            "EQUIPOS_PACIENTE": []
+          },
+          {
+            "ID_CAMA": "3",
+            "OCUPADA": false,
+            "DIA_ESTADIA": 0,
+            "DIAS_VM": 0,
+            "DIAS_VA": 0,
+            "TIMELINE": [],
+            "VM_TAG": "",
+            "VM_TAG_ESTADO": "",
+            "VM_TAG_ID": "",
+            "EQUIPOS_PACIENTE": []
+          },
+          {
+            "ID_CAMA": "4",
+            "OCUPADA": false,
+            "DIA_ESTADIA": 0,
+            "DIAS_VM": 0,
+            "DIAS_VA": 0,
+            "TIMELINE": [],
+            "VM_TAG": "",
+            "VM_TAG_ESTADO": "",
+            "VM_TAG_ID": "",
+            "EQUIPOS_PACIENTE": []
+          },
+          {
+            "ID_CAMA": "5",
+            "OCUPADA": false,
+            "DIA_ESTADIA": 0,
+            "DIAS_VM": 0,
+            "DIAS_VA": 0,
+            "TIMELINE": [],
+            "VM_TAG": "",
+            "VM_TAG_ESTADO": "",
+            "VM_TAG_ID": "",
+            "EQUIPOS_PACIENTE": []
+          },
+          {
+            "ID_CAMA": "6",
+            "OCUPADA": false,
+            "DIA_ESTADIA": 0,
+            "DIAS_VM": 0,
+            "DIAS_VA": 0,
+            "TIMELINE": [],
+            "VM_TAG": "",
+            "VM_TAG_ESTADO": "",
+            "VM_TAG_ID": "",
+            "EQUIPOS_PACIENTE": []
+          },
+          {
+            "ID_CAMA": "7",
+            "OCUPADA": false,
+            "DIA_ESTADIA": 0,
+            "DIAS_VM": 0,
+            "DIAS_VA": 0,
+            "TIMELINE": [],
+            "VM_TAG": "",
+            "VM_TAG_ESTADO": "",
+            "VM_TAG_ID": "",
+            "EQUIPOS_PACIENTE": []
+          },
+          {
+            "ID_CAMA": "8",
+            "OCUPADA": false,
+            "DIA_ESTADIA": 0,
+            "DIAS_VM": 0,
+            "DIAS_VA": 0,
+            "TIMELINE": [],
+            "VM_TAG": "",
+            "VM_TAG_ESTADO": "",
+            "VM_TAG_ID": "",
+            "EQUIPOS_PACIENTE": []
+          },
+          {
+            "ID_CAMA": "9",
+            "OCUPADA": false,
+            "DIA_ESTADIA": 0,
+            "DIAS_VM": 0,
+            "DIAS_VA": 0,
+            "TIMELINE": [],
+            "VM_TAG": "",
+            "VM_TAG_ESTADO": "",
+            "VM_TAG_ID": "",
+            "EQUIPOS_PACIENTE": []
+          },
+          {
+            "ID_CAMA": "10",
+            "OCUPADA": true,
+            "PATIENT_ID": "pid-inventado-10",
+            "NOMBRE": "Ana Soto Inventada",
+            "RUT": "22222222-2",
+            "COD_PACIENTE": "081226Asotoi55",
+            "EDAD": 55,
+            "SEXO": "F",
+            "DIAGNOSTICO": "Sepsis inventada",
+            "FECHA_INGRESO": "2026-12-08",
+            "SOPORTE": "Ambiente",
+            "VIA_AEREA": "Natural",
+            "DIA_ESTADIA": 2,
+            "DIAS_VM": 0,
+            "DIAS_VA": 0,
+            "TIMELINE": [],
+            "VM_TAG": "",
+            "VM_TAG_ESTADO": "",
+            "VM_TAG_ID": "",
+            "EQUIPOS_PACIENTE": []
+          },
+          {
+            "ID_CAMA": "11",
+            "OCUPADA": false,
+            "DIA_ESTADIA": 0,
+            "DIAS_VM": 0,
+            "DIAS_VA": 0,
+            "TIMELINE": [],
+            "VM_TAG": "",
+            "VM_TAG_ESTADO": "",
+            "VM_TAG_ID": "",
+            "EQUIPOS_PACIENTE": []
+          },
+          {
+            "ID_CAMA": "12",
+            "OCUPADA": false,
+            "DIA_ESTADIA": 0,
+            "DIAS_VM": 0,
+            "DIAS_VA": 0,
+            "TIMELINE": [],
+            "VM_TAG": "",
+            "VM_TAG_ESTADO": "",
+            "VM_TAG_ID": "",
+            "EQUIPOS_PACIENTE": []
+          }
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "ID_CAMA": "1",
+          "OCUPADA": true,
+          "PATIENT_ID": "pid-inventado-1",
+          "NOMBRE": "José Pérez Inventado",
+          "RUT": "12.345.678-5",
+          "COD_PACIENTE": "011226Jperezi70",
+          "EDAD": 70,
+          "SEXO": "M",
+          "DIAGNOSTICO": "Neumonía inventada",
+          "FECHA_INGRESO": "2026-12-01",
+          "SOPORTE": "VM",
+          "FECHA_INICIO_SOPORTE": "2026-12-02",
+          "TS_INICIO_SOPORTE": "2026-12-02 08:00",
+          "VIA_AEREA": "TOT",
+          "FECHA_INICIO_VA": "2026-12-02",
+          "DIA_ESTADIA": 9,
+          "DIAS_VM": 8,
+          "DIAS_VA": 8,
+          "TIMELINE": []
+        }
+      }
+    },
+    {"respuesta":{"ok":true,"data":{"ID_CAMA":"2","OCUPADA":false,"PATIENT_ID":"","NOMBRE":"","TIMELINE":[]}}},
+    {"respuesta":{"ok":false,"error":"Cama \"99\" no encontrada.","codigo":"NO_ENCONTRADO"}},
+    {
+      "respuesta": {"ok":false,"error":"Cama \"undefined\" no encontrada.","codigo":"NO_ENCONTRADO"},
+      "nota": "sin idCama"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "id": "ARC-inv-2",
+            "patientId": "pid-inventado-8",
+            "cama": "10",
+            "cod": "011226Priosa60",
+            "nombre": "Pedro Ríos Archivado",
+            "edad": 60,
+            "diagnostico": "Trauma inventado",
+            "diagRem": "Trauma",
+            "fIngreso": "2026-12-01",
+            "fEgreso": "2026-12-10",
+            "dias": 9,
+            "motivo": "Traslado",
+            "extubOk": false,
+            "reintub": true,
+            "dauci": true,
+            "deshacible": true
+          },
+          {
+            "id": "ARC-inv-3",
+            "patientId": "pid-inventado-7",
+            "cama": "3",
+            "cod": "201126Lvegaa45",
+            "nombre": "Luisa Vega Archivada",
+            "edad": 45,
+            "diagnostico": "Neumonía archivada",
+            "fIngreso": "2026-11-20",
+            "fEgreso": "2026-12-05",
+            "dias": 15,
+            "motivo": "Fallecido",
+            "extubOk": false,
+            "reintub": false,
+            "dauci": false,
+            "deshacible": false
+          },
+          {
+            "id": "ARC-inv-1",
+            "patientId": "pid-inventado-9",
+            "cama": "5",
+            "cod": "011126Jmunoza80",
+            "nombre": "José Muñoz Archivado",
+            "edad": 80,
+            "sexo": "M",
+            "diagnostico": "EPOC inventado",
+            "fIngreso": "2026-11-01",
+            "fEgreso": "2026-11-02",
+            "dias": 1,
+            "diasVM": 1,
+            "motivo": "Alta",
+            "destino": "Sala",
+            "ktr": 4,
+            "extubOk": true,
+            "reintub": false,
+            "dauci": false,
+            "deshacible": false
+          }
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "id": "ARC-inv-2",
+            "patientId": "pid-inventado-8",
+            "cama": "10",
+            "cod": "011226Priosa60",
+            "nombre": "Pedro Ríos Archivado",
+            "edad": 60,
+            "diagnostico": "Trauma inventado",
+            "diagRem": "Trauma",
+            "fIngreso": "2026-12-01",
+            "fEgreso": "2026-12-10",
+            "dias": 9,
+            "motivo": "Traslado",
+            "extubOk": false,
+            "reintub": true,
+            "dauci": true,
+            "deshacible": true
+          },
+          {
+            "id": "ARC-inv-3",
+            "patientId": "pid-inventado-7",
+            "cama": "3",
+            "cod": "201126Lvegaa45",
+            "nombre": "Luisa Vega Archivada",
+            "edad": 45,
+            "diagnostico": "Neumonía archivada",
+            "fIngreso": "2026-11-20",
+            "fEgreso": "2026-12-05",
+            "dias": 15,
+            "motivo": "Fallecido",
+            "extubOk": false,
+            "reintub": false,
+            "dauci": false,
+            "deshacible": false
+          }
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "id": "ARC-inv-1",
+            "patientId": "pid-inventado-9",
+            "cama": "5",
+            "cod": "011126Jmunoza80",
+            "nombre": "José Muñoz Archivado",
+            "edad": 80,
+            "sexo": "M",
+            "diagnostico": "EPOC inventado",
+            "fIngreso": "2026-11-01",
+            "fEgreso": "2026-11-02",
+            "dias": 1,
+            "diasVM": 1,
+            "motivo": "Alta",
+            "destino": "Sala",
+            "ktr": 4,
+            "extubOk": true,
+            "reintub": false,
+            "dauci": false,
+            "deshacible": false
+          }
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "id": "ARC-inv-2",
+            "patientId": "pid-inventado-8",
+            "cama": "10",
+            "cod": "011226Priosa60",
+            "nombre": "Pedro Ríos Archivado",
+            "edad": 60,
+            "diagnostico": "Trauma inventado",
+            "diagRem": "Trauma",
+            "fIngreso": "2026-12-01",
+            "fEgreso": "2026-12-10",
+            "dias": 9,
+            "motivo": "Traslado",
+            "extubOk": false,
+            "reintub": true,
+            "dauci": true,
+            "deshacible": true
+          }
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "id": "ARC-inv-2",
+            "patientId": "pid-inventado-8",
+            "cama": "10",
+            "cod": "011226Priosa60",
+            "nombre": "Pedro Ríos Archivado",
+            "edad": 60,
+            "diagnostico": "Trauma inventado",
+            "diagRem": "Trauma",
+            "fIngreso": "2026-12-01",
+            "fEgreso": "2026-12-10",
+            "dias": 9,
+            "motivo": "Traslado",
+            "extubOk": false,
+            "reintub": true,
+            "dauci": true,
+            "deshacible": true
+          }
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "id": "ARC-inv-2",
+            "patientId": "pid-inventado-8",
+            "cama": "10",
+            "cod": "011226Priosa60",
+            "nombre": "Pedro Ríos Archivado",
+            "edad": 60,
+            "diagnostico": "Trauma inventado",
+            "diagRem": "Trauma",
+            "fIngreso": "2026-12-01",
+            "fEgreso": "2026-12-10",
+            "dias": 9,
+            "motivo": "Traslado",
+            "extubOk": false,
+            "reintub": true,
+            "dauci": true,
+            "deshacible": true
+          },
+          {
+            "id": "ARC-inv-3",
+            "patientId": "pid-inventado-7",
+            "cama": "3",
+            "cod": "201126Lvegaa45",
+            "nombre": "Luisa Vega Archivada",
+            "edad": 45,
+            "diagnostico": "Neumonía archivada",
+            "fIngreso": "2026-11-20",
+            "fEgreso": "2026-12-05",
+            "dias": 15,
+            "motivo": "Fallecido",
+            "extubOk": false,
+            "reintub": false,
+            "dauci": false,
+            "deshacible": false
+          }
+        ]
+      },
+      "nota": "límite como texto"
+    },
+    {"respuesta":{"ok":true,"data":[]}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "tipo": "activo",
+            "patientId": "pid-inventado-10",
+            "cama": "10",
+            "nombre": "Ana Soto Inventada",
+            "cod": "081226Asotoi55",
+            "edad": 55,
+            "dx": "Sepsis inventada",
+            "fIngreso": "2026-12-08",
+            "fEgreso": ""
+          },
+          {
+            "tipo": "egresado",
+            "patientId": "pid-inventado-8",
+            "cama": "10",
+            "nombre": "Pedro Ríos Archivado",
+            "cod": "011226Priosa60",
+            "edad": 60,
+            "dx": "Trauma inventado",
+            "fIngreso": "2026-12-01",
+            "fEgreso": "2026-12-10"
+          }
+        ]
+      }
+    },
+    {"respuesta":{"ok":true,"data":[]}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "tipo": "activo",
+            "patientId": "pid-inventado-1",
+            "cama": "1",
+            "nombre": "José Pérez Inventado",
+            "cod": "011226Jperezi70",
+            "edad": 70,
+            "dx": "Neumonía inventada",
+            "fIngreso": "2026-12-01",
+            "fEgreso": ""
+          }
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "tipo": "activo",
+            "patientId": "pid-inventado-1",
+            "cama": "1",
+            "nombre": "José Pérez Inventado",
+            "cod": "011226Jperezi70",
+            "edad": 70,
+            "dx": "Neumonía inventada",
+            "fIngreso": "2026-12-01",
+            "fEgreso": ""
+          }
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "tipo": "activo",
+            "patientId": "pid-inventado-1",
+            "cama": "1",
+            "nombre": "José Pérez Inventado",
+            "cod": "011226Jperezi70",
+            "edad": 70,
+            "dx": "Neumonía inventada",
+            "fIngreso": "2026-12-01",
+            "fEgreso": ""
+          },
+          {
+            "tipo": "egresado",
+            "patientId": "pid-inventado-9",
+            "cama": "5",
+            "nombre": "José Muñoz Archivado",
+            "cod": "011126Jmunoza80",
+            "edad": 80,
+            "dx": "EPOC inventado",
+            "fIngreso": "2026-11-01",
+            "fEgreso": "2026-11-02"
+          }
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "tipo": "activo",
+            "patientId": "pid-inventado-1",
+            "cama": "1",
+            "nombre": "José Pérez Inventado",
+            "cod": "011226Jperezi70",
+            "edad": 70,
+            "dx": "Neumonía inventada",
+            "fIngreso": "2026-12-01",
+            "fEgreso": ""
+          },
+          {
+            "tipo": "egresado",
+            "patientId": "pid-inventado-7",
+            "cama": "3",
+            "nombre": "Luisa Vega Archivada",
+            "cod": "201126Lvegaa45",
+            "edad": 45,
+            "dx": "Neumonía archivada",
+            "fIngreso": "2026-11-20",
+            "fEgreso": "2026-12-05"
+          }
+        ]
+      }
+    },
+    {"respuesta":{"ok":true,"data":[]}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "episodios": [
+            {"tipo":"activo","idCama":"1","fechaIngreso":"2026-12-01","nombre":"José Pérez Inventado"},
+            {
+              "tipo": "egresado",
+              "idCama": "5",
+              "fechaIngreso": "2026-11-01",
+              "fechaEgreso": "2026-11-02",
+              "motivo": "Alta",
+              "nombre": "José Muñoz Archivado"
+            }
+          ]
+        }
+      }
+    },
+    {"respuesta":{"ok":true,"data":{"episodios":[]}}},
+    {"respuesta":{"ok":true,"data":{"episodios":[]}}},
+    {
+      "respuesta": {"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"},
+      "nota": "sin sesión de persona"
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [],
+      "NOTIFICACIONES": []
+    },
+    "propiedades": {}
+  }
+}

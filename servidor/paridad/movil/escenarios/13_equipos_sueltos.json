@@ -1,0 +1,38 @@
+{
+  "nombre": "13_equipos_sueltos",
+  "hereda": "_comun",
+  "descripcion": "inventario (con dados de baja y orden por nombre), ubicarEquipos (cama libre, préstamo, bodega, en uso sin moverse, equipo/destino inválidos, cama sin número, >12, lista vacía, lote que el RCE rechaza entero), altaEquipo (creado, ya existe por clave, nombre y categoría inválidos, médico) y fichaEquipo (serie, confirmar, serie inválida, equipo inexistente, sin equipo). Con el enlace apagado al final.",
+  "pasos": [
+    { "nota": "inventario", "post": { "accion": "inventario", "token": "@app" } },
+    { "nota": "ubicar: PB 840 2 a la cama 7 en uso, V60 a préstamo, el Airvo (ya en la cama 5) cambia a sin uso, uno inexistente, un destino inválido y una cama sin número", "post": { "accion": "ubicarEquipos", "token": "@app", "correo": "ana.prueba@inventado.test", "movimientos": [
+      { "equipo": "PB 840 2", "tipo": "cama", "detalle": "7", "enUso": true },
+      { "equipo": "V60 1", "tipo": "PRESTAMO", "detalle": "UCI Coronaria inventada" },
+      { "equipo": "Airvo 2 1", "tipo": "CAMA", "detalle": 5, "enUso": false },
+      { "equipo": "Equipo Fantasma 7", "tipo": "BODEGA" },
+      { "equipo": "PB 840 1", "tipo": "TALLER" },
+      { "equipo": "PB 840 1", "tipo": "CAMA", "detalle": "" },
+      { "tipo": "BODEGA" },
+      { "equipo": "PB 840 9" } ] } },
+    { "nota": "ubicar sin movimientos válidos", "post": { "accion": "ubicarEquipos", "token": "@app", "correo": "ana.prueba@inventado.test", "movimientos": [ { "tipo": "BODEGA" } ] } },
+    { "nota": "ubicar: dos VM a la misma cama ⇒ el RCE rechaza el lote", "post": { "accion": "ubicarEquipos", "token": "@app", "correo": "bruno.ensayo@inventado.test", "movimientos": [
+      { "equipo": "PB 840 1", "tipo": "CAMA", "detalle": "9", "enUso": true }, { "equipo": "PB 840 2", "tipo": "CAMA", "detalle": "9" } ] } },
+    { "nota": "ubicar: 13 movimientos, solo se toman 12", "post": { "accion": "ubicarEquipos", "token": "@app", "correo": "dario.sinrce@inventado.test", "movimientos": { "@repetir": 13, "plantilla": { "equipo": "Fantasma {n}", "tipo": "BODEGA" } } } },
+    { "nota": "altaEquipo nuevo (categoría en minúsculas)", "post": { "accion": "altaEquipo", "token": "@app", "correo": "ana.prueba@inventado.test", "nombre": "Servo U 3", "categoria": "vm", "modelo": "Servo-u" } },
+    { "nota": "altaEquipo que ya existe con otra escritura (PB 1 = PB 840 1)", "post": { "accion": "altaEquipo", "token": "@app", "correo": "ana.prueba@inventado.test", "nombre": "PB 1", "categoria": "VM" } },
+    { "nota": "altaEquipo con nombre inválido", "post": { "accion": "altaEquipo", "token": "@app", "correo": "ana.prueba@inventado.test", "nombre": "x", "categoria": "VM" } },
+    { "nota": "altaEquipo con categoría inválida", "post": { "accion": "altaEquipo", "token": "@app", "correo": "ana.prueba@inventado.test", "nombre": "Equipo Nuevo 1", "categoria": "MONITOR" } },
+    { "nota": "altaEquipo por el médico", "post": { "accion": "altaEquipo", "token": "@app", "correo": "carla.demo@inventado.test", "nombre": "Equipo Nuevo 2", "categoria": "APOYO" } },
+    { "nota": "fichaEquipo: serie nueva", "post": { "accion": "fichaEquipo", "token": "@app", "correo": "ana.prueba@inventado.test", "equipo": "pb 840 nº 2", "serie": " SER-INV-002 " } },
+    { "nota": "fichaEquipo: confirmar ubicación sin cambiar serie (serie que no es texto se ignora)", "post": { "accion": "fichaEquipo", "token": "@app", "correo": "carla.demo@inventado.test", "equipo": "PB 840 1", "serie": 123, "confirmar": true } },
+    { "nota": "fichaEquipo: borrar la serie con texto vacío y confirmar", "post": { "accion": "fichaEquipo", "token": "@app", "correo": "bruno.ensayo@inventado.test", "equipo": "PB 840 1", "serie": "", "confirmar": true } },
+    { "nota": "fichaEquipo: serie inválida", "post": { "accion": "fichaEquipo", "token": "@app", "correo": "ana.prueba@inventado.test", "equipo": "PB 840 1", "serie": "#$%" } },
+    { "nota": "fichaEquipo: equipo inexistente", "post": { "accion": "fichaEquipo", "token": "@app", "correo": "ana.prueba@inventado.test", "equipo": "No Existe 9", "confirmar": true } },
+    { "nota": "fichaEquipo: sin equipo", "post": { "accion": "fichaEquipo", "token": "@app", "correo": "ana.prueba@inventado.test", "serie": "X1" } },
+    { "nota": "inventario después de los cambios", "post": { "accion": "inventario", "token": "@app" } },
+    { "nota": "con el enlace apagado", "config": { "KAPTUS_ENLACE_ACTIVO": "FALSE" } },
+    { "post": { "accion": "inventario", "token": "@app" } },
+    { "post": { "accion": "ubicarEquipos", "token": "@app", "correo": "ana.prueba@inventado.test", "movimientos": [ { "equipo": "PB 840 1", "tipo": "BODEGA" } ] } },
+    { "post": { "accion": "altaEquipo", "token": "@app", "correo": "ana.prueba@inventado.test", "nombre": "Equipo Nuevo 3", "categoria": "VM" } },
+    { "post": { "accion": "fichaEquipo", "token": "@app", "correo": "ana.prueba@inventado.test", "equipo": "PB 840 1", "confirmar": true } }
+  ]
+}

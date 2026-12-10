@@ -1,0 +1,300 @@
+{
+ "nombre": "02_bandeja",
+ "hereda": "_comun",
+ "descripcion": "La bandeja: GET_GSA_PENDIENTES (cama sugerida por el nombre, ocupada o no; PDF vacío), GSA_ASIGNAR (validaciones, sin fecha u hora del informe, petición ya cargada, madrugada → Noche del día anterior, dos veces, id de cama numérico), GSA_DESCARTAR (motivo largo, sin motivo, ya descartado), sin sesión.",
+ "siembra": {
+  "GSA_IMPORTADAS": [
+   {
+    "ID_GSA": "gsa_inventado_1",
+    "PATIENT_ID": "",
+    "ID_CAMA": "",
+    "FECHA": "2026-12-10",
+    "HORA": "04:00",
+    "TURNO_KEY": "",
+    "PH": 7.3,
+    "PACO2": 45,
+    "ARCHIVO": "gsa1.pdf",
+    "ARCHIVO_ID": "drv-inventado-1",
+    "PETICION": "800001",
+    "TS_IMPORT": "2026-12-10 06:31:00",
+    "ESTADO": "sin_emparejar",
+    "DETALLE": "sin RUT legible"
+   },
+   {
+    "ID_GSA": "gsa_inventado_2",
+    "PATIENT_ID": "",
+    "ID_CAMA": "",
+    "FECHA": "",
+    "HORA": "",
+    "TURNO_KEY": "",
+    "PH": 7.3,
+    "PACO2": 45,
+    "ARCHIVO": "gsa 12.pdf",
+    "ARCHIVO_ID": "drv-inventado-2",
+    "PETICION": "800002",
+    "TS_IMPORT": "2026-12-10 06:32:00",
+    "ESTADO": "sin_emparejar",
+    "DETALLE": "sin RUT legible"
+   },
+   {
+    "ID_GSA": "gsa_inventado_3",
+    "PATIENT_ID": "",
+    "ID_CAMA": "",
+    "FECHA": "2026-12-10",
+    "HORA": "",
+    "TURNO_KEY": "",
+    "PH": 7.3,
+    "PACO2": 45,
+    "ARCHIVO": "otro.pdf",
+    "ARCHIVO_ID": "drv-inventado-3",
+    "PETICION": "800003",
+    "TS_IMPORT": "2026-12-10 06:33:00",
+    "ESTADO": "sin_emparejar",
+    "DETALLE": "sin RUT legible"
+   },
+   {
+    "ID_GSA": "gsa_inventado_4",
+    "PATIENT_ID": "",
+    "ID_CAMA": "",
+    "FECHA": "2026-12-10",
+    "HORA": "04:00",
+    "TURNO_KEY": "",
+    "PH": 7.3,
+    "PACO2": 45,
+    "ARCHIVO": "gsa_3.pdf",
+    "ARCHIVO_ID": "drv-inventado-4",
+    "PETICION": "800001",
+    "TS_IMPORT": "2026-12-10 06:34:00",
+    "ESTADO": "sin_emparejar",
+    "DETALLE": "sin RUT legible"
+   },
+   {
+    "ID_GSA": "gsa_inventado_5",
+    "PATIENT_ID": "",
+    "ID_CAMA": "",
+    "FECHA": "2026-12-10",
+    "HORA": "04:00",
+    "TURNO_KEY": "",
+    "PH": "",
+    "PACO2": "",
+    "ARCHIVO": "gsa9.pdf",
+    "ARCHIVO_ID": "drv-inventado-5",
+    "PETICION": "",
+    "TS_IMPORT": "2026-12-10 06:35:00",
+    "ESTADO": "sin_emparejar",
+    "DETALLE": "sin RUT legible"
+   },
+   {
+    "ID_GSA": "gsa_inventado_6",
+    "PATIENT_ID": "pid-inventado-1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-10",
+    "HORA": "04:00",
+    "TURNO_KEY": "2026-12-09-Noche",
+    "PH": 7.3,
+    "PACO2": 45,
+    "ARCHIVO": "gsa6.pdf",
+    "ARCHIVO_ID": "drv-inventado-6",
+    "PETICION": "800006",
+    "TS_IMPORT": "2026-12-10 06:36:00",
+    "ESTADO": "ok",
+    "DETALLE": ""
+   },
+   {
+    "ID_GSA": "gsa_inventado_7",
+    "PATIENT_ID": "",
+    "ID_CAMA": "",
+    "FECHA": "2026-12-10",
+    "HORA": "04:00",
+    "TURNO_KEY": "",
+    "PH": 7.3,
+    "PACO2": 45,
+    "ARCHIVO": "gsa7.pdf",
+    "ARCHIVO_ID": "drv-inventado-7",
+    "PETICION": "800006",
+    "TS_IMPORT": "2026-12-10 06:37:00",
+    "ESTADO": "sin_emparejar",
+    "DETALLE": "sin RUT legible"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "GET_GSA_PENDIENTES",
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_ASIGNAR",
+   "datos": {},
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_ASIGNAR",
+   "datos": {
+    "idGsa": "no-existe",
+    "idCama": "1"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_ASIGNAR",
+   "datos": {
+    "idGsa": "gsa_inventado_6",
+    "idCama": "1"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_ASIGNAR",
+   "datos": {
+    "idGsa": "gsa_inventado_1",
+    "idCama": "9"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_ASIGNAR",
+   "datos": {
+    "idGsa": "gsa_inventado_1",
+    "idCama": "99"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_ASIGNAR",
+   "datos": {
+    "idGsa": "gsa_inventado_1",
+    "idCama": "5"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_ASIGNAR",
+   "datos": {
+    "idGsa": "gsa_inventado_1"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_ASIGNAR",
+   "datos": {
+    "idGsa": "gsa_inventado_2",
+    "idCama": "2"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_ASIGNAR",
+   "datos": {
+    "idGsa": "gsa_inventado_2",
+    "idCama": "2",
+    "fecha": "2026-12-10"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_ASIGNAR",
+   "datos": {
+    "idGsa": "gsa_inventado_3",
+    "idCama": "2"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_ASIGNAR",
+   "datos": {
+    "idGsa": "gsa_inventado_7",
+    "idCama": "2"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_ASIGNAR",
+   "datos": {
+    "idGsa": "gsa_inventado_1",
+    "idCama": "1"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_ASIGNAR",
+   "datos": {
+    "idGsa": "gsa_inventado_1",
+    "idCama": "2"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_ASIGNAR",
+   "datos": {
+    "idGsa": "gsa_inventado_2",
+    "idCama": "3",
+    "fecha": "2026-12-10",
+    "hora": "09:15"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_ASIGNAR",
+   "datos": {
+    "idGsa": "gsa_inventado_3",
+    "idCama": 2,
+    "hora": "21:00"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_ASIGNAR",
+   "datos": {
+    "idGsa": "gsa_inventado_4",
+    "idCama": "3"
+   }
+  },
+  {
+   "api": "GSA_DESCARTAR",
+   "datos": {},
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_DESCARTAR",
+   "datos": {
+    "idGsa": "gsa_inventado_1"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_DESCARTAR",
+   "datos": {
+    "idGsa": "gsa_inventado_4",
+    "motivo": "Duplicado en papel de otro servicio: informe inventado que no es de la unidad y que trae un motivo larguísimo para ver el corte a ciento veinte"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_DESCARTAR",
+   "datos": {
+    "idGsa": "gsa_inventado_5"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_DESCARTAR",
+   "datos": {
+    "idGsa": "gsa_inventado_5",
+    "motivo": "otra vez"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GET_GSA_PENDIENTES",
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GET_GSA_DIA",
+   "datos": {
+    "fecha": "2026-12-10"
+   },
+   "token": "tok-kine1"
+  }
+ ]
+}

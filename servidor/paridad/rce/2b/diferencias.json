@@ -1,0 +1,450 @@
+{
+ "02_claves": [
+  {
+   "paso": 17,
+   "ruta": "data.recuperaCorreo",
+   "motivo": "Este servidor no manda correos: COORD_ESTADO dice siempre recuperaCorreo:false, aunque CONFIG COORD_RECUPERA_CORREO esté en TRUE (decisión 2b-4).",
+   "esperadoDjango": false
+  },
+  {
+   "paso": 18,
+   "ruta": "",
+   "motivo": "COORD_PEDIR_CODIGO responde siempre «desactivada» (sin correos, decisión 2b-4); Apps Script, con COORD_RECUPERA_CORREO=TRUE, manda el código por MailApp.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "La recuperación por correo está desactivada. Pídele a otra persona de coordinación que te restablezca la clave.",
+    "codigo": "NO_AUTORIZADO"
+   }
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "Sin la fila COORD_PIDE_CODIGO del paso 18 (no se manda correo). Revisión de seguridad del PR #46: la auditoría de coordinación registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion»/«pulse»; la cuenta de coordinación sigue en FIRMA e ID_ENTIDAD. Además, la clave actual errada de COORD_CAMBIAR_CLAVE (paso 4) cuenta como intento fallido y se audita COORD_INTENTO_FALLIDO («clave actual incorrecta al cambiarla»).",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_INTENTO_FALLIDO",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "clave actual incorrecta al cambiarla"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_CAMBIO_CLAVE",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "cambió su clave"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_INTENTO_FALLIDO",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "clave incorrecta"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_RESTABLECE_CLAVE",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord2",
+     "PATIENT_ID": "",
+     "RESUMEN": "MCC le restableció la clave a DMV (coord2)"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "DMV",
+     "ACCION": "COORD_INTENTO_FALLIDO",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord2",
+     "PATIENT_ID": "",
+     "RESUMEN": "clave incorrecta"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MFB",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord3",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MFB",
+     "ACCION": "COORD_CAMBIO_CLAVE",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord3",
+     "PATIENT_ID": "",
+     "RESUMEN": "cambió su clave"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MFB",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord3",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "propiedades",
+   "motivo": "Claves, intentos fallidos y marca de clave temporal de coordinación viven en las cuentas de Django (coordinacion/: contraseña con el hasher de Django, FallosCoordRce), no en Propiedades (decisión 2b-1).",
+   "esperadoDjango": {}
+  }
+ ],
+ "05_pin": [
+  {
+   "paso": 4,
+   "ruta": "",
+   "motivo": "El PIN que se restablece es el del celular (movil.Credencial, dotación unificada): una firma cuyo correo no está en MOVIL_USUARIOS no tiene PIN que restablecer (decisión 2b-5). Apps Script escribe PIN_* en KINESIOLOGOS.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "Esa firma no tiene un correo de la dotación del celular (MOVIL_USUARIOS).",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "Sin la fila COORD_PIN_RESTABLECER de KD2 (paso 4 rechazado). Revisión de seguridad del PR #46: la auditoría de coordinación registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion»/«pulse»; la cuenta de coordinación sigue en FIRMA e ID_ENTIDAD.",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_PIN_RESTABLECER",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "KU1",
+     "PATIENT_ID": "",
+     "RESUMEN": "MCC restableció el PIN de Pulse de KU1 (temporal entregado en persona)"
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.KINESIOLOGOS",
+   "motivo": "El PIN no se guarda en KINESIOLOGOS (PIN_SAL, PIN_HUELLA, PIN_TEMPORAL…): va con el hasher de Django en movil.Credencial (plan, decisión 2); la hoja no cambia.",
+   "esperadoDjango": null
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.MOVIL_AUDITORIA",
+   "motivo": "emitir_pin_temporal del celular audita «pin_temporal» en MOVIL_AUDITORIA (sin el PIN).",
+   "esperadoDjango": [
+    {
+     "registradoEn": "2026-12-10T15:00:00.000Z",
+     "usuario": "kine.uno@inventado.test",
+     "accion": "pin_temporal",
+     "detalle": ""
+    }
+   ]
+  }
+ ],
+ "01_sesion": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "Revisión de seguridad del PR #46: la auditoría de coordinación registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion»/«pulse»; la cuenta de coordinación sigue en FIRMA e ID_ENTIDAD. Además, el tercer fallo (paso 6) deja la fila COORD_BLOQUEO (3 intentos de esta persona con esta cuenta: espera de 15 minutos).",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "DMV",
+     "ACCION": "COORD_INTENTO_FALLIDO",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord2",
+     "PATIENT_ID": "",
+     "RESUMEN": "clave incorrecta"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "DMV",
+     "ACCION": "COORD_INTENTO_FALLIDO",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord2",
+     "PATIENT_ID": "",
+     "RESUMEN": "clave incorrecta"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "DMV",
+     "ACCION": "COORD_INTENTO_FALLIDO",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord2",
+     "PATIENT_ID": "",
+     "RESUMEN": "clave incorrecta"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "DMV",
+     "ACCION": "COORD_BLOQUEO",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord2",
+     "PATIENT_ID": "",
+     "RESUMEN": "3 intentos fallidos de esta persona con esta cuenta: espera de 15 minutos"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:16:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "DMV",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord2",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:16:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_SALIDA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "cerró la sesión de coordinación"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 13:40:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    }
+   ]
+  }
+ ],
+ "03_ficha_corregir": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "Revisión de seguridad del PR #46: la auditoría de coordinación registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion»/«pulse»; la cuenta de coordinación sigue en FIRMA e ID_ENTIDAD.",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:05:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_CORRIGE_FICHA",
+     "ENTIDAD": "CAMAS_ESTADO",
+     "ID_ENTIDAD": "3",
+     "PATIENT_ID": "pid-inventado-3",
+     "RESUMEN": "Fecha de ingreso: «2026-12-01» → «2026-11-28»"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:05:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_CORRIGE_FICHA",
+     "ENTIDAD": "CAMAS_ESTADO",
+     "ID_ENTIDAD": "3",
+     "PATIENT_ID": "pid-inventado-3",
+     "RESUMEN": "RUT: «11.111.111-1» → «11111111-1»"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:05:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_CORRIGE_FICHA",
+     "ENTIDAD": "CAMAS_ESTADO",
+     "ID_ENTIDAD": "3",
+     "PATIENT_ID": "pid-inventado-3",
+     "RESUMEN": "Nombre: «Paciente Inventado Tres» → «Paciente Inventado Tres Corregido»"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:05:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_CORRIGE_FICHA",
+     "ENTIDAD": "CAMAS_ESTADO",
+     "ID_ENTIDAD": "3",
+     "PATIENT_ID": "pid-inventado-3",
+     "RESUMEN": "Inicio de ventilación: «2026-12-02» → «2026-11-29»"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:05:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_CORRIGE_FICHA",
+     "ENTIDAD": "ARCHIVO_PACIENTES",
+     "ID_ENTIDAD": "ARC-inv-1",
+     "PATIENT_ID": "pid-inventado-9",
+     "RESUMEN": "Fecha de ingreso: «2026-11-01» → «2026-10-20»"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:05:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_CORRIGE_FICHA",
+     "ENTIDAD": "ARCHIVO_PACIENTES",
+     "ID_ENTIDAD": "ARC-inv-1",
+     "PATIENT_ID": "pid-inventado-9",
+     "RESUMEN": "Fecha de egreso: «2026-11-02» → «2026-11-03»"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:05:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_CORRIGE_FICHA",
+     "ENTIDAD": "ARCHIVO_PACIENTES",
+     "ID_ENTIDAD": "ARC-inv-1",
+     "PATIENT_ID": "pid-inventado-9",
+     "RESUMEN": "Motivo de egreso: «Alta» → «Traslado inventado»"
+    }
+   ]
+  }
+ ],
+ "04_supervisiones_eventos": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "Revisión de seguridad del PR #46: la auditoría de coordinación registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion»/«pulse»; la cuenta de coordinación sigue en FIRMA e ID_ENTIDAD.",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_CORREGIR_EVENTO",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "ev-inv-5 · 2026-12-10 10:00 → 2026-12-10 08:30 · Hora real según enfermería"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:10:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_CORREGIR_EVENTO",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "ev-inv-5 · 2026-12-10 08:30 → 2026-12-10 11:15 · Segunda corrección inventada"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:10:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ANULAR_EVENTO",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "ev-inv-6 · No ocurrió (inventado)"
+    }
+   ]
+  }
+ ]
+}

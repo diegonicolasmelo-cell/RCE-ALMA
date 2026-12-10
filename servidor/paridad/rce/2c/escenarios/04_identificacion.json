@@ -1,0 +1,37 @@
+{
+  "nombre": "04_identificacion",
+  "hereda": "_comun",
+  "descripcion": "GUARDAR_IDENTIFICACION (sin paciente, nombre vacío, RUT, edad y sexo inválidos, guardado), GUARDAR_HISTORIA_ENTREGA (sin paciente, texto con nombre y RUT, borrar), GUARDAR_METAS (sin paciente, metas con fase y RUT en el texto, sin metas) y CONFIRMAR_DISPOSITIVOS (sin paciente, sin fecha, con fecha).",
+  "siembra": {
+    "CAMAS_ESTADO": [
+      {"ID_CAMA": "3", "OCUPADA": true, "STATUS_CAMA": "Ocupada", "PATIENT_ID": "pid-inventado-3",
+       "NOMBRE": "Rosa Elena Díaz Inventada", "RUT": "9.876.543-3", "COD_PACIENTE": "011226Rdiazi80", "EDAD": 80,
+       "SEXO": "F", "DIAGNOSTICO": "Neumonía inventada", "FECHA_INGRESO": "2026-12-01", "SOPORTE": "VM",
+       "VIA_AEREA": "TOT", "DISP_HME_FECHA": "2026-12-01"}
+    ]
+  },
+  "pasos": [
+    {"api": "GUARDAR_IDENTIFICACION", "token": "tok-kine1", "datos": {"idCama": "1", "nombre": "x"}},
+    {"api": "GUARDAR_IDENTIFICACION", "token": "tok-kine1", "datos": {"idCama": "3", "nombre": "   "}},
+    {"api": "GUARDAR_IDENTIFICACION", "token": "tok-kine1", "datos": {"idCama": "3", "nombre": "Rosa Díaz", "rut": "9.876.543-2"}},
+    {"api": "GUARDAR_IDENTIFICACION", "token": "tok-kine1", "datos": {"idCama": "3", "nombre": "Rosa Díaz", "edad": "150"}},
+    {"api": "GUARDAR_IDENTIFICACION", "token": "tok-kine1", "datos": {"idCama": "3", "nombre": "Rosa Díaz", "sexo": "X"}},
+    {"api": "GUARDAR_IDENTIFICACION", "token": "tok-kine1", "datos": {"idCama": "3", "nombre": " Rosa Elena Díaz Inventada ",
+      "rut": "9876543-3", "edad": "81", "sexo": "F", "diagnostico": "Neumonía inventada corregida", "codHospital": "  H-123  ",
+      "residente": "ku1"}},
+    {"api": "GUARDAR_IDENTIFICACION", "token": "tok-kine1", "datos": {"idCama": "3", "nombre": "Rosa Elena Díaz Inventada", "edad": 81}},
+    {"api": "GUARDAR_HISTORIA_ENTREGA", "token": "tok-kine1", "datos": {"idCama": "1", "texto": "x"}},
+    {"api": "GUARDAR_HISTORIA_ENTREGA", "token": "tok-kine1", "datos": {"idCama": "3",
+      "texto": "Rosa Elena Díaz Inventada, RUT 9.876.543-3, ingresa por neumonía.\r\nDíaz estable, rosa en la cara.\n\n\n\nSigue.", "firma": "ku1"}},
+    {"api": "GUARDAR_HISTORIA_ENTREGA", "token": "tok-kine1", "datos": {"idCama": "3", "texto": "", "firma": "KU1"}},
+    {"api": "GUARDAR_METAS", "token": "tok-kine1", "datos": {"idCama": "1", "metas": {}}},
+    {"api": "GUARDAR_METAS", "token": "tok-kine1", "datos": {"idCama": "3", "metas": {"pamMin": "65", "spo2Min": 92,
+      "spo2Max": "x", "picMax": "", "protPulm": "true", "otra": "RUT 9.876.543-3", "fase": " Weaning ", "plan": "Plan inventado"}}},
+    {"api": "GUARDAR_METAS", "token": "tok-kine1", "datos": {"idCama": "3"}},
+    {"api": "CONFIRMAR_DISPOSITIVOS", "token": "tok-kine1", "datos": {"idCama": "1"}},
+    {"api": "CONFIRMAR_DISPOSITIVOS", "token": "tok-kine1", "datos": {"idCama": "3"}},
+    {"api": "CONFIRMAR_DISPOSITIVOS", "token": "tok-kine1", "datos": {"idCama": "3", "fecha": "2026-12-08T10:00"}},
+    {"api": "CONFIRMAR_DISPOSITIVOS", "token": "tok-kine1", "datos": {"idCama": "3", "fecha": "8/12/2026"}},
+    {"api": "GET_CAMA", "token": "tok-kine1", "datos": {"idCama": "3"}}
+  ]
+}

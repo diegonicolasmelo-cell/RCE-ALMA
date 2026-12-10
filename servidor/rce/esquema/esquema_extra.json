@@ -1,0 +1,14 @@
+{
+  "origen": "diegonicolasmelo-cell/RCE-KINE v2/svc_movil.gs (mov_inicializarLibro, mov_COLUMNAS_USUARIOS) y v2/svc_pautas.gs (pau_COLUMNAS); tipos deducidos en el mapa de datos",
+  "commit": "891edfa",
+  "hojas": {
+    "MOVIL_EPISODIOS": {"filas_encabezado": 1, "columnas": [["id", "texto"], ["episodioId", "texto"], ["registradoEn", "ts"], ["json", "json"]]},
+    "MOVIL_CONTROLES": {"filas_encabezado": 1, "columnas": [["id", "texto"], ["episodioId", "texto"], ["registradoEn", "ts"], ["json", "json"]]},
+    "MOVIL_EVENTOS": {"filas_encabezado": 1, "columnas": [["id", "texto"], ["episodioId", "texto"], ["registradoEn", "ts"], ["json", "json"]]},
+    "MOVIL_APK": {"filas_encabezado": 1, "columnas": [["id", "texto"], ["episodioId", "texto"], ["registradoEn", "ts"], ["json", "json"]]},
+    "MOVIL_REFERENCIA": {"filas_encabezado": 1, "columnas": [["id", "texto"], ["episodioId", "texto"], ["registradoEn", "ts"], ["dato", "texto"]]},
+    "MOVIL_USUARIOS": {"filas_encabezado": 1, "columnas": [["correo", "texto"], ["sal", "texto"], ["hashPin", "texto"], ["nombre", "texto"], ["turno", "texto"], ["rol", "texto"], ["museo", "texto"], ["tester", "texto"], ["admin", "texto"]]},
+    "MOVIL_AUDITORIA": {"filas_encabezado": 1, "columnas": [["registradoEn", "ts"], ["usuario", "texto"], ["accion", "texto"], ["detalle", "texto"]]},
+    "PAUTAS_APLICADAS": {"filas_encabezado": 1, "columnas": [["ID_PAUTA_APL", "texto"], ["TS_REGISTRO", "ts"], ["FECHA", "fecha"], ["PAGINA", "texto"], ["VERSION", "texto"], ["APLICO", "texto"], ["APLICO_CORREO", "texto"], ["SUPERVISADO", "texto"], ["ESTAMENTO", "texto"], ["ID_CAMA", "texto"], ["PATIENT_ID", "texto"], ["PRODUCTO", "texto"], ["RESPUESTAS", "json"], ["CUMPLE", "bool"], ["OBSERVACION", "texto"], ["ESTADO", "texto"], ["ANULADA_POR", "texto"], ["TS_ANULACION", "ts"]]}
+  }
+}

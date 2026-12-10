@@ -1,0 +1,271 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "escenario": "04_sincronizar_apagado",
+  "reloj": {"fecha":"2026-07-01","hora":"10:00"},
+  "pasos": [
+    {
+      "respuesta": {
+        "ok": true,
+        "episodios": {"insertados":1,"duplicados":0},
+        "controles": {"insertados":2,"duplicados":1},
+        "eventos": {"insertados":1,"duplicados":0},
+        "apk": {"insertados":1,"duplicados":0},
+        "servidorEn": "2026-07-01T14:00:00.000Z",
+        "rce": {"estado":"apagado"}
+      },
+      "nota": "lote con las 4 hojas y paraRce; enlace apagado"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "episodios": {"insertados":0,"duplicados":0},
+        "controles": {"insertados":1,"duplicados":1},
+        "eventos": {"insertados":0,"duplicados":0},
+        "apk": {"insertados":0,"duplicados":0},
+        "servidorEn": "2026-07-01T14:00:00.000Z",
+        "rce": {"estado":"apagado"}
+      },
+      "nota": "reenvío del mismo lote más uno nuevo: los repetidos cuentan como duplicados"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "episodios": {"insertados":0,"duplicados":0},
+        "controles": {"insertados":0,"duplicados":0},
+        "eventos": {"insertados":0,"duplicados":0},
+        "apk": {"insertados":0,"duplicados":0},
+        "servidorEn": "2026-07-01T14:00:00.000Z",
+        "rce": {"estado":"apagado"}
+      },
+      "nota": "sincronizar vacío"
+    },
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "PAYLOAD_CON_IDENTIDAD",
+        "llaves": [
+          "episodios[0].paciente.Nombre",
+          "episodios[0].paciente.notas[0].RUT",
+          "controles[0].diagnostico",
+          "paraRce[0].datos.edad"
+        ]
+      },
+      "nota": "llave de identidad anidada (paciente.Nombre) y en paraRce (datos.edad): se rechaza TODO el lote"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "episodios": {"insertados":0,"duplicados":0},
+        "controles": {"insertados":0,"duplicados":0},
+        "eventos": {"insertados":1,"duplicados":0},
+        "apk": {"insertados":0,"duplicados":0},
+        "servidorEn": "2026-07-01T14:00:00.000Z",
+        "rce": {"estado":"apagado"}
+      },
+      "nota": "un valor con forma de RUT en una llave permitida pasa (solo se miran las llaves)"
+    },
+    {
+      "respuesta": {"ok":false,"error":"SOLO_LECTURA"},
+      "nota": "médico como autor de un control: SOLO_LECTURA, nada se guarda"
+    },
+    {"respuesta":{"ok":false,"error":"SOLO_LECTURA"},"nota":"médico como autor solo en paraRce"},
+    {
+      "respuesta": {"ok":false,"error":"ERROR_INTERNO","detalle":"Error: Lote demasiado grande para MOVIL_CONTROLES"},
+      "nota": "201 controles: los episodios ya quedaron escritos y luego ERROR_INTERNO (sin transacción)"
+    },
+    {
+      "respuesta": {"ok":false,"error":"ERROR_INTERNO","detalle":"Error: Registro sin id en MOVIL_EVENTOS"},
+      "nota": "registro sin id: ERROR_INTERNO; el primero del lote tampoco se guarda (falla antes del setValues)"
+    },
+    {"respuesta":{"ok":false,"error":"OCUPADO_REINTENTAR"},"nota":"con el candado ocupado: OCUPADO_REINTENTAR"},
+    {
+      "respuesta": {"_config":{"KAPTUS_ENLACE_ACTIVO":"TRUE"}},
+      "nota": "enlace con la CONFIG encendida pero sin llave del enlace: sigue apagado"
+    },
+    {"respuesta":{"_propiedades":["KAPTUS_SERVIDOR_TOKEN"]}},
+    {
+      "respuesta": {
+        "ok": true,
+        "episodios": {"insertados":0,"duplicados":0},
+        "controles": {"insertados":0,"duplicados":0},
+        "eventos": {"insertados":0,"duplicados":0},
+        "apk": {"insertados":0,"duplicados":0},
+        "servidorEn": "2026-07-01T14:00:00.000Z",
+        "rce": {"estado":"apagado"}
+      }
+    }
+  ],
+  "final": {
+    "hojas": {
+      "MOVIL_EPISODIOS": [
+        {"id":"ep-inv-0001","episodioId":"ep-inv-0001","registradoEn":"2026-07-01T13:50:00.000Z","json":"{\"id\":\"ep-inv-0001\",\"episodioId\":\"ep-inv-0001\",\"registradoEn\":\"2026-07-01T13:50:00.000Z\",\"cama\":\"UCI-03\",\"rangoEdad\":\"60–64\",\"rutAutor\":\"ana.prueba@inventado.test\",\"activo\":true}"},
+        {"id":"ep-inv-0020","episodioId":"ep-inv-0020","registradoEn":"2026-07-01T14:03:00.000Z","json":"{\"id\":\"ep-inv-0020\",\"episodioId\":\"ep-inv-0020\",\"registradoEn\":\"2026-07-01T14:03:00.000Z\"}"}
+      ],
+      "MOVIL_CONTROLES": [
+        {"id":"ctl-inv-0001","episodioId":"ep-inv-0001","registradoEn":"2026-07-01T13:55:00.000Z","json":"{\"id\":\"ctl-inv-0001\",\"episodioId\":\"ep-inv-0001\",\"registradoEn\":\"2026-07-01T13:55:00.000Z\",\"rutAutor\":\"ana.prueba@inventado.test\",\"datos\":{\"fc\":90}}"},
+        {"id":"ctl-inv-0002","episodioId":"ep-inv-0001","registradoEn":"2026-07-01T13:56:00.000Z","json":"{\"id\":\"ctl-inv-0002\",\"episodioId\":\"ep-inv-0001\",\"registradoEn\":\"2026-07-01T13:56:00.000Z\",\"rutAutor\":\"ana.prueba@inventado.test\",\"datos\":{\"fc\":91}}"},
+        {"id":"ctl-inv-0003","episodioId":"ep-inv-0001","registradoEn":"2026-07-01T14:00:00.000Z","json":"{\"id\":\"ctl-inv-0003\",\"episodioId\":\"ep-inv-0001\",\"registradoEn\":\"2026-07-01T14:00:00.000Z\",\"datos\":{\"fc\":92}}"}
+      ],
+      "MOVIL_EVENTOS": [
+        {"id":"ev-inv-0001","episodioId":"ep-inv-0001","registradoEn":"2026-07-01T13:58:00.000Z","json":"{\"id\":\"ev-inv-0001\",\"episodioId\":\"ep-inv-0001\",\"registradoEn\":\"2026-07-01T13:58:00.000Z\",\"tipo\":\"PRONO\",\"rutTitular\":\"ana.prueba@inventado.test\"}"},
+        {"id":"ev-inv-0002","episodioId":"ep-inv-0001","registradoEn":"2026-07-01T14:01:00.000Z","json":"{\"id\":\"ev-inv-0002\",\"episodioId\":\"ep-inv-0001\",\"registradoEn\":\"2026-07-01T14:01:00.000Z\",\"tipo\":\"NOTA\",\"texto\":\"20.111.222-2\",\"rutAutor\":\"bruno.ensayo@inventado.test\"}"}
+      ],
+      "MOVIL_APK": [
+        {"id":"apk-inv-0001","episodioId":"ep-inv-0001","registradoEn":"2026-07-01T13:59:00.000Z","json":"{\"id\":\"apk-inv-0001\",\"episodioId\":\"ep-inv-0001\",\"registradoEn\":\"2026-07-01T13:59:00.000Z\",\"resultado\":\"CUMPLE\",\"rutAutor\":\"ana.prueba@inventado.test\"}"}
+      ],
+      "MOVIL_REFERENCIA": [],
+      "MOVIL_USUARIOS": [
+        {"correo":"ana.prueba@inventado.test","sal":"«sal»","hashPin":"«hash:1234»","nombre":"Ana Prueba Ficticia","turno":"a","rol":"kine","museo":"","tester":""},
+        {"correo":"bruno.ensayo@inventado.test","sal":"«sal»","hashPin":"«hash:2468»","nombre":"Bruno Ensayo Simulado","turno":"B","rol":"KINE","museo":"TRUE","tester":""},
+        {"correo":"carla.demo@inventado.test","sal":"«sal»","hashPin":"«hash:1357»","nombre":"Carla Demo Inventada","turno":"","rol":"medico","museo":"","tester":""},
+        {"correo":"dario.sinrce@inventado.test","sal":"","hashPin":"","nombre":"Dario Sinrce Ficticio","turno":"C","rol":"KINE","museo":"","tester":"SI"}
+      ],
+      "MOVIL_AUDITORIA": [
+        {"registradoEn":"2026-07-01T14:00:00.000Z","usuario":"ana.prueba@inventado.test","accion":"rechazo_identidad","detalle":"episodios[0].paciente.Nombre,episodios[0].paciente.notas[0].RUT,controles[0].diagnostico,paraRce[0].datos.edad"},
+        {"registradoEn":"2026-07-01T14:00:00.000Z","usuario":"carla.demo@inventado.test","accion":"rechazo_solo_lectura","detalle":""},
+        {"registradoEn":"2026-07-01T14:00:00.000Z","usuario":"carla.demo@inventado.test","accion":"rechazo_solo_lectura","detalle":""}
+      ],
+      "MOVIL_PENDIENTES_RCE": [],
+      "KAPTUS_CONTROLES": [],
+      "KAPTUS_EVENTOS": [],
+      "CAMAS_ESTADO": [
+        {"ID_CAMA":"1","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"2","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"3","OCUPADA":true,"STATUS_CAMA":"Ocupada","PATIENT_ID":"pid-inventado-0003","COD_PACIENTE":"COD-INV-03","NOMBRE":"Paciente Ficticio Tres","EDAD":64,"SEXO":"M","TALLA_CM":170,"PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"Neumonía (inventado)","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"TOT","TOT_NUMERO":"7.5","TOT_CM_LABIO":"22","TQT_TIPO":"","SOPORTE":"VM","MODO":"VC-AC","FECHA_INGRESO":"2026-06-28","FECHA_INICIO_VA":"2026-06-28","FECHA_INICIO_SOPORTE":"2026-06-28","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"20111222-2","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"2026-06-28 15:00","TS_INICIO_VA":"2026-06-28 15:00","TS_INICIO_SOPORTE":"2026-06-28 15:00","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"Ingresa por neumonía grave (texto inventado).","HISTORIA_FIRMA":"APF","HISTORIA_FECHA":"2026-06-30","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"4","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"5","OCUPADA":true,"STATUS_CAMA":"Ocupada","PATIENT_ID":"pid-inventado-0005","COD_PACIENTE":"COD-INV-05","NOMBRE":"Paciente Ficticia Cinco","EDAD":47,"SEXO":"F","TALLA_CM":160,"PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"Pancreatitis (inventado)","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"Natural","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"CNAF","MODO":"Alto flujo","FECHA_INGRESO":"2026-07-01","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"2026-07-01","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"19.333.444-K","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"2026-07-01 08:00","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"2026-07-01 08:00","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"6","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"7","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"8","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"9","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"10","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"11","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"12","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"13","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"14","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""}
+      ],
+      "ARCHIVO_PACIENTES": [],
+      "VENTILADORES": [
+        {"ID_VM":"vm-inv-01","NOMBRE":"PB 840 1","MARCA":"MarcaDemo","MODELO":"840","NUM_SERIE":"SER-INV-001","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"CAMA","UBIC_DETALLE":"3","FECHA_UBICACION":"","ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"VM","EN_USO":true},
+        {"ID_VM":"vm-inv-02","NOMBRE":"PB 840 2","MARCA":"MarcaDemo","MODELO":"840","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"BODEGA","UBIC_DETALLE":"","FECHA_UBICACION":"","ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"VM","EN_USO":false},
+        {"ID_VM":"vm-inv-03","NOMBRE":"V60 1","MARCA":"MarcaDemo","MODELO":"V60","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"BODEGA","UBIC_DETALLE":"","FECHA_UBICACION":"","ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"VNI","EN_USO":false},
+        {"ID_VM":"vm-inv-04","NOMBRE":"Airvo 2 1","MARCA":"MarcaDemo","MODELO":"Airvo 2","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"CAMA","UBIC_DETALLE":"5","FECHA_UBICACION":"","ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"CNAF","EN_USO":true},
+        {"ID_VM":"vm-inv-05","NOMBRE":"PB 840 9","MARCA":"MarcaDemo","MODELO":"840","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"BODEGA","UBIC_DETALLE":"","FECHA_UBICACION":"","ESTADO":"De baja","ACTIVO":true,"OBS":"","TIMESTAMP":"","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"VM","EN_USO":false}
+      ],
+      "MOVIMIENTOS_VM": [],
+      "CHECK_EQUIPOS": [],
+      "AUDIT_LOG": []
+    },
+    "propiedades": {"KAPTUS_SERVIDOR_TOKEN":null},
+    "vistaRce": {
+      "turnoActual": "2026-07-01-Dia",
+      "porEpisodio": [
+        {"pid":"pid-inventado-0003","controles":[],"eventos":[],"controlesDelTurno":{"2026-07-01-Dia":0}},
+        {"pid":"pid-inventado-0005","controles":[],"eventos":[],"controlesDelTurno":{"2026-07-01-Dia":0}}
+      ]
+    },
+    "bajada": {
+      "leer": {
+        "ok": true,
+        "epoca": "",
+        "borrados": [],
+        "episodios": [
+          {
+            "id": "ep-inv-0001",
+            "episodioId": "ep-inv-0001",
+            "registradoEn": "2026-07-01T13:50:00.000Z",
+            "cama": "UCI-03",
+            "rangoEdad": "60–64",
+            "rutAutor": "ana.prueba@inventado.test",
+            "activo": true
+          },
+          {"id":"ep-inv-0020","episodioId":"ep-inv-0020","registradoEn":"2026-07-01T14:03:00.000Z"}
+        ],
+        "controles": [
+          {
+            "id": "ctl-inv-0001",
+            "episodioId": "ep-inv-0001",
+            "registradoEn": "2026-07-01T13:55:00.000Z",
+            "rutAutor": "ana.prueba@inventado.test",
+            "datos": {"fc":90}
+          },
+          {
+            "id": "ctl-inv-0002",
+            "episodioId": "ep-inv-0001",
+            "registradoEn": "2026-07-01T13:56:00.000Z",
+            "rutAutor": "ana.prueba@inventado.test",
+            "datos": {"fc":91}
+          },
+          {"id":"ctl-inv-0003","episodioId":"ep-inv-0001","registradoEn":"2026-07-01T14:00:00.000Z","datos":{"fc":92}}
+        ],
+        "eventos": [
+          {
+            "id": "ev-inv-0001",
+            "episodioId": "ep-inv-0001",
+            "registradoEn": "2026-07-01T13:58:00.000Z",
+            "tipo": "PRONO",
+            "rutTitular": "ana.prueba@inventado.test"
+          },
+          {
+            "id": "ev-inv-0002",
+            "episodioId": "ep-inv-0001",
+            "registradoEn": "2026-07-01T14:01:00.000Z",
+            "tipo": "NOTA",
+            "texto": "20.111.222-2",
+            "rutAutor": "bruno.ensayo@inventado.test"
+          }
+        ],
+        "apk": [
+          {
+            "id": "apk-inv-0001",
+            "episodioId": "ep-inv-0001",
+            "registradoEn": "2026-07-01T13:59:00.000Z",
+            "resultado": "CUMPLE",
+            "rutAutor": "ana.prueba@inventado.test"
+          }
+        ],
+        "servidorEn": "2026-07-01T14:00:00.000Z"
+      },
+      "dotacion": {
+        "ok": true,
+        "dotacion": [
+          {
+            "correo": "ana.prueba@inventado.test",
+            "nombre": "Ana Prueba Ficticia",
+            "turno": "A",
+            "rol": "KINE",
+            "museo": false,
+            "tester": false
+          },
+          {
+            "correo": "bruno.ensayo@inventado.test",
+            "nombre": "Bruno Ensayo Simulado",
+            "turno": "B",
+            "rol": "KINE",
+            "museo": true,
+            "tester": false
+          },
+          {
+            "correo": "carla.demo@inventado.test",
+            "nombre": "Carla Demo Inventada",
+            "turno": "",
+            "rol": "MEDICO",
+            "museo": false,
+            "tester": false
+          },
+          {
+            "correo": "dario.sinrce@inventado.test",
+            "nombre": "Dario Sinrce Ficticio",
+            "turno": "C",
+            "rol": "KINE",
+            "museo": false,
+            "tester": true
+          }
+        ]
+      },
+      "historias": {"ok":true,"historias":[],"estado":"apagado"},
+      "inventario": {"ok":true,"equipos":[],"estado":"apagado"},
+      "referencia": {"ok":true,"referencias":[]}
+    }
+  }
+}

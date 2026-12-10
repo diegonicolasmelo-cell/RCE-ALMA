@@ -1,0 +1,9 @@
+{
+  "nombre": "08_documentos",
+  "hereda": "_comun",
+  "descripcion": "GET_DOCUMENTOS lista una carpeta de Drive: el simulador no la tiene y Django tampoco (diferencia deliberada).",
+  "pasos": [
+    {"api": "GET_DOCUMENTOS", "token": "tok-kine1"},
+    {"api": "GET_DOCUMENTOS", "token": "tok-kine1", "datos": {"refrescar": true}}
+  ]
+}

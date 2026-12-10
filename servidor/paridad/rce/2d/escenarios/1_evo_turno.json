@@ -1,0 +1,285 @@
+{
+ "nombre": "1_evo_turno",
+ "hereda": "_comun_1",
+ "descripcion": "GET_EVO_TURNO: la fila del episodio cuando la cama rotó, la previa, la pronación abierta (y su cierre con supino), los controles del celular del turno (cada dato el último anotado, infusiones del último control, anulados fuera, serie de 3) y sus eventos (vía aérea, anulados fuera, de otro turno fuera); cama sin evoluciones; episodio con eventos y sin controles.",
+ "siembra": {
+  "CAMAS_ESTADO": [
+   {
+    "ID_CAMA": "4",
+    "OCUPADA": true,
+    "STATUS_CAMA": "Ocupada",
+    "PATIENT_ID": "pid-inventado-4",
+    "FECHA_INGRESO": "2026-12-01"
+   },
+   {
+    "ID_CAMA": "6",
+    "OCUPADA": true,
+    "STATUS_CAMA": "Ocupada",
+    "PATIENT_ID": "pid-inventado-6",
+    "FECHA_INGRESO": "2026-12-09"
+   }
+  ],
+  "EVOLUCIONES": [
+   {
+    "ID_EVOLUCION": "CAMA_4_2026-12-10-Dia",
+    "ID_CAMA": "4",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "PAC_NOMBRE": "Paciente Anterior Inventado",
+    "VENT_MODO": "PSV"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_4_2026-12-08-Dia",
+    "ID_CAMA": "4",
+    "TURNO_KEY": "2026-12-08-Dia",
+    "PATIENT_ID": "pid-inventado-4",
+    "PAC_NOMBRE": "Paciente Inventado -4",
+    "COD_PACIENTE": "011226Pinvi4",
+    "RESP_PRONO_EVENTO": true,
+    "PRONO_INICIO_TS": "2026-12-08 10:30"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_4_2026-12-09-Dia",
+    "ID_CAMA": "4",
+    "TURNO_KEY": "2026-12-09-Dia",
+    "PATIENT_ID": "pid-inventado-4",
+    "PAC_NOMBRE": "Paciente Inventado -4",
+    "COD_PACIENTE": "011226Pinvi4",
+    "VENT_MODO": "VCV"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_4_2026-12-10-Dia",
+    "ID_CAMA": "4",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "PATIENT_ID": "pid-inventado-4",
+    "PAC_NOMBRE": "Paciente Inventado -4",
+    "COD_PACIENTE": "011226Pinvi4",
+    "VENT_MODO": "PCV"
+   }
+  ],
+  "KAPTUS_CONTROLES": [
+   {
+    "ID_CONTROL": "C1",
+    "ID_CAMA": "4",
+    "PATIENT_ID": "pid-inventado-4",
+    "TURNO_KEY": "2026-12-09-Noche",
+    "HORA_TOMA": "2026-12-09 22:00",
+    "FIRMA": "KU1",
+    "ESTADO": "ok",
+    "DATOS_JSON": {
+     "KAP_PAS": 110,
+     "KAP_PAD": 60,
+     "KAP_PAM": 77,
+     "KAP_DVA_NIVEL": "bajo"
+    },
+    "EVENTOS_JSON": []
+   },
+   {
+    "ID_CONTROL": "C2",
+    "ID_CAMA": "4",
+    "PATIENT_ID": "pid-inventado-4",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "HORA_TOMA": "2026-12-10 08:15",
+    "FIRMA": "KU1",
+    "ESTADO": "ok",
+    "DATOS_JSON": {
+     "KAP_PAS": 100,
+     "KAP_PAD": 55,
+     "HEMO_DVA": "NA",
+     "SED_TIPO": "Propofol",
+     "VENT_FIO2": 40,
+     "RESP_SECR": ""
+    },
+    "EVENTOS_JSON": []
+   },
+   {
+    "ID_CONTROL": "C3",
+    "ID_CAMA": "4",
+    "PATIENT_ID": "pid-inventado-4",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "HORA_TOMA": "2026-12-10 09:00",
+    "FIRMA": "KU1",
+    "ESTADO": "anulado",
+    "DATOS_JSON": {
+     "KAP_PAS": 999
+    },
+    "EVENTOS_JSON": []
+   },
+   {
+    "ID_CONTROL": "C4",
+    "ID_CAMA": "4",
+    "PATIENT_ID": "pid-inventado-4",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "HORA_TOMA": "2026-12-10 11:30",
+    "FIRMA": "KU1",
+    "ESTADO": "ok",
+    "DATOS_JSON": {
+     "KAP_PAS": 120,
+     "KAP_PAM": 80,
+     "SED_TIPO": "Midazolam",
+     "VENT_FIO2": "",
+     "KAP_VIGILIA": null,
+     "10": "x"
+    },
+    "EVENTOS_JSON": []
+   }
+  ],
+  "KAPTUS_EVENTOS": [
+   {
+    "ID_EVENTO": "E1",
+    "ID_CAMA": "4",
+    "PATIENT_ID": "pid-inventado-4",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "HORA": "2026-12-10 09:40",
+    "CODIGO": "EXTUBACION",
+    "FIRMA": "KU1",
+    "ESTADO": "ok",
+    "DATOS_JSON": {
+     "via": "TOT"
+    }
+   },
+   {
+    "ID_EVENTO": "E2",
+    "ID_CAMA": "4",
+    "PATIENT_ID": "pid-inventado-4",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "HORA": "2026-12-10 10:05",
+    "CODIGO": "NOTA",
+    "FIRMA": "KU1",
+    "ESTADO": "ok",
+    "DATOS_JSON": {
+     "descripcion": "Nota inventada",
+     "_corregido": true
+    }
+   },
+   {
+    "ID_EVENTO": "E3",
+    "ID_CAMA": "4",
+    "PATIENT_ID": "pid-inventado-4",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "HORA": "2026-12-10 10:10",
+    "CODIGO": "REINTUBACION",
+    "FIRMA": "KU1",
+    "ESTADO": "anulado",
+    "DATOS_JSON": {}
+   },
+   {
+    "ID_EVENTO": "E4",
+    "ID_CAMA": "4",
+    "PATIENT_ID": "pid-inventado-4",
+    "TURNO_KEY": "2026-12-09-Noche",
+    "HORA": "2026-12-09 23:00",
+    "CODIGO": "TQT",
+    "FIRMA": "KU1",
+    "ESTADO": "ok",
+    "DATOS_JSON": {}
+   },
+   {
+    "ID_EVENTO": "E5",
+    "ID_CAMA": "6",
+    "PATIENT_ID": "pid-inventado-6",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "HORA": "2026-12-10 07:50",
+    "CODIGO": "APK",
+    "FIRMA": "KU1",
+    "ESTADO": "ok",
+    "DATOS_JSON": {
+     "resultado": "NO_CUMPLE"
+    }
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "GET_EVO_TURNO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "4",
+    "turnoKey": "2026-12-10-Dia",
+    "patientId": "pid-inventado-4"
+   }
+  },
+  {
+   "api": "GET_EVO_TURNO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "4",
+    "turnoKey": "2026-12-10-Dia"
+   }
+  },
+  {
+   "api": "GET_EVO_TURNO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "4",
+    "turnoKey": "2026-12-09-Dia",
+    "patientId": "pid-inventado-4"
+   }
+  },
+  {
+   "api": "GET_EVO_TURNO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "4",
+    "turnoKey": "2026-12-08-Dia",
+    "patientId": "pid-inventado-4"
+   }
+  },
+  {
+   "sembrar": {
+    "EVOLUCIONES": [
+     {
+      "ID_EVOLUCION": "CAMA_4_2026-12-09-Noche",
+      "ID_CAMA": "4",
+      "TURNO_KEY": "2026-12-09-Noche",
+      "PATIENT_ID": "pid-inventado-4",
+      "PAC_NOMBRE": "Paciente Inventado -4",
+      "COD_PACIENTE": "011226Pinvi4",
+      "RESP_SUPINO_EVENTO": true
+     }
+    ]
+   }
+  },
+  {
+   "api": "GET_EVO_TURNO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "4",
+    "turnoKey": "2026-12-10-Dia",
+    "patientId": "pid-inventado-4"
+   }
+  },
+  {
+   "api": "GET_EVO_TURNO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "6",
+    "turnoKey": "2026-12-10-Dia",
+    "patientId": "pid-inventado-6"
+   }
+  },
+  {
+   "api": "GET_EVO_TURNO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "7",
+    "turnoKey": "2026-12-10-Dia"
+   }
+  },
+  {
+   "api": "GET_EVO_TURNO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "4"
+   }
+  },
+  {
+   "api": "GET_EVO_TURNO",
+   "token": "tok-desconocido",
+   "datos": {
+    "idCama": "4",
+    "turnoKey": "2026-12-10-Dia",
+    "patientId": "pid-inventado-4"
+   }
+  }
+ ]
+}

@@ -1,0 +1,71 @@
+{
+  "nombre": "02_puerta_llave_legada",
+  "hereda": "_comun",
+  "descripcion": "Instalación anterior: llaves guardadas tal cual (MOVIL_APP_TOKEN / MOVIL_STATION_TOKEN) sin huella. Funcionan hasta que se registra una huella, que borra la legada. Sin la hoja MOVIL_AUDITORIA: la auditoría se omite en silencio.",
+  "llaves": {
+    "app2": "llave-app-inventada-0002",
+    "estacionLegada": "llave-estacion-legada-inventada"
+  },
+  "llavesBajada": {
+    "app": "app2",
+    "estacion": "estacionLegada"
+  },
+  "sinHojasMovil": [
+    "MOVIL_AUDITORIA"
+  ],
+  "propiedades": {
+    "MOVIL_APP_TOKEN_HASH": null,
+    "MOVIL_STATION_TOKEN_HASH": null,
+    "MOVIL_APP_TOKEN": "llave-app-legada-inventada",
+    "MOVIL_STATION_TOKEN": "llave-estacion-legada-inventada"
+  },
+  "pasos": [
+    {
+      "nota": "login con la llave legada",
+      "post": {
+        "accion": "login",
+        "token": "llave-app-legada-inventada",
+        "correo": "bruno.ensayo@inventado.test",
+        "pin": "2468"
+      }
+    },
+    {
+      "nota": "GET referencia con la estación legada",
+      "get": {
+        "recurso": "referencia",
+        "token": "llave-estacion-legada-inventada"
+      }
+    },
+    {
+      "nota": "la llave del escenario (@app) no sirve aquí",
+      "get": {
+        "token": "@app",
+        "recurso": "dotacion"
+      }
+    },
+    {
+      "editor": "mov_abrirRegistroLlaves"
+    },
+    {
+      "nota": "registrar una huella de app borra la llave legada de app (la de estación sigue)",
+      "post": {
+        "accion": "registrarLlaves",
+        "huellaApp": "@huella:app2"
+      }
+    },
+    {
+      "nota": "la legada de app ya no entra",
+      "get": {
+        "token": "llave-app-legada-inventada",
+        "recurso": "dotacion"
+      }
+    },
+    {
+      "nota": "la de estación legada sigue",
+      "get": {
+        "recurso": "referencia",
+        "token": "llave-estacion-legada-inventada"
+      }
+    }
+  ]
+}

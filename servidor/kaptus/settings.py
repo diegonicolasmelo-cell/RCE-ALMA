@@ -54,6 +54,8 @@ INSTALLED_APPS = [
     "django_otp.plugins.otp_totp",
     "tens",
     "coordinacion",
+    "rce",
+    "movil",
 ]
 # SecurityMiddleware aplica la redirección a HTTPS, HSTS, nosniff y la política de referencia (sin él no valen).
 # Sesión, CSRF, usuario y segundo factor son para la pantalla de coordinación; la API del teléfono (POST / y
@@ -152,6 +154,63 @@ def _base_de_datos(url=None):
 
 DATABASES = {"default": _base_de_datos()}
 
+# Base clínica del RCE-KINE, aparte de la de TENS (diseño de la mudanza, 6.1). Sin DATABASE_RCE_URL el alias `rce`
+# no existe: `migrate` no crea ninguna tabla clínica y los comandos `rce_*` se niegan. Con DEBUG (desarrollo y
+# pruebas, solo datos inventados) cae en un SQLite propio. El enrutador impide que una tabla clínica nazca en la
+# base de TENS, y al revés.
+if os.environ.get("DATABASE_RCE_URL"):
+    DATABASES["rce"] = _base_de_datos(os.environ["DATABASE_RCE_URL"])
+elif DEBUG:
+    DATABASES["rce"] = {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db_rce.sqlite3",
+                        "OPTIONS": dict(_SQLITE_OPCIONES)}
+DATABASE_ROUTERS = ["rce.enrutador.EnrutadorRce"]
+# Llave de cifrado de nombre y RUT, y llave de las huellas (RUT y filas): distintas entre sí (6.3 y 6.6). Las carga
+# Manuel en el .env; si se pierde la de identidad, los nombres no se recuperan. Obligatorias en cuanto hay base clínica.
+RCE_LLAVE_IDENTIDAD = os.environ.get("RCE_LLAVE_IDENTIDAD", "")
+RCE_LLAVE_HUELLA_RUT = os.environ.get("RCE_LLAVE_HUELLA_RUT", "")
+if os.environ.get("DATABASE_RCE_URL"):
+    # Con una base clínica de verdad las llaves se exigen siempre, también con DEBUG=true: las de relleno de abajo
+    # están en el repo y cifrar con ellas un dato real sería no cifrarlo.
+    if not RCE_LLAVE_IDENTIDAD or not RCE_LLAVE_HUELLA_RUT:
+        raise ImproperlyConfigured(
+            "Con DATABASE_RCE_URL hacen falta RCE_LLAVE_IDENTIDAD y RCE_LLAVE_HUELLA_RUT."
+        )
+    if RCE_LLAVE_IDENTIDAD == RCE_LLAVE_HUELLA_RUT:
+        raise ImproperlyConfigured("RCE_LLAVE_IDENTIDAD y RCE_LLAVE_HUELLA_RUT deben ser distintas.")
+elif DEBUG:
+    # Solo sin DATABASE_RCE_URL (desarrollo y pruebas con datos inventados, en el SQLite propio).
+    RCE_LLAVE_IDENTIDAD = RCE_LLAVE_IDENTIDAD or "ensayo-no-secreto-rce_llave_identidad"
+    RCE_LLAVE_HUELLA_RUT = RCE_LLAVE_HUELLA_RUT or "ensayo-no-secreto-rce_llave_huella_rut"
+
+# Puerta del celular de kinesiología (`movil/`, mudanza etapa 4). Huellas SHA-256 (hex) de la llave de la app y de
+# la de estación (diseño 6.6); sin ellas la puerta responde PUERTA_CERRADA y nada más. Distintas de la de TENS.
+MOVIL_LLAVE_HASH = os.environ.get("MOVIL_LLAVE_HASH", "").strip().lower()
+MOVIL_LLAVE_ESTACION_HASH = os.environ.get("MOVIL_LLAVE_ESTACION_HASH", "").strip().lower()
+# Importador de gases del laboratorio (POST /rce/gases, diseño 6.6 y 6.8): SHA-256 (hex) de su llave; solo escribe
+# gases. Vacía = la puerta responde PUERTA_CERRADA. Distinta de las demás llaves.
+RCE_GASES_LLAVE_HASH = os.environ.get("RCE_GASES_LLAVE_HASH", "").strip().lower()
+if RCE_GASES_LLAVE_HASH and RCE_GASES_LLAVE_HASH in (MOVIL_LLAVE_HASH, MOVIL_LLAVE_ESTACION_HASH,
+                                                     (KAPTUS_LLAVE_HASH or "").strip().lower()):
+    raise ImproperlyConfigured("RCE_GASES_LLAVE_HASH debe ser distinta de las llaves del celular y de TENS.")
+# Pimienta del PIN del celular, propia (no la de TENS): obligatoria en cuanto la puerta tiene llave y DEBUG está apagado.
+MOVIL_PIMIENTA = os.environ.get("MOVIL_PIMIENTA", "")
+if not MOVIL_PIMIENTA:
+    if (MOVIL_LLAVE_HASH or MOVIL_LLAVE_ESTACION_HASH) and not DEBUG:
+        raise ImproperlyConfigured("Con MOVIL_LLAVE_HASH hace falta MOVIL_PIMIENTA (obligatoria con DEBUG apagado).")
+    MOVIL_PIMIENTA = "ensayo-no-secreto-movil_pimienta" if DEBUG else ""
+# Sesión del teléfono: se emite siempre; se EXIGE solo con MOVIL_EXIGIR_SESION=1 (decisión 1 del plan, bloque 5).
+MOVIL_EXIGIR_SESION = _bool("MOVIL_EXIGIR_SESION", False)
+# Primer PIN del celular (revisión G2): `temporal` (por defecto) exige el PIN temporal que emite coordinación con
+# `manage.py movil_pin_temporal <correo>`; `libre` lo deja definir a quien tenga la llave de la app (como hoy).
+MOVIL_PRIMER_PIN = "libre" if os.environ.get("MOVIL_PRIMER_PIN", "").strip().lower() == "libre" else "temporal"
+# Bloque 4a (servidor/LEEME.md, «Pantalla del RCE servida por Django»): solo lectura del corte (7.1), `token` de
+# persona en el cuerpo de /rce/api (APAGADO por defecto, revisión del PR #64 M1: vale solo la cookie; las pruebas y
+# la paridad lo encienden en kaptus/settings_pruebas.py) y la copia
+# congelada del index.html de Diego que sirve GET /rce/ (la trae `manage.py rce_pantalla_traer`).
+RCE_SOLO_LECTURA = _bool("RCE_SOLO_LECTURA", False)
+RCE_API_TOKEN_CUERPO = _bool("RCE_API_TOKEN_CUERPO", False)
+RCE_PANTALLA_INDEX = os.environ.get("RCE_PANTALLA_INDEX", "") or str(BASE_DIR / "rce" / "pantalla" / "diego" / "index.html")
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 USE_TZ = True
 TIME_ZONE = "UTC"
@@ -210,6 +269,21 @@ KAPTUS_IP_CABECERA = _ip_cabecera(os.environ.get("KAPTUS_IP_CABECERA", ""))
 KAPTUS_LIMITE_FALLOS_ORIGEN = (20, timedelta(minutes=15))
 KAPTUS_LIMITE_FALLOS_CORREO = (10, timedelta(minutes=15))
 KAPTUS_LIMITE_PETICIONES_ORIGEN = (600, timedelta(minutes=1))
+# Límite de peticiones por origen de /movil/exec (revisión M3), con clave propia `mp:o:`. Los teléfonos del hospital
+# salen por la misma IP y sincronizan cada 30 s: 1200 por minuto alcanza para 25 teléfonos con 24 peticiones cada uno.
+MOVIL_LIMITE_PETICIONES_ORIGEN = (1200, timedelta(minutes=1))
+# Lo mismo para POST /rce/api (revisión de seguridad del PR #44), con su propio contador `rce:o:`: las pantallas
+# del RCE salen por la misma IP del hospital que los teléfonos y no deben comerse el cupo de ellos (ni al revés).
+RCE_LIMITE_PETICIONES_ORIGEN = (1200, timedelta(minutes=1))
+# Tope del cuerpo de POST /rce/api, revisado ANTES de leerlo y de autenticar. La petición más grande de la pantalla
+# es REGISTRAR_FALLA_VM con la foto: el cliente la reduce a 1280 px en JPEG 0,8 (≈0,2–1 MB; en base64, ≈1,4 MB a lo
+# más); los textos más largos (historia, 20 000 caracteres) no llegan a 100 KB. 3 MB deja holgura a la foto.
+RCE_API_MAX_BYTES = 3_000_000
+# Carpeta privada de las fotos de fallas de ventiladores (REGISTRAR_FALLA_VM; Diego las guardaba en Drive). Fuera del
+# código desplegado (cada despliegue lo reemplaza) y fuera de lo que sirve el sitio; «~» se expande al usarla.
+# «NO» apaga las fotos: la falla se registra igual, pero una foto se rechaza.
+_fotos = (os.environ.get("RCE_FALLAS_FOTOS_DIR") or "~/kaptus-data/rce-fallas-fotos").strip()
+RCE_FALLAS_FOTOS_DIR = "" if _fotos.upper() == "NO" else _fotos
 
 
 def _cabecera_https(texto):
@@ -242,3 +316,7 @@ if not DEBUG:
     X_FRAME_OPTIONS = "DENY"
     SECURE_CONTENT_TYPE_NOSNIFF = True
     SECURE_REFERRER_POLICY = "same-origin"
+
+# Ensayo de traslado del RCE (`manage.py rce_ensayo_traslado`): una base VACÍA que el comando llena, comprueba y
+# vuelve a dejar vacía. Sin la variable usa un SQLite temporal (solo para datos inventados).
+RCE_BASE_ENSAYO_URL = os.environ.get("DATABASE_RCE_ENSAYO_URL", "")

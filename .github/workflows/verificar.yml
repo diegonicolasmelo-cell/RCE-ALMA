@@ -28,3 +28,6 @@ jobs:
       - run: npm run build
       # Kaptus TENS (segunda PWA); después de build, que vacía dist.
       - run: npm run build:tens
+      # Gancho del puente de guardias de Diego (bloque 4b). El puente entero necesita el repo de Diego, que no está
+      # en el CI: se corre en local (servidor/LEEME.md, «Guardias de Diego contra Django»).
+      - run: node --test scripts/guardias-django-gancho.prueba.cjs

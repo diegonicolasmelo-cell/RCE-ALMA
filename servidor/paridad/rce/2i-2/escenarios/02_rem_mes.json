@@ -1,0 +1,370 @@
+{
+ "hereda": "_comun",
+ "nombre": "02_rem_mes",
+ "descripcion": "GENERAR_REM de noviembre con activos y egresados: ingresos del mes y excluidos, egresos (fallecimiento, óbito, sin motivo, PCR), evaluaciones intermedias, sesiones, B.6, PTO, asistencias de vía aérea (intubación, reintubación, VNI, cánula) y la conciliación. Luego el mismo mes otra vez (misma fila) y octubre.",
+ "siembra": {
+  "EVOLUCIONES": [
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-11-05-Dia",
+    "ID_CAMA": "1",
+    "TURNO_KEY": "2026-11-05-Dia",
+    "FECHA": "2026-11-05",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-1",
+    "ES_INGRESO": true,
+    "PAC_NOMBRE": "Paciente Inventado Uno",
+    "EVAL_T_MRC": 40,
+    "RESP_KTR_CANT": 2,
+    "KTM_REALIZADA": true,
+    "KTM_CANT": 2,
+    "VENT_SOPORTE": "VM",
+    "VENT_VIA_AEREA": "TOT"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-11-05-Noche",
+    "ID_CAMA": "1",
+    "TURNO_KEY": "2026-11-05-Noche",
+    "FECHA": "2026-11-05",
+    "TURNO": "Noche",
+    "PATIENT_ID": "pid-inventado-1",
+    "EVAL_T_FSS": 20,
+    "KTM_IMT": true,
+    "VENT_SOPORTE": "VM",
+    "RESP_KTR_CANT": 1
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-11-06-Dia",
+    "ID_CAMA": "1",
+    "TURNO_KEY": "2026-11-06-Dia",
+    "FECHA": "2026-11-06",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-1",
+    "EVAL_T_MRC": 42,
+    "CPAX_TOTAL": 30,
+    "KTM_EMS": true,
+    "EDU_REALIZADA": true,
+    "KTM_REALIZADA": true,
+    "KTM_NIVEL_KTR": 4,
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "programada",
+    "EXT_HORA": "10:30",
+    "VENT_SOPORTE": "VNI"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-11-06-Noche",
+    "ID_CAMA": "1",
+    "TURNO_KEY": "2026-11-06-Noche",
+    "FECHA": "2026-11-06",
+    "TURNO": "Noche",
+    "PATIENT_ID": "pid-inventado-1",
+    "EVAL_T_PIM": 50,
+    "VENT_SOPORTE": "VNI",
+    "KTM_IMT": true
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-11-07-Dia",
+    "ID_CAMA": "1",
+    "TURNO_KEY": "2026-11-07-Dia",
+    "FECHA": "2026-11-07",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-1",
+    "INTUB_OCURRIO": true,
+    "INTUB_HORA": "03:15",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "si",
+    "PVE_RESULTADO": "superada",
+    "KTM_SUSPENDIDA": true
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-11-08-Dia",
+    "ID_CAMA": "1",
+    "TURNO_KEY": "2026-11-08-Dia",
+    "FECHA": "2026-11-08",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-1",
+    "VENT_SOPORTE": "VMNI",
+    "KTM_REALIZADA": true,
+    "KTM_NIVEL_KTR": 5,
+    "PVE_VAL": "si"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_2_2026-10-30-Dia",
+    "ID_CAMA": "2",
+    "TURNO_KEY": "2026-10-30-Dia",
+    "FECHA": "2026-10-30",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-2",
+    "KTM_REALIZADA": true,
+    "KTM_NIVEL_KTR": 5,
+    "VENT_SOPORTE": "VNI",
+    "PAC_NOMBRE": "Paciente Inventada Dos"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_2_2026-11-01-Dia",
+    "ID_CAMA": "2",
+    "TURNO_KEY": "2026-11-01-Dia",
+    "FECHA": "2026-11-01",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-2",
+    "ES_INGRESO": true,
+    "EVAL_T_MRC": 30,
+    "RESP_KTR_CANT": "3",
+    "TQT_CAMBIO": true,
+    "KTM_REALIZADA": true,
+    "KTM_NIVEL_KTR": 4,
+    "KTM_CANT": 0,
+    "VENT_SOPORTE": "VNI"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_2_2026-11-02-Dia",
+    "ID_CAMA": "2",
+    "TURNO_KEY": "2026-11-02-Dia",
+    "FECHA": "2026-11-02",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-2",
+    "EXT_TIPO": "sin_condiciones",
+    "KTM_EMS": true,
+    "EVAL_T_GROSOR": " "
+   },
+   {
+    "ID_EVOLUCION": "CAMA_5_2026-11-24-Dia",
+    "ID_CAMA": "5",
+    "TURNO_KEY": "2026-11-24-Dia",
+    "FECHA": "2026-11-24",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-5",
+    "ES_INGRESO": true,
+    "PAC_NOMBRE": "Paciente Inventado Cinco",
+    "PAC_EDAD": 30,
+    "RESP_KTR_CANT": -2,
+    "EXT_OCURRIO": true
+   },
+   {
+    "ID_EVOLUCION": "CAMA_9_2026-11-15-Dia",
+    "ID_CAMA": "9",
+    "TURNO_KEY": "2026-11-15-Dia",
+    "FECHA": "2026-11-15",
+    "TURNO": "Dia",
+    "RESP_KTR_CANT": 1,
+    "VENT_SOPORTE": "VNI"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_7_2026-11-28-Noche",
+    "ID_CAMA": "7",
+    "TURNO_KEY": "2026-11-28-Noche",
+    "FECHA": "2026-11-28",
+    "TURNO": "Noche",
+    "PATIENT_ID": "pid-inventado-7",
+    "ES_INGRESO": true,
+    "PAC_EDAD": "57 años",
+    "PAC_SEXO": "femenino",
+    "PAC_DIAG_REM": "Oncológicos",
+    "KTM_REALIZADA": "TRUE",
+    "KTM_CANT": "3",
+    "EVAL_T_DINAMO": 0
+   }
+  ],
+  "EVOLUCIONES_ARCHIVO": [
+   {
+    "ID_EVOLUCION": "CAMA_3_2026-11-10-Dia",
+    "ID_CAMA": "3",
+    "TURNO_KEY": "2026-11-10-Dia",
+    "FECHA": "2026-11-10",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-3",
+    "ES_INGRESO": true,
+    "PAC_EDAD": 14,
+    "RESP_KTR_CANT": 1,
+    "KTM_REALIZADA": true,
+    "KTM_CANT": 12
+   },
+   {
+    "ID_EVOLUCION": "CAMA_3_2026-11-12-Dia",
+    "ID_CAMA": "3",
+    "TURNO_KEY": "2026-11-12-Dia",
+    "FECHA": "2026-11-12",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-3",
+    "EVAL_T_HECKMATT": "2",
+    "PVE_VAL": "si"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_4_2026-11-01-Noche",
+    "ID_CAMA": "4",
+    "TURNO_KEY": "2026-11-01-Noche",
+    "FECHA": "2026-11-01",
+    "TURNO": "Noche",
+    "PATIENT_ID": "pid-inventado-4",
+    "ES_INGRESO": true,
+    "PAC_SEXO": "masculino",
+    "VENT_SOPORTE": "VNI",
+    "KTM_NIVEL_KTR": 4,
+    "KTM_REALIZADA": true
+   },
+   {
+    "ID_EVOLUCION": "CAMA_4_2026-11-02-Dia",
+    "ID_CAMA": "4",
+    "TURNO_KEY": "2026-11-02-Dia",
+    "FECHA": "2026-11-02",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-4",
+    "VENT_SOPORTE": "VM",
+    "INTUB_OCURRIO": true
+   },
+   {
+    "ID_EVOLUCION": "CAMA_4_2026-11-03-Dia",
+    "ID_CAMA": "4",
+    "TURNO_KEY": "2026-11-03-Dia",
+    "FECHA": "2026-11-03",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-4",
+    "VENT_SOPORTE": "VNI",
+    "TQT_CAMBIO": true
+   }
+  ],
+  "ARCHIVO_PACIENTES": [
+   {
+    "ID_ARCHIVO": "ARCH_3",
+    "PATIENT_ID": "pid-inventado-3",
+    "CAMA_ORIGEN": "3",
+    "NOMBRE": "Paciente Inventada Tres",
+    "FECHA_INGRESO": "2026-11-10",
+    "FECHA_EGRESO": "2026-11-20",
+    "MOTIVO_EGRESO": "Fallecimiento",
+    "EDAD": 14,
+    "SEXO": "F",
+    "DIAG_REM": "Quemados"
+   },
+   {
+    "ID_ARCHIVO": "ARCH_4",
+    "PATIENT_ID": "pid-inventado-4",
+    "CAMA_ORIGEN": "4",
+    "NOMBRE": "Paciente Inventado Cuatro",
+    "FECHA_INGRESO": "2026-11-01",
+    "FECHA_EGRESO": "2026-11-15",
+    "MOTIVO_EGRESO": "Óbito en sala",
+    "EDAD": 67,
+    "SEXO": "M",
+    "DIAG_REM": "Diagnóstico inventado"
+   },
+   {
+    "ID_ARCHIVO": "ARCH_5",
+    "PATIENT_ID": "pid-inventado-5",
+    "CAMA_ORIGEN": "5",
+    "FECHA_EGRESO": "2026-11-25",
+    "MOTIVO_EGRESO": "  ",
+    "EDAD": 30,
+    "SEXO": ""
+   },
+   {
+    "ID_ARCHIVO": "ARCH_6",
+    "PATIENT_ID": "pid-inventado-6",
+    "CAMA_ORIGEN": "6",
+    "NOMBRE": "Paciente Inventado Seis",
+    "FECHA_INGRESO": "2026-10-01",
+    "FECHA_EGRESO": "2026-11-26",
+    "MOTIVO_EGRESO": "Traslado con PCR negativa",
+    "EDAD": 80,
+    "SEXO": "m"
+   },
+   {
+    "ID_ARCHIVO": "ARCH_8",
+    "PATIENT_ID": "pid-inventado-8",
+    "CAMA_ORIGEN": "8",
+    "NOMBRE": "Paciente Inventado Ocho",
+    "FECHA_INGRESO": "2026-10-01",
+    "FECHA_EGRESO": "2026-11-27",
+    "MOTIVO_EGRESO": "Traslado a sala con apcr",
+    "EDAD": 50,
+    "SEXO": "F"
+   },
+   {
+    "ID_ARCHIVO": "ARCH_9",
+    "PATIENT_ID": "pid-inventado-9",
+    "CAMA_ORIGEN": "9",
+    "NOMBRE": "Paciente Inventada Nueve",
+    "FECHA_INGRESO": "2026-09-01",
+    "FECHA_EGRESO": "2026-10-20",
+    "MOTIVO_EGRESO": "falleció",
+    "EDAD": 77,
+    "SEXO": "F"
+   }
+  ],
+  "CAMAS_ESTADO": [
+   {
+    "ID_CAMA": "1",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-1",
+    "NOMBRE": "Paciente Inventado Uno",
+    "COD_PACIENTE": "051126Pinventadou45",
+    "FECHA_INGRESO": "2026-11-05",
+    "EDAD": 45,
+    "SEXO": "M",
+    "DIAG_REM": "ACV"
+   },
+   {
+    "ID_CAMA": "2",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-2",
+    "NOMBRE": "Paciente Inventada Dos",
+    "FECHA_INGRESO": "2026-10-28",
+    "EDAD": 82,
+    "SEXO": "F",
+    "DIAG_REM": "TEC"
+   },
+   {
+    "ID_CAMA": "7",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-7",
+    "FECHA_INGRESO": "2026-11-28",
+    "EDAD": 40,
+    "SEXO": "M"
+   }
+  ],
+  "REINTUBACIONES": [
+   {
+    "ID_REINTUB": "R1",
+    "PATIENT_ID": "pid-inventado-1",
+    "FECHA": "2026-11-07",
+    "ID_CAMA": "1",
+    "NOMBRE": "Paciente Inventado Uno"
+   },
+   {
+    "ID_REINTUB": "R2",
+    "PATIENT_ID": "pid-inventado-2",
+    "FECHA": "2026-10-29",
+    "ID_CAMA": "2"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "GENERAR_REM",
+   "datos": {
+    "anio": "2026",
+    "mes": "11"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GENERAR_REM",
+   "datos": {
+    "anio": "2026",
+    "mes": "11"
+   },
+   "token": "tok-kine1",
+   "reloj": {
+    "hora": "15:30"
+   },
+   "nota": "mismo mes: reescribe la fila"
+  },
+  {
+   "api": "GENERAR_REM",
+   "datos": {
+    "anio": "2026",
+    "mes": "10"
+   },
+   "token": "tok-kine1"
+  }
+ ]
+}

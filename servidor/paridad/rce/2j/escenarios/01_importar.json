@@ -1,0 +1,222 @@
+{
+ "nombre": "01_importar",
+ "hereda": "_comun",
+ "descripcion": "Importador de gases: emparejar por RUT (cama, egresado, dos egresos, dos camas, ceros a la izquierda, cama sin PATIENT_ID), petición repetida, error de lectura, motivos de «sin emparejar», turno de la madrugada y de la noche, venoso, PaFi derivada y en mmHg/%, valores en negrita duplicados, etiquetas en otro renglón, hora del informe; aviso en el buzón; segundo día con reintento de la bandeja; lecturas del día y de la bandeja.",
+ "siembra": {
+  "ARCHIVO_PACIENTES": [
+   {
+    "ID_ARCHIVO": "ARCH_inventado_6",
+    "PATIENT_ID": "pid-inventado-6",
+    "CAMA_ORIGEN": "6",
+    "NOMBRE": "Paciente Seis Inventado",
+    "RUT": "44.444.444-4",
+    "FECHA_INGRESO": "2026-12-01",
+    "FECHA_EGRESO": "2026-12-09"
+   },
+   {
+    "ID_ARCHIVO": "ARCH_inventado_7",
+    "PATIENT_ID": "pid-inventado-7",
+    "CAMA_ORIGEN": "7",
+    "NOMBRE": "Paciente Siete Inventado",
+    "RUT": "44.444.444-4",
+    "FECHA_INGRESO": "2026-11-01",
+    "FECHA_EGRESO": "2026-11-09"
+   },
+   {
+    "ID_ARCHIVO": "ARCH_inventado_8",
+    "PATIENT_ID": "pid-inventado-8",
+    "CAMA_ORIGEN": "8",
+    "NOMBRE": "Paciente Ocho Inventado",
+    "RUT": "77.777.777-7",
+    "FECHA_INGRESO": "2026-12-01",
+    "FECHA_EGRESO": "2026-12-09"
+   },
+   {
+    "ID_ARCHIVO": "ARCH_inventado_9",
+    "PATIENT_ID": "pid-inventado-9",
+    "CAMA_ORIGEN": "9",
+    "NOMBRE": "Paciente Nueve Inventado",
+    "RUT": "77777777-7",
+    "FECHA_INGRESO": "2026-12-05",
+    "FECHA_EGRESO": "2026-12-10"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "importador": {
+    "nuevos": [
+     {
+      "archivo": "gsa1.pdf",
+      "archivoId": "drv-1",
+      "texto": "HOSPITAL INVENTADO - LABORATORIO CLINICO\nNombre : PACIENTE INVENTADO\nRUT : 11.111.111-1\nPetición : 900001\nFecha de Ingreso : 10/12/2026 04:12:33\nFecha de Informe : 10/12/2026 05:58:10\nPH Y GASES\nGases Arteriales\npH 7.35 7.35-7.45\nPresión CO2 ** 5252 mmHg 35-45\nPresión O2 88 mmHg 80-100\nBicarbonato 24.1 mEq/L\nExceso de Base -1.2 mmol/L\nSaturación de O2 96 %\nFIO2 40 %\nPO2/FIO2 2.2 mmHg/%\nLactato 1.8 mmol/L\nHemoglobina ** 7.97.9 g/dL\nHematocrito 24 %\nRcto. Plaquetas 55 x10^3/uL\nINR 1.2\nK+ 4.1 mEq/L\nNa+ 138 mEq/L\nGlucosa 140 mg/dL\nProteína C Reactiva 12,5 mg/dL\n"
+     },
+     {
+      "archivo": "gsa2.pdf",
+      "archivoId": "drv-2",
+      "texto": "HOSPITAL INVENTADO - LABORATORIO CLINICO\nNombre : PACIENTE INVENTADO\nRUT\n:\n22.222.222 - 2\nPetición :\n900002\nFecha de Ingreso :\n10/12/2026\n03:41:37\nPH Y GASES\nGases Venosos\npH\n7.41\nPresión CO2\n40\nmmHg\nPresión O2\n\n64\nmmHg\nFIO2\n\n32\n%\nLactato\nmmol/L\nHemoglobina\n10.2\ng/dL\nHematocrito\n31\n%\n"
+     },
+     {
+      "archivo": "gsa1 copia.pdf",
+      "archivoId": "drv-3",
+      "texto": "HOSPITAL INVENTADO - LABORATORIO CLINICO\nNombre : PACIENTE INVENTADO\nRUT : 11.111.111-1\nPetición : 900001\nFecha de Ingreso : 10/12/2026 04:12:33\nFecha de Informe : 10/12/2026 05:58:10\nPH Y GASES\nGases Arteriales\npH 7.35 7.35-7.45\nPresión CO2 ** 5252 mmHg 35-45\nPresión O2 88 mmHg 80-100\nBicarbonato 24.1 mEq/L\nExceso de Base -1.2 mmol/L\nSaturación de O2 96 %\nFIO2 40 %\nPO2/FIO2 2.2 mmHg/%\nLactato 1.8 mmol/L\nHemoglobina ** 7.97.9 g/dL\nHematocrito 24 %\nRcto. Plaquetas 55 x10^3/uL\nINR 1.2\nK+ 4.1 mEq/L\nNa+ 138 mEq/L\nGlucosa 140 mg/dL\nProteína C Reactiva 12,5 mg/dL\n"
+     },
+     {
+      "archivo": "gsa3.pdf",
+      "archivoId": "drv-4",
+      "texto": "HOSPITAL INVENTADO - LABORATORIO CLINICO\nNombre : PACIENTE INVENTADO\nRUT : 33.333.333-3\nPetición : 900004\nFecha de Ingreso : 10/12/2026 04:20:00\nPH Y GASES\nGases Arteriales\npH 7.29\nPresión CO2 61 mmHg\nPresión O2 70 mmHg\nPO2 / FIO2 345\nHemoglobina 9.1 g/dL\nK+ ** 2.92.9 mEq/L\n"
+     },
+     {
+      "archivo": "gsa6.pdf",
+      "archivoId": "drv-5",
+      "texto": "HOSPITAL INVENTADO - LABORATORIO CLINICO\nNombre : PACIENTE INVENTADO\nRUT : 44.444.444-4\nPetición : 900005\nFecha de Ingreso : 08/12/2026\nFecha de Informe : 08/12/2026 05:10:00\nPH Y GASES\nGases Arteriales\npH 7.29\nPresión CO2 61 mmHg\nPresión O2 70 mmHg\nPO2 / FIO2 345\nHemoglobina 9.1 g/dL\nK+ ** 2.92.9 mEq/L\n"
+     },
+     {
+      "archivo": "roto.pdf",
+      "archivoId": "drv-6",
+      "error": "Drive no pudo convertir el PDF (500): falla inventada"
+     },
+     {
+      "archivo": "gsa sin rut.pdf",
+      "archivoId": "drv-7",
+      "texto": "HOSPITAL INVENTADO - LABORATORIO CLINICO\nNombre : PACIENTE INVENTADO\nPetición : 900007\nFecha de Ingreso : 10/12/2026 04:00:00\nPH Y GASES\nGases Arteriales\npH 7.29\nPresión CO2 61 mmHg\nPresión O2 70 mmHg\nPO2 / FIO2 345\nHemoglobina 9.1 g/dL\nK+ ** 2.92.9 mEq/L\n"
+     },
+     {
+      "archivo": "gsa rut malo.pdf",
+      "archivoId": "drv-8",
+      "texto": "HOSPITAL INVENTADO - LABORATORIO CLINICO\nNombre : PACIENTE INVENTADO\nRUT : 11.111.111-2\nPetición : 900008\nFecha de Ingreso : 10/12/2026 04:00:00\nPH Y GASES\nGases Arteriales\npH 7.29\nPresión CO2 61 mmHg\nPresión O2 70 mmHg\nPO2 / FIO2 345\nHemoglobina 9.1 g/dL\nK+ ** 2.92.9 mEq/L\n"
+     },
+     {
+      "archivo": "gsa sin fecha.pdf",
+      "archivoId": "drv-9",
+      "texto": "HOSPITAL INVENTADO - LABORATORIO CLINICO\nNombre : PACIENTE INVENTADO\nRUT : 11.111.111-1\nPetición : 900009\nPH Y GASES\nGases Arteriales\npH 7.29\nPresión CO2 61 mmHg\nPresión O2 70 mmHg\nPO2 / FIO2 345\nHemoglobina 9.1 g/dL\nK+ ** 2.92.9 mEq/L\n"
+     },
+     {
+      "archivo": "gsa sin hora.pdf",
+      "archivoId": "drv-10",
+      "texto": "HOSPITAL INVENTADO - LABORATORIO CLINICO\nNombre : PACIENTE INVENTADO\nRUT : 11.111.111-1\nPetición : 900010\nFecha de Ingreso : 10/12/2026\nFecha de Informe : 11/12/2026 01:00:00\nPH Y GASES\nGases Arteriales\npH 7.29\nPresión CO2 61 mmHg\nPresión O2 70 mmHg\nPO2 / FIO2 345\nHemoglobina 9.1 g/dL\nK+ ** 2.92.9 mEq/L\n"
+     },
+     {
+      "archivo": "gsa5.pdf",
+      "archivoId": "drv-11",
+      "texto": "HOSPITAL INVENTADO - LABORATORIO CLINICO\nNombre : PACIENTE INVENTADO\nRUT : 55.555.555-5\nPetición : 900011\nFecha de Ingreso : 10/12/2026 05:00:00\nPH Y GASES\nGases Arteriales\npH 7.29\nPresión CO2 61 mmHg\nPresión O2 70 mmHg\nPO2 / FIO2 345\nHemoglobina 9.1 g/dL\nK+ ** 2.92.9 mEq/L\n"
+     },
+     {
+      "archivo": "gsa vacio.pdf",
+      "archivoId": "drv-12",
+      "texto": ""
+     },
+     {
+      "archivo": "gsa sin peticion.pdf",
+      "archivoId": "drv-13",
+      "texto": "HOSPITAL INVENTADO - LABORATORIO CLINICO\nNombre : PACIENTE INVENTADO\nRUT : 011.111.111-1\nFecha de Ingreso : 10/12/2026 21:30\nPH Y GASES\nGases Arteriales\npH 7.29\nPresión CO2 61 mmHg\nPresión O2 70 mmHg\nPO2 / FIO2 345\nHemoglobina 9.1 g/dL\nK+ ** 2.92.9 mEq/L\n"
+     },
+     {
+      "archivo": "gsa uno bis.pdf",
+      "archivoId": "drv-14",
+      "texto": "HOSPITAL INVENTADO - LABORATORIO CLINICO\nNombre : PACIENTE INVENTADO\nRUT : 11111111-1\nFecha de Ingreso : 10/12/2026 21:30\nPH Y GASES\nGases Arteriales\npH 7.29\nPresión CO2 61 mmHg\nPresión O2 70 mmHg\nPO2 / FIO2 345\nHemoglobina 9.1 g/dL\nK+ ** 2.92.9 mEq/L\n"
+     }
+    ]
+   },
+   "nota": "primera corrida (06:30)"
+  },
+  {
+   "api": "GET_GSA_PENDIENTES",
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GET_GSA_DIA",
+   "datos": {
+    "fecha": "2026-12-10",
+    "pids": []
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GET_GSA_DIA",
+   "datos": {
+    "fecha": "2026-12-10",
+    "pids": [
+     "pid-inventado-2"
+    ]
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GET_GSA_DIA",
+   "datos": {
+    "fecha": "2026-12-08"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GET_GSA_DIA",
+   "datos": {
+    "pids": [
+     "pid-inventado-1",
+     ""
+    ]
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GET_GSA_DIA",
+   "datos": {
+    "fecha": "2026-12-10"
+   }
+  },
+  {
+   "sembrar": {
+    "CAMAS_ESTADO": [
+     {
+      "ID_CAMA": "5",
+      "PATIENT_ID": "pid-inventado-5"
+     }
+    ]
+   },
+   "nota": "la cama 5 recibe su PATIENT_ID"
+  },
+  {
+   "reloj": {
+    "fecha": "2026-12-11",
+    "hora": "06:31"
+   },
+   "importador": {
+    "nuevos": [
+     {
+      "archivo": "gsa1.pdf",
+      "archivoId": "drv-20",
+      "texto": "HOSPITAL INVENTADO - LABORATORIO CLINICO\nNombre : PACIENTE INVENTADO\nRUT : 11.111.111-1\nPetición : 900020\nFecha de Ingreso : 11/12/2026 04:05:00\nFecha de Informe : 11/12/2026 05:00:00\nPH Y GASES\nGases Arteriales\npH 7.29\nPresión CO2 61 mmHg\nPresión O2 70 mmHg\nPO2 / FIO2 345\nHemoglobina 9.1 g/dL\nK+ ** 2.92.9 mEq/L\n"
+     },
+     {
+      "archivo": "gsa8.pdf",
+      "archivoId": "drv-21",
+      "texto": "HOSPITAL INVENTADO - LABORATORIO CLINICO\nNombre : PACIENTE INVENTADO\nRUT : 77.777.777-7\nPetición : 900021\nFecha de Ingreso : 09/12/2026 10:00\nPH Y GASES\nGases Arteriales\npH 7.29\nPresión CO2 61 mmHg\nPresión O2 70 mmHg\nPO2 / FIO2 345\nHemoglobina 9.1 g/dL\nK+ ** 2.92.9 mEq/L\n"
+     }
+    ]
+   },
+   "nota": "segunda corrida: un PDF nuevo, uno de dos egresos y el reintento de la bandeja"
+  },
+  {
+   "importador": {
+    "nuevos": []
+   },
+   "nota": "tercera corrida: nada nuevo, solo la bandeja"
+  },
+  {
+   "api": "GET_GSA_PENDIENTES",
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GET_GSA_DIA",
+   "datos": {
+    "fecha": "2026-12-10",
+    "pids": [
+     "pid-inventado-5",
+     "pid-inventado-1"
+    ]
+   },
+   "token": "tok-kine1"
+  }
+ ]
+}

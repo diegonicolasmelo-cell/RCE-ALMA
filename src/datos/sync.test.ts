@@ -138,6 +138,33 @@ describe("cola de subida", () => {
     expect(r2.pendientes).toBe(0);
   });
 
+  it.each(["OCUPADO_REINTENTAR", "SESION_INVALIDA"])("%s (corte a Django, 7.1 paso 2) no descarta ni bloquea: reintenta con espera creciente hasta que sube", async (codigo) => {
+    const { api, estado, guardado } = servidorFalso();
+    estado.falla = codigo;
+    const sync = new Sincronizador(db, api, () => reloj);
+    await new Repositorio(db, sync).guardarControl(unControl());
+
+    // Tres respuestas seguidas del servidor en solo lectura: el registro sigue en la cola, pendiente.
+    for (let intento = 1; intento <= 3; intento++) {
+      const r = await sync.empujar({ forzar: true });
+      expect(r).toMatchObject({ enviados: 0, pendientes: 1, bloqueadas: 0, error: codigo });
+      const [e] = await db.cola.toArray();
+      expect(e).toMatchObject({ estado: "pendiente", intentos: intento, ultimoError: codigo, proximoIntento: reloj + esperaReintentoMs(intento) });
+    }
+    expect(esperaReintentoMs(3)).toBeGreaterThan(esperaReintentoMs(1));
+    // Mientras espera no insiste.
+    estado.llamadas = 0;
+    await sync.empujar();
+    expect(estado.llamadas).toBe(0);
+
+    // El servidor vuelve (ya en Django): sube y la cola queda vacía.
+    estado.falla = null;
+    reloj += esperaReintentoMs(3) + 1;
+    expect(await sync.empujar()).toMatchObject({ enviados: 1, pendientes: 0, bloqueadas: 0 });
+    expect(guardado.controles.size).toBe(1);
+    expect(await db.cola.count()).toBe(0);
+  });
+
   it("es idempotente: reenviar lo ya subido no duplica en el servidor", async () => {
     const { api, guardado } = servidorFalso();
     const sync = new Sincronizador(db, api, () => reloj);
@@ -269,6 +296,7 @@ describe("sincronizar ahora y el motivo del error", () => {
     expect(textoErrorSync("TOKEN_INVALIDO")).toMatch(/llaves nuevas/);
     expect(textoErrorSync("SIN_CONEXION")).toMatch(/servidor/);
     expect(textoErrorSync("RARO")).toBe("Error del servidor (RARO).");
+    expect(textoErrorSync("SESION_INVALIDA")).toMatch(/contraseña/);
   });
 });
 

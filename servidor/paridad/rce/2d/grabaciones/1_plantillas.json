@@ -1,0 +1,235 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2d",
+  "escenario": "1_plantillas",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {"respuesta":{"ok":true,"data":{"token":"«id»","firma":"MCC","minutos":30,"debeCambiarClave":false}}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "plantillas": [
+            {
+              "id": "plu_ingreso",
+              "dueno": "UNIDAD",
+              "caso": "ingreso",
+              "nombre": "Ingreso a la unidad",
+              "cuerpo": "{encabezado}\nPlan: {plan}",
+              "activo": true,
+              "actualizado": "2026-09-01 08:00:00",
+              "por": "sistema"
+            },
+            {
+              "id": "plu_general",
+              "dueno": "UNIDAD",
+              "caso": "general",
+              "nombre": "Evolución de la unidad",
+              "cuerpo": "{encabezado}\n{dia} {fase}\nPlan: {plan}",
+              "activo": true,
+              "actualizado": "2026-09-01 08:00:00",
+              "por": "sistema"
+            }
+          ]
+        }
+      }
+    },
+    {"respuesta":{"ok":false,"error":"Falta la firma dueña de la plantilla.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Falta la firma dueña de la plantilla.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Ponle un nombre a la plantilla.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"El nombre es muy largo (máx. 40).","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"La plantilla está vacía.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"La plantilla es muy larga (máx. 4000 caracteres).","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Caso desconocido: inventado","codigo":"VALIDACION"}},
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Comodín desconocido: {xx}, {otro_malo}. Los comodines se eligen del menú, no se escriben.",
+        "codigo": "VALIDACION"
+      }
+    },
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Comodín desconocido: {}. Los comodines se eligen del menú, no se escriben.",
+        "codigo": "VALIDACION"
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "id": "pl_«id»",
+          "plantilla": {
+            "id": "pl_«id»",
+            "dueno": "KU1",
+            "caso": "tqt",
+            "nombre": "Mía de TQT",
+            "cuerpo": "{encabezado}\n{TQT}\nPlan: {plan}",
+            "activo": true,
+            "actualizado": "2026-12-10 12:00:00",
+            "por": "KU1"
+          },
+          "accion": "plantilla_creada",
+          "entidad": "PLANTILLAS_EVOLUCION"
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "id": "pl_«id»",
+          "plantilla": {
+            "id": "pl_«id»",
+            "dueno": "KU1",
+            "caso": "tqt",
+            "nombre": "Mía de TQT editada",
+            "cuerpo": "{tqt}\nPlan: {plan}",
+            "activo": true,
+            "actualizado": "2026-12-10 12:05:00",
+            "por": "KU1"
+          },
+          "accion": "plantilla_editada",
+          "entidad": "PLANTILLAS_EVOLUCION"
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "No puedes editar la plantilla de otra persona: cópiala como tuya.",
+        "codigo": "NO_AUTORIZADO"
+      }
+    },
+    {"respuesta":{"ok":false,"error":"Esa plantilla ya no existe.","codigo":"NO_ENCONTRADO"}},
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave.",
+        "codigo": "NO_AUTORIZADO"
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "id": "pl_«id»",
+          "plantilla": {
+            "id": "pl_«id»",
+            "dueno": "UNIDAD",
+            "caso": "prono",
+            "nombre": "De la unidad",
+            "cuerpo": "{posicion}",
+            "activo": true,
+            "actualizado": "2026-12-10 12:05:00",
+            "por": "MCC"
+          },
+          "accion": "plantilla_creada",
+          "entidad": "PLANTILLAS_EVOLUCION"
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "id": "plu_general",
+          "plantilla": {
+            "id": "plu_general",
+            "dueno": "UNIDAD",
+            "caso": "general",
+            "nombre": "Evolución de la unidad v2",
+            "cuerpo": "{encabezado}\n{dia}\nPlan: {plan}",
+            "activo": true,
+            "actualizado": "2026-12-10 12:10:00",
+            "por": "MCC"
+          },
+          "accion": "plantilla_editada",
+          "entidad": "PLANTILLAS_EVOLUCION"
+        }
+      }
+    },
+    {"respuesta":{"ok":false,"error":"Esa plantilla no existe.","codigo":"NO_ENCONTRADO"}},
+    {"respuesta":{"ok":false,"error":"Esa plantilla no existe.","codigo":"NO_ENCONTRADO"}},
+    {"respuesta":{"ok":false,"error":"Solo el dueño de la plantilla puede retirarla.","codigo":"NO_AUTORIZADO"}},
+    {
+      "respuesta": {"ok":true,"data":{"id":"pl_«id»","accion":"plantilla_retirada","entidad":"PLANTILLAS_EVOLUCION"}}
+    },
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave.",
+        "codigo": "NO_AUTORIZADO"
+      }
+    },
+    {
+      "respuesta": {"ok":true,"data":{"id":"plu_ingreso","accion":"plantilla_retirada","entidad":"PLANTILLAS_EVOLUCION"}}
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "plantillas": [
+            {
+              "id": "plu_general",
+              "dueno": "UNIDAD",
+              "caso": "general",
+              "nombre": "Evolución de la unidad v2",
+              "cuerpo": "{encabezado}\n{dia}\nPlan: {plan}",
+              "activo": true,
+              "actualizado": "2026-12-10 12:10:00",
+              "por": "MCC"
+            },
+            {
+              "id": "pl_«id»",
+              "dueno": "UNIDAD",
+              "caso": "prono",
+              "nombre": "De la unidad",
+              "cuerpo": "{posicion}",
+              "activo": true,
+              "actualizado": "2026-12-10 12:05:00",
+              "por": "MCC"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_ENTRADA","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord1","PATIENT_ID":"","RESUMEN":"entró al modo coordinación"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"PLANTILLA_GUARDAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Falta la firma dueña de la plantilla."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"PLANTILLA_GUARDAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Falta la firma dueña de la plantilla."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"PLANTILLA_GUARDAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Ponle un nombre a la plantilla."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"PLANTILLA_GUARDAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"El nombre es muy largo (máx. 40)."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"PLANTILLA_GUARDAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"La plantilla está vacía."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"PLANTILLA_GUARDAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"La plantilla es muy larga (máx. 4000 caracteres)."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"PLANTILLA_GUARDAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Caso desconocido: inventado"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"PLANTILLA_GUARDAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Comodín desconocido: {xx}, {otro_malo}. Los comodines se eligen del menú, no se escriben."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"PLANTILLA_GUARDAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Comodín desconocido: {}. Los comodines se eligen del menú, no se escriben."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"PLANTILLA_GUARDAR","ENTIDAD":"PLANTILLAS_EVOLUCION","ID_ENTIDAD":"pl_«id»","PATIENT_ID":"","RESUMEN":"plantilla_creada"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:05:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"PLANTILLA_GUARDAR","ENTIDAD":"PLANTILLAS_EVOLUCION","ID_ENTIDAD":"pl_«id»","PATIENT_ID":"","RESUMEN":"plantilla_editada"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:05:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"PLANTILLA_GUARDAR","ENTIDAD":"PLANTILLAS_EVOLUCION","ID_ENTIDAD":"pl_«id»","PATIENT_ID":"","RESUMEN":"plantilla_creada"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:10:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"PLANTILLA_GUARDAR","ENTIDAD":"PLANTILLAS_EVOLUCION","ID_ENTIDAD":"plu_general","PATIENT_ID":"","RESUMEN":"plantilla_editada"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:20:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"PLANTILLA_RETIRAR","ENTIDAD":"PLANTILLAS_EVOLUCION","ID_ENTIDAD":"pl_«id»","PATIENT_ID":"","RESUMEN":"plantilla_retirada"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:20:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"PLANTILLA_RETIRAR","ENTIDAD":"PLANTILLAS_EVOLUCION","ID_ENTIDAD":"plu_ingreso","PATIENT_ID":"","RESUMEN":"plantilla_retirada"}
+      ],
+      "NOTIFICACIONES": [],
+      "PLANTILLAS_EVOLUCION": [
+        {"ID":"plu_general","DUENO":"UNIDAD","CASO":"general","NOMBRE":"Evolución de la unidad v2","CUERPO":"{encabezado}\n{dia}\nPlan: {plan}","ACTIVO":true,"ORDEN":2,"ACTUALIZADO":"2026-12-10 12:10:00","ACTUALIZADO_POR":"MCC"},
+        {"ID":"plu_ingreso","DUENO":"UNIDAD","CASO":"ingreso","NOMBRE":"Ingreso a la unidad","CUERPO":"{encabezado}\nPlan: {plan}","ACTIVO":false,"ORDEN":1,"ACTUALIZADO":"2026-12-10 12:20:00","ACTUALIZADO_POR":"coordinacion"},
+        {"ID":"pl_vieja","DUENO":"KU2","CASO":"tqt","NOMBRE":"Retirada","CUERPO":"{tqt}","ACTIVO":false,"ORDEN":3,"ACTUALIZADO":"2026-09-02 08:00:00","ACTUALIZADO_POR":"KU2"},
+        {"ID":"pl_«id»","DUENO":"KU1","CASO":"tqt","NOMBRE":"Mía de TQT editada","CUERPO":"{tqt}\nPlan: {plan}","ACTIVO":false,"ORDEN":4,"ACTUALIZADO":"2026-12-10 12:20:00","ACTUALIZADO_POR":"KU1"},
+        {"ID":"pl_«id»","DUENO":"UNIDAD","CASO":"prono","NOMBRE":"De la unidad","CUERPO":"{posicion}","ACTIVO":true,"ORDEN":5,"ACTUALIZADO":"2026-12-10 12:05:00","ACTUALIZADO_POR":"MCC"}
+      ]
+    },
+    "propiedades": {}
+  }
+}

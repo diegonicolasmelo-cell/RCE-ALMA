@@ -49,6 +49,11 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `HOST`, `PUERTO` | dónde escucha `tens_ensayo` (por defecto `127.0.0.1:8791`) |
 | `TZ` | zona del proceso; la e2e fija `America/Santiago` |
 | `KAPTUS_URL_PUBLICA` | dirección pública con `https://` (sin barra final) para el enlace de invitación de coordinación; sin ella `kaptus_coordinacion_crear --invitar` falla |
+| `MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH` | SHA-256 (hex) de la llave de la app del celular de kinesiología y de la de estación; vacías = `/movil/exec` responde `PUERTA_CERRADA` |
+| `MOVIL_PIMIENTA` | pimienta del PIN del celular (propia, no la de TENS); obligatoria si hay llave y `DEBUG` está apagado |
+| `MOVIL_EXIGIR_SESION` | `1` = toda acción del celular exige la sesión de `login`; apagado por defecto (la app de hoy no la manda) |
+| `MOVIL_PRIMER_PIN` | `temporal` (por defecto: el primer PIN exige el PIN temporal de `manage.py movil_pin_temporal`) o `libre` (como hoy) |
+| `RCE_GASES_LLAVE_HASH` | SHA-256 (hex) de la llave del importador de gases del laboratorio (`POST /rce/gases`, familia 2j); vacía = `PUERTA_CERRADA`; distinta de las demás llaves |
 
 ## Cuentas de coordinación (etapa 2, Tarea 4)
 Administrar se hace solo en `/coordinacion/` (diferencia 8), con una cuenta de Django que tenga el permiso
@@ -180,6 +185,1766 @@ Con `django` levanta `servidor/.venv/bin/python servidor/manage.py tens_ensayo` 
 `TZ`, espera a que responda y lo detiene al terminar. Ambos servidores dan hoy los mismos 37 puntos OK, 0 FALLA
 (9-dic-2026, con las pertenencias de la sección «PRD §9»; la escritura de «otra persona» entra como `tens3`).
 Ningún punto de la e2e depende del rechazo `PACIENTE` de los registros (no el de las pertenencias), así que no hay punto que difiera por la diferencia 1.
+
+## Base clínica del RCE-KINE: modelo y traslado (mudanza, etapa 2)
+
+Plan: `docs/superpowers/plans/2026-12-10-mudanza-etapa-2-modelo-y-traslado.md`. Diseño:
+`docs/superpowers/specs/2026-12-09-mudanza-rce-kaptus-django-design.md` (6.2, 6.3 y 6.7).
+
+**Estado: construido y probado solo con datos inventados.** La etapa 0 de la mudanza (visto bueno de Diego y de
+la jefatura) no está dada: ningún dato real entra a Django, a esta máquina ni al repo. Nada de esto está
+desplegado.
+
+La aplicación `rce` es la base de datos de cada elemento que guarda el RCE KINE 3.0:
+
+- **Una tabla por hoja y una columna por columna, con los nombres de Diego** (38 tablas, 1.267 columnas). Los
+  modelos se arman desde `rce/esquema/esquema_rce.json`, que se genera evaluando el `v2/esquema.gs` de Diego:
+
+  ```bash
+  node scripts/rce-extraer-esquema.cjs <ruta al RCE-KINE>/v2/esquema.gs <commit>
+  ```
+
+  Si Diego agrega una columna: regenerar, `python manage.py makemigrations rce` y commit. Las hojas del celular
+  (`MOVIL_*`) y `PAUTAS_APLICADAS` no están en `esquema.gs`: van en `rce/esquema/esquema_extra.json`, a mano.
+- Cada tabla es un **espejo de su hoja**: `fila` es el número de fila en la planilla. Lo que no calza con el tipo
+  declarado (un «SI» en una columna booleana, una fecha en otro formato) deja la columna vacía y se guarda tal
+  cual en `x_crudo`: no se pierde ni se arregla nada al trasladar. `x_desborde` guarda los textos cortos que no
+  caben dentro de la fila en MariaDB (decisión 10, abajo). Las columnas que el esquema no conoce van
+  cifradas en `x_extras`.
+- **Nombre, RUT y número de ficha van cifrados** campo a campo (`rce/identidad.py`, lista en
+  `rce.esquema.IDENTIDAD`), con una huella con llave del RUT para encontrar reingresos (`x_huella_rut`).
+- **Base aparte de la de TENS**: alias `rce` (`DATABASE_RCE_URL`), con enrutador. Sin esa variable no hay base
+  clínica: `migrate` no crea ninguna tabla clínica y los comandos `rce_*` se niegan. Cuando exista, sus tablas se
+  crean con `python manage.py migrate --database rce`.
+- No se trasladan: llaves, secretos, pases y cachés de las Propiedades del script; las columnas de PIN; `REM_28`;
+  `_llaves_para_rce`; `MOVIL_PENDIENTES_RCE` (tiene que llegar vacía o el traslado se frena).
+
+### Ensayo de traslado (el comando único)
+
+```bash
+cd servidor
+DEBUG=true .venv/bin/python manage.py rce_ensayo_traslado --inventados
+```
+
+Hace todo de una vez: comprueba que la base de ensayo esté **vacía**, crea las tablas, carga la exportación,
+corre las comprobaciones, **repite la carga** (no debe cambiar nada), vuelve a comprobar, **borra todas las
+tablas** y escribe que la base quedó vacía. Termina en `RESULTADO DEL ENSAYO: LIMPIO` o sale con error.
+
+- `--inventados` genera y usa el juego de datos inventados (`rce/inventados.py`, con los casos raros del mapa).
+  Con una exportación propia: `rce_ensayo_traslado <carpeta>`.
+- La base de ensayo es `DATABASE_RCE_ENSAYO_URL` (una base vacía creada en el panel: en hosting compartido no se
+  crean ni eliminan bases por SQL). Sin esa variable usa un SQLite temporal, que se elimina.
+- Se niega si la base de ensayo ya tiene tablas o si es una base configurada del servidor. Usa llaves de cifrado
+  de un solo uso. El informe **no trae valores de celdas**: solo hoja, fila, columna y cuentas.
+- `--informe archivo.txt` guarda el informe; `--muestra N --semilla S` compara celda por celda solo N filas por
+  hoja (por defecto, todas); `--ignorar-hoja HOJA` declara una hoja de la planilla que no se traslada.
+
+Las comprobaciones (6.7): hojas, filas por hoja, filas por episodio, huella por episodio con sus evoluciones,
+suma de cada columna numérica, celda por celda, censo de camas, huérfanas y propiedades. Además lista las
+**diferencias declaradas**, que no fallan: celdas fuera de tipo, columnas desconocidas o faltantes, hojas que no
+se trasladan, evoluciones con (episodio, `TURNO_KEY`) repetido. **No compara indicadores ni REM**: eso llega con
+las reglas clínicas (etapa 4) y lo dice en cada corrida.
+
+Los pasos sueltos, sobre la base clínica configurada (alias `rce`):
+
+```bash
+DEBUG=true .venv/bin/python manage.py rce_exportacion_inventada /tmp/exportacion-inventada
+DEBUG=true .venv/bin/python manage.py migrate --database rce
+DEBUG=true .venv/bin/python manage.py rce_trasladar /tmp/exportacion-inventada
+DEBUG=true .venv/bin/python manage.py rce_comprobar /tmp/exportacion-inventada
+```
+
+### Formato de la exportación (`rce-exportacion/1`)
+
+Una carpeta con `manifiesto.json` (`formato`, `generado_en`, `origen`, `hojas: {HOJA: {archivo, filas}}`), un
+`HOJA.json` por hoja (`{"hoja": …, "valores": [[…], …]}`) y, opcional, `PROPIEDADES.json`. `valores` es lo que
+entrega la API de Google Sheets (`values.get` con `UNFORMATTED_VALUE`): todas las filas con las de encabezado,
+celdas de texto, número o booleano, filas recortadas a la derecha. Las columnas se ubican por el nombre del
+encabezado. El lector con la cuenta de servicio de Google llega en la etapa 3.
+
+### Decisiones tomadas sin preguntar (pendientes de Manuel y Diego)
+
+1. D1 a D4 del diseño no están aprobadas: se aplicó «si se rechaza» (copias del nombre cifradas en cada tabla,
+   396 columnas reales en evoluciones, viva y archivo en dos tablas, sin restricción de unicidad).
+2. Indicadores y REM no se comparan en esta etapa.
+3. La conversión es estricta: nada se normaliza al trasladar; lo raro queda en `x_crudo` y se cuenta.
+4. `uuid` y `email` se guardan como texto (hay episodios provisorios `rce-<pid>`).
+5. Pases del teléfono y claves de coordinación no se trasladan (son credenciales).
+6. También se cifran `COD_HOSPITAL` y `MOVIL_REFERENCIA.dato`.
+7. El ensayo recibe una base vacía y la devuelve vacía; no crea ni elimina la base.
+8. No hay aplicación `identidad` aparte: sin D1 no hay tabla de personas.
+9. Las hojas «Histórico <año>» no entran: nadie las ha visto.
+10. **Tope de fila de MariaDB** (hallazgo del CI): el diseño dice que las 396 columnas reales de evoluciones
+    «MariaDB lo soporta». La tabla se crea y las filas normales entran, pero una fila con casi todas sus columnas
+    de texto llenas con textos de 21 a 40 bytes pasa el tope de InnoDB (8.126 bytes por fila) y MariaDB la
+    rechaza. Para que el traslado nunca se frene por eso, los textos cortos que sobran se guardan sin pérdida en
+    `x_desborde` y el informe los cuenta. Es un argumento a favor de aprobar D2 (columnas de uso frecuente
+    propias y el resto en JSON).
+
+11. `COD_PACIENTE` y `PAC_COD` quedan **sin cifrar**: el mapa de datos los marca como identificables, pero el
+    diseño cifra nombre y RUT. Cifrarlos impide buscar por ellos. **Lo decide Manuel.**
+12. El traslado **se niega** si falta una hoja del esquema o si la planilla trae una hoja desconocida (hay que
+    declararla con `--ignorar-hoja`), y no deja ignorar una hoja del esquema: así ninguna tabla queda vacía por
+    un descuido con las comprobaciones en limpio.
+
+Pendiente conocido: no hay todavía un comando para **cambiar la llave de identidad** (volver a cifrar con una
+llave nueva). Hoy, con otra llave, el traslado se detiene con error en vez de mezclar cifrados.
+
+### Qué falta y solo se puede hacer con datos reales (después de la etapa 0)
+
+- Crear en el panel las bases `ficli_rce` y `ficli_rce_ensayo`, y cargar `DATABASE_RCE_URL`,
+  `DATABASE_RCE_ENSAYO_URL`, `RCE_LLAVE_IDENTIDAD` y `RCE_LLAVE_HUELLA_RUT` (las carga Manuel).
+- Tres ensayos limpios sobre copias reales, en el servidor, en días distintos.
+- Mirar cuántas celdas caen en `x_crudo` y decidir con Diego qué se normaliza; confirmar los formatos reales
+  de fecha y hora.
+- Revisar `TURNOS`, `IMPORTAR` y las «Histórico <año>»; vaciar `MOVIL_PENDIENTES_RCE`.
+- Comparar indicadores y REM contra el simulador de Diego.
+
+## Puerta del celular de kinesiología (`movil/`)
+
+Mudanza etapa 4, bloque 1. Plan: `docs/superpowers/plans/2026-12-10-mudanza-etapa-4-contrato.md`. Inventario del
+contrato: `docs/superpowers/specs/2026-12-10-inventario-acciones-rce/A-celular.md`.
+
+### Qué atiende
+- Una sola dirección: `GET|POST /movil/exec`. Atiende el contrato de `v2/svc_movil.gs` + `webapp.gs` de Diego, sobre
+  la base clínica (alias `rce`).
+- Sin el alias `rce` (producción de hoy, sin `DATABASE_RCE_URL`) responde `SIN_BASE_CLINICA` y nada más a quien trae
+  una llave válida; sin llave válida, `PUERTA_CERRADA`.
+- Con la llave de la app: `login`, `definirPin`, `sincronizar` (hojas `MOVIL_EPISODIOS/CONTROLES/EVENTOS/APK` y
+  `paraRce`), lectura incremental (`GET ?token&desde`), dotación (`GET ?recurso=dotacion`) y las acciones que pasan
+  al RCE: `historias`, `inventario`, `ubicarEquipos`, `ingresoRce`, `egresoRce`, `altaEquipo`, `fichaEquipo`,
+  `misCamas`, `guardarHistoria`.
+- Con la llave de estación (el PC): `guardarReferencia`, `purgarReferencia` y `GET ?recurso=referencia`.
+- `registrarLlaves` y `registrarEstacion` responden siempre `REGISTRO_CERRADO`.
+- El enlace con el RCE es interno (no hay HTTP entre los dos). Lo enciende la fila de CONFIG `KAPTUS_ENLACE_ACTIVO`.
+  `sincronizar` pasa `paraRce` a `rce/logica/kaptus_lote.py` (`desdeKaptus`); las acciones sueltas van a
+  `rce/logica/kaptus_acciones.py`. Lo que no entra queda en la cola `MOVIL_PENDIENTES_RCE`.
+- Código: `movil/` (puerta, ingreso, registros, acciones, enlace, accesos, dotación) y `rce/logica/` (`repo`,
+  `fechas`, `config`, `candado`, `auditoria`, `ids`, `js`, `camas`, `equipos`, `turnos`, `kaptus_lote`,
+  `kaptus_acciones`).
+
+### Cómo se prueba
+```bash
+cd servidor
+.venv/bin/pytest -q movil/ rce/pruebas/test_logica_*.py   # la puerta y la lógica del RCE
+.venv/bin/pytest -q movil/pruebas/test_paridad.py          # los 17 escenarios contra las grabaciones
+```
+- La paridad repite cada escenario de `paridad/movil/escenarios/` contra `/movil/exec` y lo compara con lo que grabó
+  el oráculo (el código real de Diego en Node). Detalle en `paridad/movil/LEEME.md`.
+- Comprobar que el oráculo sigue dando lo mismo (desde la raíz del repo; necesita el clon de RCE-KINE en
+  `RCE_KINE_DIR`, por defecto `~/Developer/RCE-KINE`):
+  ```bash
+  npm run movil:oraculo -- comprobar
+  ```
+  Sale con código 1 si alguna grabación cambió (por ejemplo, porque Diego cambió su código).
+- Regrabar, solo si el cambio de Diego es aceptado: `npm run movil:oraculo -- grabar` y volver a correr la paridad.
+- Las pruebas `solo_mariadb` corren con `KAPTUS_PRUEBAS_DB=mysql://…` (como el trabajo de CI).
+- Los cinco puntos de «En qué fijarse al revisar» del plan tienen su prueba en `movil/pruebas/test_revision.py`.
+- `movil/pruebas/test_leeme.py` falla si esta sección deja de nombrar una diferencia o una regla.
+
+### Variables nuevas
+Solo los nombres (los valores los carga quien despliega; ver la tabla de variables y `.env.example`):
+`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`. Usa además las que ya
+existían: `DATABASE_RCE_URL`, `KAPTUS_ORIGENES`, `KAPTUS_IP_CABECERA`. `RCE_KINE_DIR` es solo del oráculo.
+
+### Registro de accesos (diseño 6.3)
+Cada petición cuya respuesta entrega nombre o RUT de un paciente deja **una** fila en `rce.RegistroAcceso`
+(`rce_x_registro_acceso`, base clínica): `en` (la hora de la petición), `quien` (correo de la sesión; si no hay, el
+`correo` del cuerpo; si no, vacío), `desde` (el origen de `tens.vistas.origen_de`, nada más), `accion` y `episodios`
+(los `PATIENT_ID` que salieron). Código: `movil/accesos.py` y `puerta._con_registro`. Pruebas: `movil/pruebas/test_accesos.py`.
+- Entregan identidad: `historias` (`pacientes[]` con nombre o RUT) e `ingresoRce` (`paciente{nombre, rut}`, también
+  con `sin_cambios`), las dos solo con sus interruptores encendidos. Si el censo del RCE no trae el episodio de una cama, se anota `cama:N`.
+- No la entregan: `egresoRce`, `guardarHistoria` (el texto vuelve anonimizado), `inventario`, `ubicarEquipos`,
+  `altaEquipo`, `fichaEquipo`, `misCamas`, `sincronizar`, la lectura, la dotación (nombres del personal, no de
+  pacientes) y `login`. El nombre provisorio «Sin nombre · cama N» no cuenta como nombre.
+- `?recurso=referencia` no se registra: devuelve el bloque cifrado en el PC, no nombre ni RUT en claro.
+- Sin nombre ni RUT en la respuesta (interruptores apagados, cama vacía, error) no hay fila.
+- Si la fila no se puede escribir, la petición responde `ERROR_INTERNO` y la identidad no sale. Lo que la acción ya
+  escribió en el RCE queda (un reintento de `ingresoRce` responde `sin_cambios` y sí queda registrado).
+- La paridad no lo ve: el volcado final solo trae hojas del RCE y del celular.
+
+### Decisiones tomadas sin preguntar (puerta del celular)
+Las nueve de la sección 6 del plan (todas se pueden revertir):
+
+1. **Plan 1.** La sesión del teléfono se emite pero no se exige: `login` devuelve `sesion` y `vence`; con
+   `MOVIL_EXIGIR_SESION` encendido se exige. Apagado hasta que la app la mande (bloque 5). El bloqueo a los 5 fallos
+   y el límite de intentos rigen desde ya.
+2. **Plan 2.** El PIN no se muda: vive en `movil.Credencial` (hasher de Django más `MOVIL_PIMIENTA`). En el corte
+   cada persona define su PIN de nuevo. El hueco del primer PIN ya no queda para el bloque 4: lo cierra la
+   decisión 22 (PIN temporal de coordinación).
+3. **Plan 3.** `registrarLlaves` y `registrarEstacion` responden `REGISTRO_CERRADO`: las llaves van al `.env`.
+4. **Plan 4.** D5 (rol que el sistema no reconoce) no se aplica: el servidor solo trata distinto al médico, como hoy.
+5. **Plan 5.** Los interruptores `KAPTUS_NOMBRES_CELULAR` y `KAPTUS_RUT_CELULAR` valen apagado si falta su fila.
+6. **Plan 6.** Una sola dirección para el celular: `/movil/exec`.
+7. **Plan 7.** El oráculo es `svc_movil.gs` de Diego, no `backend/apps-script/Codigo.gs` de este repo.
+8. **Plan 8.** Los defectos de hoy se portan tal cual y se listan abajo; arreglarlos lo decide Diego.
+9. **Plan 9.** Las utilidades de editor de `svc_movil.gs` no se portan, salvo `limpiarTodo` (`movil/editor.py`), que
+   la paridad necesita; no tiene puerta HTTP.
+
+Las que tomaron los agentes al construir:
+
+10. Las propiedades protegidas (6.2) son la tabla `PropiedadScript` que ya llena el traslado (con un campo
+    `actualizado` nuevo), no un modelo aparte: otra tabla dejaría sin ver las propiedades trasladadas. Solo admite
+    claves de datos (`esquema.propiedad_se_traslada`); una llave o secreto se rechaza.
+11. Los candados (`LockService`) son filas de una tabla propia `rce_x_candado` tomadas con `SELECT … FOR UPDATE`
+    dentro de la transacción. En SQLite la espera es la de la conexión (10 s), no la pedida.
+12. Un solo candado, «movil», para todo: el celular, el lote del enlace y las funciones de camas y equipos. En Apps
+    Script `conLock`, `_pulseConLock` y los `tryLock` de `svc_movil` son el mismo candado del script.
+13. Pimienta propia `MOVIL_PIMIENTA` (no la de TENS): cada cliente con sus secretos (6.6).
+14. Con `MOVIL_EXIGIR_SESION` encendido, las acciones con la llave de estación (identidad, desde un PC) no exigen
+    sesión; las de la llave de la app, todas salvo `login` y `definirPin`.
+15. Bloqueo de 15 min al 5.º fallo seguido también en `definirPin` (un PIN actual errado cuenta como fallo). El
+    límite por origen y por correo usa `tens.limite` con claves propias (`mf:o:`, `mf:c:#`) y los mismos topes que TENS.
+16. `MOVIL_AUDITORIA` gana tres acciones nuevas: `login_bloqueado`, `pin_bloqueado` y `pin_fallido`.
+17. La cola `MOVIL_PENDIENTES_RCE` es la tabla `rce_x_pendiente_rce` (modelo `rce.PendienteRce`, base clínica,
+    misma transacción que el resto). No se traslada y debe llegar vacía al corte.
+18. La marca de 60 s de las correcciones del RCE va en la caché de Django (no es dato clínico) y se mide con el reloj
+    del servidor.
+19. Registro de accesos: se escribe después de la acción, sin una transacción que la envuelva, para no cambiar cómo
+    responde el RCE cuando la base está ocupada. Una cama sin episodio en el censo queda como `cama:N`.
+20. **Desviación declarada del plan (sección 5, punto 3).** El plan dice que dos teléfonos a la vez no duplican
+    filas porque «la base lo impide con una restricción». Lo construido no usa una restricción de unicidad: usa el
+    candado «movil» (una fila de `rce_x_candado` tomada con `SELECT … FOR UPDATE`) y, bajo él, revisa si el `id` ya
+    está. Las tablas espejo de las hojas (`MOVIL_*`, `KAPTUS_*`) no pueden llevar una restricción única: el traslado
+    de los datos reales de la planilla, que sí traen duplicados, fallaría. Lo fijan `movil/pruebas/test_revision.py`
+    (candado simulado en SQLite y candado real en MariaDB, `solo_mariadb`) y la paridad.
+21. **Revisión G1.** `ingresoRce` sobre una cama ocupada devolvía nombre y RUT de la base aunque los interruptores
+    estuvieran apagados. Ahora la respuesta (ramas `ingresado`, `completado` y `sin_cambios`) usa los mismos
+    interruptores que `historias`: nombre y edad con `KAPTUS_NOMBRES_CELULAR`, RUT con `KAPTUS_RUT_CELULAR`; sin la
+    fila, apagado. A diferencia de `historias`, el RUT no exige además `SYNAPSE_URL`/`LIS_URL` (así la paridad,
+    que no los siembra, no cambia). El nombre provisorio sale siempre. Con ambos apagados no hay fila de accesos.
+22. **Revisión G2: primer PIN con PIN temporal.** Ajuste `MOVIL_PRIMER_PIN`: `temporal` (por defecto) o `libre`
+    (como hoy). Con `temporal`, una cuenta sin PIN define el primero solo si `pinActual` es un PIN temporal vigente.
+    Lo emite coordinación con `manage.py movil_pin_temporal <correo>`: 6 dígitos al azar, se muestra UNA vez por la
+    salida, vale 24 h, en la base queda solo su hash con la pimienta, cierra las sesiones del correo y deja
+    `pin_temporal` en `MOVIL_AUDITORIA` (sin el PIN). Sirve también para un PIN olvidado. El temporal no sirve para
+    `login` (`PIN_NO_DEFINIDO`); los fallos contra él cuentan para el bloqueo. Sin temporal vigente, `definirPin`
+    responde `PIN_ACTUAL_INCORRECTO` (sin contar fallo: no hay nada que adivinar). La paridad usa `libre` (regla
+    `primer_pin_libre`). **Pendiente para el bloque 5:** comprobar que la app de hoy deja escribir el PIN temporal
+    como «PIN actual» al definir el primero. Si no lo deja, el corte usa `libre` solo durante la ventana de
+    enrolamiento: lo deciden Manuel y Diego.
+23. **Revisión M1: con la sesión exigida nadie firma como otro.** Con `MOVIL_EXIGIR_SESION` encendido, todo ítem
+    de `paraRce` debe traer `autor` igual al correo de la sesión, todo registro (`episodios`, `controles`,
+    `eventos`, `apk`) algún autor (`rutAutor`, `rutTitular` o `autor`) igual a ese correo, y las acciones que firman
+    (`ubicarEquipos`, `ingresoRce`, `egresoRce`, `altaEquipo`, `fichaEquipo`, `misCamas`, `guardarHistoria`) su
+    `correo`. Si falta o difiere: `SESION_INVALIDA` y no se escribe nada. La `firma` que manda el cliente en
+    `paraRce` se descarta: la calcula el servidor desde el autor. Con el ajuste apagado, como hoy.
+24. **Revisión M2: diferencias por escenario sin tapar subárboles.** Toda entrada de `paridad/movil/diferencias.json`
+    lleva `esperadoDjango` con el valor exacto (o `sinEsperado` con motivo). Una prueba de humo comprueba que un
+    valor distinto bajo las rutas del 04 y del 16 hace fallar la paridad. Alterar solo la grabación bajo una ruta
+    declarada no se puede detectar (esa diferencia está declarada): lo que se vigila es lo que da Django.
+25. **Revisión M3: límite de peticiones por origen.** `/movil/exec` cuenta toda petición (GET y POST, también la
+    cortada) con `tens.limite`, clave propia `mp:o:<origen>` y umbral propio `MOVIL_LIMITE_PETICIONES_ORIGEN` =
+    1200 por minuto (en `kaptus/settings.py`, no en el `.env`). Por qué ese número: los teléfonos del hospital salen
+    por la misma IP y sincronizan cada 30 s; 25 teléfonos × 2 ciclos por minuto × hasta 24 peticiones por ciclo
+    caben. Pasado el tope: `OCUPADO_REINTENTAR` (la app reintenta). La paridad lo sube a un millón (regla
+    `limite_de_peticiones`). El de TENS (600, clave `p:o:`) sigue aparte.
+26. **Aislamiento READ COMMITTED también en el alias `rce`.** El candado y el reintento del número de fila de
+    `repo.insertar` necesitan ver lo que otra conexión ya confirmó. `kaptus/settings.py` arma las dos bases con
+    `_base_de_datos`, que en MariaDB pone `isolation_level: read committed`. Lo fija
+    `rce/pruebas/test_aislamiento.py` (configuración, y en MariaDB la sesión real). No cambiar a REPEATABLE READ.
+27. **Revisión M4: el bloqueo se acepta con su riesgo.** Quien tenga la llave de la app (va dentro de la app
+    publicada) puede mandar 5 PIN errados contra el correo de un kine y bloquearlo 15 min, y repetirlo cada 15 min
+    para dejarlo fuera del turno. A la inversa, el contador vuelve a 0 tras cada bloqueo (5 intentos cada 15 min,
+    unos 480 al día por cuenta) y el PIN mínimo es de 4 caracteres, como hoy. Es el bloqueo estándar que pide el
+    diseño (6.5) y no se cambia. Mitigaciones: el límite de fallos por origen y por correo (`mf:o:`, `mf:c:#`), el
+    límite de peticiones por origen (decisión 25) y la auditoría `login_fallido`/`pin_fallido` en `MOVIL_AUDITORIA`,
+    que deja ver el ataque. Escalar el tiempo, bloquear por (correo, origen) o pedir 6 dígitos queda para Manuel y Diego.
+
+### Diferencias deliberadas con `svc_movil.gs`
+Lista única: es `movil/puerta.py::DIFERENCIAS`, en el mismo orden y con el mismo texto. Las diferencias por escenario
+de `paridad/movil/diferencias.json` citan estos números.
+
+1. Una excepción responde {ok:false,error:'ERROR_INTERNO'} sin `detalle`: los errores no devuelven datos.
+2. POST sin llave válida (o con JSON ilegible) responde PUERTA_CERRADA directo: Pulse es otra puerta (bloque 3).
+3. GET sin token ni recurso responde PUERTA_CERRADA: Django no sirve aquí la página de Apps Script.
+4. registrarLlaves y registrarEstacion responden siempre REGISTRO_CERRADO: las llaves van al .env (decisión 3).
+5. Las llaves se comparan por su huella en tiempo constante; sin MOVIL_LLAVE_HASH la puerta está cerrada.
+6. login bloquea 15 min al 5.º fallo seguido (USUARIO_BLOQUEADO + minutos), tiene límite por origen y por correo
+   (OCUPADO_REINTENTAR) y devuelve además `sesion` y `vence` (decisiones 1 y 2).
+7. definirPin respeta el bloqueo, un PIN actual errado cuenta como fallo y cambiar el PIN cierra las sesiones del
+   correo.
+8. El PIN vive en movil.Credencial con el hasher de Django más MOVIL_PIMIENTA; no se muda el de la planilla.
+9. sincronizar, guardarReferencia y purgarReferencia escriben en UNA transacción: un lote > 200, un registro sin id o
+   un DATO_NO_CIFRADO a mitad del lote no dejan nada escrito (hoy queda escrito lo anterior).
+10. purgarReferencia borra todas las filas del episodio y ninguna otra (hoy borra solo la última si la planilla trae
+    duplicadas, y con un id repetido en el pedido borraría también la fila que sube a su lugar).
+11. Si el reenvío al RCE lanza, `rce` es {estado:'error'} sin `detalle`.
+12. El enlace con el RCE es una llamada interna: desaparece KAPTUS_SERVIDOR_TOKEN y RCE_SIN_RESPUESTA no lleva `http`.
+13. Con MOVIL_EXIGIR_SESION=1 toda acción con la llave de la app (salvo login y definirPin) exige `sesion` y que los
+    autores declarados sean el de la sesión (SESION_INVALIDA); además todo ítem de paraRce trae `autor`, todo registro
+    algún autor y las acciones que firman su `correo`, y la `firma` del cliente se descarta (la pone el servidor).
+    Apagado por defecto: igual que hoy.
+14. Sin la base clínica (alias `rce`) toda petición con una llave válida responde SIN_BASE_CLINICA y nada más; sin
+    llave válida, PUERTA_CERRADA.
+15. historias e ingresoRce dejan una fila en el registro de accesos (diseño 6.3) cuando entregan nombre o RUT; si la
+    fila no se puede escribir, responden ERROR_INTERNO y la identidad no sale.
+16. KAPTUS_NOMBRES_CELULAR y KAPTUS_RUT_CELULAR valen apagado si falta su fila en CONFIG (decisión 5; hoy, encendido).
+17. Del lado del RCE, la parte del lote de desdeKaptus que va bajo candado y cada función de camas y equipos corren en
+    una transacción: un error a mitad no deja nada escrito, y el mensaje lleva solo el tipo de error (hoy queda lo
+    escrito y el mensaje).
+18. Los recortes de texto cuentan unidades UTF-16 como `slice` de JS, pero sin dejar medio carácter suelto.
+19. ingresoRce, en sus tres ramas, entrega nombre y edad solo con KAPTUS_NOMBRES_CELULAR encendido y RUT solo con
+    KAPTUS_RUT_CELULAR encendido (hoy los entrega siempre).
+20. Con MOVIL_PRIMER_PIN=temporal (por defecto) el primer PIN exige como pinActual un PIN temporal vigente de
+    coordinación (`manage.py movil_pin_temporal`); sin él, PIN_ACTUAL_INCORRECTO. El temporal no sirve para login
+    (PIN_NO_DEFINIDO). Hoy el primer PIN lo define cualquiera con la llave de la app (MOVIL_PRIMER_PIN=libre).
+21. Toda petición cuenta por origen (MOVIL_LIMITE_PETICIONES_ORIGEN, 1200 por minuto); pasado el tope responde
+    OCUPADO_REINTENTAR. Hoy no hay límite.
+22. Con RCE_SOLO_LECTURA=1 (corte, diseño 7.1) las acciones que escriben responden OCUPADO_REINTENTAR sin escribir;
+    login, definirPin y las lecturas siguen. Una sesión abierta en la pantalla del RCE no sirve en el celular.
+
+### Reglas de equivalencia de la paridad
+Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
+- `llaves_en_el_env`: MOVIL_APP_TOKEN_HASH / MOVIL_STATION_TOKEN_HASH (o las legadas en claro, por su SHA-256) son
+  MOVIL_LLAVE_HASH / MOVIL_LLAVE_ESTACION_HASH del .env; MOVIL_PIN_PEPPER es MOVIL_PIMIENTA.
+- `registro_de_llaves_es_cargar_el_env`: un registrarLlaves/registrarEstacion que el oráculo acepta equivale a que
+  Manuel cargue esa huella en el .env: el corredor la aplica tras el paso (Django responde REGISTRO_CERRADO,
+  diferencia declarada).
+- `enlace_sin_llave`: sin KAPTUS_SERVIDOR_TOKEN el enlace está apagado: en Django, CONFIG KAPTUS_ENLACE_ACTIVO vale
+  TRUE solo si el escenario lo enciende Y tiene esa propiedad.
+- `secretos_no_son_propiedades`: en `final.propiedades` solo se comparan las propiedades de datos
+  (esquema.propiedad_se_traslada); llaves, pimientas, Pulse y el registro de llaves no.
+- `pin_en_credencial`: sal/hashPin de MOVIL_USUARIOS se comparan como «tiene PIN y cuál de los del escenario»: en
+  Django salen de movil.Credencial.
+- `login_con_sesion`: un login correcto de Django trae además `sesion` y `vence`: se quitan antes de comparar.
+- `error_interno_sin_detalle`: el `detalle` de ERROR_INTERNO del oráculo no se compara (Django no lo devuelve).
+- `editor_sin_equivalente`: mov_abrirRegistroLlaves no existe en Django (el registro está cerrado): el paso responde
+  igual que el oráculo y no hace nada.
+- `hoja_movil_ausente`: una hoja MOVIL_* que el escenario no crea (sinHojasMovil) existe siempre en Django: no se
+  compara su volcado.
+- `ids_al_azar`: uuid y uid de Django salen de un generador IDSIMnnnnZ y se enmascaran como «id», igual que el
+  oráculo.
+- `config_sembrada`: la hoja CONFIG real trae las filas que siembra Diego (_sembrar): KAPTUS_NOMBRES_CELULAR y
+  KAPTUS_RUT_CELULAR en TRUE salvo que el escenario las cambie. El simulador no las tiene y usa el mismo TRUE por
+  defecto; Django sin la fila las da por apagadas (decisión 5).
+- `json_ralo_del_simulador`: en las hojas del RCE, una columna *_JSON se compara leída y sin sus valores vacíos: el
+  simulador de Diego guarda las filas ralas (solo las claves escritas) y la planilla real y Django tienen todas las
+  columnas (p. ej. la foto de la cama en DESEGRESO_JSON).
+- `primer_pin_libre`: el oráculo deja definir el primer PIN a quien tenga la llave de la app: la corrida usa
+  MOVIL_PRIMER_PIN=libre (en Django el valor por defecto es `temporal`, revisión G2).
+- `limite_de_peticiones`: el oráculo no limita peticiones por origen: la corrida sube MOVIL_LIMITE_PETICIONES_ORIGEN a
+  un millón por minuto (revisión M3).
+- `reloj_fijo`: dentro de un paso la hora es fija (tens.reloj.ahora devuelve la hora del escenario), como el SIM.
+
+### Comportamientos de Diego portados tal cual (para que él decida)
+Parecen defectos, pero se portaron igual (decisión 8 del plan). La lista larga, con su escenario, está en
+`paridad/movil/LEEME.md` («Sorpresas del código de Diego»).
+- `guardarHistoria`, `fichaEquipo`, `misCamas` y `ubicarEquipos` no frenan al médico.
+- La historia tiene tope de 1000 caracteres en el celular y de 20000 en el RCE.
+- El celular acepta camas 1 a 40; el RCE, 1 a `NUM_CAMAS` + 2.
+- `historias` descarta campos que el RCE manda: `diagnostico`, `ingreso`, `dias`, `turnoPlan`, `tqtTipo`, `metas`.
+- El reenvío de un `EGRESO` vuelve a procesarse y se rechaza con `PACIENTE_YA_NO_ESTA` (no se guarda como evento).
+- `TRASLADO` sin `pid`: la cama se mueve, pero el evento queda en la cama de origen y se rechaza `CAMA_VACIA`.
+- `avisosEquipos` no llega al teléfono; dos VM a una cama rechazan el lote de equipos en silencio.
+- Los ítems rechazados por el RCE no se reintentan; `rce_sin_candado` deja en la cola ítems ya entregados.
+- `desde` compara texto contra el `registradoEn` que manda el teléfono.
+- `purgarReferencia` puede borrar la fila `_verificacion`.
+- `ingresoRce`: el RUT manda sobre el `pid`; un RUT con dígito malo pasa el celular y lo frena el RCE.
+- Los interruptores `KAPTUS_NOMBRES_CELULAR` y `KAPTUS_RUT_CELULAR` están encendidos con todo valor que no sea
+  `FALSE` (también `0`, `NO` o `APAGADO`). Sin la fila, apagados (también en `config.POR_DEFECTO`, revisión m4).
+
+### Qué no cubre el oráculo
+No se alcanzan sin tocar el código de Diego; los cubren pruebas propias o quedan sin cubrir:
+- `rce.estado: "error"` (excepción en el reenvío) y `RCE_SIN_RESPUESTA`: pruebas propias en `movil/pruebas/`.
+- `DEMASIADOS` de `desdeKaptus` (el celular topa en 200) y `OCUPADO` de las acciones sueltas del RCE.
+- `NO_SE_INGRESO`, `NO_SE_EGRESO`, `NO_SE_GUARDO`, `NO_SE_CREO`, `SIN_INVENTARIO` (fallas internas del RCE).
+- La coerción de tipos de Sheets, la concurrencia real y las cuotas de Apps Script.
+- La puerta Pulse (bloque 3) y las funciones de editor de limpieza por paciente, antiguos y migración.
+- Los escenarios corren siempre con los interruptores encendidos (regla `config_sembrada`) y sin exigir sesión:
+  los casos apagados y con sesión están en las pruebas propias.
+
+### Pendientes menores de la revisión
+Hallazgos menores de la revisión independiente del bloque 1 que no se arreglaron (los arreglados: m2, m3, m4, m6):
+- m1: con la sesión exigida, los GET llevan `?sesion=…` en la URL y queda en los logs del hosting (pide cambiar la app).
+- m5: `rce_perdido` vuelca en `MOVIL_AUDITORIA` el JSON completo de los ítems perdidos (texto libre clínico); es paridad.
+- m7: la nota del paso 4 de `09_efectos_egreso.json` dice «confirmado sin efecto», pero se graba `PACIENTE_YA_NO_ESTA`
+  (corregirla obliga a regrabar con el clon de RCE-KINE).
+- m8: el alta del lote (`kaptus_lote._alta`) mira `PATIENT_ID` y egresa en pasos sin un candado común (igual que Diego).
+- `login_bloqueado` escribe una fila de auditoría por cada intento durante el bloqueo: una ráfaga la llena.
+
+### Qué depende de datos reales o de Diego
+- De datos reales: los valores vivos de CONFIG (`KAPTUS_NOMBRES_CELULAR`, `KAPTUS_RUT_CELULAR`, `NUM_CAMAS`,
+  `KAPTUS_ENLACE_ACTIVO`), la dotación real, la prueba de la meta 7 con un teléfono real y la medición del hosting.
+- De Diego: el visto bueno del diseño (etapa 0), D1 a D5, si Pulse sigue en uso, qué defectos de la lista de arriba
+  se arreglan, el congelamiento de su versión (6.9) y el interruptor de solo lectura del Apps Script.
+
+## Pantalla del RCE: `POST /rce/api` (bloque 2 de la etapa 4)
+
+`rce/api/`: el despachador `api(accion, datos, token)` de `v2/api.gs` (commit de Diego 499358a), `autorizar`, la
+auditoría `AUDIT_LOG` (`_auditar`, con `<ACCION>_RECHAZADO`) y un **registro por familias** (`rce/api/registro.py`):
+las 99 acciones de `api.gs` quedan declaradas en 2a…2j; una familia se porta creando su módulo en
+`rce/api/acciones/` con `@accion("NOMBRE", auditada=…, identidad=…)`, sin tocar el despachador. Una acción declarada
+sin función responde `{ok:false, codigo:'INTERNO', error:'La acción "X" todavía no está en este servidor (familia
+2c de la mudanza).'}`. Paridad: `servidor/paridad/rce/LEEME.md` (`node scripts/rce-oraculo.cjs …`).
+
+Familia 2a portada: GET_LOGIN_INFO, WHOAMI, GET_BOOT, GET_CONFIG_UI, GET_CATALOGO, GET_FECHA_HOY, SET_BANNER,
+AGREGAR_FASE, GET_DOCUMENTOS, GET_HISTORICOS. Para GET_BOOT se portaron también las lecturas que agrega
+(`rce/logica/`: `camas.obtener_todas_las_camas`, `evoluciones.obtener_evos_del_dia` y `plantillas_listar`,
+`notificaciones` (buzón, versión vista y la campana `alertas_unidad`), `dispositivos`, `cierre`, `catalogos`,
+`kinesiologos`); las familias 2c, 2d y 2f las reutilizan para GET_TODAS_CAMAS, GET_EVOS_DEL_DIA, GET_PLANTILLAS,
+GET_ALERTAS y GET_NOTIFICACIONES.
+
+### Decisiones tomadas sin preguntar (bloque 2a)
+
+1. **El `token` es una sesión de persona** (correo + PIN, la tabla `movil.Sesion`: diseño 6.5, dotación unificada),
+   no un ID token de Google: se guarda solo su huella y vence en el corte de turno. La firma sale de KINESIOLOGOS
+   (correo ACTIVO). El ingreso con PIN en la pantalla llega con el bloque 4; mientras, la sesión la abre el login del
+   celular. Los mensajes de error son los de Diego (la pantalla reabre el ingreso con «Sesión no válida»).
+2. **CONFIG AUTH_DEV_MODE no abre la puerta** (la puerta abierta de la marcha blanca no se porta, diseño 6.5).
+3. La firma se lee en cada petición, sin el caché de 5 minutos de Diego: dar de baja a alguien rige al instante.
+4. GET_DOCUMENTOS responde NO_ENCONTRADO («siguen en Drive»): el reemplazo de la carpeta de Drive queda para decidir.
+5. Una excepción responde `Error en <ACCION>: <tipo>` (INTERNO), sin el mensaje (puede traer datos); al log, solo
+   el tipo.
+6. GET_BOOT deja UNA fila en el registro de accesos (6.3) con los episodios cuyas camas traen NOMBRE o RUT y cuyas
+   evoluciones del día traen PAC_NOMBRE (acción `rce:GET_BOOT`).
+7. Un número que no es finito (NaN de JS, p. ej. días con una fecha imposible) sale como `null`, como JSON.stringify.
+8. Transporte: solo POST, HTTP 200 siempre, cuerpo leído como texto; JSON ilegible → `Petición inválida.`
+   (VALIDACION); sin la base clínica → SIN_BASE_CLINICA. Sin CORS (la pantalla se servirá desde el mismo Django,
+   bloque 4). Límite por origen y tope de cuerpo: ver «Revisión de seguridad del PR #44».
+9. NOVEDADES (los textos de «Novedades de la versión») se copió tal cual a `rce/logica/novedades.json`.
+10. SET_BANNER, AGREGAR_FASE y la versión vista siguen sin candado, como en Diego.
+
+### Revisión de seguridad del PR #44 (arreglos sobre 2a)
+
+- **Registro de acceso sin PATIENT_ID:** una cama con NOMBRE o RUT, o una evolución con PAC_NOMBRE, sin PATIENT_ID
+  deja en la fila de GET_BOOT el marcador `sin-pid:cama:<ID_CAMA>` o `sin-pid:evo:<ID_CAMA>`.
+- **Límite por origen:** toda petición a `/rce/api` cuenta con la clave propia `rce:o:<origen>` y
+  `RCE_LIMITE_PETICIONES_ORIGEN` (1200 por minuto, el mismo umbral que `/movil/exec`, contador aparte para que
+  pantallas y teléfonos detrás de la IP del hospital no se coman el cupo). Pasado: `{ok:false,
+  codigo:'OCUPADO_REINTENTAR'}`. Va antes de leer el cuerpo y de autenticar; con la base ocupada no corta.
+- **Tope de cuerpo:** `RCE_API_MAX_BYTES` = 3 000 000 bytes, revisado por `Content-Length` ANTES de leer el cuerpo
+  (`La petición es demasiado grande.`, VALIDACION). La petición más grande de la pantalla es REGISTRAR_FALLA_VM con
+  la foto reducida a 1280 px en JPEG 0,8 (≈1,4 MB en base64 en el peor caso); los textos largos no llegan a 100 KB.
+  Consecuencia para 2g: el rechazo de Diego «foto demasiado grande» (más de 6 000 000 de caracteres) ya no se
+  alcanza; esas peticiones se cortan antes con este mensaje.
+- **Topes de largo:** SET_BANNER `valor` ≤ 2000 y AGREGAR_FASE `nombre` (recortado) ≤ 80 unidades UTF-16; más
+  largo es VALIDACION (y se audita `_RECHAZADO`). El sello `datos.version` de GET_BOOT, además del tope de 60 de
+  Diego, solo admite letras, dígitos, «.», «-» y «_» (como «7.18-ctaf-sin-vol-min»); otro texto no llega al buzón.
+  Ningún escenario de paridad cambia.
+- **AUDIT_LOG que falla:** sigue adelante como Diego, pero el log es de nivel ERROR con la marca `AUDIT_LOG_FALLO`
+  (la acción y el tipo de error, sin datos), para poder alertar sobre él.
+
+### Diferencias deliberadas con `api.gs` (bloque 2a)
+
+- AUTH_DEV_MODE=TRUE: Apps Script deja entrar a cualquiera como `dev@local`; Django responde NO_AUTORIZADO sin
+  sesión y da la identidad real con sesión (escenario 2a/02_modo_prueba).
+- GET_DOCUMENTOS: NO_ENCONTRADO con mensaje claro (escenario 2a/08_documentos).
+- La baja de un kinesiólogo rige al instante (Apps Script: hasta 5 minutos por el caché de la firma).
+- Excepciones sin el mensaje; registro de accesos en GET_BOOT; acciones pendientes con su familia.
+
+### Comportamientos de Diego portados tal cual (bloque 2a, para que él decida)
+
+- `firmaDeEmail` busca el correo en minúsculas contra la celda EMAIL tal cual: un correo escrito con mayúsculas en
+  KINESIOLOGOS no entra nunca.
+- GET_HISTORICOS: con dos filas `HISTORICO_<año>` gana la última (el resto de CONFIG da la primera).
+- La campana dice «Sonda de aspiración vencido» y su mapa de nombres tiene `tc` («Trach Care») que nunca se usa
+  (el dispositivo se llama `sonda`).
+- La alerta de cierre de año busca `texto`/`mensaje` en el aviso, que `avisoCierreAnio` nunca trae: siempre sale el
+  texto genérico.
+- Dos AGREGAR_FASE iguales al mismo tiempo pueden duplicar la fase (sin candado); dos arranques a la vez con una
+  versión nueva pueden duplicar el aviso del buzón.
+
+### Familia 2b: Coordinación (12 acciones)
+
+`rce/api/acciones/coordinacion.py` (registro) y `rce/logica/coordinacion.py` (porte de svc_coordinacion.gs,
+`coordCorregirEventoKaptus` de svc_kaptus.gs y `coordPinRestablecer` de svc_pulse.gs). Como en Diego, ninguna pasa
+por `_auditar` (se auditan solas con la firma de quien entró al modo) y la sesión de coordinación (`datos.token`)
+se exige dentro de cada acción, después de `autorizar`. Paridad: `servidor/paridad/rce/2b/` (5 escenarios, 80 pasos).
+
+Decisiones tomadas sin preguntar (2b):
+
+1. **Las cuentas son las de `coordinacion/`** (plan, bloque 2; diseño 6.5): `usuario` es el nombre de una cuenta de
+   Django activa con `tens.administrar`; la clave es su contraseña y COORD_ENTRAR pide además `codigo` (el TOTP de
+   su segundo factor confirmado; la pantalla lo agrega en el bloque 4). La firma sale de KINESIOLOGOS por el correo
+   de la cuenta (fila ACTIVA); sin firma, «Usuario o clave incorrectos.». Un código errado cuenta como fallo y se
+   audita `COORD_INTENTO_FALLIDO` («código del segundo factor incorrecto»). No hay `coord1/2/3` fijos.
+2. **Sesión e intentos fuera de Propiedades:** `coordinacion.SesionRce` (solo la huella sha256 del token, vence a
+   los 30 min sin uso y cada uso la renueva; cae si la cuenta se desactiva o pierde el permiso) y
+   los intentos (ver «Revisión de seguridad del PR #46»; `coordinacion.FallosCoordRce.temporal` es
+   `coord_temp_*`). Los fallos del RCE no suman al límite de `/coordinacion/` (claves `c:…`) ni al revés.
+3. COORD_CAMBIAR_CLAVE exige además las reglas de contraseña de Django (12 caracteres, no común ni solo números):
+   son cuentas con permiso de administrar. COORD_RESTABLECER deja una clave temporal (hay que cambiarla al entrar,
+   como Diego) y cierra las sesiones del RCE de esa cuenta.
+4. **Sin correos:** COORD_PEDIR_CODIGO y COORD_RECUPERAR responden siempre «desactivada» y COORD_ESTADO dice
+   `recuperaCorreo:false`, aunque CONFIG COORD_RECUPERA_CORREO esté en TRUE (escenario 2b/02_claves).
+5. **COORD_PIN_RESTABLECER restablece el PIN del celular** (`movil.ingreso.emitir_pin_temporal`, dotación unificada,
+   6.5): el EMAIL de la firma tiene que estar en MOVIL_USUARIOS; no se escriben las columnas PIN_* de KINESIOLOGOS
+   (escenario 2b/05_pin).
+6. Registro de accesos (6.3): COORD_FICHA y COORD_CORREGIR dejan el episodio (o `sin-pid:cama:<n>`);
+   COORD_SUPERVISIONES, los episodios cuyas filas salen con RUT.
+7. Candado: COORD_CORREGIR y COORD_CORREGIR_EVENTO corren bajo el candado de escritura del RCE (`conLock` de
+   Diego; ocupado → LOCK_TIMEOUT); el PIN, en la transacción de `emitir_pin_temporal`; el contador de fallos, con
+   `select_for_update` y `F()`. Las demás, sin candado, como en Diego.
+
+Comportamientos de Diego portados tal cual (2b, para que él decida):
+
+- COORD_CORREGIR escribe en AUDIT_LOG el valor anterior y el nuevo de NOMBRE y RUT (`«antes» → «después»`).
+- COORD_CORREGIR acepta fechas que V8 corre (el 30 de febrero, el 31 de abril) y las guarda tal como vinieron.
+- COORD_SUPERVISIONES no exige la sesión de coordinación (Diego, 1-dic-2026) y entrega el RUT de cada episodio.
+- COORD_CORREGIR_EVENTO anula solo con `anular === true` (un `"true"` texto cae en «Escribe la fecha y la hora»),
+  y la marca de corrección se llama `anul|corr` + `Date.now()` + `Math.random()` en base 36 (sin garantía de único).
+- COORD_RESTABLECER devuelve la clave temporal en la respuesta.
+- No probado: corregir FECHA_INICIO_SOPORTE/VA de un egresado escribe TS_* que ARCHIVO_PACIENTES no tiene (en
+  Django `repo.actualizar` ignora la columna).
+
+### Revisión de seguridad del PR #46 (arreglos sobre 2b)
+
+Pruebas: `rce/api/pruebas/test_coordinacion_revision.py` (una o más por punto).
+
+1. **COORD_ENTRAR sin revelar cuentas ni dejar afuera a nadie:** los fallos se cuentan en
+   `coordinacion.IntentosCoordRce` (solo huellas sha256, nunca el texto) con dos contadores por el **usuario
+   tecleado, exista o no la cuenta**: (a) persona + usuario (el correo de la sesión de persona, no el token: abrir otra
+   sesión no reinicia la cuenta) → 3 fallos = 15 min, como Diego; (b) tope global holgado del usuario → 30 fallos de
+   cualquier persona en una ventana de 60 min = 15 min para todos (hace falta que al menos 3 personas distintas se
+   pongan de acuerdo; contra el ataque repartido). Sin cuenta se calcula igual un hash (`check_password` contra una
+   huella simulada) y se cuenta el fallo: mismo mensaje, misma espera, mismo costo. Entrar bien borra el contador de
+   esa persona; el tope global sigue su ventana. El conteo no tiene carrera: `get_or_create` + `select_for_update`
+   en una transacción y el incremento es un `UPDATE … n = n + 1` (`F()`); el paso a espera es un UPDATE condicional
+   (una sola petición lo gana y lo audita). Sin cuenta no se audita (no hay firma, y lo tecleado puede ser cualquier
+   cosa); con cuenta, cada fallo y cada paso a espera (`COORD_BLOQUEO`, nuevo).
+2. **La auditoría dice qué kine actuó:** todas las COORD_* (también los intentos fallidos y los bloqueos) escriben en
+   USUARIO_EMAIL el correo de la sesión de persona (`ctx["email"]`), no `coordinacion`/`pulse`; la cuenta de
+   coordinación sigue en FIRMA (y en ID_ENTIDAD en las de sesión y clave).
+3. **Topes en COORD_CORREGIR:** NOMBRE 150, SEXO 20, DIAGNOSTICO y DIAG_REM 500, MOTIVO_EGRESO y DESTINO_EGRESO 200
+   unidades UTF-16; más largo → `«Etiqueta»: máximo N caracteres.` (VALIDACION, sin escribir). **COORD_CORREGIR_EVENTO**
+   exige una fecha de calendario real: «Esa fecha no existe.» (VALIDACION; en Diego, el 30 de febrero pasa la
+   expresión regular y `turnoLogico` se cae). COORD_CORREGIR sigue aceptando las fechas que V8 corre, como Diego.
+4. **COORD_CAMBIAR_CLAVE** cierra las otras sesiones de la cuenta (la que cambia sigue viva) y la clave actual errada
+   cuenta en el mismo contador persona + cuenta de COORD_ENTRAR (`COORD_INTENTO_FALLIDO` «clave actual incorrecta al
+   cambiarla»; tres → espera, también para entrar). **Clave temporal:** una sesión abierta con clave temporal solo
+   puede COORD_CAMBIAR_CLAVE (y COORD_ESTADO/COORD_SALIR); el resto responde NO_AUTORIZADO «Tu clave es temporal:
+   cámbiala…» (Diego lo exige solo en la pantalla). **Tope de sesiones:** 5 vivas por cuenta; abrir la sexta cierra la
+   más vieja (no se rechaza, para que nadie pueda dejar afuera a la dueña abriendo sesiones).
+
+Diferencias de paridad que esto declara (`paridad/rce/2b/diferencias.json`, paso `final`, `hojas.AUDIT_LOG` en los
+5 escenarios): USUARIO_EMAIL con el correo del kine; 01_sesion suma la fila COORD_BLOQUEO del tercer fallo;
+02_claves suma el COORD_INTENTO_FALLIDO de la clave actual errada (paso 4). Ninguna respuesta de paso cambia.
+`FallosCoordRce` queda solo con `temporal` (migración `coordinacion/0003`; nada estaba desplegado).
+
+### Familia 2c: Camas y pacientes (15 acciones)
+
+`rce/api/acciones/pacientes.py` (registro) sobre `rce/logica/camas.py` (lo ya portado en el bloque 1 y en 2a:
+lecturas de cama, ingreso, alta, traslado a cama vacía, identificación e historia de entrega) y
+`rce/logica/pacientes.py` (lo nuevo: `desegresarPaciente`, `intercambiarCamas`, `limpiarCama`, `obtenerArchivados`,
+`buscarPacientes`, `episodiosPorRut` de svc_camas.gs; `guardarMetasCama` de svc_kaptus.gs; `confirmarDispositivos`
+de svc_eventos.gs). Las escrituras pasan por `_auditar`, como en Diego. Paridad: `servidor/paridad/rce/2c/`
+(5 escenarios, 90 pasos). Pruebas propias: `rce/api/pruebas/test_pacientes.py` y `test_pacientes_revision.py`.
+
+Decisiones tomadas sin preguntar (2c):
+
+1. **Registro de accesos (6.3):** GET_TODAS_CAMAS, GET_CAMA, GET_ARCHIVADOS, GET_BUSCAR_PACIENTE, GET_RUT_PREVIO,
+   INGRESAR_PACIENTE y GUARDAR_IDENTIFICACION van con `identidad`: dejan los episodios cuyas filas salen con nombre,
+   RUT o código del paciente (el código lleva iniciales y apellido); sin PATIENT_ID, `sin-pid:<cama|archivo|busqueda|
+   rut>:<cama>`. GET_RUT_PREVIO anota el episodio aunque la respuesta solo traiga la cama y el nombre.
+2. **Topes de largo:** todo texto de primer nivel de `datos` tiene tope (2000 unidades UTF-16 si no tiene uno propio;
+   `nombre` 150, `rut` 20, `q` 200, `diagnostico` y `motivo` 500, `motivoEgreso`/`destinoEgreso` 300, `texto` de la
+   historia 25 000, identificadores de cama 20, de archivo y episodio 80). Más largo: «El campo «x» pasa de N
+   caracteres.» (VALIDACION, antes de leer o escribir; las escrituras lo auditan `_RECHAZADO` sin el texto). Diego
+   no tiene topes (GUARDAR_IDENTIFICACION recorta en silencio nombre a 80 y diagnóstico a 200: eso se conserva
+   debajo del tope). Ningún escenario de paridad cambia.
+3. **Candado:** las escrituras que en Diego usan `conLock` (INGRESAR_PACIENTE, DAR_ALTA, DESEGRESAR,
+   INTERCAMBIAR_CAMAS, MOVER_A_CAMA_VACIA, LIMPIAR_CAMA, GUARDAR_IDENTIFICACION, GUARDAR_HISTORIA_ENTREGA,
+   CONFIRMAR_DISPOSITIVOS) corren bajo el candado de escritura del RCE (transacción; ocupado → LOCK_TIMEOUT sin
+   escribir nada). GUARDAR_METAS también, aunque Diego no lo usa (ver «Revisión de seguridad del PR #48»).
+4. **Auditoría con el kine:** la fila de `_auditar` lleva el correo y la firma de la sesión de persona (`ctx`), como
+   Diego; DESEGRESO_RESPALDO y DESEGRESO también.
+5. Oráculo: `scripts/rce-oraculo.cjs` expone `COL` (los derivados de esquema.gs que el simulador no carga y que
+   `desegresarPaciente` usa) y acepta `«dato:N:campo»` en los datos de un paso (`data[campo]` del paso N: el
+   idArchivo de un DAR_ALTA). Los escenarios siembran completas (todas las columnas, vacías) las filas que una
+   acción copia o fotografía (camas de 02 y 03, hitos), porque el simulador solo guarda las celdas escritas y en Apps
+   Script `repoBuscarPorId` devuelve la fila entera.
+
+Diferencias deliberadas (2c): una sola, de la regla `filas_ralas_del_simulador`: el respaldo DESEGRESO_RESPALDO del
+escenario 02 trae en Django la columna CORRECCIONES_JSON vacía, como en Apps Script (el simulador la omite).
+
+Comportamientos de Diego portados tal cual (2c, para que él decida):
+
+- LIMPIAR_CAMA audita `LIMPIAR_CAMA_ARCHIVA` sin correo ni firma y con el **nombre del paciente** en el resumen
+  (desde el PR #48 el resumen se guarda cifrado); y responde ok con una cama que no existe.
+- INTERCAMBIAR_CAMAS no revisa que las camas estén ocupadas: con una libre mueve al paciente y deja la otra
+  desocupada con STATUS_CAMA vacío (no «Libre»), y el hito de esa cama queda sin PATIENT_ID (escenario 03, paso 12).
+- GUARDAR_IDENTIFICACION borra el RUT y el diagnóstico si no vienen en `datos` (escenario 04, paso 6).
+- GUARDAR_HISTORIA_ENTREGA cambia por «Paciente» cualquier palabra igual a una parte del nombre de 3 letras o más
+  («rosa en la cara» → «Paciente en la cara»).
+- CONFIRMAR_DISPOSITIVOS dice «(instalados 8/12/2026)» aunque esa fecha no se aplicó (no es AAAA-MM-DD).
+- GET_CAMA sin `idCama` responde `Cama "undefined" no encontrada.`; GET_ARCHIVADOS busca `q` sin quitar acentos (el
+  buscador global sí los quita).
+- DESEGRESO_RESPALDO guarda en AUDIT_LOG la fila de archivo sin nombre ni RUT, pero con COD_PACIENTE (iniciales y
+  apellido), diagnóstico y observaciones (desde el PR #48, cifrado).
+- INGRESAR_PACIENTE guarda `fechaIngreso` tal cual aunque no sea una fecha (y arma el código del paciente con ella);
+  una `horaIngreso` inválida se ignora y vale la hora actual (escenario 05, paso 10; no se valida, para no cambiar
+  qué acepta la pantalla).
+- El orden de GET_ARCHIVADOS, GET_BUSCAR_PACIENTE y GET_RUT_PREVIO usa `localeCompare`; Django lo aproxima (signos <
+  dígitos < letras, sin acentos ni mayúsculas). Con fechas AAAA-MM-DD da lo mismo; con identificadores raros podría
+  diferir en el desempate.
+
+### Revisión de seguridad del PR #48 (arreglos sobre 2c)
+
+Pruebas: `rce/api/pruebas/test_pacientes_revision.py` (una o más por punto); escenario de paridad
+`paridad/rce/2c/escenarios/05_revision.json` (12 pasos, grabado con el código de Diego).
+
+1. **Identidad cifrada en reposo al auditar y archivar:** `AUDIT_LOG.RESUMEN` y `ARCHIVO_PACIENTES.DESEGRESO_JSON`
+   entran a `rce.esquema.IDENTIDAD` y se cifran enteras (Fernet, como NOMBRE y RUT): cubre el nombre de
+   LIMPIAR_CAMA_ARCHIVA, COD_PACIENTE/diagnóstico/observaciones de DESEGRESO_RESPALDO, nombre y RUT de
+   COORD_CORRIGE_FICHA y el COD_HOSPITAL de la foto de desegreso. `repo` las descifra al leer: ninguna respuesta ni
+   paso de paridad cambia. Migración `rce/0005`: DESEGRESO_JSON pasa de JSON a texto y lo que ya estaba en claro se
+   cifra (repetible). Las firmas de esas dos hojas cambian, así el próximo traslado reescribe sus filas cifradas;
+   `rce_ensayo_traslado --inventados` sigue LIMPIO (9 comprobaciones). Costo: nadie busca ni cuenta por esas
+   columnas; GET_AUDITORIA (2i) tendrá que descifrar lo que muestre (filtrar por ACCION, fecha o PATIENT_ID en la
+   base, que siguen en claro).
+2. **GUARDAR_METAS bajo `con_candado`** (diferencia deliberada con Diego, que no lo usa): `repo.actualizar` reescribe
+   la fila entera de la cama y sin candado podía pisar un alta o un traslado simultáneo. Con el candado ocupado
+   responde LOCK_TIMEOUT; un error interno sale como `guardarMetasCama: <tipo>`.
+3. **Topes y tipos** (`rce/api/topes.py`, común a las familias): los topes valen también para los alias (`NOMBRE`,
+   `PAC_NOMBRE`, `RUT`, `ID_CAMA`, `DIAGNOSTICO`, `FIRMA_KINE`…) y para todo texto anidado (`metas`: tope de su clave
+   o el del campo; profundidad máxima 20). Los campos de texto (nombre, RUT, diagnósticos, motivos, firma, fechas,
+   `q`…) que llegan como número, booleano, objeto o lista son VALIDACION «El campo «x» debe ser texto.»; los ids de
+   cama aceptan texto o número. Diego aceptaría todo eso con `String()`. `fechaIngreso`/`horaIngreso` NO se validan
+   como fecha y hora: Diego acepta basura (comprobado en el oráculo, escenario 05) y se porta.
+4. **GET_ARCHIVADOS sin cargar la tabla entera:** la base filtra por FECHA_EGRESO cuando `desde`/`hasta` empiezan con
+   una fecha real (superconjunto exacto: luego se aplica la comparación de textos de Diego); el orden y `limite` se
+   deciden con ID_ARCHIVO y FECHA_EGRESO (sin descifrar); `q` descifra solo nombre, código y diagnósticos de lo que está
+   en rango; las filas enteras se bajan solo para lo que se responde. Costo anotado: **sin `limite`** Diego responde
+   todo el archivo, así que se bajan y descifran todas las filas en rango (contrato sin cambios).
+
+Decisiones de Manuel/Diego que se dejan tal cual (solo se listan): LIMPIAR_CAMA, DESEGRESAR, INTERCAMBIAR_CAMAS y
+MOVER_A_CAMA_VACIA no exigen sesión de coordinación; la firma de GUARDAR_HISTORIA_ENTREGA se toma del cliente;
+INGRESAR_PACIENTE no revisa si el RUT ya está activo en otra cama.
+
+### Familia 2d, parte 1: lecturas de evoluciones y plantillas (9 de 11 acciones)
+
+`rce/api/acciones/evoluciones_lectura.py` (registro) sobre `rce/logica/evoluciones_lectura.py` (lo nuevo:
+`_ubicarEvolucionDeTurno`, `obtenerEvolucion`, `obtenerEvolucionPrevia`, `obtenerEvoTurno`,
+`obtenerEvolucionesRecientes`, `_pronoAbiertoTS`, `contarReintubaciones` de svc_evoluciones.gs),
+`rce/logica/plantillas.py` (`plantillaGuardar`, `plantillaDesactivar`, `_plantComodinesMalos` de svc_plantillas.gs) y
+`rce/logica/evoluciones.py` (GET_EVOS_DEL_DIA y GET_PLANTILLAS, portados en 2a para GET_BOOT). Acciones: GET_EVOLUCION,
+GET_EVO_TURNO, GET_EVOLUCION_PREVIA, GET_EVOLUCIONES_RECIENTES, GET_EVOS_DEL_DIA, GET_REINTUB_N, GET_PLANTILLAS,
+PLANTILLA_GUARDAR, PLANTILLA_RETIRAR. GUARDAR_EVOLUCION y ANULAR_EVENTO son la parte 2 (otro PR); la parte 2 puede
+reutilizar `obtener_evolucion_previa`, `prono_abierto_ts` y `ubicar_evolucion_de_turno`. Paridad:
+`servidor/paridad/rce/2d/` escenarios `1_*` (3 escenarios, 62 pasos; base `_comun_1.json`). Pruebas propias:
+`rce/api/pruebas/test_evoluciones_lectura.py`.
+
+Decisiones tomadas sin preguntar (2d-1):
+
+1. **Registro de accesos (6.3):** GET_EVOLUCION, GET_EVO_TURNO, GET_EVOLUCION_PREVIA, GET_EVOLUCIONES_RECIENTES y
+   GET_EVOS_DEL_DIA van con `identidad`: entregan evoluciones con PAC_NOMBRE y COD_PACIENTE (también la `_PREVIA_DIA`
+   anidada). Sin PATIENT_ID, `sin-pid:evo:<cama>`. GET_REINTUB_N (solo cuentas por PATIENT_ID) y las plantillas, no.
+2. **Topes y tipos** (`rce/api/topes.py`): `turnoKey` 30, `patientId` 80, `fecha` 30, `limite` 20, `dueno` 100,
+   `caso` 100, `nombre` 200, `cuerpo` 10 000 (los topes de Diego, 15/40/4000 después de recortar, siguen debajo con sus
+   mensajes), `token` 200; textos que llegan con otro tipo son VALIDACION; `idCama`, `id` y `limite` aceptan texto o
+   número. `pids` tiene que ser una lista (o faltar / null) de textos o números, a lo más 1000 (Diego: un texto cae en
+   «pids.map is not a function», INTERNO). Ningún escenario de paridad cambia.
+3. **Candado:** PLANTILLA_GUARDAR y PLANTILLA_RETIRAR bajo el candado de escritura del RCE (Diego usa `conLock`);
+   ocupado → LOCK_TIMEOUT sin escribir ni auditar. Las lecturas no lo toman, como Diego.
+4. **Filtro en la base:** Diego baja una columna (o la hoja entera en `_ubicarEvolucionDeTurno`) y filtra en memoria;
+   aquí la base adelanta un superconjunto exacto (la celda contiene el valor buscado, o la columna quedó vacía porque
+   la celda vive en `x_crudo`/`x_desborde`, p. ej. un ID_CAMA numérico) y luego se aplica la comparación de Diego
+   (`String(celda).trim() === valor`); solo se bajan enteras las filas que calzan. Los controles y eventos del celular
+   de GET_EVO_TURNO se leen así (una sola vez: Diego lee los controles dos veces sin escrituras de por medio) en vez de
+   con `kaptus_lote.controles_de_episodio`, que baja la hoja entera. GET_REINTUB_N filtra por PATIENT_ID en la base de
+   a 500. El orden `localeCompare` de TURNO_KEY (recientes, pronación) se aproxima con el orden de textos: con claves
+   AAAA-MM-DD-Dia|Noche da lo mismo. Pendiente que no es de esta parte: GET_EVOS_DEL_DIA (2a) sigue bajando la
+   columna TURNO_KEY entera y PROCEDIMIENTOS entera.
+5. Paridad: la única diferencia declarada (`paridad/rce/2d/diferencias.json`) es la de 2b: la fila COORD_ENTRADA del
+   paso 0 de `1_plantillas` lleva el correo del kine en USUARIO_EMAIL. El oráculo no necesitó cambios.
+
+Comportamientos de Diego portados tal cual (2d-1, para que él decida):
+
+- PLANTILLA_GUARDAR y PLANTILLA_RETIRAR toman la firma dueña del cliente (`dueno`), no de la sesión: cualquier kine
+  con sesión puede crear, editar o retirar plantillas a nombre de otra firma (Diego: «la firma es la misma confianza
+  con la que se firma la evolución»). Retirar una de la UNIDAD guarda ACTUALIZADO_POR = `dueno` o «coordinacion»,
+  no la firma de la sesión de coordinación.
+- `{}` cuenta como comodín desconocido («Comodín desconocido: {}»); `{ plan }` y `{Dia}` valen (se recortan y pasan a
+  minúsculas).
+- GET_EVOLUCION_PREVIA sin `turnoKey` compara contra el texto «undefined» y devuelve la última evolución de la cama;
+  GET_EVOLUCIONES_RECIENTES con `limite` 0 vale 14 (`|| 14`), con `"abc"` devuelve `[]` y con -1 todas menos la
+  última (`slice`).
+- GET_EVO_TURNO sin `patientId` toma la primera fila del turno aunque sea de otro episodio (cama rotada) y entonces no
+  trae lo del celular; la previa y la pronación se leen por cama, no por episodio (decisión de Diego del 6-ago-2026).
+
+### Familia 2d, parte 2: GUARDAR_EVOLUCION y ANULAR_EVENTO (2 de 11 acciones; con la parte 1, 2d entera)
+
+Módulo `rce/api/acciones/evoluciones_escritura.py`; lógica en `rce/logica/evolucion_escritura.py` (guardar, anular,
+`_ubicarFilaGuardado`, prono), `evolucion_comun.py` (validación, cálculos respiratorios, fechas del turno, dispositivos y
+`_syncCamaDesdeEvolucion`), `evolucion_efectos.py` (procedimientos, timeline del guardado, evaluaciones a la serie,
+cultivo, reintubación) y `texto_clinico.py` (`generarTextoEvolucion`, idéntico carácter a carácter). Reutiliza de la
+parte 1 `obtener_evolucion_previa`, `prono_abierto_ts` y `ubicar_evolucion_de_turno`.
+
+Paridad: `servidor/paridad/rce/2d/escenarios/2_*.json` (base `_comun_2.json`), 5 escenarios, 34 pasos: texto de la
+pantalla y re-guardado; texto del servidor con VM invasiva, sedación, hemodinamia, cálculos, auscultación, KTR/KTM,
+evaluaciones (MRC, FSS, CPAx, PIM, dinamometría, deglución) y cultivo pendiente → resultado, nota del turno (hito y
+notificación), BDT y test de apnea, prono → supino; VNI, CNAF, oxigenoterapia, válvula de fonación, desvinculación, RCP,
+IMT, EMS, UPOT, transición de vía aérea sin evento (rechazo y hito); extubación + reintubación (REINTUBACIONES con
+tiempo extubado), intubación, traqueostomía, decanulación; ANULAR_EVENTO pve_ext (+reintub), cambio_tot, decan y sus
+rechazos; ingreso desde la evolución, KTM callada/declarada, controles de Kaptus, cama que rotó sin alta.
+
+Decisiones tomadas sin preguntar:
+- **Todo o nada.** Evolución, cama, procedimientos, timeline, evaluaciones, reintubación y notificación se escriben bajo
+  `con_candado` en una transacción. Desde la revisión del PR #51 también evaluaciones y reintubación: los `try/catch`
+  de Diego que siguen de largo (`_evalDesdeEvolucion`, `_registrarReintubacion`) ya no tragan el error (si fallan, se
+  revierte todo y responde INTERNO). En Apps Script lo escrito antes de un error quedaba.
+- **A EVOLUCIONES solo van columnas de la hoja** (como `esquemaObjetoAFila`): las llaves del payload que no son
+  columnas (`PAC_FECHA_INGRESO`, `TRANS_MOTIVO`, `_VFON_HORAS`…) no se guardan en `x_extras`.
+- **Topes de entrada** que no rechazan lo que manda la pantalla (~400 llaves sin `maxlength`): 5.000 unidades por
+  texto; 50.000 (una celda de Sheets) para el texto clínico, sus bloques, plan, nota y toda llave `*_JSON`; cama y turno
+  solo texto o número (40); firma, texto clínico, `tipo` y `patientId` solo texto. Diego los pasaría por `String()`
+  (p. ej. una cama `{…}` crea la evolución `CAMA_[object Object]_…`): diferencia deliberada, probada en
+  `test_evoluciones_escritura.py` y no en la paridad.
+- **Firma:** como Diego, `PLAN_FIRMA_KINE` es obligatoria y `autorizar` exige que sea la del kine de la sesión; la
+  auditoría registra el correo y la firma de `ctx`.
+- **Errores internos** responden `guardarEvolucion: <tipo>` / `anularEvento: <tipo>` sin el mensaje (Diego: el mensaje
+  de JS; en ANULAR_EVENTO, `Error en ANULAR_EVENTO: …` del despachador).
+- **Arreglo fuera de la familia:** `js.numero` escribía 0.9 como «9» (todo número entre 0 y 1); afectaba a lo ya
+  portado que escribe decimales menores que 1 (p. ej. VENT_TI en el cuerpo de las pruebas). Prueba en
+  `test_evoluciones_escritura.py`.
+
+Diferencias de la paridad (en `2d/diferencias.json`): `CAMAS_ESTADO.VA_PREV_DIAS` vale 0 y no '' tras un re-guardado o
+una anulación (regla `filas_ralas_del_simulador`: Apps Script lee la fila entera, VA_EXTERNO incluida); desde la
+revisión del PR #51, las 3 filas `ANULAR_EVENTO_COPIA` de AUDIT_LOG en `2_04_eventos_anular` y ACTUALIZADO_POR de la
+plantilla de la UNIDAD retirada en `1_plantillas` (ver abajo).
+
+Defectos de Diego portados tal cual (para que él decida):
+- `AISLAMIENTO` de la cama se reescribe en cada guardado con `PAC_AISLAMIENTO` del payload (si no viene, queda en falso).
+- `val(a, b)` usa `b || ''`: un 0 o un falso de la cama se pierde si el payload no trae el campo.
+- La KTM declarada de noche no se rechaza (`validarKTM` existe pero `validarPayloadEvolucion` no la llama).
+- El servidor genera el texto solo si la pantalla no lo manda; la pantalla siempre lo manda (vista previa), así que
+  el generador del servidor corre de verdad en ANULAR_EVENTO y en llamadas sin navegador.
+
+Qué no cubre: los JSON del payload con formas raras (un `null` dentro de EX_RUIDOS_JSON lanza como en JS, pero el
+mensaje difiere); `METAS_JSON` o `WEAN_PVE_JSON` de la cama que no sean objetos; el reloj `VM_POR_HORAS=FALSE`.
+
+### Revisión de seguridad del PR #51 (arreglos sobre 2d)
+
+Pruebas: `rce/api/pruebas/test_evoluciones_revision_pr51.py` (una por hallazgo, con los escenarios del comentario).
+Antes de cambiar nada se miró qué manda la pantalla de Diego (`v2/index.html` de RCE-KINE 499358a): GUARDAR_EVOLUCION
+**nunca manda PATIENT_ID** (lo toma el servidor de la cama); el ingreso es el botón «+ Ingresar Paciente» de una cama
+libre (`abrirPanel(id, true)` → `ES_INGRESO: true` con nombre); la vista retrospectiva («✏️ Ver / editar» un día pasado,
+`sabEditar`) permite re-guardar turnos pasados; ANULAR_EVENTO manda solo `{idCama, turnoKey, tipo}`; las plantillas
+mandan como dueño `_plantFirma()` (la firma del formulario) o UNIDAD. Los escenarios de paridad «ingreso» y «cama que
+rotó sin alta» (`2_05`) siguen idénticos a Diego.
+
+Diferencias deliberadas con Diego (todas rechazan con VALIDACION **antes de escribir nada**, salvo donde se dice):
+- **GUARDAR_EVOLUCION, la cama:** no existe → rechazo (Diego guardaba la evolución huérfana). Un `PATIENT_ID` del
+  cliente (solo texto) distinto del de la cama → rechazo (Diego pisaba la identidad del paciente nuevo). Cama libre
+  (`OCUPADA` falso) → rechazo, **salvo el ingreso** (`ES_INGRESO` verdadero, con nombre, sin PATIENT_ID): es el único
+  camino legítimo de la pantalla, y entonces un PATIENT_ID que hubiera quedado en la fila no se hereda. Un turno de
+  más de un día antes de `FECHA_INGRESO` del paciente actual → rechazo (la vista retrospectiva sobre una cama que ese
+  día tenía otro paciente). En un turno pasado, si la fila de ese turno es de otro paciente → rechazo (Diego creaba
+  una fila «ajena» con el paciente de hoy).
+- **TURNO_KEY** tiene que ser `AAAA-MM-DD-Dia|Noche` con una fecha que existe (Diego armaba `undefined-…`).
+- **Turno anterior al `ULTIMO_TURNO_KEY` de la cama** (Diego deja corregir turnos pasados y la cama retrocedía a ese
+  estado): la evolución, los procedimientos y el timeline se guardan; la cama no se toca salvo `TIMELINE_JSON`.
+- **Ningún `repo.actualizar` se ignora:** si no encuentra su fila lanza `EscrituraFallida` y se revierte todo (INTERNO).
+- **Efectos:** reintubación y evaluaciones en la misma transacción, sin tragar el error. Re-guardar con `EXT_REINTUB`
+  desmarcado (falso en el payload; si calla, se hereda) borra la fila `<ID_EVOLUCION>_REINTUB` de REINTUBACIONES. Una
+  evaluación corregida en el mismo turno (otra cifra de la misma escala en la misma evolución) deja la anterior ANULADA
+  (no se borra), saca su hito del timeline y registra la nueva (Diego sumaba una segunda). Ningún escenario de paridad
+  re-guarda con estos cambios, así que la paridad no se mueve.
+- **Hito de ingreso sin diagnóstico:** «Ingreso UCI. Dx: Sin especificar», nunca el nombre (TIMELINE.TEXTO y
+  CAMAS_ESTADO.TIMELINE_JSON van en claro). No se cifraron esas columnas: el timeline se lee y se filtra en muchos
+  lugares (lecturas, sábana, entrega, coordinación) y el texto neutro cierra la fuga con menos superficie.
+- **ANULAR_EVENTO:** todas las lecturas y validaciones dentro del candado (Diego las hacía antes de tomarlo); exige la
+  evolución **viva** (en EVOLUCIONES: una archivada se rechaza y no se revive ni reocupa la cama, Diego la recreaba en
+  EVOLUCIONES) y la cama existente y ocupada; deja en AUDIT_LOG una fila `ANULAR_EVENTO_COPIA` (antes de la fila
+  ANULAR_EVENTO) con la copia de lo borrado en RESUMEN, que se guarda cifrado; va en la misma transacción: sin copia
+  no hay anulación. Paridad: `2_04_eventos_anular`, ruta `hojas.AUDIT_LOG` declarada con lo que da Django.
+- **Plantillas (PR #50):** una plantilla personal solo se guarda o retira si `dueno` es la firma de la sesión
+  (NO_AUTORIZADO, después de los rechazos de Diego, que conservan su mensaje); ACTUALIZADO_POR sale de la sesión (la de
+  coordinación al retirar una de la UNIDAD: Diego escribía «coordinacion»; declarado en `1_plantillas`). No hay caso
+  legítimo de la pantalla con otro dueño: el selector ofrece solo la firma propia o UNIDAD.
+- **Entrada:** un número no finito (Infinity, 1e400) en cualquier campo de cualquier acción del RCE (`topes`); en
+  GUARDAR_EVOLUCION y ANULAR_EVENTO además un número de más de 1e15 en valor absoluto o con dígitos no ASCII en un
+  campo numérico, y un JSON en texto (`*_JSON`, TEXTO_BLOQUES) de más de 20 niveles → VALIDACION (antes: INTERNO por
+  RecursionError, OverflowError o el desborde de una columna BIGINT). `parseFloat`/`parseInt` (`camas.flotante`,
+  `js.entero`) y `ToNumber` ya solo leen dígitos ASCII, como JS (`float('٣')` de Python da 3).
+
+Decisiones de Manuel y Diego que **no** se cambiaron (quedan listadas en el PR): un kine puede re-guardar la evolución
+de otro (sin control de versión); ANULAR_EVENTO no pide motivo ni coordinación; la nota del turno va a
+NOTIFICACIONES.DETALLE en claro. El pendiente del timeline al anular quedó resuelto en los residuos (abajo).
+
+### Residuos de la segunda revisión del PR #51
+
+Pruebas: `rce/api/pruebas/test_evoluciones_residuos_pr51.py`. Antes de cambiar se miró la pantalla de Diego
+(`v2/index.html`): `ES_INGRESO` sale de `cIng`, que solo vale `'true'` al abrir con «+ Ingresar Paciente» (cama libre);
+«✏️ Ver / editar» abre con `abrirPanel(id, false)`, así el re-guardado del turno de ingreso manda `ES_INGRESO: false`
+(el servidor hereda la marca de la evolución previa) y el campo de fecha de ingreso va oculto. Diferencias deliberadas:
+- **ES_INGRESO solo vale con la cama libre.** Sobre una cama ocupada se ignora como ingreso: corre el chequeo de fecha
+  normal (Diego se lo saltaba), no reescribe `FECHA_INGRESO`/`TS_INGRESO` y la evolución nueva no queda marcada como
+  ingreso ni deja hito de ingreso. El re-guardado del turno de ingreso sigue andando y conserva la marca heredada; la
+  fecha de ingreso solo se mueve por COORD_CORREGIR. (Se porta tal cual de Diego: cualquier guardado con
+  `PAC_HORA_INGRESO` distinta ajusta la HORA de `TS_INGRESO`, nunca la fecha.)
+- **Un solo criterio de verdad para ES_INGRESO** (`esVerdadero`): Diego validaba con `=== true || 'true'` y procesaba
+  con `esVerdadero`, así un `"SI"` o un `1` se saltaba la validación del ingreso (nombre obligatorio) y aun así ocupaba
+  la cama. Se normaliza al entrar.
+- **Tope de futuro para TURNO_KEY:** el turno vigente (`turno_logico` de la hora del servidor) más **un turno** de
+  margen (la pantalla puede abrir el turno siguiente justo antes del cambio). Más adelante → VALIDACION sin escribir
+  (un `2099-…` adelantaba `ULTIMO_TURNO_KEY` y los guardados reales dejaban de sincronizar la cama).
+- **ANULAR_EVENTO, evolución sin PATIENT_ID** (legada): se rechaza; el cruce de paciente no puede hacerse. Solo
+  pasaría si la cama tampoco tuviera PATIENT_ID, y una cama así ya se rechaza como libre.
+- **ANULAR_EVENTO saca del timeline los hitos del evento anulado** (Diego los dejaba): los hitos de TIMELINE de la
+  misma cama, paciente (igual, nunca vacío), fecha y turno, de tipo automático y con el TEXTO exacto de `PROC_TO_HITO`
+  de los procedimientos que la anulación quitó de PROC_JSON. Si para un procedimiento hay más hitos que veces que
+  figuraba (otro origen escribió uno igual) no se sabe cuál es: esos se dejan. Después rehace
+  `CAMAS_ESTADO.TIMELINE_JSON` sin tragar el error (si falla, se revierte la anulación) y anota los textos quitados en
+  la copia cifrada de AUDIT_LOG (`hitosQuitados`). Paridad: `2_04_eventos_anular` declara `hojas.TIMELINE`,
+  `CAMAS_ESTADO[0|1].TIMELINE_JSON` y el nuevo RESUMEN de AUDIT_LOG.
+- **GUARDAR_EVOLUCION: el PATIENT_ID se escribe SIEMPRE desde la cama** leída bajo candado (o se genera un uuid en un
+  ingreso sobre cama libre); el del cliente solo se compara, recortado, y se rechaza si difiere. Diego usa
+  `datos.PATIENT_ID || cama.PATIENT_ID`: un `"  "`, `"\t"` o `" pid-… "` pasaba la comparación y quedaba escrito en la
+  evolución, en CAMAS_ESTADO y en TIMELINE, desligando al paciente real de su cama (revisión del PR #53). La pantalla
+  de Diego no manda PATIENT_ID, así que ninguna grabación cambia (paridad igual, sin entrada en `diferencias.json`).
+  En `evolucion_efectos.py` no queda escritura con el pid del cliente: los hitos se arman en el servidor sin
+  `patientId` y el cultivo, la reintubación y la evaluación leen el de la cama o el de la evolución ya corregida.
+
+### Familia 2e: Timeline, procedimientos, eventos y escalas (11 acciones)
+
+`rce/api/acciones/timeline_eventos.py` (registro) sobre `rce/logica/timeline.py` (`obtenerTimeline`, `agregarHito`,
+`obtenerProcedimientos`, `obtenerHistorialPaciente`, `obtenerHistorialUnidad`, `gsaDeEpisodio`, `_hitoAnexoPrefijo`,
+`_procClaveHito`), `rce/logica/eventos.py` (`cambiosEstaNoche`, `anexarEventoRapido`, `anularAnexo` y lo que llaman:
+`_fechaEfectivaTurno`, `refTurno`, `_tsEventoTurno`, `_procNombreCiclo`, `_pronoSellarCiclo`) y
+`rce/logica/evaluaciones.py` (`evalRegistrar`, `_evalRegistrarInterno`, `obtenerEvaluaciones`, `episodioEscala`).
+`camas.agregar_hito_interno` se partió en `agregar_hito_sin_sync` + sincronizar (`_agregarHitoInternoSinSync` de
+Diego). Acciones: GET_TIMELINE, GET_HISTORIAL_PACIENTE, GET_HISTORIAL_UNIDAD, GET_PROCEDIMIENTOS, AGREGAR_HITO,
+ANEXAR_EVENTO, ANULAR_ANEXO, GET_CAMBIOS_NOCHE, GET_EVALUACIONES, EVAL_REGISTRAR, EPISODIO_ESCALA. Las escrituras pasan
+por `_auditar`, como Diego. Paridad: `servidor/paridad/rce/2e/` (6 escenarios, 120 pasos). Pruebas propias:
+`rce/api/pruebas/test_timeline_eventos.py`, `test_timeline_eventos_revision.py` (revisión del PR #52) y
+`test_timeline_eventos_revision_2.py` (2ª revisión). Para la parte 2 de 2d (GUARDAR_EVOLUCION) quedan expuestas
+`evaluaciones.eval_registrar_interno`, `eventos.prono_sellar_ciclo`, `eventos.ts_evento_turno`,
+`eventos.fecha_efectiva_turno`, `timeline.proc_clave_hito` y `timeline.hito_anexo_prefijo`; `_timelineDelGuardado`,
+`PROC_TO_HITO`, `_procLabelGenerico` y `_evalDesdeEvolucion` no se portaron aquí (solo los usa el guardado).
+
+Decisiones tomadas sin preguntar (2e):
+
+1. **Registro de accesos (6.3):** GET_HISTORIAL_PACIENTE y GET_HISTORIAL_UNIDAD (evoluciones con PAC_NOMBRE y
+   COD_PACIENTE; sin PATIENT_ID, `sin-pid:evo:<cama>`) y GET_CAMBIOS_NOCHE (el NOMBRE de cada cama con cambios; sin
+   PATIENT_ID, `sin-pid:cama:<cama>`) van con `identidad`. GET_TIMELINE también (revisión del PR #52): entrega los
+   hitos de todos los ocupantes de la cama, así que deja fila con cada PATIENT_ID (sin él, `sin-pid:hito:<cama>`).
+   GET_PROCEDIMIENTOS y GET_EVALUACIONES también (2ª revisión del PR #52): leen la historia de un `patientId` o un
+   `idEvolucion` cualquiera; dejan el PATIENT_ID de lo entregado (procedimiento sin él, `sin-pid:proc:<cama>`) y,
+   como GET_TIMELINE, nada si no entregaron nada.
+2. **Topes y tipos** (`rce/api/topes.py`): ids de cama 20; `patientId`, `idEvolucion`, `idProc`, `anulaId` 80;
+   `turnoKey`, `fecha` 30; `turno`, `hora` 10; `tipo`, `escala`, `origen`, `total`, `valor` 30; `proc`, `cultTipo` 200;
+   `detalle`, `cultHallazgo` 2000; `firma`, `autor` 60 (Diego recorta después a 15 o 60, se conserva); `texto` del hito
+   5000; `coordToken` y `autorEmail` 200; anidados (`items`, `datos`) 2000 por texto. Ids, `total` y `valor` aceptan
+   texto o número; los demás campos de texto, solo texto. Ningún escenario de paridad cambia.
+3. **Candado:** ANEXAR_EVENTO, ANULAR_ANEXO, EVAL_REGISTRAR, EPISODIO_ESCALA y AGREGAR_HITO bajo el candado de
+   escritura del RCE (en Diego, `conLock` en las cinco). Ocupado → LOCK_TIMEOUT sin escribir ni auditar. Un error
+   interno deshace todo (Diego deja lo que alcanzó a escribir: PROC_JSON sin su fila, o la fila sin su hito) y el
+   mensaje lleva solo el tipo. EPISODIO_ESCALA valida antes del candado, como Diego.
+4. **Filtro en la base:** Diego baja TIMELINE y PROCEDIMIENTOS enteras (ANULAR_ANEXO) o una columna entera
+   (`repoLeerTodos` con filtro); aquí la base adelanta el superconjunto exacto y después se aplica la comparación de
+   Diego (con o sin recortar, según la suya). GET_HISTORIAL_UNIDAD filtra por los PATIENT_ID de las camas ocupadas.
+   CAMAS_ESTADO (una fila por cama) y CONFIG se leen enteras, como Diego.
+5. **Un filtro que no vino** (GET_TIMELINE sin `idCama`, GET_PROCEDIMIENTOS sin `idEvolucion`) se compara con el texto
+   «undefined», como el simulador de Diego: responde `[]`. El `repoLeerTodos` de producción, con valor `undefined`,
+   devuelve la hoja ENTERA (todos los pacientes); no se porta eso.
+6. **Fechas como V8:** `_fechaEfectivaTurno`/`refTurno` corren los días que no existen (2026-02-30 → 2 de marzo) y con
+   mes 13 o día 32 lanzan (INTERNO), como `new Date(...).toISOString()`.
+7. Oráculo: `scripts/rce-oraculo.cjs` carga además `gsaDeEpisodio` de svc_gsa.gs (sin ella el simulador respondería
+   el historial sin gases). Ninguna grabación anterior cambió (`comprobar`: 21 escenarios iguales).
+8. Paridad: diferencias declaradas (`paridad/rce/2e/diferencias.json`): la de 2b (la fila COORD_ENTRADA lleva el
+   correo del kine en USUARIO_EMAIL, 02_anexar paso 6 y 03_anular paso 8) y las de la revisión del PR #52 (abajo):
+   ID_ENTIDAD/PATIENT_ID de AUDIT_LOG en 04_escalas_hitos y los 19 rechazos de 05_revision; y las de la 2ª revisión:
+   los 10 rechazos de 06_revision_2 (abajo).
+
+**Revisión de seguridad del PR #52 (diferencias deliberadas con Diego).** Comprobado antes de endurecer: la pantalla
+de Diego (499358a, `v2/index.html`) llama EVAL_REGISTRAR solo desde `_evalAplicarTarjeta` con
+`{idCama, escala, total, items, firma, origen:'tarjeta'}` (sin `patientId`, `fecha` ni `anulaId`) y EPISODIO_ESCALA solo
+desde `escalaDesdeTarjeta` con `{idCama, escala, valor, items, firma}`, ambas solo si la cama tiene paciente
+(`_epRetro`); la `firma` es la de `_pedirFirma` (formulario, la última del navegador o se pregunta). AGREGAR_HITO y
+GET_TIMELINE no las llama la pantalla. Ningún flujo legítimo mide a un paciente que no está en la cama, así que se
+eligió el rechazo (no la variante «guardar sin espejo»).
+
+1. **EVAL_REGISTRAR (grave):** el paciente sale de la cama, bajo el candado; cama inexistente o vacía (sin PATIENT_ID
+   o no OCUPADA) es rechazo, y un `patientId`/`PATIENT_ID` distinto del de la cama (pestaña vieja con P1 tras el alta de
+   P1 y el ingreso de P2) es rechazo sin escribir nada: ni medición, ni hito, ni espejo `ULT_*`. Límite: la pantalla no
+   manda `patientId`, así que una pestaña vieja que no lo mande mide al paciente que está hoy en la cama (para cerrarlo,
+   la pantalla del bloque 4 debe mandar el `patientId` que tiene a la vista).
+2. **AGREGAR_HITO:** `idCama` obligatoria, de una cama ocupada con PATIENT_ID; paciente de la cama (otro `patientId`
+   es rechazo); AUTOR y AUTOR_EMAIL siempre de la sesión (Diego deja que el cliente los pise); `tipo` solo `general` (el
+   de Diego si no viene) o `nota` (los tipos «de persona» que pinta la línea de tiempo; `anexo`, `evaluacion`,
+   `via_aerea`, `procedimiento`, `kine`… los genera el sistema); `fecha` validada como en el punto 5.
+3. **Firma de la sesión** en EVAL_REGISTRAR y EPISODIO_ESCALA: vacía → la de la sesión; otra (también `FIRMA` o una de
+   más de 15 caracteres) → rechazo «No puedes firmar como X: tu firma es Y.» (Diego guarda la que mande el cliente).
+   Puede rechazar la firma que `_pedirFirma` recuerde de otro kine en un computador compartido: es lo buscado.
+4. **`anulaId`:** solo anula una medición del mismo paciente y la misma escala, vigente; si no existe, no calza o ya
+   estaba anulada, rechazo sin escribir (Diego guarda igual y anula lo que sea, o nada, en un try/catch vacío).
+5. **`fecha` de EVAL_REGISTRAR** (y de AGREGAR_HITO): AAAA-MM-DD (`re.ASCII`, `\Z`), que exista, y a lo más un día
+   después de hoy (`timeline.MARGEN_FUTURO_DIAS`: el turno Noche fecha el día en que empezó, el margen cubre un reloj
+   corrido); hacia atrás no hay límite (correcciones retroactivas). Diego guarda cualquier texto y lo espeja en
+   `ULT_*_FECHA` (una fecha futura quedaría como «última» para siempre).
+6. **AUDIT_LOG con cama y paciente** en EVAL_REGISTRAR, EPISODIO_ESCALA y AGREGAR_HITO. La respuesta a la pantalla no
+   cambia: la acción pasa `{idCama, patientId}` aparte (`_auditoria`) y el despachador lo saca antes de responder.
+7. **Menores:** regex de fechas con `re.ASCII` y `\Z` (`eventos._TURNO_KEY`, `_ISO`, `_TS`); ANULAR_ANEXO vacía la
+   tarjeta si el episodio vigente se quedó sin hitos aunque queden de ocupantes anteriores (Diego solo si la cama se
+   queda sin ninguno); `_sincronizar_timeline_cama` corre en su propio punto de guardado (su error se traga sin dejar
+   la transacción a medias; el insert del hito no se protege, así que AGREGAR_HITO nunca responde ok sin hito); un
+   `repo.actualizar` que no encuentra su fila (espejo `ULT_*`, anulación, escala del episodio, tarjeta vacía) lanza y
+   el candado deshace todo (INTERNO).
+
+En paridad, 04_escalas_hitos quedó solo con flujos legítimos (pasos 8, 10, 12 y 27 ya no mandan firma ajena,
+`patientId` ajeno ni hito sin cama) y los casos hostiles, grabados con el código de Diego, están en 05_revision.
+
+**2ª revisión de seguridad del PR #52 (diferencias deliberadas con Diego).** Escenario `06_revision_2` (12 pasos,
+grabado con el código de Diego, que en cada caso escribe); de 02_anexar salieron los tres pasos que ahora se rechazan
+(HEPA y procedimiento sobre la evolución archivada, fecha 2026-02-30) y se volvió a grabar: queda en paridad exacta.
+
+1. **Nada sobre el archivo (grave):** ANEXAR_EVENTO y ANULAR_ANEXO rechazan, aun con clave de coordinación, si la
+   evolución del turno está en EVOLUCIONES_ARCHIVO (`ubicar_evolucion_de_turno` → `vivo` falso), como ANULAR_EVENTO.
+   Diego reescribe PROC_JSON del egresado, inserta en PROCEDIMIENTOS y TIMELINE, o borra su hito y su procedimiento.
+2. **Sin paciente no hay evento:** ANEXAR_EVENTO en una cama libre sin evolución (con clave) es rechazo; Diego deja un
+   hito con PATIENT_ID vacío que `_sincronizarTimelineCama` le muestra al próximo ocupante. Sigue entrando (como Diego)
+   el de una evolución sin PATIENT_ID en una cama con paciente (ver «portados tal cual»).
+3. **EVAL_REGISTRAR sin `try/except`:** si el hito de la medición falla, sube, el candado deshace la medición, la
+   anulación y el espejo `ULT_*`, y responde INTERNO (Diego: `console.warn` y ok sin hito). El cache de la tarjeta se
+   sigue tragando en su propio punto de guardado.
+4. **Registro de accesos** en GET_EVALUACIONES y GET_PROCEDIMIENTOS (decisión 1 de arriba).
+5. **Menores:** ANEXAR_EVENTO sin evolución con un `patientId` distinto del de la cama (pestaña vieja) y
+   EPISODIO_ESCALA con un `patientId` ajeno son rechazo (Diego anota en el paciente de la cama); la firma del hito de
+   ANEXAR_EVENTO sale solo de la sesión (nunca de `datos.firma`); el reloj de dispositivos (`DISP_*_FECHA`) usa
+   `exigir_escrito`; la fecha de `turnoKey` se valida como la de EVAL_REGISTRAR (que exista, a lo más un día adelante;
+   antes V8 corría 2026-02-30 al 2 de marzo) y el `turno` de AGREGAR_HITO solo puede ser `Dia` o `Noche`.
+
+Comportamientos de Diego portados tal cual (2e, para que él decida):
+
+- GET_TIMELINE lee por cama, no por episodio: entrega los hitos de los ocupantes anteriores de la cama (escenario
+  01, paso 0). GET_HISTORIAL_PACIENTE sí filtra por episodio.
+- Un hito de ANEXAR_EVENTO sobre una evolución sin PATIENT_ID toma el PATIENT_ID del ocupante actual de la cama
+  (`_agregarHitoInternoSinSync`).
+- EPISODIO_ESCALA fecha su hito hoy y en turno «Dia» aunque sea de noche; EVAL_REGISTRAR acepta valores negativos
+  en escalas sin máximo (PIM −35, escenario 04 paso 10) y texto crudo en las que no tienen rango (decisión de
+  Manuel/Diego en la revisión del PR #52: no se cambia).
+- Las lecturas (timeline, historiales, evaluaciones) no tienen tope ni paginación (revisión del PR #52: no se cambia).
+- ANEXAR_EVENTO y ANULAR_ANEXO escriben el `detalle` libre en el RESUMEN de AUDIT_LOG (desde el PR #48, cifrado).
+- ANULAR_ANEXO sin clave de coordinación anula un anexo AJENO (de otro kine) del turno de hoy y del paciente en la cama:
+  no mira el autor (2ª revisión del PR #52, decisión pendiente de Manuel/Diego).
+
+### Familia 2j: Gases (6 acciones)
+
+`rce/api/acciones/gases.py` (las 6 de `api.gs`), `rce/logica/gases.py` (porte de `svc_gsa.gs`, commit de Diego 499358a)
+y la puerta nueva del importador, `POST /rce/gases` (`rce/api/importador.py`). Paridad: `servidor/paridad/rce/2j/`
+(4 escenarios, 51 pasos; el oráculo corre el `gsaImportarDesdeTrigger` real con un Drive de mentira).
+
+**El importador reemplaza a Drive (diseño 6.6 y 6.8).** Lo determinista se portó 1:1 y está en paridad: leer los
+valores del TEXTO del informe (`gsaParsear`, con los valores en negrita duplicados y las etiquetas en otro renglón),
+emparejar por RUT (cama ocupada; si no, el egreso que contiene la fecha; con duda, «sin emparejar»), el turno
+(`turnoLogicoServidor`), no cargar dos veces la misma petición, el reintento de la bandeja y el aviso del buzón. Lo que
+NO se portó: leer la carpeta, convertir el PDF a texto y mover el PDF. Eso lo hace un Apps Script chico de la cuenta
+de Diego (todavía no escrito; no vive en este repo): a las 06:30 junta los PDF de la entrada y después los de «sin
+emparejar» (a lo más 40), les saca el texto como hoy y manda `{llave, informes: [{archivo, archivoId, texto | error}]}`
+a `POST /rce/gases`; la respuesta es la de Diego más `archivos: [{archivoId, destino}]` (`copiados`, `sin emparejar` o
+'' = no moverlo), que el Apps Script aplica. La corrida de paridad hace justo eso (regla `importador_de_gases`).
+
+**Llave:** `RCE_GASES_LLAVE_HASH` (SHA-256 en hex de la llave del importador; la carga Manuel en el `.env`). Sin ella la
+puerta responde `PUERTA_CERRADA`; llave equivocada, `NO_AUTORIZADO` sin escribir nada. Solo sirve para esta puerta y
+esta puerta solo escribe GSA_IMPORTADAS, su aviso en NOTIFICACIONES y su fila de AUDIT_LOG (`importador-gases`). El
+arranque se niega si es igual a la del celular, la de estación o la de TENS. Comparte el límite por origen y el tope
+de cuerpo de `/rce/api`.
+
+⚠️ **La puerta no se bloquea por llaves erróneas** (revisión de seguridad del PR #59): no hay contador de intentos
+fallidos ni bloqueo por llave; lo único que frena a quien prueba llaves es el límite por origen. Por eso la llave tiene
+que ser aleatoria y larga (≥ 32 bytes de azar), nunca una palabra ni algo que se pueda adivinar. Cómo generarla sin
+que aparezca en pantalla (queda en un archivo solo legible por Manuel; al `.env` va solo su SHA-256):
+
+```bash
+cd ~ && umask 077 && python3 -c "import secrets; print(secrets.token_urlsafe(48), end='')" > llave-gases.txt
+```
+
+```bash
+cd ~ && python3 -c "import hashlib, pathlib; print(hashlib.sha256(pathlib.Path('llave-gases.txt').read_bytes()).hexdigest())"
+```
+
+El primero escribe 48 bytes de azar (64 caracteres) en `~/llave-gases.txt` sin mostrarlos; el segundo muestra solo la
+huella, que es lo que va en `RCE_GASES_LLAVE_HASH`. La llave misma se copia del archivo a las propiedades del Apps
+Script chico (nunca al chat ni al repo) y después el archivo se borra.
+
+**RUT.** El RUT del informe nunca se guarda ni se escribe en logs, TIMELINE, NOTIFICACIONES ni AUDIT_LOG (prueba
+dedicada). Para emparejar se buscan las filas por `x_huella_rut` (la huella con llave de la etapa 2) y entre esas se
+compara el RUT descifrado con `_rutNormal` de Diego, así que el resultado es exactamente el suyo (un «011.111.111-1»
+no calza con «11.111.111-1», como en Apps Script, aunque la huella sí los junte).
+
+**Diferencias deliberadas y endurecimientos (también en el PR):**
+1. GSA_IMPORTAR desde el botón 🧪 responde NO_ENCONTRADO con la explicación (como GET_DOCUMENTOS): la pantalla ya no lee
+   Drive (escenario 2j/04).
+2. La fila de AUDIT_LOG de cada corrida dice `importador-gases` en vez de `trigger` (escenario 2j/01).
+3. Toda la corrida va bajo el candado y es todo o nada: si una escritura falla, no queda ninguna fila ni aviso, el
+   importador no mueve ningún PDF y AUDIT_LOG anota `ERROR …`. Diego atrapaba el error archivo por archivo y seguía.
+   Un PDF que el Apps Script no pudo convertir llega como `error` y queda en `errores`, sin moverse, como en Diego.
+   El texto de los informes se lee ANTES de tomar el candado (leer es puro, no toca la base): un informe lento no deja
+   esperando a las demás escrituras del RCE (revisión de seguridad del PR #59).
+4. Si es reintento lo decide la base, no la carpeta: un `archivoId` con fila «sin_emparejar» es reintento (no se anota
+   otra fila); uno cuyas filas ya no están sin emparejar (asignado o descartado en la bandeja, o emparejado en una
+   corrida cuya respuesta se perdió) va a «copiados» sin escribir nada y cuenta en `repetidos`. En Diego
+   ASIGNAR/DESCARTAR movían el PDF en Drive; aquí no hay Drive, así que el importador lo saca de la bandeja la próxima
+   vez.
+5. GSA_PEGAR y GSA_ASIGNAR: la cama y su paciente se leen bajo el candado; si la pantalla manda `patientId` y no es el
+   de la cama, rechazo VALIDACION sin escribir. Fecha imposible («2026-02-30») u hora imposible («25:10», «24:00») son
+   VALIDACION (Diego solo miraba la forma y guardaba el turno mal calculado). En GSA_PEGAR un valor booleano, lista u
+   objeto es VALIDACION (en Diego `Number(true)` es 1 y `Number([7])` es 7).
+6. Topes (`rce.api.topes`): `idCama` ≤ 20, `idGsa` ≤ 80, `patientId` ≤ 80, `fecha` ≤ 30, `hora` ≤ 10, `motivo` ≤ 500
+   (se guarda cortado a 120, como Diego), cada valor pegado ≤ 40; `patientId`, `fecha`, `hora` y `motivo` solo texto.
+   GET_GSA_DIA: `pids` tiene que ser lista (de a lo más 200, sin objetos ni booleanos): en Diego otra cosa era INTERNO.
+   Importador: a lo más 40 informes, `texto` ≤ 50 000 (un informe real pesa unos pocos KB; era 200 000 hasta la
+   revisión de seguridad del PR #59), `archivo`, `archivoId` y `error` ≤ 300; `archivoId` obligatorio.
+7. GET_GSA_DIA entrega valores de laboratorio por paciente: deja los episodios en el registro de accesos (6.3).
+   GET_GSA_PENDIENTES no (sus filas no están unidas a ningún paciente).
+8. El lector no se cuelga con un informe malicioso (revisión de seguridad del PR #59). Dos formas de las expresiones
+   de Diego tardaban tiempo cuadrático en Python: `^\s*X` con bandera m (desde cada inicio de renglón se recorrían
+   todos los saltos siguientes: 50 000 saltos tardaban 48 s, y bajo el candado) y `\s*:?\s*` tras «RUT», «Petición» y
+   las fechas (dos `\s*` seguidos se reparten el mismo blanco: 50 000 espacios tras «Petición», 12 s). Se escriben
+   `^[blancos sin salto]*X` y `\s*(?::\s*)?`, que encuentran exactamente lo mismo (prueba que compara las viejas con
+   las nuevas en 20 000 textos al azar —200 000 en una corrida a mano—: mismo final y mismos grupos; la paridad 2j
+   sigue limpia). Medido con un
+   informe patológico del tope: 10 ms; prueba `test_un_informe_patologico_del_tope_se_lee_en_menos_de_medio_segundo`.
+
+**Comportamientos de Diego portados tal cual (para que él decida):**
+- Un reintento cuyo informe trae una petición que ya quedó «ok» por otro camino cuenta como repetido y va a «copiados»,
+  pero su fila vieja «sin_emparejar» se queda en la bandeja.
+- GSA_ASIGNAR guarda `ID_CAMA` tal como lo manda la pantalla; GSA_PEGAR no valida rangos clínicos (un pH de 70 entra).
+- El nombre del archivo PDF se guarda en ARCHIVO (Diego los nombra por cama, «gsa7.pdf»); si el laboratorio los nombrara
+  con el nombre del paciente, quedaría ahí.
+- Las expresiones del lector usan `\s` y `\b` de JavaScript (definidos a mano en Python); dos diferencias que no se
+  portaron por ínfimas: `^` con bandera m de JS también parte tras U+2028/U+2029, y la ventana de 60 caracteres tras una
+  fecha se cuenta en puntos de código (la de 160 tras una etiqueta sí va en unidades UTF-16, como JS).
+
+**Qué no se verificó:** el Apps Script chico (no existe todavía) ni el texto real que devuelve Drive con un PDF real
+del laboratorio (los informes de la paridad son inventados, armados con los formatos que describen los comentarios de
+Diego); MariaDB local (corre en CI).
+
+### Familia 2h: Entrega de turno y asignación (5 acciones)
+
+`rce/api/acciones/entrega.py` (registro) sobre `rce/logica/entrega.py` (nuevo: `obtenerEntregaTurno` con `_entFicha`,
+`_turnoCandidatoPve`, `_weaningClase`, `_entParams`, `_entMec` y `_hitoMotorEpisodio`; `guardarEntregaTurno`,
+`obtenerEntregasTurno`, de svc_entrega.gs) y `rce/logica/turnos.py` (`guardarAsignacionTurno` de svc_turnos.gs; la
+lectura y la poda ya estaban del bloque 1). Acciones: GET_ENTREGA_TURNO, GET_ENTREGAS_TURNO, GUARDAR_ENTREGA_TURNO,
+GET_ASIGNACION_TURNO, SET_ASIGNACION_TURNO. Paridad: `servidor/paridad/rce/2h/` (4 escenarios, 46 pasos; las
+diferencias declaradas son todas del escenario `04_endurecimientos`). Pruebas propias:
+`rce/api/pruebas/test_entrega.py`; las guardias de Diego de la entrega (entrega_no_ajena, entrega_datos,
+entrega_ancha, disp_fecha y la sección 5 de dispositivos_reglas, parte de servidor) en
+`rce/pruebas/test_logica_entrega.py`. Los textos de la ficha (eventos, evaluaciones, alertas, parámetros) salen
+idénticos carácter a carácter a los de Diego; svc_entrega.gs no llama a `generarTextoEvolucion`, así que
+`texto_clinico.py` no se tocó.
+
+Decisiones tomadas sin preguntar (2h):
+
+1. **Registro de accesos (6.3):** GET_ENTREGA_TURNO va con `identidad` (entrega nombre, edad, diagnóstico y la
+   historia del episodio de varias camas). Por ficha se anota el PATIENT_ID de la cama y, si la ficha se armó con
+   una evolución de otro PATIENT_ID (cama sin paciente anotado), también ese; una ficha con datos y sin ningún
+   PATIENT_ID deja `sin-pid:cama:<id>`. Una ficha vacía (cama libre sin evolución, cama inexistente) no se anota.
+   GET_ENTREGAS_TURNO también va con `identidad` (revisión del PR #58): devuelve NOTAS, texto libre del kine que
+   puede traer cualquier cosa de los pacientes, y CAMAS_IDS; anota `entrega:<ID>` por cada fila devuelta (nunca
+   devuelve SNAPSHOT_JSON). GET_ASIGNACION_TURNO no entrega identidad.
+2. **El paciente sale de la cama:** del cliente solo se toman las camas, la fecha y el turno (como Diego); un
+   `patientId` en `datos` no cambia nada.
+3. **Topes y tipos** (`rce/api/topes.py`): `idCamas` lista de a lo más 100 ids (texto o número de 20); fecha
+   `aaaa-mm-dd` válida y turno `Dia`/`Noche` (Diego: con turno inventado arma una entrega con esa clave y con la
+   fecha vacía en Noche lanza «Invalid time value», INTERNO); `key` 30; `data` texto de a lo más 10 000 y 3 niveles;
+   `snapshotJson` texto de a lo más 50 000 (y se corta a 45 000, como Diego); `notas` 50 000; `kineRecibe` 40;
+   `resumen` objeto con `ocupadas`/`enVM` enteros entre 0 y 10 000; `limite` texto o número. GUARDAR_ENTREGA_TURNO
+   exige además FECHA texto `aaaa-mm-dd` que exista (ni 2026-02-30 ni con hora) y TURNO `Dia`/`Noche`, dentro del
+   candado y antes de escribir; si no, VALIDACION y `GUARDAR_ENTREGA_TURNO_RECHAZADO` en la auditoría (revisión del
+   PR #58; Diego guarda lo que llegue, o vacío). Paridad: pasos 8 a 12 de `04_endurecimientos`; el paso 1 de
+   `03_historial` (snapshot cortado) ahora manda fecha y turno.
+4. **Asignación revisada** (`turnos.asignacion_limpia`): tiene que ser un objeto; `team` una lista de a lo más 50
+   firmas (texto o número de 20), cortada a 6 como Diego; `assign` un objeto de a lo más 100 camas (clave de 20) con
+   firma (texto o número de 20) o null. Diego guarda una lista en `assign` y «[object Object]» en `team`, y con
+   `null` lanza (INTERNO). Las claves extra se descartan, como Diego. Vive en `PropiedadScript` (`ASIG_TURNO_` ya
+   estaba admitido: sin migración) y la comparte el celular (`kaptus_acciones.mis_camas`).
+5. **Firma de la sesión:** KINE_ENTREGA y AUTOR_EMAIL de ENTREGAS_TURNO salen de la sesión; `kineEntrega` del cliente
+   no se usa (Diego lo prefiere a la firma de la sesión).
+6. **Candado:** GUARDAR_ENTREGA_TURNO y SET_ASIGNACION_TURNO bajo `con_candado`, con la revisión de la asignación
+   dentro; ocupado → LOCK_TIMEOUT sin escribir ni auditar; una falla al escribir deshace la transacción y responde
+   `<función>: <tipo de error>` (INTERNO). Las lecturas no lo toman, como Diego.
+7. **Lectura acotada:** de EVOLUCIONES se baja la columna ID_CAMA y después solo las filas de las camas elegidas; de
+   PROCEDIMIENTOS, cuatro columnas (Diego baja la hoja entera); de ENTREGAS_TURNO, las cabeceras sin el snapshot.
+8. **Cifrado (revisión del PR #58, 6.3):** ENTREGAS_TURNO.SNAPSHOT_JSON y NOTAS están en `rce.esquema.IDENTIDAD`:
+   se guardan cifradas y `repo` las descifra al leer, así ninguna respuesta cambia. SNAPSHOT_JSON deja de ser un
+   JSONField y queda texto (cifrado): un snapshot cortado a 45 000 ya no es un JSON inválido en la base. Migración
+   `rce/0006_2h_cifrar_entregas_turno` (AlterField + cifrado de las filas que estuvieran en claro, repetible).
+
+Comportamientos de Diego portados tal cual (2h, para que él decida):
+
+- SNAPSHOT_JSON guarda la entrega completa que arma la pantalla, **con los nombres** de los pacientes (fichas con
+  nombre, edad, diagnóstico): es el historial del documento tal como se emitió. Vive en ENTREGAS_TURNO (base clínica,
+  no en las tablas vetadas), cifrado (decisión 8), y ninguna acción lo devuelve; no se cruza con las camas. Si se
+  prefiere sin nombres, hay que decidir el criterio (anonimizar como GUARDAR_HISTORIA_ENTREGA o no guardarlo).
+- Una cama libre muestra la evolución del turno del paciente que se fue (sin PATIENT_ID en la cama no hay filtro de
+  «ajena»): sale su nombre y queda en el registro de accesos. Una cama que no existe sale como ficha vacía.
+- El ID es `ENT_<milisegundos>`: dos guardados en el mismo milisegundo chocarían. KINE_RECIBE, NOTAS, fecha, turno e
+  `idCamas` del guardado se toman del cliente sin cruzarlos con las camas (fecha y turno, ya validados).
+- GET_ENTREGAS_TURNO lee el historial entero y corta con la semántica de `slice` («abc» → nada, -1 → todas menos la
+  última, 0 → 30).
+
+### Familia 2i, parte 1: GET_STATS, GET_PIVOT y GET_INDICADORES (3 de 5 acciones)
+
+`rce/api/acciones/estadisticas.py` (registro) sobre `rce/logica/estadisticas.py` (`obtenerStats`, `datosPivot`,
+`_ktmMotivo`, `_pveMotivo`, `_ktmFundNorm` de svc_stats.gs y `calcularIndicadores` de svc_indicadores.gs). GENERAR_REM
+y GET_AUDITORIA son la parte 2 (otro módulo); de aquí puede reutilizar `ktm_motivo`, `pve_motivo`, `fund_norm` y
+`ms_fecha` (y `camas.stat_iso`, que es `_statISO`). Paridad: `servidor/paridad/rce/2i/` (7 escenarios, 32 pasos, sin
+diferencias declaradas): un mes inventado de la unidad y los fixtures de las guardias de Diego `indicadores.js`,
+`ktm_otro_fundamento.js`, `pve_otra_motivo.js` y `pivot.js` con ids inventados. Pruebas propias:
+`rce/api/pruebas/test_estadisticas.py` (las cifras escritas a mano en esas guardias, lista blanca, tope, accesos,
+topes de entrada y la fecha de JS).
+
+Decisiones tomadas sin preguntar (2i-1):
+
+1. **Las cifras son las de Diego**, también donde la skill `rce-kine` (references/indicadores.md) dice otra cosa
+   (manda la paridad). Diferencias skill ↔ Diego, para que Manuel corrija la skill o Diego el código:
+   `sin_condiciones` (skill: extubación programada y fuera de protocolo, motivo «≤24 h de VM»; Diego: NO es
+   extubación y se ignora); fuera de protocolo (skill: `sin_protocolo` + `sin_condiciones`; Diego: solo
+   `sin_protocolo`); día con VM (skill: solo `VENT_SOPORTE`; Diego: `VENT_SOPORTE` o `VENT_SOPORTE_FINAL`, decisión
+   del 8-ago-2026); PVE (skill: `PVE_VAL='si'` y `PVE_RESULTADO` no vacío; Diego: solo `PVE_VAL='si'`, y
+   `PVE_RESULTADO` ni se lee); mortalidad (skill: «Fallecimiento»; Diego: `/fallec/i`); reingresos (skill: personas
+   con más de un `PATIENT_ID`; Diego: personas con más de un episodio —filas de ARCHIVO_PACIENTES más camas
+   ocupadas— por RUT normalizado, sin mirar si el PATIENT_ID se repite).
+2. **Solo se leen las columnas que cada cálculo usa** (`repo.leer_columnas`): nombre y RUT de las evoluciones no se
+   bajan ni se descifran; el RUT de ARCHIVO_PACIENTES y CAMAS_ESTADO se descifra solo para contar reingresos y no
+   sale. Lo que Diego no declara en `_CAMPOS_INDICADORES` tampoco se lee aquí.
+3. **GET_PIVOT deja registro de accesos (6.3)** aunque no trae nombre ni RUT: es una fila por turno con cama, fecha,
+   edad, sexo y diagnóstico (historia clínica reidentificable). Anota el PATIENT_ID de cada fila entregada (sin él,
+   `sin-pid:pivot:<cama>`); el PATIENT_ID no viaja en la respuesta. GET_STATS y GET_INDICADORES entregan solo
+   agregados y no dejan fila.
+4. **Entrada** (`rce/api/topes.py`): `desde` y `hasta` solo texto (o null), de a lo más 30 caracteres; Diego los
+   pasaba por `String()` (un número o una lista eran fechas raras). Los demás campos, con el tope general.
+5. **Fecha de JS** (`ms_fecha`, para `diasRango` y las horas entre extubación y reintubación): se imita
+   `new Date('AAAA[-MM[-DD]]')` de V8 (medianoche UTC; día 1..31 en cualquier mes, que se corre: 2026-02-30 es el 2 de
+   marzo). Cualquier otra forma da NaN; V8 probaría su lector heredado en hora local (no se imita: las fechas de la
+   base son ISO).
+
+Comportamientos de Diego portados tal cual (2i-1, para que él decida):
+
+- GET_PIVOT sin `desde`/`hasta` devuelve TODA la historia (cortada en 2 500 filas, `truncado`), y con `desde` mayor
+  que `hasta` devuelve vacío; GET_STATS intercambia las fechas al revés; GET_INDICADORES las rechaza. GET_STATS no
+  valida el formato de las fechas (compara textos).
+- GET_STATS cuenta `diasPacienteVM` solo con `VENT_SOPORTE='VM'` (la pestaña), mientras GET_INDICADORES usa
+  también `VENT_SOPORTE_FINAL`: dos definiciones de «día con VM» en la misma pantalla.
+- La DAUCI actual de GET_STATS es una foto de hoy (camas ocupadas), no depende del rango.
+- Un motivo escrito igual que una propiedad de `Object.prototype` («constructor», «__proto__») rompe el conteo en
+  Apps Script; aquí se cuenta normal (no se imita).
+
+### Familia 2g: Equipos y stock (18 acciones)
+
+`rce/api/acciones/equipos.py` (registro) sobre `rce/logica/equipos.py` (la misma lógica que usa el celular, `movil/`;
+lo nuevo de svc_equipos.gs: las 7 lecturas, `moverVentilador`, `bajaVentilador`, `registrarFallaVM`, `equipoEnUso`,
+`guardarStockEquipo`, `ajustarStockEquipo` y `asignarStockACama`). Las escrituras pasan por `_auditar` y corren bajo
+`con_candado` con las validaciones dentro, como en Diego. Ninguna entrega nombre ni RUT (hablan de camas y equipos):
+no dejan registro de accesos. Paridad: `servidor/paridad/rce/2g/` (4 escenarios, 114 pasos; las diferencias
+declaradas son solo las del escenario `04_endurecimientos`). Pruebas propias: `rce/api/pruebas/test_equipos.py`
+(con guardias de Diego de `build/checks/fallas_vm.js`, `stock.js` y `vm_lote.js`). `_clave_es` (el orden
+`localeCompare('es', {numeric})`) pasó de `kaptus_acciones.py` a `equipos.clave_es` (una sola copia).
+
+Diferencias deliberadas con Diego (todas rechazan con VALIDACION antes de escribir nada, salvo donde se dice):
+
+1. **Registros dados de baja no se reviven ni se pisan:** GUARDAR_VENTILADOR de un ventilador dado de baja (Diego lo
+   reactivaba con ACTIVO verdadero y ESTADO «De baja»), BAJA_VENTILADOR de uno ya dado de baja (Diego dejaba otro
+   movimiento) y REGISTRAR_FALLA_VM a uno dado de baja (Diego cambiaba «De baja» por «Con falla»). AJUSTAR_STOCK y
+   ASIGNAR_STOCK de un tipo de stock dado de baja: «Ese equipo de stock está dado de baja.». GUARDAR_STOCK de un tipo
+   dado de baja también se rechaza con ese mensaje, venga o no `activo` (revisión del PR #57: Diego lo editaba y lo
+   revivía); sin `activo` conserva el ACTIVO de la fila. Dar de baja un tipo de stock (`activo` falso o un ESTADO con
+   «baja») que tiene unidades asignadas a camas se rechaza: «Hay N en camas: devuélvelos antes de dar de baja el
+   equipo.» (Diego lo dejaba y la grilla escondía esas unidades).
+2. **Editar metadatos no borra el estado vivo** (el upsert reescribe la fila entera): GUARDAR_VENTILADOR conserva
+   EN_USO y GUARDAR_STOCK conserva ASIGNACION_JSON (Diego los dejaba vacíos: un equipo en uso quedaba «sin uso» y el
+   reparto por cama del stock se perdía).
+3. **Cama bajo candado:** ASIGNAR_STOCK con delta positivo exige que la cama exista («Cama no encontrada.») y tenga
+   paciente («La cama N no tiene paciente: no se le asignan equipos.»); devolver (delta negativo) no lo exige, para
+   poder vaciar la cama de un paciente que ya se fue. ASIGNAR_STOCK y EQUIPO_FILTRO_FECHA con un `patientId` del
+   cliente distinto del de la cama: «La cama N tiene otro paciente: recarga la lista.» (la pantalla de Diego no lo
+   manda; si llega, se revisa). EQUIPO_FILTRO_FECHA ya rechazaba, como Diego, la cama inexistente o libre.
+4. **`repo.actualizar` que no encuentra su fila** lanza `EscrituraFallida` y revierte todo (INTERNO), también en
+   MOVER_VENTILADORES_LOTE y EQUIPO_FILTRO_FECHA que ya usa el celular.
+5. **REGISTRAR_FALLA_VM, la foto:** no va a Drive. Se guarda en `RCE_FALLAS_FOTOS_DIR` (por defecto
+   `~/kaptus-data/rce-fallas-fotos`, fuera del código desplegado; carpeta 700, archivo 600, creado exclusivo) con un
+   nombre que arma el servidor (`<ID_FALLA>.jpg|png|webp`), y en FALLAS_VM.FOTO_URL queda `foto-falla:<nombre>`.
+   Revisión (`topes.py`: `FOTO_B64_MAX`, `FOTO_MAX_BYTES`, `FOTO_MIMES`): además del «empieza con image/» de Diego,
+   solo JPEG, PNG o WebP; base64 estricto; a lo más 2,2 MB decodificada; los primeros bytes tienen que ser del tipo
+   declarado (un SVG, un GIF o un texto con extensión de foto se rechazan). Todo o nada, como Diego: si la hoja falla
+   después de escribir la foto, la foto se borra. `RCE_FALLAS_FOTOS_DIR=NO` apaga las fotos (la falla sin foto se
+   registra igual). Revisión del PR #57: el archivo se crea con `os.open(O_CREAT|O_EXCL|O_WRONLY|O_NOFOLLOW, 0o600)` y,
+   si la escritura falla a medias (disco lleno), el parcial se borra y el error original sigue (un `unlink` que también
+   falla se registra en el log, no lo tapa); la carpeta se crea en 700 y, si ya existía con permisos más abiertos, se
+   corrige a 700 (si es un enlace simbólico, INTERNO sin escribir; las carpetas padre no se tocan); si la transacción
+   no confirma (el COMMIT al salir del candado), la foto ya escrita se borra. **Decisión:** `RCE_FALLAS_FOTOS_DIR`
+   relativo (tras expandir `~`) desactiva las fotos como «NO» (la foto se rechaza con «Este servidor no tiene dónde
+   guardar fotos…»; la falla sin foto se registra), en vez de impedir el arranque de todo el servidor. El mensaje de
+   foto grande dice «máx ~2 MB» (el tope real es 2,2 MB; se quitó el chequeo muerto de 6 millones de caracteres, que
+   los topes ya impedían). **Pendiente:** nada sirve todavía esas fotos; el enlace «📷 foto» de la pantalla apunta a
+   `foto-falla:…`, que el navegador no abre. Servirlas (con sesión, `Content-Type` fijo por la extensión y
+   `X-Content-Type-Options: nosniff`) queda para el bloque 4, junto con la pantalla. Las fotos de Drive existentes no
+   se trasladan (FOTO_URL de Drive sigue siendo un enlace).
+6. **Topes:** todo texto tiene largo máximo (nombre 120, marca/modelo/serie/inventario 80, motivo y detalle 500,
+   descripción y obs 2000, la foto `FOTO_B64_MAX`…); `idVm`, `id`, `patientId`, fechas, tipo y los textos son solo
+   texto (Diego hacía `String(7)`); cama, cantidades, delta y límites, texto o número; `movimientos` una lista de a lo
+   más 200 objetos (Diego respondía INTERNO con un texto o un `null` dentro).
+7. La firma de FALLAS_VM, MOVIMIENTOS_VM, MOVIMIENTOS_STOCK y CHECK_EQUIPOS sale siempre de la sesión (Diego caía a
+   `firmaKine` del cliente si la sesión no traía firma; en Django la sesión siempre la trae y `autorizar` rechaza una
+   `firmaKine` ajena, como Diego).
+8. **Revisión de seguridad del PR #57** (además de lo dicho en 1 y 5):
+   - GUARDAR_VENTILADOR en EDICIÓN ignora `ubicTipo` y `ubicDetalle` (no rechaza, porque el formulario de Diego los
+     manda siempre): mover un equipo es solo MOVER_VENTILADOR o el lote, que revisan «un VM invasivo por cama» y
+     dejan fila en MOVIMIENTOS_VM. Diego los aplicaba al editar: era una puerta trasera al flujo auditado.
+   - La cama de MOVER_VENTILADOR, del lote y de EQUIPO_CHECK se recorta y tiene que ser una fila de CAMAS_ESTADO
+     (MOVER_VENTILADOR y EQUIPO_CHECK: «Cama no encontrada.»; lote: «<equipo>: la cama N no existe.», todo o nada).
+     Diego aceptaba «3 Juan» como cama 3 en EQUIPO_CHECK (parseInt) y la guardaba tal cual, y un UBIC_DETALLE «3 »
+     esquivaba el choque de VM por cama (el choque ahora compara recortado). El alta de GUARDAR_VENTILADOR recorta
+     `ubicDetalle`. Una cama vacía sigue sirviendo de destino y de check.
+   - CANTIDAD (GUARDAR_STOCK y el resultado de AJUSTAR_STOCK) y |delta| (AJUSTAR_STOCK, ASIGNAR_STOCK) no pasan de
+     10000: «La cantidad no puede pasar de 10000.».
+   - `detalle` (EQUIPO_CHECK lo guarda en DETALLE_JSON) a lo más 100 claves y elementos contados a fondo: «El campo
+     «detalle» trae demasiados elementos.».
+   Paridad: solo cambia el paso 5 de `04_endurecimientos` (GUARDAR_STOCK de STK-3, dado de baja) y el volcado final
+   de AUDIT_LOG y STOCK_EQUIPOS; declarados en `2g/diferencias.json`. Lo demás va en `test_equipos.py`.
+
+Comportamientos de Diego portados tal cual (para que él decida):
+
+- GUARDAR_VENTILADOR de un equipo nuevo con `ubicTipo` CAMA no revisa el choque «un VM invasivo por cama» (solo lo
+  revisan los movimientos) ni que `ubicTipo` sea un destino válido.
+- MOVER_VENTILADOR y el lote admiten una cama sin paciente (el equipo es de la unidad, no del paciente, y se puede
+  dejar en una cama vacía para prepararla). EQUIPO_CHECK se admite en camas vacías («aquí no hay VM» también es
+  revisar).
+- GUARDAR_STOCK puede dejar CANTIDAD por debajo de lo asignado a camas (AJUSTAR_STOCK sí lo impide).
+- `fecha` de los movimientos se guarda tal cual (`_statISO`: los 10 primeros caracteres de cualquier texto).
+- GET_MOVIMIENTOS_VM sin `idVm` lista los movimientos de todos los equipos; GET_MOVS_STOCK con límite negativo corta
+  desde el final (`slice(0, -n)`).
+- La pantalla mueve stock de cama a cama en dos llamadas (devolver y asignar): si la segunda se rechaza, la primera
+  queda hecha.
+- El orden de los nombres usa `localeCompare('es', {numeric: true})`; Django lo aproxima (`equipos.clave_es`).
+
+### Familia 2f: Notificaciones, alertas y sugerencias (6 acciones)
+
+GET_ALERTAS, GET_NOTIFICACIONES, COORD_AVISO, GET_SUGERENCIAS, GUARDAR_SUGERENCIA y SET_SUGERENCIA_ESTADO, en
+`rce/api/acciones/notificaciones.py`. La campana (`alertas_unidad`) y el buzón (`notif_listar`) ya estaban portados en
+2a para GET_BOOT y se reutilizan sin cambios; lo nuevo es `coord_aviso` (`rce/logica/notificaciones.py`) y
+`rce/logica/sugerencias.py`. Paridad: `paridad/rce/2f/` (4 escenarios, 46 pasos); el oráculo no necesitó cambios
+(`svc_notificaciones.gs` ya se cargaba y `svc_turnos.gs` viene con el simulador). Pruebas propias:
+`rce/api/pruebas/test_notificaciones_sugerencias.py` y `test_notificaciones_revision_pr54.py`. Antes de fijar las reglas se miró qué manda la pantalla de Diego:
+GET_ALERTAS `{fecha: gDate || hoy()}` (input type=date), GET_NOTIFICACIONES `{}`, COORD_AVISO `{token, texto}`
+(textarea con maxlength 500), GUARDAR_SUGERENCIA `{texto, firma}` (textarea sin límite; la firma sale de un selector
+con todo el equipo) y SET_SUGERENCIA_ESTADO `{id, estado}`.
+
+Diferencias deliberadas (reglas de la casa; todas declaradas en `paridad/rce/2f/diferencias.json`):
+- **Firma de la sesión:** GUARDAR_SUGERENCIA guarda FIRMA y AUTOR_EMAIL de la sesión; una `firma` distinta es
+  NO_AUTORIZADO sin escribir (Diego guardaba la que mandara el cliente; el selector de la pantalla deja elegir
+  cualquier firma del equipo, así que con Django solo funciona la propia).
+- **Candado y errores:** GUARDAR_SUGERENCIA, SET_SUGERENCIA_ESTADO y COORD_AVISO escriben bajo `con_candado` (Diego no
+  toma candado); la búsqueda de la fila de SET_SUGERENCIA_ESTADO va dentro. COORD_AVISO usa `notif_registrar(...,
+  estricto=True)`: un fallo de escritura responde INTERNO en vez de tragarse (los demás avisos al buzón siguen como
+  Diego: el buzón nunca rompe a quien lo llama).
+- **Identidad fuera del buzón y de las sugerencias (endurecido en la revisión del PR #54):** COORD_AVISO, el texto de
+  GUARDAR_SUGERENCIA y la `nota` de SET_SUGERENCIA_ESTADO se leen en claro (NOTIFICACIONES.DETALLE, SUGERENCIAS.TEXTO
+  y NOTA_COORD; GET_SUGERENCIAS los entrega a cualquiera), así que `rce/logica/identidad_texto.py` los rechaza
+  (VALIDACION, sin escribir, leyendo los pacientes bajo el candado) si traen: algo con forma de RUT (7 a 9 dígitos
+  seguidos; 1-2 + 3 + 3 dígitos separados por 1 a 4 caracteres de entre espacio, guion, guion bajo, apóstrofo, punto
+  medio, punto, coma, «/» y «:»; o, en un barrido, grupos de dígitos unidos solo por 1 a 4 signos —nada de letras ni
+  «%»— que suman 7 a 9 dígitos, como «1234 5678», «1 2 3 4 5 6 7 8» o «12 3456 78», tras tapar horas y fechas
+  válidas; con o sin DV, también K; tras NFKC, con los dígitos de otras escrituras pasados a ASCII, sin caracteres
+  invisibles, todo guion Unicode —categoría Pd, como U+2011 o «–», y el signo menos U+2212— como «-» y todo espacio
+  —saltos de línea incluidos— como « »; ampliado en la segunda revisión, `test_identidad_texto_rut.py`, con una
+  prueba de tiempo: 50.000 caracteres patológicos en menos de 50 ms, medido ~14 ms el peor); dos palabras del nombre (en cualquier orden, sin acentos ni mayúsculas, sin «de», «la»…) de un paciente
+  de una cama ocupada o de un egreso de los últimos 30 días (solo NOMBRE y COD_PACIENTE de esos egresos); o su código
+  como palabra entera (antes era subcadena: «PIU-010» ya no choca con «PIU-01»). **Es un filtro de mejor esfuerzo, no
+  una garantía:** un nombre mal escrito, un apodo, un nombre o un apellido suelto, un egreso más antiguo o un RUT
+  deletreado pasan, y eso sigue dependiendo de quien escribe; tampoco un RUT con letras entre los dígitos, separado
+  por 5 o más caracteres, rellenado hasta 10 dígitos o más («00 1234 5678») o cuyos dígitos formen horas o fechas
+  válidas («12:34 56:78», «12-11-5678»). Falsos positivos aceptados (lado seguro): 7 a 9 cifras seguidas (un teléfono
+  sin espacios, un folio), tres grupos «1-2 + 3 + 3» separados por espacios («5 100 200») y toda lista de números
+  unida solo por signos que sume 7 a 9 dígitos («camas 1, 2, 3, 4, 5, 6, 7», «PA 120/80 - 85», «BH 1.250/2.300», un
+  celular «9 1234 5678» sin prefijo; con el «+56» delante suma 11 y pasa). Probados por los dos lados: números de
+  cama, fechas, horas y listas de horas, dosis, parámetros del ventilador, gases («PaO2/FiO2 230»), electrolitos
+  («Na 138 K 4,1») y un teléfono con prefijo siguen pasando (`test_notificaciones_revision_pr54.py`,
+  `test_identidad_texto_rut.py`, escenario `04_identidad`).
+- **Nota de la sugerencia (no es diferencia: arreglo de paridad del PR #54):** se corta a 500 unidades UTF-16 (`cortar_utf16`), como `slice(0, 500)` de Diego (antes
+  se cortaba por caracteres de Python: un emoji contaba 1 y no 2).
+- **Registro de accesos:** GET_ALERTAS (estado clínico por cama) anota el PATIENT_ID de cada cama con alerta;
+  GET_NOTIFICACIONES anota `sin-pid:notif:<cama>` por cada fila con cama que entrega (el buzón no guarda paciente):
+  toda fila con REF_CAMA (hoy la «nota» del turno; cualquier tipo futuro que la lleve también) y la importación de
+  gases de Diego («gsa», que nombra las camas en el DETALLE: «camas 3, 5»). «version» y «coord» no traen cama
+  (revisión del PR #54; antes solo se anotaba el tipo «nota»).
+- **Entradas (`topes`):** `texto` 50.000 (Diego corta la sugerencia a 1000 y el aviso tiene su propio tope de 500),
+  `firma` 20, `token` 200, `id` 80, `estado` 20, `nota` 2000, `fecha` 30, `limite` 20; `texto`, `firma`, `estado`,
+  `nota`, `fecha` y `token` solo texto (Diego hace String(): un `texto` 12345 se guardaba «12345»); `id` y `limite`
+  texto o número. La fecha de GET_ALERTAS, si viene, es `AAAA-MM-DD` ASCII (`re.ASCII`, `\Z`), existe y no pasa de
+  un año adelante (Diego cortaba a 10 caracteres y calculaba con lo que saliera).
+
+Comportamientos de Diego portados tal cual (para que él decida):
+- SET_SUGERENCIA_ESTADO no pide coordinación: cualquier kinesiólogo con sesión cambia el estado (la pantalla lo
+  ofrece solo en Estadísticas, pero el servidor no lo exige). GET_SUGERENCIAS entrega todas, con firma, a cualquiera.
+- El ID de la sugerencia es `SUG_<milisegundos>`: dos sugerencias en el mismo milisegundo comparten ID y
+  SET_SUGERENCIA_ESTADO cambia la primera.
+- Una `nota` null se guarda como «null» (String(null)); una sugerencia de más de 1000 caracteres se corta sin aviso.
+- GET_NOTIFICACIONES con `limite` 0 o no numérico usa 60; con más de 200 usa 200.
+
+### Familia 2i, parte 2: GENERAR_REM y GET_AUDITORIA (2 de 5 acciones de 2i)
+
+Código: `rce/api/acciones/rem.py`, `rce/logica/rem.py` (svc_rem.gs) y `rce/logica/auditoria_calidad.py`
+(svc_auditoria.gs y `_turnoCandidatoPve` de svc_entrega.gs, portado aquí; no confundir con `rce/logica/auditoria.py`,
+que escribe AUDIT_LOG). Pruebas: `rce/api/pruebas/test_rem.py` (incluye la guardia `build/checks/rem.js` de Diego) y
+la paridad `paridad/rce/2i-2/` (3 escenarios, 15 pasos).
+
+- **GENERAR_REM**: escritura auditada como en Diego. La lectura de las 5 hojas y el cálculo corren FUERA del candado
+  (revisión del PR #56, MEDIO: un REM lento no debe dejar en LOCK_TIMEOUT a un kine que guarda un turno); solo el
+  upsert de ESTADISTICAS_REM por MES va bajo `con_candado`, con `anio`/`mes` validados de nuevo dentro (Diego no
+  tomaba candado). El REM es una foto: lo que se guarde mientras se calcula entra en el siguiente. Un fallo del
+  cálculo responde `generarREM: <tipo>` (INTERNO) sin tomar el candado ni escribir. Idempotente como Diego: el mismo mes
+  reescribe su fila (cambia `GENERADO_TS`). `GENERADO_POR` sale de la sesión. Las cifras son las de Diego: la paridad
+  compara respuesta, conciliación (`detalle`) y ESTADISTICAS_REM, y `test_rem.py` compara las 801 casillas de la
+  hoja REM_28 que escribió el código de Diego en el oráculo con `celdas_rem28(data.rem28)`.
+- **Hoja visual REM_28 (diferencia deliberada):** aquí no hay planilla; no se escribe la copia con formato del
+  formulario. Sus cifras vuelven en `data.rem28` (secciones A, B.2, B.3, B.4, B.6 y códigos, con el desglose por
+  sexo, rango etario y diagnóstico) y `rem.celdas_rem28` las ubica en las filas y columnas de la plantilla (base
+  para un XLSX o una vista, pendiente). `data.hoja` vale "" y la última línea de `textoREM` (y de TEXTO_REM) dice
+  que la hoja no se genera, en vez de «✅ Hoja «REM_28» actualizada…». El oráculo pone un libro de Sheets de mentira
+  solo durante GENERAR_REM y graba esas cifras aparte (`hojaREM28` del paso).
+- **Endurecimientos:** `mes` tiene que ser 1..12 (Diego aceptaba 0 y 13..99, titulaba «enero de 2027» y dejaba la
+  fila «2026-13»); `anio` tiene que estar entre 2020 y 2100 (`rem.ANIO_MIN`/`ANIO_MAX`; Diego aceptaba 0000..9999 y
+  dejaba filas basura como «0000-11»; revisión del PR #56, MENOR), con el mismo rechazo VALIDACION sin escribir; `anio`/`mes` texto o número de hasta 10 caracteres (`topes`). Un fallo al escribir revierte y
+  responde `generarREM: <tipo>` sin datos.
+- **Identidad:** la conciliación trae el nombre del paciente (nunca el RUT), como Diego, así que GENERAR_REM deja
+  registro de acceso con los PATIENT_ID de las filas que salen (las recortadas a 300 no cuentan; «(sin nombre)» no
+  es nombre). GET_AUDITORIA trae nombre y código de cada cama con hallazgos: registro de acceso con sus PATIENT_ID.
+  Ningún nombre va a AUDIT_LOG, ESTADISTICAS_REM ni a los logs.
+- **Portado tal cual (para que Diego decida):** GET_AUDITORIA no se audita y es visible para cualquier kine con
+  sesión; la conciliación del REM expone nombres a quien genere el REM. `localeCompare` (orden de TURNO_KEY y de
+  fechas en la conciliación) se porta como orden de texto: igual para fechas ISO y `AAAA-MM-DD-Dia|Noche`.
+- **Rendimiento (pendiente):** GENERAR_REM lee EVOLUCIONES y EVOLUCIONES_ARCHIVO enteras (como Diego), ya fuera del
+  candado; con datos reales conviene medirlo y, si pesa, leer solo las columnas que usa (`repo.leer_columnas`).
+
+## Pantalla del RCE servida por Django (bloque 4a de la etapa 4)
+
+`GET /rce/` sirve el `index.html` **plano** de Diego (commit `499358a`, `v2/index.html`, sin «cohete») con un
+adaptador inyectado justo antes del último `</body>`. El archivo de Diego no se versiona aquí ni se edita: lo traen
+`manage.py rce_pantalla_traer` (desarrollo; `git show 499358a:v2/index.html` de `RCE_KINE_DIR`) o
+`RCE_KINE_DIR=… bash servidor/despliegue/empaquetar.sh <commit>` (despliegue). Se sirve solo si su sha256 es el de
+`rce/pantalla/diego/HUELLA` (`85c454a6…cc87`); si falta o no calza, responde 503. Para actualizar la pantalla se
+cambia HUELLA a la versión nueva y se vuelve a traer.
+
+**Adaptador** (`rce/pantalla/adaptador.js`):
+- reemplaza `api()` (`index.html:5766`, google.script.run) por `fetch('/rce/api')` con el mismo sobre
+  `{accion, datos, token}` → `{ok, data|error, codigo}`;
+- el arranque de Diego (`window.onload`, `index.html:22038`) espera a que haya sesión;
+- `mostrarLogin` (`index.html:22118`) abre el ingreso propio;
+- envuelve `abrirPanel` (`index.html:7054`), `escalaDesdeTarjeta` y `medirDesdeTarjeta` para recordar el paciente
+  que la pantalla tiene a la vista.
+
+**Ingreso** (diseño 6.5):
+- Correo + PIN en `POST /rce/ingreso`. Usa el PIN, el bloqueo a los 5 fallos y el límite de intentos del celular
+  (`movil.ingreso.login`), y además exige firma ACTIVA en KINESIOLOGOS.
+- La sesión es una fila de `movil.Sesion` con `pantalla=True` (migración `movil/0003`); en la base solo queda su
+  huella. El token viaja solo en la cookie `rce_sesion`: HttpOnly, SameSite=Strict, Secure con HTTPS, ruta `/rce/`,
+  vence en el corte de turno.
+- Se cierra a los **15 minutos sin uso**. `ultimo_uso` lo mueven `POST /rce/uso` (la pantalla lo manda a lo más una
+  vez por minuto mientras alguien toca el equipo) y las peticiones con `X-RCE-Uso: 1`. Las consultas de fondo no
+  mantienen viva la sesión.
+- Botón «Cambiar de persona» (`POST /rce/salir`).
+- Si la sesión se cerró por inactividad, un guardado (p. ej. GUARDAR_EVOLUCION) se detiene y se pide el PIN. Se
+  reintenta solo si vuelve a entrar la misma persona. Si entra otra, la página se recarga: nada sale firmado por
+  quien dejó el equipo.
+- Primer PIN o PIN olvidado: con el PIN temporal que emite coordinación (COORD_PIN_RESTABLECER o
+  `manage.py movil_pin_temporal`) en `POST /rce/pin`. En la pantalla ese temporal se exige siempre, sea cual sea
+  MOVIL_PRIMER_PIN; así se cierra para la pantalla el hueco de la decisión 2 del plan.
+- Las POST llevan CSRF (`X-CSRFToken` con el valor que trae la página); `/rce/api` lo exige cuando llega la cookie.
+
+**Cabeceras de la página:**
+- CSP `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'
+  data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'none'; object-src 'none'; base-uri 'none';
+  form-action 'self'; frame-ancestors 'none'`.
+- `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin`, `Cache-Control: no-store`.
+- **El archivo de Diego exige `'unsafe-inline'`** en `script-src`: tiene 3 bloques `<script>` en línea y unos 610
+  manejadores `onclick=`/`oninput=`… en el HTML y en las plantillas que arma. También lo exige en `style-src`.
+- No usa `eval` ni `new Function`, así que no hace falta `'unsafe-eval'`.
+- El login de Google (GIS) queda bloqueado; en esta versión `LOGIN_UI_ACTIVO=false`.
+
+### Variables nuevas
+
+- `RCE_SOLO_LECTURA` (por defecto apagado): interruptor de solo lectura del corte (7.1, paso 2).
+- `RCE_API_TOKEN_CUERPO` (por defecto **apagado**, revisión del PR #64 M1): `/rce/api` acepta solo la cookie de la
+  pantalla. Con `true` acepta además el `token` de una sesión del celular en el cuerpo; solo sirve para ensayos y lo
+  encienden las pruebas y la paridad (`kaptus/settings_pruebas.py`). Encendido, un token del celular salta la cookie
+  HttpOnly, el CSRF y los 15 minutos sin uso. El celular no lo necesita: usa `/movil/exec`. Una sesión de pantalla
+  nunca vale en el cuerpo ni en el celular.
+- `RCE_PANTALLA_INDEX`: ruta de la copia congelada. Por defecto `servidor/rce/pantalla/diego/index.html`, que git
+  ignora.
+
+### Interruptor de solo lectura
+
+Con `RCE_SOLO_LECTURA=1`:
+- `/rce/api` responde `{ok:false, codigo:'SOLO_LECTURA'}`, antes de autenticar, a toda acción que no sea lectura.
+  La lista de permitidas (`LECTURAS` en `rce/api/solo_lectura.py`) nombra una por una las 44 GET_*, más WHOAMI,
+  COORD_ESTADO, COORD_ENTRAR, COORD_SALIR, COORD_FICHA, COORD_SUPERVISIONES y GENERAR_REM. Desde la revisión del
+  PR #64 (M2) ya no basta el prefijo `GET_`: una acción nueva, aunque se llame GET_ algo, queda cortada hasta
+  declararla, y las 48 que escriben están en `ESCRITURAS`.
+- `/movil/exec` también usa lista de permitidas (`MOVIL_LECTURAS`: registrarLlaves, registrarEstacion, login,
+  definirPin, historias, inventario). Toda otra acción, también una nueva, responde OCUPADO_REINTENTAR.
+- `/rce/gases` responde SOLO_LECTURA.
+- GET_BOOT no anota la «versión vista» del buzón.
+- Las lecturas solo escriben el registro de accesos, AUDIT_LOG (GENERAR_REM) y sesiones.
+
+Pruebas: `rce/api/pruebas/test_solo_lectura.py` recorre las 99 acciones y comprueba que ninguna cambia la base
+clínica; `movil/pruebas/test_solo_lectura.py` hace lo mismo con las del celular. Las dos fallan si una acción de
+api.gs o de la puerta del celular no está en exactamente una lista (lectura o escritura), y comprueban que una
+acción sin clasificar (`GET_ACCION_NUEVA_DE_DIEGO`, `accionNuevaDelCelular`) se corta.
+
+### Comprobaciones abiertas por las revisiones (respuestas)
+
+**4a. Números donde Django espera texto:** no hay ningún caso confirmado y no se cambió nada.
+- Los campos `_SOLO_TEXTO` salen del `.value` de inputs, de `String(…)` o de ids que Django mismo devolvió. Esos ids
+  son texto en el esquema (ID_VM, ID_STOCK, ID_ARCHIVO, ID).
+- Los números (`limite:40`, `delta`, `cantidad`, `anio`, `total`, `valor`) caen en `_IDS`, que los acepta.
+- Los booleanos y números de GUARDAR_EVOLUCION (`index.html:9330` y siguientes) los deja pasar
+  `_revisar_numeros_y_json`.
+
+**4b. `patientId` a la vista:**
+- ANEXAR_EVENTO ya lo manda (`index.html:14296`, `patientId:_evPid`).
+- EPISODIO_ESCALA (`index.html:19821`), EVAL_REGISTRAR (`index.html:19866`) y GUARDAR_EVOLUCION
+  (`index.html:9330`) **no** lo mandan.
+- El adaptador agrega `patientId` o `PATIENT_ID` con el paciente que la cama tenía cuando se abrió el formulario o
+  la escala. Si no se abrió por ahí, usa el que la grilla tiene en `DB`.
+- Una pestaña vieja recibe «La cama X tiene ahora otro paciente» (comprobado en `e2e/rce-pantalla.cjs`).
+
+**4c. XSS almacenado: GRAVE, confirmado en navegador.**
+- Sin escapar, con innerHTML:
+  - la grilla pinta `NOMBRE` (`index.html:6217`) y `DIAGNOSTICO` (`index.html:6226`);
+  - `TEXTO_GENERADO` y `PLAN_FIRMA_KINE` (`index.html:17747-17748`, `11208`, `17513`);
+  - `firma` y `estado` de sugerencias (`index.html:10531`, `10547`);
+  - `icono` de alertas (`index.html:10310`).
+- Un `<img src=x onerror=…>` sembrado en NOMBRE se ejecutó en Chromium (2 veces) aun con la CSP puesta, porque
+  `'unsafe-inline'` no frena los manejadores en línea.
+- La primera mitigación (commit `709a3ee`) solo cambiaba el `<` que abre etiqueta. La revisión de seguridad del
+  PR #64 (GRAVE 1) mostró que no bastaba: un NOMBRE con comilla doble y sin `<` rompe `title="${c.NOMBRE}"`
+  (`index.html:6217`, `15961`) y un id con `');` o con la entidad `&#39;` rompe los ~15 `onclick="f('${x.ID_CAMA}')"`
+  (el navegador decodifica la entidad antes de correr el JS). `_docsEsc` (`index.html:10208`) no escapa `'`.
+- `connect-src 'self'` impide además mandar datos a otro sitio con fetch.
+- El arreglo de fondo sigue siendo escapar en la pantalla (para Diego).
+
+### Arreglo de la revisión de seguridad del PR #64
+
+**XSS (GRAVE 1): filtro de ida y vuelta (`rce/pantalla/filtro.js`).** Se inyecta antes que el adaptador. En cada
+texto de cada respuesta de `/rce/api`, antes de que Diego lo vea (y lo guarde en IndexedDB o localStorage), cambia
+cada carácter que rompe alguno de los cuatro contextos de la pantalla por otro de aspecto parecido:
+
+| Original | Queda | Contexto que cierra |
+|---|---|---|
+| `<` que abre etiqueta (menos `<b>` y `</b>`) | `‹` U+2039 | texto (innerHTML) |
+| `"` | `＂` U+FF02 | atributo `title="…"` |
+| `'` | `ʼ` U+02BC | cadena JS en `onclick="f('…')"` |
+| `` ` `` | `ˋ` U+02CB | plantillas |
+| `\` | `＼` U+FF3C | escaparía la comilla de cierre de una cadena JS |
+| `&` que forma entidad (`&#…`, `&nombre;`, `&quot`, `&lt`, `&gt`, `&amp`) | `＆` U+FF06 | entidades en atributos |
+| `:` de `javascript:` | `∶` U+2236 | `href="…"` |
+
+- **Por qué así y no con entidades (`&#39;`, `&quot;`):** dentro de `onclick="…"` el navegador decodifica la entidad
+  antes de correr el JS, así que `&#39;` vuelve a ser `'` y no protege la cadena. Además Diego pone varios de estos
+  valores en `.value` o `textContent`, donde una entidad se vería tal cual (`O&#39;Ryan`).
+- **Ida y vuelta:** `restaurar` deshace el cambio en todo lo que la pantalla manda a `/rce/api`. Si alguien abre la
+  ficha de identificación de O'Ryan («OʼRyan» en pantalla) y la guarda, en la base queda `O'Ryan`, igual que antes
+  (comprobado en el e2e con comillas, `&#39;`, barra invertida y acento grave). Un id de cama vuelve exacto.
+- **Lo que ve el usuario:** O'Ryan se ve «OʼRyan» y una comilla doble se ve «＂». «A & B», «R&D», «PaFi <200»,
+  «>92%» y «?a=1&b=2» no cambian.
+- **Costos conocidos:** si alguien escribe A PROPÓSITO uno de esos siete caracteres de aspecto parecido, se guarda
+  como su original (`ʼ` → `'`). Lo que la pantalla imprime o exporta (CSV, PDF) sale con el carácter de aspecto
+  parecido. Un texto JSON (columnas `*_JSON`) se filtra por dentro, valores y claves, y se vuelve a serializar solo si
+  algo cambió: puede volver a la base sin los espacios que traía (mismo contenido).
+- **Defensa en profundidad en el servidor (`rce/api/topes.py`, `ids_seguros`):** antes de toda acción de `/rce/api`,
+  los campos de identificador (`idCama`, `ID_CAMA`, `patientId`, `PATIENT_ID`, `id`, `idEvolucion`, `idVm`,
+  `TURNO_KEY`, `idArchivo`, `idCamas`, `pids`… 23 en total) solo aceptan letras con tildes, dígitos, espacio,
+  tabulación y `_ . : / # @ + ~ -` (`~` va en ID_EVOLUCION, `CAMA_3_<turno>~<pid>`). Si no, VALIDACION nombrando el campo y nunca el valor. El texto libre (nombre,
+  diagnóstico, notas) no se restringe en el servidor: lleva apóstrofos y comillas legítimos, y lo cubre el filtro.
+- **Pruebas:**
+  - `rce/pantalla/pruebas/filtro_prueba.cjs` (node; también la corre pytest): un catálogo de 24 cargas (comillas
+    dobles y simples, acento grave, `&quot;`, `&#39;`, `&#x27;`, `&#39` sin «;», `&apos;`, `javascript:` con
+    mayúsculas, tabulación o entidad, `<b onmouseover>`, `<B`, `<b/on…`, `<svg`, `<img`, `</b >`, `<!--`,
+    `&lt;img`, `</pre>`) en texto, atributo, URL y cadena JS. La cadena JS se ejecuta en `node:vm`: con el filtro
+    no corre ninguna; con el anterior corren las de comillas, entidades y barra invertida. También prueba la ida y
+    vuelta y que el JSON sigue siendo JSON.
+  - `e2e/rce-pantalla.cjs` en Chromium, con las funciones reales de Diego: NOMBRE (comilla en `title`), DIAGNOSTICO
+    (`<b onmouseover>`), VIA_AEREA (`<img onerror>`), ID_CAMA (`&#39;` en `onclick="mover('…')"`), id y firma de una
+    sugerencia (`sugCoordRender`) y TEXTO_GENERADO (`arcDetalle`). Con el filtro no se ejecuta ninguna. Con el
+    filtro anterior se ejecutan NOMBRE, ID_CAMA y el id de la sugerencia; sin filtro, las siete.
+  - `rce/api/pruebas/test_ids_seguros.py`: los ids con código se rechazan y los de siempre pasan.
+
+**M1. `RCE_API_TOKEN_CUERPO` apagado por defecto.** Ver «Variables nuevas». Prueba:
+`test_token_del_cuerpo_apagado_por_defecto`, que lee `kaptus/settings.py` en un proceso aparte, sin `.env`.
+
+**M2. Solo lectura con listas de permitidas.** Ver «Interruptor de solo lectura».
+
+**Segunda revisión (sobre `c5d7f5d`), GRAVE 1: claves de objeto.** El filtro no tocaba las claves de primer nivel, y
+el servidor usa texto libre como clave: `calcular_indicadores` (`rce/logica/estadisticas.py:643-662`) agrupa por
+EXT_MOTIVO en `motivosFuera` (GET_INDICADORES), y `indRender` de Diego (`index.html:21776-21783`) pinta esas claves en
+`<span>${mo}</span>` sin escapar. Un EXT_MOTIVO `<img onerror>` corría JS a quien abriera Indicadores. Arreglo:
+`neutralizar` y `restaurar` filtran las claves en todos los niveles. Los nombres de columna no cambian; una clave que es
+un id se filtra igual que ese id como valor, así que siguen calzando.
+- Decisión sin preguntar: el servidor sigue usando el texto como clave, igual que Diego. Cambiar la forma de
+  `motivosFuera` rompería la paridad (`scripts/rce-oraculo.cjs`) y la pantalla, que lee `Object.keys`.
+- Barrido de respuestas de `/rce/api` donde un texto libre termina como clave (todas quedan cubiertas por el filtro de
+  claves):
+  - GET_INDICADORES: `motivosFuera` (EXT_MOTIVO).
+  - GET_STATS (`calcular_estadisticas`): `pve.motivosNo` (razón de no PVE), `ktm.niveles`, `ktm.motivosNo`,
+    `ktm.motivosContra`, `ktm.motivosNoReal` (razones de KTM), `procs` (cada texto de PROC_JSON), `catResp` y
+    `catMotor`. Los «otros» de KTM y PVE salen como lista: su clave interna `_var` (fundamento libre) se borra antes de
+    responder.
+  - GET_STOCK: `asignacion` por cama (`equipos.py:470-510`, pintado en `index.html:18720`). Hoy sus claves son
+    idCama validados.
+  - Mapas por id (PATIENT_ID, ID_CAMA, ID_VM, mes o fecha): `timeline.py:134`, `camas.py:340-342`, `entrega.py:613-632`,
+    `gases.py:354`, `estadisticas.py:280/669-699`. Los ids vienen del servidor o pasan por `ids_seguros`.
+  - Fuera de `/rce/api`: `kaptus_lote.py:706/753/848` (lote del celular, no lo lee la pantalla).
+- Pruebas:
+  - unitaria: claves con `<img onerror>`, comillas y `');` en `motivosFuera` y `asignacion`, con ida y vuelta exacta;
+  - e2e:
+    - EXT_MOTIVO sembrado y abierto con `indRender`. Corre con el filtro de `c5d7f5d` (y nada más) y con el de
+      `709a3ee`; no corre con el arreglo.
+    - `href="${x.foto}"` con `javascript:` (`vmFallasCargar`): enlace activo sin el arreglo; con él el `:` queda `∶`
+      y el navegador lo toma como ruta relativa.
+    - FASE_JSON con `<img>` y comillas: `_tlFaseTxt` de Diego hace JSON.parse y devuelve el texto filtrado. No se
+      halló una columna `*_JSON` pintada sin escapar; Diego usa `_tlEscHtml`/`_escSt` en esas.
+
+**Pendientes MENOR de las dos revisiones del PR #64 (no se arreglaron en este bloque):**
+- XSS m2: el filtro vive solo en el cliente. Otro consumidor que no pase por el adaptador recibe el dato crudo. El
+  servidor solo restringe los identificadores, no el texto libre.
+- Ingreso m1: se puede saber qué correos existen. Un correo inexistente no calcula hash (responde más rápido) y
+  nunca se bloquea; uno existente responde USUARIO_BLOQUEADO a los 5 fallos. Arreglo: hash de relleno y mensaje de
+  bloqueo genérico.
+- Ingreso m2: el bloqueo por correo sirve para dejar fuera a alguien: 5 intentos cada 15 minutos sacan a un kine
+  conocido. Considerar PIN mínimo de 6 dígitos.
+- Ingreso m3: dos pestañas en el mismo equipo. La pestaña A (persona X) sigue abierta con la cookie ya reemplazada
+  por la de Y. Una escritura sin `PLAN_FIRMA_KINE` sale firmada por Y mientras A muestra X. Arreglo: cabecera
+  `X-RCE-Persona`, comparada en el servidor.
+- Ingreso m4: `ingreso_rce` abre la sesión como `pantalla=False` y después la marca. Hacerlo en una sola escritura.
+- Ingreso m5: el límite de tamaño se mide por Content-Length. Un cuerpo chunked llega a `_leer_cuerpo`; Django ya
+  corta a 2,5 MB.
+- Ingreso m6: no hay tope de sesiones simultáneas por correo (se purgan al vencer).
+
+### Decisiones tomadas sin preguntar (bloque 4a)
+
+1. La copia de Diego no entra al repo: la traen un comando y un paso opcional de `empaquetar.sh`, con el commit y el
+   sha256 anotados.
+2. La sesión de pantalla reutiliza `movil.Sesion` (con dos campos nuevos) y `movil.ingreso.login`. Además exige
+   firma ACTIVA en KINESIOLOGOS; la dotación del PIN es MOVIL_USUARIOS, como en el celular.
+3. El ingreso no distingue «correo desconocido», «PIN errado» y «sin PIN»: los tres dicen «Correo o PIN
+   incorrecto. Si nunca definiste tu PIN, pide uno temporal a coordinación.» El bloqueo sí se informa.
+4. «Uso» es tocar el equipo (clic, tecla, toque o rueda). Lo mide el navegador y lo avisa al servidor a lo más una
+   vez por minuto; quien cierra la sesión es el servidor.
+5. Entrar en un equipo cierra la sesión de pantalla de quien estaba en ese navegador. La misma persona puede tener
+   sesiones en varios equipos.
+6. La cookie no lleva el prefijo `__Host-`, que exigiría la ruta `/`; va con ruta `/rce/`.
+7. Diferencia visible con Diego: `<` de etiqueta, `"`, `'`, `` ` ``, `\`, el `&` de una entidad y el `:` de
+   `javascript:` se ven con un carácter de aspecto parecido (tabla de arriba). Al volver a guardar, el adaptador los
+   restaura: el dato queda igual en la base. (Antes de la revisión del PR #64, `‹` quedaba guardado.)
+8. Lo que Diego guarda en el navegador sigue igual: borradores en localStorage, copia de la sábana en IndexedDB y
+   copia del arranque. Como el arranque espera al ingreso, esa copia ya no se pinta antes del PIN. Queda para decidir
+   con Diego si se borra al cambiar de persona: en un PC compartido la ve cualquiera que entre con su PIN.
+
+### Cómo se prueba
+
+```bash
+cd servidor && .venv/bin/python manage.py rce_pantalla_traer
+cd servidor && .venv/bin/pytest -q rce/pantalla rce/api/pruebas/test_solo_lectura.py movil/pruebas/test_solo_lectura.py rce/api/pruebas/test_ids_seguros.py
+node --test servidor/rce/pantalla/pruebas/filtro_prueba.cjs
+NODE_PATH=<carpeta con playwright> node e2e/rce-pantalla.cjs
+```
+
+Queda para el bloque 4b: la batería de 102 guardias de navegador contra la página servida por Django.
+
+## La app Kaptus lee `servidor.json` y manda la sesión (bloque 5 de la etapa 4)
+
+Plan: `docs/superpowers/plans/2026-12-10-mudanza-etapa-4-contrato.md` (bloque 5); diseño 6.10 y 7.1. Casi todo vive en
+la app (`src/`); en el servidor solo se agregó `manage.py movil_ensayo` (servidor de ensayo para la e2e).
+
+### `servidor.json`
+- `public/servidor.json` (vite lo copia tal cual a `dist/`, así que se publica en GitHub Pages junto a la app, con el
+  mismo workflow de siempre). Hoy dice `"usar": "enlace"`: cada teléfono sigue con la dirección de su enlace de
+  configuración (el Apps Script de hoy). Nada cambia para el turno.
+- Forma: `{"formato": "kaptus-servidor/1", "usar": "enlace" | "<nombre>", "direcciones": {"<nombre>": "https://…"}}`.
+- La app (`src/datos/servidorJson.ts`, mismo patrón que `src/tens/datos/conexion.ts`) lo lee al arrancar (espera a lo
+  sumo 3 s), cada 10 minutos y al volver a la app; pide sin caché, sin cookies y sin seguir redirecciones. El service
+  worker no lo guarda (solo precarga js, css, html, png y svg).
+- **Para que uno alterado no mande los datos a otro lado:** tope de 4 KB; solo `https:`, sin usuario, puerto, consulta
+  ni fragmento; dominio y ruta exactos de una lista fija en el código (`DESTINOS_PERMITIDOS`: hoy solo
+  `kaptus.ficli.nexsecure.cl` + `/movil/exec`); una sola dirección mala en el archivo lo invalida entero. Si no
+  sirve (o no hay red), la app sigue con la última elección buena (guardada en el navegador y revisada otra vez al
+  leerla); si nunca hubo una, con la del enlace. El Apps Script no puede venir en el archivo (cualquiera publica uno
+  en `script.google.com`): solo se usa el del enlace que entregó coordinación.
+- `VITE_SERVIDOR_LOCAL=1` (solo en la e2e) acepta además `http://127.0.0.1|localhost` con la misma ruta. El build
+  publicado no lo trae.
+- Al cambiar de dirección la app deja de mandar la sesión del servidor anterior.
+- **Corte (7.1, paso 4):** un PR que cambia `"usar": "enlace"` por `"usar": "django"`; los teléfonos lo toman en
+  ≤10 minutos o al volver a abrir la app. **Vuelta atrás:** revertir ese PR.
+
+### Sesión del teléfono
+- `login` de Django devuelve `sesion` y `vence` (bloque 1). La app la guarda en el equipo (IndexedDB, meta
+  `sesionServidor`) y la manda en todo pedido con la llave de la app salvo `login` y `definirPin` (en el cuerpo de los
+  POST y como parámetro `sesion` en los GET de lectura y dotación); nunca con la llave de estación; vencida, no la manda.
+- Con el Apps Script de hoy (su `login` no devuelve sesión) no cambia nada.
+- Con un servidor que emite sesiones, la huella y la sesión local guardada ya no bastan después del cambio de turno
+  (09:00 / 21:00): se entra una vez con la contraseña por turno. Es lo que pide el diseño (6.5) y solo se nota cuando
+  los teléfonos hablen con Django.
+- Con la sesión exigida, Django no entrega la dotación sin sesión. Un teléfono nuevo (sin dotación guardada) entra
+  con el correo escrito tal cual y pide la dotación ya con la sesión del login.
+- `SESION_INVALIDA` en `sincronizar` no descarta nada: queda en la cola, reintenta con espera creciente y la app dice
+  «Tu sesión del turno terminó: sal y vuelve a entrar con tu contraseña».
+
+### Cómo y cuándo se enciende `MOVIL_EXIGIR_SESION`
+Sigue **apagado** (decisión 1 del plan). Se enciende cuando todos los teléfonos la mandan:
+1. Publicada esta versión de la app y hecho el corte, cada teléfono la toma al abrirse (el service worker se actualiza
+   solo; `registerType: autoUpdate`).
+2. Esperar al menos un turno completo de cada equipo (T1 a T4) usando Django: con la huella vencida en cada cambio de
+   turno, toda persona que anota entra al menos una vez con su contraseña y queda con sesión.
+3. Comprobar que ya nadie llega sin sesión. Hoy el servidor no lo cuenta: hace falta una medición (por ejemplo, un
+   contador de pedidos con llave de la app y sin `sesion` en `MOVIL_AUDITORIA` o en el log, sin datos del pedido).
+   Queda pendiente; sin ella, encender es a ciegas.
+4. Manuel pone `MOVIL_EXIGIR_SESION=1` en el `.env` y reinicia. Lo que un teléfono sin sesión mande queda en su cola
+   (no se pierde) hasta que la persona vuelva a entrar con su contraseña. Volver atrás: quitar la variable y reiniciar.
+
+### `OCUPADO_REINTENTAR` (7.1, paso 2): comprobado
+`src/datos/sync.ts` no descarta el registro: cualquier error que no sea `SOLO_LECTURA`, `SOLO_MEDICO` o
+`PAYLOAD_CON_IDENTIDAD` lo deja pendiente con `intentos + 1` y espera creciente (2 s, 4 s, 8 s… tope 5 min). No hizo
+falta arreglar nada. Lo fijan `src/datos/sync.test.ts` (`OCUPADO_REINTENTAR` y `SESION_INVALIDA`, tres respuestas
+seguidas y después sube) y la e2e contra Django (el primer `sincronizar` con datos recibe `OCUPADO_REINTENTAR`, el
+episodio sigue pendiente en la cola y llega a Django en un reintento).
+
+### e2e de la app contra Django
+```bash
+npm ci
+NODE_PATH=/ruta/a/otro-proyecto/node_modules npm run e2e:django   # o: E2E_SERVIDOR=django node e2e/flujo.cjs
+```
+Arma la app en `dist-e2e-django/` con `VITE_SERVIDOR_LOCAL=1`, levanta `servidor/.venv/bin/python manage.py
+movil_ensayo` (`DEBUG=1`, bases SQLite temporales, dotación inventada `@ensayo.test`, `MOVIL_EXIGIR_SESION=1` para
+probar lo más estricto) y recorre: el enlace apunta a una dirección que no responde y `servidor.json` lleva al
+teléfono a Django; entrar sin dotación guardada; la sesión en lecturas y `sincronizar`; un ingreso que llega a Django
+pese a un `OCUPADO_REINTENTAR`; un `servidor.json` con otro dominio que se ignora. `movil_ensayo` se niega sin `DEBUG`.
+
+### Decisiones tomadas sin preguntar (bloque 5)
+1. `servidor.json` elige **una** dirección (`usar`); no hay cambio automático a otra si la elegida no responde (dos
+   servidores recibiendo a la vez partirían los datos). El Apps Script es «el del enlace», no una dirección del archivo.
+2. Si el archivo no sirve, la app no vuelve sola al enlace: sigue con la última elección buena (diseño: «si falla,
+   la última dirección buena»).
+3. Con un servidor que emite sesiones, la huella pide la contraseña una vez por turno (ver arriba).
+4. La sesión va en la URL de los GET (lectura y dotación), como ya va la llave: el servidor la lee de los parámetros.
+   Moverla a un POST o a una cabecera es un cambio del servidor y de la app; queda para la revisión de seguridad.
+
+### Hallazgos para Manuel y Diego
+- **La llave de la app y el corte por `servidor.json`.** `servidor.json` solo mueve la dirección; la llave que manda
+  el teléfono sigue siendo la de su enlace (la de hoy). El diseño (6.6) dice que Django tiene una llave nueva y que la
+  de hoy no se reutiliza. Las dos cosas no caben juntas: o `MOVIL_LLAVE_HASH` es la huella de la llave de hoy durante
+  la transición (contra 6.6), o el corte reparte un enlace nuevo a cada teléfono (y `servidor.json` sirve solo para la
+  vuelta atrás). Lo deciden Manuel y Diego antes del corte.
+- **PIN temporal (decisión 22 del bloque 1): la app de hoy NO lo deja usar.** Al definir el primer PIN manda siempre
+  `pinActual: ""` (`src/celular/Login.tsx`, `definir`). Con `MOVIL_PRIMER_PIN=temporal` el primer ingreso responde
+  `PIN_ACTUAL_INCORRECTO`. Opciones: el corte usa `libre` durante el enrolamiento, o la app pide el PIN temporal en
+  esa pantalla (cambio chico, no hecho aquí).
+
+- **Antes de encender `MOVIL_EXIGIR_SESION`** (revisión de seguridad del PR #62, 10-dic-2026; los tres MEDIO solo
+  pesan con la sesión exigida): (1) en los GET la sesión viaja en la URL y el access log del hosting la guarda:
+  aceptarla por cabecera o POST también en lecturas, o quitar la consulta del log de `/movil/exec`; (2) «Salir» en
+  `src/celular/Celular.tsx` solo hace `setSesion(null)`: debe llamar `api.olvidarSesion()` para que el token de una
+  persona no siga en el teléfono compartido; (3) mientras esté apagado, «contraseña una vez por turno» lo hace solo
+  el cliente. Menor: el tope de 4 KB de `servidor.json` se aplica después de descargarlo.
+
+## Pulse: retirado (bloque 3 de la etapa 4)
+
+**Retirado por decisión de Manuel, 10-dic-2026** («Pulse está descartado, lo podemos eliminar»; responde la pregunta
+abierta 6). No se porta `v2/svc_pulse.gs` (login, definirPin, lectura de 55 campos) ni `kaptusSubirControles`.
+
+- Queda solo `/pulse/exec` (`pulse/vistas.py`): con cualquier método y cuerpo responde HTTP 200
+  `{"ok": false, "error": "PUERTA_CERRADA"}` sin leer el cuerpo, sin tocar la base y sin registrar nada.
+- **Decisión tomada sin preguntar:** se deja la dirección con PUERTA_CERRADA en vez de quitarla (404), para que un
+  cliente viejo de Pulse reciba el mismo error claro que da hoy Apps Script con `PULSE_ACTIVO` en FALSE.
+- No hay llave, PIN, sesión, modelo ni migración de Pulse, ni variables `PULSE_*` en settings o `.env.example`. La
+  fila `PULSE_ACTIVO` de CONFIG y las columnas PIN_* de KINESIOLOGOS se trasladan o no como ya decía el traslado;
+  ningún código las lee.
+- Prueba: `cd servidor && .venv/bin/pytest -q pulse`.
+
+## Guardias de Diego contra Django (bloque 4b de la etapa 4)
+
+Las 102 guardias **de navegador** de Diego (las de `build/checks/*.js` que lanzan Chromium; las otras 65 son de Node y
+no abren la pantalla) se corren contra la pantalla que sirve Django, **sin editar sus archivos**, con
+`scripts/guardias-django.cjs` y su gancho `scripts/guardias-django-gancho.cjs` (`node -r`). Datos inventados
+(`e2e/guardias-sembrar.py`). Corrida del 10-dic-2026 sobre el repo de Diego en `499358a` (su `v2/index.html` tiene la
+huella de `HUELLA`).
+
+**Cómo funciona el puente:**
+- El gancho intercepta `require('playwright-core')` y devuelve el Playwright de `NODE_PATH`; descarta la ruta de
+  Chromium del contenedor de Diego (`/opt/pw-browsers/chromium`) si no existe.
+- **`http://` en vez de `file://`:** `page.goto('file://…/v2/index.html')` va a `http://127.0.0.1:<puerto>/rce/`, la
+  copia congelada con adaptador, filtro y CSP. Cada contexto nace con la sesión de pantalla de una kinesióloga de
+  ensayo (cookie `rce_sesion` abierta con `POST /rce/ingreso`). El `api()` de la página va a `/rce/api`; el
+  `google.script.run` simulado que instala la guardia ya no se llama.
+- **Sembrar la base en vez de `DB`:** cada guardia parte de una copia propia de una base SQLite sembrada con la
+  kinesióloga y tantas camas libres como dice su `GET_CONFIG_UI` simulado (`NUM_CAMAS`), con su propio `runserver`.
+- **Reloj:** ninguna guardia de navegador fija la hora de la página con `SIM`. `SIM` vive en `build/sim/sim_srv.js`, que
+  usan tres guardias (episodio_turno, pve_no_toca_los_dias, vm_por_horas) solo en su mitad de Node. Por eso no hizo falta
+  fijar el reloj de Django.
+- **Tres vueltas:**
+  1. Django tal cual.
+  2. Si Django rechazó «No puedes firmar como X», se repite con la sesión de firma X. Ninguna guardia pasó solo con
+     eso: también les faltaban datos.
+  3. **Espejo**, para lo que sigue sin pasar: la página sigue siendo la de Django (adaptador, filtro, CSP, sesión), pero
+     cada `POST /rce/api` lo contesta el servidor simulado de la guardia, con el sobre que armó el adaptador. Si así
+     pasa, faltaban los datos o el espía de ese servidor simulado. Si no, la diferencia está en la página servida.
+- Línea de base: `--modo file` (como Diego, `file://`, sin Django) da **102 de 102**.
+
+**Resultado (modo django, corrida final):** 60 pasan, 41 no pasan, 1 no aplica. De las 41, 38 pasan en espejo. Las 3 restantes son
+el filtro XSS, el `patientId` del adaptador y la sesión de coordinación simulada. **Ningún defecto de la página
+servida detectado** (en la vuelta espejo el servidor no participa: el gancho reemplaza `fetch` por el
+`google.script.run` simulado; lo que respalda al servidor es `rce-oraculo`, no este puente; revisión del PR #66).
+`panel_no_pisa_datos`: la guardia usa ventanas de 140 ms contra un simulado de 5 ms; con la latencia real (Apps Script o
+Django) el caso «respuesta tardía que repuebla el formulario» podría darse en la lógica de Diego: avisarle. Un defecto chico de la página servida, ya arreglado: el adaptador envolvía `abrirPanel`, `escalaDesdeTarjeta`
+y `medirDesdeTarjeta` con una función sin parámetros, así que `abrirPanel.length` pasaba de 3 a 0 (guardia
+ficha_y_antes). Ahora conserva la aridad. Prueba: `e2e/rce-pantalla.cjs`, que falla con el adaptador anterior.
+
+| Resultado | N | Guardias | Causa |
+|---|---|---|---|
+| pasa | 60 | afinado, anotaciones_turno, arranque, asincronia, auscultacion_ruidos, aviso_error_al_centro, aviso_fin_turno, aviso_fin_turno_altas_fallo, aviso_fin_turno_modal, aviso_fin_turno_privacidad, beforeunload_sin_stack, borrador_local, candado_mas_front, catalogo_procedimientos, cero_clinico, cierre_tres_acciones, confirma_guardado, coordinacion_contraste, coordinacion_ui, dia_cero, dia_de_egresado_ui, disp_fecha, dotacion_hoja, entrega_datos, entrega_impresion, evento_paciente_ui, fallo_guardado_visible, ficha_y_antes, fss_ne, gsa_importada, hemodinamia_se_pide, hepa_fijo_y_orden_texto, hoja_apk, hoja_uci, hojas_dia, interaccion_no_se_arrastra, ktm_contra_observacion, lista_y_filtros, movil, movil_panel, panel_no_pisa_datos, piel, prono, prono_horas_a_la_vista, pve_horas, pve_otra_pantalla, regresion_ui, sello_al_tiro, sesion_cabecera, sin_guardar, sin_minimizar, smartevo_rescates, tabla_soporte, tablero_equipos, texto_bloques, texto_conciso, texto_vivo, transicion_hora_retroactiva, traslado_equipos, vm_por_horas | — |
+| no aplica | 1 | desvinculacion | no abre `v2/index.html` (arma su página con setContent): no hay nada que servir desde Django |
+| no pasa | 4 | v42, ktm_otro_pantalla, reporte_colega, pve_superada_sin_extubar | limitación del puente (datos): la guardia supone CONFIG vacía; Django (y Apps Script sembrado) trae TEXTO_CONCISO=TRUE. Pasa con `--config TEXTO_CONCISO=FALSE` |
+| no pasa | 16 | apache, fio2_venturi, neuro_dve_pic, via_aerea_previo, texto_manual, texto_congelado, ktm_suspension_motivo, panel_ux, transicion_ofrece_evento, vm_lote, fallas_vm, rendimiento, buzon_campana, ayuda, eventos_ui, hoja_registro_dia | limitación del puente (espía): mira lo que viaja a su google.script.run simulado; con Django eso va a /rce/api. Pasa en espejo |
+| no pasa | 18 | evolucion_desde_kaptus, evolucion_eventos_mas, evolucion_grilla, evolucion_hemo_resumen, evolucion_neuro_resumen, evolucion_tr_resumen, evolucion_vent_resumen, historial_cache, mover_camas, nota_synapse_cumple, piel_kaironda, pivot, retro_camas, sabana, sabana_media_pantalla, stock, plantillas_evolucion, pve_no_toca_los_dias | limitación del puente (datos): camas, celular, catálogos o historia viven en su servidor simulado y no en la base sembrada. Pasa en espejo |
+| no pasa | 1 | docs | filtro XSS (deliberada): el nombre `<borrador>` y las comillas llegan como ‹ y ＂; además GET_DOCUMENTOS responde NO_ENCONTRADO (deliberada, 2a) |
+| no pasa | 1 | episodio_turno | diferencia deliberada (4b): el adaptador agrega `patientId` a EPISODIO_ESCALA; la guardia compara el sobre exacto |
+| no pasa | 1 | coord_f5 | limitación del puente: la sesión de coordinación TK1 existe solo en el `gs` simulado; tras el F5 Django contesta (bien) que no existe y la pantalla bota el bolsillo como diseñó Diego |
+
+Comprobación de las causas:
+- **TEXTO_CONCISO (4):** con `--config TEXTO_CONCISO=FALSE` pasan las cuatro contra Django, sin espejo.
+- **Espía y datos (34):** pasan en espejo con la misma página de Django. Lo que miraban era el `google.script.run` de la
+  guardia (el sobre que «viaja», qué acción se pidió) o datos que solo existen ahí: camas ocupadas en su `DB` del cliente,
+  lo que trae el celular, stock, pivot y plantillas. El servidor de Django lo cubre la paridad (`scripts/rce-oraculo.cjs`),
+  no estas guardias.
+- En muchas también aparece el rechazo «No puedes firmar como X: tu firma es KIN». Es la regla de la firma de la
+  sesión (diferencia deliberada, ver familia 2e punto 3 y `rce/api/autorizacion.py`).
+- **panel_no_pisa_datos es intermitente con carga:** pasa sola (3 de 3) y en la corrida final, pero falló en 2 de 3 corridas
+  completas con 5 guardias a la vez. Hace 101 POST /rce/api para su cama inventada 17 (que no está en la base). Con la
+  máquina cargada, alguna respuesta de Django cae dentro de su ventana de 140 ms y vuelve a llenar el formulario. Con
+  la respuesta simulada de 5 ms eso no pasa. Es una carrera de la guardia con la red real, no un dato que la pantalla
+  pise.
+
+**Hallazgos para Diego (no son del porte):**
+- `index.html:21230` pide `GET_ULT_CULTIVOS`, que no existe en su `api.gs`. Django responde igual que Apps Script
+  («Acción desconocida») y la pantalla lo atrapa (`RK_CULT={}`).
+- Las mitades de Node de 34 guardias (sus `eval` de `.gs` y `sim/sim_srv.js`) siguen probando el código de Diego: el
+  puente no las redirige a Django.
+
+**Cómo se corre** (necesita el repo de Diego y la copia congelada; por eso el CI solo prueba el gancho):
+
+```bash
+cd servidor && .venv/bin/python manage.py rce_pantalla_traer
+cd .. && NODE_PATH=<carpeta con playwright> node scripts/guardias-django.cjs --json /tmp/guardias.json
+NODE_PATH=<carpeta con playwright> node scripts/guardias-django.cjs --modo file          # línea de base, 102/102
+NODE_PATH=<carpeta con playwright> node scripts/guardias-django.cjs --solo v42 --config TEXTO_CONCISO=FALSE
+node --test scripts/guardias-django-gancho.prueba.cjs                                   # el gancho, también en el CI
+```
+
+Tarda unos 6 minutos con `--paralelo 5`. Sale con código 1 mientras haya guardias que no pasan: es un informe, no una
+compuerta.
+
+**Decisiones tomadas sin preguntar (bloque 4b):**
+1. Una guardia «no aplica» si nunca abre el `v2/index.html` de Diego. Solo desvinculacion, que arma su página con
+   `setContent`.
+2. Las guardias corren con la CSP puesta, igual que en producción. `--sin-csp` queda solo para diagnóstico; ninguna
+   falla por la CSP.
+3. Se sembró por guardia solo el número de camas. Traducir cada servidor simulado a filas de Django serían 40
+   siembras hechas a mano: lo reemplaza la vuelta espejo, que separa «faltan datos» de «la página se porta distinto».
+4. No hay job de CI para el puente entero porque el repo de Diego no está en el CI. Corre solo la prueba del gancho
+   (paso en `verificar.yml`).
 
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).

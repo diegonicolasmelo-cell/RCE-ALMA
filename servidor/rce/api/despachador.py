@@ -1,0 +1,77 @@
+"""`api(accion, datos, token)` de la pantalla del RCE (v2/api.gs, commit de Diego 499358a), sobre el registro de
+acciones por familia (`rce.api.registro`).
+
+Orden, como Diego: `datos || {}` → GET_LOGIN_INFO pública → `autorizar(token, PLAN_FIRMA_KINE || firmaKine)` →
+la acción. Una acción auditada pasa por `_auditar`: si sale bien, una fila en AUDIT_LOG; si es un rechazo VALIDACION,
+`<ACCION>_RECHAZADO` con el motivo (300 caracteres). Una excepción responde `Error en <accion>: <tipo>` (INTERNO), sin
+el mensaje (puede traer datos). Las acciones que entregan nombre o RUT dejan una fila en el registro de accesos."""
+import logging
+from datetime import datetime
+
+from rce.logica import auditoria, js
+from tens.formato import cortar_utf16
+
+from . import registro, solo_lectura, topes
+from .autorizacion import autorizar
+
+registro_log = logging.getLogger("rce")
+
+VALIDACION, INTERNO = "VALIDACION", "INTERNO"
+
+
+def err(msg: str, codigo: str) -> dict:
+    return {"ok": False, "error": msg, "codigo": codigo}
+
+
+def _auditar(ctx: dict, accion: str, r: dict, datos: dict, ahora: datetime, extra: "dict | None" = None) -> dict:
+    """`extra` = {idCama, patientId} que la acción pasa aparte (`_auditoria`, fuera de la respuesta) cuando su
+    respuesta, como la de Diego, no los trae (familia 2e, revisión del PR #52)."""
+    extra = extra if isinstance(extra, dict) else {}
+    if isinstance(r, dict) and r.get("ok"):
+        d = r.get("data") if isinstance(r.get("data"), dict) else {}
+        auditoria.auditar(ahora, email=ctx["email"], firma=ctx["firma"], accion=accion, entidad=js.o(d.get("entidad"), ""),
+                          id_entidad=js.o(d.get("idCama"), d.get("idEvolucion"), d.get("id"), extra.get("idCama"), ""),
+                          patient_id=js.o(d.get("patientId"), extra.get("patientId"), ""),
+                          resumen=js.o(d.get("accion"), accion))
+    elif isinstance(r, dict) and r.get("ok") is False and r.get("codigo") == VALIDACION:
+        auditoria.auditar(ahora, email=ctx["email"], firma=ctx["firma"], accion=accion + "_RECHAZADO", entidad="",
+                          id_entidad=js.o(datos.get("idCama"), datos.get("idEvolucion"), datos.get("id"), ""),
+                          patient_id=js.o(datos.get("patientId"), ""),
+                          resumen=cortar_utf16(js.texto(js.o(r.get("error"), "")), 300))
+    return r
+
+
+def api(accion, datos, token, ahora: datetime, origen: str = "") -> dict:
+    datos = datos if isinstance(datos, dict) else {}
+    hallada = registro.buscar(accion)
+    cortada = solo_lectura.corta_pantalla(accion)   # interruptor de solo lectura (bloque 4a): antes de todo
+    if cortada:
+        return cortada
+    if hallada is not None and hallada.publica:
+        return hallada.hacer(datos, None, ahora)
+    auth = autorizar(token, js.o(datos.get("PLAN_FIRMA_KINE"), datos.get("firmaKine"), ""), ahora)
+    if not auth["ok"]:
+        return auth
+    ctx = {"email": auth["email"], "firma": auth["firma"], "dev": auth["dev"]}
+    id_malo = topes.ids_seguros(datos)   # ids sin comillas ni código (revisión del PR #64): antes de toda acción
+    if id_malo:
+        return id_malo
+    try:
+        if hallada is None:
+            familia = registro.familia_de(accion)
+            if familia is None:
+                return err(f'Acción desconocida: "{js.texto(accion)}"', VALIDACION)
+            return err(f'La acción "{accion}" todavía no está en este servidor (familia {familia} de la mudanza).', INTERNO)
+        if hallada.identidad:
+            from movil import accesos
+            entregados: list = []
+            r = hallada.hacer(datos, ctx, ahora, entregados)
+            accesos.registrar(ahora=ahora, quien=ctx["email"], desde=origen, accion="rce:" + hallada.nombre,
+                              episodios=entregados)
+        else:
+            r = hallada.hacer(datos, ctx, ahora)
+        extra = r.pop("_auditoria", None) if isinstance(r, dict) else None   # nunca viaja a la pantalla
+        return _auditar(ctx, hallada.nombre, r, datos, ahora, extra) if hallada.auditada else r
+    except Exception as e:  # noqa: BLE001 — como el try/catch de api(): err('Error en …'), sin datos en el mensaje
+        registro_log.error("rce.api: error interno en %s (%s)", hallada.nombre if hallada else "?", type(e).__name__)
+        return err(f"Error en {js.texto(accion)}: {type(e).__name__}", INTERNO)

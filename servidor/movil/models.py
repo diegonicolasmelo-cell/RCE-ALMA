@@ -1,0 +1,30 @@
+"""PIN y sesiones del celular (decisiones 1 y 2 del plan de la etapa 4). Viven en la base `default`, no en la
+clínica: el PIN no se muda desde MOVIL_USUARIOS (allí había sal y hash de Apps Script, que no se copian) y cada
+persona lo define de nuevo. Nunca se guarda un PIN ni un token en claro."""
+from django.db import models
+
+
+class Credencial(models.Model):
+    """El PIN de una persona de la dotación (MOVIL_USUARIOS), con el cifrado de contraseñas de Django más la
+    pimienta `MOVIL_PIMIENTA`, y su contador de fallos seguidos (al 5.º, bloqueo de 15 minutos)."""
+    correo = models.CharField(max_length=254, unique=True)
+    pin_hash = models.CharField(max_length=256, blank=True, default="")
+    fallos = models.PositiveIntegerField(default=0)
+    bloqueado_hasta = models.DateTimeField(null=True, blank=True)
+    actualizado = models.DateTimeField(null=True, blank=True)
+    # PIN temporal emitido por coordinación (`movil_pin_temporal`, revisión G2): `pin_hash` es el del temporal, no
+    # sirve para entrar y solo vale como `pinActual` de definirPin hasta `temporal_vence`.
+    temporal = models.BooleanField(default=False)
+    temporal_vence = models.DateTimeField(null=True, blank=True)
+
+
+class Sesion(models.Model):
+    """Una sesión abierta por `login`: solo la huella SHA-256 del token. Vence en el próximo corte de turno."""
+    huella = models.CharField(max_length=64, unique=True)
+    correo = models.CharField(max_length=254, db_index=True)
+    creada = models.DateTimeField()
+    vence = models.DateTimeField(db_index=True)
+    # Bloque 4a: una sesión abierta en la pantalla del RCE (cookie HttpOnly, nunca en el cuerpo) se cierra a los
+    # 15 minutos sin uso; `ultimo_uso` lo mueven el aviso de actividad de la pantalla y las peticiones con uso.
+    pantalla = models.BooleanField(default=False)
+    ultimo_uso = models.DateTimeField(null=True, blank=True)

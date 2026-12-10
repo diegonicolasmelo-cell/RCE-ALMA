@@ -1,0 +1,326 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2g",
+  "escenario": "04_endurecimientos",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {"respuesta":{"ok":true,"data":{"id":"VM-Z9","accion":"editar","entidad":"VENTILADORES"}}},
+    {"respuesta":{"ok":true,"data":{"id":"VM-A1","accion":"editar","entidad":"VENTILADORES"}}},
+    {"respuesta":{"ok":true,"data":{"id":"VM-Z9","accion":"baja","entidad":"VENTILADORES"}}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {"entidad":"FALLAS_VM","id":"FALLA_«id»","idVm":"VM-Z9","fotoUrl":"","accion":"falla registrada: Avea 1"}
+      }
+    },
+    {"respuesta":{"ok":true,"data":{"id":"STK-1","accion":"editar","entidad":"STOCK_EQUIPOS"}}},
+    {"respuesta":{"ok":true,"data":{"id":"STK-3","accion":"editar","entidad":"STOCK_EQUIPOS"}}},
+    {"respuesta":{"ok":true,"data":{"id":"STK-3","antes":1,"cantidad":2,"entidad":"STOCK_EQUIPOS"}}},
+    {"respuesta":{"ok":true,"data":{"id":"STK-3","cama":"3","enCama":1,"disponible":1,"entidad":"STOCK_EQUIPOS"}}},
+    {"respuesta":{"ok":true,"data":{"id":"STK-2","cama":"4","enCama":1,"disponible":1,"entidad":"STOCK_EQUIPOS"}}},
+    {
+      "respuesta": {"ok":true,"data":{"id":"STK-2","cama":"99","enCama":1,"disponible":0,"entidad":"STOCK_EQUIPOS"}}
+    },
+    {"respuesta":{"ok":false,"error":"Solo hay 0 disponible(s) para asignar.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "idCama": "3",
+          "entidad": "CAMAS_ESTADO",
+          "k": "hme",
+          "fecha": "2026-12-10",
+          "edit": {"ts":"2026-12-10 12:00:00","f":"KU1","o":"grilla"},
+          "accion": "HME cama 3: 2026-12-10"
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "idCama": "3",
+          "entidad": "CAMAS_ESTADO",
+          "k": "hme",
+          "fecha": "2026-12-10",
+          "edit": {"ts":"2026-12-10 12:00:00","f":"KU1","o":"grilla"},
+          "accion": "HME cama 3: 2026-12-10"
+        }
+      }
+    },
+    {"respuesta":{"ok":false,"error":"Ventilador no encontrado.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"moverVentiladoresLote: movs.forEach is not a function","codigo":"INTERNO"}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "id": "STK-1",
+            "nombre": "Aerogen Pro-X",
+            "marca": "Aerogen",
+            "modelo": "Pro-X",
+            "categoria": "APOYO",
+            "cantidad": 5,
+            "asignacion": {},
+            "enUso": 0,
+            "disponible": 5,
+            "estado": "Operativo",
+            "obs": "Revisado (inventado)",
+            "ultimo": {"fecha":"2026-12-02","delta":0,"motivo":"Asignado a cama","firma":"KU1"}
+          },
+          {
+            "id": "STK-2",
+            "nombre": "Capnógrafo portátil",
+            "marca": "",
+            "modelo": "",
+            "categoria": "APOYO",
+            "cantidad": 2,
+            "asignacion": {"4":1,"99":1},
+            "enUso": 2,
+            "disponible": 0,
+            "estado": "Operativo",
+            "obs": "",
+            "ultimo": {"fecha":"2026-12-10","delta":0,"motivo":"Asignado a cama","firma":"KU1"}
+          },
+          {
+            "id": "STK-3",
+            "nombre": "Nebulizador viejo",
+            "marca": "",
+            "modelo": "",
+            "categoria": "",
+            "cantidad": 2,
+            "asignacion": {"3":1},
+            "enUso": 1,
+            "disponible": 1,
+            "estado": "De baja",
+            "obs": "Nota (inventada)",
+            "ultimo": {"fecha":"2026-12-10","delta":1,"motivo":"Apareció","firma":"KU1"}
+          }
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "id": "VM-D1",
+            "nombre": "Airvo 2 1",
+            "marca": "Fisher",
+            "modelo": "Airvo 2",
+            "ubicTipo": "PRESTAMO",
+            "ubicDetalle": "Urgencias",
+            "fechaUbicacion": "2026-12-02",
+            "estado": "Operativo",
+            "activo": true,
+            "obs": "",
+            "fechaMant": "",
+            "fechaMantProx": "",
+            "categoria": "CNAF",
+            "deCama": false,
+            "enUso": false
+          },
+          {
+            "id": "VM-Z9",
+            "nombre": "Avea 1",
+            "marca": "",
+            "modelo": "",
+            "serie": "",
+            "inventario": "",
+            "anio": "",
+            "ubicTipo": "BODEGA",
+            "ubicDetalle": "",
+            "fechaUbicacion": "2026-12-10",
+            "estado": "Con falla",
+            "activo": false,
+            "obs": "Reparado (inventado)",
+            "fechaMant": "",
+            "fechaMantProx": "",
+            "categoria": "VM",
+            "deCama": true,
+            "enUso": false
+          },
+          {
+            "id": "VM-E1",
+            "nombre": "Capnógrafo 1",
+            "marca": "Nihon",
+            "modelo": "OLG",
+            "ubicTipo": "PASILLO",
+            "ubicDetalle": "",
+            "fechaUbicacion": "2026-12-03",
+            "estado": "En mantención",
+            "activo": true,
+            "obs": "",
+            "fechaMant": "",
+            "fechaMantProx": "",
+            "categoria": "APOYO",
+            "deCama": false,
+            "enUso": false
+          },
+          {
+            "id": "VM-E2",
+            "nombre": "MR850 3",
+            "marca": "Fisher",
+            "modelo": "MR850",
+            "ubicTipo": "EQUIPOS",
+            "ubicDetalle": "",
+            "fechaUbicacion": "2026-12-03",
+            "estado": "Operativo",
+            "activo": true,
+            "obs": "",
+            "fechaMant": "",
+            "fechaMantProx": "",
+            "categoria": "APOYO",
+            "deCama": false,
+            "enUso": false
+          },
+          {
+            "id": "VM-A2",
+            "nombre": "PB 840 9",
+            "marca": "Puritan Bennett",
+            "modelo": "840",
+            "ubicTipo": "BODEGA",
+            "ubicDetalle": "",
+            "fechaUbicacion": "2026-11-20",
+            "estado": "Operativo",
+            "activo": true,
+            "obs": "",
+            "fechaMant": "",
+            "fechaMantProx": "2027-01-15",
+            "categoria": "VM",
+            "deCama": true,
+            "enUso": false
+          },
+          {
+            "id": "VM-A1",
+            "nombre": "PB 840 10",
+            "marca": "",
+            "modelo": "",
+            "serie": "",
+            "inventario": "",
+            "anio": "",
+            "ubicTipo": "CAMA",
+            "ubicDetalle": "3",
+            "fechaUbicacion": "2026-12-01",
+            "estado": "Operativo",
+            "activo": true,
+            "obs": "Revisado (inventado)",
+            "fechaMant": "",
+            "fechaMantProx": "",
+            "categoria": "VM",
+            "deCama": true,
+            "enUso": false
+          },
+          {
+            "id": "VM-B1",
+            "nombre": "Servo U 2",
+            "marca": "Maquet",
+            "modelo": "Servo-u",
+            "ubicTipo": "CAMA",
+            "ubicDetalle": "5",
+            "fechaUbicacion": "2026-12-05",
+            "estado": "Operativo",
+            "activo": true,
+            "obs": "",
+            "fechaMant": "",
+            "fechaMantProx": "",
+            "categoria": "VM",
+            "deCama": true,
+            "enUso": false
+          },
+          {
+            "id": "VM-C1",
+            "nombre": "V60 1",
+            "marca": "Philips",
+            "modelo": "V60",
+            "ubicTipo": "CAMA",
+            "ubicDetalle": "6",
+            "fechaUbicacion": "2026-12-07",
+            "estado": "Operativo",
+            "activo": true,
+            "obs": "",
+            "fechaMant": "",
+            "fechaMantProx": "",
+            "categoria": "VNI",
+            "deCama": false,
+            "enUso": true
+          }
+        ]
+      }
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_VENTILADOR","ENTIDAD":"VENTILADORES","ID_ENTIDAD":"VM-Z9","PATIENT_ID":"","RESUMEN":"editar"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_VENTILADOR","ENTIDAD":"VENTILADORES","ID_ENTIDAD":"VM-A1","PATIENT_ID":"","RESUMEN":"editar"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"BAJA_VENTILADOR","ENTIDAD":"VENTILADORES","ID_ENTIDAD":"VM-Z9","PATIENT_ID":"","RESUMEN":"baja"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"REGISTRAR_FALLA_VM","ENTIDAD":"FALLAS_VM","ID_ENTIDAD":"FALLA_«id»","PATIENT_ID":"","RESUMEN":"falla registrada: Avea 1"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_STOCK","ENTIDAD":"STOCK_EQUIPOS","ID_ENTIDAD":"STK-1","PATIENT_ID":"","RESUMEN":"editar"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_STOCK","ENTIDAD":"STOCK_EQUIPOS","ID_ENTIDAD":"STK-3","PATIENT_ID":"","RESUMEN":"editar"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"AJUSTAR_STOCK","ENTIDAD":"STOCK_EQUIPOS","ID_ENTIDAD":"STK-3","PATIENT_ID":"","RESUMEN":"AJUSTAR_STOCK"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ASIGNAR_STOCK","ENTIDAD":"STOCK_EQUIPOS","ID_ENTIDAD":"STK-3","PATIENT_ID":"","RESUMEN":"ASIGNAR_STOCK"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ASIGNAR_STOCK","ENTIDAD":"STOCK_EQUIPOS","ID_ENTIDAD":"STK-2","PATIENT_ID":"","RESUMEN":"ASIGNAR_STOCK"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ASIGNAR_STOCK","ENTIDAD":"STOCK_EQUIPOS","ID_ENTIDAD":"STK-2","PATIENT_ID":"","RESUMEN":"ASIGNAR_STOCK"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ASIGNAR_STOCK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"3","PATIENT_ID":"pid-inventado-otro","RESUMEN":"Solo hay 0 disponible(s) para asignar."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_FILTRO_FECHA","ENTIDAD":"CAMAS_ESTADO","ID_ENTIDAD":"3","PATIENT_ID":"","RESUMEN":"HME cama 3: 2026-12-10"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_FILTRO_FECHA","ENTIDAD":"CAMAS_ESTADO","ID_ENTIDAD":"3","PATIENT_ID":"","RESUMEN":"HME cama 3: 2026-12-10"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"MOVER_VENTILADOR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Ventilador no encontrado."}
+      ],
+      "NOTIFICACIONES": [],
+      "CAMAS_ESTADO": [
+        {"ID_CAMA":"1","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"2","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"3","OCUPADA":true,"STATUS_CAMA":"Ocupada","PATIENT_ID":"pid-inventado-3","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"TOT","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"VM","MODO":"","FECHA_INGRESO":"2026-12-01","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"2026-12-10","DISP_HEPA_FECHA":"2026-12-01","DISP_TC_FECHA":"2026-12-09","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"{\"hme\":{\"ts\":\"2026-12-10 12:00:00\",\"f\":\"KU1\",\"o\":\"grilla\"}}","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"4","OCUPADA":false,"STATUS_CAMA":"Libre","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"5","OCUPADA":true,"STATUS_CAMA":"Ocupada","PATIENT_ID":"pid-inventado-5","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"TQT","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"VM","MODO":"","FECHA_INGRESO":"2026-12-05","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"2026-12-09","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"6","OCUPADA":true,"STATUS_CAMA":"Ocupada","PATIENT_ID":"pid-inventado-6","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"Natural","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"VMNI","MODO":"","FECHA_INGRESO":"2026-12-07","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"7","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"8","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"9","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"10","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"11","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"12","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""}
+      ],
+      "FALLAS_VM": [
+        {"ID_FALLA":"FALLA-1","ID_VM":"VM-A1","NOMBRE_VM":"PB 840 10","TIMESTAMP":"2026-11-15 10:00:00","FECHA":"2026-11-15","DESCRIPCION":"Alarma de presión inventada","FOTO_URL":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"},
+        {"ID_FALLA":"FALLA_«id»","ID_VM":"VM-Z9","NOMBRE_VM":"Avea 1","TIMESTAMP":"2026-12-10 12:00:00","FECHA":"2026-12-10","DESCRIPCION":"No enciende (inventado)","FOTO_URL":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"}
+      ],
+      "MOVIMIENTOS_STOCK": [
+        {"ID_MOV":"MST-1","ID_STOCK":"STK-1","NOMBRE":"Aerogen Pro-X","TIMESTAMP":"2026-12-01 09:00:00","FECHA":"2026-12-01","DELTA":5,"CANTIDAD_FINAL":5,"MOTIVO":"Carga inicial","DETALLE":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","DESDE":"","HACIA":""},
+        {"ID_MOV":"MST-2","ID_STOCK":"STK-1","NOMBRE":"Aerogen Pro-X","TIMESTAMP":"2026-12-02 09:00:00","FECHA":"2026-12-02","DELTA":0,"CANTIDAD_FINAL":5,"MOTIVO":"Asignado a cama","DETALLE":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","DESDE":"Disponible","HACIA":"Cama 3"},
+        {"ID_MOV":"MST_«id»","ID_STOCK":"STK-3","NOMBRE":"Nebulizador viejo","TIMESTAMP":"2026-12-10 12:00:00","FECHA":"2026-12-10","DELTA":1,"CANTIDAD_FINAL":2,"MOTIVO":"Apareció","DETALLE":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","DESDE":"","HACIA":""},
+        {"ID_MOV":"MST_«id»","ID_STOCK":"STK-3","NOMBRE":"Nebulizador viejo","TIMESTAMP":"2026-12-10 12:00:00","FECHA":"2026-12-10","DELTA":0,"CANTIDAD_FINAL":2,"MOTIVO":"Asignado a cama","DETALLE":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","DESDE":"Disponible","HACIA":"Cama 3"},
+        {"ID_MOV":"MST_«id»","ID_STOCK":"STK-2","NOMBRE":"Capnógrafo portátil","TIMESTAMP":"2026-12-10 12:00:00","FECHA":"2026-12-10","DELTA":0,"CANTIDAD_FINAL":2,"MOTIVO":"Asignado a cama","DETALLE":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","DESDE":"Disponible","HACIA":"Cama 4"},
+        {"ID_MOV":"MST_«id»","ID_STOCK":"STK-2","NOMBRE":"Capnógrafo portátil","TIMESTAMP":"2026-12-10 12:00:00","FECHA":"2026-12-10","DELTA":0,"CANTIDAD_FINAL":2,"MOTIVO":"Asignado a cama","DETALLE":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","DESDE":"Disponible","HACIA":"Cama 99"}
+      ],
+      "MOVIMIENTOS_VM": [
+        {"ID_MOV":"MOV-1","ID_VM":"VM-A1","TIMESTAMP":"2026-11-01 09:00:00","FECHA":"2026-11-01","DESDE":"ALTA EN INVENTARIO","HACIA":"Bodega","MOTIVO":"Ingreso al inventario","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"},
+        {"ID_MOV":"MOV-2","ID_VM":"VM-A1","TIMESTAMP":"2026-12-01 09:00:00","FECHA":"2026-12-01","DESDE":"Bodega","HACIA":"Cama 3","MOTIVO":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"},
+        {"ID_MOV":"MOV-3","ID_VM":"VM-B1","TIMESTAMP":"2026-12-05 09:00:00","FECHA":"2026-12-05","DESDE":"Bodega","HACIA":"Cama 5","MOTIVO":"Ingreso","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"},
+        {"ID_MOV":"MOV_«id»","ID_VM":"VM-Z9","TIMESTAMP":"2026-12-10 12:00:00","FECHA":"2026-12-10","DESDE":"Bodega","HACIA":"BAJA DE INVENTARIO","MOTIVO":"otra vez","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test"}
+      ],
+      "STOCK_EQUIPOS": [
+        {"ID_STOCK":"STK-1","NOMBRE":"Aerogen Pro-X","MARCA":"Aerogen","MODELO":"Pro-X","CATEGORIA":"APOYO","CANTIDAD":5,"ESTADO":"Operativo","ACTIVO":true,"OBS":"Revisado (inventado)","TIMESTAMP":"2026-12-10 12:00:00","ASIGNACION_JSON":""},
+        {"ID_STOCK":"STK-2","NOMBRE":"Capnógrafo portátil","MARCA":"","MODELO":"","CATEGORIA":"APOYO","CANTIDAD":2,"ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"2026-12-10 12:00:00","ASIGNACION_JSON":"{\"4\":1,\"99\":1}"},
+        {"ID_STOCK":"STK-3","NOMBRE":"Nebulizador viejo","MARCA":"","MODELO":"","CATEGORIA":"","CANTIDAD":2,"ESTADO":"De baja","ACTIVO":true,"OBS":"Nota (inventada)","TIMESTAMP":"2026-12-10 12:00:00","ASIGNACION_JSON":"{\"3\":1}"}
+      ],
+      "VENTILADORES": [
+        {"ID_VM":"VM-A1","NOMBRE":"PB 840 10","MARCA":"","MODELO":"","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"CAMA","UBIC_DETALLE":"3","FECHA_UBICACION":"2026-12-01","ESTADO":"Operativo","ACTIVO":true,"OBS":"Revisado (inventado)","TIMESTAMP":"2026-12-10 12:00:00","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"VM","EN_USO":""},
+        {"ID_VM":"VM-A2","NOMBRE":"PB 840 9","MARCA":"Puritan Bennett","MODELO":"840","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"BODEGA","UBIC_DETALLE":"","FECHA_UBICACION":"2026-11-20","ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"2026-11-20 09:00:00","FECHA_MANT":"","FECHA_MANT_PROX":"2027-01-15","CATEGORIA":"","EN_USO":false},
+        {"ID_VM":"VM-B1","NOMBRE":"Servo U 2","MARCA":"Maquet","MODELO":"Servo-u","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"CAMA","UBIC_DETALLE":"5","FECHA_UBICACION":"2026-12-05","ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"2026-12-05 09:00:00","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"VM","EN_USO":false},
+        {"ID_VM":"VM-C1","NOMBRE":"V60 1","MARCA":"Philips","MODELO":"V60","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"CAMA","UBIC_DETALLE":"6","FECHA_UBICACION":"2026-12-07","ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"2026-12-07 09:00:00","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"","EN_USO":true},
+        {"ID_VM":"VM-D1","NOMBRE":"Airvo 2 1","MARCA":"Fisher","MODELO":"Airvo 2","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"PRESTAMO","UBIC_DETALLE":"Urgencias","FECHA_UBICACION":"2026-12-02","ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"2026-12-02 09:00:00","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"","EN_USO":""},
+        {"ID_VM":"VM-E1","NOMBRE":"Capnógrafo 1","MARCA":"Nihon","MODELO":"OLG","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"PASILLO","UBIC_DETALLE":"","FECHA_UBICACION":"2026-12-03","ESTADO":"En mantención","ACTIVO":true,"OBS":"","TIMESTAMP":"2026-12-03 09:00:00","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"APOYO","EN_USO":""},
+        {"ID_VM":"VM-E2","NOMBRE":"MR850 3","MARCA":"Fisher","MODELO":"MR850","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"EQUIPOS","UBIC_DETALLE":"","FECHA_UBICACION":"2026-12-03","ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"2026-12-03 09:00:00","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"","EN_USO":""},
+        {"ID_VM":"VM-Z9","NOMBRE":"Avea 1","MARCA":"","MODELO":"","NUM_SERIE":"","NUM_INVENTARIO":"","ANIO_ADQ":"","UBIC_TIPO":"BODEGA","UBIC_DETALLE":"","FECHA_UBICACION":"2026-12-10","ESTADO":"Con falla","ACTIVO":false,"OBS":"Reparado (inventado)","TIMESTAMP":"2026-12-10 12:00:00","FECHA_MANT":"","FECHA_MANT_PROX":"","CATEGORIA":"VM","EN_USO":""}
+      ]
+    },
+    "propiedades": {}
+  }
+}

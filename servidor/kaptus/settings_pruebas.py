@@ -10,6 +10,9 @@ from .settings import _base_de_datos  # noqa: E402
 # `test_<base>` (utf8mb4 con la colación por defecto; la 0004 la deja binaria), nunca escribe en `<base>`. Sin ella, SQLite en memoria.
 if os.environ.get("KAPTUS_PRUEBAS_DB"):
     DATABASES = {"default": _base_de_datos(os.environ["KAPTUS_PRUEBAS_DB"])}
+    # La base clínica de pruebas va en el mismo servidor, en otra base (`test_<base>_rce`).
+    DATABASES["rce"] = _base_de_datos(os.environ["KAPTUS_PRUEBAS_DB"])
+    DATABASES["rce"]["NAME"] += "_rce"
 
 # Solo en pruebas: un hasher rápido para el PIN (en producción rige el PBKDF2 por defecto de Django).
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]

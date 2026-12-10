@@ -11,7 +11,7 @@ import hashlib
 import json
 import re
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -62,6 +62,8 @@ REGLAS = {
                                "real y Django tienen todas las columnas (p. ej. la foto de la cama en DESEGRESO_JSON).",
     "primer_pin_libre": "el oráculo deja definir el primer PIN a quien tenga la llave de la app: la corrida usa "
                         "MOVIL_PRIMER_PIN=libre (en Django el valor por defecto es `temporal`, revisión G2).",
+    "limite_de_peticiones": "el oráculo no limita peticiones por origen: la corrida sube MOVIL_LIMITE_PETICIONES_ORIGEN "
+                            "a un millón por minuto (revisión M3).",
     "reloj_fijo": "dentro de un paso la hora es fija (tens.reloj.ahora devuelve la hora del escenario), como el SIM.",
 }
 
@@ -159,6 +161,7 @@ def corrida(esc: dict, ajustes):
     """Reloj fijo, ids del simulador y candado con fallas inyectables durante la corrida."""
     ctx = Ctx(esc, ajustes)
     ajustes.MOVIL_PRIMER_PIN = "libre"  # regla primer_pin_libre
+    ajustes.MOVIL_LIMITE_PETICIONES_ORIGEN = (10 ** 6, timedelta(minutes=1))  # regla limite_de_peticiones
     ahora_real, tomar_real = reloj.ahora, candado._tomar
 
     def tomar(nombre, espera_s):

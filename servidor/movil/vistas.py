@@ -36,13 +36,17 @@ def exec_(request):
     accion = "GET"
     try:
         ahora = reloj.ahora()
+        origen = origen_de(request) or "?"
+        cortada = puerta.limite_por_origen(origen, ahora)
+        if cortada:
+            return _json(request, cortada)
         if request.method == "GET":
             return _json(request, puerta.procesar_get(request.GET.dict(), ahora))
         cuerpo = _leer_cuerpo(request)
         if isinstance(cuerpo, dict):
             accion = cuerpo.get("accion") if cuerpo.get("accion") in puerta.ACCIONES else "otra"
         # Sin IP conocida se cuenta igual, bajo un origen común: el límite nunca se apaga por falta de origen.
-        return _json(request, puerta.procesar_post(cuerpo, ahora, origen=origen_de(request) or "?"))
+        return _json(request, puerta.procesar_post(cuerpo, ahora, origen=origen))
     except Exception as e:  # noqa: BLE001 — ni traza ni datos a la respuesta; al log, solo el tipo y la acción
         registro_log.error("movil: error interno en %s (%s)", accion, type(e).__name__)
         return _json(request, {"ok": False, "error": "ERROR_INTERNO"})

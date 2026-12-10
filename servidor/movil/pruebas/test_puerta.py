@@ -3,6 +3,8 @@ import hashlib
 import json
 import logging
 
+import pytest
+
 from movil import puerta, registros
 from movil.pruebas.conftest import LLAVE_APP, LLAVE_ESTACION, LLAVE_TENS, con_bases
 
@@ -100,3 +102,36 @@ def test_cors_y_metodos(client, llaves, settings):
 def test_diferencias_documentadas():
     assert len(puerta.DIFERENCIAS) >= 10
     assert all(isinstance(d, str) and d for d in puerta.DIFERENCIAS)
+
+
+@pytest.mark.django_db(databases=["default", "rce"])
+def test_limite_de_peticiones_por_origen(client, llaves, settings, monkeypatch):
+    """Revisión M3: /movil/exec cuenta toda petición por origen (clave propia `mp:o:`) con su propio umbral,
+    MOVIL_LIMITE_PETICIONES_ORIGEN; pasado, OCUPADO_REINTENTAR. Otro origen no se ve afectado."""
+    import json
+    from datetime import timedelta
+    from tens import reloj
+    from movil.pruebas.conftest import AHORA, LLAVE_APP
+    settings.MOVIL_LIMITE_PETICIONES_ORIGEN = (3, timedelta(minutes=1))
+    hora = {"v": AHORA}
+    monkeypatch.setattr(reloj, "ahora", lambda: hora["v"])
+
+    def post(ip):
+        r = client.post("/movil/exec", data=json.dumps({"accion": "inventario", "token": LLAVE_APP}),
+                        content_type="text/plain", REMOTE_ADDR=ip)
+        return r.json()
+
+    assert [post("10.0.0.1")["ok"] for _ in range(3)] == [True] * 3
+    assert post("10.0.0.1") == {"ok": False, "error": "OCUPADO_REINTENTAR"}
+    assert client.get("/movil/exec", {"token": LLAVE_APP, "recurso": "dotacion"},
+                      REMOTE_ADDR="10.0.0.1").json() == {"ok": False, "error": "OCUPADO_REINTENTAR"}
+    assert post("10.0.0.2")["ok"] is True
+    hora["v"] = AHORA + timedelta(minutes=2)
+    assert post("10.0.0.1")["ok"] is True
+
+
+def test_el_umbral_alcanza_para_25_telefonos_detras_de_una_ip():
+    from kaptus import settings as ajustes
+    maximo, ventana = ajustes.MOVIL_LIMITE_PETICIONES_ORIGEN
+    por_minuto = maximo / (ventana.total_seconds() / 60)
+    assert por_minuto >= 25 * 2 * 8  # 25 teléfonos, sincronizan cada 30 s, con holgura de 8 peticiones por ciclo

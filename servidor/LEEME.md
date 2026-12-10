@@ -431,6 +431,12 @@ Las que tomaron los agentes al construir:
     lleva `esperadoDjango` con el valor exacto (o `sinEsperado` con motivo). Una prueba de humo comprueba que un
     valor distinto bajo las rutas del 04 y del 16 hace fallar la paridad. Alterar solo la grabación bajo una ruta
     declarada no se puede detectar (esa diferencia está declarada): lo que se vigila es lo que da Django.
+25. **Revisión M3: límite de peticiones por origen.** `/movil/exec` cuenta toda petición (GET y POST, también la
+    cortada) con `tens.limite`, clave propia `mp:o:<origen>` y umbral propio `MOVIL_LIMITE_PETICIONES_ORIGEN` =
+    1200 por minuto (en `kaptus/settings.py`, no en el `.env`). Por qué ese número: los teléfonos del hospital salen
+    por la misma IP y sincronizan cada 30 s; 25 teléfonos × 2 ciclos por minuto × hasta 24 peticiones por ciclo
+    caben. Pasado el tope: `OCUPADO_REINTENTAR` (la app reintenta). La paridad lo sube a un millón (regla
+    `limite_de_peticiones`). El de TENS (600, clave `p:o:`) sigue aparte.
 
 ### Diferencias deliberadas con `svc_movil.gs`
 Lista única: es `movil/puerta.py::DIFERENCIAS`, en el mismo orden y con el mismo texto. Las diferencias por escenario
@@ -468,6 +474,8 @@ de `paridad/movil/diferencias.json` citan estos números.
 20. Con MOVIL_PRIMER_PIN=temporal (por defecto) el primer PIN exige como pinActual un PIN temporal vigente de
     coordinación (`manage.py movil_pin_temporal`); sin él, PIN_ACTUAL_INCORRECTO. El temporal no sirve para login
     (PIN_NO_DEFINIDO). Hoy el primer PIN lo define cualquiera con la llave de la app (MOVIL_PRIMER_PIN=libre).
+21. Toda petición cuenta por origen (MOVIL_LIMITE_PETICIONES_ORIGEN, 1200 por minuto); pasado el tope responde
+    OCUPADO_REINTENTAR. Hoy no hay límite.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
@@ -498,6 +506,8 @@ Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equi
   columnas (p. ej. la foto de la cama en DESEGRESO_JSON).
 - `primer_pin_libre`: el oráculo deja definir el primer PIN a quien tenga la llave de la app: la corrida usa
   MOVIL_PRIMER_PIN=libre (en Django el valor por defecto es `temporal`, revisión G2).
+- `limite_de_peticiones`: el oráculo no limita peticiones por origen: la corrida sube MOVIL_LIMITE_PETICIONES_ORIGEN a
+  un millón por minuto (revisión M3).
 - `reloj_fijo`: dentro de un paso la hora es fija (tens.reloj.ahora devuelve la hora del escenario), como el SIM.
 
 ### Comportamientos de Diego portados tal cual (para que él decida)

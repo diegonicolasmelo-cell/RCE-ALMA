@@ -256,6 +256,9 @@ KAPTUS_IP_CABECERA = _ip_cabecera(os.environ.get("KAPTUS_IP_CABECERA", ""))
 KAPTUS_LIMITE_FALLOS_ORIGEN = (20, timedelta(minutes=15))
 KAPTUS_LIMITE_FALLOS_CORREO = (10, timedelta(minutes=15))
 KAPTUS_LIMITE_PETICIONES_ORIGEN = (600, timedelta(minutes=1))
+# Límite de peticiones por origen de /movil/exec (revisión M3), con clave propia `mp:o:`. Los teléfonos del hospital
+# salen por la misma IP y sincronizan cada 30 s: 1200 por minuto alcanza para 25 teléfonos con 24 peticiones cada uno.
+MOVIL_LIMITE_PETICIONES_ORIGEN = (1200, timedelta(minutes=1))
 
 
 def _cabecera_https(texto):

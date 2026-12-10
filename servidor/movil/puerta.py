@@ -43,6 +43,8 @@ DIFERENCIAS = (
     "Con MOVIL_PRIMER_PIN=temporal (por defecto) el primer PIN exige como pinActual un PIN temporal vigente de "
     "coordinación (`manage.py movil_pin_temporal`); sin él, PIN_ACTUAL_INCORRECTO. El temporal no sirve para login "
     "(PIN_NO_DEFINIDO). Hoy el primer PIN lo define cualquiera con la llave de la app (MOVIL_PRIMER_PIN=libre).",
+    "Toda petición cuenta por origen (MOVIL_LIMITE_PETICIONES_ORIGEN, 1200 por minuto); pasado el tope responde "
+    "OCUPADO_REINTENTAR. Hoy no hay límite.",
 )
 
 _IDENTIDAD = ("guardarReferencia", "purgarReferencia")
@@ -90,6 +92,23 @@ def _acciones() -> dict:
 
 
 ACCIONES = ("registrarLlaves",) + tuple(_acciones())
+
+
+def limite_por_origen(origen: str, ahora: datetime) -> "dict | None":
+    """Revisión M3: cuenta toda petición por origen (también la cortada), como TENS con `tens.limite`, con clave
+    propia `mp:o:` y el umbral MOVIL_LIMITE_PETICIONES_ORIGEN. Pasado, OCUPADO_REINTENTAR (sin auditar)."""
+    from tens.servicio import acceso, limite
+    ahora = acceso.a_ms(ahora)
+
+    def dentro():
+        limite.limpiar(ahora)
+        clave = limite.clave("mp:o:", origen)
+        maximo, ventana = settings.MOVIL_LIMITE_PETICIONES_ORIGEN
+        cortar = limite.excedido(clave, ahora, maximo, ventana)
+        limite.anotar(clave, ahora)
+        return acceso.error("OCUPADO_REINTENTAR") if cortar else None
+
+    return acceso.bajo_candado(dentro)
 
 
 def hay_base_clinica() -> bool:

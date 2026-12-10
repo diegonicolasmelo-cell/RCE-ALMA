@@ -5,8 +5,12 @@ Diferencias de fondo (decisiones 2b, en servidor/LEEME.md):
 - Las cuentas son las de coordinación de Django (`coordinacion/`: contraseña + segundo factor TOTP y el permiso
   `tens.administrar`), no `coord1/2/3` con huella en Propiedades. `usuario` es el nombre de la cuenta; la firma sale
   de KINESIOLOGOS por el correo de la cuenta. COORD_ENTRAR pide además `codigo` (el TOTP).
-- La sesión vive en `coordinacion.SesionRce` (huella del token, vence por inactividad a los 30 min) y los intentos
-  fallidos en `coordinacion.FallosCoordRce` (3 → 15 min de espera), como Diego pero fuera de Propiedades.
+- La sesión vive en `coordinacion.SesionRce` (huella del token, vence por inactividad a los 30 min, a lo más
+  MAX_SESIONES vivas por cuenta) y los intentos fallidos en `coordinacion.IntentosCoordRce`, fuera de Propiedades.
+- Revisión de seguridad del PR #46: los fallos se cuentan por persona (el correo de la sesión de persona) + usuario
+  tecleado (3 → 15 min, como Diego) y con un tope global holgado por usuario tecleado (TOPE_CUENTA en 60 min), exista
+  o no la cuenta, con el mismo costo de hash; la auditoría registra al kine (`quien`) en USUARIO_EMAIL; una sesión
+  con clave temporal solo puede cambiar la clave; cambiar la clave cierra las otras sesiones de la cuenta.
 - No se mandan correos: COORD_PEDIR_CODIGO y COORD_RECUPERAR responden siempre «desactivada» (el valor de Diego
   por defecto, CONFIG COORD_RECUPERA_CORREO=FALSE).
 - El PIN que restablece COORD_PIN_RESTABLECER es el del celular (`movil.Credencial`, dotación unificada), no las
@@ -14,22 +18,28 @@ Diferencias de fondo (decisiones 2b, en servidor/LEEME.md):
 import math
 import re
 import secrets
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import F
 
 from . import auditoria, camas, config, fechas, js, kinesiologos, repo
 from .camas import err, ok
 
 NO_AUTORIZADO, VALIDACION, NO_ENCONTRADO = "NO_AUTORIZADO", "VALIDACION", "NO_ENCONTRADO"
 MINUTOS_SESION = 30
-MAX_INTENTOS = 3
+MAX_INTENTOS = 3          # por persona + usuario tecleado (como Diego, que los cuenta por usuario)
 ESPERA_MIN = 15
+TOPE_CUENTA = 30          # fallos de cualquier persona contra un mismo usuario tecleado en VENTANA_CUENTA_MIN
+VENTANA_CUENTA_MIN = 60
+MAX_SESIONES = 5          # sesiones vivas por cuenta: abrir una más cierra la más vieja
 INCORRECTO = "Usuario o clave incorrectos."
 EXPIRADA = "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave."
+TEMPORAL = "Tu clave es temporal: cámbiala con «Cambiar mi clave» antes de seguir."
 _ABC_TEMPORAL = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # sin I, O, 0, 1
 
 # Lista BLANCA de campos corregibles (COORD_CAMPOS), en el orden de Diego.
@@ -38,15 +48,16 @@ CAMPOS = {
     "FECHA_INICIO_SOPORTE": {"tipo": "fecha", "ts": "TS_INICIO_SOPORTE", "etiqueta": "Inicio de ventilación"},
     "FECHA_INICIO_VA": {"tipo": "fecha", "ts": "TS_INICIO_VA", "etiqueta": "Inicio de vía aérea"},
     "FECHA_EGRESO": {"tipo": "fecha", "soloArchivo": True, "etiqueta": "Fecha de egreso"},
-    "NOMBRE": {"tipo": "texto", "etiqueta": "Nombre"},
+    "NOMBRE": {"tipo": "texto", "max": 150, "etiqueta": "Nombre"},
     "RUT": {"tipo": "rut", "etiqueta": "RUT"},
     "EDAD": {"tipo": "entero", "etiqueta": "Edad"},
-    "SEXO": {"tipo": "texto", "etiqueta": "Sexo"},
-    "DIAGNOSTICO": {"tipo": "texto", "etiqueta": "Diagnóstico"},
-    "DIAG_REM": {"tipo": "texto", "etiqueta": "Diagnóstico REM"},
-    "MOTIVO_EGRESO": {"tipo": "texto", "soloArchivo": True, "etiqueta": "Motivo de egreso"},
-    "DESTINO_EGRESO": {"tipo": "texto", "soloArchivo": True, "etiqueta": "Destino de egreso"},
+    "SEXO": {"tipo": "texto", "max": 20, "etiqueta": "Sexo"},
+    "DIAGNOSTICO": {"tipo": "texto", "max": 500, "etiqueta": "Diagnóstico"},
+    "DIAG_REM": {"tipo": "texto", "max": 500, "etiqueta": "Diagnóstico REM"},
+    "MOTIVO_EGRESO": {"tipo": "texto", "max": 200, "soloArchivo": True, "etiqueta": "Motivo de egreso"},
+    "DESTINO_EGRESO": {"tipo": "texto", "max": 200, "soloArchivo": True, "etiqueta": "Destino de egreso"},
 }
+# `max` (revisión de seguridad del PR #46): tope de largo en unidades UTF-16; Diego no tiene tope.
 _FECHA = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 _ENTERO = re.compile(r"^[0-9]{1,3}$")
 _HH_MM = re.compile(r"^[0-9]{2}:[0-9]{2}$")
@@ -60,8 +71,10 @@ def s(x) -> str:
     return js.texto(js.o(x, ""))
 
 
-def _auditar(ahora, firma, accion, id_entidad, resumen, entidad="COORDINACION", patient_id="", email="coordinacion"):
-    auditoria.auditar(ahora, email=email, firma=firma, accion=accion, entidad=entidad, id_entidad=id_entidad,
+def _auditar(ahora, quien, firma, accion, id_entidad, resumen, entidad="COORDINACION", patient_id=""):
+    """`quien` es el correo de la sesión de persona (el kine que actuó); Diego escribe «coordinacion» o «pulse».
+    La cuenta de coordinación queda en FIRMA (y en ID_ENTIDAD en las de sesión y clave)."""
+    auditoria.auditar(ahora, email=quien or "", firma=firma, accion=accion, entidad=entidad, id_entidad=id_entidad,
                       patient_id=patient_id, resumen=resumen)
 
 
@@ -85,31 +98,75 @@ def _firma(cuenta) -> str:
     return js.texto(kinesiologos.firma_de_email(cuenta.email or cuenta.username) or "").upper()
 
 
-def _estado(cuenta, bloquear=False):
-    from coordinacion.models import FallosCoordRce
-    filas = FallosCoordRce.objects.select_for_update() if bloquear else FallosCoordRce.objects
-    return filas.filter(usuario=cuenta).first()
+def _contadores(quien: str, usuario: str) -> list:
+    """(tipo, huella, tope, ventana) de los dos contadores de un intento: la persona con ese usuario y el usuario."""
+    from coordinacion.cuentas import huella
+    return [("persona", huella(f"par|{(quien or '').lower()}|{usuario}"), MAX_INTENTOS, None),
+            ("cuenta", huella(f"cuenta|{usuario}"), TOPE_CUENTA, timedelta(minutes=VENTANA_CUENTA_MIN))]
 
 
-def espera_restante(cuenta, ahora: datetime) -> int:
-    est = _estado(cuenta)
-    if est is None or est.hasta is None or est.hasta <= ahora:
+def espera_restante(quien: str, usuario: str, ahora: datetime) -> int:
+    """Minutos de espera que faltan (el mayor de los dos contadores), o 0."""
+    from coordinacion.models import IntentosCoordRce
+    huellas = [h for _, h, _, _ in _contadores(quien, usuario)]
+    hasta = [f.hasta for f in IntentosCoordRce.objects.filter(clave__in=huellas) if f.hasta and f.hasta > ahora]
+    if not hasta:
         return 0
-    return math.ceil((est.hasta - ahora) / timedelta(milliseconds=1) / 60000)
+    return math.ceil((max(hasta) - ahora) / timedelta(milliseconds=1) / 60000)
 
 
-def _sumar_fallido(cuenta, ahora: datetime) -> None:
-    from coordinacion.models import FallosCoordRce
+def _sumar_fallido(quien: str, usuario: str, ahora: datetime) -> list:
+    """Suma un fallo a los dos contadores sin carrera (fila creada con get_or_create y trabada con select_for_update;
+    el incremento es un UPDATE con F(), así cuenta aunque lleguen peticiones paralelas). Devuelve los contadores que
+    este fallo dejó en espera (solo una petición gana el paso a espera: el UPDATE es condicional)."""
+    from coordinacion.models import IntentosCoordRce
+    bloqueos = []
     with transaction.atomic():
-        est = _estado(cuenta, bloquear=True) or FallosCoordRce(usuario=cuenta)
-        est.n += 1
-        if est.n >= MAX_INTENTOS:
-            est.hasta, est.n = ahora + timedelta(minutes=ESPERA_MIN), 0
-        est.save()
+        for tipo, clave, tope, ventana in _contadores(quien, usuario):
+            fila, _ = IntentosCoordRce.objects.select_for_update().get_or_create(clave=clave)
+            filas = IntentosCoordRce.objects.filter(pk=fila.pk)
+            if ventana is not None:   # la ventana del tope de la cuenta vuelve a cero cuando pasa
+                filas.filter(desde__isnull=True).update(desde=ahora, n=0)
+                filas.filter(desde__lte=ahora - ventana).update(desde=ahora, n=0)
+            filas.update(n=F("n") + 1)
+            if filas.filter(n__gte=tope).update(n=0, desde=None, hasta=ahora + timedelta(minutes=ESPERA_MIN)):
+                bloqueos.append(tipo)
+    return bloqueos
+
+
+def _limpiar_fallos_persona(quien: str, usuario: str) -> None:
+    """Entrar bien borra el contador de esa persona con esa cuenta (Diego borra el del usuario); el tope de la cuenta
+    sigue su ventana."""
+    from coordinacion.models import IntentosCoordRce
+    IntentosCoordRce.objects.filter(clave=_contadores(quien, usuario)[0][1]).delete()
+
+
+def _auditar_fallo(ahora, quien, firma, usuario, motivo, bloqueos) -> None:
+    _auditar(ahora, quien, firma, "COORD_INTENTO_FALLIDO", usuario, motivo)
+    for tipo in bloqueos:
+        n = MAX_INTENTOS if tipo == "persona" else TOPE_CUENTA
+        quien_cuenta = "de esta persona con esta cuenta" if tipo == "persona" else "contra esta cuenta (tope global)"
+        _auditar(ahora, quien, firma, "COORD_BLOQUEO", usuario,
+                 f"{n} intentos fallidos {quien_cuenta}: espera de {ESPERA_MIN} minutos")
+
+
+def _demasiados(espera: int) -> dict:
+    return err(f"Demasiados intentos. Vuelve a probar en {espera} minuto{'' if espera == 1 else 's'}.", NO_AUTORIZADO)
+
+
+_HASH_SIMULADO: list = []
+
+
+def _gastar_hash(clave: str) -> None:
+    """El mismo costo que revisar la contraseña de una cuenta que existe (como el ModelBackend de Django)."""
+    if not _HASH_SIMULADO:
+        _HASH_SIMULADO.append(make_password(secrets.token_hex(16)))
+    check_password(clave, _HASH_SIMULADO[0])
 
 
 def _temporal(cuenta) -> bool:
-    return bool(getattr(_estado(cuenta), "temporal", False))
+    from coordinacion.models import FallosCoordRce
+    return FallosCoordRce.objects.filter(usuario=cuenta, temporal=True).exists()
 
 
 def _codigo_ok(cuenta, codigo: str) -> bool:
@@ -125,11 +182,18 @@ def _huella(token: str) -> str:
 
 
 def abrir_sesion(cuenta, firma: str, ahora: datetime) -> str:
+    """Abre una sesión; si la cuenta ya tiene MAX_SESIONES vivas, cierra las más viejas (las de vencimiento más
+    próximo) para no pasar el tope."""
     from coordinacion.models import SesionRce
     SesionRce.objects.filter(vence__lte=ahora).delete()
     token = secrets.token_hex(32)
-    SesionRce.objects.create(usuario=cuenta, huella=_huella(token), firma=firma,
-                             vence=ahora + timedelta(minutes=MINUTOS_SESION))
+    with transaction.atomic():
+        vivas = list(SesionRce.objects.select_for_update().filter(usuario=cuenta).order_by("-vence", "-pk")
+                     .values_list("pk", flat=True))
+        if len(vivas) >= MAX_SESIONES:
+            SesionRce.objects.filter(pk__in=vivas[MAX_SESIONES - 1:]).delete()
+        SesionRce.objects.create(usuario=cuenta, huella=_huella(token), firma=firma,
+                                 vence=ahora + timedelta(minutes=MINUTOS_SESION))
     return token
 
 
@@ -147,39 +211,46 @@ def sesion(token, ahora: datetime) -> "dict | None":
     return {"usuario": ses.usuario.username, "firma": ses.firma, "cuenta": ses.usuario, "id": ses.pk}
 
 
-def exigir_sesion(token, ahora: datetime) -> dict:
+def exigir_sesion(token, ahora: datetime, permitir_temporal: bool = False) -> dict:
+    """coordExigirSesion. Además (revisión del PR #46), una sesión abierta con clave temporal solo sirve para
+    cambiar la clave (`permitir_temporal`): Diego lo exige solo en la pantalla."""
     ses = sesion(token, ahora)
     if ses is None:
         return err(EXPIRADA, NO_AUTORIZADO)
+    if not permitir_temporal and _temporal(ses["cuenta"]):
+        return err(TEMPORAL, NO_AUTORIZADO)
     return {"ok": True, **ses}
 
 
-def entrar(datos: dict, ahora: datetime) -> dict:
+def entrar(datos: dict, ahora: datetime, quien: str = "") -> dict:
+    """coordEntrar. Misma respuesta y mismo costo exista o no la cuenta: la espera se mira y el fallo se cuenta por el
+    usuario tecleado, y sin cuenta se calcula igual un hash. Solo se audita cuando la cuenta existe (sin cuenta no hay
+    firma, y lo tecleado puede ser cualquier cosa)."""
     usuario = usuario_norm(datos.get("usuario"))
     clave = s(datos.get("clave"))
     codigo = js.recortar(s(datos.get("codigo")))
     cuenta = _cuenta(usuario)
     firma = _firma(cuenta) if cuenta is not None else ""
-    if not firma:   # mismo mensaje exista o no la cuenta
-        return err(INCORRECTO, NO_AUTORIZADO)
-    espera = espera_restante(cuenta, ahora)
+    espera = espera_restante(quien, usuario, ahora)
     if espera > 0:
-        return err(f"Demasiados intentos. Vuelve a probar en {espera} minuto{'' if espera == 1 else 's'}.", NO_AUTORIZADO)
+        return _demasiados(espera)
+    if not firma:   # mismo mensaje exista o no la cuenta
+        _gastar_hash(clave)
+        _sumar_fallido(quien, usuario, ahora)
+        return err(INCORRECTO, NO_AUTORIZADO)
     clave_ok = cuenta.check_password(clave)
     if not clave_ok or not _codigo_ok(cuenta, codigo):
-        _sumar_fallido(cuenta, ahora)
-        _auditar(ahora, firma, "COORD_INTENTO_FALLIDO", usuario,
-                 "clave incorrecta" if not clave_ok else "código del segundo factor incorrecto")
+        bloqueos = _sumar_fallido(quien, usuario, ahora)
+        _auditar_fallo(ahora, quien, firma, usuario,
+                       "clave incorrecta" if not clave_ok else "código del segundo factor incorrecto", bloqueos)
         return err(INCORRECTO, NO_AUTORIZADO)
-    from coordinacion.models import FallosCoordRce
-    FallosCoordRce.objects.filter(usuario=cuenta, temporal=False).delete()
-    FallosCoordRce.objects.filter(usuario=cuenta).update(n=0, hasta=None)
+    _limpiar_fallos_persona(quien, usuario)
     token = abrir_sesion(cuenta, firma, ahora)
-    _auditar(ahora, firma, "COORD_ENTRADA", usuario, "entró al modo coordinación")
+    _auditar(ahora, quien, firma, "COORD_ENTRADA", usuario, "entró al modo coordinación")
     return ok({"token": token, "firma": firma, "minutos": MINUTOS_SESION, "debeCambiarClave": _temporal(cuenta)})
 
 
-def cerrar(datos: dict, ahora: datetime) -> dict:
+def cerrar(datos: dict, ahora: datetime, quien: str = "") -> dict:
     from coordinacion.models import SesionRce
     token = s(datos.get("token"))
     if not token:
@@ -188,7 +259,7 @@ def cerrar(datos: dict, ahora: datetime) -> dict:
     if ses is None:
         return ok({"cerrada": False, "motivo": "la sesión ya no estaba abierta"})
     SesionRce.objects.filter(pk=ses["id"]).delete()
-    _auditar(ahora, ses["firma"], "COORD_SALIDA", ses["usuario"], "cerró la sesión de coordinación")
+    _auditar(ahora, quien, ses["firma"], "COORD_SALIDA", ses["usuario"], "cerró la sesión de coordinación")
     return ok({"cerrada": True, "firma": ses["firma"]})
 
 
@@ -218,25 +289,36 @@ def _guardar_clave(cuenta, clave: str, temporal: bool) -> None:
     with transaction.atomic():
         cuenta.set_password(clave)
         cuenta.save(update_fields=["password"])
-        FallosCoordRce.objects.update_or_create(usuario=cuenta, defaults={"n": 0, "hasta": None, "temporal": temporal})
+        FallosCoordRce.objects.update_or_create(usuario=cuenta, defaults={"temporal": temporal})
 
 
-def cambiar_clave(datos: dict, ahora: datetime) -> dict:
-    g = exigir_sesion(datos.get("token"), ahora)
+def cambiar_clave(datos: dict, ahora: datetime, quien: str = "") -> dict:
+    """coordCambiarClave. Además de Diego (revisión del PR #46): la clave actual errada cuenta como intento fallido
+    (el mismo contador de COORD_ENTRAR, persona + cuenta) y se respeta su espera; cambiarla cierra las OTRAS sesiones
+    de la cuenta. Es la única acción que admite una sesión con clave temporal."""
+    from coordinacion.models import SesionRce
+    g = exigir_sesion(datos.get("token"), ahora, permitir_temporal=True)
     if not g["ok"]:
         return g
     nueva = s(datos.get("nueva"))
     if len(nueva.encode("utf-16-le", "surrogatepass")) // 2 < 8:
         return err("La clave nueva debe tener al menos 8 caracteres.", VALIDACION)
     cuenta = g["cuenta"]
-    if not _temporal(cuenta) and not cuenta.check_password(s(datos.get("actual"))):
-        return err("La clave actual no coincide.", NO_AUTORIZADO)
+    if not _temporal(cuenta):
+        espera = espera_restante(quien, g["usuario"], ahora)
+        if espera > 0:
+            return _demasiados(espera)
+        if not cuenta.check_password(s(datos.get("actual"))):
+            bloqueos = _sumar_fallido(quien, g["usuario"], ahora)
+            _auditar_fallo(ahora, quien, g["firma"], g["usuario"], "clave actual incorrecta al cambiarla", bloqueos)
+            return err("La clave actual no coincide.", NO_AUTORIZADO)
     try:   # además de los 8 de Diego, las reglas de contraseña de Django (son cuentas con permiso de administrar)
         validate_password(nueva, cuenta)
     except ValidationError as e:
         return err(" ".join(e.messages), VALIDACION)
     _guardar_clave(cuenta, nueva, temporal=False)
-    _auditar(ahora, g["firma"], "COORD_CAMBIO_CLAVE", g["usuario"], "cambió su clave")
+    SesionRce.objects.filter(usuario=cuenta).exclude(pk=g["id"]).delete()
+    _auditar(ahora, quien, g["firma"], "COORD_CAMBIO_CLAVE", g["usuario"], "cambió su clave")
     return ok({"firma": g["firma"]})
 
 
@@ -245,7 +327,7 @@ def clave_temporal() -> str:
     return f"{t[:4]}-{t[4:8]}-{t[8:]}"
 
 
-def restablecer(datos: dict, ahora: datetime) -> dict:
+def restablecer(datos: dict, ahora: datetime, quien: str = "") -> dict:
     from coordinacion.models import SesionRce
     g = exigir_sesion(datos.get("token"), ahora)
     if not g["ok"]:
@@ -260,7 +342,7 @@ def restablecer(datos: dict, ahora: datetime) -> dict:
     temporal = clave_temporal()
     _guardar_clave(cuenta, temporal, temporal=True)
     SesionRce.objects.filter(usuario=cuenta).delete()   # decisión 2b: la clave nueva cierra sus sesiones del RCE
-    _auditar(ahora, g["firma"], "COORD_RESTABLECE_CLAVE", destino,
+    _auditar(ahora, quien, g["firma"], "COORD_RESTABLECE_CLAVE", destino,
              f"{g['firma']} le restableció la clave a {firma_destino} ({destino})")
     return ok({"usuario": destino, "firma": firma_destino, "temporal": temporal})
 
@@ -331,6 +413,8 @@ def validar(campo, meta, valor) -> dict:
         if not camas.rut_valido(v):
             return {"ok": False, "error": "El RUT no es válido (dígito verificador)."}
         return {"ok": True, "valor": camas.rut_normal(v)}
+    if len(v.encode("utf-16-le", "surrogatepass")) // 2 > meta.get("max", 500):
+        return {"ok": False, "error": f"{meta['etiqueta']}: máximo {meta.get('max', 500)} caracteres."}
     return {"ok": True, "valor": v}
 
 
@@ -366,12 +450,12 @@ def _texto_celda(v) -> str:
     return "" if v is None else js.texto(v)
 
 
-def corregir(datos: dict, ahora: datetime) -> dict:
+def corregir(datos: dict, ahora: datetime, quien: str = "") -> dict:
     """coordCorregirFicha, bajo el candado de escritura del RCE (conLock de Diego)."""
-    return camas.con_candado("coordCorregirFicha", lambda: _corregir(datos, ahora))
+    return camas.con_candado("coordCorregirFicha", lambda: _corregir(datos, ahora, quien))
 
 
-def _corregir(datos: dict, ahora: datetime) -> dict:
+def _corregir(datos: dict, ahora: datetime, quien: str) -> dict:
     g = exigir_sesion(datos.get("token"), ahora)
     if not g["ok"]:
         return g
@@ -422,7 +506,7 @@ def _corregir(datos: dict, ahora: datetime) -> dict:
     pid = s(obj.get("PATIENT_ID"))
     for x in aplicados:
         etiqueta = CAMPOS[x["c"]]["etiqueta"] if x["c"] in CAMPOS else x["c"]
-        _auditar(ahora, g["firma"], "COORD_CORRIGE_FICHA", ubic["id"], f"{etiqueta}: «{x['a']}» → «{x['n']}»",
+        _auditar(ahora, quien, g["firma"], "COORD_CORRIGE_FICHA", ubic["id"], f"{etiqueta}: «{x['a']}» → «{x['n']}»",
                  entidad=ubic["hoja"], patient_id=pid)
     return ok({
         "tipo": ubic["tipo"], "idCama": ubic["id"] if ubic["tipo"] == "activo" else "", "patientId": pid,
@@ -510,8 +594,8 @@ def _id_evento(prefijo: str, ahora: datetime) -> str:
     return prefijo + _base36(int(ahora.timestamp() * 1000)) + _base36(secrets.randbelow(10 ** 6))
 
 
-def _pulse_auditar(ahora, firma, accion, resumen):
-    _auditar(ahora, firma, accion, "", js.texto(resumen)[:300], entidad="PULSE", email="pulse")
+def _pulse_auditar(ahora, quien, firma, accion, resumen):
+    _auditar(ahora, quien, firma, accion, "", js.texto(resumen)[:300], entidad="PULSE")
 
 
 def _aplicar_correccion(id_evento, en, motivo, firma) -> bool:
@@ -534,12 +618,20 @@ def _aplicar_correccion(id_evento, en, motivo, firma) -> bool:
     return True
 
 
-def corregir_evento(datos: dict, ahora: datetime) -> dict:
+def corregir_evento(datos: dict, ahora: datetime, quien: str = "") -> dict:
     """coordCorregirEventoKaptus, bajo el candado de escritura del RCE."""
-    return camas.con_candado("coordCorregirEventoKaptus", lambda: _corregir_evento(datos, ahora))
+    return camas.con_candado("coordCorregirEventoKaptus", lambda: _corregir_evento(datos, ahora, quien))
 
 
-def _corregir_evento(datos: dict, ahora: datetime) -> dict:
+def _fecha_real(v: str) -> bool:
+    try:
+        date.fromisoformat(v)
+    except ValueError:
+        return False
+    return True
+
+
+def _corregir_evento(datos: dict, ahora: datetime, quien: str) -> dict:
     g = exigir_sesion(datos.get("token"), ahora)
     if not g["ok"]:
         return g
@@ -561,12 +653,14 @@ def _corregir_evento(datos: dict, ahora: datetime) -> dict:
             "DATOS_JSON": js.stringify({"corrige": id_ev, "anula": True, "en": hora_fila[:16], "motivo": motivo_a[:200],
                                         "origen": "RCE"}),
             "RECIBIDO_EN": fechas.ahora_ts(ahora)})
-        _pulse_auditar(ahora, g["firma"], "COORD_ANULAR_EVENTO", id_ev + " · " + motivo_a[:80])
+        _pulse_auditar(ahora, quien, g["firma"], "COORD_ANULAR_EVENTO", id_ev + " · " + motivo_a[:80])
         return ok({"idEvento": id_ev, "anulado": True, "firma": g["firma"]})
     hora = s(datos.get("hora"))
     fecha = s(datos.get("fecha")) if js.verdad(datos.get("fecha")) else hora_fila[:10]
     if not _HORA_VALIDA.match(hora) or not _FECHA.match(fecha):
         return err("Escribe la fecha y la hora (HH:mm).", VALIDACION)
+    if not _fecha_real(fecha):   # revisión del PR #46: Diego la deja pasar y turno_logico se cae (INTERNO)
+        return err("Esa fecha no existe.", VALIDACION)
     en = fecha + " " + hora
     if js.menor(fechas.ts(ahora), en):
         return err("La hora corregida no puede quedar en el futuro.", VALIDACION)
@@ -580,12 +674,12 @@ def _corregir_evento(datos: dict, ahora: datetime) -> dict:
         "ESTADO": "anulado",
         "DATOS_JSON": js.stringify({"corrige": id_ev, "en": en, "motivo": motivo[:200], "origen": "RCE"}),
         "RECIBIDO_EN": fechas.ahora_ts(ahora)})
-    _pulse_auditar(ahora, g["firma"], "COORD_CORREGIR_EVENTO",
+    _pulse_auditar(ahora, quien, g["firma"], "COORD_CORREGIR_EVENTO",
                    f"{id_ev} · {hora_fila[:16]} → {en} · {motivo[:80]}")
     return ok({"idEvento": id_ev, "hora": en, "firma": g["firma"]})
 
 
-def pin_restablecer(datos: dict, ahora: datetime) -> dict:
+def pin_restablecer(datos: dict, ahora: datetime, quien: str = "") -> dict:
     """coordPinRestablecer sobre el PIN del celular (movil.Credencial): la firma de KINESIOLOGOS se busca sin
     distinguir mayúsculas y su EMAIL tiene que estar en la dotación (MOVIL_USUARIOS)."""
     from movil import ingreso
@@ -601,6 +695,6 @@ def pin_restablecer(datos: dict, ahora: datetime) -> dict:
     pin = ingreso.emitir_pin_temporal(s(k.get("EMAIL")), ahora)
     if pin is None:
         return err("Esa firma no tiene un correo de la dotación del celular (MOVIL_USUARIOS).", VALIDACION)
-    _auditar(ahora, g["firma"], "COORD_PIN_RESTABLECER", firma,
+    _auditar(ahora, quien, g["firma"], "COORD_PIN_RESTABLECER", firma,
              f"{g['firma']} restableció el PIN de Pulse de {firma} (temporal entregado en persona)", entidad="PULSE")
     return ok({"firma": firma, "accion": "pin_restablecido", "pinTemporal": pin})

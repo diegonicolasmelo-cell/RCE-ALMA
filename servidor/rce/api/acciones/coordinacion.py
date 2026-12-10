@@ -2,7 +2,8 @@
 
 Como en Diego, ninguna pasa por `_auditar`: se auditan solas, con la firma de quien entró al modo, y la sesión de
 coordinación (`datos.token`) se exige DENTRO de cada acción, después de `autorizar`. La lógica vive en
-`rce/logica/coordinacion.py`. Las que entregan nombre o RUT (FICHA, CORREGIR, SUPERVISIONES) van con `identidad`."""
+`rce/logica/coordinacion.py`; las que auditan reciben el correo de la sesión de persona (`ctx["email"]`, el kine
+que actuó) para USUARIO_EMAIL (revisión de seguridad del PR #46). Las que entregan nombre o RUT (FICHA, CORREGIR, SUPERVISIONES) van con `identidad`."""
 from rce.logica import coordinacion as coord
 from rce.logica import js
 
@@ -24,12 +25,12 @@ def coord_estado(datos, ctx, ahora):
 
 @accion("COORD_ENTRAR")
 def coord_entrar(datos, ctx, ahora):
-    return coord.entrar(datos, ahora)
+    return coord.entrar(datos, ahora, ctx["email"])
 
 
 @accion("COORD_SALIR")
 def coord_salir(datos, ctx, ahora):
-    return coord.cerrar(datos, ahora)
+    return coord.cerrar(datos, ahora, ctx["email"])
 
 
 @accion("COORD_PEDIR_CODIGO")
@@ -44,12 +45,12 @@ def coord_recuperar(datos, ctx, ahora):
 
 @accion("COORD_CAMBIAR_CLAVE")
 def coord_cambiar_clave(datos, ctx, ahora):
-    return coord.cambiar_clave(datos, ahora)
+    return coord.cambiar_clave(datos, ahora, ctx["email"])
 
 
 @accion("COORD_RESTABLECER")
 def coord_restablecer(datos, ctx, ahora):
-    return coord.restablecer(datos, ahora)
+    return coord.restablecer(datos, ahora, ctx["email"])
 
 
 @accion("COORD_FICHA", identidad=True)
@@ -59,7 +60,7 @@ def coord_ficha(datos, ctx, ahora, entregados):
 
 @accion("COORD_CORREGIR", identidad=True)
 def coord_corregir(datos, ctx, ahora, entregados):
-    return _con_pid(coord.corregir(datos, ahora), entregados)
+    return _con_pid(coord.corregir(datos, ahora, ctx["email"]), entregados)
 
 
 @accion("COORD_SUPERVISIONES", identidad=True)
@@ -69,9 +70,9 @@ def coord_supervisiones(datos, ctx, ahora, entregados):
 
 @accion("COORD_CORREGIR_EVENTO")
 def coord_corregir_evento(datos, ctx, ahora):
-    return coord.corregir_evento(datos, ahora)
+    return coord.corregir_evento(datos, ahora, ctx["email"])
 
 
 @accion("COORD_PIN_RESTABLECER")
 def coord_pin_restablecer(datos, ctx, ahora):
-    return coord.pin_restablecer(datos, ahora)
+    return coord.pin_restablecer(datos, ahora, ctx["email"])

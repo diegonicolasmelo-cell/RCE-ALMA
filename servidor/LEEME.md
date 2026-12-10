@@ -1703,13 +1703,17 @@ un id se filtra igual que ese id como valor, así que siguen calzando.
   servidor solo restringe los identificadores, no el texto libre.
 - Ingreso m1: se puede saber qué correos existen. Un correo inexistente no calcula hash (responde más rápido) y
   nunca se bloquea; uno existente responde USUARIO_BLOQUEADO a los 5 fallos. Arreglo: hash de relleno y mensaje de
-  bloqueo genérico.
+  bloqueo genérico. **Arreglado el tiempo** (`fix/pantalla-escrituras-ingreso-e2e`): un correo inexistente, sin PIN o
+  bloqueado verifica el PIN contra un hash de relleno (`movil/ingreso.py`, `_gastar_hash_de_relleno`). El mensaje y
+  el código de USUARIO_BLOQUEADO no se tocaron: el mensaje genérico queda para decisión de Manuel.
 - Ingreso m2: el bloqueo por correo sirve para dejar fuera a alguien: 5 intentos cada 15 minutos sacan a un kine
   conocido. Considerar PIN mínimo de 6 dígitos.
 - Ingreso m3: dos pestañas en el mismo equipo. La pestaña A (persona X) sigue abierta con la cookie ya reemplazada
   por la de Y. Una escritura sin `PLAN_FIRMA_KINE` sale firmada por Y mientras A muestra X. **Arreglado** con la
   cabecera `X-RCE-Persona` (ver «Escrituras de la pantalla: pestaña vieja, dos pestañas y solo lectura», A4).
 - Ingreso m4: `ingreso_rce` abre la sesión como `pantalla=False` y después la marca. Hacerlo en una sola escritura.
+  **Arreglado** (`fix/pantalla-escrituras-ingreso-e2e`): `login(pantalla=True, admitir=…)` exige la firma ACTIVA
+  antes de abrir la sesión y la crea ya con `pantalla=True` y `ultimo_uso` (un solo INSERT; sin firma no se crea).
 - Ingreso m5: el límite de tamaño se mide por Content-Length. Un cuerpo chunked llega a `_leer_cuerpo`; Django ya
   corta a 2,5 MB.
 - Ingreso m6: no hay tope de sesiones simultáneas por correo (se purgan al vencer).
@@ -1741,7 +1745,13 @@ cd servidor && .venv/bin/python manage.py rce_pantalla_traer
 cd servidor && .venv/bin/pytest -q rce/pantalla rce/api/pruebas/test_solo_lectura.py movil/pruebas/test_solo_lectura.py rce/api/pruebas/test_ids_seguros.py
 node --test servidor/rce/pantalla/pruebas/filtro_prueba.cjs
 NODE_PATH=<carpeta con playwright> node e2e/rce-pantalla.cjs
+NODE_PATH=<carpeta con playwright> node e2e/rce-pantalla-escrituras.cjs
 ```
+
+`e2e/rce-pantalla-escrituras.cjs` (A8 de las escrituras): DAR_ALTA, GUARDAR_IDENTIFICACION, GUARDAR_METAS,
+MOVER_A_CAMA_VACIA, INTERCAMBIAR_CAMAS, LIMPIAR_CAMA y GSA_PEGAR desde la página servida, con datos inventados: la
+pestaña vieja se rechaza sin escribir, tras 🔄 se guarda con el paciente correcto y los textos con < > " ' ` \ & y
+«javascript:» vuelven exactos a la base sin ejecutarse. Con `E2E_CONTROL=sin-filtro` debe fallar (control negativo).
 
 Queda para el bloque 4b: la batería de 102 guardias de navegador contra la página servida por Django.
 

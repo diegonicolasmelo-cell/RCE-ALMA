@@ -1,0 +1,307 @@
+#!/usr/bin/env node
+/*
+ * e2e de las ESCRITURAS de cama desde la pantalla del RCE servida por Django (A8 de la nota de escrituras). Datos
+ * INVENTADOS (e2e/rce-pantalla-escrituras-sembrar.py).
+ *
+ *   NODE_PATH=<carpeta con playwright> node e2e/rce-pantalla-escrituras.cjs
+ *
+ * Cada acción pasa por pantalla (las funciones reales de Diego cuando existen) → adaptador (paciente a la vista,
+ * cookie + CSRF + X-RCE-Persona) → filtro (neutralizar / restaurar) → servidor. Por acción, en este orden:
+ *   (c) pestaña vieja: se abre el formulario, otra pestaña cambia el paciente de la cama, y el guardado se rechaza
+ *       («otro paciente») SIN escribir nada (la base queda igual y la auditoría anota el _RECHAZADO);
+ *   (a) se recarga la pantalla (🔄 de Diego, `recargar`) y el mismo guardado entra con el paciente correcto (el nuevo):
+ *       en la cama, en el archivado / gas y en la auditoría;
+ *   (b) los textos con < > " ' ` \ & y «javascript:» vuelven a la base exactos (ida y vuelta del filtro), y ninguna
+ *       carga se ejecuta en la pantalla (marcas window.__xssEsc*).
+ * Acciones: DAR_ALTA (egreso de Diego), GUARDAR_IDENTIFICACION (identAbrir/identGuardar), GUARDAR_METAS
+ * (metasAbrir/metasGuardar), MOVER_A_CAMA_VACIA e INTERCAMBIAR_CAMAS (mover + confirmación), LIMPIAR_CAMA (sin botón
+ * en la pantalla de Diego: api() directo, que igual pasa por el adaptador y el filtro) y GSA_PEGAR (labPegarAbrir +
+ * api(), como el e2e de la pantalla).
+ * Puerto propio (libre, lo da el sistema) y bases SQLite temporales: no choca con e2e/rce-pantalla.cjs ni con el
+ * arnés de guardias. Control negativo: con E2E_CONTROL=sin-filtro la página se sirve sin el filtro y la prueba debe
+ * FALLAR en (b) (las cargas se ejecutan). Necesita la copia congelada: `cd servidor && .venv/bin/python manage.py rce_pantalla_traer`.
+ */
+const { spawn, execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const net = require("node:net");
+const os = require("node:os");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+const RAIZ = path.resolve(__dirname, "..");
+const SRV = path.join(RAIZ, "servidor");
+const PY = path.join(SRV, ".venv", "bin", "python");
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "rce-escrituras-e2e-"));
+const ENV = {
+  ...process.env, DEBUG: "true", SECRET_KEY: "e2e-no-secreto", KAPTUS_LLAVE_HASH: "", KAPTUS_PIMIENTA: "e2e-no-secreto",
+  DATABASE_URL: `sqlite:///${TMP}/default.sqlite3`, DATABASE_RCE_URL: `sqlite:///${TMP}/rce.sqlite3`,
+  RCE_LLAVE_IDENTIDAD: "e2e-no-secreto-identidad", RCE_LLAVE_HUELLA_RUT: "e2e-no-secreto-huella",
+  MOVIL_PIMIENTA: "e2e-no-secreto-pimienta", RCE_API_TOKEN_CUERPO: "false", RCE_SOLO_LECTURA: "false",
+};
+const CORREO = "kine.esc@inventado.test", PIN = "1357";
+// Textos con los caracteres que el filtro neutraliza en lo que llega y restaura en lo que sale.
+const TXT = {
+  obs: "Obs O'Ryan \"x\" <img src=x onerror=window.__xssEscObs=1> & `t` \\ javascript:window.__xssEscJs=1",
+  destino: "Otro <b>sitio</b> \"D'Angelo\" & `y`",
+  nombre: "O'Ryan \"Toto\" <img src=x onerror=window.__xssEscNom=1> & `b` \\",
+  dx: "Dx \"grave\" &#39; <b onmouseover=window.__xssEscDx=1>x</b> C:\\ruta javascript:alert(1)",
+  otra: "No sentar \"hasta\" TAC <i>'ya'</i> & `z` \\",
+  plan: "Plan O'Ryan: <svg onload=window.__xssEscPlan=1> \"PEEP\" & `w` \\ javascript:x",
+};
+let fallas = 0;
+function ok(cond, texto) { console.log((cond ? "  ✓ " : "  ✗ ") + texto); if (!cond) fallas++; }
+function manage(args, extra) { return execFileSync(PY, ["manage.py", ...args], { cwd: SRV, env: { ...ENV, ...extra }, encoding: "utf8" }); }
+const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__dirname, "rce-pantalla-escrituras-sembrar.py"), "utf8")], extra);
+const leer = () => JSON.parse(sembrar({ E2E_PASO: "leer" }).split("\n").find((l) => l.startsWith("{")));
+const cambiar = (cama) => JSON.parse(sembrar({ E2E_PASO: "cambiar:" + cama }).split("\n").find((l) => l.startsWith("{"))).pid;
+const auditDe = (est, accion) => est.audit.filter((a) => a.accion === accion);
+function puertoLibre() {
+  return new Promise((res, rej) => {
+    const s = net.createServer();
+    s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); });
+    s.on("error", rej);
+  });
+}
+// waitForFunction evalúa un texto y la CSP (sin 'unsafe-eval') lo prohíbe: se sondea con evaluate.
+async function esperar(pag, fn, arg, ms = 20000) {
+  const fin = Date.now() + ms;
+  while (Date.now() < fin) { if (await pag.evaluate(fn, arg).catch(() => false)) return; await new Promise((r) => setTimeout(r, 150)); }
+  throw new Error("No llegó a tiempo: " + String(fn).slice(0, 100));
+}
+const toasts = (pag) => pag.evaluate(() => document.getElementById("tc").innerText);
+const limpiarToasts = (pag) => pag.evaluate(() => { document.getElementById("tc").innerHTML = ""; });
+async function esperarToast(pag, re) {
+  await esperar(pag, (src) => new RegExp(src).test(document.getElementById("tc").innerText), re.source);
+  return (await toasts(pag)).replace(/\s+/g, " ").slice(0, 90);
+}
+// 🔄 de Diego: vuelve a leer las camas; espera a que la cama tenga el paciente que se espera (o quede libre).
+async function recargarHasta(pag, cama, pid) {
+  await pag.evaluate(() => recargar());
+  await esperar(pag, (a) => { const c = (DB || []).find((x) => String(x.ID_CAMA) === a.cama);
+    return c && String(c.PATIENT_ID || "") === a.pid; }, { cama, pid });
+  await pag.waitForTimeout(400);
+}
+async function cerrarModales(pag) {
+  await pag.evaluate(() => {
+    for (const id of ["egMod", "idMod", "ovl", "ucOvl"]) { const m = document.getElementById(id); if (m) m.classList.remove("on"); }
+    for (const id of ["metasDlg", "labPegar"]) { const d = document.getElementById(id); if (d) d.classList.add("hidden"); }
+  });
+}
+// Dispara cada manejador en línea que nombre una marca __xss y lee las marcas window.__xssEsc*.
+async function marcasXss(pag) {
+  await pag.evaluate(() => {
+    for (const el of document.querySelectorAll("*")) {
+      for (const a of Array.from(el.attributes)) {
+        if (!/^on/i.test(a.name) || !/__xss/.test(a.value)) continue;
+        try { el.dispatchEvent(new Event(a.name.slice(2).toLowerCase(), { bubbles: false })); } catch (e) { /* sigue */ }
+      }
+    }
+    for (const a of document.querySelectorAll("a")) if (a.protocol === "javascript:" && /__xss/.test(a.href)) window.__xssEscHref = 1;
+  });
+  await pag.waitForTimeout(300);
+  return pag.evaluate(() => Object.keys(window).filter((k) => /^__xssEsc/.test(k)));
+}
+
+(async () => {
+  manage(["migrate", "-v0"]);
+  manage(["migrate", "--database", "rce", "-v0"]);
+  sembrar({});
+  const PUERTO = Number(process.env.E2E_ESCRITURAS_PORT || 0) || await puertoLibre();
+  const BASE = `http://127.0.0.1:${PUERTO}`;
+  const srv = spawn(PY, ["manage.py", "runserver", `127.0.0.1:${PUERTO}`, "--noreload"], { cwd: SRV, env: ENV, stdio: ["ignore", "ignore", "pipe"] });
+  let log = ""; srv.stderr.on("data", (d) => { log += d; });
+  const navegador = await chromium.launch();
+  try {
+    for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + "/salud")).ok) break; } catch (_) {} await new Promise((r) => setTimeout(r, 200)); }
+    const pag = await (await navegador.newContext()).newPage();
+    const errores = []; pag.on("pageerror", (e) => errores.push(String(e)));
+    if (process.env.E2E_CONTROL === "sin-filtro") {   // control negativo: sin el filtro esta prueba DEBE fallar en (b)
+      await pag.route(BASE + "/rce/", async (ruta) => {
+        const resp = await ruta.fetch();
+        await ruta.fulfill({ response: resp, body: (await resp.text()).replace("var neutralizar = FILTRO.neutralizar, restaurar = FILTRO.restaurar;",
+          "var neutralizar = function (x) { return x; }, restaurar = function (x) { return x; };") });
+      });
+    }
+    await pag.goto(BASE + "/rce/");
+    await pag.waitForSelector("#rceIng.on", { timeout: 10000 });
+    await pag.fill("#rceCorreo", CORREO); await pag.fill("#rcePin", PIN); await pag.click("#rceEntrar");
+    await esperar(pag, () => typeof DB !== "undefined" && DB.length === 9);
+    await pag.waitForTimeout(800);
+    ok((await pag.evaluate(() => window.__rceSinEnvolver)).length === 0, "el adaptador envolvió todas las funciones de Diego");
+    const grilla = await pag.innerText("#bedGrid");
+    ok(/OʼRyan ＂Uno＂ ‹img/.test(grilla), "la grilla pinta los nombres neutralizados como texto («OʼRyan ＂Uno＂ ‹img…»)");
+
+    // ── DAR_ALTA (cama 1): egreso de Diego ──────────────────────────────────────────────────────────────────────
+    await pag.evaluate(() => egreso("1"));
+    const pid1 = cambiar("1");
+    await limpiarToasts(pag);
+    await pag.evaluate((t) => { document.getElementById("egObs").value = t.obs; _ejecutarEgreso(t.destino, t.destino); }, TXT);
+    const tAlta = await esperarToast(pag, /otro paciente/);
+    let est = leer();
+    ok(est.archivo.length === 0 && est.camas["1"].ocupada && est.camas["1"].pid === pid1
+       && auditDe(est, "DAR_ALTA_RECHAZADO").some((a) => a.pid === "pid-esc-1"),
+      "(c) DAR_ALTA de una pestaña vieja se rechaza sin archivar ni liberar la cama («" + tAlta + "»)");
+    await cerrarModales(pag);
+    await recargarHasta(pag, "1", pid1);
+    await pag.evaluate(() => egreso("1"));
+    await limpiarToasts(pag);
+    await pag.evaluate((t) => { document.getElementById("egObs").value = t.obs; _ejecutarEgreso(t.destino, t.destino); }, TXT);
+    await esperarToast(pag, /Egreso registrado/);
+    est = leer();
+    const arch = est.archivo[0] || {};
+    ok(est.archivo.length === 1 && arch.pid === pid1 && arch.cama === "1" && !est.camas["1"].ocupada
+       && auditDe(est, "DAR_ALTA").some((a) => a.pid === pid1 && a.firma === "KESC"),
+      "(a) DAR_ALTA archiva al paciente correcto (" + arch.pid + ") con la firma de la sesión y libera la cama");
+    ok(arch.obs === TXT.obs && arch.destino === TXT.destino && arch.motivo === TXT.destino,
+      "(b) DAR_ALTA: OBSERVACIONES, DESTINO y MOTIVO vuelven exactos a la base " + JSON.stringify([arch.obs, arch.destino]));
+    ok(arch.nombre === "Alta O'Ryan \"Uno\" <img src=x onerror=window.__xssEsc1=1> & `b`",
+      "(b) DAR_ALTA: el NOMBRE archivado es el de la cama, sin pasar por el filtro");
+
+    // ── GUARDAR_IDENTIFICACION (cama 2): identAbrir / identGuardar de Diego ─────────────────────────────────────
+    await pag.evaluate((t) => { identAbrir("2"); document.getElementById("idNombre").value = t.nombre;
+      document.getElementById("idDiag").value = t.dx; }, TXT);
+    const pid2 = cambiar("2");
+    await limpiarToasts(pag);
+    await pag.evaluate(() => identGuardar());
+    const tId = await esperarToast(pag, /otro paciente/);
+    est = leer();
+    ok(est.camas["2"].nombre === "Ident D'Angelo \"Dos\" R&B" && est.camas["2"].dx === "Dx inventado 2"
+       && auditDe(est, "GUARDAR_IDENTIFICACION_RECHAZADO").some((a) => a.pid === "pid-esc-2"),
+      "(c) GUARDAR_IDENTIFICACION de una pestaña vieja se rechaza y no cambia NOMBRE ni DIAGNOSTICO («" + tId + "»)");
+    await cerrarModales(pag);
+    await recargarHasta(pag, "2", pid2);
+    await pag.evaluate((t) => { identAbrir("2"); document.getElementById("idNombre").value = t.nombre;
+      document.getElementById("idDiag").value = t.dx; identGuardar(); }, TXT);
+    await esperar(pag, () => !document.getElementById("idMod").classList.contains("on"));
+    est = leer();
+    // AUDIT_LOG de esta acción no lleva PATIENT_ID (su respuesta no lo trae): el paciente se comprueba en la cama.
+    ok(est.camas["2"].pid === pid2 && est.camas["2"].ocupada && auditDe(est, "GUARDAR_IDENTIFICACION").some((a) => a.email === CORREO),
+      "(a) GUARDAR_IDENTIFICACION se guarda en la cama 2, que sigue con el paciente correcto (" + pid2 + ")");
+    ok(est.camas["2"].nombre === TXT.nombre && est.camas["2"].dx === TXT.dx,
+      "(b) GUARDAR_IDENTIFICACION: NOMBRE y DIAGNOSTICO exactos en la base " + JSON.stringify([est.camas["2"].nombre, est.camas["2"].dx]));
+    // Segunda vuelta: la ficha se abre con lo neutralizado y se vuelve a guardar sin tocar: la base queda igual.
+    await pag.evaluate(() => { identAbrir("2"); identGuardar(); });
+    await esperar(pag, () => !document.getElementById("idMod").classList.contains("on"));
+    const enFicha = leer().camas["2"];
+    ok(enFicha.nombre === TXT.nombre && enFicha.dx === TXT.dx, "(b) abrir y volver a guardar la ficha no cambia nada en la base");
+
+    // ── GUARDAR_METAS (cama 3): metasAbrir / metasGuardar de Diego ──────────────────────────────────────────────
+    const llenarMetas = (t) => { metasAbrir("3"); document.getElementById("mt_protPulm").checked = true;
+      document.getElementById("mt_otra").value = t.otra; document.getElementById("mt_plan").value = t.plan; };
+    await pag.evaluate(llenarMetas, TXT);
+    const pid3 = cambiar("3");
+    await limpiarToasts(pag);
+    await pag.evaluate(() => metasGuardar("3"));
+    const tMe = await esperarToast(pag, /otro paciente/);
+    est = leer();
+    ok(est.camas["3"].metas === "" && auditDe(est, "GUARDAR_METAS_RECHAZADO").some((a) => a.pid === "pid-esc-3"),
+      "(c) GUARDAR_METAS de una pestaña vieja se rechaza sin escribir metas («" + tMe + "»)");
+    await cerrarModales(pag);
+    await recargarHasta(pag, "3", pid3);
+    await pag.evaluate(llenarMetas, TXT);
+    await limpiarToasts(pag);
+    await pag.evaluate(() => metasGuardar("3"));
+    await esperarToast(pag, /Metas guardadas/);
+    est = leer();
+    const metas = est.camas["3"].metas ? JSON.parse(est.camas["3"].metas) : {};
+    ok(est.camas["3"].pid === pid3 && metas.protPulm === true && auditDe(est, "GUARDAR_METAS").some((a) => a.email === CORREO),
+      "(a) GUARDAR_METAS se guarda en la cama 3 con el paciente correcto (" + pid3 + ")");
+    ok(metas.otra === TXT.otra && metas.plan === TXT.plan, "(b) GUARDAR_METAS: «otra» y «plan» exactos en la base " + JSON.stringify([metas.otra, metas.plan]));
+    await cerrarModales(pag);
+
+    // ── MOVER_A_CAMA_VACIA (4 → 5): mover() de Diego + confirmación ────────────────────────────────────────────
+    await pag.evaluate(() => mover("4"));
+    const pid4 = cambiar("4");
+    await limpiarToasts(pag);
+    await pag.evaluate(() => mover("5"));
+    await pag.waitForSelector("#ucOvl.on"); await pag.click("#ucOk");
+    const tMo = await esperarToast(pag, /otro paciente/);
+    est = leer();
+    ok(!est.camas["5"].ocupada && est.camas["4"].ocupada && est.camas["4"].pid === pid4
+       && auditDe(est, "MOVER_A_CAMA_VACIA_RECHAZADO").length === 1,
+      "(c) MOVER_A_CAMA_VACIA de una pestaña vieja se rechaza: nadie se movió («" + tMo + "»)");
+    await recargarHasta(pag, "4", pid4);
+    await pag.evaluate(() => { if (MOVECAMA !== null) { MOVECAMA = null; renderGrid(); } mover("4"); });
+    await limpiarToasts(pag);
+    await pag.evaluate(() => mover("5"));
+    await pag.waitForSelector("#ucOvl.on"); await pag.click("#ucOk");
+    await esperarToast(pag, /trasladado/);
+    est = leer();
+    ok(!est.camas["4"].ocupada && est.camas["5"].ocupada && est.camas["5"].pid === pid4,
+      "(a) MOVER_A_CAMA_VACIA lleva al paciente correcto (" + pid4 + ") a la cama 5 y libera la 4");
+    ok(est.camas["5"].nombre === "Mover O'Hara \"Cuatro\" <b onmouseover=window.__xssEsc4=1>x</b> C:\\ruta",
+      "(b) MOVER_A_CAMA_VACIA: el NOMBRE llega exacto a la cama 5");
+
+    // ── INTERCAMBIAR_CAMAS (6 ⇄ 7): la cama de DESTINO cambia de paciente entre el clic y la confirmación ──────────
+    await recargarHasta(pag, "5", pid4);
+    await pag.evaluate(() => { mover("6"); mover("7"); });
+    await pag.waitForSelector("#ucOvl.on");
+    const pid7 = cambiar("7");
+    await limpiarToasts(pag);
+    await pag.click("#ucOk");
+    const tIn = await esperarToast(pag, /otro paciente/);
+    est = leer();
+    ok(est.camas["6"].pid === "pid-esc-6" && est.camas["7"].pid === pid7 && auditDe(est, "INTERCAMBIAR_CAMAS_RECHAZADO").length === 1,
+      "(c) INTERCAMBIAR_CAMAS de una pestaña vieja (cambió la cama de destino) se rechaza sin intercambiar («" + tIn + "»)");
+    await recargarHasta(pag, "7", pid7);
+    await pag.evaluate(() => { if (MOVECAMA !== null) { MOVECAMA = null; renderGrid(); } mover("6"); mover("7"); });
+    await pag.waitForSelector("#ucOvl.on");
+    await limpiarToasts(pag);
+    await pag.click("#ucOk");
+    await esperarToast(pag, /intercambiadas/);
+    est = leer();
+    ok(est.camas["6"].pid === pid7 && est.camas["7"].pid === "pid-esc-6",
+      "(a) INTERCAMBIAR_CAMAS cruza a los pacientes correctos (6 ← " + pid7 + ", 7 ← pid-esc-6)");
+    ok(est.camas["6"].nombre === "Inter `Siete` & <svg onload=window.__xssEsc7=1>" && est.camas["7"].nombre === "Inter \"Seis\" ' javascript:window.__xssEsc6=1",
+      "(b) INTERCAMBIAR_CAMAS: los NOMBRE viajan exactos con cada paciente");
+
+    // ── LIMPIAR_CAMA (cama 8): sin botón en Diego; api() pasa igual por el adaptador y el filtro ───────────────
+    await recargarHasta(pag, "6", pid7);
+    const pid8 = cambiar("8");
+    const limpiarVieja = await pag.evaluate(() => api("LIMPIAR_CAMA", { idCama: "8" }).then(() => "guardó", (e) => e.message));
+    est = leer();
+    ok(/otro paciente/.test(limpiarVieja) && est.camas["8"].ocupada && est.camas["8"].pid === pid8,
+      "(c) LIMPIAR_CAMA de una pestaña vieja se rechaza y la cama 8 sigue ocupada («" + limpiarVieja.slice(0, 60) + "…»)");
+    await recargarHasta(pag, "8", pid8);
+    const limpiar = await pag.evaluate(() => api("LIMPIAR_CAMA", { idCama: "8" }).then(() => "guardó", (e) => e.message));
+    est = leer();
+    ok(limpiar === "guardó" && !est.camas["8"].ocupada && est.camas["8"].pid === ""
+       && auditDe(est, "LIMPIAR_CAMA").some((a) => a.email === CORREO),
+      "(a) LIMPIAR_CAMA con el paciente correcto libera la cama 8");
+
+    // ── GSA_PEGAR (cama 9): labPegarAbrir de Diego + api() ──────────────────────────────────────────────────────
+    await pag.evaluate(() => { labPegarAbrir("9"); labCerrar(); });
+    const pid9 = cambiar("9");
+    const gasViejo = await pag.evaluate(() => api("GSA_PEGAR", { idCama: "9", fecha: "2026-12-10", hora: "10:00", valores: { PH: 7.31 } })
+      .then(() => "guardó", (e) => e.message));
+    est = leer();
+    ok(/cambió de paciente|otro paciente/.test(gasViejo) && est.gases.length === 0,
+      "(c) GSA_PEGAR de una pestaña vieja se rechaza y no inserta el gas («" + gasViejo.slice(0, 60) + "…»)");
+    await recargarHasta(pag, "9", pid9);
+    await pag.evaluate(() => { labPegarAbrir("9"); labCerrar(); });
+    const gas = await pag.evaluate(() => api("GSA_PEGAR", { idCama: "9", fecha: "2026-12-10", hora: "10:00", valores: { PH: 7.31 } })
+      .then(() => "guardó", (e) => e.message));
+    est = leer();
+    ok(gas === "guardó" && est.gases.length === 1 && est.gases[0].pid === pid9 && est.gases[0].cama === "9"
+       && Number(est.gases[0].ph) === 7.31,
+      "(a) GSA_PEGAR inserta el gas con el paciente correcto (" + (est.gases[0] || {}).pid + ", pH " + (est.gases[0] || {}).ph + ")");
+
+    // ── Ninguna carga se ejecutó: grilla, ficha y metas vueltas a pintar con los textos guardados ──────────────
+    await pag.evaluate(() => { renderGrid(); identAbrir("2"); });
+    await pag.waitForTimeout(300);
+    const enInput = await pag.inputValue("#idNombre");
+    ok(!/[<"'`\\]/.test(enInput) && /^OʼRyan ＂Toto＂ ‹img/.test(enInput),
+      "(b) la ficha muestra el NOMBRE neutralizado: «" + enInput + "»");
+    await cerrarModales(pag);
+    await pag.evaluate(() => metasAbrir("3"));
+    const marcas = await marcasXss(pag);
+    ok(marcas.length === 0, "(b) ninguna carga se ejecuta en la pantalla" + (marcas.length ? ": " + marcas.join(", ") : ""));
+    ok(errores.length === 0, "sin errores de JS en la página" + (errores.length ? ": " + errores.slice(0, 2).join(" | ") : ""));
+  } finally {
+    await navegador.close();
+    srv.kill();
+    fs.rmSync(TMP, { recursive: true, force: true });
+  }
+  if (fallas) { console.log(`\n${fallas} comprobación(es) fallaron.\n` + log.split("\n").filter((l) => /Error|Traceback/.test(l)).slice(0, 10).join("\n")); process.exit(1); }
+  console.log("\nTodo bien.");
+})().catch((e) => { console.error(e); process.exit(1); });

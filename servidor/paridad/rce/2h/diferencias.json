@@ -71,9 +71,59 @@
    }
   },
   {
+   "paso": 8,
+   "ruta": "",
+   "motivo": "Endurecimiento 2h (revisión del PR #58): GUARDAR_ENTREGA_TURNO exige FECHA 'aaaa-mm-dd' real y TURNO Dia o Noche, y rechaza sin escribir. Caso: sin fecha. Diego guarda la fila igual.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "Fecha inválida (se espera aaaa-mm-dd).",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 9,
+   "ruta": "",
+   "motivo": "Endurecimiento 2h (revisión del PR #58): GUARDAR_ENTREGA_TURNO exige FECHA 'aaaa-mm-dd' real y TURNO Dia o Noche, y rechaza sin escribir. Caso: 2026-02-30 (no existe). Diego guarda la fila igual.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "Fecha inválida (se espera aaaa-mm-dd).",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 10,
+   "ruta": "",
+   "motivo": "Endurecimiento 2h (revisión del PR #58): GUARDAR_ENTREGA_TURNO exige FECHA 'aaaa-mm-dd' real y TURNO Dia o Noche, y rechaza sin escribir. Caso: con hora («2026-12-10T08:00»). Diego guarda la fila igual.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "Fecha inválida (se espera aaaa-mm-dd).",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 11,
+   "ruta": "",
+   "motivo": "Endurecimiento 2h (revisión del PR #58): GUARDAR_ENTREGA_TURNO exige FECHA 'aaaa-mm-dd' real y TURNO Dia o Noche, y rechaza sin escribir. Caso: turno «Tarde». Diego guarda la fila igual.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "Turno inválido (Dia o Noche).",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 12,
+   "ruta": "",
+   "motivo": "Endurecimiento 2h (revisión del PR #58): GUARDAR_ENTREGA_TURNO exige FECHA 'aaaa-mm-dd' real y TURNO Dia o Noche, y rechaza sin escribir. Caso: sin turno. Diego guarda la fila igual.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "Turno inválido (Dia o Noche).",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
    "paso": "final",
    "ruta": "hojas.AUDIT_LOG",
-   "motivo": "Consecuencia de los endurecimientos de los pasos 3, 4, 5 y 7: sus rechazos VALIDACION quedan como <ACCION>_RECHAZADO (Diego audita los pasos 4, 5 y 7 como guardados y no audita el 3, que fue INTERNO).",
+   "motivo": "Consecuencia de los endurecimientos de los pasos 3, 4, 5 y 7: sus rechazos VALIDACION quedan como <ACCION>_RECHAZADO (Diego audita los pasos 4, 5 y 7 como guardados y no audita el 3, que fue INTERNO); y de los pasos 8 a 12 (fecha y turno de GUARDAR_ENTREGA_TURNO, revisión del PR #58): RECHAZADO sin escribir.",
    "esperadoDjango": [
     {
      "ID": "«id»",
@@ -129,13 +179,68 @@
      "ID_ENTIDAD": "",
      "PATIENT_ID": "",
      "RESUMEN": "El campo «resumen» debe ser un objeto."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:01:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_ENTREGA_TURNO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "Fecha inválida (se espera aaaa-mm-dd)."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:01:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_ENTREGA_TURNO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "Fecha inválida (se espera aaaa-mm-dd)."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:01:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_ENTREGA_TURNO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "Fecha inválida (se espera aaaa-mm-dd)."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:01:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_ENTREGA_TURNO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "Turno inválido (Dia o Noche)."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:01:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_ENTREGA_TURNO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "Turno inválido (Dia o Noche)."
     }
    ]
   },
   {
    "paso": "final",
    "ruta": "hojas.ENTREGAS_TURNO",
-   "motivo": "KINE_ENTREGA sale de la sesión (regla de la casa: firma y autor de la sesión, nunca de `datos`): el paso 6 manda kineEntrega «OTRA» y queda KU1, la firma de tok-kine1. Además el paso 7 (resumen que no es objeto) no escribe.",
+   "motivo": "KINE_ENTREGA sale de la sesión (regla de la casa: firma y autor de la sesión, nunca de `datos`): el paso 6 manda kineEntrega «OTRA» y queda KU1, la firma de tok-kine1. Además el paso 7 (resumen que no es objeto) no escribe; los pasos 8 a 12 no escriben (fecha y turno, revisión del PR #58).",
    "esperadoDjango": [
     {
      "ID": "ENT_1796914800000",

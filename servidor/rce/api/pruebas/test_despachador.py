@@ -46,11 +46,12 @@ def test_las_99_acciones_de_api_gs_en_10_familias_sin_repetir():
     assert [len(n) for _, n in registro.FAMILIAS.values()] == [10, 12, 15, 11, 11, 6, 18, 5, 5, 6]
 
 
-def test_2a_y_2b_enteras_y_las_demas_pendientes():
+def test_2a_2b_y_2c_enteras_y_las_demas_pendientes():
     pend = registro.pendientes()
-    assert "2a" not in pend and "2b" not in pend
-    assert set(registro.portadas()) == set(registro.FAMILIAS["2a"][1]) | set(registro.FAMILIAS["2b"][1])
-    assert sum(len(v) for v in pend.values()) == 77
+    assert "2a" not in pend and "2b" not in pend and "2c" not in pend
+    assert set(registro.portadas()) == (set(registro.FAMILIAS["2a"][1]) | set(registro.FAMILIAS["2b"][1])
+                                        | set(registro.FAMILIAS["2c"][1]))
+    assert sum(len(v) for v in pend.values()) == 62
 
 
 def test_no_se_registra_una_accion_que_api_gs_no_tiene():
@@ -60,9 +61,9 @@ def test_no_se_registra_una_accion_que_api_gs_no_tiene():
 
 @con_bases
 def test_accion_pendiente_dice_su_familia(pedir, sesion):
-    r = pedir("GET_TODAS_CAMAS", token=sesion)
+    r = pedir("GET_EVOLUCION", token=sesion)
     assert r == {"ok": False, "codigo": "INTERNO",
-                 "error": 'La acción "GET_TODAS_CAMAS" todavía no está en este servidor (familia 2c de la mudanza).'}
+                 "error": 'La acción "GET_EVOLUCION" todavía no está en este servidor (familia 2d de la mudanza).'}
 
 
 # --- Autorizar -------------------------------------------------------------------------------------------------------

@@ -116,6 +116,10 @@ Manuel pidió avanzar sin detenerse. Donde el diseño dejó algo abierto se elig
    comando exige una base vacía, y al terminar borra todas sus tablas y comprueba que quedó vacía.
 8. **No se crea la aplicación `identidad` separada**: sin D1 no hay tabla de personas; el cifrado vive en `rce`.
 9. Las hojas «Histórico <año>» no entran: nadie las ha visto (mapa, SV 12).
+10. **Tope de fila de MariaDB** (agregada al implementar; lo encontró el CI). Con 396 columnas reales, una
+    evolución con casi todos sus textos de 21 a 40 bytes pasa los 8.126 bytes por fila de InnoDB y MariaDB la
+    rechaza. Los textos cortos que sobran se guardan sin pérdida en `x_desborde`. El diseño afirmaba que «MariaDB
+    lo soporta»: es cierto solo para filas normales, y es un argumento para aprobar D2.
 
 ## 6. Tareas (pruebas primero)
 

@@ -8,6 +8,10 @@ Cada tabla es un espejo de su hoja:
 - una columna por cada columna de la hoja, con su tipo (ver `_campo`).
 - `x_crudo`: {columna: celda original} de las celdas que no calzan con el tipo declarado. La columna queda vacía
   y aquí se guarda lo que venía: no se pierde ni se «arregla» nada al trasladar.
+- `x_desborde`: {columna: celda} de los textos cortos que no cupieron dentro de la fila. InnoDB (MariaDB) guarda
+  dentro de la fila todo texto de hasta 40 bytes y la fila no puede pasar de 8.126: una evolución con casi todas
+  sus 396 columnas llenas de textos de 21 a 40 bytes no entra. En ese caso (raro) los textos que sobran se guardan
+  aquí, sin pérdida, y el informe los cuenta. Ver `rce/traslado/filas.py`.
 - `x_extras`: columnas que la planilla trae y el esquema no conoce, cifradas (no se sabe qué traen).
 - `x_huella`: huella con llave de la fila tal como venía, para saltar las que no cambiaron.
 - `x_huella_rut` (solo donde hay RUT): huella con llave del RUT normalizado.
@@ -47,6 +51,7 @@ def _modelo_de(hoja: esquema.Hoja) -> type:
         "HOJA": hoja.nombre,
         "fila": models.PositiveIntegerField(primary_key=True),
         "x_crudo": models.JSONField(default=dict, blank=True),
+        "x_desborde": models.JSONField(default=dict, blank=True),
         "x_extras": models.TextField(blank=True, default=""),
         "x_huella": models.CharField(max_length=64, blank=True, default=""),
         "Meta": type("Meta", (), {"db_table": hoja.tabla, "ordering": ["fila"]}),

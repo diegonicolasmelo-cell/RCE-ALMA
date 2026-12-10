@@ -203,7 +203,8 @@ La aplicación `rce` es la base de datos de cada elemento que guarda el RCE KINE
   (`MOVIL_*`) y `PAUTAS_APLICADAS` no están en `esquema.gs`: van en `rce/esquema/esquema_extra.json`, a mano.
 - Cada tabla es un **espejo de su hoja**: `fila` es el número de fila en la planilla. Lo que no calza con el tipo
   declarado (un «SI» en una columna booleana, una fecha en otro formato) deja la columna vacía y se guarda tal
-  cual en `x_crudo`: no se pierde ni se arregla nada al trasladar. Las columnas que el esquema no conoce van
+  cual en `x_crudo`: no se pierde ni se arregla nada al trasladar. `x_desborde` guarda los textos cortos que no
+  caben dentro de la fila en MariaDB (decisión 10, abajo). Las columnas que el esquema no conoce van
   cifradas en `x_extras`.
 - **Nombre, RUT y número de ficha van cifrados** campo a campo (`rce/identidad.py`, lista en
   `rce.esquema.IDENTIDAD`), con una huella con llave del RUT para encontrar reingresos (`x_huella_rut`).
@@ -268,6 +269,12 @@ encabezado. El lector con la cuenta de servicio de Google llega en la etapa 3.
 7. El ensayo recibe una base vacía y la devuelve vacía; no crea ni elimina la base.
 8. No hay aplicación `identidad` aparte: sin D1 no hay tabla de personas.
 9. Las hojas «Histórico <año>» no entran: nadie las ha visto.
+10. **Tope de fila de MariaDB** (hallazgo del CI): el diseño dice que las 396 columnas reales de evoluciones
+    «MariaDB lo soporta». La tabla se crea y las filas normales entran, pero una fila con casi todas sus columnas
+    de texto llenas con textos de 21 a 40 bytes pasa el tope de InnoDB (8.126 bytes por fila) y MariaDB la
+    rechaza. Para que el traslado nunca se frene por eso, los textos cortos que sobran se guardan sin pérdida en
+    `x_desborde` y el informe los cuenta. Es un argumento a favor de aprobar D2 (columnas de uso frecuente
+    propias y el resto en JSON).
 
 ### Qué falta y solo se puede hacer con datos reales (después de la etapa 0)
 

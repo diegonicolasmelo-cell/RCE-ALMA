@@ -35,7 +35,7 @@ def test_cada_tabla_tiene_las_columnas_de_su_hoja_con_el_nombre_exacto():
         for hoja in esquema.hojas().values():
             en_base = [c.name for c in conexion.introspection.get_table_description(cursor, hoja.tabla)]
             esperadas = [c.nombre for c in hoja.columnas]
-            tecnicas = ["fila", "x_crudo", "x_extras", "x_huella"] + (["x_huella_rut"] if hoja.columna_rut else [])
+            tecnicas = ["fila", "x_crudo", "x_desborde", "x_extras", "x_huella"] + (["x_huella_rut"] if hoja.columna_rut else [])
             assert sorted(en_base) == sorted(esperadas + tecnicas), hoja.nombre
 
 
@@ -55,18 +55,44 @@ def test_tipos_de_los_campos():
     assert "x_huella_rut" not in {c.name for c in models.Evoluciones._meta.get_fields()}
 
 
-@con_base
-def test_una_evolucion_con_sus_396_columnas_llenas_se_guarda_y_vuelve_igual():
-    """La fila más ancha posible: todas las columnas con dato y los textos de 40 caracteres (el peor caso para el
-    tamaño de fila de InnoDB: hasta 40 bytes un texto se guarda dentro de la fila)."""
+def _fila_llena(texto: str) -> dict:
     hoja = esquema.hoja("EVOLUCIONES")
-    de_tipo = {"texto": "x" * 40, "uuid": "u" * 40, "email": "e" * 40, "entero": 123456, "decimal": 98.6, "bool": True,
+    de_tipo = {"texto": texto, "uuid": texto, "email": texto, "entero": 123456, "decimal": 98.6, "bool": True,
                "fecha": "2026-08-01", "ts": "2026-08-01T14:30:00.123Z", "json": '{"a":"' + "j" * 30 + '"}'}
-    celdas = {c.nombre: de_tipo[c.tipo] for c in hoja.columnas}
-    models.Evoluciones.objects.create(fila=4, **filas.campos_de(hoja, celdas))
+    return {c.nombre: de_tipo[c.tipo] for c in hoja.columnas}
+
+
+@con_base
+@pytest.mark.parametrize("largo", [1, 20, 21, 39, 40, 41, 200])
+def test_una_evolucion_con_sus_396_columnas_llenas_se_guarda_y_vuelve_igual(largo):
+    """La fila más ancha posible: todas las columnas con dato. InnoDB guarda dentro de la fila los textos de hasta
+    40 bytes y la fila no puede pasar de 8.126: con casi 190 textos de 40 no cabe (lo mostró el CI en MariaDB 11.4).
+    Los que sobran van a `x_desborde`, y la fila vuelve idéntica."""
+    hoja = esquema.hoja("EVOLUCIONES")
+    celdas = _fila_llena("ñ" * (largo // 2) + "x" * (largo % 2))  # `largo` bytes en UTF-8
+    campos = filas.campos_de(hoja, celdas)
+    models.Evoluciones.objects.create(fila=4, **campos)
     guardada = models.Evoluciones.objects.get(fila=4)
     assert guardada.x_crudo == {}
     assert filas.celdas_de(hoja, guardada) == celdas
+    assert bool(guardada.x_desborde) == (largo in (39, 40))  # solo desborda cuando de verdad no cabe
+    for columna in ("PATIENT_ID", "ID_CAMA", "TURNO_KEY"):     # por estas se busca: nunca salen de su columna
+        assert columna not in guardada.x_desborde and getattr(guardada, columna) == celdas[columna]
+
+
+@con_base
+def test_el_desborde_saca_solo_lo_necesario_y_no_toca_la_identidad():
+    hoja = esquema.hoja("EVOLUCIONES")
+    celdas = _fila_llena("x" * 40)
+    campos = filas.campos_de(hoja, celdas)
+    desborde = campos["x_desborde"]
+    textuales = [c for c in hoja.columnas if c.tipo in ("texto", "uuid", "email", "json")]
+    assert 0 < len(desborde) < len(textuales) // 2
+    assert "PAC_NOMBRE" not in desborde and campos["PAC_NOMBRE"] not in ("", "x" * 40)  # sigue cifrado en su columna
+    assert all(campos[c] in ("", None) for c in desborde)
+    assert filas.campos_de(hoja, celdas)["x_desborde"] == desborde                      # siempre los mismos
+    # Una fila normal (pocas columnas, textos cortos) no desborda nada.
+    assert filas.campos_de(hoja, {"TURNO": "D", "EX_MP": "murmullo pulmonar conservado", "FASE_JSON": '{"a":1}'})["x_desborde"] == {}
 
 
 @con_base

@@ -41,10 +41,11 @@ def _trasladar_hoja(exportacion: Exportacion, nombre: str, alias: str) -> dict:
     Modelo = modelo(nombre)
     tabla = Modelo.objects.using(alias)
     existentes = dict(tabla.values_list("fila", "x_huella"))
-    nuevas, cambiadas, iguales, crudas = [], [], 0, Counter()
+    nuevas, cambiadas, iguales, crudas, desbordadas = [], [], 0, Counter(), 0
     for fila, celdas in leida.filas:
         campos = reglas.campos_de(definicion, celdas)
         crudas.update(campos["x_crudo"].keys())
+        desbordadas += len(campos["x_desborde"])
         if fila not in existentes:
             nuevas.append(Modelo(fila=fila, **campos))
         elif existentes[fila] != campos["x_huella"]:
@@ -60,7 +61,7 @@ def _trasladar_hoja(exportacion: Exportacion, nombre: str, alias: str) -> dict:
     return {
         "filas": len(leida.filas), "creadas": len(nuevas), "cambiadas": len(cambiadas), "iguales": iguales,
         "borradas": len(sobrantes), "filas_vacias": leida.filas_vacias, "fuera_de_tipo": dict(sorted(crudas.items())),
-        "columnas_desconocidas": leida.desconocidas, "columnas_faltantes": leida.faltantes,
+        "celdas_en_desborde": desbordadas, "columnas_desconocidas": leida.desconocidas, "columnas_faltantes": leida.faltantes,
     }
 
 

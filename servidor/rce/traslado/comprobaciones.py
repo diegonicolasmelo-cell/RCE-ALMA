@@ -220,9 +220,12 @@ def _declaradas(exportacion: Exportacion, clases: dict, origen: dict, alias: str
     lineas = []
     for nombre in clases["a_trasladar"]:
         leida = exportacion.hoja(nombre)
-        fuera = Counter()
-        for crudo in modelo(nombre).objects.using(alias).values_list("x_crudo", flat=True):
+        fuera, en_desborde = Counter(), 0
+        for crudo, desborde in modelo(nombre).objects.using(alias).values_list("x_crudo", "x_desborde"):
             fuera.update(crudo.keys())
+            en_desborde += len(desborde)
+        if en_desborde:
+            lineas.append(f"{nombre}: {en_desborde} texto(s) corto(s) guardado(s) en x_desborde (tope de fila de MariaDB)")
         if fuera:
             detalle = ", ".join(f"{columna} ({n})" for columna, n in sorted(fuera.items()))
             lineas.append(f"{nombre}: celdas fuera del tipo declarado, guardadas tal cual: {detalle}")

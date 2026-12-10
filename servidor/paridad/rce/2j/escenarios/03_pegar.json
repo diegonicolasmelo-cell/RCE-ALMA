@@ -1,0 +1,159 @@
+{
+ "nombre": "03_pegar",
+ "hereda": "_comun",
+ "descripcion": "GSA_PEGAR desde la tarjeta: cama libre, inexistente o sin id, sin valores, valores como texto, vacíos y no numéricos, fecha y hora del informe o las de ahora, el mismo informe dos veces (repetido), otro valor en el mismo minuto, LEUCOCITOS, sin sesión; GET_GSA_DIA de lo pegado.",
+ "reloj": {
+  "fecha": "2026-12-10",
+  "hora": "10:15"
+ },
+ "pasos": [
+  {
+   "api": "GSA_PEGAR",
+   "datos": {
+    "idCama": "9",
+    "valores": {
+     "PH": 7.3
+    }
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_PEGAR",
+   "datos": {
+    "idCama": "99",
+    "valores": {
+     "PH": 7.3
+    }
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_PEGAR",
+   "datos": {
+    "valores": {
+     "PH": 7.3
+    }
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_PEGAR",
+   "datos": {
+    "idCama": "1"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_PEGAR",
+   "datos": {
+    "idCama": "1",
+    "valores": {
+     "PH": "",
+     "PCR": "abc",
+     "LEUCOCITOS": null
+    }
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_PEGAR",
+   "datos": {
+    "idCama": "1",
+    "fecha": "2026-12-10",
+    "hora": "04:10",
+    "valores": {
+     "PH": 7.31,
+     "PACO2": "48",
+     "PAO2": " 77 ",
+     "PCR": "1e1",
+     "LEUCOCITOS": 15.2,
+     "LACTATO": "x",
+     "HB": 0
+    }
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_PEGAR",
+   "datos": {
+    "idCama": "1",
+    "fecha": "2026-12-10",
+    "hora": "04:10",
+    "valores": {
+     "PH": 7.31,
+     "PACO2": 48,
+     "PAO2": 77,
+     "PCR": 10,
+     "LEUCOCITOS": 15.2,
+     "HB": 0
+    }
+   },
+   "token": "tok-kine1",
+   "nota": "el mismo informe: repetido"
+  },
+  {
+   "api": "GSA_PEGAR",
+   "datos": {
+    "idCama": "1",
+    "fecha": "2026-12-10",
+    "hora": "04:10",
+    "valores": {
+     "PH": 7.32
+    }
+   },
+   "token": "tok-kine1",
+   "nota": "otro valor en el mismo minuto: fila nueva"
+  },
+  {
+   "api": "GSA_PEGAR",
+   "datos": {
+    "idCama": 2,
+    "fecha": "10-12-2026",
+    "hora": "4:10",
+    "valores": {
+     "K": 3.1,
+     "NA": 139
+    }
+   },
+   "token": "tok-kine1",
+   "nota": "fecha y hora con otro formato: las de ahora"
+  },
+  {
+   "api": "GSA_PEGAR",
+   "datos": {
+    "idCama": "3",
+    "fecha": "2026-12-09",
+    "hora": "22:40",
+    "valores": {
+     "GLICEMIA": 180
+    }
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_PEGAR",
+   "datos": {
+    "idCama": "3",
+    "valores": {
+     "GLICEMIA": 180
+    }
+   }
+  },
+  {
+   "api": "GET_GSA_DIA",
+   "datos": {
+    "fecha": "2026-12-10",
+    "pids": [
+     "pid-inventado-1",
+     "pid-inventado-2"
+    ]
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GET_GSA_DIA",
+   "datos": {},
+   "token": "tok-kine1"
+  }
+ ]
+}

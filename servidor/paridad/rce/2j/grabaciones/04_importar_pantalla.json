@@ -1,0 +1,39 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2j",
+  "escenario": "04_importar_pantalla",
+  "reloj": {"fecha":"2026-12-10","hora":"06:30"},
+  "pasos": [
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "importados": [],
+          "sinEmparejar": [],
+          "repetidos": 0,
+          "errores": [],
+          "reintentados": 0,
+          "accion": "gsa_importar",
+          "entidad": "GSA_IMPORTADAS"
+        }
+      },
+      "nota": "diferencia deliberada: la pantalla ya no lee Drive"
+    },
+    {"respuesta":{"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"}}
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"},
+        {"CLAVE":"GSA_CARPETA_ID","VALOR":"carpeta-gases-inventada"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_IMPORTAR","ENTIDAD":"GSA_IMPORTADAS","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"gsa_importar"}
+      ],
+      "NOTIFICACIONES": []
+    },
+    "propiedades": {}
+  }
+}

@@ -1,0 +1,231 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2j",
+  "escenario": "03_pegar",
+  "reloj": {"fecha":"2026-12-10","hora":"10:15"},
+  "pasos": [
+    {"respuesta":{"ok":false,"error":"La cama 9 no tiene un paciente hospitalizado.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"La cama 99 no tiene un paciente hospitalizado.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"La cama — no tiene un paciente hospitalizado.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"No llegó ningún valor del informe.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"No llegó ningún valor del informe.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "entidad": "GSA_IMPORTADAS",
+          "accion": "laboratorio pegado cama 1",
+          "id": "pegado-«id»",
+          "n": 6,
+          "turnoKey": "2026-12-09-Noche"
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "entidad": "GSA_IMPORTADAS",
+          "accion": "laboratorio ya guardado cama 1",
+          "id": "pegado-«id»",
+          "n": 6,
+          "repetido": true
+        }
+      },
+      "nota": "el mismo informe: repetido"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "entidad": "GSA_IMPORTADAS",
+          "accion": "laboratorio pegado cama 1",
+          "id": "pegado-«id»",
+          "n": 1,
+          "turnoKey": "2026-12-09-Noche"
+        }
+      },
+      "nota": "otro valor en el mismo minuto: fila nueva"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "entidad": "GSA_IMPORTADAS",
+          "accion": "laboratorio pegado cama 2",
+          "id": "pegado-«id»",
+          "n": 2,
+          "turnoKey": "2026-12-10-Dia"
+        }
+      },
+      "nota": "fecha y hora con otro formato: las de ahora"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "entidad": "GSA_IMPORTADAS",
+          "accion": "laboratorio pegado cama 3",
+          "id": "pegado-«id»",
+          "n": 1,
+          "turnoKey": "2026-12-09-Noche"
+        }
+      }
+    },
+    {"respuesta":{"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "pid-inventado-1": [
+            {
+              "ID_GSA": "pegado-«id»",
+              "PATIENT_ID": "pid-inventado-1",
+              "ID_CAMA": "1",
+              "FECHA": "2026-12-10",
+              "HORA": "04:10",
+              "TURNO_KEY": "2026-12-09-Noche",
+              "ARCHIVO": "pegado en el RCE",
+              "ARCHIVO_ID": "",
+              "PETICION": "",
+              "TS_IMPORT": "2026-12-10 10:15:00",
+              "ESTADO": "ok",
+              "DETALLE": "pegado desde la tarjeta por KU1",
+              "PH": 7.31,
+              "PACO2": 48,
+              "PAO2": 77,
+              "HB": 0,
+              "PCR": 10,
+              "LEUCOCITOS": 15.2
+            },
+            {
+              "ID_GSA": "pegado-«id»",
+              "PATIENT_ID": "pid-inventado-1",
+              "ID_CAMA": "1",
+              "FECHA": "2026-12-10",
+              "HORA": "04:10",
+              "TURNO_KEY": "2026-12-09-Noche",
+              "ARCHIVO": "pegado en el RCE",
+              "ARCHIVO_ID": "",
+              "PETICION": "",
+              "TS_IMPORT": "2026-12-10 10:15:00",
+              "ESTADO": "ok",
+              "DETALLE": "pegado desde la tarjeta por KU1",
+              "PH": 7.32
+            }
+          ],
+          "pid-inventado-2": [
+            {
+              "ID_GSA": "pegado-«id»",
+              "PATIENT_ID": "pid-inventado-2",
+              "ID_CAMA": "2",
+              "FECHA": "2026-12-10",
+              "HORA": "10:15",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "ARCHIVO": "pegado en el RCE",
+              "ARCHIVO_ID": "",
+              "PETICION": "",
+              "TS_IMPORT": "2026-12-10 10:15:00",
+              "ESTADO": "ok",
+              "DETALLE": "pegado desde la tarjeta por KU1",
+              "K": 3.1,
+              "NA": 139
+            }
+          ]
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "pid-inventado-1": [
+            {
+              "ID_GSA": "pegado-«id»",
+              "PATIENT_ID": "pid-inventado-1",
+              "ID_CAMA": "1",
+              "FECHA": "2026-12-10",
+              "HORA": "04:10",
+              "TURNO_KEY": "2026-12-09-Noche",
+              "ARCHIVO": "pegado en el RCE",
+              "ARCHIVO_ID": "",
+              "PETICION": "",
+              "TS_IMPORT": "2026-12-10 10:15:00",
+              "ESTADO": "ok",
+              "DETALLE": "pegado desde la tarjeta por KU1",
+              "PH": 7.31,
+              "PACO2": 48,
+              "PAO2": 77,
+              "HB": 0,
+              "PCR": 10,
+              "LEUCOCITOS": 15.2
+            },
+            {
+              "ID_GSA": "pegado-«id»",
+              "PATIENT_ID": "pid-inventado-1",
+              "ID_CAMA": "1",
+              "FECHA": "2026-12-10",
+              "HORA": "04:10",
+              "TURNO_KEY": "2026-12-09-Noche",
+              "ARCHIVO": "pegado en el RCE",
+              "ARCHIVO_ID": "",
+              "PETICION": "",
+              "TS_IMPORT": "2026-12-10 10:15:00",
+              "ESTADO": "ok",
+              "DETALLE": "pegado desde la tarjeta por KU1",
+              "PH": 7.32
+            }
+          ],
+          "pid-inventado-2": [
+            {
+              "ID_GSA": "pegado-«id»",
+              "PATIENT_ID": "pid-inventado-2",
+              "ID_CAMA": "2",
+              "FECHA": "2026-12-10",
+              "HORA": "10:15",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "ARCHIVO": "pegado en el RCE",
+              "ARCHIVO_ID": "",
+              "PETICION": "",
+              "TS_IMPORT": "2026-12-10 10:15:00",
+              "ESTADO": "ok",
+              "DETALLE": "pegado desde la tarjeta por KU1",
+              "K": 3.1,
+              "NA": 139
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"},
+        {"CLAVE":"GSA_CARPETA_ID","VALOR":"carpeta-gases-inventada"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 10:15:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_PEGAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"9","PATIENT_ID":"","RESUMEN":"La cama 9 no tiene un paciente hospitalizado."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 10:15:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_PEGAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"99","PATIENT_ID":"","RESUMEN":"La cama 99 no tiene un paciente hospitalizado."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 10:15:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_PEGAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"La cama — no tiene un paciente hospitalizado."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 10:15:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_PEGAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"1","PATIENT_ID":"","RESUMEN":"No llegó ningún valor del informe."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 10:15:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_PEGAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"1","PATIENT_ID":"","RESUMEN":"No llegó ningún valor del informe."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 10:15:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_PEGAR","ENTIDAD":"GSA_IMPORTADAS","ID_ENTIDAD":"pegado-«id»","PATIENT_ID":"","RESUMEN":"laboratorio pegado cama 1"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 10:15:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_PEGAR","ENTIDAD":"GSA_IMPORTADAS","ID_ENTIDAD":"pegado-«id»","PATIENT_ID":"","RESUMEN":"laboratorio ya guardado cama 1"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 10:15:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_PEGAR","ENTIDAD":"GSA_IMPORTADAS","ID_ENTIDAD":"pegado-«id»","PATIENT_ID":"","RESUMEN":"laboratorio pegado cama 1"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 10:15:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_PEGAR","ENTIDAD":"GSA_IMPORTADAS","ID_ENTIDAD":"pegado-«id»","PATIENT_ID":"","RESUMEN":"laboratorio pegado cama 2"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 10:15:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_PEGAR","ENTIDAD":"GSA_IMPORTADAS","ID_ENTIDAD":"pegado-«id»","PATIENT_ID":"","RESUMEN":"laboratorio pegado cama 3"}
+      ],
+      "NOTIFICACIONES": [],
+      "GSA_IMPORTADAS": [
+        {"ID_GSA":"pegado-«id»","PATIENT_ID":"pid-inventado-1","ID_CAMA":"1","FECHA":"2026-12-10","HORA":"04:10","TURNO_KEY":"2026-12-09-Noche","PH":7.31,"PACO2":48,"PAO2":77,"HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":"","LACTATO":"","HB":0,"HTO":"","PLAQUETAS":"","INR":"","K":"","NA":"","GLICEMIA":"","PCR":10,"ARCHIVO":"pegado en el RCE","ARCHIVO_ID":"","PETICION":"","TS_IMPORT":"2026-12-10 10:15:00","ESTADO":"ok","DETALLE":"pegado desde la tarjeta por KU1","LEUCOCITOS":15.2},
+        {"ID_GSA":"pegado-«id»","PATIENT_ID":"pid-inventado-1","ID_CAMA":"1","FECHA":"2026-12-10","HORA":"04:10","TURNO_KEY":"2026-12-09-Noche","PH":7.32,"PACO2":"","PAO2":"","HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":"","LACTATO":"","HB":"","HTO":"","PLAQUETAS":"","INR":"","K":"","NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"pegado en el RCE","ARCHIVO_ID":"","PETICION":"","TS_IMPORT":"2026-12-10 10:15:00","ESTADO":"ok","DETALLE":"pegado desde la tarjeta por KU1","LEUCOCITOS":""},
+        {"ID_GSA":"pegado-«id»","PATIENT_ID":"pid-inventado-2","ID_CAMA":"2","FECHA":"2026-12-10","HORA":"10:15","TURNO_KEY":"2026-12-10-Dia","PH":"","PACO2":"","PAO2":"","HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":"","LACTATO":"","HB":"","HTO":"","PLAQUETAS":"","INR":"","K":3.1,"NA":139,"GLICEMIA":"","PCR":"","ARCHIVO":"pegado en el RCE","ARCHIVO_ID":"","PETICION":"","TS_IMPORT":"2026-12-10 10:15:00","ESTADO":"ok","DETALLE":"pegado desde la tarjeta por KU1","LEUCOCITOS":""},
+        {"ID_GSA":"pegado-«id»","PATIENT_ID":"pid-inventado-3","ID_CAMA":"3","FECHA":"2026-12-09","HORA":"22:40","TURNO_KEY":"2026-12-09-Noche","PH":"","PACO2":"","PAO2":"","HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":"","LACTATO":"","HB":"","HTO":"","PLAQUETAS":"","INR":"","K":"","NA":"","GLICEMIA":180,"PCR":"","ARCHIVO":"pegado en el RCE","ARCHIVO_ID":"","PETICION":"","TS_IMPORT":"2026-12-10 10:15:00","ESTADO":"ok","DETALLE":"pegado desde la tarjeta por KU1","LEUCOCITOS":""}
+      ]
+    },
+    "propiedades": {}
+  }
+}

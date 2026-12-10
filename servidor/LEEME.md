@@ -53,6 +53,7 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `MOVIL_PIMIENTA` | pimienta del PIN del celular (propia, no la de TENS); obligatoria si hay llave y `DEBUG` está apagado |
 | `MOVIL_EXIGIR_SESION` | `1` = toda acción del celular exige la sesión de `login`; apagado por defecto (la app de hoy no la manda) |
 | `MOVIL_PRIMER_PIN` | `temporal` (por defecto: el primer PIN exige el PIN temporal de `manage.py movil_pin_temporal`) o `libre` (como hoy) |
+| `RCE_GASES_LLAVE_HASH` | SHA-256 (hex) de la llave del importador de gases del laboratorio (`POST /rce/gases`, familia 2j); vacía = `PUERTA_CERRADA`; distinta de las demás llaves |
 
 ## Cuentas de coordinación (etapa 2, Tarea 4)
 Administrar se hace solo en `/coordinacion/` (diferencia 8), con una cuenta de Django que tenga el permiso
@@ -1116,6 +1117,98 @@ Comportamientos de Diego portados tal cual (2e, para que él decida):
 - ANEXAR_EVENTO y ANULAR_ANEXO escriben el `detalle` libre en el RESUMEN de AUDIT_LOG (desde el PR #48, cifrado).
 - ANULAR_ANEXO sin clave de coordinación anula un anexo AJENO (de otro kine) del turno de hoy y del paciente en la cama:
   no mira el autor (2ª revisión del PR #52, decisión pendiente de Manuel/Diego).
+
+### Familia 2j: Gases (6 acciones)
+
+`rce/api/acciones/gases.py` (las 6 de `api.gs`), `rce/logica/gases.py` (porte de `svc_gsa.gs`, commit de Diego 499358a)
+y la puerta nueva del importador, `POST /rce/gases` (`rce/api/importador.py`). Paridad: `servidor/paridad/rce/2j/`
+(4 escenarios, 51 pasos; el oráculo corre el `gsaImportarDesdeTrigger` real con un Drive de mentira).
+
+**El importador reemplaza a Drive (diseño 6.6 y 6.8).** Lo determinista se portó 1:1 y está en paridad: leer los
+valores del TEXTO del informe (`gsaParsear`, con los valores en negrita duplicados y las etiquetas en otro renglón),
+emparejar por RUT (cama ocupada; si no, el egreso que contiene la fecha; con duda, «sin emparejar»), el turno
+(`turnoLogicoServidor`), no cargar dos veces la misma petición, el reintento de la bandeja y el aviso del buzón. Lo que
+NO se portó: leer la carpeta, convertir el PDF a texto y mover el PDF. Eso lo hace un Apps Script chico de la cuenta
+de Diego (todavía no escrito; no vive en este repo): a las 06:30 junta los PDF de la entrada y después los de «sin
+emparejar» (a lo más 40), les saca el texto como hoy y manda `{llave, informes: [{archivo, archivoId, texto | error}]}`
+a `POST /rce/gases`; la respuesta es la de Diego más `archivos: [{archivoId, destino}]` (`copiados`, `sin emparejar` o
+'' = no moverlo), que el Apps Script aplica. La corrida de paridad hace justo eso (regla `importador_de_gases`).
+
+**Llave:** `RCE_GASES_LLAVE_HASH` (SHA-256 en hex de la llave del importador; la carga Manuel en el `.env`). Sin ella la
+puerta responde `PUERTA_CERRADA`; llave equivocada, `NO_AUTORIZADO` sin escribir nada. Solo sirve para esta puerta y
+esta puerta solo escribe GSA_IMPORTADAS, su aviso en NOTIFICACIONES y su fila de AUDIT_LOG (`importador-gases`). El
+arranque se niega si es igual a la del celular, la de estación o la de TENS. Comparte el límite por origen y el tope
+de cuerpo de `/rce/api`.
+
+⚠️ **La puerta no se bloquea por llaves erróneas** (revisión de seguridad del PR #59): no hay contador de intentos
+fallidos ni bloqueo por llave; lo único que frena a quien prueba llaves es el límite por origen. Por eso la llave tiene
+que ser aleatoria y larga (≥ 32 bytes de azar), nunca una palabra ni algo que se pueda adivinar. Cómo generarla sin
+que aparezca en pantalla (queda en un archivo solo legible por Manuel; al `.env` va solo su SHA-256):
+
+```bash
+cd ~ && umask 077 && python3 -c "import secrets; print(secrets.token_urlsafe(48), end='')" > llave-gases.txt
+```
+
+```bash
+cd ~ && python3 -c "import hashlib, pathlib; print(hashlib.sha256(pathlib.Path('llave-gases.txt').read_bytes()).hexdigest())"
+```
+
+El primero escribe 48 bytes de azar (64 caracteres) en `~/llave-gases.txt` sin mostrarlos; el segundo muestra solo la
+huella, que es lo que va en `RCE_GASES_LLAVE_HASH`. La llave misma se copia del archivo a las propiedades del Apps
+Script chico (nunca al chat ni al repo) y después el archivo se borra.
+
+**RUT.** El RUT del informe nunca se guarda ni se escribe en logs, TIMELINE, NOTIFICACIONES ni AUDIT_LOG (prueba
+dedicada). Para emparejar se buscan las filas por `x_huella_rut` (la huella con llave de la etapa 2) y entre esas se
+compara el RUT descifrado con `_rutNormal` de Diego, así que el resultado es exactamente el suyo (un «011.111.111-1»
+no calza con «11.111.111-1», como en Apps Script, aunque la huella sí los junte).
+
+**Diferencias deliberadas y endurecimientos (también en el PR):**
+1. GSA_IMPORTAR desde el botón 🧪 responde NO_ENCONTRADO con la explicación (como GET_DOCUMENTOS): la pantalla ya no lee
+   Drive (escenario 2j/04).
+2. La fila de AUDIT_LOG de cada corrida dice `importador-gases` en vez de `trigger` (escenario 2j/01).
+3. Toda la corrida va bajo el candado y es todo o nada: si una escritura falla, no queda ninguna fila ni aviso, el
+   importador no mueve ningún PDF y AUDIT_LOG anota `ERROR …`. Diego atrapaba el error archivo por archivo y seguía.
+   Un PDF que el Apps Script no pudo convertir llega como `error` y queda en `errores`, sin moverse, como en Diego.
+   El texto de los informes se lee ANTES de tomar el candado (leer es puro, no toca la base): un informe lento no deja
+   esperando a las demás escrituras del RCE (revisión de seguridad del PR #59).
+4. Si es reintento lo decide la base, no la carpeta: un `archivoId` con fila «sin_emparejar» es reintento (no se anota
+   otra fila); uno cuyas filas ya no están sin emparejar (asignado o descartado en la bandeja, o emparejado en una
+   corrida cuya respuesta se perdió) va a «copiados» sin escribir nada y cuenta en `repetidos`. En Diego
+   ASIGNAR/DESCARTAR movían el PDF en Drive; aquí no hay Drive, así que el importador lo saca de la bandeja la próxima
+   vez.
+5. GSA_PEGAR y GSA_ASIGNAR: la cama y su paciente se leen bajo el candado; si la pantalla manda `patientId` y no es el
+   de la cama, rechazo VALIDACION sin escribir. Fecha imposible («2026-02-30») u hora imposible («25:10», «24:00») son
+   VALIDACION (Diego solo miraba la forma y guardaba el turno mal calculado). En GSA_PEGAR un valor booleano, lista u
+   objeto es VALIDACION (en Diego `Number(true)` es 1 y `Number([7])` es 7).
+6. Topes (`rce.api.topes`): `idCama` ≤ 20, `idGsa` ≤ 80, `patientId` ≤ 80, `fecha` ≤ 30, `hora` ≤ 10, `motivo` ≤ 500
+   (se guarda cortado a 120, como Diego), cada valor pegado ≤ 40; `patientId`, `fecha`, `hora` y `motivo` solo texto.
+   GET_GSA_DIA: `pids` tiene que ser lista (de a lo más 200, sin objetos ni booleanos): en Diego otra cosa era INTERNO.
+   Importador: a lo más 40 informes, `texto` ≤ 50 000 (un informe real pesa unos pocos KB; era 200 000 hasta la
+   revisión de seguridad del PR #59), `archivo`, `archivoId` y `error` ≤ 300; `archivoId` obligatorio.
+7. GET_GSA_DIA entrega valores de laboratorio por paciente: deja los episodios en el registro de accesos (6.3).
+   GET_GSA_PENDIENTES no (sus filas no están unidas a ningún paciente).
+8. El lector no se cuelga con un informe malicioso (revisión de seguridad del PR #59). Dos formas de las expresiones
+   de Diego tardaban tiempo cuadrático en Python: `^\s*X` con bandera m (desde cada inicio de renglón se recorrían
+   todos los saltos siguientes: 50 000 saltos tardaban 48 s, y bajo el candado) y `\s*:?\s*` tras «RUT», «Petición» y
+   las fechas (dos `\s*` seguidos se reparten el mismo blanco: 50 000 espacios tras «Petición», 12 s). Se escriben
+   `^[blancos sin salto]*X` y `\s*(?::\s*)?`, que encuentran exactamente lo mismo (prueba que compara las viejas con
+   las nuevas en 20 000 textos al azar —200 000 en una corrida a mano—: mismo final y mismos grupos; la paridad 2j
+   sigue limpia). Medido con un
+   informe patológico del tope: 10 ms; prueba `test_un_informe_patologico_del_tope_se_lee_en_menos_de_medio_segundo`.
+
+**Comportamientos de Diego portados tal cual (para que él decida):**
+- Un reintento cuyo informe trae una petición que ya quedó «ok» por otro camino cuenta como repetido y va a «copiados»,
+  pero su fila vieja «sin_emparejar» se queda en la bandeja.
+- GSA_ASIGNAR guarda `ID_CAMA` tal como lo manda la pantalla; GSA_PEGAR no valida rangos clínicos (un pH de 70 entra).
+- El nombre del archivo PDF se guarda en ARCHIVO (Diego los nombra por cama, «gsa7.pdf»); si el laboratorio los nombrara
+  con el nombre del paciente, quedaría ahí.
+- Las expresiones del lector usan `\s` y `\b` de JavaScript (definidos a mano en Python); dos diferencias que no se
+  portaron por ínfimas: `^` con bandera m de JS también parte tras U+2028/U+2029, y la ventana de 60 caracteres tras una
+  fecha se cuenta en puntos de código (la de 160 tras una etiqueta sí va en unidades UTF-16, como JS).
+
+**Qué no se verificó:** el Apps Script chico (no existe todavía) ni el texto real que devuelve Drive con un PDF real
+del laboratorio (los informes de la paridad son inventados, armados con los formatos que describen los comentarios de
+Diego); MariaDB local (corre en CI).
 
 ### Familia 2h: Entrega de turno y asignación (5 acciones)
 

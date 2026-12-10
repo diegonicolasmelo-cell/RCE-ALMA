@@ -138,3 +138,18 @@ paso, filas de `_REM_POS`) y las compara `rce/api/pruebas/test_rem.py`, no el co
 | 01_rem_validacion | GENERAR_REM: sin sesión, año/mes faltantes o mal escritos, mes 13 (diferencia deliberada), números, espacios, mes vacío |
 | 02_rem_mes | GENERAR_REM con activos y egresados: ingresos y excluidos, egresos (fallecimiento, óbito, sin motivo, PCR), B.2/B.3/B.4/B.6, PTO, vía aérea, conciliación; el mismo mes dos veces y octubre |
 | 03_auditoria | GET_AUDITORIA: huecos, transiciones sin evento, evaluaciones, PVE, clones, textos a mano, cortes de CONFIG, orden de camas |
+
+## Cobertura de la familia 2j (4 escenarios, 51 pasos)
+
+Paso propio: `{"importador": {"nuevos": [{archivo, archivoId, texto | error}]}}`. El oráculo deja esos PDF en la
+carpeta de entrada de un Drive de mentira (solo en 2j; persiste entre pasos) y corre `gsaImportarDesdeTrigger` tal
+cual, con la conversión PDF→texto devolviendo el `texto` del escenario (o fallando con `error`); a la respuesta le
+suma `archivos` (la carpeta en que quedó cada PDF). La corrida de Django hace lo del Apps Script chico del importador:
+manda a `POST /rce/gases` los de entrada y después los de «sin emparejar» y mueve cada uno a su `destino`.
+
+| Escenario | Acciones |
+|---|---|
+| 01_importar | Importador: cama, egresado, dos egresos, dos camas con el mismo RUT, ceros a la izquierda, cama sin PATIENT_ID, petición repetida, error de lectura, sin RUT / RUT malo / sin fecha / sin hora / texto vacío, madrugada y noche, venoso, PaFi derivada y en mmHg/%, negritas duplicadas, etiquetas en otro renglón, hora del informe; aviso del buzón; reintento de la bandeja; GET_GSA_PENDIENTES, GET_GSA_DIA |
+| 02_bandeja | GET_GSA_PENDIENTES (cama sugerida, PDF vacío), GSA_ASIGNAR (validaciones, fecha u hora faltantes, petición ya cargada, madrugada, dos veces), GSA_DESCARTAR (motivo largo, sin motivo, ya descartado), sin sesión |
+| 03_pegar | GSA_PEGAR (cama libre, inexistente o sin id, sin valores, textos y no numéricos, fecha y hora del informe o las de ahora, repetido, mismo minuto con otro valor, LEUCOCITOS), GET_GSA_DIA |
+| 04_importar_pantalla | GSA_IMPORTAR desde la pantalla (diferencia deliberada: ya no lee Drive) |

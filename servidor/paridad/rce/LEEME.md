@@ -87,3 +87,15 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 04_escalas_hitos | EVAL_REGISTRAR (validaciones, rangos, alias, corrección con anulaId), GET_EVALUACIONES, EPISODIO_ESCALA (validaciones, correcciones), AGREGAR_HITO (solo flujos legítimos) |
 | 05_revision | Revisión de seguridad del PR #52 (diferencias deliberadas): firma ajena, `patientId` de pestaña vieja, `anulaId` que no calza, fechas inválidas y futuras, AGREGAR_HITO sin cama, en cama vacía o inexistente, con tipos del sistema, autor ajeno o fecha futura |
 | 06_revision_2 | 2ª revisión de seguridad del PR #52 (diferencias deliberadas): ANEXAR_EVENTO y ANULAR_ANEXO sobre una evolución del archivo, ANEXAR_EVENTO en cama libre sin evolución, con `patientId` de pestaña vieja, con fecha que V8 corre o futura; EPISODIO_ESCALA con `patientId` ajeno; AGREGAR_HITO con turno inventado; un ANEXAR_EVENTO de control |
+
+## Cobertura de la familia 2i, parte 1 (7 escenarios, 32 pasos; base `_comun.json`)
+
+| Escenario | Acciones |
+|---|---|
+| 01_unidad_inventada | GET_STATS (sin sesión, sin fechas, al revés, con hora, una sola fecha, cortes MRC raros), GET_INDICADORES (diciembre, dos meses, al revés, formato malo, vacío, 2026-02-30, un día), GET_PIVOT (rango, sin fechas, solo desde, solo hasta) sobre un mes inventado con todos los eventos |
+| 02_guardia_indicadores | GET_INDICADORES y GET_STATS con el caso a mano de `build/checks/indicadores.js` |
+| 03_guardia_dos_reintubaciones | GET_INDICADORES: tres extubaciones y dos reintubaciones del mismo paciente (66,7 %) |
+| 04_guardia_ktm_mes | GET_STATS y GET_PIVOT: `ktm_otro_fundamento.js` §3-5 (vivos y egresados, subregistro) |
+| 05_guardia_ktm_variantes | GET_STATS: `ktm_otro_fundamento.js` §9-10 (variantes de mayúsculas, el hueco aparte) |
+| 06_guardia_pve | GET_STATS, GET_PIVOT y GET_INDICADORES: `pve_otra_motivo.js` §4-8 |
+| 07_guardia_pivot | GET_PIVOT: `pivot.js` (lista blanca aunque la fila traiga nombre y RUT inventados, rango, al revés, sin sesión) |

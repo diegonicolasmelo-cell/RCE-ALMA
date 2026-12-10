@@ -1084,6 +1084,53 @@ Comportamientos de Diego portados tal cual (2e, para que él decida):
 - ANULAR_ANEXO sin clave de coordinación anula un anexo AJENO (de otro kine) del turno de hoy y del paciente en la cama:
   no mira el autor (2ª revisión del PR #52, decisión pendiente de Manuel/Diego).
 
+### Familia 2i, parte 1: GET_STATS, GET_PIVOT y GET_INDICADORES (3 de 5 acciones)
+
+`rce/api/acciones/estadisticas.py` (registro) sobre `rce/logica/estadisticas.py` (`obtenerStats`, `datosPivot`,
+`_ktmMotivo`, `_pveMotivo`, `_ktmFundNorm` de svc_stats.gs y `calcularIndicadores` de svc_indicadores.gs). GENERAR_REM
+y GET_AUDITORIA son la parte 2 (otro módulo); de aquí puede reutilizar `ktm_motivo`, `pve_motivo`, `fund_norm` y
+`ms_fecha` (y `camas.stat_iso`, que es `_statISO`). Paridad: `servidor/paridad/rce/2i/` (7 escenarios, 32 pasos, sin
+diferencias declaradas): un mes inventado de la unidad y los fixtures de las guardias de Diego `indicadores.js`,
+`ktm_otro_fundamento.js`, `pve_otra_motivo.js` y `pivot.js` con ids inventados. Pruebas propias:
+`rce/api/pruebas/test_estadisticas.py` (las cifras escritas a mano en esas guardias, lista blanca, tope, accesos,
+topes de entrada y la fecha de JS).
+
+Decisiones tomadas sin preguntar (2i-1):
+
+1. **Las cifras son las de Diego**, también donde la skill `rce-kine` (references/indicadores.md) dice otra cosa
+   (manda la paridad). Diferencias skill ↔ Diego, para que Manuel corrija la skill o Diego el código:
+   `sin_condiciones` (skill: extubación programada y fuera de protocolo, motivo «≤24 h de VM»; Diego: NO es
+   extubación y se ignora); fuera de protocolo (skill: `sin_protocolo` + `sin_condiciones`; Diego: solo
+   `sin_protocolo`); día con VM (skill: solo `VENT_SOPORTE`; Diego: `VENT_SOPORTE` o `VENT_SOPORTE_FINAL`, decisión
+   del 8-ago-2026); PVE (skill: `PVE_VAL='si'` y `PVE_RESULTADO` no vacío; Diego: solo `PVE_VAL='si'`, y
+   `PVE_RESULTADO` ni se lee); mortalidad (skill: «Fallecimiento»; Diego: `/fallec/i`); reingresos (skill: personas
+   con más de un `PATIENT_ID`; Diego: personas con más de un episodio —filas de ARCHIVO_PACIENTES más camas
+   ocupadas— por RUT normalizado, sin mirar si el PATIENT_ID se repite).
+2. **Solo se leen las columnas que cada cálculo usa** (`repo.leer_columnas`): nombre y RUT de las evoluciones no se
+   bajan ni se descifran; el RUT de ARCHIVO_PACIENTES y CAMAS_ESTADO se descifra solo para contar reingresos y no
+   sale. Lo que Diego no declara en `_CAMPOS_INDICADORES` tampoco se lee aquí.
+3. **GET_PIVOT deja registro de accesos (6.3)** aunque no trae nombre ni RUT: es una fila por turno con cama, fecha,
+   edad, sexo y diagnóstico (historia clínica reidentificable). Anota el PATIENT_ID de cada fila entregada (sin él,
+   `sin-pid:pivot:<cama>`); el PATIENT_ID no viaja en la respuesta. GET_STATS y GET_INDICADORES entregan solo
+   agregados y no dejan fila.
+4. **Entrada** (`rce/api/topes.py`): `desde` y `hasta` solo texto (o null), de a lo más 30 caracteres; Diego los
+   pasaba por `String()` (un número o una lista eran fechas raras). Los demás campos, con el tope general.
+5. **Fecha de JS** (`ms_fecha`, para `diasRango` y las horas entre extubación y reintubación): se imita
+   `new Date('AAAA[-MM[-DD]]')` de V8 (medianoche UTC; día 1..31 en cualquier mes, que se corre: 2026-02-30 es el 2 de
+   marzo). Cualquier otra forma da NaN; V8 probaría su lector heredado en hora local (no se imita: las fechas de la
+   base son ISO).
+
+Comportamientos de Diego portados tal cual (2i-1, para que él decida):
+
+- GET_PIVOT sin `desde`/`hasta` devuelve TODA la historia (cortada en 2 500 filas, `truncado`), y con `desde` mayor
+  que `hasta` devuelve vacío; GET_STATS intercambia las fechas al revés; GET_INDICADORES las rechaza. GET_STATS no
+  valida el formato de las fechas (compara textos).
+- GET_STATS cuenta `diasPacienteVM` solo con `VENT_SOPORTE='VM'` (la pestaña), mientras GET_INDICADORES usa
+  también `VENT_SOPORTE_FINAL`: dos definiciones de «día con VM» en la misma pantalla.
+- La DAUCI actual de GET_STATS es una foto de hoy (camas ocupadas), no depende del rango.
+- Un motivo escrito igual que una propiedad de `Object.prototype` («constructor», «__proto__») rompe el conteo en
+  Apps Script; aquí se cuenta normal (no se imita).
+
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).
 2. **Dos horas por registro:** `recibido_en` (primera recepción, viaja en `recibidoEn`) y `cursor_en` (cuándo lo guardó este servidor; ordena la bajada y sale en `hasta`). En esta etapa valen lo mismo.

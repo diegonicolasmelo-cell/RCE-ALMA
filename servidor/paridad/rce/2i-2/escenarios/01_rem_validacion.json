@@ -1,0 +1,72 @@
+{
+ "hereda": "_comun",
+ "nombre": "01_rem_validacion",
+ "descripcion": "GENERAR_REM: sin sesión, año y mes faltantes o mal escritos (rechazos auditados), mes 13 (diferencia deliberada), número en vez de texto y un mes vacío (fila en ESTADISTICAS_REM con ceros).",
+ "pasos": [
+  {
+   "api": "GENERAR_REM",
+   "datos": {
+    "anio": "2026",
+    "mes": "11"
+   },
+   "nota": "sin token"
+  },
+  {
+   "api": "GENERAR_REM",
+   "datos": {},
+   "token": "tok-kine1",
+   "nota": "sin año ni mes"
+  },
+  {
+   "api": "GENERAR_REM",
+   "datos": {
+    "anio": "2026",
+    "mes": "abc"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GENERAR_REM",
+   "datos": {
+    "anio": "26",
+    "mes": "7"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GENERAR_REM",
+   "datos": {
+    "anio": "2026",
+    "mes": "123"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GENERAR_REM",
+   "datos": {
+    "anio": "2026",
+    "mes": "13"
+   },
+   "token": "tok-kine1",
+   "nota": "Diego lo acepta; Django lo rechaza"
+  },
+  {
+   "api": "GENERAR_REM",
+   "datos": {
+    "anio": 2026,
+    "mes": 7
+   },
+   "token": "tok-kine1",
+   "nota": "números: String() como en Diego; mes vacío"
+  },
+  {
+   "api": "GENERAR_REM",
+   "datos": {
+    "anio": " 2026 ",
+    "mes": " 8 "
+   },
+   "token": "tok-kine1",
+   "nota": "con espacios"
+  }
+ ]
+}

@@ -100,6 +100,18 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 06_guardia_pve | GET_STATS, GET_PIVOT y GET_INDICADORES: `pve_otra_motivo.js` §4-8 |
 | 07_guardia_pivot | GET_PIVOT: `pivot.js` (lista blanca aunque la fila traiga nombre y RUT inventados, rango, al revés, sin sesión) |
 
+## Cobertura de la familia 2i, parte 2 (carpeta `2i-2/`, 3 escenarios, 15 pasos)
+
+GENERAR_REM además escribe la hoja visual REM_28 con SpreadsheetApp: el oráculo carga `svc_rem_plantilla.gs` y, solo
+durante ese paso, pone un libro de mentira; las cifras que Diego escribe en la hoja se graban aparte (`hojaREM28` del
+paso, filas de `_REM_POS`) y las compara `rce/api/pruebas/test_rem.py`, no el corredor de paridad.
+
+| Escenario | Acciones |
+|---|---|
+| 01_rem_validacion | GENERAR_REM: sin sesión, año/mes faltantes o mal escritos, mes 13 (diferencia deliberada), números, espacios, mes vacío |
+| 02_rem_mes | GENERAR_REM con activos y egresados: ingresos y excluidos, egresos (fallecimiento, óbito, sin motivo, PCR), B.2/B.3/B.4/B.6, PTO, vía aérea, conciliación; el mismo mes dos veces y octubre |
+| 03_auditoria | GET_AUDITORIA: huecos, transiciones sin evento, evaluaciones, PVE, clones, textos a mano, cortes de CONFIG, orden de camas |
+
 ## Cobertura de la familia 2j (4 escenarios, 51 pasos)
 
 Paso propio: `{"importador": {"nuevos": [{archivo, archivoId, texto | error}]}}`. El oráculo deja esos PDF en la

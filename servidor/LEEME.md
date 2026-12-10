@@ -427,6 +427,10 @@ Las que tomaron los agentes al construir:
     (`ubicarEquipos`, `ingresoRce`, `egresoRce`, `altaEquipo`, `fichaEquipo`, `misCamas`, `guardarHistoria`) su
     `correo`. Si falta o difiere: `SESION_INVALIDA` y no se escribe nada. La `firma` que manda el cliente en
     `paraRce` se descarta: la calcula el servidor desde el autor. Con el ajuste apagado, como hoy.
+24. **Revisión M2: diferencias por escenario sin tapar subárboles.** Toda entrada de `paridad/movil/diferencias.json`
+    lleva `esperadoDjango` con el valor exacto (o `sinEsperado` con motivo). Una prueba de humo comprueba que un
+    valor distinto bajo las rutas del 04 y del 16 hace fallar la paridad. Alterar solo la grabación bajo una ruta
+    declarada no se puede detectar (esa diferencia está declarada): lo que se vigila es lo que da Django.
 
 ### Diferencias deliberadas con `svc_movil.gs`
 Lista única: es `movil/puerta.py::DIFERENCIAS`, en el mismo orden y con el mismo texto. Las diferencias por escenario

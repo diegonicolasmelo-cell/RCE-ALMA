@@ -144,6 +144,8 @@ con el RCE está en `PENDIENTES_DEL_ENLACE` como `xfail(strict=True)` con su mot
 
 Las diferencias deliberadas de un escenario van en **`diferencias.json`** (los escenarios no se tocan):
 `{"<escenario>": [{"paso": n | "final", "ruta": "hojas.MOVIL_X[0]" | "" (todo), "motivo": "…", "esperadoDjango": …}]}`.
-Una declaración cubre su ruta y lo que cuelga de ella; con `esperadoDjango`, además Django tiene que dar ese valor.
+Una declaración cubre su ruta y lo que cuelga de ella, y **siempre** lleva `esperadoDjango`: el valor exacto que
+Django tiene que dar ahí (sin él taparía cualquier error bajo la ruta). Solo se admite sin él con `sinEsperado`
+(motivo explícito). Lo exige `test_paridad.py::test_toda_diferencia_declarada_trae_el_valor_que_debe_dar_django`.
 Las reglas de equivalencia generales (llaves en el `.env`, enlace sin llave, PIN en `Credencial`, sesión en `login`,
 `detalle` de ERROR_INTERNO, etc.) están en `paridad.REGLAS` y en `servidor/LEEME.md`.

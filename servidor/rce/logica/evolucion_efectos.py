@@ -182,6 +182,48 @@ def timeline_del_guardado(id_cama, fecha, turno, procs, autor, autor_email, pati
     return js.stringify(cama[:30])
 
 
+def quitar_hitos_anulados(id_cama, patient_id, fecha, turno, procs_quitados) -> list:
+    """ANULAR_EVENTO (diferencia deliberada, revisión del PR #51): Diego deja en el timeline los hitos del evento
+    anulado. Aquí se borran de TIMELINE los hitos automáticos que el guardado sacó de esos procedimientos: misma cama,
+    mismo paciente (PATIENT_ID igual, nunca vacío), misma fecha y turno, tipo automático y el TEXTO exacto de
+    PROC_TO_HITO. Si para un procedimiento hay MÁS hitos que veces que figuraba en PROC_JSON (otro origen escribió uno
+    igual), no se puede saber cuál es el del evento: esos se dejan. Luego se rehace CAMAS_ESTADO.TIMELINE_JSON con los
+    hitos del episodio (sin tragar el error). Devuelve los textos borrados (para la copia en AUDIT_LOG)."""
+    id_, pid = js.texto(id_cama), s(patient_id)
+    if not pid or not procs_quitados:
+        return []
+    esperados = {}
+    for proc in procs_quitados:
+        par = PROC_TO_HITO.get(proc_clave_hito(proc))
+        if par:
+            esperados[par] = esperados.get(par, 0) + 1
+    if not esperados:
+        return []
+    candidatos = {}
+    for fila, c in repo.leer_con_fila("TIMELINE"):
+        h = completa("TIMELINE", c)
+        if (js.texto(h["ID_CAMA"]) != id_ or s(h["PATIENT_ID"]) != pid or js.texto(h["FECHA"])[:10] != js.texto(fecha)
+                or js.texto(h["TURNO"]) != js.texto(turno)):
+            continue
+        par = (js.texto(h["TIPO"]), s(h["TEXTO"]))
+        if par in esperados:
+            candidatos.setdefault(par, []).append(fila)
+    borrar, textos = [], []
+    for par, filas in candidatos.items():
+        if len(filas) <= esperados[par]:
+            borrar.extend(filas)
+            textos.extend([par[1]] * len(filas))
+    if not borrar:
+        return []
+    repo.borrar_filas("TIMELINE", borrar)
+    hitos = [h for h in leer_donde("TIMELINE", "ID_CAMA", id_)
+             if not s(h["PATIENT_ID"]) or s(h["PATIENT_ID"]) == pid]
+    hitos.sort(key=lambda h: js.texto(h["TIMESTAMP"]), reverse=True)
+    exigir(repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_, {"TIMELINE_JSON": js.stringify(hitos[:30])}),
+           "la cama " + id_)
+    return textos
+
+
 # --- Evaluaciones ---------------------------------------------------------------------------------------------------
 
 EVAL_SERIE = {

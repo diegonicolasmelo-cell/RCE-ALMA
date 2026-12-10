@@ -77,14 +77,25 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 1_evo_turno | GET_EVO_TURNO: cama rotada, previa, pronación abierta y su cierre con supino, controles y eventos del celular del turno, cama sin evoluciones, episodio solo con eventos, sin turno, token desconocido |
 | 1_plantillas | GET_PLANTILLAS, PLANTILLA_GUARDAR (validaciones, comodines, crear, editar, ajena, inexistente, de la unidad sin y con sesión de coordinación), PLANTILLA_RETIRAR (inexistente, ajena, propia, de la unidad sin y con sesión) |
 
-## Cobertura de la familia 2h (4 escenarios, 41 pasos; base `_comun.json`)
+## Cobertura de la familia 2h (4 escenarios, 46 pasos; base `_comun.json`)
 
 | Escenario | Acciones |
 |---|---|
 | 01_asignacion | GET_ASIGNACION_TURNO (sin clave, clave inválida, vacía, sembrada, no JSON, lista, podada), SET_ASIGNACION_TURNO (clave inválida, JSON roto, equipo de 7, claves numéricas desordenadas, clave extra, sin data, número en el equipo, sin sesión) y la poda a 30 claves |
 | 02_entrega | GET_ENTREGA_TURNO: episodio largo con todos los eventos y el corte a 8, weaning prolongado, racha de candidato a PVE, dispositivos (HEPA fijo, HME por modo, T.Care), alertas, último cultivo, cama rotada, ficha heredada, cama libre, cama inexistente, ids numéricos, turno Noche, CONFIG de cortes, sin camas, sin sesión |
 | 03_historial | GUARDAR_ENTREGA_TURNO (completa, ceros, sin camas, snapshot cortado a 45 000, otra firma, sin sesión), GET_ENTREGAS_TURNO (sin límite, 1, «abc», -1, «2», 0) |
-| 04_endurecimientos | Diferencias deliberadas: idCamas que no es lista, fecha vacía en Noche, turno inventado, asignación null / assign lista / objeto en el equipo, KINE_ENTREGA de la sesión, resumen que no es objeto |
+| 04_endurecimientos | Diferencias deliberadas: idCamas que no es lista, fecha vacía en Noche, turno inventado, asignación null / assign lista / objeto en el equipo, KINE_ENTREGA de la sesión, resumen que no es objeto; GUARDAR_ENTREGA_TURNO sin fecha, 2026-02-30, con hora, turno «Tarde» y sin turno (revisión del PR #58) |
+
+## Cobertura de la familia 2e (6 escenarios, 120 pasos)
+
+| Escenario | Acciones |
+|---|---|
+| 01_lecturas | GET_TIMELINE (cama, número, sin cama), GET_PROCEDIMIENTOS, GET_HISTORIAL_PACIENTE (episodio, desde la cama, cama libre, egresado), GET_HISTORIAL_UNIDAD (evoluciones completas en columnas, gases, celular), GET_CAMBIOS_NOCHE, GET_EVALUACIONES, sin sesión |
+| 02_anexar | ANEXAR_EVENTO: validaciones, ambiguo, candado de coordinación (sin token, vencido, con sesión), dispositivos (hoy, madrugada, hacia atrás), procedimientos, prono/supino con sello del ciclo, cultivo, otro, tipo desconocido |
+| 03_anular | ANULAR_ANEXO: validaciones, sin hito, duplicados (TIMESTAMP más cercano), pronación (apaga el reloj), turno pasado sin y con coordinación, doble clic |
+| 04_escalas_hitos | EVAL_REGISTRAR (validaciones, rangos, alias, corrección con anulaId), GET_EVALUACIONES, EPISODIO_ESCALA (validaciones, correcciones), AGREGAR_HITO (solo flujos legítimos) |
+| 05_revision | Revisión de seguridad del PR #52 (diferencias deliberadas): firma ajena, `patientId` de pestaña vieja, `anulaId` que no calza, fechas inválidas y futuras, AGREGAR_HITO sin cama, en cama vacía o inexistente, con tipos del sistema, autor ajeno o fecha futura |
+| 06_revision_2 | 2ª revisión de seguridad del PR #52 (diferencias deliberadas): ANEXAR_EVENTO y ANULAR_ANEXO sobre una evolución del archivo, ANEXAR_EVENTO en cama libre sin evolución, con `patientId` de pestaña vieja, con fecha que V8 corre o futura; EPISODIO_ESCALA con `patientId` ajeno; AGREGAR_HITO con turno inventado; un ANEXAR_EVENTO de control |
 
 ## Cobertura de la familia 2i, parte 1 (7 escenarios, 32 pasos; base `_comun.json`)
 

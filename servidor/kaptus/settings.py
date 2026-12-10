@@ -259,6 +259,13 @@ KAPTUS_LIMITE_PETICIONES_ORIGEN = (600, timedelta(minutes=1))
 # Límite de peticiones por origen de /movil/exec (revisión M3), con clave propia `mp:o:`. Los teléfonos del hospital
 # salen por la misma IP y sincronizan cada 30 s: 1200 por minuto alcanza para 25 teléfonos con 24 peticiones cada uno.
 MOVIL_LIMITE_PETICIONES_ORIGEN = (1200, timedelta(minutes=1))
+# Lo mismo para POST /rce/api (revisión de seguridad del PR #44), con su propio contador `rce:o:`: las pantallas
+# del RCE salen por la misma IP del hospital que los teléfonos y no deben comerse el cupo de ellos (ni al revés).
+RCE_LIMITE_PETICIONES_ORIGEN = (1200, timedelta(minutes=1))
+# Tope del cuerpo de POST /rce/api, revisado ANTES de leerlo y de autenticar. La petición más grande de la pantalla
+# es REGISTRAR_FALLA_VM con la foto: el cliente la reduce a 1280 px en JPEG 0,8 (≈0,2–1 MB; en base64, ≈1,4 MB a lo
+# más); los textos más largos (historia, 20 000 caracteres) no llegan a 100 KB. 3 MB deja holgura a la foto.
+RCE_API_MAX_BYTES = 3_000_000
 
 
 def _cabecera_https(texto):

@@ -38,6 +38,8 @@ REGLAS = {
                                  "no se compara.",
     "ids_al_azar": "como el bloque 1: uid() e IDs de AUDIT_LOG se enmascaran como «id».",
     "reloj_fijo": "dentro de un paso la hora es fija (tens.reloj.ahora devuelve la hora del escenario), como el SIM.",
+    "limite_de_peticiones": "el oráculo no limita peticiones por origen: la corrida sube RCE_LIMITE_PETICIONES_ORIGEN "
+                            "para que ningún escenario largo lo toque.",
     "memos_por_peticion": "el oráculo olvida entre pasos el memo de ventiladores de svc_eventos.gs y devuelve copias de "
                           "las filas (en Apps Script cada petición es un proceso nuevo); Django no memoriza entre "
                           "peticiones.",
@@ -104,14 +106,18 @@ class Ctx:
 def corrida(esc: dict):
     ctx = Ctx(esc)
     ahora_real = reloj.ahora
+    from django.conf import settings
     from django.core.cache import cache
     cache.clear()
+    limite_real = settings.RCE_LIMITE_PETICIONES_ORIGEN
+    settings.RCE_LIMITE_PETICIONES_ORIGEN = (10 ** 6, limite_real[1])   # regla limite_de_peticiones
     reloj.ahora = lambda: ctx.ahora()
     ids.fijar(p1.IdsSim())
     try:
         yield ctx
     finally:
         reloj.ahora = ahora_real
+        settings.RCE_LIMITE_PETICIONES_ORIGEN = limite_real
         ids.fijar(None)
 
 

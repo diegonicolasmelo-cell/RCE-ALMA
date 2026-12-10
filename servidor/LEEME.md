@@ -598,9 +598,29 @@ GET_ALERTAS y GET_NOTIFICACIONES.
 7. Un número que no es finito (NaN de JS, p. ej. días con una fecha imposible) sale como `null`, como JSON.stringify.
 8. Transporte: solo POST, HTTP 200 siempre, cuerpo leído como texto; JSON ilegible → `Petición inválida.`
    (VALIDACION); sin la base clínica → SIN_BASE_CLINICA. Sin CORS (la pantalla se servirá desde el mismo Django,
-   bloque 4) y sin límite por origen todavía (llega con el ingreso con PIN de la pantalla).
+   bloque 4). Límite por origen y tope de cuerpo: ver «Revisión de seguridad del PR #44».
 9. NOVEDADES (los textos de «Novedades de la versión») se copió tal cual a `rce/logica/novedades.json`.
 10. SET_BANNER, AGREGAR_FASE y la versión vista siguen sin candado, como en Diego.
+
+### Revisión de seguridad del PR #44 (arreglos sobre 2a)
+
+- **Registro de acceso sin PATIENT_ID:** una cama con NOMBRE o RUT, o una evolución con PAC_NOMBRE, sin PATIENT_ID
+  deja en la fila de GET_BOOT el marcador `sin-pid:cama:<ID_CAMA>` o `sin-pid:evo:<ID_CAMA>`.
+- **Límite por origen:** toda petición a `/rce/api` cuenta con la clave propia `rce:o:<origen>` y
+  `RCE_LIMITE_PETICIONES_ORIGEN` (1200 por minuto, el mismo umbral que `/movil/exec`, contador aparte para que
+  pantallas y teléfonos detrás de la IP del hospital no se coman el cupo). Pasado: `{ok:false,
+  codigo:'OCUPADO_REINTENTAR'}`. Va antes de leer el cuerpo y de autenticar; con la base ocupada no corta.
+- **Tope de cuerpo:** `RCE_API_MAX_BYTES` = 3 000 000 bytes, revisado por `Content-Length` ANTES de leer el cuerpo
+  (`La petición es demasiado grande.`, VALIDACION). La petición más grande de la pantalla es REGISTRAR_FALLA_VM con
+  la foto reducida a 1280 px en JPEG 0,8 (≈1,4 MB en base64 en el peor caso); los textos largos no llegan a 100 KB.
+  Consecuencia para 2g: el rechazo de Diego «foto demasiado grande» (más de 6 000 000 de caracteres) ya no se
+  alcanza; esas peticiones se cortan antes con este mensaje.
+- **Topes de largo:** SET_BANNER `valor` ≤ 2000 y AGREGAR_FASE `nombre` (recortado) ≤ 80 unidades UTF-16; más
+  largo es VALIDACION (y se audita `_RECHAZADO`). El sello `datos.version` de GET_BOOT, además del tope de 60 de
+  Diego, solo admite letras, dígitos, «.», «-» y «_» (como «7.18-ctaf-sin-vol-min»); otro texto no llega al buzón.
+  Ningún escenario de paridad cambia.
+- **AUDIT_LOG que falla:** sigue adelante como Diego, pero el log es de nivel ERROR con la marca `AUDIT_LOG_FALLO`
+  (la acción y el tipo de error, sin datos), para poder alertar sobre él.
 
 ### Diferencias deliberadas con `api.gs` (bloque 2a)
 

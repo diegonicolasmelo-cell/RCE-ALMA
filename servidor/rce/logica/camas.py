@@ -5,6 +5,8 @@ Porte de `v2/svc_camas.gs` (`ingresarPaciente`, `darAltaPaciente`, `moverACamaVa
 otros archivos (`_agregarHitoInterno` de svc_timeline.gs, `validarPayloadIngreso` de dominio_validacion.gs,
 `calcularPI` de dominio_calculos.gs, `_tsDesdeHora` y `diasVMReloj` de infra_fechas.gs) y de `guardarIdentificacion`,
 `guardarHistoriaEntrega` y `_historiaAnonima` de svc_kaptus.gs. Commit de Diego 499358a.
+De 0b22283 (7.20-7.31): `_CAMA_RESTOS_EPISODIO` (alta e ingreso), CORRECCIONES_JSON en el alta y la hora exacta
+del ingreso con fecha y hora declaradas (y la marca del celular).
 
 Convenciones del porte (iguales en equipos.py, turnos.py y kaptus_acciones.py):
 - Las filas son «celdas de la planilla» (`rce.logica.repo`). `repo` no devuelve las celdas vacías; donde Diego lee
@@ -22,7 +24,7 @@ import logging
 import math
 import re
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from rce import esquema
 
@@ -457,11 +459,72 @@ def agregar_hito_sin_sync(hito: dict, *, ahora) -> str:
 # Ingreso
 # ---------------------------------------------------------------------------
 
-def ingresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora) -> dict:
-    """ingresarPaciente(datos, ctx)."""
+_FECHA_ISO = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+# _CAMA_RESTOS_EPISODIO (svc_camas.gs, Diego 0b22283, 10-dic-2026): campos del episodio que se agregaron a CAMAS_ESTADO
+# después de la lista del alta y nunca se vaciaban; el paciente siguiente los heredaba (PIM, adecuación del esfuerzo
+# terapéutico, días de vía aérea previos…). Se vacían al dar de alta y otra vez al ingresar (camas que ya quedaron sucias).
+CAMA_RESTOS_EPISODIO = {
+    "ULT_PS": "", "ULT_PIM": "", "ULT_PIM_FECHA": "", "ULT_MRC_FIRMA": "", "ULT_FSS_FIRMA": "", "ULT_PIM_FIRMA": "",
+    "AET_ACTIVA": False, "AET_NIVEL": "", "AET_FECHA": "", "UPOT_ACTIVO": False, "UPOT_MEDIDAS": "", "UPOT_FECHA": "",
+    "VA_PREV_DIAS": "", "TS_DATOS_VA": "", "DISP_CONFIRMADO": "", "APACHE2": "",
+}
+
+
+INGRESO_DIAS_ATRAS = 60        # tope hacia atrás de la fecha de ingreso que manda el cliente (revisión del PR #72)
+INGRESO_MARGEN_FUTURO_MIN = 10  # reloj del equipo adelantado (el mismo margen de _futura en kaptus_lote)
+
+
+def fecha_ingreso_invalida(fecha_ingreso, hora_ingreso, *, ahora) -> "str | None":
+    """Revisión del PR #72 (M2): el motivo del rechazo de una fechaIngreso con forma AAAA-MM-DD que no existe, es
+    futura (o, con hora, pasa de ahora + INGRESO_MARGEN_FUTURO_MIN) o queda a más de INGRESO_DIAS_ATRAS días atrás; si
+    no, None. Revisión 2 (M2-a): una fecha no vacía que no es exactamente AAAA-MM-DD también se rechaza (antes
+    «1900-01-01x» o «1900-1-1» quedaban crudas en los FECHA_*). Vacía = None (el que llama pone hoy). Diferencia
+    deliberada: Diego 0b22283 la toma tal cual (svc_camas.gs) y fija con ella FECHA_INGRESO, FECHA_INICIO_* y los TS_*,
+    que cuentan los días de estadía, VM y VA."""
+    from .timeline import fecha_invalida   # timeline importa camas
+    if not js.verdad(fecha_ingreso):
+        return None
+    f = js.texto(fecha_ingreso)
+    if not _FECHA_ISO.fullmatch(f):
+        return "La fecha de ingreso debe venir como AAAA-MM-DD."
+    motivo = fecha_invalida(f, ahora)
+    if motivo:
+        return motivo
+    hoy = date.fromisoformat(fechas.hoy(ahora))
+    d = date.fromisoformat(f)
+    if d > hoy:
+        return f"La fecha de ingreso {f} está en el futuro."
+    if (hoy - d).days > INGRESO_DIAS_ATRAS:
+        return f"La fecha de ingreso {f} queda a más de {INGRESO_DIAS_ATRAS} días atrás."
+    h = fechas.hora_valida(hora_ingreso)
+    if h:
+        limite = datetime.strptime(fechas.ts(ahora), "%Y-%m-%d %H:%M") + timedelta(minutes=INGRESO_MARGEN_FUTURO_MIN)
+        if datetime.strptime(f + " " + h, "%Y-%m-%d %H:%M") > limite:
+            return f"El ingreso {f} {h} está en el futuro."
+    return None
+
+
+def momento_ingreso(fecha_ingreso, hora_ingreso, *, ahora) -> str:
+    """El TS_INGRESO de ingresarPaciente (Diego 7.20/7.26): con fecha AAAA-MM-DD y hora válida, esa fecha y hora
+    exactas; si no, la hora pegada a «hoy o ayer» (_tsDesdeHora) o ahora. La fecha ya pasó por fecha_ingreso_invalida."""
+    h = fechas.hora_valida(hora_ingreso)
+    f = js.texto(fecha_ingreso) if js.verdad(fecha_ingreso) else ""
+    if _FECHA_ISO.fullmatch(f) and h:
+        return f + " " + h
+    return ts_desde_hora(hora_ingreso, ahora=ahora) or fechas.ts(ahora)
+
+
+def ingresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora, origen_celular: bool = False) -> dict:
+    """ingresarPaciente(datos, ctx). `origen_celular` es el `datos.origen === 'CELULAR'` de Diego, pero solo lo pone el
+    enlace del celular (kaptus_acciones): por /rce/api el cliente no puede dejar la marca de arrastre en FECHA_INGRESO
+    (diferencia deliberada; la pantalla de Diego nunca la manda)."""
     errores = validar_payload_ingreso(datos)
     if errores:
         return err("Validación: " + "; ".join(errores), VALIDACION)
+    motivo_fecha = fecha_ingreso_invalida(datos.get("fechaIngreso"), datos.get("horaIngreso"), ahora=ahora)
+    if motivo_fecha:   # rechazo y no «ahora»: caer en ahora dejaría una hora falsa (con la marca CELULAR, que manda)
+        return err(motivo_fecha + " No se ingresó al paciente: corrige la fecha y hora de ingreso.", VALIDACION)
     ctx = ctx or {}
 
     def hacer():
@@ -476,7 +539,8 @@ def ingresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora) -> dict:
         edad = js.o(datos.get("edad"), datos.get("EDAD"), "")
         sexo = js.o(datos.get("sexo"), datos.get("SEXO"), "")
         talla = js.o(datos.get("talla"), datos.get("TALLA_CM"), "")
-        fecha = js.o(datos.get("fechaIngreso"), fechas.hoy(ahora))
+        # fechaIngreso ya pasó por fecha_ingreso_invalida: es AAAA-MM-DD exacta o vacía (hoy); nunca el texto crudo.
+        fecha = js.texto(datos["fechaIngreso"]) if js.verdad(datos.get("fechaIngreso")) else fechas.hoy(ahora)
         via = js.o(datos.get("viaAerea"), "Natural")
         sop = js.o(datos.get("soporte"), "Ambiente")
         es_tot, es_tqt = via == "TOT", via == "TQT"
@@ -485,10 +549,15 @@ def ingresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora) -> dict:
 
         patient_id = ids.nuevo_uuid()
         cod = cod_unico(generar_cod_paciente(nombre, edad, fecha, ahora=ahora))
-        momento = ts_desde_hora(datos.get("horaIngreso"), ahora=ahora) or fechas.ts(ahora)
+        momento = momento_ingreso(datos.get("fechaIngreso"), datos.get("horaIngreso"), ahora=ahora)
+        # El ingreso del celular deja la marca de arrastre en FECHA_INGRESO: la evolución ya no la pisa; solo
+        # coordinación la corrige. Un episodio nuevo nunca hereda marcas.
+        corr_ing = (js.stringify([{"c": "FECHA_INGRESO", "a": "", "n": momento, "f": "CELULAR", "ts": fechas.ts(ahora)}])
+                    if origen_celular else "")
         pi = calcular_pi(sexo, talla)
 
-        repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, {
+        # Primero se barre lo que el paciente anterior dejó pegado (camas que quedaron sucias antes del 10-dic).
+        repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, {**CAMA_RESTOS_EPISODIO,
             "OCUPADA": True, "STATUS_CAMA": "Ocupada", "PATIENT_ID": patient_id, "COD_PACIENTE": cod,
             "NOMBRE": nombre, "EDAD": edad, "SEXO": sexo, "TALLA_CM": talla,
             "RUT": rut_normal(js.o(datos.get("rut"), "")),
@@ -509,6 +578,7 @@ def ingresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora) -> dict:
             "TS_INGRESO": momento,
             "TS_INICIO_VA": momento if tiene_va else "",
             "TS_INICIO_SOPORTE": momento if tiene_vm else "",
+            "CORRECCIONES_JSON": corr_ing,
             "APACHE2": apache_norm(datos.get("apache2")),
             "FASE_JSON": js.o(datos.get("faseJson"), ""), "KTM_NIVEL": js.o(datos.get("ktmNivel"), ""),
             "KTM_SUSP": False,
@@ -618,6 +688,9 @@ def limpiar_cama_interno(id_cama) -> None:
         "HISTORIA_ENTREGA": "", "HISTORIA_FIRMA": "", "HISTORIA_FECHA": "",
         "WEAN_PVE_JSON": "", "WEAN_CAND_PVE": False,
         "METAS_JSON": "", "TS_METAS": "", "VA_KAPTUS_JSON": "",
+        # Diego 7.20: las marcas de coordinación (y la del celular) son del episodio que se va.
+        "CORRECCIONES_JSON": "",
+        **CAMA_RESTOS_EPISODIO,
     })
 
 

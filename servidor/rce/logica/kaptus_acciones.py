@@ -420,7 +420,7 @@ def ingreso(cuerpo, *, ahora) -> dict:
             "tqtCal": s(cuerpo.get("calibre"))[:6] if via == "TQT" else "", "firmaKine": firma or "KAPTUS",
             "codHospital": js.recortar(s(cuerpo.get("codHospital")))[:20],
             "residente": js.recortar(s(cuerpo.get("residente")))[:6],
-        }, {"firma": firma, "email": ""}, ahora=ahora)
+        }, {"firma": firma, "email": ""}, ahora=ahora, origen_celular=ts_ok)   # Diego 7.20: la hora del celular manda
         if not r or r.get("ok") is False:
             return {"ok": False, "error": "NO_SE_INGRESO", "detalle": s((r or {}).get("error"))[:200]}
         pulse_auditar("KAPTUS", "KAPTUS_INGRESO", f"cama {n} ingresada desde el celular" + ("" if nombre else " (sin nombre)"),

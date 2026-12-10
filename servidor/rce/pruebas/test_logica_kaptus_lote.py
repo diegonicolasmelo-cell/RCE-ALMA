@@ -452,6 +452,21 @@ def test_filtros_y_ronda_van_por_hora_a_la_cama_del_episodio(base):
 
 
 @con_base
+@pytest.mark.parametrize("hora", ["2026-06-31 08:00", "2026-06-31 09:50", "2026-07-00 09:00"])
+def test_hora_de_toma_que_no_existe_es_hora_invalida(base, hora):
+    """Revisión del PR #72 (M2 por otra puerta): RE_TS solo mira la forma y `_futura` no ve una fecha que no existe
+    (la corre al día siguiente), así que «2026-06-31 08:00» pasaba como 1 de julio y su vía aérea fijaba
+    TS_INICIO_VA/TS_INICIO_SOPORTE (Diego igual: `new Date` la corre al mes siguiente)."""
+    antes = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3")
+    r = correr(ctl("ctl-inx-0001", hora=hora),
+               ev("ev-inx-0002", "INTUBACION", hora=hora, datos={"vaFin": "TOT", "sopFin": "VM", "modoFin": "VC-AC"}))
+    assert r["recibidos"] == []
+    assert r["rechazados"] == [{"id": "ctl-inx-0001", "motivo": "HORA_INVALIDA"},
+                               {"id": "ev-inx-0002", "motivo": "HORA_INVALIDA"}]
+    assert controles() == {} and eventos() == {} and repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3") == antes
+
+
+@con_base
 def test_error_de_ronda_no_tumba_el_lote(base):
     base.falla_check = True
     r = correr(ev("ev-ron-0001", "RONDA"), ctl("ctl-ron-0002"))

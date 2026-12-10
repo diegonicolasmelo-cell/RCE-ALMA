@@ -59,7 +59,7 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 04_supervisiones_eventos | COORD_SUPERVISIONES (meses, anuladas, RUT de cama y archivo), COORD_CORREGIR_EVENTO (validaciones, madrugada, segunda corrección, anular) |
 | 05_pin | COORD_PIN_RESTABLECER (PIN del celular: diferencia deliberada) |
 
-## Cobertura de la familia 2c (5 escenarios, 90 pasos)
+## Cobertura de la familia 2c (6 escenarios, 99 pasos; grabada contra 0b22283)
 
 | Escenario | Acciones |
 |---|---|
@@ -68,6 +68,7 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 03_traslados | INTERCAMBIAR_CAMAS (inexistente, dos ocupadas, con una libre), MOVER_A_CAMA_VACIA (origen libre, destino ocupado, inexistente, traslado), LIMPIAR_CAMA (con evoluciones, sin ellas, inexistente) |
 | 04_identificacion | GUARDAR_IDENTIFICACION (validaciones y guardado), GUARDAR_HISTORIA_ENTREGA (nombre y RUT en el texto, borrar), GUARDAR_METAS, CONFIRMAR_DISPOSITIVOS |
 | 05_revision | GET_ARCHIVADOS con los filtros que la base adelanta (fechas reales, prefijos, fechas fuera de tipo, empates, límite con q, límite negativo); INGRESAR_PACIENTE con fechaIngreso y horaIngreso basura (revisión del PR #48) |
+| 06_restos_episodio | Diego 0b22283: DAR_ALTA y LIMPIAR_CAMA vacían los restos del episodio y CORRECCIONES_JSON, INGRESAR_PACIENTE los barre de una cama libre sucia y queda a la fecha y hora exactas (sin fecha u hora inválida, como antes), DESEGRESAR devuelve los restos del propio paciente |
 
 ## Cobertura de la familia 2d, parte 1 (3 escenarios `1_*`, 62 pasos; base `_comun_1.json`)
 
@@ -76,6 +77,17 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 1_lecturas | GET_EVOLUCION (sin turno, por clave, por episodio con espacios e id numérico, archivada, ambigua, inexistente, sin sesión), GET_EVOLUCION_PREVIA (previa de Día, racha de válvula de fonación, sin turno), GET_EVOLUCIONES_RECIENTES (límites 2, sin límite, «abc», -1, «3», 0), GET_EVOS_DEL_DIA, GET_REINTUB_N |
 | 1_evo_turno | GET_EVO_TURNO: cama rotada, previa, pronación abierta y su cierre con supino, controles y eventos del celular del turno, cama sin evoluciones, episodio solo con eventos, sin turno, token desconocido |
 | 1_plantillas | GET_PLANTILLAS, PLANTILLA_GUARDAR (validaciones, comodines, crear, editar, ajena, inexistente, de la unidad sin y con sesión de coordinación), PLANTILLA_RETIRAR (inexistente, ajena, propia, de la unidad sin y con sesión) |
+
+## Familia 2d, parte 2 (base `_comun_2.json`): lo nuevo de 0b22283
+
+Grabada contra 0b22283 salvo `2_02_vm_texto` (499358a: el texto con dosis numéricas de 7.23 es del PR C).
+`2_04_eventos_anular`: los pasos que anulan traen `motivo`; los pasos 12-15 lo omiten, lo traen corto o con espacios,
+y con un tipo desconocido (el motivo se revisa antes). `2_05_ingreso_rotacion`: los dos controles de Kaptus tienen
+hora distinta (0b22283 cuenta una vez las copias idénticas).
+
+| Escenario | Acciones |
+|---|---|
+| 2_06_diego_731 | GUARDAR_EVOLUCION: identidad cruzada (nombre sin tildes ni mayúsculas, RUT con otro formato, propios, nombre de nadie, con PATIENT_ID ajeno, con ES_INGRESO), mensaje de la pestaña vieja; `_evalYaDelCelular` (MRC y FSS iguales al celular de hoy, PIM anulado en el celular, MRC igual al de ayer); GET_EVALUACIONES |
 
 ## Cobertura de la familia 2h (4 escenarios, 46 pasos; base `_comun.json`)
 
@@ -104,7 +116,7 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 03_sugerencias | GUARDAR_SUGERENCIA (bien, vacía, sin firma, firma ajena y texto numérico: diferencias deliberadas, más de 1000), GET_SUGERENCIAS, SET_SUGERENCIA_ESTADO (bien, con nota, estado desconocido, id que no existe) |
 | 04_identidad | Revisión del PR #54: RUT con espacios y sin DV, nombre en otro orden y egreso reciente en COORD_AVISO; RUT de ancho completo en GUARDAR_SUGERENCIA; nombre en la nota de SET_SUGERENCIA_ESTADO (diferencias deliberadas); aviso y sugerencia legítimos con camas, fechas, horas y dosis, y la nota cortada en 500 unidades UTF-16 (iguales a Diego) |
 
-## Cobertura de la familia 2e (6 escenarios, 120 pasos)
+## Cobertura de la familia 2e (6 escenarios, 120 pasos; grabada contra 0b22283)
 
 | Escenario | Acciones |
 |---|---|

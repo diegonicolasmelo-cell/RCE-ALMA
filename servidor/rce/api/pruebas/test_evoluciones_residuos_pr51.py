@@ -16,6 +16,7 @@ from rce.api.pruebas.test_evoluciones_escritura import NOMBRE, _evo, unidad  # n
 from rce.logica import evolucion_escritura, repo
 
 TK = "2026-12-10-Dia"
+MOTIVO = "Error de digitación"   # Diego 0b22283 (7.26): ANULAR_EVENTO exige motivo
 
 
 def _rechazo(r, *trozos):
@@ -121,7 +122,7 @@ def test_anular_evolucion_sin_patient_id(pedir, sesion, unidad):
     repo.insertar("EVOLUCIONES", {"ID_EVOLUCION": f"CAMA_1_{TK}", "ID_CAMA": "1", "PATIENT_ID": "", "TURNO_KEY": TK,
                                   "FECHA": "2026-12-10", "TURNO": "Dia", "TOT_CAMBIO": True,
                                   "TOT_CAMBIO_MOTIVO": "Fuga inventada"})
-    _rechazo(pedir("ANULAR_EVENTO", {"idCama": "1", "turnoKey": TK, "tipo": "cambio_tot"}, token=sesion),
+    _rechazo(pedir("ANULAR_EVENTO", {"idCama": "1", "turnoKey": TK, "tipo": "cambio_tot", "motivo": MOTIVO}, token=sesion),
              "no tiene paciente")
     assert repo.leer("EVOLUCIONES")[0]["TOT_CAMBIO"] is True
     assert not [a for a in repo.leer("AUDIT_LOG") if a["ACCION"] == "ANULAR_EVENTO_COPIA"]
@@ -139,7 +140,7 @@ def test_anular_saca_los_hitos_del_timeline(pedir, sesion, unidad):
     assert pedir("GUARDAR_EVOLUCION", _extubar(), token=sesion)["ok"] is True
     textos = {h["TEXTO"] for h in repo.leer("TIMELINE")}
     assert {"PVE (Prueba de Ventilación Espontánea)", "Extubación c/protocolo"} <= textos
-    r = pedir("ANULAR_EVENTO", {"idCama": "1", "turnoKey": TK, "tipo": "pve_ext"}, token=sesion)
+    r = pedir("ANULAR_EVENTO", {"idCama": "1", "turnoKey": TK, "tipo": "pve_ext", "motivo": MOTIVO}, token=sesion)
     assert r["ok"] is True, r
     textos = [h["TEXTO"] for h in repo.leer("TIMELINE")]
     assert "Extubación c/protocolo" not in textos and "PVE (Prueba de Ventilación Espontánea)" not in textos
@@ -159,7 +160,7 @@ def test_anular_no_toca_hitos_de_otro_paciente_ni_ambiguos(pedir, sesion, unidad
     repo.insertar("TIMELINE", {**base, "ID_HITO": "HITO_otro", "PATIENT_ID": "pid-otro", "TEXTO": "Extubación c/protocolo"})
     repo.insertar("TIMELINE", {**base, "ID_HITO": "HITO_dup", "PATIENT_ID": "pid-inventado-1",
                                "TEXTO": "PVE (Prueba de Ventilación Espontánea)"})
-    assert pedir("ANULAR_EVENTO", {"idCama": "1", "turnoKey": TK, "tipo": "pve_ext"}, token=sesion)["ok"] is True
+    assert pedir("ANULAR_EVENTO", {"idCama": "1", "turnoKey": TK, "tipo": "pve_ext", "motivo": MOTIVO}, token=sesion)["ok"] is True
     quedan = [(h["PATIENT_ID"], h["TEXTO"]) for h in repo.leer("TIMELINE")]
     assert ("pid-otro", "Extubación c/protocolo") in quedan
     assert ("pid-inventado-1", "Extubación c/protocolo") not in quedan
@@ -179,7 +180,7 @@ def test_anular_con_fallo_al_rehacer_el_timeline_revierte(pedir, sesion, unidad,
             return False
         return real(hoja, col, id_, campos)
     monkeypatch.setattr(repo, "actualizar", actualizar)
-    r = pedir("ANULAR_EVENTO", {"idCama": "1", "turnoKey": TK, "tipo": "pve_ext"}, token=sesion)
+    r = pedir("ANULAR_EVENTO", {"idCama": "1", "turnoKey": TK, "tipo": "pve_ext", "motivo": MOTIVO}, token=sesion)
     assert r["ok"] is False and r["codigo"] == "INTERNO"
     assert len(repo.leer("TIMELINE")) == n_tl and repo.leer("EVOLUCIONES")[0]["EXT_OCURRIO"] is True
 

@@ -96,3 +96,32 @@ def test_motivo_que_no_es_texto_es_rechazo_sin_escribir(pedir, sesion, unidad, m
     _rechazo(r, "Elige el motivo de la anulación.")
     assert repo.leer("EVOLUCIONES") == antes
     assert not [a for a in repo.leer("AUDIT_LOG") if a["ACCION"] in ("ANULAR_EVENTO", "ANULAR_EVENTO_COPIA")]
+
+
+# --- M2 por GUARDAR_EVOLUCION (ingreso desde el formulario de evolución) --------------------------------------------
+
+def _ingreso_evo(fecha, hora="08:00"):
+    return _evo(ID_CAMA="3", VENT_VIA_AEREA="TOT", VENT_SOPORTE="VM", ES_INGRESO=True, PAC_NOMBRE="Ingreso Inventado",
+                PAC_FECHA_INGRESO=fecha, PAC_HORA_INGRESO=hora)
+
+
+@con_bases
+@pytest.mark.parametrize("fecha, hora, trozo", [
+    ("1900-01-01", "08:00", "días atrás"), ("2026-10-10", "08:00", "días atrás"), ("2026-10-10", "", "días atrás"),
+    ("2099-01-01", "08:00", "futuro"), ("2026-12-11", "", "futuro"), ("2026-12-10", "23:00", "futuro"),
+    ("2026-99-99", "08:00", "no existe"), ("2026-02-30", "", "no existe"),
+])
+def test_ingreso_por_evolucion_con_fecha_fuera_de_rango_es_rechazo_sin_escribir(pedir, sesion, unidad, fecha, hora,
+                                                                               trozo):
+    antes = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3")
+    _rechazo(pedir("GUARDAR_EVOLUCION", _ingreso_evo(fecha, hora), token=sesion), trozo, "No se guardó nada")
+    assert repo.leer("EVOLUCIONES") == [] and repo.leer("TIMELINE") == []
+    assert repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3") == antes
+
+
+@con_bases
+@pytest.mark.parametrize("fecha, ts", [("2026-12-09", "2026-12-09 08:00"), ("2026-10-12", "2026-10-12 08:00")])
+def test_ingreso_por_evolucion_con_fecha_en_rango_pasa(pedir, sesion, unidad, fecha, ts):
+    assert pedir("GUARDAR_EVOLUCION", _ingreso_evo(fecha), token=sesion)["ok"] is True
+    c3 = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3")
+    assert (c3["FECHA_INGRESO"], c3["TS_INGRESO"]) == (fecha, ts)

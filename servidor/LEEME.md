@@ -1016,7 +1016,14 @@ Portado (con la paridad del oráculo de 0b22283):
   hora falsa, y en el celular con la marca CELULAR, que manda sobre la evolución. Vale para el celular (`ts` con la
   forma de RE_TS fuera de rango → `NO_SE_INGRESO` con el motivo en `detalle`). No se usa «hoy o ayer» porque la
   pantalla de Diego invita a corregir la fecha si el paciente llegó antes; 60 días es el tope que sugirió la revisión
-  (Diego no tiene tope). Lo que no tiene forma AAAA-MM-DD sigue como en Diego (escenario `2c/05_revision`). El
+  (Diego no tiene tope). Lo que no tiene forma AAAA-MM-DD sigue como en Diego (escenario `2c/05_revision`). La misma
+  regla vale para el ingreso desde el formulario de evolución (GUARDAR_EVOLUCION con ES_INGRESO en cama libre y
+  `PAC_FECHA_INGRESO`/`PAC_HORA_INGRESO`: rechazo sin escribir); en una cama ocupada sin TS_INGRESO (filas antiguas)
+  esa fecha se ignora y se usa la hora del turno, para no trabar las evoluciones de una estadía larga. Las otras vías
+  que fijan TS_INICIO_VA/TS_INICIO_SOPORTE salen de TS_INGRESO, de «hoy o ayer» (`ts_desde_hora`) o del celular
+  (`kaptus_lote`, que ya exige no futura y no anterior a TS_INGRESO); ahí una hora de toma con un día que no existe
+  («2026-06-31», que `new Date` corre al 1 de julio) es ahora `HORA_INVALIDA` (diferencia deliberada).
+  COORD_CORREGIR (cuenta de coordinación con segundo factor) no se acotó: corrige fechas de estadías largas. El
   ingreso del celular (`kaptus_acciones`, con `ts`) deja además la marca CORRECCIONES_JSON
   `[{c:'FECHA_INGRESO', f:'CELULAR', …}]`. **Diferencia deliberada:** por /rce/api el `origen` del cliente se ignora
   (Diego lo toma de `datos.origen`; su pantalla nunca lo manda): la marca congela FECHA_INGRESO frente a la evolución,

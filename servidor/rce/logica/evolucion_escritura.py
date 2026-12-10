@@ -32,7 +32,7 @@ from tens.formato import cortar_utf16, largo_utf16
 
 from . import coordinacion, fechas, ids, js, repo
 from .camas import (INTERNO, VALIDACION, calcular_pi, cod_unico, completa, con_candado, dias_vm_reloj, err, flotante,
-                    generar_cod_paciente, leer_donde, ok, stat_iso)
+                    fecha_ingreso_invalida, generar_cod_paciente, leer_donde, ok, stat_iso)
 from .config import es_verdadero
 from .evolucion_comun import (EVO, cama_completa, calcular_respiratorio, disp_aplicar_ultima_edicion, disp_orig_de,
                               evolucion_previa, exigir, ingreso_escrito, ktm_cantidad, s, sync_cama_desde_evolucion,
@@ -190,6 +190,12 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
     ingreso_libre = es_verdadero(datos.get("ES_INGRESO")) and not es_verdadero(cama.get("OCUPADA"))
     if not ingreso_libre and "ES_INGRESO" in datos:
         datos["ES_INGRESO"] = False
+    # Revisión del PR #72 (M2 por esta puerta): la fecha de ingreso del formulario sigue el criterio de
+    # INGRESAR_PACIENTE. En un ingreso se rechaza sin escribir; en una cama ocupada sin TS_INGRESO (filas antiguas) no
+    # se usa y se cae en la hora del turno, para no trabar las evoluciones de una estadía larga.
+    motivo_fi = fecha_ingreso_invalida(datos.get("PAC_FECHA_INGRESO"), datos.get("PAC_HORA_INGRESO"), ahora=ahora)
+    if ingreso_libre and motivo_fi:
+        return err(motivo_fi + " No se guardó nada: corrige la fecha y hora de ingreso.", VALIDACION)
     errs = validar_transicion_va(datos, cama)
     if errs:
         return err("Validación: " + "; ".join(errs), VALIDACION)
@@ -253,7 +259,7 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
 
     h_form = fechas.hora_valida(datos.get("PAC_HORA_INGRESO"))
     pfi = s(datos.get("PAC_FECHA_INGRESO"))
-    f_form = pfi if _FECHA.fullmatch(pfi) else ""
+    f_form = pfi if _FECHA.fullmatch(pfi) and not motivo_fi else ""
     ts_ing = (f_form + " " + (h_form or fechas.hora(ahora))) if f_form else (ts_evento_turno(fecha, turno, h_form) if h_form else "")
     if ingreso_libre and f_form and not coordinacion.campo_corregido(cama, "FECHA_INGRESO"):
         cama["FECHA_INGRESO"], cama["TS_INGRESO"] = f_form, ts_ing

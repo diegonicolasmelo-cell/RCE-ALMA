@@ -1,0 +1,28 @@
+{
+  "nombre": "10_efectos_anulacion_correccion",
+  "hereda": "_comun",
+  "descripcion": "ANULACION y CORRECCION de eventos del celular: aplicadas al objetivo del MISMO episodio (anulado / hora corregida con _horaOriginal y _corregido), la marca se guarda como 'anulado'; marcas que llegan ANTES que su evento se aplican cuando el evento llega; marca de otro episodio no toca nada; corrección con hora inválida.",
+  "pasos": [
+    { "nota": "dos eventos de la cama 3 y uno de la 5", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ev-ac-0001", "tipo": "EVENTO", "evento": "PRONO", "cama": 3, "horaToma": "2026-07-01 09:10", "autor": "ana.prueba@inventado.test", "datos": { "hora": "09:10" } },
+      { "id": "ev-ac-0002", "tipo": "EVENTO", "evento": "SUPINO", "cama": 3, "horaToma": "2026-07-01 09:20", "autor": "ana.prueba@inventado.test", "datos": { "hora": "09:20" } },
+      { "id": "ev-ac-0003", "tipo": "EVENTO", "evento": "KTM", "cama": 5, "horaToma": "2026-07-01 09:20", "autor": "ana.prueba@inventado.test", "datos": {} } ] } },
+    { "nota": "anulación de ev-ac-0001 y corrección de hora de ev-ac-0002 (a las 08:50: cambia a turno Noche del 30)", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ev-ac-0101", "tipo": "EVENTO", "evento": "ANULACION", "cama": 3, "horaToma": "2026-07-01 09:30", "autor": "bruno.ensayo@inventado.test", "datos": { "anula": "ev-ac-0001", "motivo": "Registrado por error" } },
+      { "id": "ev-ac-0102", "tipo": "EVENTO", "evento": "CORRECCION", "cama": 3, "horaToma": "2026-07-01 09:31", "autor": "bruno.ensayo@inventado.test", "datos": { "corrige": "ev-ac-0002", "en": "2026-07-01 08:50", "motivo": "Hora real" } } ] } },
+    { "nota": "marca de la cama 3 que apunta a un evento de la cama 5: se guarda la marca, el evento no cambia", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ev-ac-0103", "tipo": "EVENTO", "evento": "ANULACION", "cama": 3, "horaToma": "2026-07-01 09:32", "autor": "bruno.ensayo@inventado.test", "datos": { "anula": "ev-ac-0003", "motivo": "Otro episodio" } },
+      { "id": "ev-ac-0104", "tipo": "EVENTO", "evento": "CORRECCION", "cama": 3, "horaToma": "2026-07-01 09:33", "autor": "bruno.ensayo@inventado.test", "datos": { "corrige": "ev-ac-0001", "en": "ayer", "motivo": "hora mala" } } ] } },
+    { "nota": "marcas que llegan antes que su evento (en otro lote)", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ev-ac-0105", "tipo": "EVENTO", "evento": "ANULACION", "cama": 5, "horaToma": "2026-07-01 09:34", "autor": "ana.prueba@inventado.test", "datos": { "anula": "ev-ac-0004", "motivo": "Duplicado" } },
+      { "id": "ev-ac-0106", "tipo": "EVENTO", "evento": "CORRECCION", "cama": 5, "horaToma": "2026-07-01 09:35", "autor": "ana.prueba@inventado.test", "datos": { "corrige": "ev-ac-0005", "en": "2026-07-01 09:05", "motivo": "Se anotó tarde" } },
+      { "id": "ev-ac-0107", "tipo": "EVENTO", "evento": "CORRECCION", "cama": 5, "horaToma": "2026-07-01 09:36", "autor": "ana.prueba@inventado.test", "datos": { "corrige": "ev-ac-0006", "anula": true, "en": "2026-07-01 09:00", "motivo": "Anulado como corrección" } } ] } },
+    { "nota": "llegan los eventos objetivo", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ev-ac-0004", "tipo": "EVENTO", "evento": "IMT", "cama": 5, "horaToma": "2026-07-01 09:15", "autor": "ana.prueba@inventado.test", "datos": {} },
+      { "id": "ev-ac-0005", "tipo": "EVENTO", "evento": "EDUCACION", "cama": 5, "horaToma": "2026-07-01 09:25", "autor": "ana.prueba@inventado.test", "datos": {} },
+      { "id": "ev-ac-0006", "tipo": "EVENTO", "evento": "CULTIVO", "cama": 5, "horaToma": "2026-07-01 09:26", "autor": "ana.prueba@inventado.test", "datos": {} } ] } },
+    { "nota": "anulación y corrección en el MISMO lote que su evento (la marca va primero en la lista)", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ev-ac-0108", "tipo": "EVENTO", "evento": "ANULACION", "cama": 3, "horaToma": "2026-07-01 09:40", "autor": "ana.prueba@inventado.test", "datos": { "anula": "ev-ac-0007" } },
+      { "id": "ev-ac-0007", "tipo": "EVENTO", "evento": "AET", "cama": 3, "horaToma": "2026-07-01 09:39", "autor": "ana.prueba@inventado.test", "datos": {} } ] } }
+  ]
+}

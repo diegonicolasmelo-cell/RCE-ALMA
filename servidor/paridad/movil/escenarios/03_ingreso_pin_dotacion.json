@@ -1,0 +1,35 @@
+{
+  "nombre": "03_ingreso_pin_dotacion",
+  "hereda": "_comun",
+  "descripcion": "login (ok, correo con mayúsculas/espacios, campo rut legado, usuario no encontrado, sin PIN, PIN incorrecto), definirPin (primer PIN sin el actual, cambio con actual incorrecto y correcto, PIN corto, PIN numérico, usuario inexistente, candado ocupado) y la dotación con filas raras.",
+  "siembra": {
+    "MOVIL_USUARIOS": [
+      { "correo": "SIN-ARROBA-inventado", "nombre": "Fila Sin Arroba", "turno": "A", "rol": "KINE" },
+      { "correo": "sin.nombre@inventado.test", "nombre": "", "turno": "A", "rol": "KINE" },
+      { "correo": "  Elena.Mayus@Inventado.Test ", "nombre": "  Elena Mayus Ficticia  ", "turno": " d ", "rol": " médico residente ", "museo": "sí", "tester": "1" },
+      { "correo": "fede.tester@inventado.test", "nombre": "Fede Tester Ficticio", "turno": "a", "rol": "interno", "museo": "no", "tester": "TRUE" }
+    ]
+  },
+  "pasos": [
+    { "nota": "login correcto", "post": { "accion": "login", "token": "@app", "correo": "ana.prueba@inventado.test", "pin": "1234" } },
+    { "nota": "correo con mayúsculas y espacios se normaliza", "post": { "accion": "login", "token": "@app", "correo": "  ANA.Prueba@Inventado.TEST ", "pin": "1234" } },
+    { "nota": "campo rut (legado) en vez de correo", "post": { "accion": "login", "token": "@app", "rut": "bruno.ensayo@inventado.test", "pin": "2468" } },
+    { "nota": "usuario no encontrado", "post": { "accion": "login", "token": "@app", "correo": "nadie@inventado.test", "pin": "1234" } },
+    { "nota": "sin correo", "post": { "accion": "login", "token": "@app", "pin": "1234" } },
+    { "nota": "usuario sin PIN", "post": { "accion": "login", "token": "@app", "correo": "dario.sinrce@inventado.test", "pin": "1234" } },
+    { "nota": "PIN incorrecto (no bloquea ni cuenta intentos)", "post": { "accion": "login", "token": "@app", "correo": "ana.prueba@inventado.test", "pin": "9999" } },
+    { "nota": "PIN como número", "post": { "accion": "login", "token": "@app", "correo": "ana.prueba@inventado.test", "pin": 1234 } },
+    { "nota": "definirPin corto", "post": { "accion": "definirPin", "token": "@app", "correo": "dario.sinrce@inventado.test", "pinNuevo": "12" } },
+    { "nota": "definirPin para usuario inexistente", "post": { "accion": "definirPin", "token": "@app", "correo": "nadie@inventado.test", "pinNuevo": "4321" } },
+    { "nota": "primer PIN: sin pinActual", "post": { "accion": "definirPin", "token": "@app", "correo": "dario.sinrce@inventado.test", "pinNuevo": "4321" } },
+    { "nota": "ahora entra con su PIN", "post": { "accion": "login", "token": "@app", "correo": "dario.sinrce@inventado.test", "pin": "4321" } },
+    { "nota": "cambio sin el PIN actual", "post": { "accion": "definirPin", "token": "@app", "correo": "ana.prueba@inventado.test", "pinNuevo": "5678" } },
+    { "nota": "cambio con el PIN actual incorrecto", "post": { "accion": "definirPin", "token": "@app", "correo": "ana.prueba@inventado.test", "pinActual": "0000", "pinNuevo": "5678" } },
+    { "nota": "cambio con el PIN actual correcto", "post": { "accion": "definirPin", "token": "@app", "correo": "ana.prueba@inventado.test", "pinActual": "1234", "pinNuevo": "5678" } },
+    { "nota": "el PIN viejo ya no sirve", "post": { "accion": "login", "token": "@app", "correo": "ana.prueba@inventado.test", "pin": "1234" } },
+    { "nota": "el nuevo sí", "post": { "accion": "login", "token": "@app", "correo": "ana.prueba@inventado.test", "pin": "5678" } },
+    { "nota": "PIN nuevo largo (sin máximo)", "post": { "accion": "definirPin", "token": "@app", "correo": "bruno.ensayo@inventado.test", "pinActual": "2468", "pinNuevo": "123456789012345" } },
+    { "nota": "definirPin con el candado ocupado (waitLock lanza)", "candadoFalla": [1], "post": { "accion": "definirPin", "token": "@app", "correo": "carla.demo@inventado.test", "pinActual": "1357", "pinNuevo": "7531" } },
+    { "nota": "la dotación: omite filas sin @ o sin nombre; turno y rol en mayúsculas; museo/tester a booleano", "get": { "token": "@app", "recurso": "dotacion" } }
+  ]
+}

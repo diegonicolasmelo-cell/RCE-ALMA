@@ -1,0 +1,38 @@
+{
+  "nombre": "15_mis_camas_historia",
+  "hereda": "_comun",
+  "descripcion": "misCamas (pinta camas a la firma en ASIG_TURNO_<turno>: ok, otra firma toma una cama, firma desconocida, turno lleno con 6 firmas, camas basura, turno Noche de madrugada) y guardarHistoria (ok con nombre y RUT que se anonimizan, vacía, solo RUT, >1000, cama vacía, cama inválida, médico sin bloqueo, enlace apagado).",
+  "propiedades": { "ASIG_TURNO_2026-06-01-Dia": "{\"team\":[\"APF\"],\"assign\":{\"1\":\"APF\"}}" },
+  "siembra": {
+    "KINESIOLOGOS": [
+      { "FIRMA": "K01", "NOMBRE": "Kine Uno Ficticio", "EMAIL": "k01@inventado.test", "ACTIVO": true },
+      { "FIRMA": "K02", "NOMBRE": "Kine Dos Ficticio", "EMAIL": "k02@inventado.test", "ACTIVO": true },
+      { "FIRMA": "K03", "NOMBRE": "Kine Tres Ficticio", "EMAIL": "k03@inventado.test", "ACTIVO": true },
+      { "FIRMA": "K04", "NOMBRE": "Kine Cuatro Ficticio", "EMAIL": "k04@inventado.test", "ACTIVO": true }
+    ]
+  },
+  "pasos": [
+    { "nota": "Ana elige 3 y 5 (con basura y repetidas)", "post": { "accion": "misCamas", "token": "@app", "correo": "ana.prueba@inventado.test", "camas": [3, "5", 5, "x", 0, 50, 15] } },
+    { "nota": "Bruno (firma por iniciales) toma la 5 y la 7", "post": { "accion": "misCamas", "token": "@app", "correo": "bruno.ensayo@inventado.test", "camas": [5, 7] } },
+    { "nota": "Ana vuelve a elegir solo la 9: suelta la 3", "post": { "accion": "misCamas", "token": "@app", "correo": "ana.prueba@inventado.test", "camas": [9] } },
+    { "nota": "Dario: sus iniciales no existen en el RCE", "post": { "accion": "misCamas", "token": "@app", "correo": "dario.sinrce@inventado.test", "camas": [2] } },
+    { "nota": "cuatro firmas más llenan el turno (6)", "post": { "accion": "misCamas", "token": "@app", "correo": "k01@inventado.test", "camas": [1] } },
+    { "post": { "accion": "misCamas", "token": "@app", "correo": "k02@inventado.test", "camas": [2] } },
+    { "post": { "accion": "misCamas", "token": "@app", "correo": "k03@inventado.test", "camas": [] } },
+    { "post": { "accion": "misCamas", "token": "@app", "correo": "k04@inventado.test" } },
+    { "nota": "la séptima (Zoe, por correo en KINESIOLOGOS aunque no esté en la dotación del celular): TURNO_LLENO", "post": { "accion": "misCamas", "token": "@app", "correo": "zoe.quinta@inventado.test", "camas": [11] } },
+    { "nota": "de madrugada pinta el turno Noche del día anterior; poda turnos viejos", "reloj": { "fecha": "2026-07-02", "hora": "04:00" }, "post": { "accion": "misCamas", "token": "@app", "correo": "zoe.quinta@inventado.test", "camas": [11] } },
+    { "nota": "historia de la cama 3 con nombre del paciente y RUT", "reloj": { "fecha": "2026-07-02", "hora": "10:00" }, "post": { "accion": "guardarHistoria", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 3,
+      "texto": "  Paciente Ficticio Tres (RUT 20.111.222-2), Tres evoluciona bien; Ficticio colabora. 21555666-2  " } },
+    { "nota": "vacía", "post": { "accion": "guardarHistoria", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 3, "texto": "   " } },
+    { "nota": "solo un RUT: queda vacía", "post": { "accion": "guardarHistoria", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 3, "texto": "20111222-2" } },
+    { "nota": "1001 letras", "post": { "accion": "guardarHistoria", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 3, "texto": "@largo:1001" } },
+    { "nota": "1000 letras exactas", "post": { "accion": "guardarHistoria", "token": "@app", "correo": "bruno.ensayo@inventado.test", "cama": 5, "texto": "@largo:1000" } },
+    { "nota": "cama vacía", "post": { "accion": "guardarHistoria", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 4, "texto": "Algo" } },
+    { "nota": "cama inválida", "post": { "accion": "guardarHistoria", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 41, "texto": "Algo" } },
+    { "nota": "el médico sí puede (no hay chequeo de solo lectura aquí); correo fuera del RCE firma KAPTUS", "post": { "accion": "guardarHistoria", "token": "@app", "correo": "carla.demo@inventado.test", "cama": 3, "texto": "Nota del médico (inventada)" } },
+    { "nota": "con el enlace apagado", "config": { "KAPTUS_ENLACE_ACTIVO": "FALSE" } },
+    { "post": { "accion": "guardarHistoria", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 3, "texto": "Algo" } },
+    { "post": { "accion": "misCamas", "token": "@app", "correo": "ana.prueba@inventado.test", "camas": [3] } }
+  ]
+}

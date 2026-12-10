@@ -1,0 +1,37 @@
+{
+  "nombre": "06_efectos_via_metas_filtros",
+  "hereda": "_comun",
+  "descripcion": "Efectos de eventos del celular en la cama del RCE: METAS (manda la más nueva por TS_METAS; fase a FASE_JSON; texto con RUT fuera), vía aérea con datos.vaFin (extubación y reintubación en el mismo turno: VA_KAPTUS_JSON guarda solo la primera llegada; no pisa si el RCE tiene algo más nuevo; relleno no mueve), FILTRO (hme/hepa/tc, k inválida, fecha mal), RONDA (CHECK_EQUIPOS) y los mismos en cama vacía o de prueba.",
+  "pasos": [
+    { "nota": "METAS de la cama 3 y de la 5", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ev-met-0001", "tipo": "EVENTO", "evento": "METAS", "cama": 3, "horaToma": "2026-07-01 09:30", "autor": "ana.prueba@inventado.test",
+        "datos": { "pamMin": 65, "spo2Min": "90", "spo2Max": 96, "sasMin": "x", "protPulm": "true", "otra": "Control 20.111.222-2", "fase": "Weaning", "plan": "Prueba de ventilación espontánea mañana" } },
+      { "id": "ev-met-0002", "tipo": "EVENTO", "evento": "METAS", "cama": 5, "horaToma": "2026-07-01 09:35", "autor": "ana.prueba@inventado.test", "datos": { "picMax": 20, "otra": "Mantener cabecera 30°" } } ] } },
+    { "nota": "METAS más antigua que la guardada: se registra el evento pero la cama no cambia", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ev-met-0003", "tipo": "EVENTO", "evento": "METAS", "cama": 3, "horaToma": "2026-07-01 09:00", "autor": "ana.prueba@inventado.test", "datos": { "pamMin": 55 } } ] } },
+    { "nota": "extubación en el celular: la cama 3 pasa a Natural/CNAF y guarda cómo estaba", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ev-via-0001", "tipo": "EVENTO", "evento": "EXTUBACION", "cama": 3, "horaToma": "2026-07-01 09:40", "autor": "ana.prueba@inventado.test",
+        "datos": { "vaFin": "Natural", "sopFin": "CNAF", "modoFin": "Alto flujo" } } ] } },
+    { "nota": "reintubación en el mismo turno: cambia la vía pero VA_KAPTUS_JSON conserva la primera llegada", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ev-via-0002", "tipo": "EVENTO", "evento": "REINTUBACION", "cama": 3, "horaToma": "2026-07-01 09:50", "autor": "ana.prueba@inventado.test",
+        "datos": { "vaFin": "TOT", "sopFin": "VM", "modoFin": "VC-AC", "calibre": "8", "fijacionCm": "23" } } ] } },
+    { "nota": "evento con vaFin más viejo que el último inicio de la cama: no pisa", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ev-via-0003", "tipo": "EVENTO", "evento": "EXTUBACION", "cama": 3, "horaToma": "2026-07-01 09:45", "autor": "ana.prueba@inventado.test", "datos": { "vaFin": "Natural", "sopFin": "Ambiente" } },
+      { "id": "ev-via-0004", "tipo": "EVENTO", "evento": "AUTOEXTUBACION", "cama": 5, "horaToma": "2026-07-01 09:46", "relleno": true, "autor": "ana.prueba@inventado.test", "datos": { "vaFin": "TOT", "sopFin": "VM" } },
+      { "id": "ev-via-0005", "tipo": "EVENTO", "evento": "TQT", "cama": 5, "horaToma": "2026-07-01 09:47", "autor": "ana.prueba@inventado.test", "datos": { "vaFin": "Cánula", "sopFin": "VM" } } ] } },
+    { "nota": "filtros y ronda (la ronda de las 09:55 y el filtro hme dos veces: manda el último por hora de toma)", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ev-fil-0002", "tipo": "EVENTO", "evento": "FILTRO", "cama": 3, "horaToma": "2026-07-01 09:58", "autor": "ana.prueba@inventado.test", "datos": { "k": "hme", "fecha": "2026-07-01" } },
+      { "id": "ev-fil-0001", "tipo": "EVENTO", "evento": "FILTRO", "cama": 3, "horaToma": "2026-07-01 09:56", "autor": "ana.prueba@inventado.test", "datos": { "k": "hme", "fecha": "2026-06-30" } },
+      { "id": "ev-fil-0003", "tipo": "EVENTO", "evento": "FILTRO", "cama": 3, "horaToma": "2026-07-01 09:57", "autor": "bruno.ensayo@inventado.test", "datos": { "k": "hepa", "fecha": "2026-06-29" } },
+      { "id": "ev-fil-0004", "tipo": "EVENTO", "evento": "FILTRO", "cama": 5, "horaToma": "2026-07-01 09:57", "autor": "ana.prueba@inventado.test", "datos": { "k": "tc", "fecha": "2026-07-01" } },
+      { "id": "ev-fil-0005", "tipo": "EVENTO", "evento": "FILTRO", "cama": 5, "horaToma": "2026-07-01 09:57", "autor": "ana.prueba@inventado.test", "datos": { "k": "otro", "fecha": "2026-07-01" } },
+      { "id": "ev-fil-0006", "tipo": "EVENTO", "evento": "FILTRO", "cama": 5, "horaToma": "2026-07-01 09:57", "autor": "ana.prueba@inventado.test", "datos": { "k": "hepa", "fecha": "1/7/2026" } },
+      { "id": "ev-fil-0007", "tipo": "EVENTO", "evento": "FILTRO", "cama": 4, "horaToma": "2026-07-01 09:57", "autor": "ana.prueba@inventado.test", "datos": { "k": "hme", "fecha": "2026-07-01" } },
+      { "id": "ev-ron-0001", "tipo": "EVENTO", "evento": "RONDA", "cama": 3, "horaToma": "2026-07-01 09:55", "autor": "ana.prueba@inventado.test", "datos": { "hallazgos": "Sin novedad" } },
+      { "id": "ev-ron-0002", "tipo": "EVENTO", "evento": "RONDA", "cama": 5, "horaToma": "2026-07-01 09:55", "autor": "dario.sinrce@inventado.test", "datos": {} } ] } },
+    { "nota": "ronda en una cama de prueba (13, ocupada): equipoCheck la rechaza y el error se traga; el evento igual se guarda", "sembrar": { "CAMAS_ESTADO": [
+      { "ID_CAMA": "13", "OCUPADA": true, "PATIENT_ID": "pid-inventado-0013", "NOMBRE": "Paciente De Prueba Trece", "VIA_AEREA": "Natural", "SOPORTE": "Ambiente", "FECHA_INGRESO": "2026-06-30", "TS_INGRESO": "2026-06-30 10:00" } ] } },
+    { "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ev-ron-0003", "tipo": "EVENTO", "evento": "RONDA", "cama": 13, "horaToma": "2026-07-01 09:59", "autor": "ana.prueba@inventado.test", "datos": { "hallazgos": "Cama de prueba" } } ] } }
+  ]
+}

@@ -1,0 +1,245 @@
+{
+  "nombre": "01_puerta_llaves",
+  "hereda": "_comun",
+  "descripcion": "Enrutamiento de doPost/doGet y registro de llaves: token inválido cae a Pulse (PUERTA_CERRADA o TOKEN_INVALIDO), acción desconocida, JSON ilegible, GET sin llave, llave de app en acciones de estación y viceversa, registrarLlaves/registrarEstacion con registro cerrado, abierto y vencido.",
+  "llaves": {
+    "app2": "llave-app-inventada-0002",
+    "estacion2": "llave-estacion-inventada-0002"
+  },
+  "llavesBajada": {
+    "app": "app2",
+    "estacion": "estacion2"
+  },
+  "pasos": [
+    {
+      "nota": "POST con llave de app equivocada: no es del celular, cae a Pulse apagado",
+      "post": {
+        "accion": "login",
+        "token": "llave-equivocada-inventada",
+        "correo": "ana.prueba@inventado.test",
+        "pin": "1234"
+      }
+    },
+    {
+      "nota": "POST sin token",
+      "post": {
+        "accion": "inventario"
+      }
+    },
+    {
+      "nota": "acción desconocida con la llave de app",
+      "post": {
+        "accion": "volar",
+        "token": "@app"
+      }
+    },
+    {
+      "nota": "cuerpo que no es JSON",
+      "postCrudo": "esto no es json {"
+    },
+    {
+      "nota": "cuerpo vacío",
+      "postCrudo": ""
+    },
+    {
+      "nota": "JSON que no es objeto",
+      "postCrudo": "[1,2,3]"
+    },
+    {
+      "nota": "GET de lectura con llave equivocada",
+      "get": {
+        "token": "llave-equivocada-inventada",
+        "desde": ""
+      }
+    },
+    {
+      "nota": "GET dotación sin token",
+      "get": {
+        "recurso": "dotacion"
+      }
+    },
+    {
+      "nota": "GET referencia con la llave de app (exige la de estación)",
+      "get": {
+        "recurso": "referencia",
+        "token": "@app"
+      }
+    },
+    {
+      "nota": "GET dotación con la llave de estación (exige la de app)",
+      "get": {
+        "recurso": "dotacion",
+        "token": "@estacion"
+      }
+    },
+    {
+      "nota": "GET sin token ni recurso: sirve la app (HTML), no JSON",
+      "get": {}
+    },
+    {
+      "nota": "guardarReferencia con la llave de app",
+      "post": {
+        "accion": "guardarReferencia",
+        "token": "@app",
+        "referencias": []
+      }
+    },
+    {
+      "nota": "login con la llave de estación: entra a la puerta del celular pero exige la de app",
+      "post": {
+        "accion": "login",
+        "token": "@estacion",
+        "correo": "ana.prueba@inventado.test",
+        "pin": "1234"
+      }
+    },
+    {
+      "nota": "registrarLlaves con el registro cerrado",
+      "post": {
+        "accion": "registrarLlaves",
+        "huellaApp": "@huella:app2"
+      }
+    },
+    {
+      "nota": "se abre el registro desde el editor (15 min)",
+      "editor": "mov_abrirRegistroLlaves"
+    },
+    {
+      "nota": "registrarLlaves sin huellas",
+      "post": {
+        "accion": "registrarLlaves"
+      }
+    },
+    {
+      "nota": "registrarLlaves con huella mal formada",
+      "post": {
+        "accion": "registrarLlaves",
+        "huellaApp": "ABC123"
+      }
+    },
+    {
+      "nota": "registrarLlaves con huella en mayúsculas (debe ser hex minúscula)",
+      "post": {
+        "accion": "registrarLlaves",
+        "huellaEstacion": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      }
+    },
+    {
+      "nota": "registrarLlaves válido: nueva llave de app; el registro se cierra",
+      "reloj": {
+        "hora": "10:05"
+      },
+      "post": {
+        "accion": "registrarLlaves",
+        "huellaApp": "@huella:app2"
+      }
+    },
+    {
+      "nota": "la llave de app vieja ya no entra (cae a Pulse)",
+      "post": {
+        "accion": "login",
+        "token": "@app",
+        "correo": "ana.prueba@inventado.test",
+        "pin": "1234"
+      }
+    },
+    {
+      "nota": "la nueva sí",
+      "post": {
+        "accion": "login",
+        "token": "@app2",
+        "correo": "ana.prueba@inventado.test",
+        "pin": "1234"
+      }
+    },
+    {
+      "nota": "registrarEstacion con el registro ya cerrado",
+      "post": {
+        "accion": "registrarEstacion",
+        "token": "@app2",
+        "huella": "@huella:estacion2"
+      }
+    },
+    {
+      "nota": "se abre de nuevo",
+      "editor": "mov_abrirRegistroLlaves"
+    },
+    {
+      "nota": "registrarEstacion con huella inválida",
+      "post": {
+        "accion": "registrarEstacion",
+        "token": "@app2",
+        "huella": "no-es-hex"
+      }
+    },
+    {
+      "nota": "registrarEstacion válido",
+      "post": {
+        "accion": "registrarEstacion",
+        "token": "@app2",
+        "huella": "@huella:estacion2"
+      }
+    },
+    {
+      "nota": "GET referencia con la estación vieja",
+      "get": {
+        "recurso": "referencia",
+        "token": "@estacion"
+      }
+    },
+    {
+      "nota": "GET referencia con la estación nueva",
+      "get": {
+        "recurso": "referencia",
+        "token": "@estacion2"
+      }
+    },
+    {
+      "nota": "registro abierto y vencido (16 min después)",
+      "editor": "mov_abrirRegistroLlaves"
+    },
+    {
+      "nota": "registrarLlaves pasado el plazo",
+      "reloj": {
+        "hora": "10:21"
+      },
+      "post": {
+        "accion": "registrarLlaves",
+        "huellaApp": "@huella:app"
+      }
+    },
+    {
+      "nota": "se enciende Pulse con su propia llave",
+      "config": {
+        "PULSE_ACTIVO": "TRUE"
+      }
+    },
+    {
+      "propiedades": {
+        "PULSE_APP_TOKEN": "llave-pulse-inventada-0001",
+        "PULSE_PIN_PEPPER": "pimienta-pulse-inventada"
+      }
+    },
+    {
+      "nota": "con Pulse encendido, la llave equivocada da TOKEN_INVALIDO (de Pulse)",
+      "post": {
+        "accion": "login",
+        "token": "llave-equivocada-inventada",
+        "usuario": "APF",
+        "pin": "1234"
+      }
+    },
+    {
+      "nota": "con Pulse encendido, JSON ilegible da PETICION_INVALIDA",
+      "postCrudo": "{roto"
+    },
+    {
+      "nota": "acción del enlace servidor (desdeKaptus) entra por Pulse aun sin llave de app; con llave del enlace equivocada",
+      "post": {
+        "accion": "desdeKaptus",
+        "token": "otra-llave-inventada",
+        "items": []
+      }
+    }
+  ]
+}

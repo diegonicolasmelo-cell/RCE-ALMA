@@ -1,0 +1,202 @@
+{
+  "nombre": "07_efectos_equipos",
+  "hereda": "_comun",
+  "descripcion": "Lista de equipos de la sala que trae un CONTROL o un evento EQUIPOS: por cama manda la lista más reciente del lote; entra otro VM ⇒ el anterior al PASILLO; VM ausente sin reemplazo queda SIN USO; VNI/CNAF ausentes al PASILLO; equipo desconocido ⇒ aviso; cama vacía no se toca; pid redirige a la cama actual; reenvío no vuelve a mover.",
+  "pasos": [
+    {
+      "nota": "cama 3: dos listas en el lote, gana la de 09:50 (PB 840 2 en uso); entra otro VM y PB 840 1 sale al pasillo. Cama 5: V60 entra y el Airvo (CNAF) sale al pasillo. Un equipo inexistente da aviso",
+      "post": {
+        "accion": "sincronizar",
+        "token": "@app",
+        "paraRce": [
+          {
+            "id": "ctl-eq-0001",
+            "tipo": "CONTROL",
+            "cama": 3,
+            "horaToma": "2026-07-01 09:40",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {
+              "KAP_FC": 90
+            },
+            "equipos": [
+              {
+                "equipo": "PB 840 1",
+                "enUso": true
+              }
+            ]
+          },
+          {
+            "id": "ev-eq-0001",
+            "tipo": "EVENTO",
+            "evento": "EQUIPOS",
+            "cama": 3,
+            "horaToma": "2026-07-01 09:50",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {},
+            "equipos": [
+              {
+                "equipo": "pb-840 nº2",
+                "enUso": true
+              },
+              {
+                "equipo": "Equipo Fantasma 7",
+                "enUso": true
+              }
+            ]
+          },
+          {
+            "id": "ev-eq-0002",
+            "tipo": "EVENTO",
+            "evento": "EQUIPOS",
+            "cama": 5,
+            "horaToma": "2026-07-01 09:45",
+            "autor": "bruno.ensayo@inventado.test",
+            "datos": {},
+            "equipos": [
+              {
+                "equipo": "V60 Nº1",
+                "enUso": true
+              }
+            ]
+          },
+          {
+            "id": "ev-eq-0003",
+            "tipo": "EVENTO",
+            "evento": "EQUIPOS",
+            "cama": 4,
+            "horaToma": "2026-07-01 09:45",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {},
+            "equipos": [
+              {
+                "equipo": "PB 840 9",
+                "enUso": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "cama 3 con lista sin VM (paciente extubado): el VM queda en la cama sin uso",
+      "post": {
+        "accion": "sincronizar",
+        "token": "@app",
+        "paraRce": [
+          {
+            "id": "ev-eq-0004",
+            "tipo": "EVENTO",
+            "evento": "EQUIPOS",
+            "cama": 3,
+            "horaToma": "2026-07-01 09:55",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {},
+            "equipos": [
+              {
+                "equipo": "Airvo 2 1",
+                "enUso": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "dos VM a la misma cama: moverVentiladoresLote rechaza el lote entero; queda solo como aviso (en AUDIT_LOG; svc_movil no devuelve avisosEquipos)",
+      "post": {
+        "accion": "sincronizar",
+        "token": "@app",
+        "paraRce": [
+          {
+            "id": "ev-eq-0010",
+            "tipo": "EVENTO",
+            "evento": "EQUIPOS",
+            "cama": 3,
+            "horaToma": "2026-07-01 09:52",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {},
+            "equipos": [
+              {
+                "equipo": "PB 840 1",
+                "enUso": true
+              },
+              {
+                "equipo": "PB 840 2",
+                "enUso": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "reenvío del mismo evento: no vuelve a mover; un ítem relleno tampoco mueve",
+      "post": {
+        "accion": "sincronizar",
+        "token": "@app",
+        "paraRce": [
+          {
+            "id": "ev-eq-0001",
+            "tipo": "EVENTO",
+            "evento": "EQUIPOS",
+            "cama": 3,
+            "horaToma": "2026-07-01 09:50",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {},
+            "equipos": [
+              {
+                "equipo": "PB 840 1",
+                "enUso": true
+              }
+            ]
+          },
+          {
+            "id": "ev-eq-0005",
+            "tipo": "EVENTO",
+            "evento": "EQUIPOS",
+            "relleno": true,
+            "cama": 5,
+            "horaToma": "2026-07-01 09:58",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {},
+            "equipos": [
+              {
+                "equipo": "PB 840 1",
+                "enUso": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "con pid de la cama 5 pero cama 3: los equipos van a la cama 5 (PB 840 1 en uso: entra un VM)",
+      "post": {
+        "accion": "sincronizar",
+        "token": "@app",
+        "paraRce": [
+          {
+            "id": "ev-eq-0006",
+            "tipo": "EVENTO",
+            "evento": "EQUIPOS",
+            "cama": 3,
+            "pid": "pid-inventado-0005",
+            "horaToma": "2026-07-01 09:59",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {},
+            "equipos": [
+              {
+                "equipo": "PB 840 1",
+                "enUso": true
+              },
+              {
+                "equipo": "V60 1",
+                "enUso": false
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "nombre": "_comun",
+  "descripcion": "Base que heredan los escenarios: llaves, enlace encendido, dotación, kinesiólogos, equipos y tres camas sembradas. Todo inventado.",
+  "reloj": { "fecha": "2026-07-01", "hora": "10:00" },
+  "config": { "NUM_CAMAS": "12", "KAPTUS_ENLACE_ACTIVO": "TRUE" },
+  "camas": 14,
+  "llaves": { "app": "llave-app-inventada-0001", "estacion": "llave-estacion-inventada-0001" },
+  "propiedades": {
+    "MOVIL_APP_TOKEN_HASH": "@huella:app",
+    "MOVIL_STATION_TOKEN_HASH": "@huella:estacion",
+    "MOVIL_PIN_PEPPER": "pimienta-inventada-0001",
+    "KAPTUS_SERVIDOR_TOKEN": "llave-enlace-inventada-0001"
+  },
+  "siembra": {
+    "MOVIL_USUARIOS": [
+      { "correo": "ana.prueba@inventado.test", "nombre": "Ana Prueba Ficticia", "turno": "a", "rol": "kine", "museo": "", "tester": "", "pin": "1234" },
+      { "correo": "bruno.ensayo@inventado.test", "nombre": "Bruno Ensayo Simulado", "turno": "B", "rol": "KINE", "museo": "TRUE", "tester": "", "pin": "2468" },
+      { "correo": "carla.demo@inventado.test", "nombre": "Carla Demo Inventada", "turno": "", "rol": "medico", "museo": "", "tester": "", "pin": "1357" },
+      { "correo": "dario.sinrce@inventado.test", "nombre": "Dario Sinrce Ficticio", "turno": "C", "rol": "KINE", "museo": "", "tester": "SI" }
+    ],
+    "KINESIOLOGOS": [
+      { "FIRMA": "APF", "NOMBRE": "Ana Prueba Ficticia", "TRATAMIENTO": "Klga.", "EMAIL": "ana.prueba@inventado.test", "ACTIVO": true },
+      { "FIRMA": "BES", "NOMBRE": "Bruno Ensayo Simulado", "TRATAMIENTO": "Klgo.", "EMAIL": "", "ACTIVO": true },
+      { "FIRMA": "ZZQ", "NOMBRE": "Zoe Quinta Ficticia", "TRATAMIENTO": "Klga.", "EMAIL": "zoe.quinta@inventado.test", "ACTIVO": true }
+    ],
+    "VENTILADORES": [
+      { "ID_VM": "vm-inv-01", "NOMBRE": "PB 840 1", "MARCA": "MarcaDemo", "MODELO": "840", "CATEGORIA": "VM", "ESTADO": "Operativo", "ACTIVO": true, "UBIC_TIPO": "CAMA", "UBIC_DETALLE": "3", "EN_USO": true, "NUM_SERIE": "SER-INV-001" },
+      { "ID_VM": "vm-inv-02", "NOMBRE": "PB 840 2", "MARCA": "MarcaDemo", "MODELO": "840", "CATEGORIA": "VM", "ESTADO": "Operativo", "ACTIVO": true, "UBIC_TIPO": "BODEGA", "UBIC_DETALLE": "", "EN_USO": false, "NUM_SERIE": "" },
+      { "ID_VM": "vm-inv-03", "NOMBRE": "V60 1", "MARCA": "MarcaDemo", "MODELO": "V60", "CATEGORIA": "VNI", "ESTADO": "Operativo", "ACTIVO": true, "UBIC_TIPO": "BODEGA", "UBIC_DETALLE": "", "EN_USO": false, "NUM_SERIE": "" },
+      { "ID_VM": "vm-inv-04", "NOMBRE": "Airvo 2 1", "MARCA": "MarcaDemo", "MODELO": "Airvo 2", "CATEGORIA": "CNAF", "ESTADO": "Operativo", "ACTIVO": true, "UBIC_TIPO": "CAMA", "UBIC_DETALLE": "5", "EN_USO": true, "NUM_SERIE": "" },
+      { "ID_VM": "vm-inv-05", "NOMBRE": "PB 840 9", "MARCA": "MarcaDemo", "MODELO": "840", "CATEGORIA": "VM", "ESTADO": "De baja", "ACTIVO": true, "UBIC_TIPO": "BODEGA", "UBIC_DETALLE": "", "EN_USO": false, "NUM_SERIE": "" }
+    ],
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "3", "OCUPADA": true, "STATUS_CAMA": "Ocupada", "PATIENT_ID": "pid-inventado-0003", "COD_PACIENTE": "COD-INV-03",
+        "NOMBRE": "Paciente Ficticio Tres", "RUT": "20111222-2", "EDAD": 64, "SEXO": "M", "TALLA_CM": 170,
+        "DIAGNOSTICO": "Neumonía (inventado)", "VIA_AEREA": "TOT", "SOPORTE": "VM", "MODO": "VC-AC", "TOT_NUMERO": "7.5", "TOT_CM_LABIO": "22",
+        "FECHA_INGRESO": "2026-06-28", "TS_INGRESO": "2026-06-28 15:00", "FECHA_INICIO_VA": "2026-06-28", "TS_INICIO_VA": "2026-06-28 15:00",
+        "FECHA_INICIO_SOPORTE": "2026-06-28", "TS_INICIO_SOPORTE": "2026-06-28 15:00",
+        "HISTORIA_ENTREGA": "Ingresa por neumonía grave (texto inventado).", "HISTORIA_FIRMA": "APF", "HISTORIA_FECHA": "2026-06-30" },
+      { "ID_CAMA": "5", "OCUPADA": true, "STATUS_CAMA": "Ocupada", "PATIENT_ID": "pid-inventado-0005", "COD_PACIENTE": "COD-INV-05",
+        "NOMBRE": "Paciente Ficticia Cinco", "RUT": "19.333.444-K", "EDAD": 47, "SEXO": "F", "TALLA_CM": 160,
+        "DIAGNOSTICO": "Pancreatitis (inventado)", "VIA_AEREA": "Natural", "SOPORTE": "CNAF", "MODO": "Alto flujo",
+        "FECHA_INGRESO": "2026-07-01", "TS_INGRESO": "2026-07-01 08:00", "FECHA_INICIO_SOPORTE": "2026-07-01", "TS_INICIO_SOPORTE": "2026-07-01 08:00" }
+    ]
+  },
+  "pasos": []
+}

@@ -1,0 +1,38 @@
+{
+  "nombre": "12_historias",
+  "hereda": "_comun",
+  "descripcion": "historias: el texto de la entrega, pendientes y plan de la ÚLTIMA evolución (anonimizados por el RCE: nombre → «Paciente», RUT fuera; svc_movil además vacía textos con RUT), nombres y RUT según CONFIG (KAPTUS_NOMBRES_CELULAR, KAPTUS_RUT_CELULAR, SYNAPSE_URL/LIS_URL), enlaces con URL inválida, lista de camas con basura y tope de 20, censo (pid con forma inválida se descarta) y enlace apagado.",
+  "siembra": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "3", "HISTORIA_ENTREGA": "Paciente Ficticio Tres, RUT 20.111.222 - 2, ingresa por neumonía.\r\n\r\n\r\nFicticio responde bien." },
+      { "ID_CAMA": "6", "OCUPADA": true, "PATIENT_ID": "pid_con_guion_bajo", "NOMBRE": "Persona 21555666-2 Ficticia", "RUT": "21.555.666-3", "EDAD": 130, "SEXO": "X", "TALLA_CM": 90,
+        "VIA_AEREA": "TQT", "SOPORTE": "VM", "TQT_CALIBRE": "8", "TQT_TIPO": "Shiley", "FECHA_INGRESO": "2026-06-20", "FECHA_INICIO_VA": "2026-06-22",
+        "HISTORIA_ENTREGA": "Texto con RUT pegado 17000222-9 al final", "HISTORIA_FIRMA": "BES", "HISTORIA_FECHA": "2026-06-30",
+        "DISP_HME_FECHA": "2026-06-30", "DISP_TC_FECHA": "30/06/2026", "METAS_JSON": "{\"pamMin\":60}", "TS_METAS": "2026-06-30 10:00" },
+      { "ID_CAMA": "7", "OCUPADA": true, "PATIENT_ID": "pid-inventado-0007", "NOMBRE": "Paciente Ficticio Siete", "RUT": "17.000.222-9", "EDAD": "80", "SEXO": "M",
+        "VIA_AEREA": "Natural", "SOPORTE": "Ambiente", "FECHA_INGRESO": "2026-06-25", "TS_INGRESO": "2026-06-25 11:00" }
+    ],
+    "EVOLUCIONES": [
+      { "ID_EVOLUCION": "evo-inv-0001", "ID_CAMA": "3", "PATIENT_ID": "pid-inventado-0003", "TURNO_KEY": "2026-06-30-Noche", "FECHA": "2026-06-30", "TURNO": "Noche",
+        "PLAN_PENDIENTES": "[\"Pendiente viejo\"]", "PLAN_PLANES": "Plan viejo" },
+      { "ID_EVOLUCION": "evo-inv-0002", "ID_CAMA": "3", "PATIENT_ID": "pid-inventado-0003", "TURNO_KEY": "2026-07-01-Dia", "FECHA": "2026-07-01", "TURNO": "Dia",
+        "PLAN_PENDIENTES": "[\"Gases a las 12\",\"Avisar a Paciente Ficticio Tres\",\"Llamar familia RUT 20111222-2\",\"\",\"p5\",\"p6\",\"p7\",\"p8\",\"p9\"]",
+        "PLAN_PLANES": "Destete progresivo de Ficticio" },
+      { "ID_EVOLUCION": "evo-inv-0003", "ID_CAMA": "7", "PATIENT_ID": "pid-inventado-0007", "TURNO_KEY": "2026-07-01-Dia", "FECHA": "2026-07-01", "TURNO": "Dia",
+        "PLAN_PENDIENTES": "no es json", "PLAN_PLANES": "Plan con RUT 17.000.222-9 escrito" }
+    ]
+  },
+  "pasos": [
+    { "nota": "por defecto: nombres sí; RUT no (no hay SYNAPSE_URL ni LIS_URL)", "post": { "accion": "historias", "token": "@app", "camas": [3, 6, 7, 5, 4] } },
+    { "nota": "con URL de Synapse: viaja el RUT (solo si es válido) y los enlaces; LIS inválida se vacía", "config": { "SYNAPSE_URL": "https://synapse.inventado.test/visor?rut=", "LIS_URL": "ftp://lis.inventado.test" } },
+    { "post": { "accion": "historias", "token": "@app", "camas": [3, 6, 7] } },
+    { "nota": "nombres apagados: solo RUT (sin edad)", "config": { "KAPTUS_NOMBRES_CELULAR": "FALSE" } },
+    { "post": { "accion": "historias", "token": "@app", "camas": [3, 6, 7] } },
+    { "nota": "nombres y RUT apagados", "config": { "KAPTUS_RUT_CELULAR": "false" } },
+    { "post": { "accion": "historias", "token": "@app", "camas": [3, 6, 7] } },
+    { "nota": "camas con basura, repetidas y más de 20", "post": { "accion": "historias", "token": "@app", "camas": ["x", 0, 41, "3", 3.7, -1, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 1, 2, 3, 4, 5, 6] } },
+    { "nota": "camas que no es lista", "post": { "accion": "historias", "token": "@app", "camas": "3" } },
+    { "nota": "enlace apagado", "config": { "KAPTUS_ENLACE_ACTIVO": "FALSE" } },
+    { "post": { "accion": "historias", "token": "@app", "camas": [3] } }
+  ]
+}

@@ -1,0 +1,200 @@
+{
+  "nombre": "08_efectos_traslado",
+  "hereda": "_comun",
+  "descripcion": "Evento TRASLADO (se aplica antes que el resto del lote): mueve la cama con moverACamaVacia (la historia viaja), reintento ya aplicado, «UCI-03» como número, misma cama, origen vacío con destino ocupado (se da por hecho), origen y destino vacíos, destino ocupado, pid de otro paciente,, un control del mismo lote que ya llega a la cama nueva y un destino que no existe como fila de cama (TRASLADO_FALLO; el escenario tiene 13 filas de cama con NUM_CAMAS=12).",
+  "camas": 13,
+  "pasos": [
+    {
+      "nota": "traslado 3 → 4 con pid y un control del mismo lote en la cama 4",
+      "post": {
+        "accion": "sincronizar",
+        "token": "@app",
+        "paraRce": [
+          {
+            "id": "ctl-tr-0001",
+            "tipo": "CONTROL",
+            "cama": 4,
+            "horaToma": "2026-07-01 09:51",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {
+              "KAP_FC": 77
+            }
+          },
+          {
+            "id": "ev-tr-0001",
+            "tipo": "EVENTO",
+            "evento": "TRASLADO",
+            "cama": 3,
+            "pid": "pid-inventado-0003",
+            "horaToma": "2026-07-01 09:50",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {
+              "desde": "UCI-03",
+              "hasta": "UCI-04"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "nota": "el mismo traslado con id nuevo (lo movieron ya): ok sin hacer nada",
+      "post": {
+        "accion": "sincronizar",
+        "token": "@app",
+        "paraRce": [
+          {
+            "id": "ev-tr-0002",
+            "tipo": "EVENTO",
+            "evento": "TRASLADO",
+            "cama": 3,
+            "pid": "pid-inventado-0003",
+            "horaToma": "2026-07-01 09:52",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {
+              "desde": "3",
+              "hasta": "4"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "nota": "ramas de rechazo",
+      "post": {
+        "accion": "sincronizar",
+        "token": "@app",
+        "paraRce": [
+          {
+            "id": "ev-tr-0003",
+            "tipo": "EVENTO",
+            "evento": "TRASLADO",
+            "cama": 5,
+            "horaToma": "2026-07-01 09:53",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {
+              "desde": "5",
+              "hasta": "5"
+            }
+          },
+          {
+            "id": "ev-tr-0004",
+            "tipo": "EVENTO",
+            "evento": "TRASLADO",
+            "cama": 5,
+            "horaToma": "2026-07-01 09:53",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {
+              "desde": "5",
+              "hasta": "40"
+            }
+          },
+          {
+            "id": "ev-tr-0005",
+            "tipo": "EVENTO",
+            "evento": "TRASLADO",
+            "cama": 6,
+            "horaToma": "2026-07-01 09:53",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {
+              "desde": "6",
+              "hasta": "7"
+            }
+          },
+          {
+            "id": "ev-tr-0006",
+            "tipo": "EVENTO",
+            "evento": "TRASLADO",
+            "cama": 5,
+            "horaToma": "2026-07-01 09:53",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {
+              "desde": "5",
+              "hasta": "4"
+            }
+          },
+          {
+            "id": "ev-tr-0007",
+            "tipo": "EVENTO",
+            "evento": "TRASLADO",
+            "cama": 5,
+            "pid": "pid-inventado-0003",
+            "horaToma": "2026-07-01 09:53",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {
+              "desde": "5",
+              "hasta": "8"
+            }
+          },
+          {
+            "id": "ev-tr-0008",
+            "tipo": "EVENTO",
+            "evento": "TRASLADO",
+            "cama": 6,
+            "horaToma": "2026-07-01 09:53",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {
+              "desde": "6",
+              "hasta": "5"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "nota": "traslado sin pid 5 → 9 (firma por iniciales de Bruno) y relleno de un traslado viejo (no mueve)",
+      "post": {
+        "accion": "sincronizar",
+        "token": "@app",
+        "paraRce": [
+          {
+            "id": "ev-tr-0009",
+            "tipo": "EVENTO",
+            "evento": "TRASLADO",
+            "cama": 5,
+            "horaToma": "2026-07-01 09:54",
+            "autor": "bruno.ensayo@inventado.test",
+            "datos": {
+              "desde": "5",
+              "hasta": "9"
+            }
+          },
+          {
+            "id": "ev-tr-0010",
+            "tipo": "EVENTO",
+            "evento": "TRASLADO",
+            "relleno": true,
+            "cama": 4,
+            "horaToma": "2026-07-01 09:55",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {
+              "desde": "4",
+              "hasta": "10"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "nota": "traslado a la cama 14, que está en rango (12 + 2 de prueba) pero no existe en CAMAS_ESTADO",
+      "post": {
+        "accion": "sincronizar",
+        "token": "@app",
+        "paraRce": [
+          {
+            "id": "ev-tr-0011",
+            "tipo": "EVENTO",
+            "evento": "TRASLADO",
+            "cama": 9,
+            "pid": "pid-inventado-0005",
+            "horaToma": "2026-07-01 09:56",
+            "autor": "ana.prueba@inventado.test",
+            "datos": {
+              "desde": "9",
+              "hasta": "14"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

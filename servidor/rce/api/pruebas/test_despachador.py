@@ -51,7 +51,7 @@ PARTE1_2I = {"GET_STATS", "GET_PIVOT", "GET_INDICADORES"}   # familia 2i, parte 
 
 def test_2a_2b_y_2c_enteras_y_las_demas_pendientes():
     pend = registro.pendientes()
-    assert "2a" not in pend and "2b" not in pend and "2c" not in pend
+    assert "2a" not in pend and "2b" not in pend and "2c" not in pend and "2e" not in pend
     portadas = set(registro.portadas())
     assert portadas >= (set(registro.FAMILIAS["2a"][1]) | set(registro.FAMILIAS["2b"][1])
                         | set(registro.FAMILIAS["2c"][1]))
@@ -60,7 +60,8 @@ def test_2a_2b_y_2c_enteras_y_las_demas_pendientes():
                  "GET_EVOS_DEL_DIA", "GET_REINTUB_N", "GET_PLANTILLAS", "PLANTILLA_GUARDAR", "PLANTILLA_RETIRAR"}
     assert portadas >= parte1_2d
     assert portadas <= set(registro.FAMILIAS["2a"][1]) | set(registro.FAMILIAS["2b"][1]) | set(
-        registro.FAMILIAS["2c"][1]) | set(registro.FAMILIAS["2d"][1]) | PARTE1_2I | set(registro.FAMILIAS["2g"][1])
+        registro.FAMILIAS["2c"][1]) | set(registro.FAMILIAS["2d"][1]) | set(registro.FAMILIAS["2e"][1]) | PARTE1_2I | set(
+        registro.FAMILIAS["2g"][1])
     assert "2g" not in pend   # familia 2g entera (equipos y stock)
     assert sum(len(v) for v in pend.values()) == 99 - len(portadas)
     assert "2d" not in pend   # parte 2: GUARDAR_EVOLUCION y ANULAR_EVENTO
@@ -73,9 +74,9 @@ def test_no_se_registra_una_accion_que_api_gs_no_tiene():
 
 @con_bases
 def test_accion_pendiente_dice_su_familia(pedir, sesion):
-    r = pedir("GET_TIMELINE", token=sesion)
+    r = pedir("GET_SUGERENCIAS", token=sesion)
     assert r == {"ok": False, "codigo": "INTERNO",
-                 "error": 'La acción "GET_TIMELINE" todavía no está en este servidor (familia 2e de la mudanza).'}
+                 "error": 'La acción "GET_SUGERENCIAS" todavía no está en este servidor (familia 2f de la mudanza).'}
 
 
 # --- Autorizar -------------------------------------------------------------------------------------------------------

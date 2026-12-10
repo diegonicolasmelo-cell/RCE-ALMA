@@ -86,6 +86,17 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 03_camas_stock | EQUIPO_FILTRO_FECHA, EQUIPO_CHECK (de día y de madrugada), GUARDAR_STOCK, AJUSTAR_STOCK, ASIGNAR_STOCK (límites, asignar, devolver, devolver de una cama que no existe) |
 | 04_endurecimientos | Diferencias deliberadas (`2g/diferencias.json`): registros dados de baja, EN_USO y reparto al editar, cama libre o inexistente, patientId ajeno, topes de tipo |
 
+## Cobertura de la familia 2e (6 escenarios, 120 pasos)
+
+| Escenario | Acciones |
+|---|---|
+| 01_lecturas | GET_TIMELINE (cama, número, sin cama), GET_PROCEDIMIENTOS, GET_HISTORIAL_PACIENTE (episodio, desde la cama, cama libre, egresado), GET_HISTORIAL_UNIDAD (evoluciones completas en columnas, gases, celular), GET_CAMBIOS_NOCHE, GET_EVALUACIONES, sin sesión |
+| 02_anexar | ANEXAR_EVENTO: validaciones, ambiguo, candado de coordinación (sin token, vencido, con sesión), dispositivos (hoy, madrugada, hacia atrás), procedimientos, prono/supino con sello del ciclo, cultivo, otro, tipo desconocido |
+| 03_anular | ANULAR_ANEXO: validaciones, sin hito, duplicados (TIMESTAMP más cercano), pronación (apaga el reloj), turno pasado sin y con coordinación, doble clic |
+| 04_escalas_hitos | EVAL_REGISTRAR (validaciones, rangos, alias, corrección con anulaId), GET_EVALUACIONES, EPISODIO_ESCALA (validaciones, correcciones), AGREGAR_HITO (solo flujos legítimos) |
+| 05_revision | Revisión de seguridad del PR #52 (diferencias deliberadas): firma ajena, `patientId` de pestaña vieja, `anulaId` que no calza, fechas inválidas y futuras, AGREGAR_HITO sin cama, en cama vacía o inexistente, con tipos del sistema, autor ajeno o fecha futura |
+| 06_revision_2 | 2ª revisión de seguridad del PR #52 (diferencias deliberadas): ANEXAR_EVENTO y ANULAR_ANEXO sobre una evolución del archivo, ANEXAR_EVENTO en cama libre sin evolución, con `patientId` de pestaña vieja, con fecha que V8 corre o futura; EPISODIO_ESCALA con `patientId` ajeno; AGREGAR_HITO con turno inventado; un ANEXAR_EVENTO de control |
+
 ## Cobertura de la familia 2i, parte 1 (7 escenarios, 32 pasos; base `_comun.json`)
 
 | Escenario | Acciones |

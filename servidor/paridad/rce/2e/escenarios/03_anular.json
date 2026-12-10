@@ -1,0 +1,272 @@
+{
+ "nombre": "03_anular",
+ "hereda": "_comun",
+ "descripcion": "ANULAR_ANEXO: sin id, inexistente, procedimiento del guardado, anexo sin hito (no borra nada), duplicados (gana el hito de TIMESTAMP más cercano), pronación anexada (apaga el reloj), turno pasado sin y con sesión de coordinación, doble clic. TIMELINE_JSON de la cama siempre reescrito.",
+ "siembra": {
+  "EVOLUCIONES": [
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-10-Dia",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-a",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "PAC_NOMBRE": "Paciente Inventada Uno",
+    "COD_PACIENTE": "COD-A",
+    "PROC_JSON": "[\"KTM\",\"IMT\",\"IMT\",\"PRONO 08:00 HRS\"]",
+    "PROC_CANTIDAD": 4,
+    "PROC_RESUMEN": "KTM, IMT, IMT, PRONO 08:00 HRS",
+    "RESP_PRONO_EVENTO": true,
+    "RESP_POS_PRONO": true,
+    "RESP_PRONO_HORA": "08:00",
+    "PRONO_INICIO_TS": "2026-12-10 08:00"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_2_2026-12-08-Noche",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-b",
+    "TURNO_KEY": "2026-12-08-Noche",
+    "FECHA": "2026-12-08",
+    "TURNO": "Noche",
+    "PAC_NOMBRE": "Paciente Inventado Dos",
+    "COD_PACIENTE": "COD-B",
+    "PROC_JSON": "[\"EMS\"]",
+    "PROC_CANTIDAD": 1,
+    "PROC_RESUMEN": "EMS"
+   }
+  ],
+  "PROCEDIMIENTOS": [
+   {
+    "ID_PROC": "proc-inv-1",
+    "ID_EVOLUCION": "CAMA_1_2026-12-10-Dia",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-a",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TIPO_PROC": "evolucion",
+    "NOMBRE_PROC": "KTM",
+    "DESCRIPCION": "",
+    "AUTOR_EMAIL": "kine.uno@inventado.test",
+    "TIMESTAMP": "2026-12-10 09:00:00"
+   },
+   {
+    "ID_PROC": "proc-inv-2",
+    "ID_EVOLUCION": "CAMA_1_2026-12-10-Dia",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-a",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TIPO_PROC": "anexo",
+    "NOMBRE_PROC": "IMT",
+    "DESCRIPCION": "",
+    "AUTOR_EMAIL": "kine.uno@inventado.test",
+    "TIMESTAMP": "2026-12-10 10:00:00"
+   },
+   {
+    "ID_PROC": "proc-inv-3",
+    "ID_EVOLUCION": "CAMA_1_2026-12-10-Dia",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-a",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TIPO_PROC": "anexo",
+    "NOMBRE_PROC": "IMT",
+    "DESCRIPCION": "",
+    "AUTOR_EMAIL": "kine.uno@inventado.test",
+    "TIMESTAMP": "2026-12-10 10:30:00"
+   },
+   {
+    "ID_PROC": "proc-inv-4",
+    "ID_EVOLUCION": "CAMA_1_2026-12-10-Dia",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-a",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TIPO_PROC": "anexo",
+    "NOMBRE_PROC": "PRONO 08:00 HRS",
+    "DESCRIPCION": "",
+    "AUTOR_EMAIL": "kine.uno@inventado.test",
+    "TIMESTAMP": "2026-12-10 08:05:00"
+   },
+   {
+    "ID_PROC": "proc-inv-5",
+    "ID_EVOLUCION": "CAMA_2_2026-12-08-Noche",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-b",
+    "FECHA": "2026-12-08",
+    "TURNO": "Noche",
+    "TIPO_PROC": "anexo",
+    "NOMBRE_PROC": "EMS",
+    "DESCRIPCION": "",
+    "AUTOR_EMAIL": "kine.uno@inventado.test",
+    "TIMESTAMP": "2026-12-08 23:00:00"
+   },
+   {
+    "ID_PROC": "proc-inv-6",
+    "ID_EVOLUCION": "CAMA_1_2026-12-10-Dia",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-a",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TIPO_PROC": "anexo",
+    "NOMBRE_PROC": "EEG",
+    "DESCRIPCION": "",
+    "AUTOR_EMAIL": "kine.uno@inventado.test",
+    "TIMESTAMP": "2026-12-10 11:00:00"
+   }
+  ],
+  "TIMELINE": [
+   {
+    "ID_HITO": "hito-inv-1",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-a",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TIPO": "anexo",
+    "TEXTO": "🔧 IMT 10:00 hrs (anexo) · KU1",
+    "AUTOR": "KU1",
+    "AUTOR_EMAIL": "kine.uno@inventado.test",
+    "TIMESTAMP": "2026-12-10 10:00:00",
+    "DATOS_JSON": ""
+   },
+   {
+    "ID_HITO": "hito-inv-2",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-a",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TIPO": "anexo",
+    "TEXTO": "🔧 IMT 10:30 hrs (anexo) · KU1",
+    "AUTOR": "KU1",
+    "AUTOR_EMAIL": "kine.uno@inventado.test",
+    "TIMESTAMP": "2026-12-10 10:30:00",
+    "DATOS_JSON": ""
+   },
+   {
+    "ID_HITO": "hito-inv-3",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-a",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TIPO": "anexo",
+    "TEXTO": "🔧 PRONO 08:00 HRS (anexo) · KU1",
+    "AUTOR": "KU1",
+    "AUTOR_EMAIL": "kine.uno@inventado.test",
+    "TIMESTAMP": "2026-12-10 08:05:00",
+    "DATOS_JSON": ""
+   },
+   {
+    "ID_HITO": "hito-inv-4",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-b",
+    "FECHA": "2026-12-08",
+    "TURNO": "Noche",
+    "TIPO": "anexo",
+    "TEXTO": "🔧 EMS (anexo) · KU1",
+    "AUTOR": "KU1",
+    "AUTOR_EMAIL": "kine.uno@inventado.test",
+    "TIMESTAMP": "2026-12-08 23:00:00",
+    "DATOS_JSON": ""
+   },
+   {
+    "ID_HITO": "hito-inv-5",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-a",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TIPO": "kine",
+    "TEXTO": "Ktm",
+    "AUTOR": "KU1",
+    "AUTOR_EMAIL": "kine.uno@inventado.test",
+    "TIMESTAMP": "2026-12-10 09:00:00",
+    "DATOS_JSON": ""
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "ANULAR_ANEXO",
+   "token": "tok-kine1",
+   "datos": {}
+  },
+  {
+   "api": "ANULAR_ANEXO",
+   "token": "tok-kine1",
+   "datos": {
+    "idProc": "proc-no-existe"
+   }
+  },
+  {
+   "api": "ANULAR_ANEXO",
+   "token": "tok-kine1",
+   "datos": {
+    "idProc": "proc-inv-1"
+   }
+  },
+  {
+   "api": "ANULAR_ANEXO",
+   "token": "tok-kine1",
+   "datos": {
+    "idProc": "proc-inv-6"
+   }
+  },
+  {
+   "api": "ANULAR_ANEXO",
+   "token": "tok-kine1",
+   "datos": {
+    "idProc": "proc-inv-3"
+   }
+  },
+  {
+   "api": "ANULAR_ANEXO",
+   "token": "tok-kine1",
+   "datos": {
+    "idProc": "proc-inv-3"
+   }
+  },
+  {
+   "api": "ANULAR_ANEXO",
+   "token": "tok-kine1",
+   "datos": {
+    "idProc": "proc-inv-4"
+   }
+  },
+  {
+   "api": "ANULAR_ANEXO",
+   "token": "tok-kine1",
+   "datos": {
+    "idProc": "proc-inv-5"
+   }
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "clave-inventada-uno"
+   }
+  },
+  {
+   "api": "ANULAR_ANEXO",
+   "token": "tok-kine1",
+   "datos": {
+    "idProc": "proc-inv-5",
+    "coordToken": "«coord:8»"
+   }
+  },
+  {
+   "api": "ANULAR_ANEXO",
+   "token": "tok-kine1",
+   "datos": {
+    "idProc": "proc-inv-2"
+   }
+  },
+  {
+   "api": "GET_TIMELINE",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1"
+   }
+  }
+ ]
+}

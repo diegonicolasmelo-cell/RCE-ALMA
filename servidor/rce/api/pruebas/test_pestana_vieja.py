@@ -292,8 +292,11 @@ def test_marcador_cruzado_en_intercambiar(pantalla):
 def test_pid_hostil_desde_la_pantalla(pantalla, accion, datos, pid):
     antes = _foto()
     r = pantalla.api(accion, {**datos, "patientId": pid})
-    assert r["ok"] is False, r
+    assert r["ok"] is False and r["codigo"] == "VALIDACION", r
     assert _foto() == antes
+    # Control: lo que se rechazó fue el pid, no el resto del pedido.
+    if accion != "DAR_ALTA":
+        assert pantalla.api(accion, {**datos, "patientId": A})["ok"] is True
 
 
 @con_bases

@@ -1,0 +1,16 @@
+{
+  "por_que": "La guardia inventa la cama 17 (de 18; p17, TOT/VM, intubada hace 13 días) y, según el escenario, la evolución del turno anterior. Se siembran 18 camas, la cama 17 ocupada y una previa de ayer-Noche (TOT/VM/PC) con 3 días de VM de un tramo anterior y 1 reintubación (el escenario «16/13»). Los escenarios sin previa o con una previa distinta no caben en una siembra fija.",
+  "camas": 18,
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "17", "OCUPADA": true, "PATIENT_ID": "p17", "NOMBRE": "Paciente Inventado 17", "FECHA_INGRESO": "${HOY-13}", "VIA_AEREA": "TOT", "SOPORTE": "VM", "MODO": "ACVC",
+        "TOT_NUMERO": "7.5", "TOT_CM_LABIO": "22", "FECHA_INICIO_VA": "${HOY-13}", "FECHA_INICIO_SOPORTE": "${HOY-13}",
+        "TS_INICIO_VA": "${HOY-13} 10:00:00", "TS_INICIO_SOPORTE": "${HOY-13} 10:00:00" }
+    ],
+    "EVOLUCIONES": [
+      { "ID_EVOLUCION": "CAMA_17_${HOY-1}-Noche", "ID_CAMA": "17", "PATIENT_ID": "p17", "TURNO_KEY": "${HOY-1}-Noche", "FECHA": "${HOY-1}", "TURNO": "Noche",
+        "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "VENT_MODO": "PC", "VENT_VIA_AEREA_FINAL": "TOT", "VENT_SOPORTE_FINAL": "VM", "VENT_MODO_FINAL": "PC",
+        "DIAS_VM_PREVIOS": 3, "N_REINTUB": 1, "PLAN_FIRMA_KINE": "ALN" }
+    ]
+  }
+}

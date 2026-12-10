@@ -1,0 +1,7 @@
+{
+  "por_que": "La guardia entra al modo coordinación con su simulado (token inventado «TK1», firma MCC) y recarga de verdad: tras el F5 la página de Django pregunta COORD_ESTADO por TK1 al servidor real ANTES de que la guardia vuelva a instalar su simulado. Se siembra esa sesión de coordinación (cuenta inventada coord1, firma MCC) para que Django la reconozca viva, como el simulado.",
+  "firma": "MCC",
+  "coord_sesiones": [
+    { "token": "TK1", "firma": "MCC", "usuario": "coord1" }
+  ]
+}

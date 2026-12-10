@@ -1,0 +1,20 @@
+{
+  "por_que": "La guardia inventa el historial de la cama 3 (p3): evoluciones de ayer Noche y de hoy Día y 3 controles de Kaptus de hoy (09:10, 10:40 con extubación, 13:00). Se siembra la cama 3 ocupada por p3 y esas filas (fechas relativas a hoy). Sus fases con otro _HIST (Exámenes, SAS/DVA, «sin Kaptus») cambian lo que contesta su servidor simulado a mitad de prueba.",
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "3", "OCUPADA": true, "PATIENT_ID": "p3", "NOMBRE": "Ñandú Inventado", "DIAGNOSTICO": "Neumonía grave", "FECHA_INGRESO": "${HOY-5}", "VIA_AEREA": "TOT", "SOPORTE": "VM" }
+    ],
+    "EVOLUCIONES": [
+      { "ID_EVOLUCION": "ev-sb-1", "ID_CAMA": "3", "PATIENT_ID": "p3", "TURNO_KEY": "${HOY-1}-Noche", "FECHA": "${HOY-1}", "TURNO": "Noche", "PLAN_FIRMA_KINE": "DEF", "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "VENT_MODO": "CPAP/PS", "VENT_PEEP": 6, "VENT_PS": 8, "VENT_FIO2": 35, "SED_GCS_TOT": 10 },
+      { "ID_EVOLUCION": "ev-sb-2", "ID_CAMA": "3", "PATIENT_ID": "p3", "TURNO_KEY": "${HOY}-Dia", "FECHA": "${HOY}", "TURNO": "Dia", "PLAN_FIRMA_KINE": "ABC", "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "CNAF", "VENT_FIO2": 30, "SED_GCS_TOT": 15, "EXT_OCURRIO": true }
+    ],
+    "KAPTUS_CONTROLES": [
+      { "ID_CONTROL": "k1", "ID_CAMA": "3", "PATIENT_ID": "p3", "FECHA": "${HOY}", "TURNO": "Dia", "TURNO_KEY": "${HOY}-Dia", "HORA_TOMA": "${HOY} 09:10", "FIRMA": "ABC", "ESTADO": "vigente",
+        "DATOS_JSON": { "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "VENT_MODO": "CPAP/PS", "VENT_PEEP": 6, "VENT_PS": 8, "VENT_FIO2": 30, "SED_GCS_TOT": 10, "KAP_FC": 98, "KAP_PAS": 112, "KAP_PAD": 58, "KAP_PAM": 76 }, "EVENTOS_JSON": [] },
+      { "ID_CONTROL": "k2", "ID_CAMA": "3", "PATIENT_ID": "p3", "FECHA": "${HOY}", "TURNO": "Dia", "TURNO_KEY": "${HOY}-Dia", "HORA_TOMA": "${HOY} 10:40", "FIRMA": "ABC", "ESTADO": "vigente",
+        "DATOS_JSON": { "VENT_VIA_AEREA": "Natural", "VENT_SOPORTE": "CNAF", "VENT_FIO2": 40, "SED_GCS_TOT": 14, "KAP_FC": 104 }, "EVENTOS_JSON": [{ "tipo": "EXTUBACION", "hora": "10:40" }] },
+      { "ID_CONTROL": "k3", "ID_CAMA": "3", "PATIENT_ID": "p3", "FECHA": "${HOY}", "TURNO": "Dia", "TURNO_KEY": "${HOY}-Dia", "HORA_TOMA": "${HOY} 13:00", "FIRMA": "ABC", "ESTADO": "vigente",
+        "DATOS_JSON": { "VENT_VIA_AEREA": "Natural", "VENT_SOPORTE": "CNAF", "VENT_FIO2": 35, "SED_GCS_TOT": 15, "KAP_FC": 92 }, "EVENTOS_JSON": [] }
+    ]
+  }
+}

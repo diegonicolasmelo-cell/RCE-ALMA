@@ -1,0 +1,11 @@
+{
+  "por_que": "Su servidor simulado tiene el ventilador vm1 «AVEA-01» y una falla previa «No entrega volumen» (2026-07-28, firma D. Melo); se siembra el ventilador y esa falla para que la guardia vea el historial y pueda registrar una nueva.",
+  "filas": {
+    "VENTILADORES": [
+      { "ID_VM": "vm1", "NOMBRE": "AVEA-01", "ESTADO": "Operativo", "ACTIVO": true, "UBIC_TIPO": "BODEGA", "UBIC_DETALLE": "" }
+    ],
+    "FALLAS_VM": [
+      { "ID_FALLA": "f1", "ID_VM": "vm1", "NOMBRE_VM": "AVEA-01", "TIMESTAMP": "2026-07-28 09:00", "FECHA": "2026-07-28", "DESCRIPCION": "No entrega volumen", "FOTO_URL": "https://drive.test/f/1", "FIRMA": "D. Melo", "AUTOR_EMAIL": "melo@inventado.test" }
+    ]
+  }
+}

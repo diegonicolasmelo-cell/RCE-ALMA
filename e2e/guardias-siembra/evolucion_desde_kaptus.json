@@ -1,0 +1,62 @@
+{
+  "por_que": "La guardia inventa la cama 4 (p4, TOT/VM), una previa con ACVC/PEEP 10/FiO2 60/SAS 2/GCS 1-1/DVA media y, en su escenario 2, un control del celular de las 10:40 (CPAP/PS, PEEP 6, PS 8, FiO2 35, GCS 3/6, SAS 4) sin DVA. Se siembran cama, previa y control en el turno en curso.",
+  "filas": {
+    "CAMAS_ESTADO": [
+      {
+        "ID_CAMA": "4",
+        "OCUPADA": true,
+        "PATIENT_ID": "p4",
+        "NOMBRE": "Prueba Inventada",
+        "FECHA_INGRESO": "${HOY-5}",
+        "VIA_AEREA": "TOT",
+        "SOPORTE": "VM",
+        "MODO": "ACVC"
+      }
+    ],
+    "EVOLUCIONES": [
+      {
+        "ID_EVOLUCION": "CAMA_4_${HOY-3}-Noche",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "TURNO_KEY": "${HOY-3}-Noche",
+        "FECHA": "${HOY-3}",
+        "TURNO": "Noche",
+        "VENT_VIA_AEREA": "TOT",
+        "VENT_SOPORTE": "VM",
+        "VENT_MODO": "ACVC",
+        "VENT_PEEP": 10,
+        "VENT_FIO2": 60,
+        "VENT_VT": 450,
+        "VENT_FR": 18,
+        "SED_SAS": "2",
+        "SED_GCS_O": "1",
+        "SED_GCS_M": "1",
+        "HEMO_DVA": "DVA dosis media"
+      }
+    ],
+    "KAPTUS_CONTROLES": [
+      {
+        "ID_CONTROL": "KC-d1",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "FECHA": "${FECHA_TURNO}",
+        "TURNO": "${TURNO}",
+        "TURNO_KEY": "${TURNO_KEY}",
+        "HORA_TOMA": "${FECHA_TURNO} 10:40",
+        "FIRMA": "KIN",
+        "ESTADO": "vigente",
+        "DATOS_JSON": {
+          "VENT_VIA_AEREA": "TOT",
+          "VENT_SOPORTE": "VM",
+          "VENT_MODO": "CPAP/PS",
+          "VENT_PEEP": 6,
+          "VENT_PS": 8,
+          "VENT_FIO2": 35,
+          "SED_GCS_O": 3,
+          "SED_GCS_M": 6,
+          "SED_SAS": 4
+        }
+      }
+    ]
+  }
+}

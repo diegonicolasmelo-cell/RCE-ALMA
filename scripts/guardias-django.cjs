@@ -11,8 +11,12 @@
  *     --sin-csp          diagnóstico: Chromium ignora la CSP de /rce/
  *     --sin-espejo       no hace la tercera vuelta
  *     --config K=V,…     diagnóstico: filas de CONFIG antes que las de Django (p. ej. TEXTO_CONCISO=FALSE)
+ *     --sin-siembra      diagnóstico: no usa e2e/guardias-siembra/<guardia>.json (solo kinesióloga y camas libres)
+ *     --traza            imprime el espía de cada guardia: por cada POST /rce/api, acción, NOMBRES de los campos y forma de
+ *                        la respuesta (claves y largos) u código de error; nunca valores (también va en --json, campo `espia`)
+ *     --sin-espia        diagnóstico: el gancho no anota los POST /rce/api en el google.script.run de la guardia
  *     --json <archivo>   resultado por guardia
- *     --servir [--camas N] [--firma X]  depuración: deja un Django sembrado arriba e imprime las variables del gancho
+ *     --servir [--guardia G | --camas N] [--firma X]  depuración: deja un Django sembrado arriba e imprime las variables del gancho
  *
  * Por cada guardia (modo django): copia una base SQLite sembrada (e2e/guardias-sembrar.py: kinesióloga de ensayo con
  * PIN y doce camas libres; datos INVENTADOS), levanta `manage.py runserver` sobre esa copia y corre la guardia con
@@ -20,7 +24,11 @@
  * `file://…/v2/index.html` de Diego por `http://…/rce/`. El `api()` de la página va entonces a `/rce/api` (el
  * adaptador), no al `google.script.run` simulado de la guardia. Lo que la guardia evalúa en Node (sus `.gs` y su
  * `sim/sim_srv.js`) sigue siendo el código de Diego: la paridad del servidor la cubre `scripts/rce-oraculo.cjs`.
- * «Sembrar la base en vez de DB»: cada guardia parte con las camas de su GET_CONFIG_UI simulado (NUM_CAMAS).
+ * «Sembrar la base en vez de DB»: cada guardia parte con las camas de su GET_CONFIG_UI simulado (NUM_CAMAS) y, si
+ * existe, con su siembra propia versionada `e2e/guardias-siembra/<guardia>.json` (camas ocupadas, historia, celular,
+ * stock, plantillas, CONFIG, firma; todo inventado; formato en e2e/guardias-sembrar.py). La firma de la sesión es la
+ * de la siembra, o la única que la guardia escribe en su formulario (`fFirma…value = 'X'`), o la que Django rechazó.
+ * Espía en paralelo (gancho): cada POST /rce/api también se anota en el google.script.run simulado de la guardia.
  * Vueltas: 1) Django tal cual. 2) firma: si Django rechazó «No puedes firmar como X» (la firma la pone la sesión), se
  * repite con la sesión de una kinesióloga de firma X. 3) espejo: lo que aún no pasa se repite con la página de Django
  * (adaptador, filtro, CSP, sesión) pero contestando cada POST /rce/api con el servidor simulado de la guardia; si así
@@ -53,6 +61,10 @@ const PARALELO = Math.max(1, Number(arg("paralelo", 4)) || 4);
 const SIN_CSP = !!arg("sin-csp", false);
 const JSON_SALIDA = arg("json", "");
 const CONFIG_EXTRA = arg("config", "") ? String(arg("config")) : "";
+const SIN_SIEMBRA = !!arg("sin-siembra", false);
+const SIN_ESPIA = !!arg("sin-espia", false);
+const TRAZA = !!arg("traza", false);
+const SIEMBRAS = path.join(RAIZ, "e2e", "guardias-siembra");
 const TIEMPO_GUARDIA = Number(process.env.PUENTE_TIEMPO_MS || 240000);
 const CORREO = "kine.guardias@inventado.test", PIN = "1357";
 const CHECKS = path.join(DIEGO, "build", "checks");
@@ -116,6 +128,7 @@ function correrGuardia(nombre, extraEnv) {
         ok: lineas.filter((l) => /^\s*(✅|✓)/.test(l)).length,
         fallos: lineas.filter((l) => /^\s*(❌|✗)/.test(l)).map((l) => l.trim().slice(0, 300)),
         rechazos: [...new Set(lineas.filter((l) => l.startsWith("[puente] /rce/api ")).map((l) => l.slice(9)))],
+        espia: lineas.filter((l) => l.startsWith("[espia] ")).map((l) => l.slice(8)),
         cola: lineas.filter(Boolean).slice(-8).join("\n").slice(-1500),
       });
     });
@@ -128,9 +141,24 @@ function camasDeGuardia(nombre) {
   return m ? Number(m[1]) : 12;
 }
 
-function plantilla(tmp, camas, firma) {
+/** La siembra versionada de la guardia (e2e/guardias-siembra/<guardia>.json), o "" si no tiene. */
+function siembraDe(nombre) {
+  const f = path.join(SIEMBRAS, nombre + ".json");
+  return !SIN_SIEMBRA && fs.existsSync(f) ? f : "";
+}
+
+/** La firma con que la guardia guarda: la de su siembra o, si escribe UNA sola firma en el formulario, esa. */
+function firmaDeGuardia(nombre) {
+  const siembra = siembraDe(nombre);
+  if (siembra) { const f = JSON.parse(fs.readFileSync(siembra, "utf8")).firma; if (f) return f; }
+  const src = fs.readFileSync(path.join(CHECKS, nombre + ".js"), "utf8");
+  const firmas = new Set([...src.matchAll(/fFirma'\)\.value\s*=\s*'([^']+)'/g)].map((m) => m[1]));
+  return firmas.size === 1 ? [...firmas][0] : "";
+}
+
+function plantilla(tmp, camas, firma, siembra) {
   fs.mkdirSync(tmp, { recursive: true });
-  const env = { ...entorno(tmp), PUENTE_CAMAS: String(camas), PUENTE_FIRMA: firma || "", PUENTE_CONFIG: CONFIG_EXTRA };
+  const env = { ...entorno(tmp), PUENTE_CAMAS: String(camas), PUENTE_FIRMA: firma || "", PUENTE_CONFIG: CONFIG_EXTRA, PUENTE_SIEMBRA: siembra || "" };
   const manage = (a) => execFileSync(PY, ["manage.py", ...a], { cwd: SRV, env, encoding: "utf8" });
   manage(["migrate", "-v0"]);
   manage(["migrate", "--database", "rce", "-v0"]);
@@ -138,23 +166,25 @@ function plantilla(tmp, camas, firma) {
   return tmp;
 }
 const PLANTILLAS = new Map();
-function plantillaPara(camas, firma) {
-  const clave = camas + "|" + (firma || "");
-  if (!PLANTILLAS.has(clave)) PLANTILLAS.set(clave, plantilla(fs.mkdtempSync(path.join(os.tmpdir(), "guardias-plantilla-")), camas, firma));
+function plantillaPara(camas, firma, siembra) {
+  const clave = camas + "|" + (firma || "") + "|" + (siembra || "");
+  if (!PLANTILLAS.has(clave)) PLANTILLAS.set(clave, plantilla(fs.mkdtempSync(path.join(os.tmpdir(), "guardias-plantilla-")), camas, firma, siembra));
   return PLANTILLAS.get(clave);
 }
 
 async function unaGuardia(nombre, espejo, firma) {
   if (MODO === "file") return correrGuardia(nombre, { PUENTE_SIN_CSP: "" });
   const camas = camasDeGuardia(nombre);
-  const base = plantillaPara(camas, firma);
+  const siembra = siembraDe(nombre);
+  const base = plantillaPara(camas, firma || firmaDeGuardia(nombre), siembra);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "guardia-" + nombre + "-"));
   for (const f of ["default.sqlite3", "rce.sqlite3"]) fs.copyFileSync(path.join(base, f), path.join(tmp, f));
   const dj = await levantarDjango(tmp);
   try {
     const r = await correrGuardia(nombre, { PUENTE_BASE: dj.base, PUENTE_INDEX: INDEX, PUENTE_CORREO: CORREO, PUENTE_PIN: PIN,
-      PUENTE_SIN_CSP: SIN_CSP ? "1" : "", PUENTE_ESPEJO: espejo ? "1" : "" });
+      PUENTE_SIN_CSP: SIN_CSP ? "1" : "", PUENTE_ESPEJO: espejo ? "1" : "", PUENTE_ESPIA: SIN_ESPIA ? "0" : "1" });
     r.camas = camas;
+    r.siembra = siembra ? path.relative(RAIZ, siembra) : "";
     r.apiDjango = (dj.log().match(/"POST \/rce\/api HTTP/g) || []).length;
     r.logDjango = dj.log().split("\n").filter((l) => /Traceback|Error|"\s5\d\d\s/.test(l)).slice(0, 6).join("\n");
     return r;
@@ -181,7 +211,10 @@ function linea(r, etiqueta) {
   const via = MODO === "django" ? (r.django ? `, ${r.django} carga(s) desde Django, ${r.apiDjango} POST /rce/api` : ", NO abrió la pantalla de Django") : "";
   console.log(`${etiqueta} ${r.nombre} (${r.ok} ✅, ${r.fallos.length} ❌, ${Math.round((r.ms || 0) / 1000)} s${via})`);
   if (r.codigo !== 0) for (const f of r.fallos.slice(0, 4)) console.log("          " + f);
-  if (r.codigo !== 0) for (const f of (r.rechazos || []).slice(0, 4)) console.log("          Django: " + f);
+  // Los rechazos de Django se muestran también cuando la guardia pasa: con el espía en paralelo una guardia que solo
+  // mira el sobre pasa aunque Django lo haya rechazado, y eso no se puede esconder.
+  for (const f of (r.rechazos || []).slice(0, r.codigo !== 0 ? 4 : 8)) console.log("          Django rechazó: " + f);
+  if (TRAZA) for (const f of r.espia || []) console.log("          espía: " + f);
 }
 
 (async () => {
@@ -197,7 +230,9 @@ function linea(r, etiqueta) {
   if (arg("servir", false)) {
     // Depuración: deja un Django sembrado arriba para correr a mano `PUENTE_BASE=… node -r <gancho> <guardia o script>`.
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "guardias-servir-"));
-    const base = plantillaPara(Number(arg("camas", 12)) || 12, arg("firma", "") || "");
+    const g = arg("guardia", "") ? String(arg("guardia")) : "";
+    const base = g ? plantillaPara(camasDeGuardia(g), arg("firma", "") || firmaDeGuardia(g), siembraDe(g))
+      : plantillaPara(Number(arg("camas", 12)) || 12, arg("firma", "") || "");
     for (const f of ["default.sqlite3", "rce.sqlite3"]) fs.copyFileSync(path.join(base, f), path.join(tmp, f));
     const dj = await levantarDjango(tmp);
     console.log(`PUENTE_BASE=${dj.base} PUENTE_INDEX=${INDEX} PUENTE_CORREO=${CORREO} PUENTE_PIN=${PIN}`);
@@ -211,7 +246,8 @@ function linea(r, etiqueta) {
   const resultados = await enParalelo(lista, (g) => unaGuardia(g, false));
   for (const r of resultados) {
     r.estado = r.codigo === 0 ? (MODO === "django" && !r.django ? "no aplica" : "pasa") : "no pasa";
-    linea(r, r.estado === "pasa" ? "PASA     " : r.estado === "no aplica" ? "NO APLICA" : "NO PASA  ");
+    if (r.estado === "pasa" && (r.rechazos || []).length) r.conRechazos = true;
+    linea(r, r.estado === "pasa" ? (r.conRechazos ? "PASA (*) " : "PASA     ") : r.estado === "no aplica" ? "NO APLICA" : "NO PASA  ");
   }
   // Segunda vuelta (firma): el servidor exige que la firma sea la de la sesión (regla de la casa); si Django rechazó
   // «No puedes firmar como X» con una sola X, se vuelve a correr con la sesión de una kinesióloga de firma X.
@@ -244,7 +280,7 @@ function linea(r, etiqueta) {
   }
   for (const t of PLANTILLAS.values()) fs.rmSync(t, { recursive: true, force: true });
   const n = (f) => resultados.filter(f).length;
-  console.log(`\n${n((r) => r.estado === "pasa")} pasan, ${n((r) => r.estado === "pasa con la firma de la guardia")} pasan con la firma de la guardia en la sesión, ${n((r) => r.estado === "no pasa")} no pasan` +
+  console.log(`\n${n((r) => r.estado === "pasa")} pasan (${n((r) => r.estado === "pasa" && r.conRechazos)} con algún rechazo de Django, marcadas (*): revisar si es el que la guardia provoca), ${n((r) => r.estado === "pasa con la firma de la guardia")} pasan con la firma de la guardia en la sesión, ${n((r) => r.estado === "no pasa")} no pasan` +
     (reintentar.length ? ` (${n((r) => r.espejo && r.espejo.codigo === 0)} de ellas pasan en espejo)` : "") +
     `, ${n((r) => r.estado === "no aplica")} no aplican (de ${resultados.length}).`);
   if (JSON_SALIDA) fs.writeFileSync(String(JSON_SALIDA), JSON.stringify({ modo: MODO, sinCsp: SIN_CSP, resultados }, null, 1));

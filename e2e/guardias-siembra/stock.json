@@ -1,0 +1,23 @@
+{
+  "por_que": "La guardia inventa en su servidor simulado 3 tipos de stock sin numerar (Aerogen ×10 repartido en camas 3 y 7, Nihon ×5, Dräger ×4 de baja), 3 ventiladores en la cama 3 y el historial de s1 (baja por membrana); se siembra todo eso, la firma DMV y la cama 5 ocupada (la guardia reparte ahí una unidad).",
+  "firma": "DMV",
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "5", "OCUPADA": true, "PATIENT_ID": "p5", "NOMBRE": "Quillay Inventado", "FECHA_INGRESO": "${HOY-5}", "VIA_AEREA": "Natural", "SOPORTE": "Ambiente" }
+    ],
+    "STOCK_EQUIPOS": [
+      { "ID_STOCK": "s1", "NOMBRE": "Aerogen Pro-X", "MARCA": "Aerogen", "MODELO": "Pro-X", "CATEGORIA": "Nebulización", "CANTIDAD": 10, "ESTADO": "Operativo", "ACTIVO": true, "OBS": "Nebulizador de malla · sin numerar", "TIMESTAMP": "2026-07-31 09:00", "ASIGNACION_JSON": { "3": 1, "7": 2 } },
+      { "ID_STOCK": "s2", "NOMBRE": "Capnógrafo Nihon Kohden", "MARCA": "Nihon Kohden", "CATEGORIA": "Capnografía", "CANTIDAD": 5, "ESTADO": "Operativo", "ACTIVO": true, "TIMESTAMP": "2026-07-31 09:00", "ASIGNACION_JSON": {} },
+      { "ID_STOCK": "s3", "NOMBRE": "Capnógrafo Dräger", "MARCA": "Dräger", "CATEGORIA": "Capnografía", "CANTIDAD": 4, "ESTADO": "De baja", "ACTIVO": true, "OBS": "No se ocupan", "TIMESTAMP": "2026-07-31 09:00", "ASIGNACION_JSON": {} }
+    ],
+    "MOVIMIENTOS_STOCK": [
+      { "ID_MOV": "m1", "ID_STOCK": "s1", "NOMBRE": "Aerogen Pro-X", "TIMESTAMP": "2026-07-31 09:00", "FECHA": "2026-07-31", "DELTA": 10, "CANTIDAD_FINAL": 10, "MOTIVO": "Carga inicial", "DETALLE": "", "FIRMA": "DMV" },
+      { "ID_MOV": "m2", "ID_STOCK": "s1", "NOMBRE": "Aerogen Pro-X", "TIMESTAMP": "2026-07-31 09:30", "FECHA": "2026-08-01", "DELTA": -1, "CANTIDAD_FINAL": 9, "MOTIVO": "Dado de baja / falla", "DETALLE": "membrana", "FIRMA": "DMV" }
+    ],
+    "VENTILADORES": [
+      { "ID_VM": "v1", "NOMBRE": "PB 1", "ACTIVO": true, "UBIC_TIPO": "CAMA", "UBIC_DETALLE": "3", "ESTADO": "Operativo" },
+      { "ID_VM": "v2", "NOMBRE": "V60 Nº1", "ACTIVO": true, "UBIC_TIPO": "CAMA", "UBIC_DETALLE": "3", "ESTADO": "Operativo" },
+      { "ID_VM": "v3", "NOMBRE": "Airvo2 Nº3", "ACTIVO": true, "UBIC_TIPO": "CAMA", "UBIC_DETALLE": "3", "ESTADO": "Operativo" }
+    ]
+  }
+}

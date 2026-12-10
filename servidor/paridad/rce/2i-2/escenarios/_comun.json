@@ -18,7 +18,19 @@
     "NOMBRE": "Kine Uno Inventada",
     "EMAIL": "kine.uno@inventado.test",
     "ACTIVO": true
+   },
+   {
+    "FIRMA": "MCC",
+    "NOMBRE": "Coordinadora Inventada",
+    "EMAIL": "mcc@inventado.test",
+    "ACTIVO": true
    }
   ]
+ },
+ "coordinacion": {
+  "coord1": {
+   "clave": "clave-inventada-uno",
+   "correo": "mcc@inventado.test"
+  }
  }
 }

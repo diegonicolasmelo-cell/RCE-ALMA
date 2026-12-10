@@ -6,8 +6,10 @@ Con él encendido NINGUNA escritura entra por las puertas de Django, y la pantal
   cortada hasta que alguien la declare lectura.
 - `/movil/exec`: toda acción del celular que no esté en MOVIL_LECTURAS responde `OCUPADO_REINTENTAR` (la app de hoy deja el
   registro en su cola y reintenta: diseño 7.1, paso 2). login, definirPin y las lecturas siguen.
-Las lecturas solo escriben lo que no es dato clínico: el registro de accesos (6.3), AUDIT_LOG de GENERAR_REM y la
-sesión de coordinación. GET_BOOT no anota la «versión vista» del buzón mientras dure (escribiría NOTIFICACIONES)."""
+Las lecturas solo escriben lo que no es dato clínico: el registro de accesos (6.3), la sesión de coordinación y, en
+GENERAR_REM, su fila de AUDIT_LOG y la fila del mes en ESTADISTICAS_REM (upsert: el informe derivado, que se rehace
+igual desde las evoluciones o el celular). GET_BOOT no anota la «versión vista» del buzón mientras dure (escribiría
+NOTIFICACIONES)."""
 from django.conf import settings
 
 CODIGO = "SOLO_LECTURA"
@@ -33,7 +35,7 @@ LECTURAS_NO_GET = frozenset((
     "WHOAMI",
     "COORD_ESTADO", "COORD_ENTRAR", "COORD_SALIR",   # sesión de coordinación (base default), no datos clínicos
     "COORD_FICHA", "COORD_SUPERVISIONES",           # lecturas de coordinación
-    "GENERAR_REM",                                  # informe: solo deja su fila de AUDIT_LOG
+    "GENERAR_REM",                                  # informe: AUDIT_LOG y upsert de su mes en ESTADISTICAS_REM
 ))
 LECTURAS = LECTURAS_GET | LECTURAS_NO_GET
 ESCRITURAS = frozenset((

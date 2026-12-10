@@ -1,0 +1,709 @@
+{
+ "04_endurecimientos": [
+  {
+   "paso": 0,
+   "ruta": "",
+   "motivo": "Endurecimiento 2g: un ventilador dado de baja no se edita. Diego lo reactivaba en silencio (ACTIVO: true, ESTADO sigue «De baja»).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "El ventilador está dado de baja.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 2,
+   "ruta": "",
+   "motivo": "Endurecimiento 2g: un ventilador ya dado de baja no se vuelve a bajar (Diego dejaba otro movimiento «BAJA DE INVENTARIO»).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "El ventilador ya está dado de baja.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 3,
+   "ruta": "",
+   "motivo": "Endurecimiento 2g: no se registra una falla a un ventilador dado de baja (Diego le pisaba el estado «De baja» con «Con falla»).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "El ventilador está dado de baja.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 6,
+   "ruta": "",
+   "motivo": "Endurecimiento 2g: un tipo de stock dado de baja no se ajusta (registro archivado).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "Ese equipo de stock está dado de baja.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 7,
+   "ruta": "",
+   "motivo": "Endurecimiento 2g: un tipo de stock dado de baja no se asigna a camas.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "Ese equipo de stock está dado de baja.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 8,
+   "ruta": "",
+   "motivo": "Regla de la casa (cama bajo candado): asignar stock a una cama libre se rechaza; Diego no miraba la cama.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "La cama 4 no tiene paciente: no se le asignan equipos.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 9,
+   "ruta": "",
+   "motivo": "Regla de la casa (cama bajo candado): asignar stock a una cama que no existe se rechaza; Diego la anotaba en el reparto.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "Cama no encontrada.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 10,
+   "ruta": "",
+   "motivo": "Regla de la casa: un patientId del cliente distinto del de la cama se rechaza (en Diego el paso falla antes, por el stock agotado en los pasos 8 y 9).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "La cama 3 tiene otro paciente: recarga la lista.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 11,
+   "ruta": "",
+   "motivo": "Regla de la casa (cama bajo candado): EQUIPO_FILTRO_FECHA con un patientId de otro paciente se rechaza; Diego no lo miraba.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "La cama 3 tiene otro paciente: recarga la lista.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 13,
+   "ruta": "",
+   "motivo": "Topes 2g: idVm solo texto (Diego hacía String(7) y respondía «no encontrado»).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "El campo «idVm» debe ser texto.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 14,
+   "ruta": "",
+   "motivo": "Topes 2g: movimientos tiene que ser una lista de objetos (Diego respondía INTERNO: movs.forEach is not a function).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "El campo «movimientos» debe ser una lista de movimientos.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 15,
+   "ruta": "data",
+   "motivo": "Consecuencia de los pasos 4 a 10: el reparto de STK-1 se conserva al editar (Diego lo borraba), STK-2 no se asignó a las camas 4 y 99, STK-3 sigue de baja.",
+   "esperadoDjango": [
+    {
+     "id": "STK-1",
+     "nombre": "Aerogen Pro-X",
+     "marca": "Aerogen",
+     "modelo": "Pro-X",
+     "categoria": "APOYO",
+     "cantidad": 5,
+     "asignacion": {
+      "3": 1,
+      "7": 2
+     },
+     "enUso": 3,
+     "disponible": 2,
+     "estado": "Operativo",
+     "obs": "Revisado (inventado)",
+     "ultimo": {
+      "fecha": "2026-12-02",
+      "delta": 0,
+      "motivo": "Asignado a cama",
+      "firma": "KU1"
+     }
+    },
+    {
+     "id": "STK-2",
+     "nombre": "Capnógrafo portátil",
+     "marca": "",
+     "modelo": "",
+     "categoria": "APOYO",
+     "cantidad": 2,
+     "asignacion": {},
+     "enUso": 0,
+     "disponible": 2,
+     "estado": "Operativo",
+     "obs": "",
+     "ultimo": null
+    }
+   ]
+  },
+  {
+   "paso": 16,
+   "ruta": "data",
+   "motivo": "Consecuencia de los pasos 0 a 3: Avea 1 sigue de baja con sus datos y PB 840 10 conserva «en uso» tras editar sus metadatos (Diego lo borraba).",
+   "esperadoDjango": [
+    {
+     "id": "VM-D1",
+     "nombre": "Airvo 2 1",
+     "marca": "Fisher",
+     "modelo": "Airvo 2",
+     "ubicTipo": "PRESTAMO",
+     "ubicDetalle": "Urgencias",
+     "fechaUbicacion": "2026-12-02",
+     "estado": "Operativo",
+     "activo": true,
+     "obs": "",
+     "fechaMant": "",
+     "fechaMantProx": "",
+     "categoria": "CNAF",
+     "deCama": false,
+     "enUso": false
+    },
+    {
+     "id": "VM-Z9",
+     "nombre": "Avea 1",
+     "marca": "Avea",
+     "modelo": "Avea",
+     "serie": "",
+     "inventario": "",
+     "anio": "",
+     "ubicTipo": "BODEGA",
+     "ubicDetalle": "",
+     "fechaUbicacion": "2026-10-01",
+     "estado": "De baja",
+     "activo": false,
+     "obs": "Sin calibración (inventado)",
+     "fechaMant": "",
+     "fechaMantProx": "",
+     "categoria": "VM",
+     "deCama": true,
+     "enUso": false
+    },
+    {
+     "id": "VM-E1",
+     "nombre": "Capnógrafo 1",
+     "marca": "Nihon",
+     "modelo": "OLG",
+     "ubicTipo": "PASILLO",
+     "ubicDetalle": "",
+     "fechaUbicacion": "2026-12-03",
+     "estado": "En mantención",
+     "activo": true,
+     "obs": "",
+     "fechaMant": "",
+     "fechaMantProx": "",
+     "categoria": "APOYO",
+     "deCama": false,
+     "enUso": false
+    },
+    {
+     "id": "VM-E2",
+     "nombre": "MR850 3",
+     "marca": "Fisher",
+     "modelo": "MR850",
+     "ubicTipo": "EQUIPOS",
+     "ubicDetalle": "",
+     "fechaUbicacion": "2026-12-03",
+     "estado": "Operativo",
+     "activo": true,
+     "obs": "",
+     "fechaMant": "",
+     "fechaMantProx": "",
+     "categoria": "APOYO",
+     "deCama": false,
+     "enUso": false
+    },
+    {
+     "id": "VM-A2",
+     "nombre": "PB 840 9",
+     "marca": "Puritan Bennett",
+     "modelo": "840",
+     "ubicTipo": "BODEGA",
+     "ubicDetalle": "",
+     "fechaUbicacion": "2026-11-20",
+     "estado": "Operativo",
+     "activo": true,
+     "obs": "",
+     "fechaMant": "",
+     "fechaMantProx": "2027-01-15",
+     "categoria": "VM",
+     "deCama": true,
+     "enUso": false
+    },
+    {
+     "id": "VM-A1",
+     "nombre": "PB 840 10",
+     "marca": "",
+     "modelo": "",
+     "serie": "",
+     "inventario": "",
+     "anio": "",
+     "ubicTipo": "CAMA",
+     "ubicDetalle": "3",
+     "fechaUbicacion": "2026-12-01",
+     "estado": "Operativo",
+     "activo": true,
+     "obs": "Revisado (inventado)",
+     "fechaMant": "",
+     "fechaMantProx": "",
+     "categoria": "VM",
+     "deCama": true,
+     "enUso": true
+    },
+    {
+     "id": "VM-B1",
+     "nombre": "Servo U 2",
+     "marca": "Maquet",
+     "modelo": "Servo-u",
+     "ubicTipo": "CAMA",
+     "ubicDetalle": "5",
+     "fechaUbicacion": "2026-12-05",
+     "estado": "Operativo",
+     "activo": true,
+     "obs": "",
+     "fechaMant": "",
+     "fechaMantProx": "",
+     "categoria": "VM",
+     "deCama": true,
+     "enUso": false
+    },
+    {
+     "id": "VM-C1",
+     "nombre": "V60 1",
+     "marca": "Philips",
+     "modelo": "V60",
+     "ubicTipo": "CAMA",
+     "ubicDetalle": "6",
+     "fechaUbicacion": "2026-12-07",
+     "estado": "Operativo",
+     "activo": true,
+     "obs": "",
+     "fechaMant": "",
+     "fechaMantProx": "",
+     "categoria": "VNI",
+     "deCama": false,
+     "enUso": true
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "Las escrituras rechazadas por los endurecimientos se auditan como <ACCION>_RECHAZADO con el mensaje (Diego las auditaba como hechas); el lote con movimientos que no son lista también (en Diego fue INTERNO, que no se audita).",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_VENTILADOR_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "VM-Z9",
+     "PATIENT_ID": "",
+     "RESUMEN": "El ventilador está dado de baja."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_VENTILADOR",
+     "ENTIDAD": "VENTILADORES",
+     "ID_ENTIDAD": "VM-A1",
+     "PATIENT_ID": "",
+     "RESUMEN": "editar"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "BAJA_VENTILADOR_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "El ventilador ya está dado de baja."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "REGISTRAR_FALLA_VM_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "El ventilador está dado de baja."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_STOCK",
+     "ENTIDAD": "STOCK_EQUIPOS",
+     "ID_ENTIDAD": "STK-1",
+     "PATIENT_ID": "",
+     "RESUMEN": "editar"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_STOCK",
+     "ENTIDAD": "STOCK_EQUIPOS",
+     "ID_ENTIDAD": "STK-3",
+     "PATIENT_ID": "",
+     "RESUMEN": "editar"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "AJUSTAR_STOCK_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "STK-3",
+     "PATIENT_ID": "",
+     "RESUMEN": "Ese equipo de stock está dado de baja."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ASIGNAR_STOCK_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "3",
+     "PATIENT_ID": "",
+     "RESUMEN": "Ese equipo de stock está dado de baja."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ASIGNAR_STOCK_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "4",
+     "PATIENT_ID": "",
+     "RESUMEN": "La cama 4 no tiene paciente: no se le asignan equipos."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ASIGNAR_STOCK_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "99",
+     "PATIENT_ID": "",
+     "RESUMEN": "Cama no encontrada."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "ASIGNAR_STOCK_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "3",
+     "PATIENT_ID": "pid-inventado-otro",
+     "RESUMEN": "La cama 3 tiene otro paciente: recarga la lista."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "EQUIPO_FILTRO_FECHA_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "3",
+     "PATIENT_ID": "pid-inventado-otro",
+     "RESUMEN": "La cama 3 tiene otro paciente: recarga la lista."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "EQUIPO_FILTRO_FECHA",
+     "ENTIDAD": "CAMAS_ESTADO",
+     "ID_ENTIDAD": "3",
+     "PATIENT_ID": "",
+     "RESUMEN": "HME cama 3: 2026-12-10"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "MOVER_VENTILADOR_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "El campo «idVm» debe ser texto."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "MOVER_VENTILADORES_LOTE_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "El campo «movimientos» debe ser una lista de movimientos."
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.VENTILADORES",
+   "motivo": "Avea 1 (de baja) no se edita, no se rebaja ni recibe la falla; PB 840 10 conserva EN_USO al editar sus metadatos (el upsert reescribe la fila entera y Diego lo borraba).",
+   "esperadoDjango": [
+    {
+     "ID_VM": "VM-A1",
+     "NOMBRE": "PB 840 10",
+     "MARCA": "",
+     "MODELO": "",
+     "NUM_SERIE": "",
+     "NUM_INVENTARIO": "",
+     "ANIO_ADQ": "",
+     "UBIC_TIPO": "CAMA",
+     "UBIC_DETALLE": "3",
+     "FECHA_UBICACION": "2026-12-01",
+     "ESTADO": "Operativo",
+     "ACTIVO": true,
+     "OBS": "Revisado (inventado)",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "FECHA_MANT": "",
+     "FECHA_MANT_PROX": "",
+     "CATEGORIA": "VM",
+     "EN_USO": true
+    },
+    {
+     "ID_VM": "VM-A2",
+     "NOMBRE": "PB 840 9",
+     "MARCA": "Puritan Bennett",
+     "MODELO": "840",
+     "NUM_SERIE": "",
+     "NUM_INVENTARIO": "",
+     "ANIO_ADQ": "",
+     "UBIC_TIPO": "BODEGA",
+     "UBIC_DETALLE": "",
+     "FECHA_UBICACION": "2026-11-20",
+     "ESTADO": "Operativo",
+     "ACTIVO": true,
+     "OBS": "",
+     "TIMESTAMP": "2026-11-20 09:00:00",
+     "FECHA_MANT": "",
+     "FECHA_MANT_PROX": "2027-01-15",
+     "CATEGORIA": "",
+     "EN_USO": false
+    },
+    {
+     "ID_VM": "VM-B1",
+     "NOMBRE": "Servo U 2",
+     "MARCA": "Maquet",
+     "MODELO": "Servo-u",
+     "NUM_SERIE": "",
+     "NUM_INVENTARIO": "",
+     "ANIO_ADQ": "",
+     "UBIC_TIPO": "CAMA",
+     "UBIC_DETALLE": "5",
+     "FECHA_UBICACION": "2026-12-05",
+     "ESTADO": "Operativo",
+     "ACTIVO": true,
+     "OBS": "",
+     "TIMESTAMP": "2026-12-05 09:00:00",
+     "FECHA_MANT": "",
+     "FECHA_MANT_PROX": "",
+     "CATEGORIA": "VM",
+     "EN_USO": false
+    },
+    {
+     "ID_VM": "VM-C1",
+     "NOMBRE": "V60 1",
+     "MARCA": "Philips",
+     "MODELO": "V60",
+     "NUM_SERIE": "",
+     "NUM_INVENTARIO": "",
+     "ANIO_ADQ": "",
+     "UBIC_TIPO": "CAMA",
+     "UBIC_DETALLE": "6",
+     "FECHA_UBICACION": "2026-12-07",
+     "ESTADO": "Operativo",
+     "ACTIVO": true,
+     "OBS": "",
+     "TIMESTAMP": "2026-12-07 09:00:00",
+     "FECHA_MANT": "",
+     "FECHA_MANT_PROX": "",
+     "CATEGORIA": "",
+     "EN_USO": true
+    },
+    {
+     "ID_VM": "VM-D1",
+     "NOMBRE": "Airvo 2 1",
+     "MARCA": "Fisher",
+     "MODELO": "Airvo 2",
+     "NUM_SERIE": "",
+     "NUM_INVENTARIO": "",
+     "ANIO_ADQ": "",
+     "UBIC_TIPO": "PRESTAMO",
+     "UBIC_DETALLE": "Urgencias",
+     "FECHA_UBICACION": "2026-12-02",
+     "ESTADO": "Operativo",
+     "ACTIVO": true,
+     "OBS": "",
+     "TIMESTAMP": "2026-12-02 09:00:00",
+     "FECHA_MANT": "",
+     "FECHA_MANT_PROX": "",
+     "CATEGORIA": "",
+     "EN_USO": ""
+    },
+    {
+     "ID_VM": "VM-E1",
+     "NOMBRE": "Capnógrafo 1",
+     "MARCA": "Nihon",
+     "MODELO": "OLG",
+     "NUM_SERIE": "",
+     "NUM_INVENTARIO": "",
+     "ANIO_ADQ": "",
+     "UBIC_TIPO": "PASILLO",
+     "UBIC_DETALLE": "",
+     "FECHA_UBICACION": "2026-12-03",
+     "ESTADO": "En mantención",
+     "ACTIVO": true,
+     "OBS": "",
+     "TIMESTAMP": "2026-12-03 09:00:00",
+     "FECHA_MANT": "",
+     "FECHA_MANT_PROX": "",
+     "CATEGORIA": "APOYO",
+     "EN_USO": ""
+    },
+    {
+     "ID_VM": "VM-E2",
+     "NOMBRE": "MR850 3",
+     "MARCA": "Fisher",
+     "MODELO": "MR850",
+     "NUM_SERIE": "",
+     "NUM_INVENTARIO": "",
+     "ANIO_ADQ": "",
+     "UBIC_TIPO": "EQUIPOS",
+     "UBIC_DETALLE": "",
+     "FECHA_UBICACION": "2026-12-03",
+     "ESTADO": "Operativo",
+     "ACTIVO": true,
+     "OBS": "",
+     "TIMESTAMP": "2026-12-03 09:00:00",
+     "FECHA_MANT": "",
+     "FECHA_MANT_PROX": "",
+     "CATEGORIA": "",
+     "EN_USO": ""
+    },
+    {
+     "ID_VM": "VM-Z9",
+     "NOMBRE": "Avea 1",
+     "MARCA": "Avea",
+     "MODELO": "Avea",
+     "NUM_SERIE": "",
+     "NUM_INVENTARIO": "",
+     "ANIO_ADQ": "",
+     "UBIC_TIPO": "BODEGA",
+     "UBIC_DETALLE": "",
+     "FECHA_UBICACION": "2026-10-01",
+     "ESTADO": "De baja",
+     "ACTIVO": false,
+     "OBS": "Sin calibración (inventado)",
+     "TIMESTAMP": "2026-10-01 09:00:00",
+     "FECHA_MANT": "",
+     "FECHA_MANT_PROX": "",
+     "CATEGORIA": "VM",
+     "EN_USO": ""
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.STOCK_EQUIPOS",
+   "motivo": "STK-1 conserva ASIGNACION_JSON al editarse (Diego la borraba); STK-2 no se asigna a las camas 4 (libre) y 99 (no existe); STK-3 sigue de baja, sin cantidad nueva ni reparto.",
+   "esperadoDjango": [
+    {
+     "ID_STOCK": "STK-1",
+     "NOMBRE": "Aerogen Pro-X",
+     "MARCA": "Aerogen",
+     "MODELO": "Pro-X",
+     "CATEGORIA": "APOYO",
+     "CANTIDAD": 5,
+     "ESTADO": "Operativo",
+     "ACTIVO": true,
+     "OBS": "Revisado (inventado)",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "ASIGNACION_JSON": "{\"3\":1,\"7\":\"2\",\"9\":0}"
+    },
+    {
+     "ID_STOCK": "STK-2",
+     "NOMBRE": "Capnógrafo portátil",
+     "MARCA": "",
+     "MODELO": "",
+     "CATEGORIA": "APOYO",
+     "CANTIDAD": 2,
+     "ESTADO": "Operativo",
+     "ACTIVO": true,
+     "OBS": "",
+     "TIMESTAMP": "2026-12-01 09:00:00",
+     "ASIGNACION_JSON": ""
+    },
+    {
+     "ID_STOCK": "STK-3",
+     "NOMBRE": "Nebulizador viejo",
+     "MARCA": "",
+     "MODELO": "",
+     "CATEGORIA": "",
+     "CANTIDAD": 1,
+     "ESTADO": "De baja",
+     "ACTIVO": false,
+     "OBS": "Nota (inventada)",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "ASIGNACION_JSON": ""
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.FALLAS_VM",
+   "motivo": "Sin la falla del ventilador dado de baja la hoja no cambia (el volcado de Django no la trae).",
+   "esperadoDjango": null
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.MOVIMIENTOS_VM",
+   "motivo": "Sin la segunda baja la hoja no cambia (el volcado de Django no la trae).",
+   "esperadoDjango": null
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.MOVIMIENTOS_STOCK",
+   "motivo": "Sin los ajustes y asignaciones rechazados la hoja no cambia (el volcado de Django no la trae).",
+   "esperadoDjango": null
+  }
+ ]
+}

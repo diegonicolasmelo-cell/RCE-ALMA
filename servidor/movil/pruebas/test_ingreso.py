@@ -167,3 +167,15 @@ def test_sin_sesion_exigida_la_firma_del_cliente_pasa_como_hoy(pedir, dotacion):
     finally:
         enlace.reenviar_al_rce = monkey
     assert enviados[0]["firma"] == "OTR"
+
+
+@con_bases
+def test_quitar_a_alguien_de_la_dotacion_corta_su_sesion(pedir, dotacion, settings):
+    """Revisión m2: la sesión vale mientras el correo siga en MOVIL_USUARIOS."""
+    from rce.logica import repo
+    _definir(pedir)
+    settings.MOVIL_EXIGIR_SESION = True
+    sesion = _login(pedir)["sesion"]
+    assert pedir({"accion": "inventario", "sesion": sesion})["ok"] is True
+    repo.borrar("MOVIL_USUARIOS", "correo", KINE)
+    assert pedir({"accion": "inventario", "sesion": sesion}) == {"ok": False, "error": "SESION_INVALIDA"}

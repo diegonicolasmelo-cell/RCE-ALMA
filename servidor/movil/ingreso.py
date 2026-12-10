@@ -126,11 +126,11 @@ def abrir_sesion(correo: str, ahora: datetime) -> tuple:
 
 
 def sesion_vigente(token, ahora: datetime) -> "str | None":
-    """El correo de una sesión abierta y no vencida, o None."""
+    """El correo de una sesión abierta y no vencida cuyo correo sigue en la dotación (revisión m2), o None."""
     if not isinstance(token, str) or not token or len(token) > 200:
         return None
     s = Sesion.objects.filter(huella=_huella(token), vence__gt=ahora).first()
-    return s.correo if s else None
+    return s.correo if s and dotacion.fila_usuario(s.correo) is not None else None
 
 
 def cerrar_sesiones(correo: str) -> None:

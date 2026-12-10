@@ -1,6 +1,7 @@
 """Registro de las acciones de la pantalla por familia (plan de la etapa 4, bloque 2).
 
-Las 99 acciones de `api.gs` (commit de Diego 499358a) quedan declaradas aquí, cada una en su familia 2a…2j. Una
+Las 99 acciones de `api.gs` (commit de Diego 499358a) quedan declaradas aquí, cada una en su familia 2a…2j, menos las
+4 de gases que Diego retiró en su 7.29 (`RETIRADAS`: el despachador responde VALIDACION sin escribir). Una
 familia se porta escribiendo un módulo en `rce/api/acciones/` que registre sus funciones con `@accion("NOMBRE")`: el
 despachador las encuentra solo (los módulos se descubren al importar el paquete) y no hay que tocarlo. Mientras una
 acción declarada no tenga función, el despachador responde que está pendiente, con su familia a la vista."""
@@ -40,9 +41,17 @@ FAMILIAS = {
         "SET_ASIGNACION_TURNO")),
     "2i": ("Indicadores, estadísticas, REM y auditoría", (
         "GET_STATS", "GET_INDICADORES", "GET_PIVOT", "GENERAR_REM", "GET_AUDITORIA")),
-    "2j": ("Gases", (
-        "GET_GSA_DIA", "GET_GSA_PENDIENTES", "GSA_IMPORTAR", "GSA_PEGAR", "GSA_ASIGNAR", "GSA_DESCARTAR")),
+    "2j": ("Gases", ("GET_GSA_DIA", "GSA_PEGAR")),
 }
+
+# Retiradas por Diego en la 7.29 (commit 33b41d3; vigente en 0b22283): la importación de gases por PDF y su bandeja
+# «sin emparejar». Su api.gs responde «Acción desconocida» (VALIDACION); la pantalla congelada en 499358a todavía las
+# llama, así que el despachador responde VALIDACION con este mensaje, sin escribir nada (ni AUDIT_LOG), hasta que se
+# suba la pantalla. Diferencia declarada en paridad/rce/2j/diferencias.json.
+RETIRADA_GASES_PDF = ("La importación de gases por PDF se retiró (RCE 7.29): ya no hay bandeja de gases sin emparejar. "
+                      "Pega el informe del laboratorio desde la tarjeta de la cama. No se guardó nada.")
+RETIRADAS = {nombre: RETIRADA_GASES_PDF
+             for nombre in ("GSA_IMPORTAR", "GET_GSA_PENDIENTES", "GSA_ASIGNAR", "GSA_DESCARTAR")}
 
 _FAMILIA_DE = {nombre: familia for familia, (_, nombres) in FAMILIAS.items() for nombre in nombres}
 

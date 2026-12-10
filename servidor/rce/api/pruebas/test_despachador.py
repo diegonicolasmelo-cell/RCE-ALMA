@@ -39,11 +39,12 @@ def sesion(db):
 
 # --- Registro por familias -------------------------------------------------------------------------------------------
 
-def test_las_99_acciones_de_api_gs_en_10_familias_sin_repetir():
+def test_las_95_acciones_de_api_gs_en_10_familias_sin_repetir():
+    """99 de 499358a menos las 4 de gases que Diego retiró en la 7.29 (`registro.RETIRADAS`)."""
     todas = [n for _, nombres in registro.FAMILIAS.values() for n in nombres]
-    assert len(todas) == 99 and len(set(todas)) == 99
+    assert len(todas) == 95 and len(set(todas)) == 95 and not set(todas) & set(registro.RETIRADAS)
     assert list(registro.FAMILIAS) == ["2a", "2b", "2c", "2d", "2e", "2f", "2g", "2h", "2i", "2j"]
-    assert [len(n) for _, n in registro.FAMILIAS.values()] == [10, 12, 15, 11, 11, 6, 18, 5, 5, 6]
+    assert [len(n) for _, n in registro.FAMILIAS.values()] == [10, 12, 15, 11, 11, 6, 18, 5, 5, 2]
 
 
 PARTE1_2I = {"GET_STATS", "GET_PIVOT", "GET_INDICADORES"}   # familia 2i, parte 1 (test_estadisticas.py)
@@ -65,7 +66,7 @@ def test_2a_2b_y_2c_enteras_y_las_demas_pendientes():
         "GENERAR_REM", "GET_AUDITORIA"} | set(registro.FAMILIAS["2g"][1]) | set(registro.FAMILIAS["2j"][1])   # 2i-2, 2g y 2j
     assert "2g" not in pend   # familia 2g entera (equipos y stock)
     assert "2j" not in pend   # familia 2j (gases) entera
-    assert sum(len(v) for v in pend.values()) == 99 - len(portadas)
+    assert sum(len(v) for v in pend.values()) == 95 - len(portadas)
     assert "2d" not in pend   # parte 2: GUARDAR_EVOLUCION y ANULAR_EVENTO
     assert "2f" not in pend   # notificaciones, alertas y sugerencias
     assert "2h" not in pend   # familia 2h: entrega de turno y asignación
@@ -78,7 +79,7 @@ def test_no_se_registra_una_accion_que_api_gs_no_tiene():
 
 @con_bases
 def test_accion_pendiente_dice_su_familia(pedir, sesion, monkeypatch):
-    # Con 2j las 99 acciones quedan portadas: se simula una pendiente sacándola del registro solo en esta prueba.
+    # Con 2j las 95 acciones quedan portadas: se simula una pendiente sacándola del registro solo en esta prueba.
     registro.portadas()   # carga el registro antes de quitarla
     monkeypatch.delitem(registro._PORTADAS, "GET_GSA_DIA")
     r = pedir("GET_GSA_DIA", token=sesion)

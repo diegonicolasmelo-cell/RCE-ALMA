@@ -1,0 +1,24 @@
+{
+ "nombre": "_comun",
+ "descripcion": "Base de la familia 2i-1: un kinesiólogo de turno (tok-kine1 → KU1). Pacientes, nombres y RUT inventados.",
+ "reloj": {
+  "fecha": "2026-12-10",
+  "hora": "12:00"
+ },
+ "tokens": {
+  "tok-kine1": {
+   "email": "kine.uno@inventado.test",
+   "aud": "cliente-inventado.apps.test"
+  }
+ },
+ "siembra": {
+  "KINESIOLOGOS": [
+   {
+    "FIRMA": "KU1",
+    "NOMBRE": "Kine Uno Inventada",
+    "EMAIL": "kine.uno@inventado.test",
+    "ACTIVO": true
+   }
+  ]
+ }
+}

@@ -46,6 +46,9 @@ def test_las_99_acciones_de_api_gs_en_10_familias_sin_repetir():
     assert [len(n) for _, n in registro.FAMILIAS.values()] == [10, 12, 15, 11, 11, 6, 18, 5, 5, 6]
 
 
+PARTE1_2I = {"GET_STATS", "GET_PIVOT", "GET_INDICADORES"}   # familia 2i, parte 1 (test_estadisticas.py)
+
+
 def test_2a_2b_y_2c_enteras_y_las_demas_pendientes():
     pend = registro.pendientes()
     assert "2a" not in pend and "2b" not in pend and "2c" not in pend
@@ -57,7 +60,7 @@ def test_2a_2b_y_2c_enteras_y_las_demas_pendientes():
                  "GET_EVOS_DEL_DIA", "GET_REINTUB_N", "GET_PLANTILLAS", "PLANTILLA_GUARDAR", "PLANTILLA_RETIRAR"}
     assert portadas >= parte1_2d
     assert portadas <= set(registro.FAMILIAS["2a"][1]) | set(registro.FAMILIAS["2b"][1]) | set(
-        registro.FAMILIAS["2c"][1]) | set(registro.FAMILIAS["2d"][1]) | set(registro.FAMILIAS["2j"][1])
+        registro.FAMILIAS["2c"][1]) | set(registro.FAMILIAS["2d"][1]) | PARTE1_2I | set(registro.FAMILIAS["2j"][1])
     assert "2j" not in pend   # familia 2j (gases) entera
     assert sum(len(v) for v in pend.values()) == 99 - len(portadas)
     assert "2d" not in pend   # parte 2: GUARDAR_EVOLUCION y ANULAR_EVENTO

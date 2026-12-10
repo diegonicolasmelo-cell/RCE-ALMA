@@ -1,0 +1,95 @@
+{
+ "nombre": "04_guardia_ktm_mes",
+ "hereda": "_comun",
+ "descripcion": "build/checks/ktm_otro_fundamento.js §3-5: el mes completo (vivos y egresados) y el subregistro de «Otro» y de la contraindicación «Otra».",
+ "siembra": {
+  "EVOLUCIONES": [
+   {
+    "PATIENT_ID": "pid-inventado-k1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-05",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-05-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "KTM_NO_REALIZADA": "TRUE",
+    "KTM_NO_RAZON": "Otro",
+    "KTM_NO_COMENTARIO": "En hemodiálisis todo el turno"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-06",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-06-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "KTM_NO_REALIZADA": "TRUE",
+    "KTM_NO_RAZON": "Otro",
+    "KTM_NO_COMENTARIO": ""
+   }
+  ],
+  "EVOLUCIONES_ARCHIVO": [
+   {
+    "PATIENT_ID": "pid-inventado-k2",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-07",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-07-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "KTM_NO_REALIZADA": "TRUE",
+    "KTM_NO_RAZON": "Otro",
+    "KTM_NO_COMENTARIO": "La familia pidió no intervenir ese turno"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k2",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-08",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-08-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "KTM_SUSPENDIDA": "TRUE",
+    "KTM_CONTRA_CAT": "Otra",
+    "KTM_CONTRA_RAZON": "KTMC manual",
+    "KTM_CONTRA_MANUAL": "Laparostomía contenida"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k2",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-09",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-09-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "KTM_REALIZADA": "TRUE",
+    "KTM_NIVEL_KTR": "2"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k2",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-10",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-10-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "KTM_SUSPENDIDA": "TRUE",
+    "KTM_CONTRA_CAT": "Hemodinámica",
+    "KTM_CONTRA_RAZON": "PAM <60 mmHg"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "GET_STATS",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-08-01",
+    "hasta": "2026-08-31"
+   }
+  },
+  {
+   "api": "GET_PIVOT",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-08-01",
+    "hasta": "2026-08-31"
+   }
+  }
+ ]
+}

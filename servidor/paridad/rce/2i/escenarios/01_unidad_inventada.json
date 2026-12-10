@@ -1,0 +1,831 @@
+{
+ "nombre": "01_unidad_inventada",
+ "hereda": "_comun",
+ "descripcion": "Un mes inventado de la unidad: VM, extubaciones de todos los tipos, reintubaciones con y sin hora, TQT, PVE y KTM con sus motivos, cuff, desvinculación, válvula de fonación, egresos, reingreso por RUT e histórico. GET_STATS, GET_INDICADORES y GET_PIVOT con rangos válidos e inválidos.",
+ "config": {
+  "CORTE_MRC_DAUCI": "45"
+ },
+ "siembra": {
+  "EVOLUCIONES": [
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-01-Dia",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-01",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-01-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 1",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 51,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-1",
+    "ES_INGRESO": true,
+    "INTUB_OCURRIO": true,
+    "VENT_SOPORTE": "VM",
+    "VENT_VIA_AEREA": "TOT",
+    "VENT_CUFF_EST": "rango",
+    "RESP_KTR_CANT": 2,
+    "KTM_REALIZADA": true,
+    "KTM_NIVEL_KTR": "2",
+    "KTM_TIEMPO_MIN": 30,
+    "KTM_CANT": 2,
+    "PROC_JSON": "[\"Aspiración\",\"Cambio de fijación\"]",
+    "CAT_RESP_NIVEL": "Media",
+    "CAT_MOTOR_PJE": 3,
+    "FASE_JSON": "[\"Protección pulmonar\"]",
+    "VENT_FIO2": 40,
+    "VENT_PEEP": 8,
+    "VENT_PAFI": 210,
+    "VENT_MODO": "VCV",
+    "DIA_ESTADIA": 1
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-01-Noche",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-01",
+    "TURNO": "Noche",
+    "TURNO_KEY": "2026-12-01-Noche",
+    "PAC_NOMBRE": "Paciente Inventado 1",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 51,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-1",
+    "VENT_SOPORTE": "VM",
+    "VENT_VIA_AEREA": "TOT",
+    "VENT_CUFF_EST": "ajuste",
+    "RESP_KTR_CANT": "3",
+    "KTM_SUSPENDIDA": true,
+    "KTM_CONTRA_CAT": "Hemodinámica",
+    "KTM_CONTRA_RAZON": "PAM <60 mmHg"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-02-Dia",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-02",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-02-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 1",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 51,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-1",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "si",
+    "PVE_RESULTADO": "superada",
+    "PVE_SUP_SIN_EXT": true,
+    "KTM_REALIZADA": "TRUE",
+    "KTM_NIVEL_KTR": 3,
+    "KTM_TIEMPO_MIN": "45",
+    "KTM_IMT": true,
+    "KTM_EMS": true,
+    "EVAL_IMS": 4,
+    "CAT_RESP_PJE": 12,
+    "PROC_JSON": "{\"no\":\"es lista\"}"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-03-Dia",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-03",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-03-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 1",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 51,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-1",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "si",
+    "PVE_RESULTADO": "superada",
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "protocolo",
+    "EXT_HORA": "10:00",
+    "VENT_VIA_AEREA": "TOT",
+    "VENT_CUFF_EST": ""
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-04-Dia",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-04",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-04-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 1",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 51,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-1",
+    "VENT_SOPORTE": "VM",
+    "VENT_VIA_AEREA": "TOT",
+    "VENT_CUFF_EST": "desinflado",
+    "TOT_CAMBIO": true,
+    "PROC_JSON": "no es json"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-05-Dia",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-05",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-05-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 1",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 51,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-1",
+    "VENT_SOPORTE": "VM",
+    "RESP_KTR_CANT": 1
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-06-Dia",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-06",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-06-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 1",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 51,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-1",
+    "VENT_SOPORTE": "VM",
+    "RESP_KTR_CANT": 1
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-07-Dia",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-07",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-07-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 1",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 51,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-1",
+    "VENT_SOPORTE": "VM",
+    "RESP_KTR_CANT": 1
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-08-Dia",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-08",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-08-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 1",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 51,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-1",
+    "VENT_SOPORTE": "VM",
+    "EVAL_T_MRC": 40,
+    "CPAX_TOTAL": 18
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-09-Dia",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-09",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-09-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 1",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 51,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-1",
+    "VENT_SOPORTE": "VM",
+    "TQT_OCURRIO": true,
+    "EVAL_T_MRC": 30,
+    "VENT_VIA_AEREA": "TQT",
+    "VENT_CUFF_EST": "rango",
+    "DESVINC_OCURRIO": true,
+    "DESVINC_HORAS": "2,5",
+    "DESVINC_RECONEXION": true,
+    "VFON_USADA": true,
+    "VFON_MIN": "20"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-09-Noche",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-09",
+    "TURNO": "Noche",
+    "TURNO_KEY": "2026-12-09-Noche",
+    "PAC_NOMBRE": "Paciente Inventado 1",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 51,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-1",
+    "VENT_SOPORTE": "VM",
+    "EVAL_T_MRC": 35,
+    "DESVINC_OCURRIO": "TRUE",
+    "DESVINC_HORAS": 4,
+    "VFON_USADA": "TRUE",
+    "VFON_MIN": -5,
+    "VENT_VIA_AEREA": "TQT",
+    "VENT_CUFF_EST": "ajuste"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_2_2026-12-02-Dia",
+    "ID_CAMA": "2",
+    "FECHA": "2026-12-02",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-02-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 2",
+    "PAC_SEXO": "M",
+    "PAC_EDAD": 52,
+    "PAC_DIAG_REM": "Neurológico",
+    "PATIENT_ID": "pid-inventado-2",
+    "VENT_SOPORTE": "VM",
+    "KTM_NO_REALIZADA": true,
+    "KTM_NO_RAZON": "Otro",
+    "KTM_NO_COMENTARIO": "egreso"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_2_2026-12-03-Noche",
+    "ID_CAMA": "2",
+    "FECHA": "2026-12-03",
+    "TURNO": "Noche",
+    "TURNO_KEY": "2026-12-03-Noche",
+    "PAC_NOMBRE": "Paciente Inventado 2",
+    "PAC_SEXO": "M",
+    "PAC_EDAD": 52,
+    "PAC_DIAG_REM": "Neurológico",
+    "PATIENT_ID": "pid-inventado-2",
+    "VENT_SOPORTE": "VM",
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "sin_protocolo",
+    "EXT_MOTIVO": "Agitación psicomotora",
+    "KTM_NO_REALIZADA": true,
+    "KTM_NO_RAZON": "Otro",
+    "KTM_NO_COMENTARIO": "Egreso"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_2_2026-12-04-Dia",
+    "ID_CAMA": "2",
+    "FECHA": "2026-12-04",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-04-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 2",
+    "PAC_SEXO": "M",
+    "PAC_EDAD": 52,
+    "PAC_DIAG_REM": "Neurológico",
+    "PATIENT_ID": "pid-inventado-2",
+    "VENT_SOPORTE": "VMNI",
+    "PVE_VAL": "no",
+    "PVE_SC_RAZON": "Otra",
+    "PVE_SC_DET": "Pabellón de urgencia",
+    "KTM_NO_REALIZADA": true,
+    "KTM_NO_RAZON": "Otro",
+    "KTM_NO_COMENTARIO": "Egreso "
+   },
+   {
+    "ID_EVOLUCION": "CAMA_2_2026-12-05-Dia",
+    "ID_CAMA": "2",
+    "FECHA": "2026-12-05",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-05-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 2",
+    "PAC_SEXO": "M",
+    "PAC_EDAD": 52,
+    "PAC_DIAG_REM": "Neurológico",
+    "PATIENT_ID": "pid-inventado-2",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "no",
+    "PVE_SC_RAZON": "Otra",
+    "PVE_SC_DET": "pabellón de urgencia",
+    "KTM_NO_REALIZADA": true,
+    "KTM_NO_RAZON": ""
+   },
+   {
+    "ID_EVOLUCION": "CAMA_2_2026-12-06-Dia",
+    "ID_CAMA": "2",
+    "FECHA": "2026-12-06",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-06-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 2",
+    "PAC_SEXO": "M",
+    "PAC_EDAD": 52,
+    "PAC_DIAG_REM": "Neurológico",
+    "PATIENT_ID": "pid-inventado-2",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "no",
+    "PVE_SC_RAZON": "",
+    "KTM_SUSPENDIDA": true,
+    "KTM_CONTRA_CAT": "Otra",
+    "KTM_CONTRA_RAZON": "KTMC manual",
+    "KTM_CONTRA_MANUAL": "Laparostomía contenida"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_2_2026-12-07-Dia",
+    "ID_CAMA": "2",
+    "FECHA": "2026-12-07",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-07-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 2",
+    "PAC_SEXO": "M",
+    "PAC_EDAD": 52,
+    "PAC_DIAG_REM": "Neurológico",
+    "PATIENT_ID": "pid-inventado-2",
+    "VENT_SOPORTE": "VM",
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "autoextubacion",
+    "PVE_VAL": "no",
+    "KTM_SUSPENDIDA": true
+   },
+   {
+    "ID_EVOLUCION": "CAMA_2_2026-12-08-Dia",
+    "ID_CAMA": "2",
+    "FECHA": "2026-12-08",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-08-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 2",
+    "PAC_SEXO": "M",
+    "PAC_EDAD": 52,
+    "PAC_DIAG_REM": "Neurológico",
+    "PATIENT_ID": "pid-inventado-2",
+    "VENT_SOPORTE": "VM",
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "sin_condiciones",
+    "PVE_VAL": "no",
+    "PVE_SC_RAZON": "Menos de 24 h de VM",
+    "KTM_SUSPENDIDA": true,
+    "KTM_CONTRA_MANUAL": "Descripción sin ítem",
+    "DECAN_OCURRIO": true,
+    "DECAN_RECANUL": "true"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_2_2026-12-09-Noche",
+    "ID_CAMA": "2",
+    "FECHA": "2026-12-09",
+    "TURNO": "Noche",
+    "TURNO_KEY": "2026-12-09-Noche",
+    "PAC_NOMBRE": "Paciente Inventado 2",
+    "PAC_SEXO": "M",
+    "PAC_EDAD": 52,
+    "PAC_DIAG_REM": "Neurológico",
+    "PATIENT_ID": "pid-inventado-2",
+    "VENT_SOPORTE": "VM",
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "accidental",
+    "PVE_RESULTADO": "frustra",
+    "EVAL_T_MRC": "50",
+    "KTM_NO_REALIZADA": true,
+    "KTM_NO_RAZON": "Indicación médica",
+    "KTM_NO_COMENTARIO": "Reposo"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_3_2026-12-06-Dia",
+    "ID_CAMA": "3",
+    "FECHA": "2026-12-06",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-06-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 3",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 53,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-3",
+    "VENT_SOPORTE": "VMNI",
+    "VENT_SOPORTE_FINAL": "VM",
+    "RESP_KTR_CANT": "2x",
+    "CAT_MOTOR_NIVEL": "Alta",
+    "CAT_RESP_PJE": "7"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_3_2026-12-07-Dia",
+    "ID_CAMA": "3",
+    "FECHA": "2026-12-07",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-07-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 3",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 53,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-3",
+    "VENT_SOPORTE": "Natural",
+    "KTM_REALIZADA": true,
+    "KTM_CANT": 15,
+    "VENT_VIA_AEREA": "Natural"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_3_2026-12-08-Dia",
+    "ID_CAMA": "3",
+    "FECHA": "2026-12-08",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-08-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 3",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 53,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-3",
+    "VENT_SOPORTE": "Natural",
+    "KTM_REALIZADA": true,
+    "KTM_CANT": 0,
+    "EVAL_T_MRC": 0
+   },
+   {
+    "ID_EVOLUCION": "CAMA_4_2026-12-05-Dia",
+    "ID_CAMA": "4",
+    "FECHA": "2026-12-05",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-05-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 4",
+    "PAC_SEXO": "M",
+    "PAC_EDAD": 54,
+    "PAC_DIAG_REM": "Respiratorio",
+    "COD_PACIENTE": "011226Pinvi4",
+    "VENT_SOPORTE": "VM"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_4_2026-12-06-Dia",
+    "ID_CAMA": "4",
+    "FECHA": "2026-12-06",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-06-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 4",
+    "PAC_SEXO": "M",
+    "PAC_EDAD": 54,
+    "PAC_DIAG_REM": "Respiratorio",
+    "VENT_SOPORTE": "VM"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-11-30-Dia",
+    "ID_CAMA": "1",
+    "FECHA": "2026-11-30",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-11-30-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 1",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 51,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-1",
+    "VENT_SOPORTE": "VM",
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "protocolo",
+    "EXT_HORA": "23:00",
+    "RESP_KTR_CANT": 4
+   }
+  ],
+  "EVOLUCIONES_ARCHIVO": [
+   {
+    "ID_EVOLUCION": "CAMA_5_2026-11-27-Dia",
+    "ID_CAMA": "5",
+    "FECHA": "2026-11-27",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-11-27-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 5",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 55,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-5",
+    "VENT_SOPORTE": "VM",
+    "RESP_KTR_CANT": 1,
+    "KTM_REALIZADA": true
+   },
+   {
+    "ID_EVOLUCION": "CAMA_5_2026-11-28-Dia",
+    "ID_CAMA": "5",
+    "FECHA": "2026-11-28",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-11-28-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 5",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 55,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-5",
+    "VENT_SOPORTE": "VM",
+    "RESP_KTR_CANT": 1,
+    "KTM_REALIZADA": true
+   },
+   {
+    "ID_EVOLUCION": "CAMA_5_2026-11-29-Dia",
+    "ID_CAMA": "5",
+    "FECHA": "2026-11-29",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-11-29-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 5",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 55,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-5",
+    "VENT_SOPORTE": "VM",
+    "RESP_KTR_CANT": 1,
+    "KTM_REALIZADA": true
+   },
+   {
+    "ID_EVOLUCION": "CAMA_5_2026-11-30-Dia",
+    "ID_CAMA": "5",
+    "FECHA": "2026-11-30",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-11-30-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 5",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 55,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-5",
+    "VENT_SOPORTE": "VM",
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "protocolo",
+    "EXT_HORA": "20:00"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_5_2026-12-01-Noche",
+    "ID_CAMA": "5",
+    "FECHA": "2026-12-01",
+    "TURNO": "Noche",
+    "TURNO_KEY": "2026-12-01-Noche",
+    "PAC_NOMBRE": "Paciente Inventado 5",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 55,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-5",
+    "VENT_SOPORTE": "VM",
+    "TQT_OCURRIO": true,
+    "PVE_VAL": "si",
+    "PVE_RESULTADO": "frustra"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_6_2026-12-07-Dia",
+    "ID_CAMA": "6",
+    "FECHA": "2026-12-07",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-07-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 6",
+    "PAC_SEXO": "M",
+    "PAC_EDAD": 56,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-6",
+    "VENT_SOPORTE": "O2",
+    "KTM_NO_REALIZADA": "TRUE",
+    "KTM_NO_RAZON": "Otro",
+    "KTM_NO_COMENTARIO": "Extubación programada"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_7_2026-10-10-Dia",
+    "ID_CAMA": "7",
+    "FECHA": "2026-10-10",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-10-10-Dia",
+    "PAC_NOMBRE": "Paciente Inventado 7",
+    "PAC_SEXO": "F",
+    "PAC_EDAD": 57,
+    "PAC_DIAG_REM": "Respiratorio",
+    "PATIENT_ID": "pid-inventado-0",
+    "VENT_SOPORTE": "VM"
+   }
+  ],
+  "CAMAS_ESTADO": [
+   {
+    "ID_CAMA": "1",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-1",
+    "NOMBRE": "Paciente Inventado 1",
+    "RUT": "11.111.111-1"
+   },
+   {
+    "ID_CAMA": "2",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-2",
+    "NOMBRE": "Paciente Inventado 2",
+    "RUT": "22222222-2"
+   },
+   {
+    "ID_CAMA": "3",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-3",
+    "NOMBRE": "Paciente Inventado 3",
+    "RUT": ""
+   },
+   {
+    "ID_CAMA": "8",
+    "OCUPADA": false,
+    "PATIENT_ID": "pid-inventado-8",
+    "RUT": "22.222.222-2"
+   }
+  ],
+  "ARCHIVO_PACIENTES": [
+   {
+    "ID_ARCHIVO": "ARCH_inv_0",
+    "PATIENT_ID": "pid-inventado-0",
+    "NOMBRE": "Paciente Inventado 1",
+    "RUT": "11111111-1",
+    "FECHA_EGRESO": "2026-10-20",
+    "MOTIVO_EGRESO": "Alta",
+    "DESTINO_EGRESO": "Domicilio",
+    "DIAS_TOTAL": 10
+   },
+   {
+    "ID_ARCHIVO": "ARCH_inv_5",
+    "PATIENT_ID": "pid-inventado-5",
+    "NOMBRE": "Paciente Inventado 5",
+    "RUT": "33.333.333-3",
+    "FECHA_EGRESO": "2026-12-02",
+    "MOTIVO_EGRESO": "Fallecimiento",
+    "DIAS_TOTAL": 6,
+    "DAUCI": true,
+    "MRC_SS_EGRESO": 30,
+    "FSS_EGRESO": 10,
+    "CPAX_EGRESO": 20,
+    "MRC_INTERP": "Debilidad significativa",
+    "FSS_INTERP": "Dependencia"
+   },
+   {
+    "ID_ARCHIVO": "ARCH_inv_6",
+    "PATIENT_ID": "pid-inventado-6",
+    "NOMBRE": "Paciente Inventado 6",
+    "RUT": "44444444-4",
+    "FECHA_EGRESO": "2026-12-08",
+    "MOTIVO_EGRESO": "Alta",
+    "DESTINO_EGRESO": "Sala",
+    "DIAS_TOTAL": 3,
+    "DAUCI": "TRUE",
+    "MRC_SS_EGRESO": 51,
+    "MRC_INTERP": "Sin debilidad"
+   },
+   {
+    "ID_ARCHIVO": "ARCH_inv_9",
+    "PATIENT_ID": "pid-inventado-9",
+    "RUT": "4444444-4",
+    "FECHA_EGRESO": "2026-12-09"
+   }
+  ],
+  "REINTUBACIONES": [
+   {
+    "ID_REINTUB": "CAMA_1_2026-12-04-Dia_REINTUB",
+    "PATIENT_ID": "pid-inventado-1",
+    "FECHA": "2026-12-04",
+    "HORA_REINTUBACION": "08:00",
+    "NOMBRE": "Paciente Inventado 1"
+   },
+   {
+    "ID_REINTUB": "CAMA_2_2026-12-05-Dia_REINTUB",
+    "PATIENT_ID": "pid-inventado-2",
+    "FECHA": "2026-12-05",
+    "HORA_REINTUBACION": ""
+   },
+   {
+    "ID_REINTUB": "CAMA_5_2026-12-03-Dia_REINTUB",
+    "PATIENT_ID": "pid-inventado-5",
+    "FECHA": "2026-12-03",
+    "HORA_REINTUBACION": "21:30"
+   },
+   {
+    "ID_REINTUB": "CAMA_1_2026-11-29-Dia_REINTUB",
+    "PATIENT_ID": "pid-inventado-1",
+    "FECHA": "2026-11-29",
+    "HORA_REINTUBACION": "09:00"
+   }
+  ],
+  "INDICADORES_HISTORICO": [
+   {
+    "MES": "2026-09",
+    "FUENTE": "planilla",
+    "EXTUBACIONES": 10,
+    "REINTUB_48H": 2
+   },
+   {
+    "MES": "2026-10",
+    "FUENTE": "planilla",
+    "EXTUBACIONES": 0,
+    "REINTUB_48H": 0
+   },
+   {
+    "MES": "2026-08",
+    "EXTUBACIONES": 3,
+    "REINTUB_48H": 1
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "GET_STATS",
+   "token": null,
+   "datos": {
+    "desde": "2026-12-01",
+    "hasta": "2026-12-31"
+   }
+  },
+  {
+   "api": "GET_STATS",
+   "token": "tok-kine1",
+   "datos": {}
+  },
+  {
+   "api": "GET_STATS",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-12-01",
+    "hasta": "2026-12-31"
+   }
+  },
+  {
+   "api": "GET_STATS",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-12-31",
+    "hasta": "2026-11-01"
+   }
+  },
+  {
+   "api": "GET_STATS",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-12-01T00:00:00",
+    "hasta": "2026-12-05 23:59"
+   }
+  },
+  {
+   "api": "GET_STATS",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-12-01"
+   }
+  },
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-12-01",
+    "hasta": "2026-12-31"
+   }
+  },
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-11-01",
+    "hasta": "2026-12-31"
+   }
+  },
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-12-31",
+    "hasta": "2026-12-01"
+   }
+  },
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-12-1",
+    "hasta": "2026-12-31"
+   }
+  },
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {}
+  },
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-02-01",
+    "hasta": "2026-02-30"
+   }
+  },
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-12-03",
+    "hasta": "2026-12-03"
+   }
+  },
+  {
+   "api": "GET_PIVOT",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-12-01",
+    "hasta": "2026-12-31"
+   }
+  },
+  {
+   "api": "GET_PIVOT",
+   "token": "tok-kine1",
+   "datos": {}
+  },
+  {
+   "api": "GET_PIVOT",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-12-08"
+   }
+  },
+  {
+   "api": "GET_PIVOT",
+   "token": "tok-kine1",
+   "datos": {
+    "hasta": "2026-11-30"
+   }
+  },
+  {
+   "config": {
+    "CORTE_MRC_DAUCI": "0",
+    "CORTE_MRC_SEVERA": "abc"
+   }
+  },
+  {
+   "api": "GET_STATS",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-11-01",
+    "hasta": "2026-12-31"
+   }
+  }
+ ]
+}

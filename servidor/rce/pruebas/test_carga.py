@@ -131,11 +131,20 @@ def _texto_de_la_tabla(tabla: str) -> str:
         return json.dumps(cursor.fetchall(), default=str, ensure_ascii=False)
 
 
-def _texto_de_la_columna(tabla: str, columna: str) -> str:
+def _valores_de_la_columna(tabla: str, columna: str) -> set:
+    """Los valores de una columna tal como están en la base (SQL directo), más lo que haya en x_crudo/x_desborde."""
     conexion = connections[ALIAS]
     with conexion.cursor() as cursor:
         cursor.execute(f"SELECT {conexion.ops.quote_name(columna)}, x_crudo, x_desborde FROM {conexion.ops.quote_name(tabla)}")
-        return json.dumps(cursor.fetchall(), default=str, ensure_ascii=False)
+        filas = cursor.fetchall()
+    valores = set()
+    for valor, crudo, desborde in filas:
+        valores.add(str(valor))
+        for extra in (crudo, desborde):
+            extra = json.loads(extra) if isinstance(extra, str) else (extra or {})
+            if columna in extra:
+                valores.add(str(extra[columna]))
+    return valores
 
 
 def test_nombre_rut_y_ficha_quedan_cifrados_en_la_base(cargada, exportacion):
@@ -147,10 +156,12 @@ def test_nombre_rut_y_ficha_quedan_cifrados_en_la_base(cargada, exportacion):
             for columna in columnas:
                 if columna not in celdas:
                     continue
-                # Un valor corto («estable») puede estar, legítimamente, en otra columna: entonces se mira solo la suya.
-                donde = guardado if len(str(celdas[columna])) >= 12 else \
-                    _texto_de_la_columna(esquema.hoja(nombre).tabla, columna)
-                assert str(celdas[columna]) not in donde, f"{nombre}.{columna} en claro"
+                valor = str(celdas[columna])
+                if len(valor) >= 12:
+                    assert valor not in guardado, f"{nombre}.{columna} en claro"
+                else:   # un valor corto («ok», «estable») puede estar en otra columna o dentro de un cifrado
+                    assert valor not in _valores_de_la_columna(esquema.hoja(nombre).tabla, columna), \
+                        f"{nombre}.{columna} en claro"
     todo = "".join(_texto_de_la_tabla(h.tabla) for h in esquema.hojas().values())
     for en_claro in ("Ñandú", "Güemes", "99.990.", "9999001", "FICHA-INV", "Sin nombre", "cifrado-inventado"):
         assert en_claro not in todo, en_claro

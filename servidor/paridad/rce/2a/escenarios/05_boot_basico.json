@@ -1,0 +1,25 @@
+{
+  "nombre": "05_boot_basico",
+  "hereda": "_comun",
+  "descripcion": "GET_BOOT con la unidad vacía: identidad, config, fases, plantillas, cumpleaños, dotación, asignación del turno (válida, inválida, ausente), versión vista (con y sin novedades, sin duplicar) y el buzón.",
+  "propiedades": {"ASIG_TURNO_2026-12-10-Dia": {"team": ["KU1", "kd2"], "assign": {"1": "KU1", "2": "kd2"}}},
+  "siembra": {
+    "PLANTILLAS_EVOLUCION": [
+      {"ID": "plu_general", "DUENO": "UNIDAD", "CASO": "general", "NOMBRE": "General inventada", "CUERPO": "{encabezado} texto inventado", "ACTIVO": true, "ORDEN": 2, "ACTUALIZADO": "2026-12-01 10:00:00", "ACTUALIZADO_POR": "sistema"},
+      {"ID": "plu_ingreso", "DUENO": "UNIDAD", "CASO": "", "NOMBRE": "Ingreso inventado", "CUERPO": "otro texto", "ACTIVO": "TRUE", "ORDEN": 1},
+      {"ID": "pk_retirada", "DUENO": "KU1", "CASO": "ext", "NOMBRE": "Retirada", "CUERPO": "x", "ACTIVO": false, "ORDEN": 3}
+    ],
+    "NOTIFICACIONES": [
+      {"ID_NOTIF": "ntf_inventada_1", "TS": "2026-12-09 20:00:00", "FECHA": "2026-12-09", "TIPO": "nota", "TITULO": "Nota inventada", "DETALLE": "detalle inventado", "REF_CAMA": "3", "AUTOR": "KU1", "ORIGEN_ID": "n:1"}
+    ]
+  },
+  "pasos": [
+    {"api": "GET_BOOT", "token": "tok-kine1", "datos": {"fecha": "2026-12-10", "key": "2026-12-10-Dia", "version": "7.09-ventiladores-y-piel"}},
+    {"reloj": {"hora": "12:01"}, "api": "GET_BOOT", "token": "tok-kine1", "datos": {"fecha": "2026-12-10", "key": "2026-12-10-Dia", "version": "7.09-ventiladores-y-piel"}, "nota": "misma versión: no se duplica"},
+    {"reloj": {"hora": "12:02"}, "api": "GET_BOOT", "token": "tok-kine2", "datos": {"version": "9.99-inventada"}, "nota": "versión sin novedades, sin key"},
+    {"reloj": {"hora": "12:03"}, "api": "GET_BOOT", "token": "tok-kine1", "datos": {"key": "malo", "version": "  "}},
+    {"reloj": {"hora": "12:04"}, "api": "GET_BOOT", "token": "tok-kine1", "datos": {"key": "2026-12-10-Noche"}, "nota": "turno sin asignación"},
+    {"reloj": {"fecha": "2026-12-11", "hora": "10:00"}, "api": "GET_BOOT", "token": "tok-kine1", "nota": "otro día: otro cumpleaños"},
+    {"api": "GET_BOOT", "token": "tok-kine1", "datos": {"version": "7.99-version-inventada-con-un-sello-demasiado-largo-xxxxxxxxxxx"}, "nota": "versión de más de 60 caracteres: no se registra"}
+  ]
+}

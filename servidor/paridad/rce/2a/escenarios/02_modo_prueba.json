@@ -1,0 +1,13 @@
+{
+  "nombre": "02_modo_prueba",
+  "hereda": "_comun",
+  "descripcion": "CONFIG AUTH_DEV_MODE=TRUE: en Apps Script entra cualquiera (dev@local); en Django la puerta no se abre (diferencia deliberada).",
+  "config": {"AUTH_DEV_MODE": "TRUE", "AUTH_DEV_FIRMA": "DEV1"},
+  "pasos": [
+    {"api": "WHOAMI", "nota": "sin token"},
+    {"api": "WHOAMI", "datos": {"firmaKine": "XYZ"}},
+    {"api": "WHOAMI", "token": "tok-kine1"},
+    {"api": "SET_BANNER", "datos": {"tab": "E", "valor": "escrito en modo prueba"}},
+    {"api": "GET_LOGIN_INFO"}
+  ]
+}

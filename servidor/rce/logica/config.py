@@ -91,6 +91,18 @@ def valor(clave: str, defecto: "str | None" = None) -> str:
     return POR_DEFECTO.get(clave, "") if defecto is None else defecto
 
 
+def escribir(clave: str, valor_) -> None:
+    """escribirConfig (esquema.gs): cambia la PRIMERA fila cuya CLAVE (recortada) es `clave`; si no hay, agrega una
+    al final."""
+    from . import repo
+
+    for fila, celdas in repo.leer_con_fila("CONFIG"):
+        if js.recortar(js.texto(celdas.get("CLAVE", ""))) == clave:
+            repo.escribir_fila("CONFIG", fila, {**celdas, "VALOR": valor_})
+            return
+    repo.insertar("CONFIG", {"CLAVE": clave, "VALOR": valor_})
+
+
 def es_verdadero(v) -> bool:
     """esVerdadero (infra_util.gs): true, 1 y los textos TRUE, 1, SI, SÍ, YES (sin importar mayúsculas)."""
     if v is True or (v == 1 and not isinstance(v, bool) and isinstance(v, (int, float))):

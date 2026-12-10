@@ -1,0 +1,36 @@
+{
+  "nombre": "03_config_catalogos",
+  "hereda": "_comun",
+  "descripcion": "GET_CONFIG_UI con los valores por defecto y con valores raros (0, vacío, decimal, texto), CAT_MATRICES, GET_CATALOGO (orden, activos, tipo vacío), GET_FECHA_HOY y GET_HISTORICOS.",
+  "pasos": [
+    {"api": "GET_CONFIG_UI", "token": "tok-kine1", "nota": "todo por defecto"},
+    {"config": {"NUM_CAMAS": "0", "TURNO_DIA_INICIO": "8", "AVISO_FIN_TURNO_MIN": "0", "AVISO_FIN_TURNO_REPETIR": "TRUE",
+                "EVOLUCION_GRILLA": "false", "TEXTO_CONCISO": "no", "PTT_OK": "11.5", "PTT_ALERTA": "x", "CUFF_MIN": "18",
+                "SYNAPSE_URL": "https://visor.inventado.test/abrir", "LIS_URL": "https://lab.inventado.test",
+                "BANNER_G": "Hola equipo inventado", "VM_POR_HORAS": "false", "PLANTILLAS_ACTIVAS": "TRUE",
+                "EVAL_DIAS_ALERTA": "7", "CPAX_ACTIVO": "FALSE", "EDITOR_TEXTO_DEMO": "TRUE", "SALIDA_TURNO_DIA": "19:30"}},
+    {"api": "GET_CONFIG_UI", "token": "tok-kine1"},
+    {"sembrar": {"CAT_MATRICES": [
+      {"MATRIZ": "d", "VARIABLE": "fr", "ACTIVA": true, "UMBRAL_2": "25", "UMBRAL_3": "30", "ORDEN": 2},
+      {"MATRIZ": "r", "VARIABLE": "pafi", "ACTIVA": "TRUE", "UMBRAL_2": "300", "UMBRAL_3": "200", "ORDEN": 1},
+      {"MATRIZ": "d", "VARIABLE": "x", "ACTIVA": false, "UMBRAL_2": "1", "ORDEN": 3},
+      {"MATRIZ": "", "VARIABLE": "y", "ACTIVA": true, "ORDEN": 4}
+    ]}},
+    {"api": "GET_CONFIG_UI", "token": "tok-kine1", "nota": "CAT_DEF con las matrices activas, en orden"},
+    {"api": "GET_CATALOGO", "token": "tok-kine1", "datos": {"tipo": "FASE_CLINICA"}},
+    {"sembrar": {"CATALOGOS": [
+      {"TIPO": "MOTIVO_EGRESO", "VALOR": "Alta inventada", "ORDEN": 2, "ACTIVO": true},
+      {"TIPO": "MOTIVO_EGRESO", "VALOR": "Traslado inventado", "ORDEN": 1, "ACTIVO": "TRUE"},
+      {"TIPO": "MOTIVO_EGRESO", "VALOR": "Sin orden", "ACTIVO": "SI"},
+      {"TIPO": "MOTIVO_EGRESO", "VALOR": "Viejo", "ORDEN": 3, "ACTIVO": false}
+    ]}},
+    {"api": "GET_CATALOGO", "token": "tok-kine1", "datos": {"tipo": "MOTIVO_EGRESO"}},
+    {"api": "GET_CATALOGO", "token": "tok-kine1", "nota": "sin tipo"},
+    {"api": "GET_FECHA_HOY", "token": "tok-kine1"},
+    {"api": "GET_HISTORICOS", "token": "tok-kine1", "nota": "sin cierres"},
+    {"config": {"HISTORICO_2025": "planilla-inventada-2025", "HISTORICO_20X5": "no-calza", "HISTORICO_2024": ""}},
+    {"api": "GET_HISTORICOS", "token": "tok-kine1"},
+    {"api": "GET_LOGIN_INFO"},
+    {"reloj": {"hora": "03:15"}, "api": "GET_FECHA_HOY", "token": "tok-kine1", "nota": "madrugada"}
+  ]
+}

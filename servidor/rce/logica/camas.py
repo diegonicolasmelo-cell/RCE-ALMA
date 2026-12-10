@@ -307,6 +307,68 @@ def obtener_cama(id_cama, *, ahora) -> dict:
         return err(f"obtenerCama: {type(e).__name__}", INTERNO)
 
 
+def obtener_todas_las_camas(*, ahora) -> dict:
+    """obtenerTodasLasCamas: cada fila completa de CAMAS_ESTADO con sus días, la línea de tiempo, el VM de la cama, los
+    equipos de apoyo y, si la cama tiene metas, el último control no anulado del celular (METAS_ULT)."""
+    from . import equipos, kaptus_lote
+
+    try:
+        hoy, ts_ahora = fechas.hoy(ahora), fechas.ts(ahora)
+        camas = leer_todos("CAMAS_ESTADO")
+        for c in camas:
+            if config.es_verdadero(c["OCUPADA"]):
+                c["OCUPADA"] = True
+                c["DIA_ESTADIA"] = fechas.dias_entre(c["FECHA_INGRESO"], hoy)
+                c["DIAS_VM"] = (dias_vm_reloj(c["TS_INICIO_SOPORTE"], c["FECHA_INICIO_SOPORTE"], ts_ahora, hoy)
+                                if c["SOPORTE"] == "VM" else 0)
+                c["DIAS_VA"] = (fechas.dias_entre(c["FECHA_INICIO_VA"], hoy)
+                                if js.verdad(c["VIA_AEREA"]) and c["VIA_AEREA"] != "Natural" else 0)
+                try:
+                    c["TIMELINE"] = js.parse(c["TIMELINE_JSON"]) if js.verdad(c["TIMELINE_JSON"]) else []
+                except (ValueError, TypeError):
+                    c["TIMELINE"] = []
+            else:
+                c.update({"OCUPADA": False, "DIA_ESTADIA": 0, "DIAS_VM": 0, "DIAS_VA": 0, "TIMELINE": []})
+        try:
+            vm_por_cama, apoyo_por_cama = {}, {}
+            for x in leer_todos("VENTILADORES"):
+                if not config.es_verdadero(x.get("ACTIVO")) or x.get("UBIC_TIPO") != "CAMA" or not js.verdad(x.get("UBIC_DETALLE")):
+                    continue
+                cat = equipos.vm_categoria(x)
+                id_ = js.texto(x["UBIC_DETALLE"])
+                if equipos.vm_es_de_cama(cat):
+                    vm_por_cama[id_] = {"id": js.texto(x.get("ID_VM")), "n": s(x.get("NOMBRE")), "e": s(x.get("ESTADO"))}
+                else:
+                    apoyo_por_cama.setdefault(id_, []).append({"id": js.texto(x.get("ID_VM")), "n": s(x.get("NOMBRE")),
+                                                               "c": cat, "e": s(x.get("ESTADO"))})
+            for c in camas:
+                t = vm_por_cama.get(js.texto(c["ID_CAMA"]))
+                c["VM_TAG"], c["VM_TAG_ESTADO"], c["VM_TAG_ID"] = (t["n"], t["e"], t["id"]) if t else ("", "", "")
+                c["EQUIPOS_PACIENTE"] = apoyo_por_cama.get(js.texto(c["ID_CAMA"]), [])
+        except Exception:  # noqa: BLE001 — como Diego: sin inventario legible, las camas salen sin equipo
+            for c in camas:
+                c.update({"VM_TAG": "", "VM_TAG_ESTADO": "", "VM_TAG_ID": "", "EQUIPOS_PACIENTE": []})
+        for c in camas:
+            if not c["OCUPADA"] or not js.recortar(s(c.get("METAS_JSON"))):
+                continue
+            try:
+                vivos = [k for k in kaptus_lote.controles_de_episodio(c["PATIENT_ID"]) if k.get("ESTADO") != "anulado"]
+                if vivos:
+                    u = vivos[-1]
+                    d = u.get("datos") if isinstance(u.get("datos"), dict) else {}
+                    metas = {"hora": s(u.get("HORA_TOMA"))[11:16]}
+                    for clave, campo in (("pam", "KAP_PAM"), ("spo2", "VENT_SPO2"), ("sas", "SED_SAS"), ("pic", "KAP_PIC"),
+                                         ("pplat", "VENT_PPL"), ("vtkg", "CALC_ML_KG"), ("dp", "CALC_DP")):
+                        if campo in d:   # JSON.stringify omite lo undefined
+                            metas[clave] = d[campo]
+                    c["METAS_ULT"] = metas
+            except Exception:  # noqa: BLE001 — sin controles del celular, los chips quedan neutros
+                pass
+        return ok(camas)
+    except Exception as e:  # noqa: BLE001
+        return err(f"obtenerTodasLasCamas: {type(e).__name__}", INTERNO)
+
+
 def _sincronizar_timeline_cama(id_cama: str) -> None:
     """_sincronizarTimelineCama: los últimos 30 hitos del episodio vigente en CAMAS_ESTADO.TIMELINE_JSON."""
     try:

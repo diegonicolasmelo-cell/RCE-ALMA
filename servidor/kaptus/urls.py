@@ -9,6 +9,8 @@ urlpatterns = [
     path("coordinacion/", include("coordinacion.urls")),
     # Puerta del celular de kinesiología (mudanza etapa 4); responde SIN_BASE_CLINICA si no hay alias `rce`.
     path("movil/", include("movil.urls")),
+    # Pantalla del RCE (mudanza etapa 4, bloque 2): POST /rce/api; SIN_BASE_CLINICA si no hay alias `rce`.
+    path("rce/", include("rce.api.urls")),
     path("", vistas.entrada),
     # Modo de ensayo: responden 404 si KAPTUS_ENSAYO está apagado (lo decide la vista en cada petición).
     path("_ensayo/censo", ensayo.vista_censo),

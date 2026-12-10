@@ -1,0 +1,29 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2a",
+  "escenario": "02_modo_prueba",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {"respuesta":{"ok":true,"data":{"email":"dev@local","firma":"DEV1","dev":true}},"nota":"sin token"},
+    {"respuesta":{"ok":true,"data":{"email":"dev@local","firma":"XYZ","dev":true}}},
+    {"respuesta":{"ok":true,"data":{"email":"dev@local","firma":"DEV1","dev":true}}},
+    {"respuesta":{"ok":true,"data":{"entidad":"CONFIG","accion":"portada E","valor":"escrito en modo prueba"}}},
+    {"respuesta":{"ok":true,"data":{"clientId":"cliente-inventado.apps.test"}}}
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"TRUE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"},
+        {"CLAVE":"AUTH_DEV_FIRMA","VALOR":"DEV1"},
+        {"CLAVE":"BANNER_E","VALOR":"escrito en modo prueba"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"dev@local","FIRMA":"DEV1","ACCION":"SET_BANNER","ENTIDAD":"CONFIG","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"portada E"}
+      ],
+      "NOTIFICACIONES": []
+    },
+    "propiedades": {}
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2a",
+  "escenario": "01_identidad",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {"respuesta":{"ok":true,"data":{"clientId":"cliente-inventado.apps.test"}},"nota":"pública, sin token"},
+    {
+      "respuesta": {"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"},
+      "nota": "sin token"
+    },
+    {"respuesta":{"ok":true,"data":{"email":"kine.uno@inventado.test","firma":"KU1","dev":false}}},
+    {
+      "respuesta": {"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"},
+      "nota": "aud de otra app"
+    },
+    {"respuesta":{"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"}},
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Tu correo (nadie@inventado.test) no está registrado como kinesiólogo.",
+        "codigo": "NO_AUTORIZADO"
+      },
+      "nota": "correo que no está en KINESIOLOGOS"
+    },
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Tu correo (kine.inactivo@inventado.test) no está registrado como kinesiólogo.",
+        "codigo": "NO_AUTORIZADO"
+      }
+    },
+    {
+      "respuesta": {"ok":false,"error":"No puedes firmar como kd2: tu firma es KU1.","codigo":"NO_AUTORIZADO"},
+      "nota": "firma ajena"
+    },
+    {
+      "respuesta": {"ok":true,"data":{"email":"kine.uno@inventado.test","firma":"KU1","dev":false}},
+      "nota": "PLAN_FIRMA_KINE manda"
+    },
+    {"respuesta":{"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"}},
+    {"respuesta":{"ok":false,"error":"Acción desconocida: \"NO_EXISTE\"","codigo":"VALIDACION"}},
+    {
+      "respuesta": {"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"},
+      "nota": "no escribe ni audita"
+    },
+    {"respuesta":{"ok":true,"data":{"email":"kine.dos@inventado.test","firma":"kd2","dev":false}}},
+    {
+      "respuesta": {"ok":true,"data":{"clientId":"cliente-inventado.apps.test"}},
+      "nota": "pública aunque el token no sirva"
+    },
+    {
+      "respuesta": {"ok":true,"data":{"email":"kine.uno@inventado.test","firma":"KU1","dev":false}},
+      "nota": "datos que no son objeto"
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [],
+      "NOTIFICACIONES": []
+    },
+    "propiedades": {}
+  }
+}

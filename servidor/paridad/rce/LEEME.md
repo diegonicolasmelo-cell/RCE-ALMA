@@ -1,0 +1,48 @@
+# Paridad de la pantalla del RCE (bloque 2 de la etapa 4)
+
+Una carpeta por familia (`2a/`, luego `2b/` …). En cada una:
+
+- `escenarios/<nombre>.json`: guion con datos INVENTADOS (`@inventado.test`, `pid-inventado-…`). `_comun.json` es la
+  base que heredan (`"hereda"`): `config`, `propiedades` y `tokens` se mezclan por clave, `siembra` se suma por hoja y
+  los `pasos` de la base van primero.
+- `grabaciones/<nombre>.json`: lo que respondió y guardó el código real de Diego (anota su commit).
+- `diferencias.json`: diferencias deliberadas por escenario `{paso | "final", ruta, motivo, esperadoDjango}`.
+
+Pasos: `{"api": "ACCION", "datos": {…}, "token": "tok-…"}`, `{"config": {…}}` (como `escribirConfig`),
+`{"sembrar": {HOJA: [filas]}}`, `{"propiedades": {…}}`; cualquiera puede traer `"reloj": {"fecha", "hora"}`.
+`tokens` declara los ID tokens de Google inventados que el doble de `tokeninfo` reconoce (`email`, `aud`,
+`verificado`, `expMin`).
+
+```bash
+cd ~/Developer/RCE-ALMA
+node scripts/rce-oraculo.cjs grabar 2a          # regenera las grabaciones (necesita ~/Developer/RCE-KINE o RCE_KINE_DIR)
+node scripts/rce-oraculo.cjs comprobar          # falla si el código de Diego cambió de comportamiento
+node scripts/rce-oraculo.cjs ver 2a 06_boot_unidad
+cd servidor && .venv/bin/pytest -q rce/api      # repite cada escenario contra POST /rce/api y compara
+```
+
+## Qué hace el oráculo además del simulador de Diego (`build/sim/sim_srv.js`)
+
+- Carga los `.gs` reales que el simulador no trae: `infra_lock.gs`, `infra_log.gs`, `infra_auth.gs` (reemplazan los
+  dobles de `conLock`, `auditar` y `autorizar`), `svc_plantillas.gs`, `svc_notificaciones.gs`, `svc_docs.gs`, y de
+  `mantenimiento.gs` solo `_cierreDatosAnio` y `avisoCierreAnio`.
+- `UrlFetchApp` responde como `tokeninfo` con los tokens del escenario; `Date` sigue al reloj del escenario.
+- Refleja el mapa CONFIG del simulador en la hoja CONFIG antes de cada paso (`obtenerHistoricos` lee la hoja).
+- Devuelve COPIAS de las filas en `repoLeerTodos`/`repoLeerFiltrado` y olvida el memo de ventiladores de
+  `svc_eventos.gs` entre pasos: en Apps Script cada petición es un proceso nuevo; en el simulador
+  `obtenerTodasLasCamas` mutaba la hoja en memoria y el memo sobrevivía de un paso a otro.
+
+Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/paridad.py` (`REGLAS`).
+
+## Cobertura de la familia 2a (8 escenarios, 66 pasos)
+
+| Escenario | Acciones |
+|---|---|
+| 01_identidad | GET_LOGIN_INFO, WHOAMI (sin token, otra app, sin verificar, no registrado, inactivo, firma ajena), acción desconocida, escritura sin token |
+| 02_modo_prueba | AUTH_DEV_MODE=TRUE (diferencia deliberada) |
+| 03_config_catalogos | GET_CONFIG_UI (defectos y valores raros, CAT_MATRICES), GET_CATALOGO, GET_FECHA_HOY, GET_HISTORICOS |
+| 04_escrituras | SET_BANNER, AGREGAR_FASE (felices, rechazos auditados `_RECHAZADO`, firma ajena) |
+| 05_boot_basico | GET_BOOT: config, fases, plantillas, cumpleaños, dotación, asignación, versión vista y buzón |
+| 06_boot_unidad | GET_BOOT con camas ocupadas: días, VM, equipos, metas, evoluciones del día, anexos y campana |
+| 07_boot_cierre | GET_BOOT: aviso de cierre de año dentro y fuera de la ventana |
+| 08_documentos | GET_DOCUMENTOS (diferencia deliberada: Drive) |

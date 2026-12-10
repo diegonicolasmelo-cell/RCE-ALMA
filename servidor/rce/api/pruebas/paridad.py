@@ -1,0 +1,219 @@
+"""Corredor de paridad del bloque 2 (pantalla del RCE): repite contra `POST /rce/api` cada escenario de
+`servidor/paridad/rce/<familia>/escenarios/` y compara con lo que grabó el oráculo (`scripts/rce-oraculo.cjs`).
+
+Reutiliza la comparación del bloque 1 (`movil.pruebas.paridad`: `comparar`, `enmascarar`, `IdsSim`). Las reglas con que
+una cosa del simulador equivale a otra de Django están en `REGLAS`; las diferencias de un escenario, en
+`servidor/paridad/rce/<familia>/diferencias.json`."""
+import copy
+import json
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from movil import ingreso
+from movil.pruebas import paridad as p1
+from rce import esquema
+from rce.logica import config, ids, js, repo
+from rce.traslado.conversion import es_vacia
+from tens import reloj
+
+BASE = Path(__file__).resolve().parents[3] / "paridad" / "rce"
+ZONA = ZoneInfo("America/Santiago")
+HOJAS_SIEMPRE = ("AUDIT_LOG", "NOTIFICACIONES")
+CONFIG_BASE = {"NUM_CAMAS": "12", "AUTH_DEV_MODE": "FALSE", "OAUTH_CLIENT_ID": "cliente-inventado.apps.test"}
+# Las fases clínicas que siembra build/sim/sim_srv.js (las mismas de crearORepararEstructura).
+FASES_DEL_SIMULADOR = ("Reanimación inicial", "Protección pulmonar", "Neuroprotección", "Postoperatorio inmediato",
+                       "Espera de second look", "Weaning", "Consolidación de weaning", "Rehabilitación",
+                       "Cuidados postparo")
+
+REGLAS = {
+    "token_google_es_sesion": "un token de Google inventado que el oráculo acepta (aud = OAUTH_CLIENT_ID y correo "
+                              "verificado) equivale a una sesión de persona de Django para ese correo, abierta en el "
+                              "mismo paso (la de Django vence en el corte de turno); uno que el oráculo rechaza se manda "
+                              "tal cual y Django no lo conoce.",
+    "semillas_del_simulador": "el simulador siembra 9 fases en CATALOGOS/FASE_CLINICA: la corrida las siembra igual.",
+    "filas_ralas_del_simulador": "el simulador guarda solo las celdas escritas; Apps Script y Django leen la fila "
+                                 "completa. En las respuestas, una clave que el oráculo no trae y que en Django vale \"\" "
+                                 "no se compara.",
+    "ids_al_azar": "como el bloque 1: uid() e IDs de AUDIT_LOG se enmascaran como «id».",
+    "reloj_fijo": "dentro de un paso la hora es fija (tens.reloj.ahora devuelve la hora del escenario), como el SIM.",
+    "memos_por_peticion": "el oráculo olvida entre pasos el memo de ventiladores de svc_eventos.gs y devuelve copias de "
+                          "las filas (en Apps Script cada petición es un proceso nuevo); Django no memoriza entre "
+                          "peticiones.",
+}
+
+
+def _leer(familia: str, sub: str, nombre: str) -> dict:
+    return json.loads((BASE / familia / sub / f"{nombre}.json").read_text(encoding="utf-8"))
+
+
+def _fusionar(base: dict, hijo: dict) -> dict:
+    out = copy.deepcopy(base)
+    for k, v in hijo.items():
+        if k in ("config", "propiedades", "tokens"):
+            out[k] = {**out.get(k, {}), **v}
+        elif k == "siembra":
+            s = out.setdefault("siembra", {})
+            for hoja, filas in v.items():
+                s[hoja] = s.get(hoja, []) + filas
+        elif k == "pasos":
+            out["pasos"] = out.get("pasos", []) + v
+        else:
+            out[k] = v
+    return out
+
+
+def cargar(familia: str, nombre: str) -> tuple:
+    esc = _leer(familia, "escenarios", nombre)
+    while esc.get("hereda"):
+        esc = _fusionar(_leer(familia, "escenarios", esc.pop("hereda")), esc)
+    return esc, _leer(familia, "grabaciones", nombre)
+
+
+def familias() -> list:
+    return sorted(p.name for p in BASE.iterdir() if (p / "escenarios").is_dir())
+
+
+def nombres(familia: str) -> list:
+    return sorted(p.stem for p in (BASE / familia / "escenarios").glob("[0-9]*.json"))
+
+
+def grabaciones(familia: str) -> list:
+    return sorted(p.stem for p in (BASE / familia / "grabaciones").glob("*.json"))
+
+
+def diferencias(familia: str, nombre: str) -> list:
+    archivo = BASE / familia / "diferencias.json"
+    return json.loads(archivo.read_text(encoding="utf-8")).get(nombre, []) if archivo.exists() else []
+
+
+class Ctx:
+    def __init__(self, esc):
+        self.esc = esc
+        self.reloj = {"fecha": "2026-07-01", "hora": "10:00", **(esc.get("reloj") or {})}
+        self.config = {**CONFIG_BASE, **esc.get("config", {})}
+        self.inicial = {}
+
+    def ahora(self) -> datetime:
+        hora = self.reloj["hora"] + (":00" if len(self.reloj["hora"]) == 5 else "")
+        return datetime.fromisoformat(f"{self.reloj['fecha']}T{hora}").replace(tzinfo=ZONA)
+
+
+@contextmanager
+def corrida(esc: dict):
+    ctx = Ctx(esc)
+    ahora_real = reloj.ahora
+    from django.core.cache import cache
+    cache.clear()
+    reloj.ahora = lambda: ctx.ahora()
+    ids.fijar(p1.IdsSim())
+    try:
+        yield ctx
+    finally:
+        reloj.ahora = ahora_real
+        ids.fijar(None)
+
+
+def _celdas(f: dict) -> dict:
+    return {k: (js.stringify(v) if isinstance(v, (dict, list)) else v) for k, v in f.items()}
+
+
+def _sembrar_filas(siembra: dict) -> None:
+    for hoja, filas in (siembra or {}).items():
+        for f in filas:
+            f = _celdas(f)
+            if hoja == "CAMAS_ESTADO":
+                fila = repo.buscar_fila(hoja, "ID_CAMA", f.get("ID_CAMA"))
+                if fila is not None:
+                    repo.escribir_fila(hoja, fila, {**repo.leer_fila(hoja, fila), **f})
+                    continue
+            repo.insertar(hoja, {k: v for k, v in f.items() if not es_vacia(v)})
+
+
+def sembrar(ctx: Ctx) -> None:
+    esc = ctx.esc
+    for clave, valor in ctx.config.items():
+        repo.insertar("CONFIG", {"CLAVE": clave, "VALOR": valor})
+    for i, fase in enumerate(FASES_DEL_SIMULADOR, 1):   # regla semillas_del_simulador
+        repo.insertar("CATALOGOS", {"TIPO": "FASE_CLINICA", "VALOR": fase, "ORDEN": i, "ACTIVO": True})
+    for i in range(1, (esc.get("camas") or int(ctx.config["NUM_CAMAS"])) + 1):
+        repo.insertar("CAMAS_ESTADO", {"ID_CAMA": str(i), "OCUPADA": False})
+    for clave, valor in esc.get("propiedades", {}).items():
+        config.fijar_propiedad(clave, valor if isinstance(valor, str) else js.stringify(valor), ctx.ahora())
+    _sembrar_filas(esc.get("siembra"))
+    ctx.inicial = {h: repo.leer(h) for h in esquema.hojas() if h not in HOJAS_SIEMPRE and h != "CONFIG"}
+
+
+def _token(paso: dict, ctx: Ctx):
+    """Regla token_google_es_sesion."""
+    t = paso.get("token")
+    c = ctx.esc.get("tokens", {}).get(t) if isinstance(t, str) else None
+    if c and c.get("aud") == config.valor("OAUTH_CLIENT_ID", "") and c.get("verificado") is not False:
+        sesion, _ = ingreso.abrir_sesion(js.texto(c["email"]).lower(), ctx.ahora())
+        return sesion
+    return t
+
+
+def ejecutar_paso(paso: dict, ctx: Ctx, cliente):
+    if paso.get("reloj"):
+        ctx.reloj.update(paso["reloj"])
+    if "sembrar" in paso:
+        _sembrar_filas(paso["sembrar"])
+        return {"_sembrado": list(paso["sembrar"])}
+    if "config" in paso:
+        for clave, valor in paso["config"].items():
+            config.escribir(clave, valor)
+        return {"_config": paso["config"]}
+    if "propiedades" in paso:
+        for clave, valor in paso["propiedades"].items():
+            if valor is None:
+                config.borrar_propiedad(clave)
+            else:
+                config.fijar_propiedad(clave, valor if isinstance(valor, str) else js.stringify(valor), ctx.ahora())
+        return {"_propiedades": list(paso["propiedades"])}
+    if "api" in paso:
+        cuerpo = {"accion": paso["api"], "datos": paso.get("datos", {}), "token": _token(paso, ctx)}
+        return cliente.post("/rce/api", data=js.stringify(cuerpo), content_type="text/plain;charset=utf-8").json()
+    raise ValueError("paso sin acción")
+
+
+def ejecutar(ctx: Ctx, cliente) -> list:
+    return [ejecutar_paso(p, ctx, cliente) for p in ctx.esc.get("pasos", [])]
+
+
+def volcar_final(ctx: Ctx) -> dict:
+    from rce.models import PropiedadScript
+    hojas = {"CONFIG": [{"CLAVE": c.get("CLAVE", ""), "VALOR": c.get("VALOR", "")} for c in repo.leer("CONFIG")]}
+    hojas.update({h: p1._volcar_rce(h) for h in HOJAS_SIEMPRE})
+    hojas.update({h: p1._volcar_rce(h) for h, antes in sorted(ctx.inicial.items()) if repo.leer(h) != antes})
+    iniciales = {k: (v if isinstance(v, str) else js.stringify(v)) for k, v in ctx.esc.get("propiedades", {}).items()}
+    actuales = dict(PropiedadScript.objects.using("rce").values_list("clave", "valor"))
+    propiedades = {k: actuales.get(k) for k in sorted(set(iniciales) | set(actuales)) if actuales.get(k) != iniciales.get(k)}
+    return {"hojas": hojas, "propiedades": propiedades}
+
+
+def podar_vacios(grabado, obtenido):
+    """Regla filas_ralas_del_simulador: quita de lo de Django las claves que el oráculo no trae y valen ""."""
+    if isinstance(grabado, dict) and isinstance(obtenido, dict):
+        return {k: podar_vacios(grabado.get(k), v) for k, v in obtenido.items() if k in grabado or v != ""}
+    if isinstance(grabado, list) and isinstance(obtenido, list):
+        return [podar_vacios(grabado[i] if i < len(grabado) else None, v) for i, v in enumerate(obtenido)]
+    return obtenido
+
+
+def errores(familia: str, nombre: str, client) -> list:
+    esc, grab = cargar(familia, nombre)
+    with corrida(esc) as ctx:
+        sembrar(ctx)
+        obtenidas = ejecutar(ctx, client)
+        final = volcar_final(ctx)
+    declaradas = diferencias(familia, nombre)
+    salida = []
+    assert len(obtenidas) == len(grab["pasos"])
+    for i, (g, o) in enumerate(zip(grab["pasos"], obtenidas)):
+        g = g["respuesta"]
+        salida += p1.comparar(g, podar_vacios(g, p1.enmascarar(o)), declaradas, paso=i)
+    gf = {"hojas": grab["final"]["hojas"], "propiedades": grab["final"]["propiedades"]}
+    salida += p1.comparar(gf, p1.enmascarar(final), declaradas, paso="final")
+    return salida

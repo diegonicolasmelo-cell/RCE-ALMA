@@ -566,6 +566,62 @@ Hallazgos menores de la revisión independiente del bloque 1 que no se arreglaro
 - De Diego: el visto bueno del diseño (etapa 0), D1 a D5, si Pulse sigue en uso, qué defectos de la lista de arriba
   se arreglan, el congelamiento de su versión (6.9) y el interruptor de solo lectura del Apps Script.
 
+## Pantalla del RCE: `POST /rce/api` (bloque 2 de la etapa 4)
+
+`rce/api/`: el despachador `api(accion, datos, token)` de `v2/api.gs` (commit de Diego 499358a), `autorizar`, la
+auditoría `AUDIT_LOG` (`_auditar`, con `<ACCION>_RECHAZADO`) y un **registro por familias** (`rce/api/registro.py`):
+las 99 acciones de `api.gs` quedan declaradas en 2a…2j; una familia se porta creando su módulo en
+`rce/api/acciones/` con `@accion("NOMBRE", auditada=…, identidad=…)`, sin tocar el despachador. Una acción declarada
+sin función responde `{ok:false, codigo:'INTERNO', error:'La acción "X" todavía no está en este servidor (familia
+2c de la mudanza).'}`. Paridad: `servidor/paridad/rce/LEEME.md` (`node scripts/rce-oraculo.cjs …`).
+
+Familia 2a portada: GET_LOGIN_INFO, WHOAMI, GET_BOOT, GET_CONFIG_UI, GET_CATALOGO, GET_FECHA_HOY, SET_BANNER,
+AGREGAR_FASE, GET_DOCUMENTOS, GET_HISTORICOS. Para GET_BOOT se portaron también las lecturas que agrega
+(`rce/logica/`: `camas.obtener_todas_las_camas`, `evoluciones.obtener_evos_del_dia` y `plantillas_listar`,
+`notificaciones` (buzón, versión vista y la campana `alertas_unidad`), `dispositivos`, `cierre`, `catalogos`,
+`kinesiologos`); las familias 2c, 2d y 2f las reutilizan para GET_TODAS_CAMAS, GET_EVOS_DEL_DIA, GET_PLANTILLAS,
+GET_ALERTAS y GET_NOTIFICACIONES.
+
+### Decisiones tomadas sin preguntar (bloque 2a)
+
+1. **El `token` es una sesión de persona** (correo + PIN, la tabla `movil.Sesion`: diseño 6.5, dotación unificada),
+   no un ID token de Google: se guarda solo su huella y vence en el corte de turno. La firma sale de KINESIOLOGOS
+   (correo ACTIVO). El ingreso con PIN en la pantalla llega con el bloque 4; mientras, la sesión la abre el login del
+   celular. Los mensajes de error son los de Diego (la pantalla reabre el ingreso con «Sesión no válida»).
+2. **CONFIG AUTH_DEV_MODE no abre la puerta** (la puerta abierta de la marcha blanca no se porta, diseño 6.5).
+3. La firma se lee en cada petición, sin el caché de 5 minutos de Diego: dar de baja a alguien rige al instante.
+4. GET_DOCUMENTOS responde NO_ENCONTRADO («siguen en Drive»): el reemplazo de la carpeta de Drive queda para decidir.
+5. Una excepción responde `Error en <ACCION>: <tipo>` (INTERNO), sin el mensaje (puede traer datos); al log, solo
+   el tipo.
+6. GET_BOOT deja UNA fila en el registro de accesos (6.3) con los episodios cuyas camas traen NOMBRE o RUT y cuyas
+   evoluciones del día traen PAC_NOMBRE (acción `rce:GET_BOOT`).
+7. Un número que no es finito (NaN de JS, p. ej. días con una fecha imposible) sale como `null`, como JSON.stringify.
+8. Transporte: solo POST, HTTP 200 siempre, cuerpo leído como texto; JSON ilegible → `Petición inválida.`
+   (VALIDACION); sin la base clínica → SIN_BASE_CLINICA. Sin CORS (la pantalla se servirá desde el mismo Django,
+   bloque 4) y sin límite por origen todavía (llega con el ingreso con PIN de la pantalla).
+9. NOVEDADES (los textos de «Novedades de la versión») se copió tal cual a `rce/logica/novedades.json`.
+10. SET_BANNER, AGREGAR_FASE y la versión vista siguen sin candado, como en Diego.
+
+### Diferencias deliberadas con `api.gs` (bloque 2a)
+
+- AUTH_DEV_MODE=TRUE: Apps Script deja entrar a cualquiera como `dev@local`; Django responde NO_AUTORIZADO sin
+  sesión y da la identidad real con sesión (escenario 2a/02_modo_prueba).
+- GET_DOCUMENTOS: NO_ENCONTRADO con mensaje claro (escenario 2a/08_documentos).
+- La baja de un kinesiólogo rige al instante (Apps Script: hasta 5 minutos por el caché de la firma).
+- Excepciones sin el mensaje; registro de accesos en GET_BOOT; acciones pendientes con su familia.
+
+### Comportamientos de Diego portados tal cual (bloque 2a, para que él decida)
+
+- `firmaDeEmail` busca el correo en minúsculas contra la celda EMAIL tal cual: un correo escrito con mayúsculas en
+  KINESIOLOGOS no entra nunca.
+- GET_HISTORICOS: con dos filas `HISTORICO_<año>` gana la última (el resto de CONFIG da la primera).
+- La campana dice «Sonda de aspiración vencido» y su mapa de nombres tiene `tc` («Trach Care») que nunca se usa
+  (el dispositivo se llama `sonda`).
+- La alerta de cierre de año busca `texto`/`mensaje` en el aviso, que `avisoCierreAnio` nunca trae: siempre sale el
+  texto genérico.
+- Dos AGREGAR_FASE iguales al mismo tiempo pueden duplicar la fase (sin candado); dos arranques a la vez con una
+  versión nueva pueden duplicar el aviso del buzón.
+
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).
 2. **Dos horas por registro:** `recibido_en` (primera recepción, viaja en `recibidoEn`) y `cursor_en` (cuándo lo guardó este servidor; ordena la bajada y sale en `hasta`). En esta etapa valen lo mismo.

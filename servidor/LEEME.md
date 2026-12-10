@@ -1025,6 +1025,7 @@ no calza con «11.111.111-1», como en Apps Script, aunque la huella sí los jun
 **Qué no se verificó:** el Apps Script chico (no existe todavía) ni el texto real que devuelve Drive con un PDF real
 del laboratorio (los informes de la paridad son inventados, armados con los formatos que describen los comentarios de
 Diego); MariaDB local (corre en CI).
+
 ### Familia 2i, parte 1: GET_STATS, GET_PIVOT y GET_INDICADORES (3 de 5 acciones)
 
 `rce/api/acciones/estadisticas.py` (registro) sobre `rce/logica/estadisticas.py` (`obtenerStats`, `datosPivot`,

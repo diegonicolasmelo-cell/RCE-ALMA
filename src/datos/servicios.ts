@@ -6,7 +6,7 @@
 import { DOTACION_DEMO, fijarDotacion } from "@core/index";
 import { BaseLocal, guardarMeta, leerMeta } from "./db";
 import { crearApiHttp, crearApiLocal, crearApiRemota, registrarLlavesPor } from "./api";
-import type { ClienteApi } from "./api";
+import type { ClienteApi, EstadoSesionServidor } from "./api";
 import { combinarConfig, leerConfigEntorno, modoLocal, parsearHash } from "./config";
 import type { ConexionDispositivo, ConfigApp } from "./config";
 import { crearLlave, huellaDe } from "./llaves";
@@ -14,6 +14,8 @@ import { MENSAJE_SIN_CONFIGURAR, MENSAJE_SIN_CONFIGURAR_PWA, URL_APPS_SCRIPT, co
 import { Repositorio } from "./repositorio";
 import { sembrarSiVacia } from "./semilla";
 import { Sincronizador } from "./sync";
+import { CADA_SERVIDOR_MS, direccionEfectiva, leerEleccionGuardada, leerServidorJson } from "./servidorJson";
+import type { EleccionServidor, LecturaServidor } from "./servidorJson";
 
 export interface Servicios {
   readonly db: BaseLocal;
@@ -29,6 +31,8 @@ export interface Servicios {
 export const CLAVE_TOKEN_ESTACION = "tokenEstacion";
 export const CLAVE_CONEXION = "conexion";
 export const CLAVE_DOTACION = "dotacion";
+/** La sesion de turno que entrega el login de Django (bloque 5 de la mudanza). */
+export const CLAVE_SESION_SERVIDOR = "sesionServidor";
 let instancia: Promise<Servicios> | null = null;
 
 export function iniciarServicios(): Promise<Servicios> {
@@ -72,14 +76,21 @@ async function crear(): Promise<Servicios> {
   // La PWA publicada no cae sola en la demostracion: sin enlace de configuracion lo dice.
   if (!gs && local && import.meta.env.VITE_EXIGIR_CONFIG === "1" && !demoPedida()) throw new Error(MENSAJE_SIN_CONFIGURAR_PWA);
   const tokenEstacion = (await leerMeta<string>(db, CLAVE_TOKEN_ESTACION)) ?? null;
+  const sesion = {
+    sesionInicial: (await leerMeta<EstadoSesionServidor>(db, CLAVE_SESION_SERVIDOR)) ?? { emite: false, sesion: null },
+    alCambiarSesion: (e: EstadoSesionServidor): void => void guardarMeta(db, CLAVE_SESION_SERVIDOR, e)
+  };
 
-  const api: ClienteApi = local
-    ? crearApiLocal()
-    : gs && config.appToken
-      ? crearApiRemota(transporteAppsScript(gs), { appToken: config.appToken, stationToken: tokenEstacion })
-      : config.apiUrl && config.appToken
-        ? crearApiHttp({ url: config.apiUrl, appToken: config.appToken, stationToken: tokenEstacion })
-        : crearApiLocal();
+  let api: ClienteApi;
+  if (local) api = crearApiLocal();
+  else if (gs && config.appToken) api = crearApiRemota(transporteAppsScript(gs), { appToken: config.appToken, stationToken: tokenEstacion, ...sesion });
+  else if (config.apiUrl && config.appToken) {
+    // servidor.json (diseno 6.10) puede cambiar la direccion sin recargar; la llave sigue siendo la del enlace.
+    const enlace = config.apiUrl;
+    const http = crearApiHttp({ url: () => direccionEfectiva(eleccionServidor, enlace), appToken: config.appToken, stationToken: tokenEstacion, ...sesion });
+    api = http;
+    await vigilarServidorJson(enlace, http);
+  } else api = crearApiLocal();
 
   const sync = new Sincronizador(db, api);
   const repo = new Repositorio(db, sync);
@@ -91,6 +102,40 @@ async function crear(): Promise<Servicios> {
   // En produccion ningun nombre se guarda en el disco: se borran restos de versiones anteriores.
   else await db.identidades.clear();
   return { db, api, sync, repo, config, local, tokenEstacion };
+}
+
+// ---------------------------------------------------------------------------
+// servidor.json (diseno 6.10): que servidor usa el telefono
+// ---------------------------------------------------------------------------
+
+let eleccionServidor: EleccionServidor | null = null;
+let ultimaLectura: LecturaServidor | null = null;
+const permitirLocal = import.meta.env.VITE_SERVIDOR_LOCAL === "1";
+
+/** Para la pantalla de estado y las pruebas: a que direccion habla la app y de donde salio. */
+export function estadoServidor(): { readonly eleccion: EleccionServidor | null; readonly lectura: LecturaServidor | null } {
+  return { eleccion: eleccionServidor, lectura: ultimaLectura };
+}
+
+/**
+ * Lee `servidor.json` ahora (espera a lo sumo 3 s para no frenar el arranque) y despues cada 10 minutos y al volver
+ * a la app. Si el archivo no sirve, sigue la ultima direccion buena; si nunca hubo una, la del enlace.
+ */
+async function vigilarServidorJson(enlace: string, api: ClienteApi): Promise<void> {
+  eleccionServidor = leerEleccionGuardada(undefined, { permitirLocal });
+  const refrescar = async (): Promise<void> => {
+    const antes = direccionEfectiva(eleccionServidor, enlace);
+    ultimaLectura = await leerServidorJson({ url: `${import.meta.env.BASE_URL}servidor.json`, permitirLocal });
+    if (ultimaLectura.eleccion) eleccionServidor = ultimaLectura.eleccion;
+    // Otro servidor: la sesion del anterior no vale ahi (y no se le manda). Se vuelve a entrar con la contrasena.
+    if (direccionEfectiva(eleccionServidor, enlace) !== antes) api.olvidarSesion({ tambienEmite: true });
+  };
+  await Promise.race([refrescar(), new Promise((r) => setTimeout(r, 3000))]);
+  if (typeof window === "undefined") return;
+  window.setInterval(() => void refrescar(), CADA_SERVIDOR_MS);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void refrescar();
+  });
 }
 
 const demoPedida = (): boolean => new URLSearchParams(window.location.search).get("demo") === "1";

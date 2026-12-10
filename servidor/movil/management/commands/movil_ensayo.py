@@ -1,0 +1,109 @@
+"""Servidor de ensayo de la puerta del celular de kinesiología (`/movil/exec`), para la e2e de la app Kaptus.
+
+    DEBUG=1 python manage.py movil_ensayo        (escucha en HOST=127.0.0.1, PUERTO=8792)
+
+Dos bases SQLite temporales nuevas (la de siempre y la clínica `rce`), migradas y sembradas: llave de la app
+«ensayo-movil», dotación inventada (kine.uno@ensayo.test con PIN 1234; kine.dos@ensayo.test sin PIN) y orígenes "*".
+`MOVIL_EXIGIR_SESION` se toma del entorno, como en producción. Solo datos ficticios; se apaga limpio con SIGTERM o
+SIGINT y borra sus bases. Se niega sin DEBUG: no es para un servidor de verdad.
+"""
+import hashlib
+import os
+import shutil
+import signal
+import tempfile
+from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
+
+from django.conf import settings
+from django.core.management import call_command
+from django.core.management.base import BaseCommand, CommandError
+from django.db import connections
+
+LLAVE_ENSAYO = "ensayo-movil"
+PIN_ENSAYO = "1234"
+DOTACION_ENSAYO = (
+    {"correo": "kine.uno@ensayo.test", "nombre": "Kine Uno Ensayo", "turno": "T1", "rol": "KINE_CLINICO"},
+    {"correo": "kine.dos@ensayo.test", "nombre": "Kine Dos Ensayo", "turno": "T2", "rol": "KINE_CLINICO"},
+)
+
+
+class _Silencioso(WSGIRequestHandler):
+    def log_message(self, *args):  # sin una línea por petición
+        pass
+
+
+class _Servidor(WSGIServer):
+    allow_reuse_address = True
+
+
+def _apagar(numero, marco):
+    raise SystemExit(0)
+
+
+class Command(BaseCommand):
+    help = "Levanta /movil/exec de ensayo (bases temporales, datos ficticios) para la e2e de la app Kaptus."
+    requires_system_checks = []
+
+    def handle(self, *args, **opciones):
+        if not settings.DEBUG:
+            raise CommandError("movil_ensayo solo corre con DEBUG=1 (datos inventados, bases temporales).")
+        host = os.environ.get("HOST") or "127.0.0.1"
+        puerto = int(os.environ.get("PUERTO") or 8792)
+        carpeta = tempfile.mkdtemp(prefix="movil-ensayo-")
+        servidor = None
+        signal.signal(signal.SIGTERM, _apagar)
+        try:
+            self._configurar(carpeta)
+            call_command("migrate", verbosity=0, interactive=False)
+            call_command("migrate", database="rce", verbosity=0, interactive=False)
+            self._sembrar()
+            connections.close_all()
+
+            from django.core.wsgi import get_wsgi_application
+
+            servidor = make_server(host, puerto, get_wsgi_application(), server_class=_Servidor,
+                                   handler_class=_Silencioso)
+            exigida = "exigida" if settings.MOVIL_EXIGIR_SESION else "no exigida"
+            self.stdout.write(f"[movil-ensayo] http://{host}:{puerto}/movil/exec  llave «{LLAVE_ENSAYO}» · "
+                              f"kine.uno@ensayo.test PIN {PIN_ENSAYO} · sesión {exigida}")
+            self.stdout.flush()
+            servidor.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            if servidor is not None:
+                servidor.server_close()
+            connections.close_all()
+            shutil.rmtree(carpeta, ignore_errors=True)
+
+    def _configurar(self, carpeta: str) -> None:
+        """Ajustes de ensayo en tiempo de ejecución; las bases pasan a las temporales antes de abrir conexión."""
+        settings.KAPTUS_ORIGENES = ["*"]
+        settings.MOVIL_LLAVE_HASH = hashlib.sha256(LLAVE_ENSAYO.encode()).hexdigest()
+        settings.MOVIL_LLAVE_ESTACION_HASH = hashlib.sha256(b"ensayo-movil-estacion").hexdigest()
+        settings.MOVIL_PIMIENTA = "pimienta-de-ensayo-movil"
+        settings.MOVIL_PRIMER_PIN = "libre"
+        connections.close_all()
+        for alias, nombre in (("default", "ensayo.sqlite3"), ("rce", "ensayo_rce.sqlite3")):
+            base = connections.settings.get(alias)
+            if base is None:  # sin el alias `rce` (DEBUG sin DATABASE_RCE_URL siempre lo trae; por si acaso)
+                base = connections.settings["default"].copy()
+                connections.settings[alias] = base
+                settings.DATABASES[alias] = base
+            if base["ENGINE"] != "django.db.backends.sqlite3":
+                raise CommandError("movil_ensayo usa solo SQLite.")
+            base["NAME"] = os.path.join(carpeta, nombre)
+            base.setdefault("OPTIONS", {})["transaction_mode"] = "IMMEDIATE"
+            connections[alias].settings_dict["NAME"] = base["NAME"]
+
+    def _sembrar(self) -> None:
+        from movil import ingreso
+        from rce.logica import repo
+        from tens import reloj
+
+        for fila in DOTACION_ENSAYO:
+            repo.insertar("MOVIL_USUARIOS", dict(fila))
+        r = ingreso.definir_pin({"correo": DOTACION_ENSAYO[0]["correo"], "pinActual": "", "pinNuevo": PIN_ENSAYO},
+                                reloj.ahora())
+        if not r.get("ok"):
+            raise CommandError("No se pudo sembrar el PIN de ensayo.")

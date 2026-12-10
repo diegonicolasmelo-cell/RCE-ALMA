@@ -1,0 +1,199 @@
+{
+ "nombre": "06_revision_2",
+ "hereda": "_comun",
+ "descripcion": "Segunda revisión de seguridad del PR #52 (diferencias deliberadas): ANEXAR_EVENTO y ANULAR_ANEXO sobre una evolución del archivo (paciente egresado) con clave de coordinación; ANEXAR_EVENTO en una cama libre sin evolución (hito sin paciente), sin evolución con el patientId de otro paciente, con un turno que no existe (V8 lo corre) y con uno a 10 días; EPISODIO_ESCALA con el patientId de otro paciente; AGREGAR_HITO con un turno que no es Dia ni Noche; y un ANEXAR_EVENTO válido de control. Todo inventado.",
+ "siembra": {
+  "CAMAS_ESTADO": [
+   {
+    "ID_CAMA": "4",
+    "OCUPADA": false
+   }
+  ],
+  "EVOLUCIONES": [
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-10-Dia",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-a",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "PAC_NOMBRE": "Paciente Inventada Uno",
+    "COD_PACIENTE": "COD-A",
+    "PROC_JSON": "[]",
+    "PROC_CANTIDAD": 0
+   }
+  ],
+  "EVOLUCIONES_ARCHIVO": [
+   {
+    "ID_EVOLUCION": "CAMA_3_2026-12-10-Dia",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-z",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "PAC_NOMBRE": "Paciente Inventado Egresado",
+    "COD_PACIENTE": "COD-Z",
+    "PROC_JSON": "[\"IMT\"]",
+    "PROC_CANTIDAD": 1,
+    "PROC_RESUMEN": "IMT"
+   }
+  ],
+  "PROCEDIMIENTOS": [
+   {
+    "ID_PROC": "proc-egresado",
+    "ID_EVOLUCION": "CAMA_3_2026-12-10-Dia",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-z",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TIPO_PROC": "anexo",
+    "NOMBRE_PROC": "IMT",
+    "DESCRIPCION": "",
+    "AUTOR_EMAIL": "kine.uno@inventado.test",
+    "TIMESTAMP": "2026-12-10 09:00:00"
+   }
+  ],
+  "TIMELINE": [
+   {
+    "ID_HITO": "hito-egresado",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-z",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TIPO": "anexo",
+    "TEXTO": "🔧 IMT (anexo) · KU1",
+    "AUTOR": "KU1",
+    "AUTOR_EMAIL": "kine.uno@inventado.test",
+    "TIMESTAMP": "2026-12-10 09:00:00"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "clave-inventada-uno"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "patientId": "pid-inventado-z",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "hepa",
+    "coordToken": "«coord:0»"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "patientId": "pid-inventado-z",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "procedimiento",
+    "proc": "KTM",
+    "coordToken": "«coord:0»"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "patientId": "pid-inventado-z",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "otro",
+    "detalle": "sobre el archivo",
+    "coordToken": "«coord:0»"
+   }
+  },
+  {
+   "api": "ANULAR_ANEXO",
+   "token": "tok-kine1",
+   "datos": {
+    "idProc": "proc-egresado",
+    "coordToken": "«coord:0»"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "4",
+    "turnoKey": "2026-12-09-Noche",
+    "tipo": "otro",
+    "detalle": "cama libre",
+    "coordToken": "«coord:0»"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "patientId": "pid-inventado-b",
+    "turnoKey": "2026-12-10-Noche",
+    "tipo": "otro",
+    "detalle": "pestaña vieja"
+   }
+  },
+  {
+   "api": "EPISODIO_ESCALA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "ECF",
+    "valor": 4,
+    "patientId": "pid-inventado-b"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-02-30-Dia",
+    "tipo": "otro",
+    "detalle": "fecha corrida",
+    "coordToken": "«coord:0»"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-12-20-Dia",
+    "tipo": "otro",
+    "detalle": "fecha futura",
+    "coordToken": "«coord:0»"
+   }
+  },
+  {
+   "api": "AGREGAR_HITO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "texto": "turno inventado",
+    "turno": "Tarde"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "patientId": "pid-inventado-a",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "otro",
+    "detalle": "control válido",
+    "hora": "11:00"
+   }
+  }
+ ]
+}

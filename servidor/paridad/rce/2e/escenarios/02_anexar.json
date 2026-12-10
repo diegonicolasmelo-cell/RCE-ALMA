@@ -1,7 +1,7 @@
 {
  "nombre": "02_anexar",
  "hereda": "_comun",
- "descripcion": "ANEXAR_EVENTO: validaciones, cama inexistente, turno ambiguo (cama rotada), candado de coordinación (turno pasado y episodio cerrado: sin token, token vencido, con sesión), cambio de dispositivo (hoy, Noche en la madrugada, hacia atrás con otro paciente), procedimiento (sin evolución, con hora y detalle, prono que sella el ciclo, prono repetido, supino que cierra horas), cultivo, otro, tipo desconocido y fecha que V8 corre. Auditoría y _RECHAZADO.",
+ "descripcion": "ANEXAR_EVENTO: validaciones, cama inexistente, turno ambiguo (cama rotada), candado de coordinación (turno pasado y episodio cerrado: sin token, token vencido, con sesión), cambio de dispositivo (hoy, Noche en la madrugada, hacia atrás con otro paciente), procedimiento (sin evolución, con hora y detalle, prono que sella el ciclo, prono repetido, supino que cierra horas), cultivo, otro, tipo desconocido. Auditoría y _RECHAZADO. La evolución archivada y la fecha que V8 corre pasaron a 06_revision_2 (2ª revisión del PR #52: Django las rechaza).",
  "siembra": {
   "EVOLUCIONES": [
    {
@@ -194,29 +194,6 @@
    "api": "ANEXAR_EVENTO",
    "token": "tok-kine1",
    "datos": {
-    "idCama": "3",
-    "patientId": "pid-inventado-z",
-    "turnoKey": "2026-12-10-Dia",
-    "tipo": "hepa",
-    "coordToken": "«coord:6»"
-   }
-  },
-  {
-   "api": "ANEXAR_EVENTO",
-   "token": "tok-kine1",
-   "datos": {
-    "idCama": "3",
-    "patientId": "pid-inventado-z",
-    "turnoKey": "2026-12-10-Dia",
-    "tipo": "procedimiento",
-    "proc": "IMT",
-    "coordToken": "«coord:6»"
-   }
-  },
-  {
-   "api": "ANEXAR_EVENTO",
-   "token": "tok-kine1",
-   "datos": {
     "idCama": "1",
     "turnoKey": "2026-12-11-Dia",
     "tipo": "procedimiento",
@@ -384,21 +361,6 @@
    "reloj": {
     "fecha": "2026-12-10",
     "hora": "04:00"
-   }
-  },
-  {
-   "api": "ANEXAR_EVENTO",
-   "token": "tok-kine1",
-   "datos": {
-    "idCama": "1",
-    "turnoKey": "2026-02-30-Dia",
-    "tipo": "otro",
-    "detalle": "fecha corrida",
-    "coordToken": "«coord:6»"
-   },
-   "reloj": {
-    "fecha": "2026-12-10",
-    "hora": "12:00"
    }
   },
   {

@@ -15,11 +15,9 @@ Además de Diego (revisión de seguridad del PR #52; diferencias deliberadas en 
 - `anulaId` solo anula una medición vigente del mismo paciente y la misma escala; si no, rechazo.
 - `fecha`: AAAA-MM-DD que exista y no más de un día en el futuro (`timeline.fecha_invalida`).
 - Un `repo.actualizar` que no encuentra su fila (espejo en la cama, anulación, escala del episodio) lanza y deshace."""
-import logging
 import math
 import re
 
-from rce.enrutador import ALIAS
 from tens.formato import largo_utf16
 
 from . import camas, config, fechas, ids, js, repo
@@ -27,7 +25,6 @@ from .camas import VALIDACION, con_candado, err, ok, s
 from .evoluciones_lectura import _filas_donde
 from .timeline import exigir_escrito, fecha_invalida, paciente_de_la_cama
 
-registro_log = logging.getLogger("rce")
 
 EVAL_SERIE = {
     "MRC": {"ult": "ULT_MRC", "fecha": "ULT_MRC_FECHA", "firma": "ULT_MRC_FIRMA", "col": "EVAL_T_MRC", "max": 60},
@@ -184,18 +181,16 @@ def eval_registrar_interno(datos: dict, ctx: dict, *, ahora) -> dict:
     ult = _ultima(pid, escala)
     if ult and ult.get("ID_EVAL") == fila["ID_EVAL"]:
         _espejo_cama(id_cama, escala, fila)
-    try:
-        from django.db import transaction
-        with transaction.atomic(using=ALIAS):
-            camas.agregar_hito_sin_sync({
-                "idCama": id_cama, "patientId": pid, "fecha": fecha, "turno": turno, "tipo": "evaluacion",
-                "texto": "📐 " + _NOMBRES.get(escala, escala) + " " + total + (" (" + firma + ")" if firma else ""),
-                "autor": firma, "autorEmail": js.o(ctx.get("email"), ""),
-                "datos": {"escala": escala, "total": total, "firma": firma, "fecha": fecha},
-            }, ahora=ahora)
-            camas._sincronizar_timeline_cama(id_cama)
-    except Exception as e:  # noqa: BLE001 — Diego: console.warn y sigue
-        registro_log.warning("evalRegistrar hito: %s", type(e).__name__)
+    # Diego: try {…} catch (e) { console.warn } y responde ok sin hito. 2ª revisión del PR #52: una medición sin su
+    # hito no pasa como hecha; el fallo sube, el candado deshace todo y responde INTERNO. El cache de la tarjeta sí
+    # se traga, dentro de su propio punto de guardado (_sincronizar_timeline_cama).
+    camas.agregar_hito_sin_sync({
+        "idCama": id_cama, "patientId": pid, "fecha": fecha, "turno": turno, "tipo": "evaluacion",
+        "texto": "📐 " + _NOMBRES.get(escala, escala) + " " + total + (" (" + firma + ")" if firma else ""),
+        "autor": firma, "autorEmail": js.o(ctx.get("email"), ""),
+        "datos": {"escala": escala, "total": total, "firma": firma, "fecha": fecha},
+    }, ahora=ahora)
+    camas._sincronizar_timeline_cama(id_cama)
     return {"entidad": "EVALUACIONES", "accion": "medicion", "escala": escala, "total": total,
             "idEval": fila["ID_EVAL"], "firma": firma, "fecha": fecha,
             "_auditoria": {"idCama": id_cama, "patientId": pid}}
@@ -254,11 +249,13 @@ def episodio_escala(datos: dict, ctx: dict, *, ahora) -> dict:
         return err("Charlson fuera de 0-37: " + valor, VALIDACION)
 
     def hacer():
-        cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_cama)
-        if not cama:
-            return err("No existe la cama " + id_cama + ".", VALIDACION)
-        if not config.es_verdadero(cama.get("OCUPADA")) or not js.verdad(cama.get("PATIENT_ID")):
-            return err("La cama " + id_cama + " no tiene paciente ingresado.", VALIDACION)
+        # 2ª revisión del PR #52: como EVAL_REGISTRAR, un patientId del cliente distinto del de la cama (pestaña
+        # vieja) es rechazo; Diego lo ignoraba y escribía en el paciente nuevo.
+        hallado, rechazo = paciente_de_la_cama(id_cama, datos.get("patientId"),
+                                               "La cama " + id_cama + " no tiene paciente ingresado.")
+        if rechazo:
+            return rechazo
+        cama = hallado[0]
         rechazo = firma_ajena(datos.get("firma"), ctx)
         if rechazo:
             return rechazo

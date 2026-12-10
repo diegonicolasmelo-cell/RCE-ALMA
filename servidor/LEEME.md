@@ -971,8 +971,9 @@ no saca del timeline los hitos del evento anulado (como Diego).
 `camas.agregar_hito_interno` se partió en `agregar_hito_sin_sync` + sincronizar (`_agregarHitoInternoSinSync` de
 Diego). Acciones: GET_TIMELINE, GET_HISTORIAL_PACIENTE, GET_HISTORIAL_UNIDAD, GET_PROCEDIMIENTOS, AGREGAR_HITO,
 ANEXAR_EVENTO, ANULAR_ANEXO, GET_CAMBIOS_NOCHE, GET_EVALUACIONES, EVAL_REGISTRAR, EPISODIO_ESCALA. Las escrituras pasan
-por `_auditar`, como Diego. Paridad: `servidor/paridad/rce/2e/` (5 escenarios, 111 pasos). Pruebas propias:
-`rce/api/pruebas/test_timeline_eventos.py` y `test_timeline_eventos_revision.py` (revisión del PR #52). Para la parte 2 de 2d (GUARDAR_EVOLUCION) quedan expuestas
+por `_auditar`, como Diego. Paridad: `servidor/paridad/rce/2e/` (6 escenarios, 120 pasos). Pruebas propias:
+`rce/api/pruebas/test_timeline_eventos.py`, `test_timeline_eventos_revision.py` (revisión del PR #52) y
+`test_timeline_eventos_revision_2.py` (2ª revisión). Para la parte 2 de 2d (GUARDAR_EVOLUCION) quedan expuestas
 `evaluaciones.eval_registrar_interno`, `eventos.prono_sellar_ciclo`, `eventos.ts_evento_turno`,
 `eventos.fecha_efectiva_turno`, `timeline.proc_clave_hito` y `timeline.hito_anexo_prefijo`; `_timelineDelGuardado`,
 `PROC_TO_HITO`, `_procLabelGenerico` y `_evalDesdeEvolucion` no se portaron aquí (solo los usa el guardado).
@@ -983,7 +984,9 @@ Decisiones tomadas sin preguntar (2e):
    COD_PACIENTE; sin PATIENT_ID, `sin-pid:evo:<cama>`) y GET_CAMBIOS_NOCHE (el NOMBRE de cada cama con cambios; sin
    PATIENT_ID, `sin-pid:cama:<cama>`) van con `identidad`. GET_TIMELINE también (revisión del PR #52): entrega los
    hitos de todos los ocupantes de la cama, así que deja fila con cada PATIENT_ID (sin él, `sin-pid:hito:<cama>`).
-   GET_PROCEDIMIENTOS y GET_EVALUACIONES no dejan fila.
+   GET_PROCEDIMIENTOS y GET_EVALUACIONES también (2ª revisión del PR #52): leen la historia de un `patientId` o un
+   `idEvolucion` cualquiera; dejan el PATIENT_ID de lo entregado (procedimiento sin él, `sin-pid:proc:<cama>`) y,
+   como GET_TIMELINE, nada si no entregaron nada.
 2. **Topes y tipos** (`rce/api/topes.py`): ids de cama 20; `patientId`, `idEvolucion`, `idProc`, `anulaId` 80;
    `turnoKey`, `fecha` 30; `turno`, `hora` 10; `tipo`, `escala`, `origen`, `total`, `valor` 30; `proc`, `cultTipo` 200;
    `detalle`, `cultHallazgo` 2000; `firma`, `autor` 60 (Diego recorta después a 15 o 60, se conserva); `texto` del hito
@@ -1006,7 +1009,8 @@ Decisiones tomadas sin preguntar (2e):
    el historial sin gases). Ninguna grabación anterior cambió (`comprobar`: 21 escenarios iguales).
 8. Paridad: diferencias declaradas (`paridad/rce/2e/diferencias.json`): la de 2b (la fila COORD_ENTRADA lleva el
    correo del kine en USUARIO_EMAIL, 02_anexar paso 6 y 03_anular paso 8) y las de la revisión del PR #52 (abajo):
-   ID_ENTIDAD/PATIENT_ID de AUDIT_LOG en 04_escalas_hitos y los 19 rechazos de 05_revision.
+   ID_ENTIDAD/PATIENT_ID de AUDIT_LOG en 04_escalas_hitos y los 19 rechazos de 05_revision; y las de la 2ª revisión:
+   los 10 rechazos de 06_revision_2 (abajo).
 
 **Revisión de seguridad del PR #52 (diferencias deliberadas con Diego).** Comprobado antes de endurecer: la pantalla
 de Diego (499358a, `v2/index.html`) llama EVAL_REGISTRAR solo desde `_evalAplicarTarjeta` con
@@ -1046,6 +1050,26 @@ eligió el rechazo (no la variante «guardar sin espejo»).
 En paridad, 04_escalas_hitos quedó solo con flujos legítimos (pasos 8, 10, 12 y 27 ya no mandan firma ajena,
 `patientId` ajeno ni hito sin cama) y los casos hostiles, grabados con el código de Diego, están en 05_revision.
 
+**2ª revisión de seguridad del PR #52 (diferencias deliberadas con Diego).** Escenario `06_revision_2` (12 pasos,
+grabado con el código de Diego, que en cada caso escribe); de 02_anexar salieron los tres pasos que ahora se rechazan
+(HEPA y procedimiento sobre la evolución archivada, fecha 2026-02-30) y se volvió a grabar: queda en paridad exacta.
+
+1. **Nada sobre el archivo (grave):** ANEXAR_EVENTO y ANULAR_ANEXO rechazan, aun con clave de coordinación, si la
+   evolución del turno está en EVOLUCIONES_ARCHIVO (`ubicar_evolucion_de_turno` → `vivo` falso), como ANULAR_EVENTO.
+   Diego reescribe PROC_JSON del egresado, inserta en PROCEDIMIENTOS y TIMELINE, o borra su hito y su procedimiento.
+2. **Sin paciente no hay evento:** ANEXAR_EVENTO en una cama libre sin evolución (con clave) es rechazo; Diego deja un
+   hito con PATIENT_ID vacío que `_sincronizarTimelineCama` le muestra al próximo ocupante. Sigue entrando (como Diego)
+   el de una evolución sin PATIENT_ID en una cama con paciente (ver «portados tal cual»).
+3. **EVAL_REGISTRAR sin `try/except`:** si el hito de la medición falla, sube, el candado deshace la medición, la
+   anulación y el espejo `ULT_*`, y responde INTERNO (Diego: `console.warn` y ok sin hito). El cache de la tarjeta se
+   sigue tragando en su propio punto de guardado.
+4. **Registro de accesos** en GET_EVALUACIONES y GET_PROCEDIMIENTOS (decisión 1 de arriba).
+5. **Menores:** ANEXAR_EVENTO sin evolución con un `patientId` distinto del de la cama (pestaña vieja) y
+   EPISODIO_ESCALA con un `patientId` ajeno son rechazo (Diego anota en el paciente de la cama); la firma del hito de
+   ANEXAR_EVENTO sale solo de la sesión (nunca de `datos.firma`); el reloj de dispositivos (`DISP_*_FECHA`) usa
+   `exigir_escrito`; la fecha de `turnoKey` se valida como la de EVAL_REGISTRAR (que exista, a lo más un día adelante;
+   antes V8 corría 2026-02-30 al 2 de marzo) y el `turno` de AGREGAR_HITO solo puede ser `Dia` o `Noche`.
+
 Comportamientos de Diego portados tal cual (2e, para que él decida):
 
 - GET_TIMELINE lee por cama, no por episodio: entrega los hitos de los ocupantes anteriores de la cama (escenario
@@ -1057,6 +1081,8 @@ Comportamientos de Diego portados tal cual (2e, para que él decida):
   Manuel/Diego en la revisión del PR #52: no se cambia).
 - Las lecturas (timeline, historiales, evaluaciones) no tienen tope ni paginación (revisión del PR #52: no se cambia).
 - ANEXAR_EVENTO y ANULAR_ANEXO escriben el `detalle` libre en el RESUMEN de AUDIT_LOG (desde el PR #48, cifrado).
+- ANULAR_ANEXO sin clave de coordinación anula un anexo AJENO (de otro kine) del turno de hoy y del paciente en la cama:
+  no mira el autor (2ª revisión del PR #52, decisión pendiente de Manuel/Diego).
 
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).

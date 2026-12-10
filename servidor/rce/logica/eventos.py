@@ -22,7 +22,7 @@ from tens.formato import cortar_utf16
 from . import camas, config, coordinacion, dispositivos, fechas, ids, js, repo
 from .camas import INTERNO, VALIDACION, completa, con_candado, err, ok, s, stat_iso
 from .evoluciones_lectura import _filas_donde, prono_abierto_ts, ubicar_evolucion_de_turno
-from .timeline import exigir_escrito, hito_anexo_prefijo, proc_clave_hito
+from .timeline import exigir_escrito, fecha_invalida, hito_anexo_prefijo, proc_clave_hito
 
 NO_AUTORIZADO = "NO_AUTORIZADO"
 # re.ASCII: \d solo 0-9 (no dígitos de otros alfabetos); \Z: sin el salto de línea final que `$` deja pasar.
@@ -201,6 +201,9 @@ def anexar_evento_rapido(datos: dict, ctx: dict, *, ahora) -> dict:
         if not m:
             return err("TURNO_KEY inválido.", VALIDACION)
         fecha, turno = m.group(1), m.group(2)
+        motivo = fecha_invalida(fecha, ahora)       # 2ª revisión del PR #52: ni turnos inexistentes ni futuros
+        if motivo:
+            return err(motivo, VALIDACION)
         fecha_ef = fecha_efectiva_turno(fecha, turno)
         hoy = fechas.hoy(ahora)
 
@@ -210,6 +213,9 @@ def anexar_evento_rapido(datos: dict, ctx: dict, *, ahora) -> dict:
         if ubic and ubic.get("ambigua"):
             return err("La cama " + id_cama + " tuvo dos pacientes en ese turno. Abre el turno desde el "
                        "Registro Diario, sobre la fila del paciente que quieres corregir.", VALIDACION)
+        if ubic and not ubic.get("vivo"):           # 2ª revisión del PR #52: nada se escribe sobre el archivo
+            return err("Esa evolución ya está en el archivo (el paciente egresó): no se le pueden anexar eventos.",
+                       VALIDACION)
         if not cama and not ubic:
             return err("La cama " + id_cama + " no existe.", VALIDACION)
 
@@ -220,7 +226,16 @@ def anexar_evento_rapido(datos: dict, ctx: dict, *, ahora) -> dict:
         else:
             en_cama = bool(cama) and config.es_verdadero(cama.get("OCUPADA"))
         pid = pid_evo if ubic else pid_cama
-        firma = cortar_utf16(js.texto(js.o(ctx.get("firma"), datos.get("firma"), "")), 60)
+        # 2ª revisión del PR #52: sin paciente no hay evento (el hito sin PATIENT_ID lo heredaría el próximo
+        # ocupante); sin evolución, el patientId del cliente tiene que ser el de la cama (pestaña vieja).
+        if not (pid or (en_cama and pid_cama)):
+            return err("La cama " + id_cama + " no tiene paciente en ese turno: no hay a quién anexarle el evento.",
+                       VALIDACION)
+        pid_cli = js.recortar(s(datos.get("patientId")))
+        if not ubic and pid_cli and pid_cli != pid_cama:
+            return err("La cama " + id_cama + " ya tiene a otro paciente: actualiza con 🔄 y vuelve a intentarlo. "
+                       "No se guardó nada.", VALIDACION)
+        firma = cortar_utf16(js.texto(js.o(ctx.get("firma"), "")), 60)   # solo la sesión, nunca datos.firma
         hr_txt = " " + hora + " hrs" if hora else ""
 
         es_pasado = fecha != hoy and fecha_ef != hoy
@@ -239,7 +254,8 @@ def anexar_evento_rapido(datos: dict, ctx: dict, *, ahora) -> dict:
             if not en_cama:
                 return err("El cambio de " + disp["nombre"] + " no se puede anotar hacia atrás: el reloj del "
                            "filtro es de la cama " + id_cama + ", que hoy tiene a otro paciente.", VALIDACION)
-            repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, {disp["campo"]: fecha_ef, "DISP_CONFIRMADO": True})
+            exigir_escrito(repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama,
+                                           {disp["campo"]: fecha_ef, "DISP_CONFIRMADO": True}), "el reloj de la cama")
             texto = disp["icono"] + " Cambio de " + disp["nombre"] + hr_txt + (" — " + detalle if detalle else "")
             tipo_hito = "dispositivo"
         elif tipo == "procedimiento":
@@ -381,6 +397,9 @@ def anular_anexo(datos: dict, ctx: dict, *, ahora) -> dict:
         if ubic and ubic.get("ambigua"):
             return err("La cama " + id_cama + " tuvo dos pacientes en ese turno y el anexo no distingue cuál. "
                        "Repórtalo a coordinación.", VALIDACION)
+        if ubic and not ubic.get("vivo"):           # 2ª revisión del PR #52: nada se borra del archivo
+            return err("Esa evolución ya está en el archivo (el paciente egresó): su anexo no se puede borrar.",
+                       VALIDACION)
         cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_cama)
         pid_cama = s(cama.get("PATIENT_ID") if cama else "")
         evo = ubic["obj"] if ubic else None

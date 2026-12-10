@@ -61,10 +61,9 @@ def test_2e_registrada_entera():
     assert set(registro.FAMILIAS["2e"][1]) <= set(portadas)
     for nombre in ("AGREGAR_HITO", "ANEXAR_EVENTO", "ANULAR_ANEXO", "EVAL_REGISTRAR", "EPISODIO_ESCALA"):
         assert portadas[nombre].auditada and not portadas[nombre].identidad, nombre
-    for nombre in ("GET_HISTORIAL_PACIENTE", "GET_HISTORIAL_UNIDAD", "GET_CAMBIOS_NOCHE", "GET_TIMELINE"):
+    for nombre in ("GET_HISTORIAL_PACIENTE", "GET_HISTORIAL_UNIDAD", "GET_CAMBIOS_NOCHE", "GET_TIMELINE",
+                   "GET_PROCEDIMIENTOS", "GET_EVALUACIONES"):
         assert portadas[nombre].identidad and not portadas[nombre].auditada, nombre
-    for nombre in ("GET_PROCEDIMIENTOS", "GET_EVALUACIONES"):
-        assert not portadas[nombre].identidad and not portadas[nombre].auditada, nombre
 
 
 # --- Registro de accesos ---------------------------------------------------------------------------------------------

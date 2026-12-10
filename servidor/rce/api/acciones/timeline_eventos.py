@@ -11,7 +11,9 @@ Además de Diego (decisiones 2e, en servidor/LEEME.md):
 - Revisión de seguridad del PR #52: AGREGAR_HITO exige cama ocupada, toma el paciente de la cama, firma con la
   sesión (el cliente ya no pisa autor ni correo), limita el tipo y valida la fecha; EVAL_REGISTRAR y EPISODIO_ESCALA
   firman con la sesión y EVAL_REGISTRAR toma el paciente de la cama; las tres dejan paciente y cama en AUDIT_LOG.
-  GET_TIMELINE deja registro de acceso (entrega hitos de ocupantes anteriores de la cama)."""
+  GET_TIMELINE deja registro de acceso (entrega hitos de ocupantes anteriores de la cama).
+- 2ª revisión del PR #52: GET_EVALUACIONES y GET_PROCEDIMIENTOS leen historia de un patientId o idEvolucion
+  cualquiera: también van con `identidad=True`."""
 from rce.logica import evaluaciones, eventos, js, timeline
 from rce.logica.evoluciones_lectura import INDEFINIDO, cadena
 
@@ -59,10 +61,15 @@ def get_timeline(datos, ctx, ahora, entregados):
     return r
 
 
-@accion("GET_PROCEDIMIENTOS")
+@accion("GET_PROCEDIMIENTOS", identidad=True)
 @_con_topes
-def get_procedimientos(datos, ctx, ahora):
-    return timeline.obtener_procedimientos(cadena(_d(datos, "idEvolucion")))
+def get_procedimientos(datos, ctx, ahora, entregados):
+    r = timeline.obtener_procedimientos(cadena(_d(datos, "idEvolucion")))
+    if r.get("ok"):
+        for p in r["data"]:
+            entregados.append(js.texto(p["PATIENT_ID"]) if js.verdad(p.get("PATIENT_ID"))
+                              else f"sin-pid:proc:{js.texto(js.o(p.get('ID_CAMA'), '?'))}")
+    return r
 
 
 @accion("GET_HISTORIAL_PACIENTE", identidad=True)
@@ -91,10 +98,13 @@ def get_cambios_noche(datos, ctx, ahora, entregados):
     return eventos.cambios_esta_noche(datos.get("fecha"), ahora=ahora, entregados=entregados)
 
 
-@accion("GET_EVALUACIONES")
+@accion("GET_EVALUACIONES", identidad=True)
 @_con_topes
-def get_evaluaciones(datos, ctx, ahora):
-    return evaluaciones.obtener_evaluaciones(datos)
+def get_evaluaciones(datos, ctx, ahora, entregados):
+    r = evaluaciones.obtener_evaluaciones(datos)
+    if r.get("ok") and r["data"]["serie"]:
+        entregados.append(js.texto(r["data"]["patientId"]))
+    return r
 
 
 # --- Escrituras ----------------------------------------------------------------------------------------------------

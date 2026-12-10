@@ -235,7 +235,8 @@ def paciente_de_la_cama(id_cama: str, pid_cliente, sin_paciente: str):
 
 def agregar_hito(datos: dict, ctx: dict, *, ahora) -> dict:
     """agregarHito(hito): un hito a mano, bajo el candado (conLock de Diego). Además de Diego: cama obligatoria y
-    ocupada, paciente de la cama, autor y correo de la sesión, tipo de TIPOS_HITO_MANUAL y fecha validada."""
+    ocupada, paciente de la cama, autor y correo de la sesión, tipo de TIPOS_HITO_MANUAL, fecha validada y turno
+    Dia o Noche."""
     datos = datos if isinstance(datos, dict) else {}
     id_cama = js.recortar(s(datos.get("idCama")))
     if not id_cama:
@@ -248,6 +249,8 @@ def agregar_hito(datos: dict, ctx: dict, *, ahora) -> dict:
         motivo = fecha_invalida(datos["fecha"], ahora)
         if motivo:
             return err(motivo, VALIDACION)
+    if js.verdad(datos.get("turno")) and datos.get("turno") not in ("Dia", "Noche"):   # 2ª revisión del PR #52
+        return err('El turno del hito debe ser "Dia" o "Noche".', VALIDACION)
 
     def hacer():
         hallado, rechazo = paciente_de_la_cama(id_cama, datos.get("patientId"),

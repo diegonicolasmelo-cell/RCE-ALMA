@@ -134,3 +134,16 @@ reescribe la fila).
 10. `historias`: el censo repite camas si el teléfono las repite; una cama con `pid` de forma inválida sale del censo pero su historia viaja; el RCE cambia el nombre y **cada parte de ≥3 letras** por «Paciente»; svc_movil descarta `diagnostico`, `ingreso`, `dias`, `turnoPlan`, `tqtTipo`, `metas`.
 11. `ingresoRce`: el RUT manda sobre el `pid` (mismo RUT con otro pid → completa); RUT con dígito malo pasa el celular y lo frena el RCE.
 12. `purgarReferencia` puede borrar la fila `_verificacion` (solo `limpiarTodo` la protege). `guardarHistoria`, `fichaEquipo`, `misCamas` y `ubicarEquipos` no frenan al médico.
+
+## Lado Django: corredor y diferencias declaradas
+
+`movil/pruebas/paridad.py` repite cada escenario contra `/movil/exec` y `movil/pruebas/test_paridad.py` lo compara en
+tres partes por escenario: `pasos`, `final_movil` (hojas `MOVIL_*`, propiedades de datos, bajada `leer`/`dotacion`/
+`referencia`) y `final_rce` (hojas del RCE, `vistaRce`, bajada `historias`/`inventario`). Lo que aún depende del enlace
+con el RCE está en `PENDIENTES_DEL_ENLACE` como `xfail(strict=True)` con su motivo.
+
+Las diferencias deliberadas de un escenario van en **`diferencias.json`** (los escenarios no se tocan):
+`{"<escenario>": [{"paso": n | "final", "ruta": "hojas.MOVIL_X[0]" | "" (todo), "motivo": "…", "esperadoDjango": …}]}`.
+Una declaración cubre su ruta y lo que cuelga de ella; con `esperadoDjango`, además Django tiene que dar ese valor.
+Las reglas de equivalencia generales (llaves en el `.env`, enlace sin llave, PIN en `Credencial`, sesión en `login`,
+`detalle` de ERROR_INTERNO, etc.) están en `paridad.REGLAS` y en `servidor/LEEME.md`.

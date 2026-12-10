@@ -342,6 +342,13 @@ Sin el alias `rce` (producción de hoy, sin `DATABASE_RCE_URL`) responde `SIN_BA
 10. Si el reenvío al RCE lanza, `rce` es `{estado:"error"}` sin `detalle`; `RCE_SIN_RESPUESTA` no lleva `http`.
 11. Desaparece `KAPTUS_SERVIDOR_TOKEN`: el enlace es interno y lo gobierna solo CONFIG `KAPTUS_ENLACE_ACTIVO`.
 
+### Paridad con el oráculo (`movil/pruebas/test_paridad.py`)
+Repite los escenarios de `paridad/movil/` contra Django (ver `paridad/movil/LEEME.md`). Reglas de equivalencia
+(`movil/pruebas/paridad.py`, `REGLAS`): `llaves_en_el_env`, `registro_de_llaves_es_cargar_el_env`, `enlace_sin_llave`,
+`secretos_no_son_propiedades`, `pin_en_credencial`, `login_con_sesion`, `error_interno_sin_detalle`,
+`editor_sin_equivalente`, `hoja_movil_ausente`, `ids_al_azar`, `reloj_fijo`. Diferencias por escenario en
+`paridad/movil/diferencias.json`; lo que espera al enlace, en `PENDIENTES_DEL_ENLACE` (xfail estricto).
+
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).
 2. **Dos horas por registro:** `recibido_en` (primera recepción, viaja en `recibidoEn`) y `cursor_en` (cuándo lo guardó este servidor; ordena la bajada y sale en `hasta`). En esta etapa valen lo mismo.

@@ -1,0 +1,52 @@
+{
+  "nombre": "05_sincronizar_enlace",
+  "hereda": "_comun",
+  "descripcion": "sincronizar con el enlace encendido: paraRce con CONTROL y EVENTO válidos (varios códigos reales), limpieza de datos, firma por correo/iniciales/KAPTUS, rechazos por ítem (id, cama, hora inválida/futura, cama vacía, antes del ingreso, evento desconocido, tipo inválido, paciente ya no está), reenvío idempotente (no reescribe), relleno (no toca la cama), madrugada (Noche del día anterior), pid que cambió de cama y el modo del control a la cama.",
+  "pasos": [
+    { "nota": "control y eventos válidos de la cama 3; el control trae datos fuera de la lista, fuera de rango y con RUT", "post": { "accion": "sincronizar", "token": "@app",
+      "controles": [ { "id": "ctl-enl-0001", "episodioId": "ep-enl-0003", "registradoEn": "2026-07-01T13:55:00.000Z", "rutAutor": "ana.prueba@inventado.test" } ],
+      "paraRce": [
+        { "id": "ctl-enl-0001", "tipo": "CONTROL", "cama": 3, "horaToma": "2026-07-01 09:55", "autor": "ana.prueba@inventado.test",
+          "datos": { "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "VENT_MODO": "PC-AC", "VENT_PEEP": 8, "VENT_VT": 26, "VENT_FIO2": 40, "KAP_FC": 98, "SED_TIPO": "Sedación ligera",
+                     "KAP_OBS": "@largo:350", "KAP_DVA_DETALLE": "noradrenalina 0,1", "SED_FARMACOS": "rut 20.111.222-2", "CAMPO_QUE_NO_EXISTE": 5, "KAP_ASINCRONICO": true },
+          "eventos": [ { "tipo": "prono", "hora": "09:40" }, { "tipo": "BAILE", "hora": "09:41" }, { "tipo": "KTM", "hora": "9:5" } ] },
+        { "id": "ev-enl-0001", "tipo": "EVENTO", "evento": "PRONO", "cama": 3, "horaToma": "2026-07-01 09:40", "autor": "ana.prueba@inventado.test", "datos": { "texto": "Inicio de prono (inventado)", "hora": "09:40" } },
+        { "id": "ev-enl-0002", "tipo": "EVENTO", "evento": "nota", "cama": 3, "horaToma": "2026-07-01 09:45", "autor": "bruno.ensayo@inventado.test", "datos": { "descripcion": "Nota libre de prueba", "Apellido_x": "pasa", "clave con espacio": 1, "rut2": "19.333.444-K" } },
+        { "id": "ev-enl-0003", "tipo": "EVENTO", "evento": "APK", "cama": 3, "horaToma": "2026-07-01 09:50", "autor": "dario.sinrce@inventado.test", "datos": { "resultado": "NO_CUMPLE" } },
+        { "id": "ev-enl-0004", "tipo": "EVENTO", "evento": "SUPERVISION_SUCCION", "cama": 3, "horaToma": "2026-07-01 09:51", "autor": "zoe.quinta@inventado.test", "datos": { "puntaje": 20 } },
+        { "id": "ev-enl-0005", "tipo": "EVENTO", "evento": "KTM", "cama": 5, "horaToma": "2026-07-01 09:52", "autor": "alguien.externo@inventado.test", "datos": {} },
+        { "id": "ev-enl-0006", "tipo": "EVENTO", "evento": "EXTUBACION", "cama": 5, "horaToma": "2026-07-01 10:10", "autor": "ana.prueba@inventado.test", "datos": { "dispositivo": "CNAF" } }
+      ] } },
+    { "nota": "rechazos por ítem", "post": { "accion": "sincronizar", "token": "@app",
+      "paraRce": [
+        { "id": "x1", "tipo": "CONTROL", "cama": 3, "horaToma": "2026-07-01 09:55", "autor": "ana.prueba@inventado.test" },
+        { "id": "ctl-enl-0102", "tipo": "CONTROL", "cama": 15, "horaToma": "2026-07-01 09:55", "autor": "ana.prueba@inventado.test" },
+        { "id": "ctl-enl-0103", "tipo": "CONTROL", "cama": 3, "horaToma": "2026-07-01 9:55", "autor": "ana.prueba@inventado.test" },
+        { "id": "ctl-enl-0104", "tipo": "CONTROL", "cama": 3, "horaToma": "2026-07-01 10:11", "autor": "ana.prueba@inventado.test" },
+        { "id": "ctl-enl-0105", "tipo": "CONTROL", "cama": 4, "horaToma": "2026-07-01 09:55", "autor": "ana.prueba@inventado.test" },
+        { "id": "ctl-enl-0106", "tipo": "CONTROL", "cama": 5, "horaToma": "2026-07-01 07:59", "autor": "ana.prueba@inventado.test" },
+        { "id": "ev-enl-0107", "tipo": "EVENTO", "evento": "BAILE", "cama": 3, "horaToma": "2026-07-01 09:55", "autor": "ana.prueba@inventado.test" },
+        { "id": "ev-enl-0108", "tipo": "OTRO", "cama": 3, "horaToma": "2026-07-01 09:55", "autor": "ana.prueba@inventado.test" },
+        { "id": "ctl-enl-0109", "tipo": "CONTROL", "cama": 3, "pid": "pid-inventado-9999", "horaToma": "2026-07-01 09:55", "autor": "ana.prueba@inventado.test" },
+        { "id": "ctl-enl-0110", "tipo": "CONTROL", "cama": 13, "horaToma": "2026-07-01 09:55", "autor": "ana.prueba@inventado.test" },
+        { "id": "ctl-enl-0111", "tipo": "CONTROL", "cama": "3", "horaToma": "2026-07-01 08:00", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 70 } }
+      ] } },
+    { "nota": "reenvío con datos distintos y mismo id: el RCE confirma y NO reescribe; Kaptus cuenta duplicado", "post": { "accion": "sincronizar", "token": "@app",
+      "controles": [ { "id": "ctl-enl-0001", "episodioId": "ep-enl-0003", "registradoEn": "2026-07-01T14:00:00.000Z" } ],
+      "paraRce": [ { "id": "ctl-enl-0001", "tipo": "CONTROL", "cama": 3, "horaToma": "2026-07-01 09:58", "autor": "bruno.ensayo@inventado.test", "datos": { "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "VENT_MODO": "PSV", "VENT_PEEP": 12 } } ] } },
+    { "nota": "relleno: se guarda pero no cambia el modo de la cama", "post": { "accion": "sincronizar", "token": "@app",
+      "paraRce": [ { "id": "ctl-enl-0201", "tipo": "CONTROL", "relleno": true, "cama": 3, "horaToma": "2026-07-01 10:00", "autor": "ana.prueba@inventado.test", "datos": { "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "VENT_MODO": "SIMV" } } ] } },
+    { "nota": "modo con vía/soporte que no calzan con la cama: no se copia", "post": { "accion": "sincronizar", "token": "@app",
+      "paraRce": [ { "id": "ctl-enl-0202", "tipo": "CONTROL", "cama": 5, "horaToma": "2026-07-01 10:00", "autor": "ana.prueba@inventado.test", "datos": { "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "VENT_MODO": "VC-AC" } },
+                   { "id": "ctl-enl-0203", "tipo": "CONTROL", "cama": 5, "horaToma": "2026-07-01 10:01", "autor": "ana.prueba@inventado.test", "datos": { "VENT_VIA_AEREA": "Natural", "VENT_SOPORTE": "CNAF", "VENT_MODO": "Alto flujo 50 L" } } ] } },
+    { "nota": "el celular manda cama 3 pero el episodio de la cama 5: va a la cama 5", "post": { "accion": "sincronizar", "token": "@app",
+      "paraRce": [ { "id": "ctl-enl-0301", "tipo": "CONTROL", "cama": 3, "pid": "pid-inventado-0005", "horaToma": "2026-07-01 10:02", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 101 } } ] } },
+    { "nota": "madrugada: 02:30 del 2 de julio cuenta como Noche del 1; 21:30 del 1 es Noche del 1; 08:59 del 2 sigue en la Noche del 1",
+      "reloj": { "fecha": "2026-07-02", "hora": "03:00" }, "post": { "accion": "sincronizar", "token": "@app",
+      "paraRce": [ { "id": "ctl-enl-0401", "tipo": "CONTROL", "cama": 3, "horaToma": "2026-07-02 02:30", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 88 } },
+                   { "id": "ctl-enl-0402", "tipo": "CONTROL", "cama": 3, "horaToma": "2026-07-01 21:30", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 87 } } ] } },
+    { "reloj": { "fecha": "2026-07-02", "hora": "09:30" }, "post": { "accion": "sincronizar", "token": "@app",
+      "paraRce": [ { "id": "ctl-enl-0403", "tipo": "CONTROL", "cama": 3, "horaToma": "2026-07-02 08:59", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 86 } },
+                   { "id": "ctl-enl-0404", "tipo": "CONTROL", "cama": 3, "horaToma": "2026-07-02 09:00", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 85 } } ] } }
+  ]
+}

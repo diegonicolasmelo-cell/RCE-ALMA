@@ -1,0 +1,157 @@
+"""Despacho de la puerta del celular: `doPost`/`doGet` de webapp.gs + `movilEsDelCelular`, `mov_procesarPost` y
+`mov_procesarGet` de svc_movil.gs. Las funciones reciben el cuerpo (o los parámetros GET) ya leídos y la hora, y
+devuelven el dict de la respuesta; la vista (`movil/vistas.py`) pone HTTP, CORS y el ERROR_INTERNO."""
+from datetime import datetime
+
+from django.conf import settings
+
+from rce.logica import js
+
+from . import accesos, acciones, dotacion, ingreso, llaves, registros
+
+# Diferencias deliberadas con svc_movil.gs / webapp.gs (se copian a servidor/LEEME.md).
+DIFERENCIAS = (
+    "Una excepción responde {ok:false,error:'ERROR_INTERNO'} sin `detalle`: los errores no devuelven datos.",
+    "POST sin llave válida (o con JSON ilegible) responde PUERTA_CERRADA directo: Pulse es otra puerta (bloque 3).",
+    "GET sin token ni recurso responde PUERTA_CERRADA: Django no sirve aquí la página de Apps Script.",
+    "registrarLlaves y registrarEstacion responden siempre REGISTRO_CERRADO: las llaves van al .env (decisión 3).",
+    "Las llaves se comparan por su huella en tiempo constante; sin MOVIL_LLAVE_HASH la puerta está cerrada.",
+    "login bloquea 15 min al 5.º fallo seguido (USUARIO_BLOQUEADO + minutos), tiene límite por origen y por correo "
+    "(OCUPADO_REINTENTAR) y devuelve además `sesion` y `vence` (decisiones 1 y 2).",
+    "definirPin respeta el bloqueo, un PIN actual errado cuenta como fallo y cambiar el PIN cierra las sesiones del "
+    "correo.",
+    "El PIN vive en movil.Credencial con el hasher de Django más MOVIL_PIMIENTA; no se muda el de la planilla.",
+    "sincronizar, guardarReferencia y purgarReferencia escriben en UNA transacción: un lote > 200, un registro sin "
+    "id o un DATO_NO_CIFRADO a mitad del lote no dejan nada escrito (hoy queda escrito lo anterior).",
+    "purgarReferencia borra todas las filas del episodio y ninguna otra (hoy borra solo la última si la planilla trae "
+    "duplicadas, y con un id repetido en el pedido borraría también la fila que sube a su lugar).",
+    "Si el reenvío al RCE lanza, `rce` es {estado:'error'} sin `detalle`.",
+    "El enlace con el RCE es una llamada interna: desaparece KAPTUS_SERVIDOR_TOKEN y RCE_SIN_RESPUESTA no lleva `http`.",
+    "Con MOVIL_EXIGIR_SESION=1 toda acción con la llave de la app (salvo login y definirPin) exige `sesion` y que "
+    "los autores declarados sean el de la sesión (SESION_INVALIDA); además todo ítem de paraRce trae `autor`, todo "
+    "registro algún autor y las acciones que firman su `correo`, y la `firma` del cliente se descarta (la pone el "
+    "servidor). Apagado por defecto: igual que hoy.",
+    "Sin la base clínica (alias `rce`) toda petición con una llave válida responde SIN_BASE_CLINICA y nada más; sin "
+    "llave válida, PUERTA_CERRADA.",
+    "historias e ingresoRce dejan una fila en el registro de accesos (diseño 6.3) cuando entregan nombre o RUT; si "
+    "la fila no se puede escribir, responden ERROR_INTERNO y la identidad no sale.",
+    "KAPTUS_NOMBRES_CELULAR y KAPTUS_RUT_CELULAR valen apagado si falta su fila en CONFIG (decisión 5; hoy, "
+    "encendido).",
+    "Del lado del RCE, la parte del lote de desdeKaptus que va bajo candado y cada función de camas y equipos "
+    "corren en una transacción: un error a mitad no deja nada escrito, y el mensaje lleva solo el tipo de error (hoy queda lo escrito y el mensaje).",
+    "Los recortes de texto cuentan unidades UTF-16 como `slice` de JS, pero sin dejar medio carácter suelto.",
+    "ingresoRce, en sus tres ramas, entrega nombre y edad solo con KAPTUS_NOMBRES_CELULAR encendido y RUT solo con "
+    "KAPTUS_RUT_CELULAR encendido (hoy los entrega siempre).",
+    "Con MOVIL_PRIMER_PIN=temporal (por defecto) el primer PIN exige como pinActual un PIN temporal vigente de "
+    "coordinación (`manage.py movil_pin_temporal`); sin él, PIN_ACTUAL_INCORRECTO. El temporal no sirve para login "
+    "(PIN_NO_DEFINIDO). Hoy el primer PIN lo define cualquiera con la llave de la app (MOVIL_PRIMER_PIN=libre).",
+    "Toda petición cuenta por origen (MOVIL_LIMITE_PETICIONES_ORIGEN, 1200 por minuto); pasado el tope responde "
+    "OCUPADO_REINTENTAR. Hoy no hay límite.",
+)
+
+_IDENTIDAD = ("guardarReferencia", "purgarReferencia")
+_SIN_SESION = ("login", "definirPin")
+PUERTA_CERRADA = {"ok": False, "error": "PUERTA_CERRADA"}
+TOKEN_INVALIDO = {"ok": False, "error": "TOKEN_INVALIDO"}
+REGISTRO_CERRADO = {"ok": False, "error": "REGISTRO_CERRADO"}
+
+
+def _con_registro(accion: str, cuerpo: dict, ahora: datetime, origen: str, hacer) -> dict:
+    """Corre una acción que puede entregar nombre o RUT y deja su fila en el registro de accesos (diseño 6.3) antes
+    de devolver la respuesta. Si el registro falla, la excepción sube (ERROR_INTERNO): sin registro no sale nada."""
+    entregados: list = []
+    respuesta = hacer(entregados)
+    accesos.registrar(ahora=ahora, quien=accesos.quien(cuerpo, ahora), desde=origen, accion=accion,
+                      episodios=entregados)
+    return respuesta
+
+
+def _acciones() -> dict:
+    """{accion: función(cuerpo, ahora, origen)}. Se arma en cada llamada para que una prueba pueda reemplazar una."""
+    return {
+        "guardarReferencia": lambda c, a, o: registros.guardar_referencia(c.get("referencias"), a),
+        "purgarReferencia": lambda c, a, o: registros.purgar_referencia(c.get("episodioIds"), a),
+        "login": ingreso.login,
+        "definirPin": ingreso.definir_pin,
+        "registrarEstacion": lambda c, a, o: dict(REGISTRO_CERRADO),
+        "sincronizar": lambda c, a, o: registros.sincronizar(c, a),
+        "historias": lambda c, a, o: _con_registro("historias", c, a, o,
+                                                   lambda e: acciones.historias(c.get("camas"), a, e)),
+        "inventario": lambda c, a, o: acciones.inventario(a),
+        "ubicarEquipos": lambda c, a, o: acciones.ubicar_equipos(c.get("correo"), c.get("movimientos"), a),
+        "ingresoRce": lambda c, a, o: _con_registro("ingresoRce", c, a, o,
+                                                    lambda e: acciones.ingreso_rce(c.get("correo"), c.get("datos"), a, e)),
+        "egresoRce": lambda c, a, o: acciones.egreso_rce(c.get("correo"), c.get("cama"), c.get("pid"),
+                                                         c.get("destino"), a),
+        "altaEquipo": lambda c, a, o: acciones.alta_equipo(c.get("correo"), c.get("nombre"), c.get("categoria"),
+                                                           c.get("modelo"), a),
+        "fichaEquipo": lambda c, a, o: acciones.ficha_equipo(c.get("correo"), c.get("equipo"), c.get("serie"),
+                                                             c.get("confirmar"), a),
+        "misCamas": lambda c, a, o: acciones.mis_camas(c.get("correo"), c.get("camas"), a),
+        "guardarHistoria": lambda c, a, o: acciones.guardar_historia(c.get("correo"), c.get("cama"),
+                                                                     c.get("texto"), a),
+    }
+
+
+ACCIONES = ("registrarLlaves",) + tuple(_acciones())
+
+
+def limite_por_origen(origen: str, ahora: datetime) -> "dict | None":
+    """Revisión M3: cuenta toda petición por origen (también la cortada), como TENS con `tens.limite`, con clave
+    propia `mp:o:` y el umbral MOVIL_LIMITE_PETICIONES_ORIGEN. Pasado, OCUPADO_REINTENTAR (sin auditar)."""
+    from tens.servicio import acceso, limite
+    ahora = acceso.a_ms(ahora)
+
+    def dentro():
+        limite.limpiar(ahora)
+        clave = limite.clave("mp:o:", origen)
+        maximo, ventana = settings.MOVIL_LIMITE_PETICIONES_ORIGEN
+        cortar = limite.excedido(clave, ahora, maximo, ventana)
+        limite.anotar(clave, ahora)
+        return acceso.error("OCUPADO_REINTENTAR") if cortar else None
+
+    return acceso.bajo_candado(dentro)
+
+
+def hay_base_clinica() -> bool:
+    return "rce" in settings.DATABASES
+
+
+def procesar_post(cuerpo, ahora: datetime, origen: str = "") -> dict:
+    if not isinstance(cuerpo, dict):
+        return dict(PUERTA_CERRADA)
+    accion = cuerpo.get("accion")
+    if accion == "registrarLlaves":
+        return dict(REGISTRO_CERRADO)
+    token = cuerpo.get("token")
+    if not (llaves.de_app(token) or llaves.de_estacion(token)):
+        return dict(PUERTA_CERRADA)
+    identidad = accion in _IDENTIDAD
+    if not (llaves.de_estacion(token) if identidad else llaves.de_app(token)):
+        return dict(TOKEN_INVALIDO)
+    hacer = _acciones().get(accion) if isinstance(accion, str) else None
+    if hacer is None:
+        return {"ok": False, "error": "ACCION_DESCONOCIDA"}
+    if not identidad and accion not in _SIN_SESION and accion != "registrarEstacion":
+        falta = ingreso.revisar_sesion(cuerpo, ahora)
+        if falta:
+            return falta
+    return hacer(cuerpo, ahora, origen)
+
+
+def procesar_get(parametros: dict, ahora: datetime) -> dict:
+    token, recurso = parametros.get("token"), parametros.get("recurso")
+    if not (js.verdad(token) or js.verdad(recurso)) or not llaves.puerta_configurada():
+        return dict(PUERTA_CERRADA)
+    if recurso == "referencia":
+        if not llaves.de_estacion(token):
+            return dict(TOKEN_INVALIDO)
+        return {"ok": True, "referencias": registros.leer_referencias()}
+    if not llaves.de_app(token):
+        return dict(TOKEN_INVALIDO)
+    falta = ingreso.revisar_sesion(parametros, ahora)
+    if falta:
+        return falta
+    if recurso == "dotacion":
+        return {"ok": True, "dotacion": dotacion.leer_dotacion()}
+    return registros.leer(js.o(parametros.get("desde"), ""), ahora)

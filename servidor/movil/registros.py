@@ -1,0 +1,243 @@
+"""Lo que el celular guarda y baja: hojas MOVIL_EPISODIOS / CONTROLES / EVENTOS / APK (`id | episodioId |
+registradoEn | json`, de solo agregar e idempotentes por id) y el canal de identidad MOVIL_REFERENCIA (bloques
+cifrados en el PC; solo con la llave de estación). Porta `mov_validarSinIdentidad`, `mov_agregarRegistros`,
+`mov_sincronizar`, `mov_leerHoja`, `mov_leer`, `mov_guardarReferencia` y `mov_purgarReferencia`.
+
+Diferencia deliberada: cada escritura va en UNA transacción bajo el candado `movil` (`rce.logica.candado`). Hoy un
+lote de más de 200 registros, un registro sin id o una referencia sin cifrar a mitad del lote dejan escrito lo
+anterior; aquí no queda nada (ver DIFERENCIAS en `movil/puerta.py`)."""
+import json
+import logging
+import re
+from datetime import datetime
+
+from rce.logica import config, js, repo
+from rce.logica.candado import Ocupado, bajo_candado
+from tens.formato import iso
+
+from . import auditoria, dotacion, enlace
+
+registro_log = logging.getLogger("movil")
+
+HOJAS = {"episodios": "MOVIL_EPISODIOS", "controles": "MOVIL_CONTROLES", "eventos": "MOVIL_EVENTOS",
+         "apk": "MOVIL_APK"}
+REFERENCIA = "MOVIL_REFERENCIA"
+MAX_REGISTROS_POR_LOTE = 200
+ESPERA_CANDADO_S = 30
+# Espejo de LLAVES_PROHIBIDAS de la app (src/core/sanitizar.ts).
+LLAVES_PROHIBIDAS = ("nombre", "nombrepaciente", "apellido", "apellidos", "iniciales", "rut", "run", "ficha",
+                     "nficha", "numeroficha", "fechanacimiento", "fechadenacimiento", "direccion", "telefono",
+                     "prevision", "identidad", "edad", "diagnostico")
+LLAVES_PERMITIDAS = ("rutautor", "ruttitular")
+_BLOQUE_CIFRADO = re.compile(r"^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$")
+OCUPADO = {"ok": False, "error": "OCUPADO_REINTENTAR"}
+
+
+class LoteInvalido(Exception):
+    """Lo que hoy es un `throw` dentro del guardado: la puerta responde ERROR_INTERNO (sin detalle)."""
+
+
+class _Rechazo(Exception):
+    """Respuesta de error que además deshace lo escrito en la transacción."""
+
+    def __init__(self, respuesta: dict):
+        super().__init__(respuesta.get("error"))
+        self.respuesta = respuesta
+
+
+# ---------------------------------------------------------------------------
+# Identidad: ninguna llave identificable, a ninguna profundidad
+# ---------------------------------------------------------------------------
+
+def validar_sin_identidad(obj, ruta: str = "") -> list:
+    """Las rutas (`episodios[0].datos.nombre`) de toda llave prohibida, en el orden en que JS las recorre."""
+    hallazgos = []
+    if isinstance(obj, list):
+        for i, v in enumerate(obj):
+            hallazgos += validar_sin_identidad(v, f"{ruta}[{i}]")
+        return hallazgos
+    if not isinstance(obj, dict):
+        return hallazgos
+    for llave in js.claves(obj):
+        norm = llave.lower()
+        actual = llave if ruta == "" else ruta + "." + llave
+        if norm in LLAVES_PROHIBIDAS and norm not in LLAVES_PERMITIDAS:
+            hallazgos.append(actual)
+        hallazgos += validar_sin_identidad(obj[llave], actual)
+    return hallazgos
+
+
+# ---------------------------------------------------------------------------
+# Escritura de solo agregar
+# ---------------------------------------------------------------------------
+
+def _celda(v):
+    """Lo que Sheets guardaría de un valor del registro: texto, número o booleano tal cual."""
+    return v if isinstance(v, (str, int, float, bool)) else js.texto(v)
+
+
+def ids_existentes(hoja: str) -> set:
+    """mov_idsExistentes: String(id) de todas las filas."""
+    return {js.texto(celda) for _, celda in repo.columna(hoja, "id")}
+
+
+def agregar_registros(hoja: str, registros) -> dict:
+    """mov_agregarRegistros: agrega los que no están (el primero gana, también dentro del lote).
+    Lanza LoteInvalido con más de 200 registros o con un registro sin id."""
+    if not js.verdad(registros) or (isinstance(registros, list) and len(registros) == 0):
+        return {"insertados": 0, "duplicados": 0}
+    if isinstance(registros, str):
+        registros = list(registros)
+    if not isinstance(registros, list):
+        return {"insertados": 0, "duplicados": 0}  # `.length` de un objeto o número es undefined: no recorre nada
+    if len(registros) > MAX_REGISTROS_POR_LOTE:
+        raise LoteInvalido("Lote demasiado grande para " + hoja)
+    existentes = ids_existentes(hoja)
+    filas, duplicados = [], 0
+    for r in registros:
+        if not js.verdad(r) or not isinstance(r, dict) or not js.verdad(r.get("id")):
+            raise LoteInvalido("Registro sin id en " + hoja)
+        clave = js.texto(r["id"])
+        if clave in existentes:
+            duplicados += 1
+            continue
+        existentes.add(clave)
+        filas.append({"id": _celda(r["id"]), "episodioId": _celda(js.o(r.get("episodioId"), "")),
+                      "registradoEn": _celda(js.o(r.get("registradoEn"), "")), "json": js.stringify(r)})
+    for celdas in filas:
+        repo.insertar(hoja, celdas)
+    return {"insertados": len(filas), "duplicados": duplicados}
+
+
+def sincronizar(cuerpo: dict, ahora: datetime) -> dict:
+    """mov_sincronizar: identidad → médico → candado → las 4 hojas en orden → reenvío al RCE (fuera del candado)."""
+    hallazgos = validar_sin_identidad({"episodios": cuerpo.get("episodios"), "controles": cuerpo.get("controles"),
+                                       "eventos": cuerpo.get("eventos"), "apk": cuerpo.get("apk"),
+                                       "paraRce": cuerpo.get("paraRce")})
+    if hallazgos:
+        auditoria.registrar(ahora, js.o(cuerpo.get("rutAutor"), ""), "rechazo_identidad", ",".join(hallazgos))
+        return {"ok": False, "error": "PAYLOAD_CON_IDENTIDAD", "llaves": hallazgos}
+    medico = dotacion.autor_solo_lectura(cuerpo)
+    if medico:
+        auditoria.registrar(ahora, medico, "rechazo_solo_lectura", "")
+        return {"ok": False, "error": "SOLO_LECTURA"}
+    try:
+        with bajo_candado("movil", ESPERA_CANDADO_S):
+            resultado = {"ok": True}
+            for llave, hoja in HOJAS.items():
+                resultado[llave] = agregar_registros(hoja, cuerpo.get(llave))
+            resultado["servidorEn"] = iso(ahora)
+    except Ocupado:
+        return dict(OCUPADO)
+    try:
+        resultado["rce"] = enlace.reenviar_al_rce(js.o(cuerpo.get("paraRce"), []), ahora)
+    except Exception as e:  # noqa: BLE001 — el guardado nunca falla por el RCE
+        registro_log.warning("movil: el reenvío al RCE falló (%s)", type(e).__name__)
+        resultado["rce"] = {"estado": "error"}
+    return resultado
+
+
+# ---------------------------------------------------------------------------
+# Lectura
+# ---------------------------------------------------------------------------
+
+def leer_hoja(hoja: str, desde: str) -> list:
+    """mov_leerHoja: el JSON de cada fila; con `desde`, se omiten las de `registradoEn < desde` comparando TEXTO
+    (las que no tienen registradoEn entran siempre). Un JSON ilegible se omite."""
+    salida = []
+    columna_json = "dato" if hoja == REFERENCIA else "json"
+    for celdas in repo.leer(hoja):
+        registrado = js.texto(celdas.get("registradoEn", ""))
+        if desde and registrado and js.menor(registrado, desde):
+            continue
+        try:
+            salida.append(js.parse(js.texto(celdas.get(columna_json, ""))))
+        except ValueError:
+            continue  # una celda editada a mano no tumba la lectura
+    return salida
+
+
+def leer(desde: str, ahora: datetime) -> dict:
+    """mov_leer: correcciones del RCE (si el enlace las trae), época, borrados y las 4 hojas desde `desde`."""
+    try:
+        enlace.traer_correcciones_rce(ahora)
+    except Exception as e:  # noqa: BLE001 — el RCE no frena la descarga
+        registro_log.warning("movil: traer correcciones del RCE falló (%s)", type(e).__name__)
+    try:
+        borrados = json.loads(config.propiedad("MOVIL_EPISODIOS_BORRADOS") or "[]")
+    except ValueError:
+        borrados = []
+    respuesta = {"ok": True, "epoca": config.propiedad("MOVIL_DATOS_EPOCA") or "", "borrados": borrados}
+    for llave, hoja in HOJAS.items():
+        respuesta[llave] = leer_hoja(hoja, desde)
+    respuesta["servidorEn"] = iso(ahora)
+    return respuesta
+
+
+# ---------------------------------------------------------------------------
+# Canal de identidad (llave de estación)
+# ---------------------------------------------------------------------------
+
+def _filas_por_episodio() -> dict:
+    """mov_filasPorEpisodio: String(id) → número de fila (si se repite, gana la última)."""
+    return {js.texto(celda): fila for fila, celda in repo.columna(REFERENCIA, "id")}
+
+
+def guardar_referencia(referencias, ahora: datetime) -> dict:
+    """mov_guardarReferencia: upsert por episodioId, solo bloques `v1.<iv>.<datos>`; tope 200."""
+    if not js.verdad(referencias) or (isinstance(referencias, list) and len(referencias) == 0):
+        return {"ok": True, "guardadas": 0}
+    lista = list(referencias) if isinstance(referencias, str) else referencias
+    if not isinstance(lista, list):
+        lista = []
+    if len(lista) > MAX_REGISTROS_POR_LOTE:
+        raise LoteInvalido("Lote demasiado grande")
+    try:
+        with bajo_candado("movil", ESPERA_CANDADO_S):
+            filas = _filas_por_episodio()
+            nuevas = []
+            for d in lista:
+                if not isinstance(d, dict) or not js.verdad(d.get("episodioId")):
+                    raise LoteInvalido("Referencia sin episodioId")
+                dato = d.get("dato")
+                if not isinstance(dato, str) or not _BLOQUE_CIFRADO.match(dato):
+                    raise _Rechazo({"ok": False, "error": "DATO_NO_CIFRADO"})
+                episodio = js.texto(d["episodioId"])
+                limpio = {"episodioId": episodio, "registradoEn": js.texto(js.o(d.get("registradoEn"), "")),
+                          "dato": dato}
+                celdas = {"id": episodio, "episodioId": episodio, "registradoEn": limpio["registradoEn"],
+                          "dato": js.stringify(limpio)}
+                if episodio in filas:
+                    repo.escribir_fila(REFERENCIA, filas[episodio], celdas)
+                else:
+                    nuevas.append(celdas)
+            for celdas in nuevas:
+                repo.insertar(REFERENCIA, celdas)
+            auditoria.registrar(ahora, "", "referencia_guardada", js.texto(len(lista)))
+    except Ocupado:
+        return dict(OCUPADO)
+    except _Rechazo as r:
+        return r.respuesta
+    return {"ok": True, "guardadas": len(lista)}
+
+
+def purgar_referencia(episodio_ids, ahora: datetime) -> dict:
+    """mov_purgarReferencia: borra la referencia de esos episodios (al alta): todas sus filas, aunque la planilla
+    trajera duplicadas (revisión m6), y ninguna otra (un id repetido en el pedido no borra de más)."""
+    if not js.verdad(episodio_ids) or (isinstance(episodio_ids, list) and len(episodio_ids) == 0):
+        return {"ok": True, "purgadas": 0}
+    lista = episodio_ids if isinstance(episodio_ids, list) else []
+    try:
+        with bajo_candado("movil", ESPERA_CANDADO_S):
+            ids = {js.texto(e) for e in lista}
+            a_borrar = {fila for fila, celda in repo.columna(REFERENCIA, "id") if js.texto(celda) in ids}
+            repo.borrar_filas(REFERENCIA, a_borrar)
+            auditoria.registrar(ahora, "", "referencia_purgada", js.texto(len(a_borrar)))
+    except Ocupado:
+        return dict(OCUPADO)
+    return {"ok": True, "purgadas": len(a_borrar)}
+
+
+def leer_referencias() -> list:
+    """GET recurso=referencia: todas, sin `desde`."""
+    return leer_hoja(REFERENCIA, "")

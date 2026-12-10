@@ -21,7 +21,8 @@
     "e2e:tens": "node e2e/tens.cjs",
     "tens:servidor": "node scripts/tens-servidor-ensayo.cjs",
     "tens:probar": "node scripts/tens-probar-servicio.cjs",
-    "tens:paridad": "node scripts/tens-paridad.cjs"
+    "tens:paridad": "node scripts/tens-paridad.cjs",
+    "movil:oraculo": "node scripts/movil-oraculo.cjs"
   },
   "dependencies": {
     "dexie": "4.0.11",

@@ -76,12 +76,23 @@ def modelo(hoja: str) -> type:
 
 class PropiedadScript(models.Model):
     """Lo que hoy vive en Propiedades del script y es dato (turnos asignados, episodios borrados, época de los
-    teléfonos…): la «tabla de configuración protegida» de 6.2. Llaves, secretos, pases y cachés no entran."""
+    teléfonos…): la «tabla de configuración protegida» de 6.2. Llaves, secretos, pases y cachés no entran.
+    La lee y escribe `rce.logica.config` (etapa 4); `actualizado` queda vacío en lo que llega por el traslado."""
     clave = models.CharField(primary_key=True, max_length=200)
     valor = models.TextField(blank=True, default="")
+    actualizado = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "rce_x_propiedad_script"
+
+
+class Candado(models.Model):
+    """Una fila por candado con nombre (`rce.logica.candado`): reemplaza al LockService de Apps Script. Quien la
+    toma con SELECT … FOR UPDATE serializa a los demás hasta que termina su transacción. Sin datos."""
+    nombre = models.CharField(primary_key=True, max_length=100)
+
+    class Meta:
+        db_table = "rce_x_candado"
 
 
 class FilaHuerfana(models.Model):
@@ -126,3 +137,16 @@ class RegistroAcceso(models.Model):
     class Meta:
         db_table = "rce_x_registro_acceso"
         indexes = [models.Index(fields=["en"], name="rce_acceso_en")]
+
+
+class PendienteRce(models.Model):
+    """La cola MOVIL_PENDIENTES_RCE de svc_movil.gs (`id | creado | json`): ítems del celular que el RCE todavía no
+    confirmó. Vive en la base clínica porque guarda registros clínicos y se escribe en la misma transacción que el resto.
+    No se traslada: al corte tiene que llegar vacía (esquema.HOJAS_QUE_DEBEN_ESTAR_VACIAS). La usa movil/enlace.py."""
+    id_item = models.CharField(max_length=200, unique=True)
+    creado = models.CharField(max_length=40)
+    json = models.TextField()
+
+    class Meta:
+        db_table = "rce_x_pendiente_rce"
+        ordering = ["id"]

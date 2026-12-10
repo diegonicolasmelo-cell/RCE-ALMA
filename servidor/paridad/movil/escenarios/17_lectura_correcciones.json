@@ -1,0 +1,50 @@
+{
+  "nombre": "17_lectura_correcciones",
+  "hereda": "_comun",
+  "descripcion": "GET de lectura: filtro `desde` por comparación de texto contra el registradoEn del cliente (las filas sin registradoEn siempre bajan; JSON ilegible se omite), epoca y borrados de Propiedades, y las correcciones que el RCE inyecta (correccionesEventos: CORRECCION con origen RCE → CORRECCION_EVENTO; anulación → ANULACION_EVENTO; la que apunta a un evento que no está en MOVIL_EVENTOS se omite pero el cursor avanza; origen no RCE se ignora; hora de invierno y de verano a UTC). Caché de 60 s: segunda lectura inmediata no consulta al RCE; pasado el minuto sí. Al final, limpiarTodo desde el editor cambia la época.",
+  "propiedades": { "MOVIL_DATOS_EPOCA": "2026-06-15T12:00:00.000Z", "MOVIL_EPISODIOS_BORRADOS": "[\"ep-borrado-0001\",\"ep-borrado-0002\"]" },
+  "siembra": {
+    "MOVIL_EPISODIOS": [
+      { "registro": { "id": "ep-lec-0001", "episodioId": "ep-lec-0001", "registradoEn": "2026-06-30T10:00:00.000Z", "cama": "UCI-03" } },
+      { "registro": { "id": "ep-lec-0001-v2", "episodioId": "ep-lec-0001", "registradoEn": "2026-07-01T13:00:00.000Z", "cama": "UCI-03", "activo": true } },
+      { "id": "ep-lec-0002", "episodioId": "ep-lec-0002", "registradoEn": "", "json": { "id": "ep-lec-0002", "episodioId": "ep-lec-0002", "cama": "UCI-05" } },
+      { "id": "ep-lec-roto", "episodioId": "ep-lec-0009", "registradoEn": "2026-07-01T13:30:00.000Z", "json": "{esto no es json" }
+    ],
+    "MOVIL_CONTROLES": [
+      { "registro": { "id": "ctl-lec-0001", "episodioId": "ep-lec-0001", "registradoEn": "2026-07-01T12:59:59.999Z", "datos": { "fc": 80 } } },
+      { "registro": { "id": "ctl-lec-0002", "episodioId": "ep-lec-0001", "registradoEn": "2026-07-01T13:00:00Z", "datos": { "fc": 81 } } }
+    ],
+    "MOVIL_EVENTOS": [
+      { "registro": { "id": "ev-lec-0001", "episodioId": "ep-lec-0001", "registradoEn": "2026-07-01T12:00:00.000Z", "tipo": "PRONO" } },
+      { "registro": { "id": "ev-lec-0002", "episodioId": "ep-lec-0001", "registradoEn": "2026-07-01T12:10:00.000Z", "tipo": "SUPINO" } }
+    ],
+    "MOVIL_APK": [
+      { "registro": { "id": "apk-lec-0001", "episodioId": "ep-lec-0001", "registradoEn": "2026-07-01T13:10:00.000Z", "resultado": "CUMPLE" } }
+    ],
+    "KAPTUS_EVENTOS": [
+      { "ID_EVENTO": "ev-lec-0001", "ID_CAMA": "3", "PATIENT_ID": "pid-inventado-0003", "FECHA": "2026-07-01", "TURNO": "Noche", "TURNO_KEY": "2026-06-30-Noche", "HORA": "2026-07-01 08:00", "CODIGO": "PRONO", "FIRMA": "APF", "ESTADO": "vigente", "DATOS_JSON": "{}", "RECIBIDO_EN": "2026-07-01 08:01" },
+      { "ID_EVENTO": "corr-inv-0001", "ID_CAMA": "3", "PATIENT_ID": "pid-inventado-0003", "FECHA": "2026-06-30", "TURNO": "Noche", "TURNO_KEY": "2026-06-30-Noche", "HORA": "2026-07-01 07:30", "CODIGO": "CORRECCION", "FIRMA": "ZZQ", "ESTADO": "anulado",
+        "DATOS_JSON": "{\"corrige\":\"ev-lec-0001\",\"en\":\"2026-07-01 07:30\",\"motivo\":\"Hora real (coordinación, inventado)\",\"origen\":\"RCE\"}", "RECIBIDO_EN": "2026-07-01 09:50:00" },
+      { "ID_EVENTO": "anul-inv-0001", "ID_CAMA": "3", "PATIENT_ID": "pid-inventado-0003", "FECHA": "2026-07-01", "TURNO": "Dia", "TURNO_KEY": "2026-07-01-Dia", "HORA": "2026-07-01 09:10", "CODIGO": "CORRECCION", "FIRMA": "ZZQUINTAX", "ESTADO": "anulado",
+        "DATOS_JSON": "{\"corrige\":\"ev-lec-0002\",\"anula\":true,\"en\":\"2026-07-01 09:10\",\"motivo\":\"No ocurrió\",\"origen\":\"RCE\"}", "RECIBIDO_EN": "2026-07-01 09:51:00" },
+      { "ID_EVENTO": "corr-inv-0002", "ID_CAMA": "3", "PATIENT_ID": "pid-inventado-0003", "FECHA": "2026-07-01", "TURNO": "Dia", "TURNO_KEY": "2026-07-01-Dia", "HORA": "2026-07-01 09:20", "CODIGO": "CORRECCION", "FIRMA": "ZZQ", "ESTADO": "anulado",
+        "DATOS_JSON": "{\"corrige\":\"ev-no-esta-en-movil\",\"en\":\"2026-07-01 09:20\",\"motivo\":\"x\",\"origen\":\"RCE\"}", "RECIBIDO_EN": "2026-07-01 09:52:00" },
+      { "ID_EVENTO": "corr-inv-0003", "ID_CAMA": "3", "PATIENT_ID": "pid-inventado-0003", "FECHA": "2026-07-01", "TURNO": "Dia", "TURNO_KEY": "2026-07-01-Dia", "HORA": "2026-07-01 09:20", "CODIGO": "CORRECCION", "FIRMA": "APF", "ESTADO": "anulado",
+        "DATOS_JSON": "{\"corrige\":\"ev-lec-0001\",\"en\":\"2026-07-01 09:20\",\"motivo\":\"del celular\"}", "RECIBIDO_EN": "2026-07-01 09:53:00" }
+    ]
+  },
+  "pasos": [
+    { "nota": "lectura completa (desde vacío): trae las correcciones del RCE y las agrega a MOVIL_EVENTOS", "get": { "token": "@app" } },
+    { "nota": "lectura desde 2026-07-01T13:00:00.000Z (comparación de texto: '…13:00:00Z' > '…13:00:00.000Z')", "get": { "token": "@app", "desde": "2026-07-01T13:00:00.000Z" } },
+    { "nota": "coordinación corrige en el RCE otro evento (hora de verano: UTC-3)", "sembrar": { "MOVIL_EVENTOS": [
+        { "registro": { "id": "ev-lec-0003", "episodioId": "ep-lec-0001", "registradoEn": "2026-07-01T13:20:00.000Z", "tipo": "KTM" } } ],
+      "KAPTUS_EVENTOS": [
+        { "ID_EVENTO": "corr-inv-0004", "ID_CAMA": "3", "PATIENT_ID": "pid-inventado-0003", "FECHA": "2026-07-01", "TURNO": "Dia", "TURNO_KEY": "2026-07-01-Dia", "HORA": "2026-12-01 08:30", "CODIGO": "CORRECCION", "FIRMA": "ZZQ", "ESTADO": "anulado",
+          "DATOS_JSON": "{\"corrige\":\"ev-lec-0003\",\"en\":\"2026-12-01 08:30\",\"motivo\":\"Prueba de horario de verano\",\"origen\":\"RCE\"}", "RECIBIDO_EN": "2026-07-01 10:00:00" } ] } },
+    { "nota": "segunda lectura en el mismo minuto: la caché evita preguntar al RCE (la corrección nueva no llega)", "reloj": { "hora": "10:00:30" }, "get": { "token": "@app", "desde": "2026-07-01T13:59:00.000Z" } },
+    { "nota": "pasado el minuto sí llega (y el cursor MOVIL_RCE_CORR_DESDE avanza)", "reloj": { "hora": "10:01:01" }, "get": { "token": "@app", "desde": "2026-07-01T13:59:00.000Z" } },
+    { "nota": "otra vez pasado el minuto: el cursor usa «<», así que la última corrección vuelve a venir pero se descarta por id", "reloj": { "hora": "10:02:30" }, "get": { "token": "@app", "desde": "2026-07-01T14:00:00.000Z" } },
+    { "nota": "limpiarTodo desde el editor: borra lo clínico (salvo _verificacion de referencia), época nueva y borrados vacío", "reloj": { "hora": "10:10" }, "editor": "mov_limpiarTodoCONFIRMAR" },
+    { "get": { "token": "@app" } }
+  ]
+}

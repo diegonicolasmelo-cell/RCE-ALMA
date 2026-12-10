@@ -1,0 +1,38 @@
+{
+  "nombre": "14_ingreso_egreso_rce",
+  "hereda": "_comun",
+  "descripcion": "ingresoRce (cama libre con y sin nombre, completar una cama ocupada del mismo episodio, sin cambios, otro paciente por RUT/pid/hora, RUT con forma inválida y con dígito verificador malo, cama fuera de rango en el celular y en el RCE, médico, enlace apagado) y egresoRce (egresado, ya estaba, en otra cama, sin vínculo, fallecimiento, médico).",
+  "pasos": [
+    { "nota": "ingreso completo en la cama libre 4 (RUT con puntos; edad, talla y vía TOT)", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": {
+      "cama": 4, "rut": "21.555.666-2", "ts": "2026-07-01 09:30", "via": "TOT", "soporte": "VM", "modo": "VC-AC", "sexo": "F", "talla": 165, "edad": 58, "calibre": "7.5", "fijacionCm": "21",
+      "nombre": "Paciente Ficticia Cuatro", "diagnostico": "Shock séptico (inventado)", "codHospital": "HOSP-INV-0004", "residente": "R2", "pid": "pid-del-celular-0004" } } },
+    { "nota": "ingreso sin nombre en la cama 6 (queda «Sin nombre · cama 6»); ts mal formado y residente inválido se descartan", "post": { "accion": "ingresoRce", "token": "@app", "correo": "dario.sinrce@inventado.test", "datos": {
+      "cama": "6", "ts": "01/07/2026 09:40", "via": "Natural", "sexo": "X", "edad": 12, "talla": 300, "residente": "jefe" } } },
+    { "nota": "completar la cama 6 con su pid: nombre provisorio se reemplaza, se agregan RUT, edad y sexo", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": {
+      "cama": 6, "pid": "@pidCama:6", "nombre": "Paciente Ficticio Seis", "rut": "15999888-6", "edad": 70, "sexo": "M", "diagnostico": "TEC (inventado)" } } },
+    { "nota": "otra vez lo mismo: sin cambios", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": {
+      "cama": 6, "pid": "@pidCama:6", "nombre": "Paciente Ficticio Seis", "rut": "15.999.888-6" } } },
+    { "nota": "cama 3 con el mismo RUT pero otro nombre: sin cambios y aviso (el RUT manda sobre el pid)", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": {
+      "cama": 3, "pid": "pid-que-no-calza-01", "rut": "20.111.222-2", "nombre": "Otro Nombre Ficticio" } } },
+    { "nota": "cama 3 con otro RUT: OTRO_PACIENTE_EN_CAMA", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": { "cama": 3, "rut": "17.000.222-9" } } },
+    { "nota": "cama 3 sin RUT y con otro pid: OTRO_PACIENTE_EN_CAMA", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": { "cama": 3, "pid": "pid-que-no-calza-01", "nombre": "X Ficticio" } } },
+    { "nota": "cama 3 sin RUT ni pid, ingreso a más de 36 h del del RCE: OTRO_PACIENTE_EN_CAMA", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": { "cama": 3, "ts": "2026-07-01 09:00", "diagnostico": "x" } } },
+    { "nota": "cama 5 sin RUT ni pid, hora cercana: completa solo lo vacío (código y residente)", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": { "cama": 5, "ts": "2026-07-01 09:00", "codHospital": "HOSP-INV-0005", "residente": "R1", "diagnostico": "no pisa" } } },
+    { "nota": "RUT con forma inválida (lo frena el celular)", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": { "cama": 8, "rut": "abc" } } },
+    { "nota": "RUT con dígito verificador malo (lo frena el RCE)", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": { "cama": 8, "rut": "20.111.222-3" } } },
+    { "nota": "cama 0 (celular)", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": { "cama": 0 } } },
+    { "nota": "cama 15 (celular la acepta, el RCE no: 12 + 2 de prueba)", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": { "cama": 15 } } },
+    { "nota": "sin datos", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test" } },
+    { "nota": "médico", "post": { "accion": "ingresoRce", "token": "@app", "correo": "carla.demo@inventado.test", "datos": { "cama": 8 } } },
+    { "nota": "egreso de la cama 4 con su pid a domicilio", "post": { "accion": "egresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 4, "pid": "@pidCama:4", "destino": "Domicilio" } },
+    { "nota": "el mismo egreso otra vez: ya_estaba (el pid ya no está en la unidad)", "post": { "accion": "egresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 4, "pid": "pid-inventado-0004x" } },
+    { "nota": "egreso de la cama 3 con el pid de la 5: EN_OTRA_CAMA", "post": { "accion": "egresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 3, "pid": "pid-inventado-0005", "destino": "UGA" } },
+    { "nota": "sin pid (o con pid mal formado): SIN_VINCULO", "post": { "accion": "egresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 3, "pid": "corto" } },
+    { "nota": "médico", "post": { "accion": "egresoRce", "token": "@app", "correo": "carla.demo@inventado.test", "cama": 3, "pid": "pid-inventado-0003" } },
+    { "nota": "fallecimiento de la cama 6 (destino del celular → Anatomía patológica)", "post": { "accion": "egresoRce", "token": "@app", "correo": "bruno.ensayo@inventado.test", "cama": 6, "pid": "@pidCama:6", "destino": "Fallecimiento (anatomía patológica)" } },
+    { "nota": "cama 20 del celular que el RCE no tiene", "post": { "accion": "egresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 20, "pid": "pid-inventado-0003" } },
+    { "nota": "con el enlace apagado", "config": { "KAPTUS_ENLACE_ACTIVO": "FALSE" } },
+    { "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": { "cama": 8 } } },
+    { "post": { "accion": "egresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 3, "pid": "pid-inventado-0003" } }
+  ]
+}

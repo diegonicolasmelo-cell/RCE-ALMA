@@ -1,0 +1,27 @@
+{
+  "nombre": "11_cola_pendientes",
+  "hereda": "_comun",
+  "descripcion": "Cola MOVIL_PENDIENTES_RCE del reenvío al RCE. Estados apagado, nada, entregado y en_espera (forzado con el candado del lote del RCE ocupado: desdeKaptus responde OCUPADO), reenvío de lo pendiente con lo nuevo, ítems de más de 7 días que se sueltan (rce_perdido), segundo candado ocupado (rce_sin_candado), reenvío desde el editor y más de 200 ítems (el resto queda en espera). La hoja de pendientes no existe al comienzo: la crea el primer reenvío con el enlace encendido.",
+  "sinHojasMovil": ["MOVIL_PENDIENTES_RCE"],
+  "config": { "KAPTUS_ENLACE_ACTIVO": "FALSE" },
+  "pasos": [
+    { "nota": "apagado: nada se encola", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ctl-col-0000", "tipo": "CONTROL", "cama": 3, "horaToma": "2026-07-01 09:00", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 70 } } ] } },
+    { "config": { "KAPTUS_ENLACE_ACTIVO": "TRUE" } },
+    { "nota": "encendido y sin nada que mandar: «nada» (y se crea la hoja de pendientes)", "post": { "accion": "sincronizar", "token": "@app" } },
+    { "nota": "candado del lote del RCE ocupado (2º intento del paso): en_espera, A queda pendiente", "candadoFalla": [2], "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ctl-col-000A", "tipo": "CONTROL", "cama": 3, "horaToma": "2026-07-01 09:10", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 71 } } ] } },
+    { "nota": "siguiente sincronía: sale B (nuevo) y A (pendiente); A deja la cola", "reloj": { "hora": "10:05" }, "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ctl-col-000B", "tipo": "CONTROL", "cama": 3, "horaToma": "2026-07-01 09:20", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 72 } } ] } },
+    { "nota": "C queda en espera", "reloj": { "hora": "10:10" }, "candadoFalla": [2], "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ctl-col-000C", "tipo": "CONTROL", "cama": 3, "horaToma": "2026-07-01 09:30", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 73 } } ] } },
+    { "nota": "8 días después, otra vez sin entregar: C (más de 7 días) se suelta con rce_perdido; D queda pendiente", "reloj": { "fecha": "2026-07-09", "hora": "10:15" }, "candadoFalla": [2], "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ctl-col-000D", "tipo": "CONTROL", "cama": 3, "horaToma": "2026-07-09 09:40", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 74 } } ] } },
+    { "nota": "el RCE recibe E y D, pero el segundo candado (3er intento) falla: rce_sin_candado; D sigue en la cola aunque ya llegó", "reloj": { "fecha": "2026-07-09", "hora": "10:20" }, "candadoFalla": [3], "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "ctl-col-000E", "tipo": "CONTROL", "cama": 3, "horaToma": "2026-07-09 09:50", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 75 } } ] } },
+    { "nota": "reenvío desde el editor: D ya estaba en el RCE (recibido sin reescribir) y sale de la cola", "reloj": { "fecha": "2026-07-09", "hora": "10:25" }, "editor": "mov_reenviarPendientesRce" },
+    { "nota": "201 ítems (cama inexistente): van 200 (todos rechazados) y 1 queda en espera", "reloj": { "fecha": "2026-07-09", "hora": "10:30" }, "post": { "accion": "sincronizar", "token": "@app",
+      "paraRce": { "@repetir": 201, "plantilla": { "id": "ctl-mucho-{n}", "tipo": "CONTROL", "cama": 99, "horaToma": "2026-07-09 10:00", "autor": "ana.prueba@inventado.test" } } } },
+    { "nota": "la siguiente sincronía manda el que quedó", "reloj": { "fecha": "2026-07-09", "hora": "10:35" }, "post": { "accion": "sincronizar", "token": "@app" } }
+  ]
+}

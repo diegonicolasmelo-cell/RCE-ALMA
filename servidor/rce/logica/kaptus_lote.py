@@ -1,0 +1,963 @@
+"""El lote del enlace Kaptus → RCE (`kaptusDesdeServidor`, accion `desdeKaptus`) y las lecturas de la sábana.
+
+Porte de `v2/svc_kaptus.gs` de Diego (RCE-KINE): catálogos `KAPTUS_CAMPOS`, `KAPTUS_EVENTOS`, `_KAPTUS_RANGOS`;
+limpieza de datos; `kaptusDesdeServidor` (:297) con sus efectos (traslado, equipos, filtro, ronda, metas, vía aérea,
+modo, anulación y corrección, egreso) en el MISMO orden; y las lecturas `kaptusControlesDeEpisodio`,
+`kaptusEventosDeEpisodio`, `kaptusControlesDelTurno`. La llave y el interruptor del enlace los revisa quien llama.
+
+Orden de los pasos (como en Diego):
+1. ids ya guardados (`vistos`): un reenvío confirma y no reescribe ni repite efectos; `relleno` tampoco tiene efectos.
+2. TRASLADO primero, fuera del candado del lote (mover la cama toma el suyo).
+3. Equipos de la sala: por cama, la lista más reciente del lote.
+4. FILTRO y RONDA, por hora de toma; un error no tumba el lote.
+5. El lote bajo candado, en orden de llegada (en Django: una transacción; si no se obtiene → OCUPADO).
+6. Las altas (EGRESO) al final, fuera del candado.
+
+Diferencias deliberadas (documentadas en las pruebas):
+- El lote bajo candado es una transacción: si algo revienta adentro no queda escrito a medias (Diego sí).
+- Recortes de texto por unidades UTF-16 como `slice` de JS, pero sin dejar medio carácter (un sustituto suelto).
+- El error inesperado de un alta se audita con el tipo de la excepción, no con su mensaje (podría traer datos).
+
+Nombre y RUT nunca se escriben en logs ni en mensajes."""
+import importlib
+import json
+import logging
+import math
+import re
+import unicodedata
+from datetime import date, datetime
+
+from django.db import transaction
+
+from rce.enrutador import ALIAS
+
+from . import auditoria, candado, config, fechas, js, repo
+from .equipos import eq_clave  # noqa: F401 — la única copia de _eqClave; se usa aquí y se reexporta
+
+registro_log = logging.getLogger("rce")
+
+KAPTUS_SERVIDOR_MAX = 200
+KAPTUS_CAMAS_PRUEBA = 2
+CANDADO = "movil"        # conLock de Diego: un solo candado para todo el script (el mismo de camas y equipos)
+ESPERA_CANDADO_S = 10    # tryLock(10000)
+
+# Lista cerrada de datos que puede traer un control (svc_kaptus.gs:36-57).
+KAPTUS_CAMPOS = [
+    "VENT_VIA_AEREA", "VENT_SOPORTE", "VENT_MODO",
+    "VENT_VT", "VENT_FLUJO", "VENT_TI", "VENT_FR", "VENT_PEEP", "VENT_EPAP", "VENT_PS", "VENT_IPAP",
+    "VENT_PMAX", "VENT_PMEDIA", "VENT_PPL", "VENT_AUTOPEEP", "VENT_FIO2", "VENT_SPO2", "VENT_LITROS", "VENT_TEMP",
+    "CALC_ML_KG", "CALC_DP", "CALC_CESR", "CALC_IE", "CALC_TOBIN", "CALC_VOL_MIN",
+    "SED_GCS_TOT", "SED_GCS_O", "SED_GCS_V", "SED_GCS_M", "SED_SAS", "SED_TIPO", "SED_FARMACOS", "HEMO_DVA",
+    "HEMO_NUM_DVA",
+    "KAP_FC", "KAP_PAS", "KAP_PAD", "KAP_PAM", "KAP_PIC", "KAP_ETCO2",
+    "KAP_DVA_DETALLE", "KAP_DVA_NIVEL", "KAP_SED_DETALLE",
+    "KAP_VIGILIA",
+    "KAP_TOT_N", "KAP_TOT_CM", "KAP_TQT_N", "KAP_TQT_TIPO",
+    "RESP_SECR_REOL", "RESP_SECR_CAR", "RESP_SECR_QTY", "KTM_NIVEL_KTR",
+    "KAP_DVE", "KAP_DVE_ALT", "KAP_TOS", "KAP_PFT", "KAP_DEGLUCION", "KAP_POCL", "KAP_TEST_AZUL", "KAP_ASINCRONICO",
+    "VENT_IPAP_MAX", "KAP_OBS",
+]
+
+# Eventos que puede anotar el teléfono (svc_kaptus.gs:61-93), en el mismo orden.
+KAPTUS_EVENTOS = {
+    "INTUBACION": "Intubación", "EXTUBACION": "Extubación programada", "REINTUBACION": "Reintubación",
+    "AUTOEXTUBACION": "Autoextubación", "PVE": "Inicio de PVE", "TQT": "Traqueostomía", "DECANULACION": "Decanulación",
+    "SUSPENSION_SEDACION": "Suspensión de sedación", "FIN_BNM": "Suspensión de bloqueo neuromuscular",
+    "SUSPENSION_DVA": "Suspensión de DVA",
+    "ANULACION": "Evento anulado",
+    "CORRECCION": "Hora corregida",
+    "PRONO": "Inicio de ciclo de prono", "SUPINO": "Supinación", "KTM": "Terapia física (KTM)",
+    "AET": "Adecuación del esfuerzo terapéutico", "IMT": "Entrenamiento muscular inspiratorio (IMT)",
+    "EDUCACION": "Educación a la familia",
+    "EXTUBACION_ACCIDENTAL": "Extubación accidental", "FALLA_POST_EXTUB": "Falla post extubación",
+    "PVE_FIN": "Fin de PVE", "PVE_NO_REALIZADA": "PVE no realizada", "PVE_SIN_EXTUBAR": "PVE superada sin extubar",
+    "DESVINCULACION": "Desvinculación", "RECONEXION": "Reconexión", "CAMBIO_TUBO": "Cambio de tubo",
+    "CAMBIO_CANULA": "Cambio de cánula", "AJUSTE_TUBO": "Ajuste de fijación del tubo", "CULTIVO": "Toma de cultivo",
+    "IMAGEN": "Traslado a imagenología", "ASISTENCIA": "Asistencia en procedimiento", "EVALUACION": "Evaluación",
+    "TRASLADO": "Traslado de cama", "EQUIPOS": "Cambio de equipos", "FILTRO": "Cambio de filtro",
+    "RONDA": "Ronda de equipos",
+    "NOTA": "Nota",
+    "NOTA_ENTREGA": "Anotado al recibir",
+    "METAS": "Metas del paciente",
+    "SUPERVISION_SUCCION": "Supervisión de aspiración (pauta 22)",
+    "APK": "APK",
+    "EGRESO": "Egreso",
+}
+
+# Rangos posibles (svc_kaptus.gs:123): un número fuera descarta ese campo, no el control.
+KAPTUS_RANGOS = {
+    "VENT_VT": (80, 2000), "VENT_FR": (0, 70), "VENT_PEEP": (0, 30), "VENT_PS": (0, 60), "VENT_IPAP": (0, 60),
+    "VENT_EPAP": (0, 30), "VENT_PMAX": (0, 80), "VENT_PMEDIA": (0, 50), "VENT_PPL": (0, 60), "VENT_AUTOPEEP": (0, 30),
+    "VENT_FIO2": (21, 100), "VENT_SPO2": (50, 100), "VENT_FLUJO": (0, 80), "VENT_LITROS": (0, 80),
+    "VENT_TEMP": (30, 40), "VENT_TI": (0.2, 5), "KAP_FC": (20, 250), "KAP_PAS": (40, 300), "KAP_PAD": (15, 200),
+    "KAP_PAM": (20, 250), "SED_SAS": (1, 7),
+}
+
+# Destino del celular → motivo de egreso del RCE (svc_kaptus.gs:844).
+KAPTUS_DEST_MOTIVO = {
+    "Medicina": "Traslado a sala", "Cirugía": "Traslado a sala", "Traumatología": "Traslado a sala",
+    "Neurología/Neurocirugía": "Traslado a sala", "Pediatría": "Traslado a sala", "Pensionado": "Traslado a sala",
+    "Psiquiatría": "Traslado a sala", "UGA": "Traslado a sala", "UTI": "Traslado a sala",
+    "Domicilio": "Alta a domicilio", "ELEAM": "Traslado a otro establecimiento",
+    "Otro hospital": "Traslado a otro establecimiento",
+    "Anatomía patológica": "Fallecimiento", "Fallecimiento (anatomía patológica)": "Fallecimiento",
+}
+
+METAS_CLAVES = ["pamMin", "spo2Min", "spo2Max", "sasMin", "sasMax", "picMax"]
+_VIAS = ("TOT", "TQT", "Natural", "Full Face", "Oronasal")
+
+# Las expresiones de JS, sin las trampas de Python: `\d` solo ASCII y `fullmatch` (un `$` de Python acepta un salto
+# de línea al final).
+_RE_TS = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2} ([01][0-9]|2[0-3]):[0-5][0-9]")
+_RE_ID = re.compile(r"[A-Za-z0-9_-]{6,64}")
+_RE_HORA = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
+_RE_FECHA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_RE_TS_MS = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})[ T]([0-9]{2}):([0-9]{2})")
+_RE_CLAVE_EVENTO = re.compile(r"[A-Za-z0-9_]{1,30}")
+_RE_IDENTIDAD = re.compile(r"(nombre|rut|run|apellidos?)", re.IGNORECASE)
+_RE_NUM_CAMA = re.compile(r"([0-9]+)\s*\Z")
+_RE_NUMERO_JS = re.compile(r"[+-]?(Infinity|([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?)")
+_RE_NUMERO_BASE = re.compile(r"0([xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+)")
+# _PULSE_RE_RUT (svc_pulse.gs:527): un RUT con guion y dígito verificador.
+PULSE_RE_RUT = re.compile(r"(^|[^0-9])[0-9]{1,2}\.?[0-9]{3}\.?[0-9]{3}\s*-\s*[0-9kK](?![0-9A-Za-z])")
+
+
+# ---------------------------------------------------------------------------
+# Lo que el lote pide a otros módulos del RCE (se importan al usarse: los porta otro módulo)
+# ---------------------------------------------------------------------------
+
+def _camas():
+    return importlib.import_module("rce.logica.camas")
+
+
+def _equipos():
+    return importlib.import_module("rce.logica.equipos")
+
+
+# ---------------------------------------------------------------------------
+# Ayudas de JS
+# ---------------------------------------------------------------------------
+
+def _campo(objeto, clave):
+    """`objeto.clave` de JS: undefined (None) si el objeto no es un objeto."""
+    return objeto.get(clave) if isinstance(objeto, dict) else None
+
+
+def _obj(x) -> dict:
+    """Para leer propiedades: un objeto tal cual; cualquier otra cosa se lee como objeto vacío."""
+    return x if isinstance(x, dict) else {}
+
+
+def _t(x) -> str:
+    """`String(x || '')`."""
+    return js.texto(js.o(x, ""))
+
+
+def _celda(fila: dict, columna: str) -> str:
+    """`String(fila.COLUMNA || '')` de una fila leída con repo (que no trae las celdas vacías)."""
+    return _t(fila.get(columna))
+
+
+def _cortar(s: str, n: int) -> str:
+    """`s.slice(0, n)` de JS (unidades UTF-16), sin dejar la mitad de un carácter."""
+    if len(s) <= n // 2:
+        return s
+    unidades = s.encode("utf-16-le", "surrogatepass")
+    if len(unidades) <= 2 * n:
+        return s
+    return unidades[:2 * n].decode("utf-16-le", "ignore")
+
+
+def _arriba(s: str) -> str:
+    return s.upper()
+
+
+def _num_txt(n) -> str:
+    """`String(n)` de un entero leído con parseInt (None = NaN)."""
+    return "NaN" if n is None else js.numero(n)
+
+
+def _es_numero(v) -> bool:
+    """`typeof v === 'number' && isFinite(v)`."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _numero_js(v) -> float:
+    """`Number(v)` de JS (NaN si no se puede)."""
+    if v is None:
+        return math.nan  # undefined (null no llega: las metas lo saltan antes)
+    if isinstance(v, bool):
+        return 1.0 if v else 0.0
+    if isinstance(v, (int, float)):
+        return float(v)
+    if isinstance(v, list):
+        return _numero_js(js.texto(v))
+    if isinstance(v, dict):
+        return math.nan
+    s = js.recortar(js.texto(v))
+    if s == "":
+        return 0.0
+    if _RE_NUMERO_BASE.fullmatch(s):
+        return float(int(s, 0))
+    if _RE_NUMERO_JS.fullmatch(s):
+        return float(s.replace("Infinity", "inf"))
+    return math.nan
+
+
+def _limpio(x: float):
+    """Un número de JS como lo escribiría JSON: entero si lo es."""
+    return int(x) if x.is_integer() and abs(x) <= 2 ** 53 else x
+
+
+def _parse(texto_json):
+    """`JSON.parse(String(x))`; None si no se puede."""
+    try:
+        return js.parse(js.texto(texto_json))
+    except (ValueError, TypeError, RecursionError):
+        return None
+
+
+def _ms(ts) -> "int | None":
+    """_msDeTS (infra_fechas.gs:213): 'yyyy-MM-dd HH:mm' → ms tomando la hora como UTC, con el desborde de
+    `Date.UTC` (31 de febrero = 3 de marzo)."""
+    m = _RE_TS_MS.match(_t(ts))
+    if not m:
+        return None
+    a, me, d, h, mi = (int(x) for x in m.groups())
+    a += (me - 1) // 12
+    me = (me - 1) % 12 + 1
+    try:
+        base = datetime(a, me, 1)
+    except ValueError:
+        return None
+    segundos = (base - datetime(1970, 1, 1)).total_seconds() + (d - 1) * 86400 + h * 3600 + mi * 60
+    return int(segundos * 1000)
+
+
+def _antes_de(a, b) -> bool:
+    """_pulseAntesDe."""
+    ma, mb = _ms(a), _ms(b)
+    return ma is not None and mb is not None and ma < mb
+
+
+def _futura(ahora_ts: str, ts: str) -> bool:
+    """`_pulseAntesDe(_pulseTsMas(ahora, 10), ts)`: la hora de toma es más de 10 minutos posterior a ahora."""
+    ma, mb = _ms(ahora_ts), _ms(ts)
+    return ma is not None and mb is not None and ma + 600000 < mb
+
+
+def _maximo(*textos) -> str:
+    """`[a, b].sort().pop() || ''`."""
+    mayor = ""
+    for t in textos:
+        if js.menor(mayor, t):
+            mayor = t
+    return mayor
+
+
+def _stat_iso(v) -> str:
+    """_statISO (svc_stats.gs:9): 'yyyy-MM-dd'."""
+    if not js.verdad(v):
+        return ""
+    if isinstance(v, (date, datetime)):
+        return v.strftime("%Y-%m-%d")
+    return js.texto(v)[:10]
+
+
+def _filas_donde(hoja: str, columna: str, valor) -> list:
+    """repoLeerTodos(hoja, columna, valor): las filas cuya celda, como texto y sin espacios, es igual a `valor`."""
+    buscado = js.recortar(js.texto(valor))
+    filas = [fila for fila, celda in repo.columna(hoja, columna) if js.recortar(js.texto(celda)) == buscado]
+    if not filas:
+        return []
+    return [celdas for fila, celdas in repo.leer_con_fila(hoja) if fila in set(filas)]
+
+
+def _buscar_cama(id_cama) -> dict:
+    return repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_cama) or {}
+
+
+def _auditar(ahora, firma, accion, resumen) -> None:
+    """_pulseAuditar (svc_pulse.gs:199)."""
+    auditoria.auditar(ahora, email="pulse", firma=firma or "", accion=accion, entidad="PULSE", id_entidad="",
+                      patient_id="", resumen=_cortar(js.texto(resumen or ""), 300))
+
+
+# ---------------------------------------------------------------------------
+# Limpieza de lo que manda el celular
+# ---------------------------------------------------------------------------
+
+def limpiar_datos(datos) -> dict:
+    """_kaptusLimpiarDatos: solo los campos de la lista, solo valores simples, nunca un RUT."""
+    out = {}
+    datos = _obj(datos)
+    for k in KAPTUS_CAMPOS:
+        v = datos.get(k)
+        if v is None or (isinstance(v, str) and v == ""):
+            continue
+        if _es_numero(v):
+            r = KAPTUS_RANGOS.get(k)
+            if r and (v < r[0] or v > r[1]):
+                continue  # imposible: casi siempre la casilla equivocada
+            out[k] = v
+        elif isinstance(v, bool):
+            out[k] = v
+        elif isinstance(v, str):
+            tope = 200 if k.endswith("_DETALLE") else 300 if k == "KAP_OBS" else 80
+            s = _cortar(js.recortar(v), tope)
+            if s and not PULSE_RE_RUT.search(s):
+                out[k] = s
+    return out
+
+
+def limpiar_eventos(evs) -> list:
+    """_kaptusLimpiarEventos: hasta 10, tipo del catálogo, hora 'HH:mm' o ''."""
+    if not isinstance(evs, list):
+        return []
+    out = []
+    for e in evs[:10]:
+        tipo = _arriba(_t(_campo(e, "tipo")))
+        if tipo not in KAPTUS_EVENTOS:
+            continue
+        hora = _t(_campo(e, "hora"))
+        out.append({"tipo": tipo, "hora": hora if _RE_HORA.fullmatch(hora) else ""})
+    return out
+
+
+def datos_evento(datos) -> dict:
+    """_kaptusDatosEvento (:593): hasta 30 llaves simples, sin nombre ni RUT, textos cortos."""
+    if isinstance(datos, list):
+        datos = {str(i): v for i, v in enumerate(datos)}
+    if not isinstance(datos, dict):
+        return {}
+    out = {}
+    for k in js.claves(datos)[:30]:
+        if not _RE_CLAVE_EVENTO.fullmatch(k) or _RE_IDENTIDAD.fullmatch(k):
+            continue
+        v = datos[k]
+        if isinstance(v, bool):
+            out[k] = v
+        elif _es_numero(v):
+            out[k] = v
+        elif isinstance(v, str):
+            s = _cortar(js.recortar(v), 140 if k in ("descripcion", "texto") else 80)
+            if s and not PULSE_RE_RUT.search(s):
+                out[k] = s
+    return out
+
+
+def metas_limpias(d) -> dict:
+    """_metasLimpias (:1295): números, sí/no y textos cortos (sin RUT)."""
+    d = _obj(d)
+    o = {}
+    for k in METAS_CLAVES:
+        v = d.get(k)
+        if (isinstance(v, str) and v == "") or v is None:
+            continue
+        n = _numero_js(v)
+        if math.isfinite(n):
+            o[k] = _limpio(n)
+    if d.get("protPulm") is True or d.get("protPulm") == "true":
+        o["protPulm"] = True
+    otra = d.get("otra")
+    if isinstance(otra, str) and js.recortar(otra):
+        t = _cortar(js.recortar(otra), 80)
+        if not PULSE_RE_RUT.search(t):
+            o["otra"] = t
+    fase = d.get("fase")
+    if isinstance(fase, str) and js.recortar(fase):
+        o["fase"] = _cortar(js.recortar(fase), 80)
+    plan = d.get("plan")
+    if isinstance(plan, str) and js.recortar(plan):
+        t = _cortar(js.recortar(plan), 300)
+        if not PULSE_RE_RUT.search(t):
+            o["plan"] = t
+    return o
+
+
+# ---------------------------------------------------------------------------
+# Firma
+# ---------------------------------------------------------------------------
+
+def _firma_norm(f) -> str:
+    """_pulseFirmaNorm."""
+    return js.recortar(_t(f)).upper()
+
+
+def firmas_por_correo() -> dict:
+    """_kaptusFirmasPorCorreo, la única copia (la importa kaptus_acciones): correo → firma y '@firma:XXX' → firma, de
+    KINESIOLOGOS. Sin dotación legible, {} (firma genérica)."""
+    m = {}
+    try:
+        for k in repo.leer("KINESIOLOGOS"):
+            correo = js.recortar(_t(k.get("EMAIL"))).lower()
+            if js.verdad(k.get("FIRMA")):
+                m["@firma:" + _firma_norm(k["FIRMA"])] = _firma_norm(k["FIRMA"])
+                if correo:
+                    m[correo] = _firma_norm(k["FIRMA"])
+    except Exception:  # noqa: BLE001 — sin dotación: firma genérica
+        pass
+    return m
+
+
+def firma_de(it, firmas: dict) -> str:
+    """_kaptusFirmaDe (:284), la única copia: 1º el correo en KINESIOLOGOS; 2º las iniciales, si esa firma existe;
+    si no, KAPTUS."""
+    por_correo = firmas.get(js.recortar(_t(_campo(it, "autor"))).lower())
+    if js.verdad(por_correo):
+        return por_correo
+    ini = _firma_norm(_t(_campo(it, "firma")))
+    return (firmas.get("@firma:" + ini) if ini else None) or "KAPTUS"
+
+
+# ---------------------------------------------------------------------------
+# Efectos en la cama
+# ---------------------------------------------------------------------------
+
+def cama_del_pid(pid) -> "dict | None":
+    """_kaptusCamaDelPid (:1331): la cama ocupada con ese episodio, o None si ya no está en la unidad."""
+    if not js.verdad(pid):
+        return None
+    for c in _filas_donde("CAMAS_ESTADO", "PATIENT_ID", pid):
+        if config.es_verdadero(c.get("OCUPADA")):
+            return c
+    return None
+
+
+def modo_a_cama(id_cama, pid, d, ts) -> None:
+    """_kaptusModoACama (:1374): el modo del control, si su vía y su soporte son los de la cama."""
+    d = _obj(d)
+    modo = js.recortar(_t(d.get("VENT_MODO")))
+    if not modo:
+        return
+    c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama))
+    if not c or _celda(c, "PATIENT_ID") != js.texto(pid):
+        return
+    if _t(d.get("VENT_VIA_AEREA")) != _celda(c, "VIA_AEREA") or _t(d.get("VENT_SOPORTE")) != _celda(c, "SOPORTE"):
+        return
+    if _celda(c, "MODO") == modo:
+        return
+    ref = _maximo(_celda(c, "TS_INICIO_VA")[:16], _celda(c, "TS_INICIO_SOPORTE")[:16])
+    if ref and js.menor(js.texto(ts)[:16], ref):
+        return
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama), {"MODO": _cortar(modo, 40)})
+
+
+def metas_a_cama(id_cama, pid, datos, ts) -> None:
+    """_metasACama (:1306): manda la más nueva (TS_METAS); la fase pasa a FASE_JSON."""
+    c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama))
+    if not c or _celda(c, "PATIENT_ID") != js.texto(pid):
+        return
+    ts16 = js.texto(ts)[:16]
+    if _celda(c, "TS_METAS") and not js.menor(_celda(c, "TS_METAS")[:16], ts16):
+        return
+    m = metas_limpias(datos)
+    cambios = {"METAS_JSON": js.stringify(m), "TS_METAS": ts16}
+    if js.verdad(m.get("fase")):
+        cambios["FASE_JSON"] = js.stringify([m["fase"]])
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama), cambios)
+
+
+def via_a_cama(id_cama, pid, d, ts, turno_key, id_evento) -> None:
+    """_kaptusViaACama (:1342): la vía aérea cambia al tiro; VA_KAPTUS_JSON guarda cómo estaba (una vez por turno)."""
+    c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama))
+    if not c or _celda(c, "PATIENT_ID") != js.texto(pid) or not config.es_verdadero(c.get("OCUPADA")):
+        return
+    d = _obj(d)
+    t16 = _t(ts)[:16]
+    ref = _maximo(_celda(c, "TS_INICIO_VA")[:16], _celda(c, "TS_INICIO_SOPORTE")[:16])
+    if ref and not js.menor(ref, t16):
+        return  # el RCE ya registró algo más nuevo: no se pisa
+    va_fin, sop_fin, modo_fin = _t(d.get("vaFin")), _t(d.get("sopFin")), _t(d.get("modoFin"))
+    if va_fin not in _VIAS:
+        return
+    cambios = {}
+    fecha = t16[:10]
+    marca = _parse(_celda(c, "VA_KAPTUS_JSON") or "null")
+    if not js.verdad(marca) or _campo(marca, "turnoKey") != turno_key:
+        cambios["VA_KAPTUS_JSON"] = js.stringify({"turnoKey": turno_key, "ev": id_evento, "antes": {
+            "VIA_AEREA": js.o(c.get("VIA_AEREA"), ""), "SOPORTE": js.o(c.get("SOPORTE"), ""),
+            "MODO": js.o(c.get("MODO"), ""),
+            "FECHA_INICIO_VA": _stat_iso(c.get("FECHA_INICIO_VA")) or _celda(c, "FECHA_INICIO_VA")[:10],
+            "TS_INICIO_VA": js.o(c.get("TS_INICIO_VA"), ""),
+            "FECHA_INICIO_SOPORTE": _stat_iso(c.get("FECHA_INICIO_SOPORTE")) or _celda(c, "FECHA_INICIO_SOPORTE")[:10],
+            "TS_INICIO_SOPORTE": js.o(c.get("TS_INICIO_SOPORTE"), "")}})
+    if va_fin != _celda(c, "VIA_AEREA"):
+        cambios["VIA_AEREA"] = va_fin
+        if va_fin == "Natural":
+            cambios["FECHA_INICIO_VA"] = ""
+            cambios["TS_INICIO_VA"] = ""
+        else:
+            cambios["FECHA_INICIO_VA"] = fecha
+            cambios["TS_INICIO_VA"] = t16
+    if sop_fin and sop_fin != _celda(c, "SOPORTE"):
+        cambios["SOPORTE"] = sop_fin
+        cambios["FECHA_INICIO_SOPORTE"] = fecha
+        cambios["TS_INICIO_SOPORTE"] = t16
+    if sop_fin or modo_fin:
+        cambios["MODO"] = modo_fin
+    if js.verdad(d.get("calibre")) and va_fin == "TOT":
+        cambios["TOT_NUMERO"] = _cortar(js.texto(d["calibre"]), 6)
+    if js.verdad(d.get("fijacionCm")) and va_fin == "TOT":
+        cambios["TOT_CM_LABIO"] = _cortar(js.texto(d["fijacionCm"]), 6)
+    if js.verdad(d.get("calibre")) and va_fin == "TQT":
+        cambios["TQT_CALIBRE"] = _cortar(js.texto(d["calibre"]), 6)
+    if cambios:
+        repo.actualizar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama), cambios)
+
+
+def aplicar_correccion(id_evento, en_ts, motivo, firma) -> bool:
+    """_kaptusAplicarCorreccion (:503): la hora que vale; la original queda en DATOS_JSON._horaOriginal."""
+    en_ts = _t(en_ts)
+    if not js.verdad(id_evento) or not _RE_TS.fullmatch(en_ts):
+        return False
+    fila = repo.buscar("KAPTUS_EVENTOS", "ID_EVENTO", id_evento)
+    if not fila:
+        return False
+    datos = _parse(_celda(fila, "DATOS_JSON") or "{}")
+    datos = datos if isinstance(datos, dict) else {}
+    if not js.verdad(datos.get("_horaOriginal")):
+        datos["_horaOriginal"] = _celda(fila, "HORA")
+    datos["hora"] = en_ts[11:16]
+    datos["_corregido"] = {"en": en_ts[:16], "motivo": _cortar(_t(motivo), 200), "firma": _cortar(_t(firma), 8)}
+    t = fechas.turno_logico(en_ts[:10], en_ts[11:16])
+    repo.actualizar("KAPTUS_EVENTOS", "ID_EVENTO", id_evento, {
+        "HORA": en_ts[:16], "FECHA": t["FECHA"], "TURNO": t["TURNO"], "TURNO_KEY": t["TURNO_KEY"],
+        "DATOS_JSON": js.stringify(datos)})
+    return True
+
+
+# ---------------------------------------------------------------------------
+# Traslado y equipos
+# ---------------------------------------------------------------------------
+
+def num_cama(x) -> "int | None":
+    """_kaptusNumCama: «UCI-03» o «3» → 3 (None = NaN)."""
+    m = _RE_NUM_CAMA.search(_t(x))
+    return int(m.group(1)) if m else None
+
+
+def _en_rango(n, n_camas) -> bool:
+    return n is not None and 1 <= n <= n_camas + KAPTUS_CAMAS_PRUEBA
+
+
+def _ocupada(c: dict) -> bool:
+    return config.es_verdadero(c.get("OCUPADA")) and js.verdad(c.get("PATIENT_ID"))
+
+
+def aplicar_traslado(it, n_camas, firmas, *, ahora) -> dict:
+    """_kaptusAplicarTraslado (:886): lo mismo que «mover a cama vacía», una sola vez."""
+    datos = _obj(_campo(it, "datos"))
+    desde, hasta = num_cama(datos.get("desde")), num_cama(datos.get("hasta"))
+    if not _en_rango(desde, n_camas) or not _en_rango(hasta, n_camas) or desde == hasta:
+        return {"ok": False, "motivo": "TRASLADO_CAMAS_INVALIDAS"}
+    origen, destino = _buscar_cama(str(desde)), _buscar_cama(str(hasta))
+    pid = _t(_campo(it, "pid"))
+    if pid:
+        if _celda(destino, "PATIENT_ID") == pid and _ocupada(destino):
+            return {"ok": True, "yaEstaba": True}
+        if _celda(origen, "PATIENT_ID") != pid:
+            return {"ok": False, "motivo": "TRASLADO_OTRO_PACIENTE"}
+    if not _ocupada(origen) and _ocupada(destino):
+        return {"ok": True, "yaEstaba": True}
+    if not _ocupada(origen):
+        return {"ok": False, "motivo": "TRASLADO_ORIGEN_VACIA"}
+    if _ocupada(destino):
+        return {"ok": False, "motivo": "TRASLADO_DESTINO_OCUPADA"}
+    firma = firma_de(it, firmas)
+    r = _camas().mover_a_cama_vacia(str(desde), str(hasta), {"firma": firma, "email": ""}, ahora=ahora)
+    return {"ok": True} if isinstance(r, dict) and js.verdad(r.get("ok")) else {"ok": False, "motivo": "TRASLADO_FALLO"}
+
+
+def aplicar_equipos(id_cama, lista, firma, *, ahora) -> dict:
+    """_kaptusAplicarEquipos (:977): pone en la cama los equipos que Kaptus dice que están en la sala."""
+    avisos = []
+    if not isinstance(lista, list) or not lista:
+        return {"ok": True, "avisos": avisos}
+    eq = _equipos()
+    vms = [v for v in repo.leer("VENTILADORES") if config.es_verdadero(v.get("ACTIVO"))]
+    por_clave = {}
+    for v in vms:
+        por_clave[eq_clave(v.get("NOMBRE"))] = v
+    quiero = []
+    for q in lista[:8]:
+        v = por_clave.get(eq_clave(_campo(q, "equipo")))
+        if not v:
+            avisos.append("«" + _t(_campo(q, "equipo")) + "» no está en el inventario del RCE")
+            continue
+        quiero.append({"v": v, "enUso": js.verdad(_campo(q, "enUso"))})
+
+    def ya_esta(v):
+        return v.get("UBIC_TIPO") == "CAMA" and js.texto(v.get("UBIC_DETALLE", "")) == id_cama
+
+    movs = []
+    for q in quiero:
+        if not ya_esta(q["v"]):
+            movs.append({"idVm": q["v"].get("ID_VM", ""), "tipo": "CAMA", "detalle": id_cama, "enUso": q["enUso"],
+                         "motivo": "Kaptus"})
+    # Un VM que no viene en la lista NO sale de la cama: queda sin uso, salvo que entre otro VM (28-nov-2026).
+    entra_otro_vm = any(eq.vm_categoria(q["v"]) == "VM" for q in quiero)
+    quedan_sin_uso = []
+    for v in vms:
+        if not ya_esta(v):
+            continue
+        cat = eq.vm_categoria(v)
+        if cat not in ("VM", "VNI", "CNAF"):
+            continue
+        if any(q["v"].get("ID_VM") == v.get("ID_VM") for q in quiero):
+            continue
+        if cat == "VM" and not entra_otro_vm:
+            if config.es_verdadero(v.get("EN_USO")):
+                quedan_sin_uso.append(v.get("ID_VM"))
+            continue
+        movs.append({"idVm": v.get("ID_VM", ""), "tipo": "PASILLO", "motivo": "Kaptus: ya no está en la sala"})
+    for id_vm in quedan_sin_uso:
+        repo.actualizar("VENTILADORES", "ID_VM", id_vm, {"EN_USO": False})
+    if movs:
+        r = eq.mover_ventiladores_lote({"movimientos": movs}, {"firma": firma, "email": ""}, ahora=ahora)
+        if not isinstance(r, dict) or r.get("ok") is False:
+            avisos.append("no se pudo mover: " + _t(_campo(r, "error")))
+            return {"ok": False, "avisos": avisos}
+    for q in quiero:  # «en uso» de los que ya estaban en la cama (los que se movieron ya lo traen)
+        if ya_esta(q["v"]) and config.es_verdadero(q["v"].get("EN_USO")) != q["enUso"]:
+            repo.actualizar("VENTILADORES", "ID_VM", q["v"].get("ID_VM"), {"EN_USO": q["enUso"]})
+    return {"ok": True, "avisos": avisos}
+
+
+# ---------------------------------------------------------------------------
+# El lote
+# ---------------------------------------------------------------------------
+
+def _ids_guardados(hoja: str, columna: str, ids: set) -> set:
+    return {js.texto(celda) for _, celda in repo.columna(hoja, columna) if js.texto(celda) in ids}
+
+
+def desde_servidor(items, *, ahora: datetime) -> dict:
+    """kaptusDesdeServidor (svc_kaptus.gs:297), sin la llave ni el interruptor (los revisa quien llama).
+    {ok, recibidos:[id], rechazados:[{id, motivo}], avisosEquipos:[texto]}, o {ok:false, error}."""
+    lista = items if js.verdad(items) else []
+    if not isinstance(lista, list):
+        return {"ok": False, "error": "PETICION_INVALIDA"}
+    if len(lista) > KAPTUS_SERVIDOR_MAX:
+        return {"ok": False, "error": "DEMASIADOS"}
+    if not lista:
+        return {"ok": True, "recibidos": [], "rechazados": [], "enlace": "listo"}
+
+    ahora_ts = fechas.ts(ahora)
+    n_camas = js.entero(config.valor("NUM_CAMAS", "18")) or 18
+    firmas = firmas_por_correo()
+    recibidos, rechazados = [], []
+
+    # Lo que ya llegó una vez, o lo que manda el relleno, NO vuelve a mover camas, equipos ni filtros.
+    ids = {js.texto(_campo(it, "id")) for it in lista if js.verdad(_campo(it, "id"))}
+    vistos = _ids_guardados("KAPTUS_EVENTOS", "ID_EVENTO", ids) | _ids_guardados("KAPTUS_CONTROLES", "ID_CONTROL", ids)
+
+    def valido(it):
+        if not js.verdad(it) or not _RE_ID.fullmatch(_t(_campo(it, "id"))):
+            return False
+        c, ts = js.entero(_campo(it, "cama")), _t(_campo(it, "horaToma"))
+        if not _en_rango(c, n_camas) or not _RE_TS.fullmatch(ts) or _futura(ahora_ts, ts):
+            return False
+        tipo = _campo(it, "tipo")
+        if tipo == "EVENTO" and _arriba(_t(_campo(it, "evento"))) not in KAPTUS_EVENTOS:
+            return False
+        return tipo in ("EVENTO", "CONTROL")
+
+    def con_efecto(it):
+        return (js.verdad(it) and _campo(it, "relleno") is not True and _t(_campo(it, "id")) not in vistos
+                and valido(it))
+
+    def es_evento(it, *codigos):
+        return _campo(it, "tipo") == "EVENTO" and _arriba(_t(_campo(it, "evento"))) in codigos
+
+    # 1. Cambios de cama primero: los controles que vienen detrás ya traen la cama nueva.
+    ya_movidos = {}
+    for it in lista:
+        if not js.verdad(it) or not es_evento(it, "TRASLADO"):
+            continue
+        id_ = _t(_campo(it, "id"))
+        if not con_efecto(it):
+            ya_movidos[id_] = {"ok": True}
+            continue
+        r = aplicar_traslado(it, n_camas, firmas, ahora=ahora)
+        if not r["ok"]:
+            rechazados.append({"id": id_, "motivo": r["motivo"]})
+        ya_movidos[id_] = r
+
+    # 2. Equipos de la sala: por cama, la lista MÁS RECIENTE del lote.
+    ult_equipos = {}
+    for it in lista:
+        equipos_it = _campo(it, "equipos")
+        if not js.verdad(it) or not isinstance(equipos_it, list) or not equipos_it or not con_efecto(it):
+            continue
+        c = js.entero(_campo(it, "cama"))
+        ts = _t(_campo(it, "horaToma"))
+        if not _en_rango(c, n_camas):
+            continue
+        if js.verdad(_campo(it, "pid")):  # los equipos van a la cama donde está HOY ese episodio
+            est = _buscar_cama(_num_txt(c))
+            if _celda(est, "PATIENT_ID") != js.texto(_campo(it, "pid")):
+                d = cama_del_pid(js.texto(_campo(it, "pid")))
+                if not d:
+                    continue
+                c = js.entero(d.get("ID_CAMA", ""))
+        clave = _num_txt(c)
+        if clave not in ult_equipos or not js.menor(ts, ult_equipos[clave]["ts"]):
+            ult_equipos[clave] = {"ts": ts, "equipos": equipos_it, "autor": _campo(it, "autor")}
+    avisos_equipos = []
+    for c in js.claves(ult_equipos):
+        if not config.es_verdadero(_buscar_cama(c).get("OCUPADA")):
+            continue
+        u = ult_equipos[c]
+        rr = aplicar_equipos(c, u["equipos"], firma_de(u, firmas), ahora=ahora)  # sin `firma`: solo el correo
+        avisos_equipos += ["Cama " + c + ": " + a for a in rr.get("avisos") or []]
+
+    # 3. Ronda y filtros, por hora de toma (manda la última edición).
+    rondas = sorted((it for it in lista if con_efecto(it) and es_evento(it, "FILTRO", "RONDA")),
+                    key=lambda it: _t(_campo(it, "horaToma")))
+    for it in rondas:
+        c = _num_txt(js.entero(_campo(it, "cama")))
+        cama_est = _buscar_cama(c)
+        pid_it = _campo(it, "pid")
+        if js.verdad(pid_it) and _celda(cama_est, "PATIENT_ID") != js.texto(pid_it):
+            d = cama_del_pid(js.texto(pid_it))
+            if not d:
+                continue
+            cama_est, c = d, js.texto(d.get("ID_CAMA", ""))
+        if not config.es_verdadero(cama_est.get("OCUPADA")):
+            continue
+        ctx = {"firma": firma_de(it, firmas), "email": ""}
+        datos = _obj(_campo(it, "datos"))
+        try:  # una cama de prueba o un dato raro no puede tumbar el lote entero
+            with transaction.atomic(using=ALIAS):
+                if es_evento(it, "FILTRO"):
+                    fecha, k = _t(datos.get("fecha")), js.texto(datos["k"]) if "k" in datos else "undefined"
+                    if _RE_FECHA.fullmatch(fecha) and k in ("hme", "hepa", "tc"):
+                        _equipos().equipo_filtro_fecha({"k": k, "idCama": c, "fecha": fecha, "origen": "kaptus"},
+                                                       ctx, ahora=ahora)
+                else:
+                    _equipos().equipo_check({"idCama": c, "detalle": {"origen": "kaptus",
+                                                                       "hallazgos": _t(datos.get("hallazgos"))}},
+                                            ctx, ahora=ahora)
+        except Exception as e:  # noqa: BLE001 — como el try/catch de Diego
+            registro_log.warning("Ronda/filtro de Kaptus no aplicado en cama %s (%s)", c, type(e).__name__)
+
+    # 4. Anulaciones y correcciones ya guardadas, por evento al que apuntan (pueden llegar antes que su evento).
+    marcas = {}
+    for cod in ("ANULACION", "CORRECCION"):
+        for f in _filas_donde("KAPTUS_EVENTOS", "CODIGO", cod):
+            d = _obj(_parse(_celda(f, "DATOS_JSON") or "{}"))
+            obj = _t(js.o(d.get("corrige"), "")) if d.get("anula") is True else _t(js.o(d.get("anula"),
+                                                                                         d.get("corrige"), ""))
+            if obj:
+                marcas.setdefault(obj, []).append({"cod": js.texto(f.get("CODIGO", "")),
+                                                   "pid": _celda(f, "PATIENT_ID"), "datos": d,
+                                                   "firma": _celda(f, "FIRMA"), "en": _celda(f, "RECIBIDO_EN")})
+
+    # 5. El lote, bajo candado y en orden de llegada.
+    altas = []
+    try:
+        with candado.bajo_candado(CANDADO, ESPERA_CANDADO_S):
+            for it in lista:
+                _uno(it, ahora=ahora, ahora_ts=ahora_ts, n_camas=n_camas, firmas=firmas, vistos=vistos,
+                     ya_movidos=ya_movidos, marcas=marcas, altas=altas, recibidos=recibidos, rechazados=rechazados)
+    except candado.Ocupado:
+        return {"ok": False, "error": "OCUPADO"}
+
+    # 6. El alta oficial de cada egreso del celular, solo si la cama SIGUE con ese mismo episodio.
+    for a in altas:
+        _alta(a, ahora=ahora)
+    _auditar(ahora, "KAPTUS", "KAPTUS_ENLACE", f"{len(recibidos)} recibidos, {len(rechazados)} rechazados"
+             + (" · equipos: " + " | ".join(avisos_equipos) if avisos_equipos else ""))
+    return {"ok": True, "recibidos": recibidos, "rechazados": rechazados, "avisosEquipos": avisos_equipos}
+
+
+def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, altas, recibidos, rechazados):
+    """Un ítem del lote (el cuerpo del forEach bajo `_pulseConLock`)."""
+    id_ = _t(_campo(it, "id"))
+    if id_ in ya_movidos and not ya_movidos[id_]["ok"]:
+        return
+    if id_ in vistos:  # lo ya guardado NO se reescribe: un reenvío confirma y nada más
+        recibidos.append(id_)
+        return
+
+    def no(motivo):
+        rechazados.append({"id": id_, "motivo": motivo})
+
+    if not _RE_ID.fullmatch(id_):
+        return no("ID_INVALIDO")
+    cama = js.entero(_campo(it, "cama"))
+    if not _en_rango(cama, n_camas):
+        return no("CAMA_INVALIDA")
+    ts = _t(_campo(it, "horaToma"))
+    if not _RE_TS.fullmatch(ts):
+        return no("HORA_INVALIDA")
+    if _futura(ahora_ts, ts):
+        return no("HORA_FUTURA")
+    cama_est = _buscar_cama(_num_txt(cama))
+    # Si el celular dice de qué episodio es, manda el EPISODIO y no el número de cama (1-dic-2026).
+    pid_cel = _t(_campo(it, "pid"))
+    if pid_cel and _celda(cama_est, "PATIENT_ID") != pid_cel:
+        donde = cama_del_pid(pid_cel)
+        if not donde:
+            return no("PACIENTE_YA_NO_ESTA")
+        cama, cama_est = js.entero(donde.get("ID_CAMA", "")), donde
+    pid = _celda(cama_est, "PATIENT_ID")
+    ocupada = cama_est.get("OCUPADA")
+    if not pid or ocupada is False or (ocupada is not None and js.texto(ocupada).upper() == "FALSE"):
+        return no("CAMA_VACIA")
+    ingreso = _celda(cama_est, "TS_INGRESO")[:16]
+    if ingreso and _RE_TS.fullmatch(ingreso) and js.menor(ts, ingreso):
+        return no("ANTES_DEL_INGRESO")
+    firma = firma_de(it, firmas)
+    t = fechas.turno_logico(ts[:10], ts[11:16])
+    id_cama = _num_txt(cama)
+    datos = _campo(it, "datos")
+    tipo = _campo(it, "tipo")
+    if tipo == "CONTROL":
+        repo.upsert("KAPTUS_CONTROLES", "ID_CONTROL", {
+            "ID_CONTROL": id_, "ID_CAMA": id_cama, "PATIENT_ID": pid,
+            "FECHA": t["FECHA"], "TURNO": t["TURNO"], "TURNO_KEY": t["TURNO_KEY"], "HORA_TOMA": ts,
+            "FIRMA": firma, "ESTADO": "vigente",
+            "DATOS_JSON": js.stringify(limpiar_datos(datos)),
+            "EVENTOS_JSON": js.stringify(limpiar_eventos(_campo(it, "eventos"))),
+            "RECIBIDO_EN": ahora_ts,
+        })
+        if not js.verdad(_campo(it, "relleno")):  # el modo del celular se ve en la cama si vía y soporte coinciden
+            modo_a_cama(id_cama, pid, js.o(datos, {}), ts)
+    elif tipo == "EVENTO":
+        cod = _arriba(_t(_campo(it, "evento")))
+        if cod not in KAPTUS_EVENTOS:
+            return no("EVENTO_DESCONOCIDO")
+        if cod == "EGRESO":  # no se guarda como evento: el RCE da el alta oficial al soltar el candado
+            if not js.verdad(_campo(it, "relleno")):
+                altas.append({"id": id_, "cama": id_cama, "pid": pid, "datos": _obj(datos), "firma": firma,
+                              "turno": t["TURNO"]})
+            recibidos.append(id_)
+            return
+        marca = cod in ("ANULACION", "CORRECCION")
+        if marca:  # solo dentro del MISMO episodio (28-nov-2026)
+            objetivo = _t(_obj(datos).get("anula" if cod == "ANULACION" else "corrige"))
+            fo = repo.buscar("KAPTUS_EVENTOS", "ID_EVENTO", objetivo) if objetivo else None
+            if fo and _celda(fo, "PATIENT_ID") == pid:
+                if cod == "ANULACION":
+                    repo.actualizar("KAPTUS_EVENTOS", "ID_EVENTO", objetivo, {"ESTADO": "anulado"})
+                else:
+                    aplicar_correccion(objetivo, _t(_obj(datos).get("en")), _t(_obj(datos).get("motivo")), firma)
+            if objetivo:
+                marcas.setdefault(objetivo, []).append({"cod": cod, "pid": pid, "datos": _obj(datos),
+                                                        "firma": firma, "en": ahora_ts})
+        repo.upsert("KAPTUS_EVENTOS", "ID_EVENTO", {
+            "ID_EVENTO": id_, "ID_CAMA": id_cama, "PATIENT_ID": pid,
+            "FECHA": t["FECHA"], "TURNO": t["TURNO"], "TURNO_KEY": t["TURNO_KEY"], "HORA": ts,
+            "CODIGO": cod, "FIRMA": firma, "ESTADO": "anulado" if marca else "vigente",  # la marca no se muestra
+            "DATOS_JSON": js.stringify(datos_evento(datos)),
+            "RECIBIDO_EN": ahora_ts,
+        })
+        if cod == "METAS":
+            metas_a_cama(id_cama, pid, js.o(datos, {}), ts)
+        if not js.verdad(_campo(it, "relleno")) and js.verdad(_obj(datos).get("vaFin")):
+            via_a_cama(id_cama, pid, datos, ts, t["TURNO_KEY"], id_)
+        if not marca and marcas.get(id_):  # marcas que llegaron antes que este evento
+            del_mismo = [m for m in marcas[id_] if m["pid"] == pid]
+            if any(m["cod"] == "ANULACION" or m["datos"].get("anula") is True for m in del_mismo):
+                repo.actualizar("KAPTUS_EVENTOS", "ID_EVENTO", id_, {"ESTADO": "anulado"})
+            corr = [m for m in del_mismo if m["cod"] == "CORRECCION" and m["datos"].get("anula") is not True
+                    and js.verdad(m["datos"].get("en"))]
+            if corr:
+                c = corr[-1]
+                aplicar_correccion(id_, js.texto(c["datos"]["en"]), _t(c["datos"].get("motivo")), c["firma"])
+    else:
+        return no("TIPO_INVALIDO")
+    recibidos.append(id_)
+
+
+def _alta(a: dict, *, ahora) -> None:
+    try:
+        with transaction.atomic(using=ALIAS):
+            c = _buscar_cama(a["cama"])
+            if not config.es_verdadero(c.get("OCUPADA")) or _celda(c, "PATIENT_ID") != a["pid"]:
+                return
+            destino = js.recortar(_t(a["datos"].get("destino")))
+            motivo_cel = _t(a["datos"].get("motivo"))
+            if re.search("fallec", destino, re.IGNORECASE) or motivo_cel == "FALLECIMIENTO":
+                destino = "Anatomía patológica"
+            motivo = KAPTUS_DEST_MOTIVO.get(destino) or (
+                "Traslado a otro establecimiento" if motivo_cel == "OTROS" else "Traslado a sala")
+            firma = a["firma"] or "KAPTUS"
+            rr = _camas().dar_alta_paciente({
+                "idCama": a["cama"], "motivoEgreso": motivo, "destinoEgreso": destino or "Sin especificar",
+                "firmaKine": firma, "turno": a["turno"] or "Dia",
+                "observaciones": "Alta registrada desde Kaptus (celular)"}, {"firma": firma, "email": ""}, ahora=ahora)
+            bien = js.verdad(rr) and _campo(rr, "ok") is not False
+            _auditar(ahora, "KAPTUS", "KAPTUS_EGRESO", "cama " + a["cama"] + (
+                " egresada desde el celular" if bien
+                else " · no se pudo egresar: " + _cortar(_t(_campo(rr, "error")), 120)))
+    except Exception as e:  # noqa: BLE001 — como el try/catch de Diego
+        _auditar(ahora, "KAPTUS", "KAPTUS_EGRESO", "cama " + a["cama"] + " · error: " + type(e).__name__)
+
+
+# ---------------------------------------------------------------------------
+# Lecturas de la sábana
+# ---------------------------------------------------------------------------
+
+def _parse_o(texto, defecto):
+    """`try { JSON.parse(s || '') || defecto } catch { defecto }`."""
+    v = _parse(texto) if js.verdad(texto) else None
+    return v if js.verdad(v) else defecto
+
+
+def controles_de_filas(filas: list) -> list:
+    """_kaptusControlesDeFilas (:228): lo que lee la sábana, ordenado por hora de toma."""
+    out = [{
+        "ID_CONTROL": js.texto(f.get("ID_CONTROL", "")), "ID_CAMA": js.texto(f.get("ID_CAMA", "")),
+        "TURNO_KEY": js.texto(f.get("TURNO_KEY", "")), "HORA_TOMA": js.texto(f.get("HORA_TOMA", "")),
+        "FIRMA": _celda(f, "FIRMA"), "ESTADO": _celda(f, "ESTADO"),
+        "datos": _parse_o(f.get("DATOS_JSON"), {}), "eventos": _parse_o(f.get("EVENTOS_JSON"), []),
+    } for f in filas]
+    return sorted(out, key=lambda c: c["HORA_TOMA"])
+
+
+def eventos_de_filas(filas: list) -> list:
+    """_kaptusEventosDeFilas (:615): sin anulados ni la pauta 22, con el nombre que se muestra."""
+    out = []
+    for f in filas:
+        codigo = js.texto(f.get("CODIGO", ""))
+        if _celda(f, "ESTADO") == "anulado" or _celda(f, "CODIGO") == "SUPERVISION_SUCCION":
+            continue
+        datos = _parse_o(f.get("DATOS_JSON"), {})
+        d = _obj(datos)
+        if codigo == "NOTA" and js.verdad(d.get("descripcion")):
+            nombre = js.texto(d["descripcion"])
+        elif codigo == "APK":
+            nombre = "APK no cumple" if d.get("resultado") == "NO_CUMPLE" else "APK cumple"
+        elif js.verdad(d.get("texto")):
+            nombre = js.texto(d["texto"])
+        else:
+            nombre = KAPTUS_EVENTOS.get(codigo) or codigo
+        out.append({"ID_EVENTO": js.texto(f.get("ID_EVENTO", "")), "CODIGO": codigo, "NOMBRE": nombre,
+                    "HORA": js.texto(f.get("HORA", "")), "TURNO_KEY": js.texto(f.get("TURNO_KEY", "")),
+                    "FIRMA": _celda(f, "FIRMA"), "datos": datos})
+    return sorted(out, key=lambda e: e["HORA"])
+
+
+def controles_de_episodio(patient_id) -> list:
+    """kaptusControlesDeEpisodio (:220)."""
+    if not js.verdad(patient_id):
+        return []
+    return controles_de_filas(_filas_donde("KAPTUS_CONTROLES", "PATIENT_ID", js.texto(patient_id)))
+
+
+def eventos_de_episodio(patient_id) -> list:
+    """kaptusEventosDeEpisodio (:607)."""
+    if not js.verdad(patient_id):
+        return []
+    return eventos_de_filas(_filas_donde("KAPTUS_EVENTOS", "PATIENT_ID", js.texto(patient_id)))
+
+
+def controles_del_turno(patient_id, turno_key) -> int:
+    """kaptusControlesDelTurno (:908): cuántos controles no anulados tiene un episodio en un turno (cada uno, una KTR)."""
+    if not js.verdad(patient_id) or not js.verdad(turno_key):
+        return 0
+    return sum(1 for f in _filas_donde("KAPTUS_CONTROLES", "PATIENT_ID", js.texto(patient_id))
+               if js.texto(f.get("TURNO_KEY", "")) == js.texto(turno_key) and _celda(f, "ESTADO") != "anulado")

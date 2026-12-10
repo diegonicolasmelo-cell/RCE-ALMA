@@ -438,6 +438,10 @@ Las que tomaron los agentes al construir:
     por la misma IP y sincronizan cada 30 s; 25 teléfonos × 2 ciclos por minuto × hasta 24 peticiones por ciclo
     caben. Pasado el tope: `OCUPADO_REINTENTAR` (la app reintenta). La paridad lo sube a un millón (regla
     `limite_de_peticiones`). El de TENS (600, clave `p:o:`) sigue aparte.
+26. **Aislamiento READ COMMITTED también en el alias `rce`.** El candado y el reintento del número de fila de
+    `repo.insertar` necesitan ver lo que otra conexión ya confirmó. `kaptus/settings.py` arma las dos bases con
+    `_base_de_datos`, que en MariaDB pone `isolation_level: read committed`. Lo fija
+    `rce/pruebas/test_aislamiento.py` (configuración, y en MariaDB la sesión real). No cambiar a REPEATABLE READ.
 
 ### Diferencias deliberadas con `svc_movil.gs`
 Lista única: es `movil/puerta.py::DIFERENCIAS`, en el mismo orden y con el mismo texto. Las diferencias por escenario

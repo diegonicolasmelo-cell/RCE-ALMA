@@ -1,0 +1,106 @@
+{
+  "nombre": "turno",
+  "descripcion": "Meta 7: un turno de Día con la app Kaptus y el RCE a la vez. Ana entra con su PIN, baja la dotación, toma las camas 3 y 5, anota controles y eventos, ingresa a un paciente en la 4, lo controla, traslada al de la 5 a la 9, escribe la historia de la 4 y egresa al de la 9; la pantalla del RCE mira el censo, la sábana de la 4 y del de la 9 y el archivo. Al final, lo que baja al teléfono. Todo inventado (@inventado.test, RUT inventados).",
+  "reloj": { "fecha": "2026-07-01", "hora": "10:00" },
+  "config": { "NUM_CAMAS": "12", "KAPTUS_ENLACE_ACTIVO": "TRUE", "AUTH_DEV_MODE": "FALSE", "OAUTH_CLIENT_ID": "cliente-inventado.apps.test" },
+  "camas": 14,
+  "llaves": { "app": "llave-app-inventada-m7", "estacion": "llave-estacion-inventada-m7" },
+  "propiedades": {
+    "MOVIL_APP_TOKEN_HASH": "@huella:app",
+    "MOVIL_STATION_TOKEN_HASH": "@huella:estacion",
+    "MOVIL_PIN_PEPPER": "pimienta-inventada-m7",
+    "KAPTUS_SERVIDOR_TOKEN": "llave-enlace-inventada-m7"
+  },
+  "tokens": {
+    "tok-ana": { "email": "ana.prueba@inventado.test", "aud": "cliente-inventado.apps.test" }
+  },
+  "siembra": {
+    "MOVIL_USUARIOS": [
+      { "correo": "ana.prueba@inventado.test", "nombre": "Ana Prueba Ficticia", "turno": "A", "rol": "KINE", "museo": "", "tester": "", "pin": "1234" },
+      { "correo": "bruno.ensayo@inventado.test", "nombre": "Bruno Ensayo Simulado", "turno": "B", "rol": "KINE", "museo": "", "tester": "", "pin": "2468" }
+    ],
+    "KINESIOLOGOS": [
+      { "FIRMA": "APF", "NOMBRE": "Ana Prueba Ficticia", "TRATAMIENTO": "Klga.", "EMAIL": "ana.prueba@inventado.test", "ACTIVO": true },
+      { "FIRMA": "BES", "NOMBRE": "Bruno Ensayo Simulado", "TRATAMIENTO": "Klgo.", "EMAIL": "", "ACTIVO": true }
+    ],
+    "VENTILADORES": [
+      { "ID_VM": "vm-m7-01", "NOMBRE": "PB 840 1", "MARCA": "MarcaDemo", "MODELO": "840", "CATEGORIA": "VM", "ESTADO": "Operativo", "ACTIVO": true, "UBIC_TIPO": "CAMA", "UBIC_DETALLE": "3", "EN_USO": true, "NUM_SERIE": "SER-M7-001" },
+      { "ID_VM": "vm-m7-02", "NOMBRE": "PB 840 2", "MARCA": "MarcaDemo", "MODELO": "840", "CATEGORIA": "VM", "ESTADO": "Operativo", "ACTIVO": true, "UBIC_TIPO": "BODEGA", "UBIC_DETALLE": "", "EN_USO": false, "NUM_SERIE": "" },
+      { "ID_VM": "vm-m7-03", "NOMBRE": "Airvo 2 1", "MARCA": "MarcaDemo", "MODELO": "Airvo 2", "CATEGORIA": "CNAF", "ESTADO": "Operativo", "ACTIVO": true, "UBIC_TIPO": "CAMA", "UBIC_DETALLE": "5", "EN_USO": true, "NUM_SERIE": "" }
+    ],
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "3", "OCUPADA": true, "STATUS_CAMA": "Ocupada", "PATIENT_ID": "pid-inventado-0003", "COD_PACIENTE": "COD-INV-03",
+        "NOMBRE": "Paciente Ficticio Tres", "RUT": "20111222-2", "EDAD": 64, "SEXO": "M", "TALLA_CM": 170,
+        "DIAGNOSTICO": "Neumonía (inventado)", "VIA_AEREA": "TOT", "SOPORTE": "VM", "MODO": "VC-AC", "TOT_NUMERO": "7.5", "TOT_CM_LABIO": "22",
+        "FECHA_INGRESO": "2026-06-28", "TS_INGRESO": "2026-06-28 15:00", "FECHA_INICIO_VA": "2026-06-28", "TS_INICIO_VA": "2026-06-28 15:00",
+        "FECHA_INICIO_SOPORTE": "2026-06-28", "TS_INICIO_SOPORTE": "2026-06-28 15:00",
+        "HISTORIA_ENTREGA": "Ingresa por neumonía grave (texto inventado).", "HISTORIA_FIRMA": "APF", "HISTORIA_FECHA": "2026-06-30" },
+      { "ID_CAMA": "5", "OCUPADA": true, "STATUS_CAMA": "Ocupada", "PATIENT_ID": "pid-inventado-0005", "COD_PACIENTE": "COD-INV-05",
+        "NOMBRE": "Paciente Ficticia Cinco", "RUT": "19.333.444-K", "EDAD": 47, "SEXO": "F", "TALLA_CM": 160,
+        "DIAGNOSTICO": "Pancreatitis (inventado)", "VIA_AEREA": "Natural", "SOPORTE": "CNAF", "MODO": "Alto flujo",
+        "FECHA_INGRESO": "2026-07-01", "TS_INGRESO": "2026-07-01 08:00", "FECHA_INICIO_SOPORTE": "2026-07-01", "TS_INICIO_SOPORTE": "2026-07-01 08:00" }
+    ]
+  },
+  "pasos": [
+    { "nota": "entrar: Ana con su PIN", "post": { "accion": "login", "token": "@app", "correo": "ana.prueba@inventado.test", "pin": "1234" } },
+    { "nota": "entrar: el teléfono baja la dotación", "get": { "token": "@app", "recurso": "dotacion" } },
+    { "nota": "tomar camas: Ana toma la 3 y la 5", "post": { "accion": "misCamas", "token": "@app", "correo": "ana.prueba@inventado.test", "camas": [3, 5] } },
+    { "nota": "RCE: censo al empezar", "api": "GET_TODAS_CAMAS", "token": "tok-ana", "datos": {} },
+    { "nota": "controles de la 3 (VM) y de la 5 (CNAF), con su registro en el teléfono", "reloj": { "hora": "10:05" },
+      "post": { "accion": "sincronizar", "token": "@app",
+        "episodios": [
+          { "id": "ep-m7-03", "episodioId": "ep-m7-03", "registradoEn": "2026-07-01T14:04:00.000Z", "cama": "UCI-03", "rangoEdad": "60–64", "rutAutor": "ana.prueba@inventado.test", "activo": true },
+          { "id": "ep-m7-05", "episodioId": "ep-m7-05", "registradoEn": "2026-07-01T14:04:00.000Z", "cama": "UCI-05", "rangoEdad": "45–49", "rutAutor": "ana.prueba@inventado.test", "activo": true }
+        ],
+        "controles": [
+          { "id": "ctl-m7-0001", "episodioId": "ep-m7-03", "registradoEn": "2026-07-01T14:05:00.000Z", "rutAutor": "ana.prueba@inventado.test" },
+          { "id": "ctl-m7-0002", "episodioId": "ep-m7-05", "registradoEn": "2026-07-01T14:05:00.000Z", "rutAutor": "ana.prueba@inventado.test" }
+        ],
+        "paraRce": [
+          { "id": "ctl-m7-0001", "tipo": "CONTROL", "cama": 3, "pid": "pid-inventado-0003", "horaToma": "2026-07-01 10:00", "autor": "ana.prueba@inventado.test",
+            "datos": { "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "VENT_MODO": "PC-AC", "VENT_PEEP": 8, "VENT_FIO2": 40, "KAP_FC": 98, "SED_TIPO": "Sedación ligera" } },
+          { "id": "ctl-m7-0002", "tipo": "CONTROL", "cama": 5, "pid": "pid-inventado-0005", "horaToma": "2026-07-01 10:02", "autor": "ana.prueba@inventado.test",
+            "datos": { "VENT_VIA_AEREA": "Natural", "VENT_SOPORTE": "CNAF", "VENT_FIO2": 35, "KAP_FC": 88 } }
+        ] } },
+    { "nota": "eventos: prono y filtro HME en la 3, metas en la 5", "reloj": { "hora": "10:12" },
+      "post": { "accion": "sincronizar", "token": "@app",
+        "eventos": [
+          { "id": "ev-m7-0001", "episodioId": "ep-m7-03", "registradoEn": "2026-07-01T14:10:00.000Z", "rutAutor": "ana.prueba@inventado.test" }
+        ],
+        "paraRce": [
+          { "id": "ev-m7-0001", "tipo": "EVENTO", "evento": "PRONO", "cama": 3, "pid": "pid-inventado-0003", "horaToma": "2026-07-01 10:10", "autor": "ana.prueba@inventado.test", "datos": { "texto": "Inicio de prono (inventado)", "hora": "10:10" } },
+          { "id": "ev-m7-0002", "tipo": "EVENTO", "evento": "FILTRO", "cama": 3, "pid": "pid-inventado-0003", "horaToma": "2026-07-01 10:11", "autor": "ana.prueba@inventado.test", "datos": { "k": "hme", "fecha": "2026-07-01" } },
+          { "id": "ev-m7-0003", "tipo": "EVENTO", "evento": "METAS", "cama": 5, "pid": "pid-inventado-0005", "horaToma": "2026-07-01 10:11", "autor": "ana.prueba@inventado.test", "datos": { "picMax": 20, "otra": "Mantener cabecera 30° (inventado)" } }
+        ] } },
+    { "nota": "ingreso: paciente nuevo en la cama 4 desde el teléfono", "reloj": { "hora": "10:20" },
+      "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test",
+        "datos": { "cama": 4, "rut": "21.555.666-2", "ts": "2026-07-01 10:15", "via": "TOT", "soporte": "VM", "modo": "VC-AC", "sexo": "F", "talla": 165, "edad": 58,
+                   "calibre": "7.5", "fijacionCm": "21", "nombre": "Paciente Ficticia Cuatro", "diagnostico": "Shock séptico (inventado)", "pid": "pid-m7-celular-0004" } } },
+    { "nota": "Ana toma también la 4", "post": { "accion": "misCamas", "token": "@app", "correo": "ana.prueba@inventado.test", "camas": [3, 4, 5] } },
+    { "nota": "control de la 4 con el pid que dejó el ingreso", "reloj": { "hora": "10:30" },
+      "post": { "accion": "sincronizar", "token": "@app",
+        "paraRce": [
+          { "id": "ctl-m7-0003", "tipo": "CONTROL", "cama": 4, "pid": "@pidCama:4", "horaToma": "2026-07-01 10:28", "autor": "ana.prueba@inventado.test",
+            "datos": { "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "VENT_MODO": "VC-AC", "VENT_PEEP": 10, "VENT_FIO2": 60, "KAP_FC": 112 } }
+        ] } },
+    { "nota": "historia de entrega de la 4 (el RCE la guarda anónima)", "post": { "accion": "guardarHistoria", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 4,
+      "texto": "Paciente Ficticia Cuatro ingresa por shock séptico; RUT 21.555.666-2 (texto inventado)." } },
+    { "nota": "traslado: el de la 5 pasa a la 9", "reloj": { "hora": "10:40" },
+      "post": { "accion": "sincronizar", "token": "@app",
+        "paraRce": [
+          { "id": "ev-m7-0004", "tipo": "EVENTO", "evento": "TRASLADO", "cama": 5, "pid": "pid-inventado-0005", "horaToma": "2026-07-01 10:38", "autor": "ana.prueba@inventado.test", "datos": { "desde": "5", "hasta": "9" } },
+          { "id": "ctl-m7-0004", "tipo": "CONTROL", "cama": 9, "pid": "pid-inventado-0005", "horaToma": "2026-07-01 10:39", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 84 } }
+        ] } },
+    { "nota": "RCE: sábana de la 4 (lo que anotó el teléfono)", "api": "GET_HISTORIAL_PACIENTE", "token": "tok-ana", "datos": { "idCama": "4", "patientId": "@pidCama:4" } },
+    { "nota": "RCE: sábana del de la 9 (trasladado)", "api": "GET_HISTORIAL_PACIENTE", "token": "tok-ana", "datos": { "idCama": "9", "patientId": "pid-inventado-0005" } },
+    { "nota": "egreso: el de la 9 se va a Medicina", "reloj": { "hora": "11:00" },
+      "post": { "accion": "sincronizar", "token": "@app",
+        "paraRce": [
+          { "id": "ev-m7-0005", "tipo": "EVENTO", "evento": "EGRESO", "cama": 9, "pid": "pid-inventado-0005", "horaToma": "2026-07-01 10:58", "autor": "ana.prueba@inventado.test", "datos": { "destino": "Medicina" } }
+        ] } },
+    { "nota": "RCE: censo al cerrar", "api": "GET_TODAS_CAMAS", "token": "tok-ana", "datos": {} },
+    { "nota": "RCE: archivo (el egreso)", "api": "GET_ARCHIVADOS", "token": "tok-ana", "datos": { "desde": "2026-07-01" } },
+    { "nota": "historia: el teléfono baja la historia de sus camas", "post": { "accion": "historias", "token": "@app", "camas": [3, 4, 5, 9] } },
+    { "nota": "el teléfono lee lo nuevo desde el comienzo del turno", "get": { "token": "@app", "desde": "2026-07-01T13:00:00.000Z" } }
+  ]
+}

@@ -622,4 +622,8 @@ function main() {
   if (fallas) process.exit(1);
 }
 
-main();
+// Se puede cargar como módulo (scripts/meta7-guion.cjs reutiliza el cargador y el volcado); como programa, corre main.
+if (require.main === module) main();
+else module.exports = { cargar, fijarReloj, sembrar, sustituir, post, get, ejecutarPaso, vistaRce, volcarHojaRce,
+  volcarHojaMovil, pinesDe, enmascarar, texto, primeraDiferencia, resumenRespuesta, commitKine, esquema, valorCelda,
+  libro: () => LIBRO, CANDADO, HOJAS_MOVIL, HOJAS_RCE, KINE, V2, SIM_PATH, RANDOM_REAL };

@@ -1,0 +1,331 @@
+{
+ "nombre": "1_lecturas",
+ "hereda": "_comun_1",
+ "descripcion": "GET_EVOLUCION (sin turno, por clave, por episodio, archivada, ambigua, inexistente, sin sesión), GET_EVOLUCION_PREVIA (previa de Día y racha de válvula de fonación), GET_EVOLUCIONES_RECIENTES (límites), GET_EVOS_DEL_DIA y GET_REINTUB_N.",
+ "siembra": {
+  "CAMAS_ESTADO": [
+   {
+    "ID_CAMA": "3",
+    "OCUPADA": true,
+    "STATUS_CAMA": "Ocupada",
+    "PATIENT_ID": "pid-inventado-3",
+    "NOMBRE": "Paciente Inventado 03",
+    "FECHA_INGRESO": "2026-12-01"
+   }
+  ],
+  "EVOLUCIONES": [
+   {
+    "ID_EVOLUCION": "CAMA_3_2026-12-08-Dia",
+    "ID_CAMA": "3",
+    "TURNO_KEY": "2026-12-08-Dia",
+    "PATIENT_ID": "pid-inventado-3",
+    "PAC_NOMBRE": "Paciente Inventado -3",
+    "COD_PACIENTE": "011226Pinvi3",
+    "VFON_USADA": false,
+    "VENT_MODO": "PSV"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_3_2026-12-08-Noche",
+    "ID_CAMA": "3",
+    "TURNO_KEY": "2026-12-08-Noche",
+    "PATIENT_ID": "pid-inventado-3",
+    "PAC_NOMBRE": "Paciente Inventado -3",
+    "COD_PACIENTE": "011226Pinvi3",
+    "VENT_MODO": "Válvula de fonación"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_3_2026-12-09-Dia",
+    "ID_CAMA": "3",
+    "TURNO_KEY": "2026-12-09-Dia",
+    "PATIENT_ID": "pid-inventado-3",
+    "PAC_NOMBRE": "Paciente Inventado -3",
+    "COD_PACIENTE": "011226Pinvi3",
+    "VENT_MODO": "TQT-T",
+    "VENT_MODO_FINAL": "Válvula de fonación",
+    "KTM_REALIZADA": true
+   },
+   {
+    "ID_EVOLUCION": "CAMA_3_2026-12-09-Noche",
+    "ID_CAMA": "3",
+    "TURNO_KEY": "2026-12-09-Noche",
+    "PATIENT_ID": "pid-inventado-3",
+    "PAC_NOMBRE": "Paciente Inventado -3",
+    "COD_PACIENTE": "011226Pinvi3",
+    "VFON_USADA": true
+   },
+   {
+    "ID_EVOLUCION": "CAMA_5_2026-12-08-Noche",
+    "ID_CAMA": 5,
+    "TURNO_KEY": "2026-12-08-Noche",
+    "PATIENT_ID": "pid-inventado-5a",
+    "PAC_NOMBRE": "Paciente Inventado 5a",
+    "COD_PACIENTE": "011226Pinvia"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_5_2026-12-08-Noche",
+    "ID_CAMA": "5",
+    "TURNO_KEY": "2026-12-08-Noche",
+    "PATIENT_ID": "pid-inventado-5b",
+    "PAC_NOMBRE": "Paciente Inventado 5b",
+    "COD_PACIENTE": "011226Pinvib"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_6_2026-12-09-Dia",
+    "ID_CAMA": "6",
+    "TURNO_KEY": "2026-12-09-Dia"
+   }
+  ],
+  "EVOLUCIONES_ARCHIVO": [
+   {
+    "ID_EVOLUCION": "CAMA_9_2026-12-05-Dia",
+    "ID_CAMA": "9",
+    "TURNO_KEY": "2026-12-05-Dia",
+    "PATIENT_ID": "pid-inventado-9",
+    "PAC_NOMBRE": "Paciente Inventado -9",
+    "COD_PACIENTE": "011226Pinvi9"
+   }
+  ],
+  "REINTUBACIONES": [
+   {
+    "ID_REINTUB": "R1",
+    "PATIENT_ID": "pid-inventado-3",
+    "FECHA": "2026-12-05",
+    "ID_CAMA": "3"
+   },
+   {
+    "ID_REINTUB": "R2",
+    "PATIENT_ID": "pid-inventado-3",
+    "FECHA": "2026-12-07",
+    "ID_CAMA": "3"
+   },
+   {
+    "ID_REINTUB": "R3",
+    "PATIENT_ID": "pid-inventado-9",
+    "FECHA": "2026-12-04",
+    "ID_CAMA": "9"
+   },
+   {
+    "ID_REINTUB": "R4",
+    "PATIENT_ID": "pid-inventado-otro",
+    "FECHA": "2026-12-04",
+    "ID_CAMA": "2"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "GET_EVOLUCION",
+   "token": null,
+   "datos": {
+    "idCama": "3"
+   }
+  },
+  {
+   "api": "GET_EVOLUCION",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3"
+   }
+  },
+  {
+   "api": "GET_EVOLUCION",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "turnoKey": "2026-12-09-Dia"
+   }
+  },
+  {
+   "api": "GET_EVOLUCION",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": 3,
+    "turnoKey": " 2026-12-09-Noche ",
+    "patientId": "pid-inventado-3"
+   }
+  },
+  {
+   "api": "GET_EVOLUCION",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "turnoKey": "2026-12-09-Dia",
+    "patientId": "pid-inventado-nadie"
+   }
+  },
+  {
+   "api": "GET_EVOLUCION",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "9",
+    "turnoKey": "2026-12-05-Dia",
+    "patientId": "pid-inventado-9"
+   }
+  },
+  {
+   "api": "GET_EVOLUCION",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "9",
+    "turnoKey": "2026-12-05-Dia"
+   }
+  },
+  {
+   "api": "GET_EVOLUCION",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "5",
+    "turnoKey": "2026-12-08-Noche"
+   }
+  },
+  {
+   "api": "GET_EVOLUCION",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "5",
+    "turnoKey": "2026-12-08-Noche",
+    "patientId": "pid-inventado-5b"
+   }
+  },
+  {
+   "api": "GET_EVOLUCION",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "6",
+    "turnoKey": "2026-12-09-Dia"
+   }
+  },
+  {
+   "api": "GET_EVOLUCION_PREVIA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "turnoKey": "2026-12-10-Dia"
+   }
+  },
+  {
+   "api": "GET_EVOLUCION_PREVIA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "turnoKey": "2026-12-09-Noche"
+   }
+  },
+  {
+   "api": "GET_EVOLUCION_PREVIA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "turnoKey": "2026-12-08-Dia"
+   }
+  },
+  {
+   "api": "GET_EVOLUCION_PREVIA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3"
+   }
+  },
+  {
+   "api": "GET_EVOLUCION_PREVIA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "5",
+    "turnoKey": "2026-12-10-Dia"
+   }
+  },
+  {
+   "api": "GET_EVOLUCION_PREVIA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "11",
+    "turnoKey": "2026-12-10-Dia"
+   }
+  },
+  {
+   "api": "GET_EVOLUCIONES_RECIENTES",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "limite": 2
+   }
+  },
+  {
+   "api": "GET_EVOLUCIONES_RECIENTES",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3"
+   }
+  },
+  {
+   "api": "GET_EVOLUCIONES_RECIENTES",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "limite": "abc"
+   }
+  },
+  {
+   "api": "GET_EVOLUCIONES_RECIENTES",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "limite": -1
+   }
+  },
+  {
+   "api": "GET_EVOLUCIONES_RECIENTES",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "limite": "3"
+   }
+  },
+  {
+   "api": "GET_EVOLUCIONES_RECIENTES",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "5",
+    "limite": 0
+   }
+  },
+  {
+   "api": "GET_EVOS_DEL_DIA",
+   "token": "tok-kine1",
+   "datos": {
+    "fecha": "2026-12-09"
+   }
+  },
+  {
+   "api": "GET_EVOS_DEL_DIA",
+   "token": "tok-kine1",
+   "datos": {
+    "fecha": "2026-12-08"
+   }
+  },
+  {
+   "api": "GET_REINTUB_N",
+   "token": "tok-kine1",
+   "datos": {
+    "pids": [
+     "pid-inventado-3",
+     "pid-inventado-9",
+     "",
+     "pid-inventado-nadie"
+    ]
+   }
+  },
+  {
+   "api": "GET_REINTUB_N",
+   "token": "tok-kine1",
+   "datos": {}
+  },
+  {
+   "api": "GET_REINTUB_N",
+   "token": "tok-kine1",
+   "datos": {
+    "pids": []
+   }
+  }
+ ]
+}

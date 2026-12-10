@@ -1,0 +1,270 @@
+{
+ "nombre": "1_plantillas",
+ "hereda": "_comun_1",
+ "descripcion": "GET_PLANTILLAS, PLANTILLA_GUARDAR (validaciones, comodines, crear, editar, ajena, inexistente, de la unidad sin y con sesión de coordinación) y PLANTILLA_RETIRAR (inexistente, ajena, propia, de la unidad sin y con sesión). Auditoría y _RECHAZADO.",
+ "siembra": {
+  "PLANTILLAS_EVOLUCION": [
+   {
+    "ID": "plu_general",
+    "DUENO": "UNIDAD",
+    "CASO": "general",
+    "NOMBRE": "Evolución de la unidad",
+    "CUERPO": "{encabezado}\n{dia} {fase}\nPlan: {plan}",
+    "ACTIVO": true,
+    "ORDEN": 2,
+    "ACTUALIZADO": "2026-09-01 08:00:00",
+    "ACTUALIZADO_POR": "sistema"
+   },
+   {
+    "ID": "plu_ingreso",
+    "DUENO": "UNIDAD",
+    "CASO": "ingreso",
+    "NOMBRE": "Ingreso a la unidad",
+    "CUERPO": "{encabezado}\nPlan: {plan}",
+    "ACTIVO": true,
+    "ORDEN": 1,
+    "ACTUALIZADO": "2026-09-01 08:00:00",
+    "ACTUALIZADO_POR": "sistema"
+   },
+   {
+    "ID": "pl_vieja",
+    "DUENO": "KU2",
+    "CASO": "tqt",
+    "NOMBRE": "Retirada",
+    "CUERPO": "{tqt}",
+    "ACTIVO": false,
+    "ORDEN": 3,
+    "ACTUALIZADO": "2026-09-02 08:00:00",
+    "ACTUALIZADO_POR": "KU2"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "clave-inventada-uno"
+   }
+  },
+  {
+   "api": "GET_PLANTILLAS",
+   "token": "tok-kine1",
+   "datos": {}
+  },
+  {
+   "api": "PLANTILLA_GUARDAR",
+   "token": "tok-kine1",
+   "datos": {
+    "nombre": "x",
+    "cuerpo": "{dia}"
+   }
+  },
+  {
+   "api": "PLANTILLA_GUARDAR",
+   "token": "tok-kine1",
+   "datos": {
+    "dueno": "FIRMA-MUY-LARGA-X",
+    "nombre": "x",
+    "cuerpo": "{dia}"
+   }
+  },
+  {
+   "api": "PLANTILLA_GUARDAR",
+   "token": "tok-kine1",
+   "datos": {
+    "dueno": "ku1",
+    "nombre": "   ",
+    "cuerpo": "{dia}"
+   }
+  },
+  {
+   "api": "PLANTILLA_GUARDAR",
+   "token": "tok-kine1",
+   "datos": {
+    "dueno": "ku1",
+    "nombre": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+    "cuerpo": "{dia}"
+   }
+  },
+  {
+   "api": "PLANTILLA_GUARDAR",
+   "token": "tok-kine1",
+   "datos": {
+    "dueno": "ku1",
+    "nombre": "Mía",
+    "cuerpo": " \r\n "
+   }
+  },
+  {
+   "api": "PLANTILLA_GUARDAR",
+   "token": "tok-kine1",
+   "datos": {
+    "dueno": "ku1",
+    "nombre": "Mía",
+    "cuerpo": "{dia}xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "api": "PLANTILLA_GUARDAR",
+   "token": "tok-kine1",
+   "datos": {
+    "dueno": "ku1",
+    "nombre": "Mía",
+    "caso": "inventado",
+    "cuerpo": "{dia}"
+   }
+  },
+  {
+   "api": "PLANTILLA_GUARDAR",
+   "token": "tok-kine1",
+   "datos": {
+    "dueno": "ku1",
+    "nombre": "Mía",
+    "cuerpo": "{Dia} { plan } {xx} {otro_malo}"
+   }
+  },
+  {
+   "api": "PLANTILLA_GUARDAR",
+   "token": "tok-kine1",
+   "datos": {
+    "dueno": "ku1",
+    "nombre": "Mía",
+    "cuerpo": "Sin comodines {}"
+   }
+  },
+  {
+   "api": "PLANTILLA_GUARDAR",
+   "token": "tok-kine1",
+   "datos": {
+    "dueno": " ku1 ",
+    "nombre": "  Mía de TQT ",
+    "caso": "tqt",
+    "cuerpo": "{encabezado}\r\n{TQT}\r\nPlan: {plan}"
+   }
+  },
+  {
+   "api": "PLANTILLA_GUARDAR",
+   "token": "tok-kine1",
+   "datos": {
+    "id": "«dato:11:id»",
+    "dueno": "KU1",
+    "nombre": "Mía de TQT editada",
+    "caso": "tqt",
+    "cuerpo": "{tqt}\nPlan: {plan}"
+   },
+   "reloj": {
+    "hora": "12:05"
+   }
+  },
+  {
+   "api": "PLANTILLA_GUARDAR",
+   "token": "tok-kine1",
+   "datos": {
+    "id": "«dato:11:id»",
+    "dueno": "KU2",
+    "nombre": "Robada",
+    "cuerpo": "{dia}"
+   }
+  },
+  {
+   "api": "PLANTILLA_GUARDAR",
+   "token": "tok-kine1",
+   "datos": {
+    "id": "pl_no_existe",
+    "dueno": "KU1",
+    "nombre": "x",
+    "cuerpo": "{dia}"
+   }
+  },
+  {
+   "api": "PLANTILLA_GUARDAR",
+   "token": "tok-kine1",
+   "datos": {
+    "dueno": "unidad",
+    "nombre": "De la unidad",
+    "caso": "prono",
+    "cuerpo": "{posicion}"
+   }
+  },
+  {
+   "api": "PLANTILLA_GUARDAR",
+   "token": "tok-kine1",
+   "datos": {
+    "dueno": "UNIDAD",
+    "nombre": "De la unidad",
+    "caso": "prono",
+    "cuerpo": "{posicion}",
+    "token": "«coord:0»"
+   }
+  },
+  {
+   "api": "PLANTILLA_GUARDAR",
+   "token": "tok-kine1",
+   "datos": {
+    "id": "plu_general",
+    "dueno": "UNIDAD",
+    "nombre": "Evolución de la unidad v2",
+    "cuerpo": "{encabezado}\n{dia}\nPlan: {plan}",
+    "token": "«coord:0»"
+   },
+   "reloj": {
+    "hora": "12:10"
+   }
+  },
+  {
+   "api": "PLANTILLA_RETIRAR",
+   "token": "tok-kine1",
+   "datos": {}
+  },
+  {
+   "api": "PLANTILLA_RETIRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "id": "pl_no_existe",
+    "dueno": "KU1"
+   }
+  },
+  {
+   "api": "PLANTILLA_RETIRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "id": "«dato:11:id»",
+    "dueno": "KU2"
+   }
+  },
+  {
+   "api": "PLANTILLA_RETIRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "id": "«dato:11:id»",
+    "dueno": "ku1"
+   },
+   "reloj": {
+    "hora": "12:20"
+   }
+  },
+  {
+   "api": "PLANTILLA_RETIRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "id": "plu_ingreso",
+    "dueno": "KU1"
+   }
+  },
+  {
+   "api": "PLANTILLA_RETIRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "id": "plu_ingreso",
+    "token": "«coord:0»"
+   }
+  },
+  {
+   "api": "GET_PLANTILLAS",
+   "token": "tok-kine1",
+   "datos": {}
+  }
+ ]
+}

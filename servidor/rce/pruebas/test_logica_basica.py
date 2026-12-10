@@ -137,3 +137,12 @@ def test_hora_valida():
     assert fechas.hora_valida(" 07:05xx") == "07:05"
     assert fechas.hora_valida("24:00") == ""
     assert fechas.hora_valida(None) == ""
+
+
+@con_base
+def test_interruptores_de_identidad_apagados_sin_su_fila():
+    """Revisión m4: sin la fila en CONFIG, KAPTUS_NOMBRES_CELULAR y KAPTUS_RUT_CELULAR valen FALSE también para
+    `config.valor` sin defecto (diseño 6.3), no el TRUE con que Diego siembra la hoja."""
+    from rce.logica import config
+    assert config.valor("KAPTUS_NOMBRES_CELULAR") == "FALSE"
+    assert config.valor("KAPTUS_RUT_CELULAR") == "FALSE"

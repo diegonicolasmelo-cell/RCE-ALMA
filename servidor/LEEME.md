@@ -527,6 +527,8 @@ Parecen defectos, pero se portaron igual (decisión 8 del plan). La lista larga,
 - `desde` compara texto contra el `registradoEn` que manda el teléfono.
 - `purgarReferencia` puede borrar la fila `_verificacion`.
 - `ingresoRce`: el RUT manda sobre el `pid`; un RUT con dígito malo pasa el celular y lo frena el RCE.
+- Los interruptores `KAPTUS_NOMBRES_CELULAR` y `KAPTUS_RUT_CELULAR` están encendidos con todo valor que no sea
+  `FALSE` (también `0`, `NO` o `APAGADO`). Sin la fila, apagados (también en `config.POR_DEFECTO`, revisión m4).
 
 ### Qué no cubre el oráculo
 No se alcanzan sin tocar el código de Diego; los cubren pruebas propias o quedan sin cubrir:

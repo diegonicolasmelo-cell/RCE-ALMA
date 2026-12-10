@@ -30,8 +30,10 @@ POR_DEFECTO = {
     "TEXTO_CONCISO": "TRUE",
     "KAPTUS_ENLACE_ACTIVO": "FALSE",
     "KAPTUS_EVENTOS_OFICIALES": "FALSE",
-    "KAPTUS_NOMBRES_CELULAR": "TRUE",
-    "KAPTUS_RUT_CELULAR": "TRUE",
+    # Diego siembra TRUE; aquí, sin la fila, apagado (diseño 6.3, decisión 5; revisión m4). Ojo: como en Diego, el
+    # interruptor está encendido con todo valor que no sea FALSE (también «0», «NO» o «APAGADO»).
+    "KAPTUS_NOMBRES_CELULAR": "FALSE",
+    "KAPTUS_RUT_CELULAR": "FALSE",
     "TURNO_DIA_INICIO": "9",
     "TURNO_NOCHE_INICIO": "21",
     "SYNAPSE_URL": "",

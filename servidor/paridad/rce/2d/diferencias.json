@@ -326,45 +326,33 @@
  ],
  "2_06_diego_731": [
   {
-   "paso": 6,
-   "ruta": "data.TEXTO_GENERADO",
-   "motivo": "Residuo de la segunda revisión del PR #51 (ya declarado en servidor/LEEME.md): ES_INGRESO solo vale con la cama LIBRE; sobre la cama 3 ocupada el paso 6 no es un ingreso y Django guarda ES_INGRESO falso, así que el texto no dice «— INGRESO». El paso 6 está para probar que el freno de identidad cruzada de Diego no mira un ingreso (homónimos), y eso calza: los dos guardan.",
-   "esperadoDjango": "KINESIOLOGÍA TURNO DÍA\nPaciente en día 9 de estadía en UCI.\nSin sedoanalgesia. GCS ?/15 (O:?, V:?, M:?).\nVentila espontáneo sin O2 adicional."
-  },
-  {
    "paso": 7,
    "ruta": "data.TEXTO_GENERADO",
-   "motivo": "Residuo de la segunda revisión del PR #51 (ya declarado en servidor/LEEME.md): ES_INGRESO solo vale con la cama LIBRE; sobre la cama 3 ocupada el paso 6 no es un ingreso y Django guarda ES_INGRESO falso, así que el texto no dice «— INGRESO». El paso 6 está para probar que el freno de identidad cruzada de Diego no mira un ingreso (homónimos), y eso calza: los dos guardan.",
+   "motivo": "Diferencia deliberada (revisión de seguridad del PR #72, M1; declarada en servidor/LEEME.md como pregunta para Diego): en la cama 3 OCUPADA el paso 6 manda ES_INGRESO=true con el nombre del paciente de la cama 4. Diego 0b22283 se salta el freno de identidad cruzada cuando el cliente manda ES_INGRESO y guarda: la cama 3 y su evolución quedan con el nombre del paciente de la cama 4. Django no confía en ese flag (con la cama ocupada ES_INGRESO no cuenta) y rechaza sin escribir; los homónimos de un ingreso real (cama libre) siguen pasando. Por eso el AUDIT_LOG registra el rechazo, y en los pasos siguientes la evolución sigue sin ES_INGRESO ni «— INGRESO» y con el nombre propio de la cama 3.",
    "esperadoDjango": "KINESIOLOGÍA TURNO DÍA\nPaciente en día 9 de estadía en UCI.\nSin sedoanalgesia. GCS ?/15 (O:?, V:?, M:?).\nVentila espontáneo sin O2 adicional.\nEvaluaciones funcionales: MRC-ss 41/60; FSS-ICU 20.5/35; PIM 60 cmH₂O."
   },
   {
    "paso": 8,
    "ruta": "data.TEXTO_GENERADO",
-   "motivo": "Residuo de la segunda revisión del PR #51 (ya declarado en servidor/LEEME.md): ES_INGRESO solo vale con la cama LIBRE; sobre la cama 3 ocupada el paso 6 no es un ingreso y Django guarda ES_INGRESO falso, así que el texto no dice «— INGRESO». El paso 6 está para probar que el freno de identidad cruzada de Diego no mira un ingreso (homónimos), y eso calza: los dos guardan.",
+   "motivo": "Diferencia deliberada (revisión de seguridad del PR #72, M1; declarada en servidor/LEEME.md como pregunta para Diego): en la cama 3 OCUPADA el paso 6 manda ES_INGRESO=true con el nombre del paciente de la cama 4. Diego 0b22283 se salta el freno de identidad cruzada cuando el cliente manda ES_INGRESO y guarda: la cama 3 y su evolución quedan con el nombre del paciente de la cama 4. Django no confía en ese flag (con la cama ocupada ES_INGRESO no cuenta) y rechaza sin escribir; los homónimos de un ingreso real (cama libre) siguen pasando. Por eso el AUDIT_LOG registra el rechazo, y en los pasos siguientes la evolución sigue sin ES_INGRESO ni «— INGRESO» y con el nombre propio de la cama 3.",
    "esperadoDjango": "KINESIOLOGÍA TURNO DÍA\nPaciente en día 9 de estadía en UCI.\nSin sedoanalgesia. GCS ?/15 (O:?, V:?, M:?).\nVentila espontáneo sin O2 adicional.\nEvaluaciones funcionales: MRC-ss 30/60; FSS-ICU 21/35; PIM 60 cmH₂O."
   },
   {
    "paso": "final",
-   "ruta": "hojas.EVOLUCIONES[0].ES_INGRESO",
-   "motivo": "Residuo de la segunda revisión del PR #51 (ya declarado en servidor/LEEME.md): ES_INGRESO solo vale con la cama LIBRE; sobre la cama 3 ocupada el paso 6 no es un ingreso y Django guarda ES_INGRESO falso, así que el texto no dice «— INGRESO». El paso 6 está para probar que el freno de identidad cruzada de Diego no mira un ingreso (homónimos), y eso calza: los dos guardan.",
-   "esperadoDjango": false
-  },
-  {
-   "paso": "final",
    "ruta": "hojas.EVOLUCIONES[0].TEXTO_GENERADO",
-   "motivo": "Residuo de la segunda revisión del PR #51 (ya declarado en servidor/LEEME.md): ES_INGRESO solo vale con la cama LIBRE; sobre la cama 3 ocupada el paso 6 no es un ingreso y Django guarda ES_INGRESO falso, así que el texto no dice «— INGRESO». El paso 6 está para probar que el freno de identidad cruzada de Diego no mira un ingreso (homónimos), y eso calza: los dos guardan.",
+   "motivo": "Diferencia deliberada (revisión de seguridad del PR #72, M1; declarada en servidor/LEEME.md como pregunta para Diego): en la cama 3 OCUPADA el paso 6 manda ES_INGRESO=true con el nombre del paciente de la cama 4. Diego 0b22283 se salta el freno de identidad cruzada cuando el cliente manda ES_INGRESO y guarda: la cama 3 y su evolución quedan con el nombre del paciente de la cama 4. Django no confía en ese flag (con la cama ocupada ES_INGRESO no cuenta) y rechaza sin escribir; los homónimos de un ingreso real (cama libre) siguen pasando. Por eso el AUDIT_LOG registra el rechazo, y en los pasos siguientes la evolución sigue sin ES_INGRESO ni «— INGRESO» y con el nombre propio de la cama 3.",
    "esperadoDjango": "KINESIOLOGÍA TURNO DÍA\nPaciente en día 9 de estadía en UCI.\nSin sedoanalgesia. GCS ?/15 (O:?, V:?, M:?).\nVentila espontáneo sin O2 adicional.\nEvaluaciones funcionales: MRC-ss 30/60; FSS-ICU 21/35; PIM 60 cmH₂O."
   },
   {
    "paso": "final",
    "ruta": "hojas.EVOLUCIONES[0].TEXTO_AUTO",
-   "motivo": "Residuo de la segunda revisión del PR #51 (ya declarado en servidor/LEEME.md): ES_INGRESO solo vale con la cama LIBRE; sobre la cama 3 ocupada el paso 6 no es un ingreso y Django guarda ES_INGRESO falso, así que el texto no dice «— INGRESO». El paso 6 está para probar que el freno de identidad cruzada de Diego no mira un ingreso (homónimos), y eso calza: los dos guardan.",
+   "motivo": "Diferencia deliberada (revisión de seguridad del PR #72, M1; declarada en servidor/LEEME.md como pregunta para Diego): en la cama 3 OCUPADA el paso 6 manda ES_INGRESO=true con el nombre del paciente de la cama 4. Diego 0b22283 se salta el freno de identidad cruzada cuando el cliente manda ES_INGRESO y guarda: la cama 3 y su evolución quedan con el nombre del paciente de la cama 4. Django no confía en ese flag (con la cama ocupada ES_INGRESO no cuenta) y rechaza sin escribir; los homónimos de un ingreso real (cama libre) siguen pasando. Por eso el AUDIT_LOG registra el rechazo, y en los pasos siguientes la evolución sigue sin ES_INGRESO ni «— INGRESO» y con el nombre propio de la cama 3.",
    "esperadoDjango": "KINESIOLOGÍA TURNO DÍA\nPaciente en día 9 de estadía en UCI.\nSin sedoanalgesia. GCS ?/15 (O:?, V:?, M:?).\nVentila espontáneo sin O2 adicional.\nEvaluaciones funcionales: MRC-ss 30/60; FSS-ICU 21/35; PIM 60 cmH₂O."
   },
   {
    "paso": "final",
    "ruta": "hojas.CAMAS_ESTADO[2].TEXTO_EVO_DIA",
-   "motivo": "Residuo de la segunda revisión del PR #51 (ya declarado en servidor/LEEME.md): ES_INGRESO solo vale con la cama LIBRE; sobre la cama 3 ocupada el paso 6 no es un ingreso y Django guarda ES_INGRESO falso, así que el texto no dice «— INGRESO». El paso 6 está para probar que el freno de identidad cruzada de Diego no mira un ingreso (homónimos), y eso calza: los dos guardan.",
+   "motivo": "Diferencia deliberada (revisión de seguridad del PR #72, M1; declarada en servidor/LEEME.md como pregunta para Diego): en la cama 3 OCUPADA el paso 6 manda ES_INGRESO=true con el nombre del paciente de la cama 4. Diego 0b22283 se salta el freno de identidad cruzada cuando el cliente manda ES_INGRESO y guarda: la cama 3 y su evolución quedan con el nombre del paciente de la cama 4. Django no confía en ese flag (con la cama ocupada ES_INGRESO no cuenta) y rechaza sin escribir; los homónimos de un ingreso real (cama libre) siguen pasando. Por eso el AUDIT_LOG registra el rechazo, y en los pasos siguientes la evolución sigue sin ES_INGRESO ni «— INGRESO» y con el nombre propio de la cama 3.",
    "esperadoDjango": "KINESIOLOGÍA TURNO DÍA\nPaciente en día 9 de estadía en UCI.\nSin sedoanalgesia. GCS ?/15 (O:?, V:?, M:?).\nVentila espontáneo sin O2 adicional.\nEvaluaciones funcionales: MRC-ss 30/60; FSS-ICU 21/35; PIM 60 cmH₂O."
   },
   {
@@ -396,6 +384,64 @@
    "ruta": "hojas.CAMAS_ESTADO[2].VA_PREV_DIAS",
    "motivo": "Regla filas_ralas_del_simulador: el simulador no trae las columnas EVAL_MRC_D*/EVAL_FSS_IT* que el formulario no mandó (null en el arreglo de ítems) y en el re-guardado VA_EXTERNO queda undefined; en Apps Script (esquemaFilaAObjeto) son celdas vacías. Django da lo de Apps Script.",
    "esperadoDjango": 0
+  },
+  {
+   "paso": 6,
+   "ruta": "",
+   "motivo": "Diferencia deliberada (revisión de seguridad del PR #72, M1; declarada en servidor/LEEME.md como pregunta para Diego): en la cama 3 OCUPADA el paso 6 manda ES_INGRESO=true con el nombre del paciente de la cama 4. Diego 0b22283 se salta el freno de identidad cruzada cuando el cliente manda ES_INGRESO y guarda: la cama 3 y su evolución quedan con el nombre del paciente de la cama 4. Django no confía en ese flag (con la cama ocupada ES_INGRESO no cuenta) y rechaza sin escribir; los homónimos de un ingreso real (cama libre) siguen pasando. Por eso el AUDIT_LOG registra el rechazo, y en los pasos siguientes la evolución sigue sin ES_INGRESO ni «— INGRESO» y con el nombre propio de la cama 3.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "Los datos personales del formulario (nombre o RUT) son los del paciente de la cama 4, no los de la cama 3. No se guardó nada. Cierra el formulario y vuelve a abrir la cama 3.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[6].ACCION",
+   "motivo": "Diferencia deliberada (revisión de seguridad del PR #72, M1; declarada en servidor/LEEME.md como pregunta para Diego): en la cama 3 OCUPADA el paso 6 manda ES_INGRESO=true con el nombre del paciente de la cama 4. Diego 0b22283 se salta el freno de identidad cruzada cuando el cliente manda ES_INGRESO y guarda: la cama 3 y su evolución quedan con el nombre del paciente de la cama 4. Django no confía en ese flag (con la cama ocupada ES_INGRESO no cuenta) y rechaza sin escribir; los homónimos de un ingreso real (cama libre) siguen pasando. Por eso el AUDIT_LOG registra el rechazo, y en los pasos siguientes la evolución sigue sin ES_INGRESO ni «— INGRESO» y con el nombre propio de la cama 3.",
+   "esperadoDjango": "GUARDAR_EVOLUCION_RECHAZADO"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[6].ENTIDAD",
+   "motivo": "Diferencia deliberada (revisión de seguridad del PR #72, M1; declarada en servidor/LEEME.md como pregunta para Diego): en la cama 3 OCUPADA el paso 6 manda ES_INGRESO=true con el nombre del paciente de la cama 4. Diego 0b22283 se salta el freno de identidad cruzada cuando el cliente manda ES_INGRESO y guarda: la cama 3 y su evolución quedan con el nombre del paciente de la cama 4. Django no confía en ese flag (con la cama ocupada ES_INGRESO no cuenta) y rechaza sin escribir; los homónimos de un ingreso real (cama libre) siguen pasando. Por eso el AUDIT_LOG registra el rechazo, y en los pasos siguientes la evolución sigue sin ES_INGRESO ni «— INGRESO» y con el nombre propio de la cama 3.",
+   "esperadoDjango": ""
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[6].ID_ENTIDAD",
+   "motivo": "Diferencia deliberada (revisión de seguridad del PR #72, M1; declarada en servidor/LEEME.md como pregunta para Diego): en la cama 3 OCUPADA el paso 6 manda ES_INGRESO=true con el nombre del paciente de la cama 4. Diego 0b22283 se salta el freno de identidad cruzada cuando el cliente manda ES_INGRESO y guarda: la cama 3 y su evolución quedan con el nombre del paciente de la cama 4. Django no confía en ese flag (con la cama ocupada ES_INGRESO no cuenta) y rechaza sin escribir; los homónimos de un ingreso real (cama libre) siguen pasando. Por eso el AUDIT_LOG registra el rechazo, y en los pasos siguientes la evolución sigue sin ES_INGRESO ni «— INGRESO» y con el nombre propio de la cama 3.",
+   "esperadoDjango": ""
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[6].PATIENT_ID",
+   "motivo": "Diferencia deliberada (revisión de seguridad del PR #72, M1; declarada en servidor/LEEME.md como pregunta para Diego): en la cama 3 OCUPADA el paso 6 manda ES_INGRESO=true con el nombre del paciente de la cama 4. Diego 0b22283 se salta el freno de identidad cruzada cuando el cliente manda ES_INGRESO y guarda: la cama 3 y su evolución quedan con el nombre del paciente de la cama 4. Django no confía en ese flag (con la cama ocupada ES_INGRESO no cuenta) y rechaza sin escribir; los homónimos de un ingreso real (cama libre) siguen pasando. Por eso el AUDIT_LOG registra el rechazo, y en los pasos siguientes la evolución sigue sin ES_INGRESO ni «— INGRESO» y con el nombre propio de la cama 3.",
+   "esperadoDjango": ""
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[6].RESUMEN",
+   "motivo": "Diferencia deliberada (revisión de seguridad del PR #72, M1; declarada en servidor/LEEME.md como pregunta para Diego): en la cama 3 OCUPADA el paso 6 manda ES_INGRESO=true con el nombre del paciente de la cama 4. Diego 0b22283 se salta el freno de identidad cruzada cuando el cliente manda ES_INGRESO y guarda: la cama 3 y su evolución quedan con el nombre del paciente de la cama 4. Django no confía en ese flag (con la cama ocupada ES_INGRESO no cuenta) y rechaza sin escribir; los homónimos de un ingreso real (cama libre) siguen pasando. Por eso el AUDIT_LOG registra el rechazo, y en los pasos siguientes la evolución sigue sin ES_INGRESO ni «— INGRESO» y con el nombre propio de la cama 3.",
+   "esperadoDjango": "Los datos personales del formulario (nombre o RUT) son los del paciente de la cama 4, no los de la cama 3. No se guardó nada. Cierra el formulario y vuelve a abrir la cama 3."
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[2].NOMBRE",
+   "motivo": "Diferencia deliberada (revisión de seguridad del PR #72, M1; declarada en servidor/LEEME.md como pregunta para Diego): en la cama 3 OCUPADA el paso 6 manda ES_INGRESO=true con el nombre del paciente de la cama 4. Diego 0b22283 se salta el freno de identidad cruzada cuando el cliente manda ES_INGRESO y guarda: la cama 3 y su evolución quedan con el nombre del paciente de la cama 4. Django no confía en ese flag (con la cama ocupada ES_INGRESO no cuenta) y rechaza sin escribir; los homónimos de un ingreso real (cama libre) siguen pasando. Por eso el AUDIT_LOG registra el rechazo, y en los pasos siguientes la evolución sigue sin ES_INGRESO ni «— INGRESO» y con el nombre propio de la cama 3.",
+   "esperadoDjango": "Carla Gama Corregida Inventada"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.EVOLUCIONES[0].ES_INGRESO",
+   "motivo": "Diferencia deliberada (revisión de seguridad del PR #72, M1; declarada en servidor/LEEME.md como pregunta para Diego): en la cama 3 OCUPADA el paso 6 manda ES_INGRESO=true con el nombre del paciente de la cama 4. Diego 0b22283 se salta el freno de identidad cruzada cuando el cliente manda ES_INGRESO y guarda: la cama 3 y su evolución quedan con el nombre del paciente de la cama 4. Django no confía en ese flag (con la cama ocupada ES_INGRESO no cuenta) y rechaza sin escribir; los homónimos de un ingreso real (cama libre) siguen pasando. Por eso el AUDIT_LOG registra el rechazo, y en los pasos siguientes la evolución sigue sin ES_INGRESO ni «— INGRESO» y con el nombre propio de la cama 3.",
+   "esperadoDjango": ""
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.EVOLUCIONES[0].PAC_NOMBRE",
+   "motivo": "Diferencia deliberada (revisión de seguridad del PR #72, M1; declarada en servidor/LEEME.md como pregunta para Diego): en la cama 3 OCUPADA el paso 6 manda ES_INGRESO=true con el nombre del paciente de la cama 4. Diego 0b22283 se salta el freno de identidad cruzada cuando el cliente manda ES_INGRESO y guarda: la cama 3 y su evolución quedan con el nombre del paciente de la cama 4. Django no confía en ese flag (con la cama ocupada ES_INGRESO no cuenta) y rechaza sin escribir; los homónimos de un ingreso real (cama libre) siguen pasando. Por eso el AUDIT_LOG registra el rechazo, y en los pasos siguientes la evolución sigue sin ES_INGRESO ni «— INGRESO» y con el nombre propio de la cama 3.",
+   "esperadoDjango": "Carla Gama Corregida Inventada"
   }
  ]
 }

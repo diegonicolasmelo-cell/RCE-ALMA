@@ -24,7 +24,7 @@ import logging
 import math
 import re
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from rce import esquema
 
@@ -471,6 +471,37 @@ CAMA_RESTOS_EPISODIO = {
 }
 
 
+INGRESO_DIAS_ATRAS = 60        # tope hacia atrás de la fecha de ingreso que manda el cliente (revisión del PR #72)
+INGRESO_MARGEN_FUTURO_MIN = 10  # reloj del equipo adelantado (el mismo margen de _futura en kaptus_lote)
+
+
+def fecha_ingreso_invalida(fecha_ingreso, hora_ingreso, *, ahora) -> "str | None":
+    """Revisión del PR #72 (M2): el motivo del rechazo de una fechaIngreso con forma AAAA-MM-DD que no existe, es
+    futura (o, con hora, pasa de ahora + INGRESO_MARGEN_FUTURO_MIN) o queda a más de INGRESO_DIAS_ATRAS días atrás; si
+    no, None. Diferencia deliberada: Diego 0b22283 la toma tal cual (svc_camas.gs) y fija con ella TS_INGRESO,
+    TS_INICIO_VA y TS_INICIO_SOPORTE, que cuentan los días de VM y VA. Lo que no tiene forma AAAA-MM-DD sigue como en
+    Diego (FECHA_INGRESO tal cual y la hora a «hoy o ayer»)."""
+    from .timeline import fecha_invalida   # timeline importa camas
+    f = js.texto(fecha_ingreso) if js.verdad(fecha_ingreso) else ""
+    if not _FECHA_ISO.fullmatch(f):
+        return None
+    motivo = fecha_invalida(f, ahora)
+    if motivo:
+        return motivo
+    hoy = date.fromisoformat(fechas.hoy(ahora))
+    d = date.fromisoformat(f)
+    if d > hoy:
+        return f"La fecha de ingreso {f} está en el futuro."
+    if (hoy - d).days > INGRESO_DIAS_ATRAS:
+        return f"La fecha de ingreso {f} queda a más de {INGRESO_DIAS_ATRAS} días atrás."
+    h = fechas.hora_valida(hora_ingreso)
+    if h:
+        limite = datetime.strptime(fechas.ts(ahora), "%Y-%m-%d %H:%M") + timedelta(minutes=INGRESO_MARGEN_FUTURO_MIN)
+        if datetime.strptime(f + " " + h, "%Y-%m-%d %H:%M") > limite:
+            return f"El ingreso {f} {h} está en el futuro."
+    return None
+
+
 def momento_ingreso(fecha_ingreso, hora_ingreso, *, ahora) -> str:
     """El TS_INGRESO de ingresarPaciente (Diego 7.20/7.26): con fecha AAAA-MM-DD y hora válida, esa fecha y hora
     exactas; si no, la hora pegada a «hoy o ayer» (_tsDesdeHora) o ahora. Como Diego, la fecha solo se mira por forma."""
@@ -488,6 +519,9 @@ def ingresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora, origen_c
     errores = validar_payload_ingreso(datos)
     if errores:
         return err("Validación: " + "; ".join(errores), VALIDACION)
+    motivo_fecha = fecha_ingreso_invalida(datos.get("fechaIngreso"), datos.get("horaIngreso"), ahora=ahora)
+    if motivo_fecha:   # rechazo y no «ahora»: caer en ahora dejaría una hora falsa (con la marca CELULAR, que manda)
+        return err(motivo_fecha + " No se ingresó al paciente: corrige la fecha y hora de ingreso.", VALIDACION)
     ctx = ctx or {}
 
     def hacer():

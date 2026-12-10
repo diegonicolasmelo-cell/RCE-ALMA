@@ -1,0 +1,98 @@
+"""Revisión de seguridad del PR #72 (Diego 7.31: camas, motivo de anulación, identidad cruzada): una prueba hostil por
+hallazgo. Todo inventado.
+
+M1. ES_INGRESO del cliente no apaga el freno de identidad cruzada sobre una cama OCUPADA (diferencia deliberada con
+    Diego 0b22283, que deja pasar; servidor/LEEME.md).
+M2. INGRESAR_PACIENTE: una fechaIngreso AAAA-MM-DD inexistente, futura o de más de INGRESO_DIAS_ATRAS días atrás se
+    rechaza sin escribir (Diego la toma tal cual e infla los días de VM/VA). El celular, en test_logica_kaptus_acciones.
+m1. El motivo de ANULAR_EVENTO tiene que ser texto: true, números, listas u objetos son VALIDACION sin escribir."""
+import pytest
+
+from rce.api.pruebas.test_despachador import con_bases, pedir, sesion  # noqa: F401 — fixtures
+from rce.api.pruebas.test_evoluciones_escritura import _evo, unidad  # noqa: F401
+from rce.logica import config, repo
+
+TK = "2026-12-10-Dia"
+
+
+def _rechazo(r, *trozos):
+    assert r["ok"] is False and r["codigo"] == "VALIDACION", r
+    for t in trozos:
+        assert t in r["error"], r
+
+
+def _dos_camas_ocupadas():
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "1", {"NOMBRE": "Paciente Uno Inventado", "RUT": "12345678-5"})
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "2", {
+        "OCUPADA": True, "PATIENT_ID": "pid-inventado-2", "FECHA_INGRESO": "2026-12-01", "VIA_AEREA": "Natural",
+        "SOPORTE": "Ambiente", "NOMBRE": "Paciente Dos Inventado", "RUT": "11111111-1"})
+
+
+# --- M1 ------------------------------------------------------------------------------------------------------------
+
+@con_bases
+@pytest.mark.parametrize("ajeno", [{"PAC_NOMBRE": "paciente  DOS inventado"}, {"PAC_NOMBRE": "Paciente Uno Inventado", "PAC_RUT": "11.111.111-1"},
+                                   {"PAC_NOMBRE": "Paciente Dos Inventado", "PAC_RUT": "11111111-1"}])
+@pytest.mark.parametrize("es_ingreso", [True, "true", "TRUE"])
+def test_es_ingreso_no_apaga_el_freno_en_cama_ocupada(pedir, sesion, unidad, ajeno, es_ingreso):
+    _dos_camas_ocupadas()
+    antes = [repo.buscar("CAMAS_ESTADO", "ID_CAMA", c) for c in ("1", "2")]
+    r = pedir("GUARDAR_EVOLUCION", _evo(VENT_VIA_AEREA="Natural", VENT_SOPORTE="Ambiente", ES_INGRESO=es_ingreso,
+                                        **ajeno), token=sesion)
+    _rechazo(r, "son los del paciente de la cama 2")
+    assert repo.leer("EVOLUCIONES") == []
+    for hoja in ("PROCEDIMIENTOS", "TIMELINE", "EVALUACIONES"):
+        assert repo.leer(hoja) == [], hoja
+    assert [repo.buscar("CAMAS_ESTADO", "ID_CAMA", c) for c in ("1", "2")] == antes
+
+
+@con_bases
+def test_ingreso_real_en_cama_libre_admite_homonimos(pedir, sesion, unidad):
+    """La cama libre no se frena (homónimos de otro paciente): M1 quita solo la puerta del flag del cliente."""
+    _dos_camas_ocupadas()
+    r = pedir("GUARDAR_EVOLUCION", _evo(ID_CAMA="3", VENT_VIA_AEREA="Natural", VENT_SOPORTE="Ambiente", ES_INGRESO=True,
+                                        PAC_NOMBRE="Paciente Dos Inventado"), token=sesion)
+    assert r["ok"] is True, r
+
+
+# --- M2 ------------------------------------------------------------------------------------------------------------
+
+@con_bases
+@pytest.mark.parametrize("fecha, hora, trozo", [
+    ("1900-01-01", "08:00", "días atrás"), ("2026-10-10", "08:00", "días atrás"), ("2026-10-10", "", "días atrás"),
+    ("2099-01-01", "08:00", "futuro"), ("2026-12-11", "08:00", "futuro"), ("2026-12-11", "", "futuro"),
+    ("2026-12-10", "23:00", "futuro"), ("2026-99-99", "08:00", "no existe"), ("2026-02-30", "", "no existe"),
+])
+def test_ingresar_con_fecha_fuera_de_rango_es_rechazo_sin_escribir(pedir, sesion, unidad, fecha, hora, trozo):
+    datos = {"idCama": "3", "nombre": "Fecha Rara Inventada", "firmaKine": "KU1", "viaAerea": "TOT", "soporte": "VM",
+             "fechaIngreso": fecha, "horaIngreso": hora}
+    _rechazo(pedir("INGRESAR_PACIENTE", datos, token=sesion), trozo, "No se ingresó")
+    c3 = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3")
+    assert not config.es_verdadero(c3.get("OCUPADA")) and c3.get("TS_INGRESO", "") == ""
+    assert repo.leer("TIMELINE") == []
+
+
+@con_bases
+@pytest.mark.parametrize("fecha, hora, ts", [
+    ("2026-12-10", "08:00", "2026-12-10 08:00"), ("2026-10-12", "08:00", "2026-10-12 08:00"),   # 59 días atrás
+    ("2026-12-10", "12:05", "2026-12-10 12:05"),   # dentro de 10 minutos: reloj del equipo adelantado
+])
+def test_ingresar_con_fecha_en_rango_pasa(pedir, sesion, unidad, fecha, hora, ts):
+    datos = {"idCama": "3", "nombre": "Fecha Buena Inventada", "firmaKine": "KU1", "viaAerea": "TOT", "soporte": "VM",
+             "fechaIngreso": fecha, "horaIngreso": hora}
+    assert pedir("INGRESAR_PACIENTE", datos, token=sesion)["ok"] is True
+    c3 = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3")
+    assert (c3["TS_INGRESO"], c3["TS_INICIO_VA"], c3["TS_INICIO_SOPORTE"]) == (ts,) * 3
+
+
+# --- m1 ------------------------------------------------------------------------------------------------------------
+
+@con_bases
+@pytest.mark.parametrize("motivo", [True, 12345, 1.5e10, ["Error", "de digitación"], {"m": "Error de digitación"}])
+def test_motivo_que_no_es_texto_es_rechazo_sin_escribir(pedir, sesion, unidad, motivo):
+    assert pedir("GUARDAR_EVOLUCION", _evo(TOT_CAMBIO=True, TOT_CAMBIO_MOTIVO="Fuga inventada"), token=sesion)["ok"]
+    antes = repo.leer("EVOLUCIONES")
+    r = pedir("ANULAR_EVENTO", {"idCama": "1", "turnoKey": TK, "tipo": "cambio_tot", "motivo": motivo}, token=sesion)
+    _rechazo(r, "Elige el motivo de la anulación.")
+    assert repo.leer("EVOLUCIONES") == antes
+    assert not [a for a in repo.leer("AUDIT_LOG") if a["ACCION"] in ("ANULAR_EVENTO", "ANULAR_EVENTO_COPIA")]

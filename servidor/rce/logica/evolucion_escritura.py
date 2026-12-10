@@ -426,10 +426,12 @@ def _rut_n(x) -> str:
 
 def identidad_de_otra_cama(datos, cama, id_cama) -> str:
     """_identidadDeOtraCama (Diego 0b22283, 7.24): si el nombre o el RUT del formulario NO son los de esta cama y SÍ son
-    los del paciente de OTRA cama ocupada, esa cama (el formulario está mezclado); si no, ''. No aplica a un ingreso
-    (existen los homónimos) ni a una cama libre."""
+    los del paciente de OTRA cama ocupada, esa cama (el formulario está mezclado); si no, ''. No aplica a una cama
+    libre (un ingreso de verdad: existen los homónimos). Diferencia deliberada (revisión del PR #72, M1): Diego también
+    se lo salta si el cliente manda ES_INGRESO; aquí no, porque con la cama ocupada ES_INGRESO no cuenta (el flag lo
+    pone la pantalla y apagaba el freno de un formulario mezclado)."""
     nom, rut = _norm_nombre(datos.get("PAC_NOMBRE")), _rut_n(datos.get("PAC_RUT"))
-    if not cama or not es_verdadero(cama.get("OCUPADA")) or es_verdadero(datos.get("ES_INGRESO")):
+    if not cama or not es_verdadero(cama.get("OCUPADA")):
         return ""
     nom_propio = bool(nom) and bool(_norm_nombre(cama.get("NOMBRE"))) and nom != _norm_nombre(cama.get("NOMBRE"))
     rut_propio = bool(rut) and rut != _rut_n(cama.get("RUT"))
@@ -568,8 +570,10 @@ def anular_evento(datos: dict, ctx: "dict | None", *, ahora) -> dict:
     if not id_cama or not turno_key or not tipo:
         return err("Faltan idCama/turnoKey/tipo.", VALIDACION)
     # Diego 0b22283 (7.26): anular exige un motivo (de la lista de la pantalla u «Otro: …»; el servidor de Diego solo
-    # mira el largo). Aquí además queda en la copia de lo anulado (AUDIT_LOG ANULAR_EVENTO_COPIA, cifrada).
-    motivo = js.recortar(js.texto(datos.get("motivo")) if js.verdad(datos.get("motivo")) else "")
+    # mira el largo). Aquí además queda en la copia de lo anulado (AUDIT_LOG ANULAR_EVENTO_COPIA, cifrada). Revisión del
+    # PR #72 (m1): solo texto; Diego hace String(x) y `true`, 12345 o un objeto pasaban como motivo.
+    motivo_cli = datos.get("motivo")
+    motivo = js.recortar(motivo_cli) if isinstance(motivo_cli, str) else ""
     if largo_utf16(motivo) < 4:
         return err("Elige el motivo de la anulación.", VALIDACION)
     if tipo not in _GRUPOS:

@@ -52,28 +52,33 @@ def vm_ubic_label(tipo, detalle) -> str:
 
 
 def eq_clave(nombre) -> str:
-    """_eqClave: «Meckis 12» = «Mek 12» · «PB 840 1» = «PB 1» · «V60 Nº1» = «V60 1» · «Servo-u» = «Servo U»."""
+    """_eqClave (svc_kaptus.gs:957), la única copia: también la usan kaptus_lote (`_kaptusAplicarEquipos`) y
+    kaptus_acciones. «Meckis 12» = «Mek 12» · «PB 840 1» = «PB 1» · «V60 Nº1» = «V60 1» · «Servo-u» = «Servo U»."""
     t = unicodedata.normalize("NFD", s(nombre).lower())
-    t = re.sub("[̀-ͯ]", "", t)
+    t = re.sub("[\u0300-\u036f]", "", t)
     t = re.sub(r"n\.?\s*[ºo°]\.?\s*", " ", t)
     t = re.sub(r"[-_]", " ", t)
     t = js.recortar(re.sub(r"\s+", " ", t))
+
+    def n(x):
+        return js.numero(int(x))  # el número como lo escribe JS (1e+22 pasado 2^53)
+
     m = re.fullmatch(r"(meckis|mekics|mekic|mek)\s*([0-9]+)", t)
     if m:
-        return "mek" + str(int(m.group(2)))
+        return "mek" + n(m.group(2))
     if re.fullmatch(r"pb\s*980(\s*[0-9]+)?", t):
         return "pb980"
     m = re.fullmatch(r"pb\s*840\s*([0-9]+)", t) or re.fullmatch(r"pb\s*([0-9]+)", t)
     if m:
-        return "pb" + str(int(m.group(1)))
+        return "pb" + n(m.group(1))
     m = re.fullmatch(r"airvo\s*2?\s+([0-9]+)", t) or re.fullmatch(r"airvo2\s*([0-9]+)", t)
     if m:
-        return "airvo" + str(int(m.group(1)))
+        return "airvo" + n(m.group(1))
     if re.fullmatch(r"servo\s*u", t):
         return "servou"
     m = re.fullmatch(r"([a-z]+)\s*([0-9]+)", re.sub(r"\s+(?=[0-9])", " ", t, count=1))
     if m:
-        return m.group(1) + str(int(m.group(2)))
+        return m.group(1) + n(m.group(2))
     return re.sub(r"\s+", "", t)
 
 

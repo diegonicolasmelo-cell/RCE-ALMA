@@ -13,6 +13,7 @@ from datetime import datetime
 
 from . import auditoria, camas, config, equipos, fechas, ids, js, repo, turnos
 from .camas import completa, con_candado, leer_donde, leer_todos, s, stat_iso, v
+from .kaptus_lote import firma_de, firmas_por_correo  # la única copia de _kaptusFirmaDe y _kaptusFirmasPorCorreo
 
 # Diseño 6.3: sin la fila en CONFIG, el celular no recibe nombres ni RUT (Diego: 'TRUE').
 NOMBRES_CELULAR_POR_DEFECTO = "FALSE"
@@ -37,36 +38,6 @@ _KAPTUS_DEST_MOTIVO = {
 # ---------------------------------------------------------------------------
 # Firma y auditoría
 # ---------------------------------------------------------------------------
-
-def _firma_norm(f) -> str:
-    """_pulseFirmaNorm."""
-    return js.recortar(s(f)).upper()
-
-
-def firmas_por_correo() -> dict:
-    """_kaptusFirmasPorCorreo: correo → firma y '@firma:<FIRMA>' → firma, de KINESIOLOGOS."""
-    m = {}
-    try:
-        for k in repo.leer("KINESIOLOGOS"):
-            c = js.recortar(s(k.get("EMAIL"))).lower()
-            if js.verdad(k.get("FIRMA")):
-                m["@firma:" + _firma_norm(k["FIRMA"])] = _firma_norm(k["FIRMA"])
-                if c:
-                    m[c] = _firma_norm(k["FIRMA"])
-    except Exception:  # noqa: BLE001 — sin dotación: firma genérica
-        pass
-    return m
-
-
-def firma_de(it: dict, firmas: dict) -> str:
-    """_kaptusFirmaDe: 1º el correo en KINESIOLOGOS.EMAIL; 2º las iniciales, si esa FIRMA existe; si no 'KAPTUS'."""
-    it = it if isinstance(it, dict) else {}
-    por_correo = firmas.get(js.recortar(s(it.get("autor"))).lower())
-    if js.verdad(por_correo):
-        return por_correo
-    ini = _firma_norm(s(it.get("firma")))
-    return (ini and firmas.get("@firma:" + ini)) or "KAPTUS"
-
 
 def pulse_auditar(firma, accion, resumen, *, ahora) -> None:
     """_pulseAuditar: AUDIT_LOG con usuario 'pulse' y entidad 'PULSE'."""

@@ -239,3 +239,20 @@ def test_correcciones_eventos():
          "recibido": "2026-07-01 10:05:00"}]
     assert [c["id"] for c in ka.correcciones_eventos({"desde": "2026-07-01 10:05:00"}, ahora=AHORA)["correcciones"]] \
         == ["corr-0"]
+
+
+def test_una_sola_copia_de_firma_y_clave_de_equipo():
+    """La firma (`_kaptusFirmaDe`, `_kaptusFirmasPorCorreo`) vive en kaptus_lote y la clave de equipo (`_eqClave`) en
+    equipos: los demás módulos las importan, no las copian."""
+    from rce.logica import equipos, kaptus_lote as kl
+    assert ka.firma_de is kl.firma_de and ka.firmas_por_correo is kl.firmas_por_correo
+    assert kl.eq_clave is equipos.eq_clave
+    assert equipos.eq_clave("PB 840 " + "9" * 22) == "pb1e+22"  # el número como lo escribe JS
+
+
+@con_base
+def test_firmas_sin_kinesiologos_no_lanza(monkeypatch):
+    def falla(hoja):
+        raise LookupError(hoja)
+    monkeypatch.setattr(repo, "leer", falla)
+    assert ka.firmas_por_correo() == {}

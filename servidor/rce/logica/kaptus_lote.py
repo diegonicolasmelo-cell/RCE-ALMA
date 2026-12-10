@@ -32,6 +32,7 @@ from django.db import transaction
 from rce.enrutador import ALIAS
 
 from . import auditoria, candado, config, fechas, js, repo
+from .equipos import eq_clave  # noqa: F401 — la única copia de _eqClave; se usa aquí y se reexporta
 
 registro_log = logging.getLogger("rce")
 
@@ -384,21 +385,26 @@ def _firma_norm(f) -> str:
 
 
 def firmas_por_correo() -> dict:
-    """_kaptusFirmasPorCorreo: correo → firma y '@firma:XXX' → firma, de KINESIOLOGOS."""
+    """_kaptusFirmasPorCorreo, la única copia (la importa kaptus_acciones): correo → firma y '@firma:XXX' → firma, de
+    KINESIOLOGOS. Sin dotación legible, {} (firma genérica)."""
     m = {}
-    for k in repo.leer("KINESIOLOGOS"):
-        correo = js.recortar(_t(k.get("EMAIL"))).lower()
-        if js.verdad(k.get("FIRMA")):
-            m["@firma:" + _firma_norm(k["FIRMA"])] = _firma_norm(k["FIRMA"])
-            if correo:
-                m[correo] = _firma_norm(k["FIRMA"])
+    try:
+        for k in repo.leer("KINESIOLOGOS"):
+            correo = js.recortar(_t(k.get("EMAIL"))).lower()
+            if js.verdad(k.get("FIRMA")):
+                m["@firma:" + _firma_norm(k["FIRMA"])] = _firma_norm(k["FIRMA"])
+                if correo:
+                    m[correo] = _firma_norm(k["FIRMA"])
+    except Exception:  # noqa: BLE001 — sin dotación: firma genérica
+        pass
     return m
 
 
 def firma_de(it, firmas: dict) -> str:
-    """_kaptusFirmaDe (:284): 1º el correo en KINESIOLOGOS; 2º las iniciales, si esa firma existe; si no, KAPTUS."""
+    """_kaptusFirmaDe (:284), la única copia: 1º el correo en KINESIOLOGOS; 2º las iniciales, si esa firma existe;
+    si no, KAPTUS."""
     por_correo = firmas.get(js.recortar(_t(_campo(it, "autor"))).lower())
-    if por_correo:
+    if js.verdad(por_correo):
         return por_correo
     ini = _firma_norm(_t(_campo(it, "firma")))
     return (firmas.get("@firma:" + ini) if ini else None) or "KAPTUS"
@@ -561,36 +567,6 @@ def aplicar_traslado(it, n_camas, firmas, *, ahora) -> dict:
     firma = firma_de(it, firmas)
     r = _camas().mover_a_cama_vacia(str(desde), str(hasta), {"firma": firma, "email": ""}, ahora=ahora)
     return {"ok": True} if isinstance(r, dict) and js.verdad(r.get("ok")) else {"ok": False, "motivo": "TRASLADO_FALLO"}
-
-
-def eq_clave(nombre) -> str:
-    """_eqClave (:957): «Meckis 12» = «Mek 12», «PB 840 1» = «PB 1», «V60 1» = «V60 Nº1», «Servo U» = «Servo-u»…"""
-    t = unicodedata.normalize("NFD", _t(nombre).lower())
-    t = re.sub("[̀-ͯ]", "", t)
-    t = re.sub(r"n\.?\s*[ºo°]\.?\s*", " ", t)
-    t = re.sub(r"[-_]", " ", t)
-    t = js.recortar(re.sub(r"\s+", " ", t))
-
-    def n(x):
-        return js.numero(int(x))
-
-    m = re.fullmatch(r"(meckis|mekics|mekic|mek)\s*([0-9]+)", t)
-    if m:
-        return "mek" + n(m.group(2))
-    if re.fullmatch(r"pb\s*980(\s*[0-9]+)?", t):
-        return "pb980"
-    m = re.fullmatch(r"pb\s*840\s*([0-9]+)", t) or re.fullmatch(r"pb\s*([0-9]+)", t)
-    if m:
-        return "pb" + n(m.group(1))
-    m = re.fullmatch(r"airvo\s*2?\s+([0-9]+)", t) or re.fullmatch(r"airvo2\s*([0-9]+)", t)
-    if m:
-        return "airvo" + n(m.group(1))
-    if re.fullmatch(r"servo\s*u", t):
-        return "servou"
-    m = re.fullmatch(r"([a-z]+)\s*([0-9]+)", re.sub(r"\s+(?=[0-9])", " ", t, count=1))
-    if m:
-        return m.group(1) + n(m.group(2))
-    return re.sub(r"\s+", "", t)
 
 
 def aplicar_equipos(id_cama, lista, firma, *, ahora) -> dict:

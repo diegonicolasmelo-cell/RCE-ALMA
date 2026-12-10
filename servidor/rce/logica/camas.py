@@ -56,12 +56,15 @@ MARCA_SIN_PID = "sin-pid:"
 def pid_coincide(pid_cliente, cama: "dict | None", id_cama) -> bool:
     """¿El paciente que manda la pantalla es el de la cama? Una cama ocupada SIN PATIENT_ID (ingreso antiguo o por el
     celular; M2 de la revisión del PR #68) se nombra con el marcador `sin-pid:<idCama>`: vale solo si esa misma cama
-    sigue sin PATIENT_ID bajo el candado. Así no queda inoperable desde la pantalla y un marcador nunca calza con un
+    sigue ocupada y sin PATIENT_ID bajo el candado. Límite: el marcador nombra la cama, no al paciente; dos ingresos
+    seguidos sin PATIENT_ID en la misma cama no se distinguen (H2). Así no queda inoperable desde la pantalla y un marcador nunca calza con un
     paciente real ni con otra cama."""
     pid = js.recortar(js.texto(pid_cliente))
     actual = js.recortar(s((cama or {}).get("PATIENT_ID")))
     if pid == MARCA_SIN_PID + js.recortar(js.texto(id_cama)):
-        return cama is not None and actual == ""
+        # H1 de la segunda revisión: una cama LIBRE también tiene PATIENT_ID vacío; el marcador exige que siga ocupada.
+        # (DESEGRESAR compara contra la fila del archivo, sin OCUPADA: ahí basta el PATIENT_ID vacío.)
+        return cama is not None and actual == "" and config.es_verdadero(cama.get("OCUPADA", True))
     return actual != "" and pid == actual
 
 

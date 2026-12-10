@@ -264,6 +264,39 @@ def test_intercambiar_con_una_cama_sin_pid(pantalla):
 
 
 @con_bases
+def test_el_marcador_no_vale_en_una_cama_libre(pantalla):
+    """H1 de la segunda revisión: la cama 3 está libre (PATIENT_ID vacío); el marcador no la habilita."""
+    antes = _foto()
+    r = pantalla.api("LIMPIAR_CAMA", {"idCama": "3", "patientId": "sin-pid:3"})
+    assert r["ok"] is False, r
+    r = pantalla.api("INTERCAMBIAR_CAMAS", {"idCamaA": "1", "idCamaB": "3", "patientIdA": A, "patientIdB": "sin-pid:3"})
+    assert r["ok"] is False, r
+    assert _foto() == antes
+
+
+@con_bases
+def test_marcador_cruzado_en_intercambiar(pantalla):
+    """El marcador de la cama 4 en el campo de la cama 1 (con paciente) o al revés no vale."""
+    antes = _foto()
+    for a, b in (("sin-pid:4", "sin-pid:4"), (A, "sin-pid:1")):
+        r = pantalla.api("INTERCAMBIAR_CAMAS", {"idCamaA": "1", "idCamaB": "4", "patientIdA": a, "patientIdB": b})
+        assert r["ok"] is False, (a, b, r)
+    assert _foto() == antes
+
+
+@con_bases
+@pytest.mark.parametrize("pid", ["", "   ", 7, ["x"], {"a": 1}, None, False])
+@pytest.mark.parametrize("accion,datos", [("GSA_PEGAR", {"idCama": "1", "valores": {"PH": 7.3}}),
+                                          ("GUARDAR_METAS", {"idCama": "1", "metas": {}}),
+                                          ("DAR_ALTA", {"idCama": "1", "motivoEgreso": "Alta"})])
+def test_pid_hostil_desde_la_pantalla(pantalla, accion, datos, pid):
+    antes = _foto()
+    r = pantalla.api(accion, {**datos, "patientId": pid})
+    assert r["ok"] is False, r
+    assert _foto() == antes
+
+
+@con_bases
 def test_gas_en_cama_sin_pid_sigue_rechazado(pantalla):
     """Un gas necesita un paciente: el marcador no lo habilita."""
     r = pantalla.api("GSA_PEGAR", {"idCama": "4", "patientId": "sin-pid:4", "valores": {"PH": 7.3}})

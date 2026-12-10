@@ -106,7 +106,8 @@ export function App() {
     void (async () => {
       const guardada = sesionVigente(await leerMeta<SesionGuardada>(servicios.db, CLAVE_SESION));
       const prof = guardada ? buscarProfesional(guardada.rut) : undefined;
-      if (prof) setSesion({ rut: prof.correo, nombre: tituloProfesional(prof), rol: prof.rol });
+      // Con Django, la sesión local no sobrevive al cambio de turno: hay que volver a entrar con la contraseña.
+      if (prof && !servicios.api.necesitaPin(prof.correo)) setSesion({ rut: prof.correo, nombre: tituloProfesional(prof), rol: prof.rol });
       await restaurarBorradores(servicios.db);
       setLista(true);
     })();

@@ -1640,6 +1640,102 @@ NODE_PATH=<carpeta con playwright> node e2e/rce-pantalla.cjs
 ```
 
 Queda para el bloque 4b: la batería de 102 guardias de navegador contra la página servida por Django.
+
+## La app Kaptus lee `servidor.json` y manda la sesión (bloque 5 de la etapa 4)
+
+Plan: `docs/superpowers/plans/2026-12-10-mudanza-etapa-4-contrato.md` (bloque 5); diseño 6.10 y 7.1. Casi todo vive en
+la app (`src/`); en el servidor solo se agregó `manage.py movil_ensayo` (servidor de ensayo para la e2e).
+
+### `servidor.json`
+- `public/servidor.json` (vite lo copia tal cual a `dist/`, así que se publica en GitHub Pages junto a la app, con el
+  mismo workflow de siempre). Hoy dice `"usar": "enlace"`: cada teléfono sigue con la dirección de su enlace de
+  configuración (el Apps Script de hoy). Nada cambia para el turno.
+- Forma: `{"formato": "kaptus-servidor/1", "usar": "enlace" | "<nombre>", "direcciones": {"<nombre>": "https://…"}}`.
+- La app (`src/datos/servidorJson.ts`, mismo patrón que `src/tens/datos/conexion.ts`) lo lee al arrancar (espera a lo
+  sumo 3 s), cada 10 minutos y al volver a la app; pide sin caché, sin cookies y sin seguir redirecciones. El service
+  worker no lo guarda (solo precarga js, css, html, png y svg).
+- **Para que uno alterado no mande los datos a otro lado:** tope de 4 KB; solo `https:`, sin usuario, puerto, consulta
+  ni fragmento; dominio y ruta exactos de una lista fija en el código (`DESTINOS_PERMITIDOS`: hoy solo
+  `kaptus.ficli.nexsecure.cl` + `/movil/exec`); una sola dirección mala en el archivo lo invalida entero. Si no
+  sirve (o no hay red), la app sigue con la última elección buena (guardada en el navegador y revisada otra vez al
+  leerla); si nunca hubo una, con la del enlace. El Apps Script no puede venir en el archivo (cualquiera publica uno
+  en `script.google.com`): solo se usa el del enlace que entregó coordinación.
+- `VITE_SERVIDOR_LOCAL=1` (solo en la e2e) acepta además `http://127.0.0.1|localhost` con la misma ruta. El build
+  publicado no lo trae.
+- Al cambiar de dirección la app deja de mandar la sesión del servidor anterior.
+- **Corte (7.1, paso 4):** un PR que cambia `"usar": "enlace"` por `"usar": "django"`; los teléfonos lo toman en
+  ≤10 minutos o al volver a abrir la app. **Vuelta atrás:** revertir ese PR.
+
+### Sesión del teléfono
+- `login` de Django devuelve `sesion` y `vence` (bloque 1). La app la guarda en el equipo (IndexedDB, meta
+  `sesionServidor`) y la manda en todo pedido con la llave de la app salvo `login` y `definirPin` (en el cuerpo de los
+  POST y como parámetro `sesion` en los GET de lectura y dotación); nunca con la llave de estación; vencida, no la manda.
+- Con el Apps Script de hoy (su `login` no devuelve sesión) no cambia nada.
+- Con un servidor que emite sesiones, la huella y la sesión local guardada ya no bastan después del cambio de turno
+  (09:00 / 21:00): se entra una vez con la contraseña por turno. Es lo que pide el diseño (6.5) y solo se nota cuando
+  los teléfonos hablen con Django.
+- Con la sesión exigida, Django no entrega la dotación sin sesión. Un teléfono nuevo (sin dotación guardada) entra
+  con el correo escrito tal cual y pide la dotación ya con la sesión del login.
+- `SESION_INVALIDA` en `sincronizar` no descarta nada: queda en la cola, reintenta con espera creciente y la app dice
+  «Tu sesión del turno terminó: sal y vuelve a entrar con tu contraseña».
+
+### Cómo y cuándo se enciende `MOVIL_EXIGIR_SESION`
+Sigue **apagado** (decisión 1 del plan). Se enciende cuando todos los teléfonos la mandan:
+1. Publicada esta versión de la app y hecho el corte, cada teléfono la toma al abrirse (el service worker se actualiza
+   solo; `registerType: autoUpdate`).
+2. Esperar al menos un turno completo de cada equipo (T1 a T4) usando Django: con la huella vencida en cada cambio de
+   turno, toda persona que anota entra al menos una vez con su contraseña y queda con sesión.
+3. Comprobar que ya nadie llega sin sesión. Hoy el servidor no lo cuenta: hace falta una medición (por ejemplo, un
+   contador de pedidos con llave de la app y sin `sesion` en `MOVIL_AUDITORIA` o en el log, sin datos del pedido).
+   Queda pendiente; sin ella, encender es a ciegas.
+4. Manuel pone `MOVIL_EXIGIR_SESION=1` en el `.env` y reinicia. Lo que un teléfono sin sesión mande queda en su cola
+   (no se pierde) hasta que la persona vuelva a entrar con su contraseña. Volver atrás: quitar la variable y reiniciar.
+
+### `OCUPADO_REINTENTAR` (7.1, paso 2): comprobado
+`src/datos/sync.ts` no descarta el registro: cualquier error que no sea `SOLO_LECTURA`, `SOLO_MEDICO` o
+`PAYLOAD_CON_IDENTIDAD` lo deja pendiente con `intentos + 1` y espera creciente (2 s, 4 s, 8 s… tope 5 min). No hizo
+falta arreglar nada. Lo fijan `src/datos/sync.test.ts` (`OCUPADO_REINTENTAR` y `SESION_INVALIDA`, tres respuestas
+seguidas y después sube) y la e2e contra Django (el primer `sincronizar` con datos recibe `OCUPADO_REINTENTAR`, el
+episodio sigue pendiente en la cola y llega a Django en un reintento).
+
+### e2e de la app contra Django
+```bash
+npm ci
+NODE_PATH=/ruta/a/otro-proyecto/node_modules npm run e2e:django   # o: E2E_SERVIDOR=django node e2e/flujo.cjs
+```
+Arma la app en `dist-e2e-django/` con `VITE_SERVIDOR_LOCAL=1`, levanta `servidor/.venv/bin/python manage.py
+movil_ensayo` (`DEBUG=1`, bases SQLite temporales, dotación inventada `@ensayo.test`, `MOVIL_EXIGIR_SESION=1` para
+probar lo más estricto) y recorre: el enlace apunta a una dirección que no responde y `servidor.json` lleva al
+teléfono a Django; entrar sin dotación guardada; la sesión en lecturas y `sincronizar`; un ingreso que llega a Django
+pese a un `OCUPADO_REINTENTAR`; un `servidor.json` con otro dominio que se ignora. `movil_ensayo` se niega sin `DEBUG`.
+
+### Decisiones tomadas sin preguntar (bloque 5)
+1. `servidor.json` elige **una** dirección (`usar`); no hay cambio automático a otra si la elegida no responde (dos
+   servidores recibiendo a la vez partirían los datos). El Apps Script es «el del enlace», no una dirección del archivo.
+2. Si el archivo no sirve, la app no vuelve sola al enlace: sigue con la última elección buena (diseño: «si falla,
+   la última dirección buena»).
+3. Con un servidor que emite sesiones, la huella pide la contraseña una vez por turno (ver arriba).
+4. La sesión va en la URL de los GET (lectura y dotación), como ya va la llave: el servidor la lee de los parámetros.
+   Moverla a un POST o a una cabecera es un cambio del servidor y de la app; queda para la revisión de seguridad.
+
+### Hallazgos para Manuel y Diego
+- **La llave de la app y el corte por `servidor.json`.** `servidor.json` solo mueve la dirección; la llave que manda
+  el teléfono sigue siendo la de su enlace (la de hoy). El diseño (6.6) dice que Django tiene una llave nueva y que la
+  de hoy no se reutiliza. Las dos cosas no caben juntas: o `MOVIL_LLAVE_HASH` es la huella de la llave de hoy durante
+  la transición (contra 6.6), o el corte reparte un enlace nuevo a cada teléfono (y `servidor.json` sirve solo para la
+  vuelta atrás). Lo deciden Manuel y Diego antes del corte.
+- **PIN temporal (decisión 22 del bloque 1): la app de hoy NO lo deja usar.** Al definir el primer PIN manda siempre
+  `pinActual: ""` (`src/celular/Login.tsx`, `definir`). Con `MOVIL_PRIMER_PIN=temporal` el primer ingreso responde
+  `PIN_ACTUAL_INCORRECTO`. Opciones: el corte usa `libre` durante el enrolamiento, o la app pide el PIN temporal en
+  esa pantalla (cambio chico, no hecho aquí).
+
+- **Antes de encender `MOVIL_EXIGIR_SESION`** (revisión de seguridad del PR #62, 10-dic-2026; los tres MEDIO solo
+  pesan con la sesión exigida): (1) en los GET la sesión viaja en la URL y el access log del hosting la guarda:
+  aceptarla por cabecera o POST también en lecturas, o quitar la consulta del log de `/movil/exec`; (2) «Salir» en
+  `src/celular/Celular.tsx` solo hace `setSesion(null)`: debe llamar `api.olvidarSesion()` para que el token de una
+  persona no siga en el teléfono compartido; (3) mientras esté apagado, «contraseña una vez por turno» lo hace solo
+  el cliente. Menor: el tope de 4 KB de `servidor.json` se aplica después de descargarlo.
+
 ## Pulse: retirado (bloque 3 de la etapa 4)
 
 **Retirado por decisión de Manuel, 10-dic-2026** («Pulse está descartado, lo podemos eliminar»; responde la pregunta

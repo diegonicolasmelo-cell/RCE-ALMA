@@ -62,6 +62,11 @@ export function Login() {
     setError(null);
     const prof = buscarProfesional(h.correo);
     if (!prof) return setError("Esa persona ya no está en la hoja «usuarios»: entra con correo y contraseña.");
+    // Django entrega una sesión por turno (mudanza, bloque 5): la huella no la renueva, la contraseña sí.
+    if (api.necesitaPin(prof.correo)) {
+      setRut(prof.correo);
+      return setError("Empieza un turno nuevo: entra una vez con tu contraseña. Después la huella vuelve a servir hasta el cambio de turno.");
+    }
     setCargando(true);
     const r = await verificarHuella(h);
     setCargando(false);
@@ -96,6 +101,20 @@ export function Login() {
       estado = await refrescarDotacion(db, api);
       setCargando(false);
       prof = buscarUsuario(rut);
+    }
+    // Django con la sesión exigida no entrega la dotación sin sesión: un teléfono nuevo (sin dotación guardada) entra
+    // con el correo escrito tal cual y pide la dotación ya con la sesión del login.
+    if (!prof && estado === "otro:SESION_INVALIDA" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rut.trim())) {
+      setCargando(true);
+      const r = await api.login(rut.trim().toLowerCase(), pin);
+      if (r.ok) {
+        estado = await refrescarDotacion(db, api);
+        prof = buscarProfesional(r.correo);
+      }
+      setCargando(false);
+      if (!r.ok && r.error === "PIN_NO_DEFINIDO") return setError("Es tu primer ingreso y este teléfono aún no tiene la lista de la unidad: define tu contraseña en un teléfono que ya la tenga y vuelve a intentarlo aquí.");
+      if (!r.ok) return setError(r.error === "PIN_INCORRECTO" ? "Contraseña incorrecta." : "No se pudo ingresar.");
+      if (prof) return abrirSesion(prof);
     }
     if (!prof) {
       return setError(

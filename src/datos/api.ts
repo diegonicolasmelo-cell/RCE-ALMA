@@ -52,14 +52,46 @@ export interface DatosNube {
 }
 
 export type ResultadoLogin =
-  | { readonly ok: true; readonly correo: string }
+  | { readonly ok: true; readonly correo: string; readonly sesion?: SesionServidor }
   | { readonly ok: false; readonly error: string };
+
+/**
+ * Sesion de turno que entrega `login` de Django (`/movil/exec`, bloque 1 de la mudanza). El Apps Script de hoy no la
+ * entrega. La app la guarda y la manda en cada pedido con la llave de la app (salvo login y definirPin); el servidor
+ * la exige solo con MOVIL_EXIGIR_SESION encendido.
+ */
+export interface SesionServidor {
+  readonly correo: string;
+  /** 64 hex; en el servidor queda solo su huella. */
+  readonly token: string;
+  /** ISO: el proximo cambio de turno (09:00 o 21:00). */
+  readonly vence: string;
+}
+
+/** Lo que se guarda en el equipo: si este servidor emite sesiones y la ultima que entrego. */
+export interface EstadoSesionServidor {
+  readonly emite: boolean;
+  readonly sesion: SesionServidor | null;
+}
+
+export const sesionValida = (s: unknown): s is SesionServidor =>
+  typeof s === "object" && s !== null &&
+  typeof (s as SesionServidor).correo === "string" && (s as SesionServidor).correo !== "" &&
+  typeof (s as SesionServidor).token === "string" && /^[0-9a-f]{64}$/.test((s as SesionServidor).token) &&
+  typeof (s as SesionServidor).vence === "string" && Number.isFinite(Date.parse((s as SesionServidor).vence));
 
 export type Resultado<T> = ({ readonly ok: true } & T) | { readonly ok: false; readonly error: string };
 
 export interface ClienteApi {
   /** Si no hay servidor (modo demostracion), los datos viven solo en el dispositivo. */
   readonly local: boolean;
+  /**
+   * ¿Hace falta entrar con la contrasena (no basta la huella ni la sesion local guardada)? Si: cuando este servidor
+   * emite sesiones y no hay una vigente de esa persona. Con el Apps Script de hoy (no emite) siempre es no.
+   */
+  necesitaPin(correo: string, ahora?: number): boolean;
+  /** Deja de mandar la sesion guardada (otra persona entro en el equipo, o cambio la direccion del servidor). */
+  olvidarSesion(opciones?: { readonly tambienEmite?: boolean }): void;
   /** El profesional se identifica por su correo; la contrasena se compara en el servidor. */
   login(correo: string, pin: string): Promise<ResultadoLogin>;
   definirPin(correo: string, pinActual: string, pinNuevo: string): Promise<{ ok: boolean; error?: string }>;
@@ -105,10 +137,9 @@ export interface ClienteApi {
 // HTTP
 // ---------------------------------------------------------------------------
 
-export interface ConfigHttp {
-  readonly url: string;
-  readonly appToken: string;
-  readonly stationToken: string | null;
+export interface ConfigHttp extends ConfigRemota {
+  /** La direccion, o una funcion que la da en cada pedido (`servidor.json` puede cambiarla sin recargar). */
+  readonly url: string | (() => string);
   readonly timeoutMs?: number;
 }
 
@@ -125,6 +156,7 @@ export interface Transporte {
 
 export function crearApiHttp(cfg: ConfigHttp, fetchImpl: typeof fetch = fetch): ClienteApi {
   const timeoutMs = cfg.timeoutMs ?? 20_000;
+  const direccion = (): string => (typeof cfg.url === "function" ? cfg.url() : cfg.url);
 
   async function pedir(init: (signal: AbortSignal) => Promise<Response>): Promise<Obj> {
     const ctrl = new AbortController();
@@ -148,7 +180,7 @@ export function crearApiHttp(cfg: ConfigHttp, fetchImpl: typeof fetch = fetch): 
 
   const post = (cuerpo: Obj): Promise<Obj> =>
     pedir((signal) =>
-      fetchImpl(cfg.url, {
+      fetchImpl(direccion(), {
         signal,
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -158,7 +190,7 @@ export function crearApiHttp(cfg: ConfigHttp, fetchImpl: typeof fetch = fetch): 
     );
 
   const get = (params: Record<string, string>): Promise<Obj> =>
-    pedir((signal) => fetchImpl(`${cfg.url}?${new URLSearchParams(params).toString()}`, { redirect: "follow", signal }));
+    pedir((signal) => fetchImpl(`${direccion()}?${new URLSearchParams(params).toString()}`, { redirect: "follow", signal }));
 
   return crearApiRemota({ post, get }, cfg);
 }
@@ -177,17 +209,60 @@ export async function registrarLlavesPor(t: Transporte, huellas: HuellasLlaves):
   return r["ok"] === true ? { ok: true } : { ok: false, error: typeof r["error"] === "string" ? (r["error"] as string) : "ERROR_DESCONOCIDO" };
 }
 
+export interface ConfigRemota {
+  readonly appToken: string;
+  readonly stationToken: string | null;
+  /** La sesion guardada en el equipo al arrancar. */
+  readonly sesionInicial?: EstadoSesionServidor;
+  /** Se llama cada vez que cambia la sesion, para guardarla en el equipo. */
+  readonly alCambiarSesion?: (estado: EstadoSesionServidor) => void;
+  readonly ahora?: () => number;
+}
+
 /** El cliente de la API sobre cualquier transporte. Los tokens viajan en cada peticion. */
-export function crearApiRemota(t: Transporte, cfg: { readonly appToken: string; readonly stationToken: string | null }): ClienteApi {
-  const { post, get } = t;
+export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
   const errorDe = (r: Obj): string => (typeof r["error"] === "string" ? (r["error"] as string) : "ERROR_DESCONOCIDO");
+  const reloj = cfg.ahora ?? Date.now;
+  let estado: EstadoSesionServidor = {
+    emite: cfg.sesionInicial?.emite === true,
+    sesion: sesionValida(cfg.sesionInicial?.sesion) ? cfg.sesionInicial.sesion : null
+  };
+  const cambiar = (nuevo: EstadoSesionServidor): void => {
+    estado = nuevo;
+    cfg.alCambiarSesion?.(nuevo);
+  };
+  // La sesion va con la llave de la app y solo mientras no vence. Nunca con la llave de estacion.
+  const conSesion = <T extends Obj>(x: T): T => {
+    const s = estado.sesion;
+    return s && Date.parse(s.vence) > reloj() && x["token"] === cfg.appToken ? { ...x, sesion: s.token } : x;
+  };
+  const post = (cuerpo: Obj): Promise<Obj> => t.post(cuerpo["accion"] === "login" || cuerpo["accion"] === "definirPin" ? cuerpo : conSesion(cuerpo));
+  const get = (params: Record<string, string>): Promise<Obj> => t.get(conSesion(params));
 
   return {
     local: false,
 
+    necesitaPin(correo, ahora = reloj()) {
+      const s = estado.sesion;
+      return estado.emite && !(s && s.correo === correo.trim().toLowerCase() && Date.parse(s.vence) > ahora);
+    },
+
+    olvidarSesion(opciones = {}) {
+      cambiar({ emite: opciones.tambienEmite ? false : estado.emite, sesion: null });
+    },
+
     async login(correo, pin) {
-      const r = await post({ token: cfg.appToken, accion: "login", correo, pin });
-      return r["ok"] === true ? { ok: true, correo: String(r["correo"] ?? correo) } : { ok: false, error: errorDe(r) };
+      const r = await t.post({ token: cfg.appToken, accion: "login", correo, pin });
+      if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
+      const quien = String(r["correo"] ?? correo);
+      const sesion = { correo: quien.trim().toLowerCase(), token: r["sesion"], vence: r["vence"] };
+      if (sesionValida(sesion)) {
+        cambiar({ emite: true, sesion });
+        return { ok: true, correo: quien, sesion };
+      }
+      // Un servidor sin sesiones (el Apps Script de hoy): no se manda la de otra persona.
+      if (estado.sesion) cambiar({ emite: estado.emite, sesion: null });
+      return { ok: true, correo: quien };
     },
 
     async definirPin(correo, pinActual, pinNuevo) {
@@ -384,6 +459,10 @@ export function crearApiLocal(): ClienteApi {
   const referencias = new Map<string, ReferenciaNube>();
   return {
     local: true,
+    necesitaPin() {
+      return false;
+    },
+    olvidarSesion() {},
     async login(correo, pin) {
       if (!buscarProfesional(correo)) return { ok: false, error: "USUARIO_NO_ENCONTRADO" };
       return pin.trim().toLowerCase() === PIN_DEMO.toLowerCase() ? { ok: true, correo } : { ok: false, error: "PIN_INCORRECTO" };

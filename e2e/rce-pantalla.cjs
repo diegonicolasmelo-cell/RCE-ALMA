@@ -6,8 +6,13 @@
  *
  * Levanta Django (servidor/.venv, DEBUG, dos SQLite temporales), siembra (e2e/rce-pantalla-sembrar.py) y con
  * Chromium: abre /rce/, entra con correo + PIN, ve las camas, guarda una evolución inventada por el api() de la
- * pantalla (el adaptador: cookie + CSRF + patientId), comprueba que una pestaña vieja se rechaza (4b), que el
- * <img onerror> sembrado NO se ejecuta con el adaptador y SÍ sin su neutralización (4c), y «Cambiar de persona».
+ * pantalla (el adaptador: cookie + CSRF + patientId), comprueba que una pestaña vieja se rechaza (4b), «Cambiar de
+ * persona» y el XSS almacenado (4c; revisión de seguridad del PR #64): las cargas sembradas en NOMBRE (comilla doble
+ * en title="…"), DIAGNOSTICO (<b onmouseover>), VIA_AEREA (<img onerror>), ID_CAMA (entidad &#39; dentro de
+ * onclick="mover('…')"), id y firma de una sugerencia y TEXTO_GENERADO de una evolución, pintadas por las funciones
+ * reales de Diego, NO se ejecutan con el filtro; con el filtro anterior (solo «<») SÍ las de comillas y entidades, y
+ * sin filtro todas. También la ida y vuelta: la ficha de identificación con O'Ryan y comillas se vuelve a guardar y
+ * queda igual en la base.
  * Necesita la copia congelada: `cd servidor && .venv/bin/python manage.py rce_pantalla_traer`.
  */
 const { spawn, execFileSync } = require("node:child_process");
@@ -38,6 +43,54 @@ async function esperar(pag, fn, arg, ms = 20000) {
   while (Date.now() < fin) { if (await pag.evaluate(fn, arg).catch(() => false)) return; await new Promise((r) => setTimeout(r, 150)); }
   throw new Error("No llegó a tiempo: " + String(fn).slice(0, 80));
 }
+// Dispara cada manejador en línea que nombre una marca __xss (lo que haría el mouse o un clic) y lee las marcas.
+const MARCAS = ["Nombre", "Dx", "Img", "Cama", "Sug", "Firma", "Texto"];
+async function sondear(pag) {
+  const disparar = () => pag.evaluate(() => {
+    for (const el of document.querySelectorAll("*")) {
+      for (const a of Array.from(el.attributes)) {
+        if (!/^on/i.test(a.name) || !/__xss/.test(a.value)) continue;
+        try { el.dispatchEvent(new Event(a.name.slice(2).toLowerCase(), { bubbles: false })); } catch (e) { /* sigue */ }
+      }
+    }
+  });
+  await disparar();
+  // Sugerencias (coordinación): la función real de Diego, con su caja.
+  await pag.evaluate(() => { if (!document.getElementById("sugCoordLista")) { const d = document.createElement("div");
+    d.id = "sugCoordLista"; d.style.display = "none"; document.body.appendChild(d); } sugCoordRender(); });
+  await pag.waitForTimeout(800);
+  await disparar();
+  // Evoluciones de un episodio archivado: TEXTO_GENERADO dentro de <pre>.
+  await pag.evaluate(() => { ARC_VIEW = [{ cama: "3", patientId: "pid-e2e-xss", nombre: "Archivado", cod: "", fEgreso: "" }]; arcDetalle(0); });
+  await pag.waitForTimeout(1200);
+  await disparar();
+  await pag.waitForTimeout(300);
+  return pag.evaluate((m) => Object.fromEntries(m.map((k) => [k, window["__xss" + k] || 0])), MARCAS);
+}
+// Abre /rce/ con el filtro cambiado (solo en el navegador de la prueba): «anterior» = el de 709a3ee (solo «<» de
+// etiqueta), «ninguno» = sin filtro.
+const FILTROS = {
+  anterior: "var neutralizar = function n(x) { if (typeof x === 'string') return x.replace(/<(?!\\/?b>)(?=[A-Za-z\\/!?])/g, '\\u2039'); " +
+    "if (Array.isArray(x)) return x.map(n); if (x && typeof x === 'object') { var o = {}; for (var k in x) o[k] = n(x[k]); return o; } return x; }, " +
+    "restaurar = function (x) { return x; };",
+  ninguno: "var neutralizar = function (x) { return x; }, restaurar = function (x) { return x; };",
+};
+async function abrirConFiltro(navegador, modo) {
+  const pag = await navegador.newPage();
+  let cambiado = false;
+  await pag.route(BASE + "/rce/", async (ruta) => {
+    const resp = await ruta.fetch();
+    const original = await resp.text();
+    const cuerpo = original.replace("var neutralizar = FILTRO.neutralizar, restaurar = FILTRO.restaurar;", FILTROS[modo]);
+    cambiado = cuerpo !== original;
+    await ruta.fulfill({ response: resp, body: cuerpo });
+  });
+  await pag.goto(BASE + "/rce/");
+  await pag.fill("#rceCorreo", CORREO); await pag.fill("#rcePin", PIN); await pag.click("#rceEntrar");
+  await esperar(pag, () => typeof DB !== "undefined" && DB.length === 4);
+  await pag.waitForTimeout(1000);
+  return { pag, cambiado };
+}
 const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__dirname, "rce-pantalla-sembrar.py"), "utf8")], extra);
 
 (async () => {
@@ -64,7 +117,7 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
     ok(true, "PIN errado: «Correo o PIN incorrecto»");
     await pagina.fill("#rcePin", PIN);
     await pagina.click("#rceEntrar");
-    await esperar(pagina, () => typeof DB !== "undefined" && DB.length === 3);
+    await esperar(pagina, () => typeof DB !== "undefined" && DB.length === 4);
     ok(!(await pagina.isVisible("#rceIng.on")), "entra con correo + PIN y se cierra el ingreso");
     await esperar(pagina, () => /Paciente/.test(document.querySelector("#bedGrid").innerText));
     ok(true, "ve las camas (cama 1 con su paciente en la grilla)");
@@ -74,10 +127,26 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
     ok(galleta && galleta.httpOnly && galleta.sameSite === "Strict", "cookie de sesión HttpOnly + SameSite=Strict");
     ok(await pagina.evaluate(() => !document.cookie.includes("rce_sesion")), "el JS de la página no ve la sesión");
 
-    // 4c: XSS almacenado (NOMBRE y DIAGNOSTICO con <img onerror>)
+    // 4c: XSS almacenado con el filtro (revisión del PR #64): ninguna carga se ejecuta
     await pagina.waitForTimeout(800);
-    ok(await pagina.evaluate(() => window.__xss === undefined), "4c: el <img onerror> sembrado NO se ejecuta");
-    ok(/‹img/.test(await pagina.innerText("#bedGrid")), "4c: se ve como texto («‹img…»)");
+    const conFiltro = await sondear(pagina);
+    ok(MARCAS.every((k) => conFiltro[k] === 0), "4c: con el filtro NINGUNA carga se ejecuta " + JSON.stringify(conFiltro));
+    const grilla = await pagina.innerText("#bedGrid");
+    ok(/‹img/.test(grilla) && /OʼRyan ＂Toto＂ DʼAngelo R&B/.test(grilla), "4c: se ven como texto («‹img…», «OʼRyan ＂Toto＂»)");
+    const titulo = await pagina.evaluate(() => document.querySelector(".pname").getAttribute("title"));
+    ok(/^＂ onmouseover=＂/.test(titulo || ""), "4c: la comilla doble de NOMBRE queda dentro de title=\"…\"");
+    await pagina.evaluate(() => { const m = document.getElementById("arcMod"); if (m) m.classList.remove("on");
+      const o = document.getElementById("ovl"); if (o) o.classList.remove("on"); });
+
+    // Ida y vuelta: la ficha de identificación (O'Ryan, comillas, &#39;, barra invertida) se vuelve a guardar igual
+    await pagina.evaluate(() => identAbrir("2"));
+    const enFicha = await pagina.inputValue("#idNombre");
+    ok(enFicha === "OʼRyan ＂Toto＂ DʼAngelo R&B", "ida y vuelta: la ficha muestra «" + enFicha + "»");
+    await pagina.evaluate(() => identGuardar());
+    await esperar(pagina, () => !document.getElementById("idMod").classList.contains("on"));
+    const guardada = JSON.parse(sembrar({ E2E_PASO: "leer_cama2" }).split("\n").find((l) => l.startsWith("{")));
+    ok(guardada.NOMBRE === guardada.esperado[0] && guardada.DIAGNOSTICO === guardada.esperado[1],
+      "ida y vuelta: NOMBRE y DIAGNOSTICO quedan exactos en la base (" + JSON.stringify([guardada.NOMBRE, guardada.DIAGNOSTICO]) + ")");
 
     // Guardar una evolución inventada por el api() de la pantalla
     const hoy = await pagina.evaluate(() => (typeof v === "function" && v("gDate")) || hoy());
@@ -106,19 +175,14 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
     const tras = await pagina.evaluate(() => fetch("/rce/api", { method: "POST", body: JSON.stringify({ accion: "WHOAMI", datos: {}, token: "" }) }).then((r) => r.json()));
     ok(tras.ok === false, "tras cambiar de persona el servidor ya no atiende la sesión anterior");
 
-    // 4c sin la neutralización del adaptador: el mismo dato SÍ se ejecuta (prueba de que el riesgo es real)
-    const otra = await navegador.newPage();
-    await otra.route(BASE + "/rce/", async (ruta) => {
-      const resp = await ruta.fetch();
-      const cuerpo = (await resp.text()).replace("var ETIQUETA = /<(?!\\/?b>)(?=[A-Za-z\\/!?])/g;", "var ETIQUETA = /(?!)/g;");
-      await ruta.fulfill({ response: resp, body: cuerpo });
-    });
-    await otra.goto(BASE + "/rce/");
-    await otra.fill("#rceCorreo", CORREO); await otra.fill("#rcePin", PIN); await otra.click("#rceEntrar");
-    await esperar(otra, () => typeof DB !== "undefined" && DB.length === 3);
-    await otra.waitForTimeout(1500);
-    const n = await otra.evaluate(() => window.__xss);
-    ok(n > 0, `4c: sin la neutralización el <img onerror> SÍ se ejecuta (${n} veces) — la mitigación hace falta`);
+    // 4c sin el arreglo: con el filtro anterior (solo «<») SÍ corren las de comillas y entidades; sin filtro, todas
+    const ant = await abrirConFiltro(navegador, "anterior");
+    const sinArreglo = await sondear(ant.pag);
+    ok(ant.cambiado && sinArreglo.Nombre > 0 && sinArreglo.Cama > 0 && sinArreglo.Sug > 0,
+      "4c: con el filtro ANTERIOR (709a3ee) SÍ se ejecutan NOMBRE con comilla, ID_CAMA con &#39; y el id de la sugerencia " + JSON.stringify(sinArreglo));
+    const nada = await abrirConFiltro(navegador, "ninguno");
+    const sinFiltro = await sondear(nada.pag);
+    ok(nada.cambiado && MARCAS.every((k) => sinFiltro[k] > 0), "4c: SIN filtro se ejecutan TODAS " + JSON.stringify(sinFiltro));
     ok(errores.length === 0, "sin errores de JS en la página" + (errores.length ? ": " + errores.slice(0, 2).join(" | ") : ""));
   } finally {
     await navegador.close();

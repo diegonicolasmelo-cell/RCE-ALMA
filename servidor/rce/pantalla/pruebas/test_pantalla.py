@@ -75,6 +75,8 @@ def test_pagina_con_adaptador_y_cabeceras(client, indice, reloj_fijo):
     html = r.content.decode()
     assert html.index("function api(){}") < html.index('id="rce-adaptador-cfg"') < html.index("</body>")
     assert "fetch(url" in html and "'/rce/api'" in html
+    # El filtro (revisión del PR #64) va antes que el adaptador, que lo usa al cargar.
+    assert html.index("raiz.__rceFiltro = filtro") < html.index("var FILTRO = window.__rceFiltro") < html.index("</body>")
     cfg = json.loads(html.split('id="rce-adaptador-cfg">')[1].split("</script>")[0])
     assert cfg["sesion"] is None and cfg["csrf"] and cfg["minutosSinUso"] == 15
     csp = r["Content-Security-Policy"]
@@ -92,6 +94,20 @@ def test_sin_copia_o_con_huella_distinta_no_se_sirve(client, indice, reloj_fijo)
     indice.unlink()
     pagina._cache.clear()
     assert client.get("/rce/").status_code == 503
+
+
+def test_filtro_en_node():
+    """La prueba unitaria del filtro de la pantalla (filtro_prueba.cjs: catálogo de cargas en texto, atributo, cadena
+    JS dentro de un manejador y URL; con y sin el arreglo; ida y vuelta exacta). Revisión del PR #64, GRAVE 1."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("sin node en esta máquina")
+    prueba = Path(__file__).resolve().parent / "filtro_prueba.cjs"
+    r = subprocess.run([node, "--test", str(prueba)], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, (r.stdout[-4000:], r.stderr[-2000:])
 
 
 def test_la_huella_anotada_es_la_version_congelada_de_diego():
@@ -223,6 +239,22 @@ def test_token_del_cuerpo_convive_y_se_apaga(client, equipo, reloj_fijo, setting
     assert _api(client, "WHOAMI", token=token_movil)["ok"] is True
     settings.RCE_API_TOKEN_CUERPO = False
     assert _api(client, "WHOAMI", token=token_movil)["codigo"] == "NO_AUTORIZADO"
+
+
+def test_token_del_cuerpo_apagado_por_defecto():
+    """Revisión del PR #64 (M1): sin la variable en el .env, /rce/api acepta solo la cookie de la pantalla (un token
+    del celular en el cuerpo saltaría la cookie HttpOnly, el CSRF y los 15 minutos sin uso). Se lee el valor de
+    kaptus/settings.py en un proceso aparte, sin el .env ni los ajustes de pruebas (que lo encienden)."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    entorno = {k: v for k, v in os.environ.items() if not k.startswith(("RCE_", "DJANGO_"))}
+    entorno.update(DEBUG="true", RCE_API_TOKEN_CUERPO="")
+    salida = subprocess.run([sys.executable, "-c", "import kaptus.settings as s; print(s.RCE_API_TOKEN_CUERPO)"],
+                            cwd=Path(__file__).resolve().parents[3], env=entorno, capture_output=True, text=True,
+                            check=True).stdout.strip()
+    assert salida == "False"
 
 
 @con_bases

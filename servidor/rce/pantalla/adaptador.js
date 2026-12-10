@@ -10,8 +10,10 @@
  * 3. Agrega el paciente que la pantalla tiene a la vista (patientId / PATIENT_ID) en EVAL_REGISTRAR,
  *    EPISODIO_ESCALA, ANEXAR_EVENTO y GUARDAR_EVOLUCION cuando la pantalla no lo manda: así el servidor rechaza
  *    una pestaña vieja (la cama ya tiene otro paciente).
- * 4. Neutraliza en las respuestas todo «<» que abre una etiqueta (salvo <b> y </b>, que Django manda a propósito):
- *    queda «‹». La pantalla de Diego pinta varios campos con innerHTML sin escapar (XSS almacenado).
+ * 4. Filtra lo que llega y lo que sale (filtro.js, revisión del PR #64): en cada texto de una respuesta cambia los
+ *    caracteres que rompen HTML o JS (< " ' ` \ & y «javascript:») por otros de aspecto parecido, y en lo que la
+ *    pantalla manda los devuelve a su original. La pantalla de Diego pinta varios campos con innerHTML y dentro de
+ *    onclick="…('…')" sin escapar (XSS almacenado); así ninguno se ejecuta y el dato vuelve a la base sin cambios.
  * Nada de esto escribe datos en el navegador ni guarda el PIN. */
 (function () {
   'use strict';
@@ -23,14 +25,9 @@
   var pendiente = null;                   // {promesa, resolver, correo} mientras el ingreso está abierto
   var arrancado = false;
 
-  // ── 4. Neutralizar etiquetas en lo que llega del servidor ───────────────────────────────────────────────
-  var ETIQUETA = /<(?!\/?b>)(?=[A-Za-z\/!?])/g;
-  function neutralizar(x) {
-    if (typeof x === 'string') return x.indexOf('<') < 0 ? x : x.replace(ETIQUETA, '‹');
-    if (Array.isArray(x)) { for (var i = 0; i < x.length; i++) x[i] = neutralizar(x[i]); return x; }
-    if (x && typeof x === 'object') { for (var k in x) if (Object.prototype.hasOwnProperty.call(x, k)) x[k] = neutralizar(x[k]); return x; }
-    return x;
-  }
+  // ── 4. Filtro de lo que llega y lo que sale (filtro.js, inyectado justo antes que este archivo) ──────────────
+  var FILTRO = window.__rceFiltro;
+  var neutralizar = FILTRO.neutralizar, restaurar = FILTRO.restaurar;
   window.__rceNeutralizar = neutralizar;
 
   // ── 3. El paciente que la pantalla tiene a la vista ──────────────────────────────────────────────────────
@@ -86,7 +83,7 @@
                  (r.codigo === 'NO_AUTORIZADO' && /Sesi[oó]n no v[aá]lida/i.test(String(r.error || ''))));
   }
   function apiDjango(accion, datos) {
-    return postJson('/rce/api', { accion: accion, datos: completar(accion, datos || {}), token: '' }, true).then(function (r) {
+    return postJson('/rce/api', { accion: accion, datos: restaurar(completar(accion, datos || {})), token: '' }, true).then(function (r) {
       r = neutralizar(r);
       if (r && r.ok) return r.data;
       if (sinSesion(r) && accion !== 'GET_LOGIN_INFO') {

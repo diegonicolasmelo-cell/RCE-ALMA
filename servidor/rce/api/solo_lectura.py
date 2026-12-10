@@ -4,7 +4,7 @@ Con él encendido NINGUNA escritura entra por las puertas de Django, y la pantal
 - `POST /rce/api`: toda acción que no esté en LECTURAS responde `{ok:false, codigo:'SOLO_LECTURA'}` antes de
   autenticar y sin escribir. La lista es de permitidas (lo que no está, se corta): una acción nueva de Diego queda
   cortada hasta que alguien la declare lectura.
-- `/movil/exec`: las acciones del celular que escriben responden `OCUPADO_REINTENTAR` (la app de hoy deja el
+- `/movil/exec`: toda acción del celular que no esté en MOVIL_LECTURAS responde `OCUPADO_REINTENTAR` (la app de hoy deja el
   registro en su cola y reintenta: diseño 7.1, paso 2). login, definirPin y las lecturas siguen.
 - `POST /rce/gases`: el importador del laboratorio responde SOLO_LECTURA (el robot reintenta en su próxima corrida).
 Las lecturas solo escriben lo que no es dato clínico: el registro de accesos (6.3), AUDIT_LOG de GENERAR_REM y la
@@ -15,15 +15,43 @@ CODIGO = "SOLO_LECTURA"
 MENSAJE = ("El RCE está en modo de solo lectura (cambio de servidor en curso): no se guardó nada. "
            "Anota lo que ibas a registrar y vuelve a intentarlo en unos minutos.")
 
-# Acciones de api.gs que no escriben datos clínicos (las 44 GET_* y las de abajo).
+# Lista de PERMITIDAS, por nombre exacto (revisión del PR #64, M2): antes bastaba el prefijo GET_, y una acción nueva
+# llamada GET_ algo pasaba aunque escribiera. Ahora cada acción de api.gs está en LECTURAS o en ESCRITURAS
+# (rce/api/pruebas/test_solo_lectura.py falla si una de FAMILIAS no está en exactamente una de las dos); la que no está
+# en LECTURAS se corta.
+LECTURAS_GET = frozenset((
+    "GET_ALERTAS", "GET_ARCHIVADOS", "GET_ASIGNACION_TURNO", "GET_AUDITORIA", "GET_BOOT", "GET_BUSCAR_PACIENTE",
+    "GET_CAMA", "GET_CAMBIOS_NOCHE", "GET_CATALOGO", "GET_CONFIG_UI", "GET_DOCUMENTOS", "GET_ENTREGAS_TURNO",
+    "GET_ENTREGA_TURNO", "GET_EVALUACIONES", "GET_EVOLUCION", "GET_EVOLUCIONES_RECIENTES", "GET_EVOLUCION_PREVIA",
+    "GET_EVOS_DEL_DIA", "GET_EVO_TURNO", "GET_FALLAS_VM", "GET_FECHA_HOY", "GET_GRILLA_EQUIPOS", "GET_GSA_DIA",
+    "GET_GSA_PENDIENTES", "GET_HISTORIAL_EQUIPO", "GET_HISTORIAL_PACIENTE", "GET_HISTORIAL_UNIDAD", "GET_HISTORICOS",
+    "GET_INDICADORES", "GET_LOGIN_INFO", "GET_MOVIMIENTOS_VM", "GET_MOVS_STOCK", "GET_NOTIFICACIONES", "GET_PIVOT",
+    "GET_PLANTILLAS", "GET_PROCEDIMIENTOS", "GET_REINTUB_N", "GET_RUT_PREVIO", "GET_STATS", "GET_STOCK",
+    "GET_SUGERENCIAS", "GET_TIMELINE", "GET_TODAS_CAMAS", "GET_VENTILADORES",
+))
 LECTURAS_NO_GET = frozenset((
     "WHOAMI",
     "COORD_ESTADO", "COORD_ENTRAR", "COORD_SALIR",   # sesión de coordinación (base default), no datos clínicos
     "COORD_FICHA", "COORD_SUPERVISIONES",           # lecturas de coordinación
     "GENERAR_REM",                                  # informe: solo deja su fila de AUDIT_LOG
 ))
+LECTURAS = LECTURAS_GET | LECTURAS_NO_GET
+ESCRITURAS = frozenset((
+    "AGREGAR_FASE", "AGREGAR_HITO", "AJUSTAR_STOCK", "ANEXAR_EVENTO", "ANULAR_ANEXO", "ANULAR_EVENTO",
+    "ASIGNAR_STOCK", "BAJA_VENTILADOR", "CONFIRMAR_DISPOSITIVOS", "COORD_AVISO", "COORD_CAMBIAR_CLAVE",
+    "COORD_CORREGIR", "COORD_CORREGIR_EVENTO", "COORD_PEDIR_CODIGO", "COORD_PIN_RESTABLECER", "COORD_RECUPERAR",
+    "COORD_RESTABLECER", "DAR_ALTA", "DESEGRESAR", "EPISODIO_ESCALA", "EQUIPO_CHECK", "EQUIPO_EN_USO",
+    "EQUIPO_FILTRO_FECHA", "EVAL_REGISTRAR", "GSA_ASIGNAR", "GSA_DESCARTAR", "GSA_IMPORTAR", "GSA_PEGAR",
+    "GUARDAR_ENTREGA_TURNO", "GUARDAR_EVOLUCION", "GUARDAR_HISTORIA_ENTREGA", "GUARDAR_IDENTIFICACION",
+    "GUARDAR_METAS", "GUARDAR_STOCK", "GUARDAR_SUGERENCIA", "GUARDAR_VENTILADOR", "INGRESAR_PACIENTE",
+    "INTERCAMBIAR_CAMAS", "LIMPIAR_CAMA", "MOVER_A_CAMA_VACIA", "MOVER_VENTILADOR", "MOVER_VENTILADORES_LOTE",
+    "PLANTILLA_GUARDAR", "PLANTILLA_RETIRAR", "REGISTRAR_FALLA_VM", "SET_ASIGNACION_TURNO", "SET_BANNER",
+    "SET_SUGERENCIA_ESTADO",
+))
 
-# Acciones del celular (movil/puerta.py) que escriben en la base clínica.
+# Acciones del celular (movil/puerta.py), también como lista de PERMITIDAS (M2): con el interruptor solo pasan las
+# de MOVIL_LECTURAS; MOVIL_ESCRITURAS existe para que movil/pruebas/test_solo_lectura.py exija clasificar cada una.
+MOVIL_LECTURAS = frozenset(("registrarLlaves", "registrarEstacion", "login", "definirPin", "historias", "inventario"))
 MOVIL_ESCRITURAS = frozenset((
     "sincronizar", "guardarReferencia", "purgarReferencia", "ubicarEquipos", "ingresoRce", "egresoRce",
     "altaEquipo", "fichaEquipo", "misCamas", "guardarHistoria",
@@ -35,7 +63,7 @@ def activo() -> bool:
 
 
 def es_lectura(accion) -> bool:
-    return isinstance(accion, str) and (accion.startswith("GET_") or accion in LECTURAS_NO_GET)
+    return isinstance(accion, str) and accion in LECTURAS
 
 
 def respuesta() -> dict:
@@ -48,5 +76,6 @@ def corta_pantalla(accion) -> "dict | None":
 
 
 def corta_movil(accion) -> "dict | None":
-    """El rechazo de `/movil/exec` para `accion` (OCUPADO_REINTENTAR, el que la app reintenta), o None."""
-    return {"ok": False, "error": "OCUPADO_REINTENTAR"} if activo() and accion in MOVIL_ESCRITURAS else None
+    """El rechazo de `/movil/exec` para `accion` (OCUPADO_REINTENTAR, el que la app reintenta), o None. Lista de
+    permitidas: una acción que no esté en MOVIL_LECTURAS (también una nueva sin clasificar) se corta."""
+    return {"ok": False, "error": "OCUPADO_REINTENTAR"} if activo() and accion not in MOVIL_LECTURAS else None

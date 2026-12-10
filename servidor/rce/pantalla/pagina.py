@@ -4,7 +4,7 @@ El archivo de Diego NO se edita ni se copia a mano: lo traen `manage.py rce_pant
 el commit anotado en `diego/HUELLA` (`git show <commit>:v2/index.html` de RCE_KINE_DIR) y aquí se sirve solo si su
 sha256 es el anotado. Para actualizar la pantalla: cambiar HUELLA a la versión nueva y volver a traerla.
 
-El adaptador (`adaptador.js` + `adaptador.css`) se inyecta justo antes del último `</body>`, después de todos los
+El adaptador (`filtro.js` + `adaptador.js` + `adaptador.css`) se inyecta justo antes del último `</body>`, después de todos los
 scripts de Diego, así reemplaza `api()` (y envuelve unas pocas funciones globales) antes del evento `load`."""
 import hashlib
 import json
@@ -58,10 +58,11 @@ def _json_en_html(valor) -> str:
 
 def armar(config: dict) -> str:
     antes, despues = _partes()
+    filtro = (AQUI / "filtro.js").read_text(encoding="utf-8")
     js = (AQUI / "adaptador.js").read_text(encoding="utf-8")
     css = (AQUI / "adaptador.css").read_text(encoding="utf-8")
     inyectado = (f'<script type="application/json" id="rce-adaptador-cfg">{_json_en_html(config)}</script>\n'
-                 f"<style>{css}</style>\n<script>{js}</script>\n")
+                 f"<style>{css}</style>\n<script>{filtro}</script>\n<script>{js}</script>\n")
     return antes + inyectado + despues
 
 

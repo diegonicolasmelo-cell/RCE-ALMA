@@ -204,10 +204,11 @@ MOVIL_EXIGIR_SESION = _bool("MOVIL_EXIGIR_SESION", False)
 # `manage.py movil_pin_temporal <correo>`; `libre` lo deja definir a quien tenga la llave de la app (como hoy).
 MOVIL_PRIMER_PIN = "libre" if os.environ.get("MOVIL_PRIMER_PIN", "").strip().lower() == "libre" else "temporal"
 # Bloque 4a (servidor/LEEME.md, «Pantalla del RCE servida por Django»): solo lectura del corte (7.1), `token` de
-# persona en el cuerpo de /rce/api (convivencia; al servir la pantalla se apaga y vale solo la cookie) y la copia
+# persona en el cuerpo de /rce/api (APAGADO por defecto, revisión del PR #64 M1: vale solo la cookie; las pruebas y
+# la paridad lo encienden en kaptus/settings_pruebas.py) y la copia
 # congelada del index.html de Diego que sirve GET /rce/ (la trae `manage.py rce_pantalla_traer`).
 RCE_SOLO_LECTURA = _bool("RCE_SOLO_LECTURA", False)
-RCE_API_TOKEN_CUERPO = _bool("RCE_API_TOKEN_CUERPO", True)
+RCE_API_TOKEN_CUERPO = _bool("RCE_API_TOKEN_CUERPO", False)
 RCE_PANTALLA_INDEX = os.environ.get("RCE_PANTALLA_INDEX", "") or str(BASE_DIR / "rce" / "pantalla" / "diego" / "index.html")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

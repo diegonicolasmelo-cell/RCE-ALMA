@@ -17,9 +17,23 @@ CUERPOS = {
 
 
 def test_toda_accion_de_la_puerta_esta_clasificada():
-    assert solo_lectura.MOVIL_ESCRITURAS <= set(puerta.ACCIONES)
-    lecturas = set(puerta.ACCIONES) - solo_lectura.MOVIL_ESCRITURAS
-    assert lecturas == {"registrarLlaves", "registrarEstacion", "login", "definirPin", "historias", "inventario"}
+    """Revisión del PR #64 (M2): cada acción del celular está en exactamente una de MOVIL_LECTURAS o MOVIL_ESCRITURAS.
+    Una acción nueva hace fallar esta prueba hasta clasificarla (y mientras tanto el interruptor la corta)."""
+    todas = set(puerta.ACCIONES)
+    sin_clasificar = todas - solo_lectura.MOVIL_LECTURAS - solo_lectura.MOVIL_ESCRITURAS
+    assert not sin_clasificar, f"Clasifica en rce/api/solo_lectura.py: {sorted(sin_clasificar)}"
+    assert not (solo_lectura.MOVIL_LECTURAS & solo_lectura.MOVIL_ESCRITURAS)
+    assert solo_lectura.MOVIL_LECTURAS | solo_lectura.MOVIL_ESCRITURAS == todas
+    assert solo_lectura.MOVIL_LECTURAS == {"registrarLlaves", "registrarEstacion", "login", "definirPin", "historias",
+                                           "inventario"}
+
+
+@pytest.mark.parametrize("accion", ["accionNuevaDelCelular", "guardarAlgoNuevo", "", None])
+def test_una_accion_del_celular_sin_clasificar_se_corta(accion, settings):
+    settings.RCE_SOLO_LECTURA = True
+    assert solo_lectura.corta_movil(accion) == {"ok": False, "error": "OCUPADO_REINTENTAR"}
+    settings.RCE_SOLO_LECTURA = False
+    assert solo_lectura.corta_movil(accion) is None
 
 
 @con_bases

@@ -62,12 +62,24 @@ DATOS = {
 
 
 def test_toda_accion_declarada_es_lectura_o_escritura_y_las_lecturas_existen():
+    """Revisión del PR #64 (M2): cada acción de FAMILIAS está en exactamente una de LECTURAS o ESCRITURAS, y ninguna
+    lista nombra una acción que api.gs no tiene. Una acción nueva (también una GET_* nueva) hace fallar esta prueba
+    hasta que alguien la clasifique."""
     todas = {n for _, nombres in registro.FAMILIAS.values() for n in nombres}
-    lecturas = {n for n in todas if solo_lectura.es_lectura(n)}
-    assert solo_lectura.LECTURAS_NO_GET <= todas   # ninguna lectura declarada con un nombre que api.gs no tiene
-    assert len(lecturas) == 44 + len(solo_lectura.LECTURAS_NO_GET)
+    sin_clasificar = todas - solo_lectura.LECTURAS - solo_lectura.ESCRITURAS
+    assert not sin_clasificar, f"Clasifica en rce/api/solo_lectura.py: {sorted(sin_clasificar)}"
+    assert not (solo_lectura.LECTURAS & solo_lectura.ESCRITURAS)
+    assert solo_lectura.LECTURAS | solo_lectura.ESCRITURAS == todas
+    assert len(solo_lectura.LECTURAS_GET) == 44 and len(solo_lectura.LECTURAS) == 44 + len(solo_lectura.LECTURAS_NO_GET)
     assert {"GUARDAR_EVOLUCION", "ANEXAR_EVENTO", "EVAL_REGISTRAR", "SET_BANNER", "COORD_PIN_RESTABLECER",
-            "GSA_IMPORTAR", "INGRESAR_PACIENTE"}.isdisjoint(lecturas)
+            "GSA_IMPORTAR", "INGRESAR_PACIENTE"} <= solo_lectura.ESCRITURAS
+
+
+@pytest.mark.parametrize("accion", ["GET_ACCION_NUEVA_DE_DIEGO", "GET_", "get_boot", "ACCION_NUEVA", "", None, 3])
+def test_una_accion_sin_clasificar_se_corta_aunque_empiece_con_get(accion, settings):
+    settings.RCE_SOLO_LECTURA = True
+    assert solo_lectura.es_lectura(accion) is False
+    assert solo_lectura.corta_pantalla(accion) == solo_lectura.respuesta()
 
 
 @con_bases

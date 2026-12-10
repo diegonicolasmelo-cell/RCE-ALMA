@@ -11,7 +11,7 @@ from datetime import datetime
 from rce.logica import auditoria, js
 from tens.formato import cortar_utf16
 
-from . import registro, solo_lectura
+from . import registro, solo_lectura, topes
 from .autorizacion import autorizar
 
 registro_log = logging.getLogger("rce")
@@ -53,6 +53,9 @@ def api(accion, datos, token, ahora: datetime, origen: str = "") -> dict:
     if not auth["ok"]:
         return auth
     ctx = {"email": auth["email"], "firma": auth["firma"], "dev": auth["dev"]}
+    id_malo = topes.ids_seguros(datos)   # ids sin comillas ni código (revisión del PR #64): antes de toda acción
+    if id_malo:
+        return id_malo
     try:
         if hallada is None:
             familia = registro.familia_de(accion)

@@ -1558,9 +1558,11 @@ cambia HUELLA a la versión nueva y se vuelve a traer.
 ### Variables nuevas
 
 - `RCE_SOLO_LECTURA` (por defecto apagado): interruptor de solo lectura del corte (7.1, paso 2).
-- `RCE_API_TOKEN_CUERPO` (por defecto encendido): `/rce/api` acepta además el `token` de una sesión del celular en
-  el cuerpo, para convivir con las pruebas y la paridad. **Al servir la pantalla en producción se apaga** y entonces
-  solo vale la cookie. Una sesión de pantalla nunca vale en el cuerpo ni en el celular.
+- `RCE_API_TOKEN_CUERPO` (por defecto **apagado**, revisión del PR #64 M1): `/rce/api` acepta solo la cookie de la
+  pantalla. Con `true` acepta además el `token` de una sesión del celular en el cuerpo; solo sirve para ensayos y lo
+  encienden las pruebas y la paridad (`kaptus/settings_pruebas.py`). Encendido, un token del celular salta la cookie
+  HttpOnly, el CSRF y los 15 minutos sin uso. El celular no lo necesita: usa `/movil/exec`. Una sesión de pantalla
+  nunca vale en el cuerpo ni en el celular.
 - `RCE_PANTALLA_INDEX`: ruta de la copia congelada. Por defecto `servidor/rce/pantalla/diego/index.html`, que git
   ignora.
 
@@ -1568,15 +1570,20 @@ cambia HUELLA a la versión nueva y se vuelve a traer.
 
 Con `RCE_SOLO_LECTURA=1`:
 - `/rce/api` responde `{ok:false, codigo:'SOLO_LECTURA'}`, antes de autenticar, a toda acción que no sea lectura.
-  La lista de permitidas está en `rce/api/solo_lectura.py`: las 44 GET_*, WHOAMI, COORD_ESTADO, COORD_ENTRAR,
-  COORD_SALIR, COORD_FICHA, COORD_SUPERVISIONES y GENERAR_REM. Una acción nueva queda cortada hasta declararla.
-- `/movil/exec` responde OCUPADO_REINTENTAR a sus 10 acciones que escriben; login, definirPin y las lecturas siguen.
+  La lista de permitidas (`LECTURAS` en `rce/api/solo_lectura.py`) nombra una por una las 44 GET_*, más WHOAMI,
+  COORD_ESTADO, COORD_ENTRAR, COORD_SALIR, COORD_FICHA, COORD_SUPERVISIONES y GENERAR_REM. Desde la revisión del
+  PR #64 (M2) ya no basta el prefijo `GET_`: una acción nueva, aunque se llame GET_ algo, queda cortada hasta
+  declararla, y las 48 que escriben están en `ESCRITURAS`.
+- `/movil/exec` también usa lista de permitidas (`MOVIL_LECTURAS`: registrarLlaves, registrarEstacion, login,
+  definirPin, historias, inventario). Toda otra acción, también una nueva, responde OCUPADO_REINTENTAR.
 - `/rce/gases` responde SOLO_LECTURA.
 - GET_BOOT no anota la «versión vista» del buzón.
 - Las lecturas solo escriben el registro de accesos, AUDIT_LOG (GENERAR_REM) y sesiones.
 
 Pruebas: `rce/api/pruebas/test_solo_lectura.py` recorre las 99 acciones y comprueba que ninguna cambia la base
-clínica; `movil/pruebas/test_solo_lectura.py` hace lo mismo con las del celular.
+clínica; `movil/pruebas/test_solo_lectura.py` hace lo mismo con las del celular. Las dos fallan si una acción de
+api.gs o de la puerta del celular no está en exactamente una lista (lectura o escritura), y comprueban que una
+acción sin clasificar (`GET_ACCION_NUEVA_DE_DIEGO`, `accionNuevaDelCelular`) se corta.
 
 ### Comprobaciones abiertas por las revisiones (respuestas)
 
@@ -1603,14 +1610,80 @@ clínica; `movil/pruebas/test_solo_lectura.py` hace lo mismo con las del celular
   - `icono` de alertas (`index.html:10310`).
 - Un `<img src=x onerror=…>` sembrado en NOMBRE se ejecutó en Chromium (2 veces) aun con la CSP puesta, porque
   `'unsafe-inline'` no frena los manejadores en línea.
-- **Mitigación aplicada en el adaptador:** en cualquier texto de una respuesta, todo `<` que abre una etiqueta se
-  muestra como `‹`. Se exceptúan `<b>` y `</b>`, que Django manda a propósito en la entrega de turno. Con eso el
-  mismo dato ya no se ejecuta y se lee como texto.
+- La primera mitigación (commit `709a3ee`) solo cambiaba el `<` que abre etiqueta. La revisión de seguridad del
+  PR #64 (GRAVE 1) mostró que no bastaba: un NOMBRE con comilla doble y sin `<` rompe `title="${c.NOMBRE}"`
+  (`index.html:6217`, `15961`) y un id con `');` o con la entidad `&#39;` rompe los ~15 `onclick="f('${x.ID_CAMA}')"`
+  (el navegador decodifica la entidad antes de correr el JS). `_docsEsc` (`index.html:10208`) no escapa `'`.
 - `connect-src 'self'` impide además mandar datos a otro sitio con fetch.
-- **Queda para Diego** (el adaptador no lo cubre): `_docsEsc` (`index.html:10208`) no escapa `'` y se usa dentro de
-  `onclick="f('…')"` con `cama`/`REF_CAMA` (`index.html:10308`, `10333`). El `id` de sugerencias también va sin
-  escape (`index.html:10548`). Hoy esos valores los genera el servidor (ids de cama y uuid), no un usuario.
-- El arreglo de fondo es escapar en la pantalla.
+- El arreglo de fondo sigue siendo escapar en la pantalla (para Diego).
+
+### Arreglo de la revisión de seguridad del PR #64
+
+**XSS (GRAVE 1): filtro de ida y vuelta (`rce/pantalla/filtro.js`).** Se inyecta antes que el adaptador. En cada
+texto de cada respuesta de `/rce/api`, antes de que Diego lo vea (y lo guarde en IndexedDB o localStorage), cambia
+cada carácter que rompe alguno de los cuatro contextos de la pantalla por otro de aspecto parecido:
+
+| Original | Queda | Contexto que cierra |
+|---|---|---|
+| `<` que abre etiqueta (menos `<b>` y `</b>`) | `‹` U+2039 | texto (innerHTML) |
+| `"` | `＂` U+FF02 | atributo `title="…"` |
+| `'` | `ʼ` U+02BC | cadena JS en `onclick="f('…')"` |
+| `` ` `` | `ˋ` U+02CB | plantillas |
+| `\` | `＼` U+FF3C | escaparía la comilla de cierre de una cadena JS |
+| `&` que forma entidad (`&#…`, `&nombre;`, `&quot`, `&lt`, `&gt`, `&amp`) | `＆` U+FF06 | entidades en atributos |
+| `:` de `javascript:` | `∶` U+2236 | `href="…"` |
+
+- **Por qué así y no con entidades (`&#39;`, `&quot;`):** dentro de `onclick="…"` el navegador decodifica la entidad
+  antes de correr el JS, así que `&#39;` vuelve a ser `'` y no protege la cadena. Además Diego pone varios de estos
+  valores en `.value` o `textContent`, donde una entidad se vería tal cual (`O&#39;Ryan`).
+- **Ida y vuelta:** `restaurar` deshace el cambio en todo lo que la pantalla manda a `/rce/api`. Si alguien abre la
+  ficha de identificación de O'Ryan («OʼRyan» en pantalla) y la guarda, en la base queda `O'Ryan`, igual que antes
+  (comprobado en el e2e con comillas, `&#39;`, barra invertida y acento grave). Un id de cama vuelve exacto.
+- **Lo que ve el usuario:** O'Ryan se ve «OʼRyan» y una comilla doble se ve «＂». «A & B», «R&D», «PaFi <200»,
+  «>92%» y «?a=1&b=2» no cambian.
+- **Costos conocidos:** si alguien escribe A PROPÓSITO uno de esos siete caracteres de aspecto parecido, se guarda
+  como su original (`ʼ` → `'`). Lo que la pantalla imprime o exporta (CSV, PDF) sale con el carácter de aspecto
+  parecido. Un texto JSON (columnas `*_JSON`) se filtra por dentro, valores y claves, y se vuelve a serializar solo si
+  algo cambió: puede volver a la base sin los espacios que traía (mismo contenido).
+- **Defensa en profundidad en el servidor (`rce/api/topes.py`, `ids_seguros`):** antes de toda acción de `/rce/api`,
+  los campos de identificador (`idCama`, `ID_CAMA`, `patientId`, `PATIENT_ID`, `id`, `idEvolucion`, `idVm`,
+  `TURNO_KEY`, `idArchivo`, `idCamas`, `pids`… 23 en total) solo aceptan letras con tildes, dígitos, espacio,
+  tabulación y `_ . : / # @ + -`. Si no, VALIDACION nombrando el campo y nunca el valor. El texto libre (nombre,
+  diagnóstico, notas) no se restringe en el servidor: lleva apóstrofos y comillas legítimos, y lo cubre el filtro.
+- **Pruebas:**
+  - `rce/pantalla/pruebas/filtro_prueba.cjs` (node; también la corre pytest): un catálogo de 24 cargas (comillas
+    dobles y simples, acento grave, `&quot;`, `&#39;`, `&#x27;`, `&#39` sin «;», `&apos;`, `javascript:` con
+    mayúsculas, tabulación o entidad, `<b onmouseover>`, `<B`, `<b/on…`, `<svg`, `<img`, `</b >`, `<!--`,
+    `&lt;img`, `</pre>`) en texto, atributo, URL y cadena JS. La cadena JS se ejecuta en `node:vm`: con el filtro
+    no corre ninguna; con el anterior corren las de comillas, entidades y barra invertida. También prueba la ida y
+    vuelta y que el JSON sigue siendo JSON.
+  - `e2e/rce-pantalla.cjs` en Chromium, con las funciones reales de Diego: NOMBRE (comilla en `title`), DIAGNOSTICO
+    (`<b onmouseover>`), VIA_AEREA (`<img onerror>`), ID_CAMA (`&#39;` en `onclick="mover('…')"`), id y firma de una
+    sugerencia (`sugCoordRender`) y TEXTO_GENERADO (`arcDetalle`). Con el filtro no se ejecuta ninguna. Con el
+    filtro anterior se ejecutan NOMBRE, ID_CAMA y el id de la sugerencia; sin filtro, las siete.
+  - `rce/api/pruebas/test_ids_seguros.py`: los ids con código se rechazan y los de siempre pasan.
+
+**M1. `RCE_API_TOKEN_CUERPO` apagado por defecto.** Ver «Variables nuevas». Prueba:
+`test_token_del_cuerpo_apagado_por_defecto`, que lee `kaptus/settings.py` en un proceso aparte, sin `.env`.
+
+**M2. Solo lectura con listas de permitidas.** Ver «Interruptor de solo lectura».
+
+**Pendientes MENOR de las dos revisiones del PR #64 (no se arreglaron en este bloque):**
+- XSS m1: el filtro no toca las claves de los objetos de la respuesta (sí las de un texto JSON).
+- XSS m2: el filtro vive solo en el cliente. Otro consumidor que no pase por el adaptador recibe el dato crudo. El
+  servidor solo restringe los identificadores, no el texto libre.
+- Ingreso m1: se puede saber qué correos existen. Un correo inexistente no calcula hash (responde más rápido) y
+  nunca se bloquea; uno existente responde USUARIO_BLOQUEADO a los 5 fallos. Arreglo: hash de relleno y mensaje de
+  bloqueo genérico.
+- Ingreso m2: el bloqueo por correo sirve para dejar fuera a alguien: 5 intentos cada 15 minutos sacan a un kine
+  conocido. Considerar PIN mínimo de 6 dígitos.
+- Ingreso m3: dos pestañas en el mismo equipo. La pestaña A (persona X) sigue abierta con la cookie ya reemplazada
+  por la de Y. Una escritura sin `PLAN_FIRMA_KINE` sale firmada por Y mientras A muestra X. Arreglo: cabecera
+  `X-RCE-Persona`, comparada en el servidor.
+- Ingreso m4: `ingreso_rce` abre la sesión como `pantalla=False` y después la marca. Hacerlo en una sola escritura.
+- Ingreso m5: el límite de tamaño se mide por Content-Length. Un cuerpo chunked llega a `_leer_cuerpo`; Django ya
+  corta a 2,5 MB.
+- Ingreso m6: no hay tope de sesiones simultáneas por correo (se purgan al vencer).
 
 ### Decisiones tomadas sin preguntar (bloque 4a)
 
@@ -1625,8 +1698,9 @@ clínica; `movil/pruebas/test_solo_lectura.py` hace lo mismo con las del celular
 5. Entrar en un equipo cierra la sesión de pantalla de quien estaba en ese navegador. La misma persona puede tener
    sesiones en varios equipos.
 6. La cookie no lleva el prefijo `__Host-`, que exigiría la ruta `/`; va con ruta `/rce/`.
-7. Diferencia visible con Diego: un texto con `<` seguido de letra, `/`, `!` o `?` se ve con `‹`, y si se vuelve a
-   guardar así, queda `‹`. «<200», «< 40» y «>92%» no cambian.
+7. Diferencia visible con Diego: `<` de etiqueta, `"`, `'`, `` ` ``, `\`, el `&` de una entidad y el `:` de
+   `javascript:` se ven con un carácter de aspecto parecido (tabla de arriba). Al volver a guardar, el adaptador los
+   restaura: el dato queda igual en la base. (Antes de la revisión del PR #64, `‹` quedaba guardado.)
 8. Lo que Diego guarda en el navegador sigue igual: borradores en localStorage, copia de la sábana en IndexedDB y
    copia del arranque. Como el arranque espera al ingreso, esa copia ya no se pinta antes del PIN. Queda para decidir
    con Diego si se borra al cambiar de persona: en un PC compartido la ve cualquiera que entre con su PIN.
@@ -1635,7 +1709,8 @@ clínica; `movil/pruebas/test_solo_lectura.py` hace lo mismo con las del celular
 
 ```bash
 cd servidor && .venv/bin/python manage.py rce_pantalla_traer
-cd servidor && .venv/bin/pytest -q rce/pantalla rce/api/pruebas/test_solo_lectura.py movil/pruebas/test_solo_lectura.py
+cd servidor && .venv/bin/pytest -q rce/pantalla rce/api/pruebas/test_solo_lectura.py movil/pruebas/test_solo_lectura.py rce/api/pruebas/test_ids_seguros.py
+node --test servidor/rce/pantalla/pruebas/filtro_prueba.cjs
 NODE_PATH=<carpeta con playwright> node e2e/rce-pantalla.cjs
 ```
 

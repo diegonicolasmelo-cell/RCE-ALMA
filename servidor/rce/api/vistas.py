@@ -76,8 +76,8 @@ def token_de_la_peticion(request, cuerpo: dict, ahora) -> tuple:
     """(token, rechazo) de una petición a /rce/api (bloque 4a, «Pantalla del RCE servida por Django»):
     - con la cookie de pantalla: exige CSRF y que la sesión siga viva (15 minutos sin uso la cierran; la cabecera
       `X-RCE-Uso: 1` dice que hubo uso); el `token` del cuerpo se ignora;
-    - sin cookie: el `token` del cuerpo (sesión del celular), solo con RCE_API_TOKEN_CUERPO encendido y nunca una
-      sesión de pantalla. Una acción pública (GET_LOGIN_INFO) pasa sin sesión."""
+    - sin cookie: el `token` del cuerpo (sesión del celular), solo con RCE_API_TOKEN_CUERPO encendido (apagado por
+      defecto: revisión del PR #64, M1) y nunca una sesión de pantalla. Una acción pública (GET_LOGIN_INFO) pasa sin sesión."""
     cookie = request.COOKIES.get(sesion.COOKIE)
     if cookie:
         if csrf_rechazado(request):
@@ -88,7 +88,7 @@ def token_de_la_peticion(request, cuerpo: dict, ahora) -> tuple:
         hallada = registro.buscar(cuerpo.get("accion"))
         return None, (None if hallada is not None and hallada.publica else sesion.error(codigo))
     token = cuerpo.get("token")
-    if not getattr(settings, "RCE_API_TOKEN_CUERPO", True) or sesion.es_de_pantalla(token):
+    if not getattr(settings, "RCE_API_TOKEN_CUERPO", False) or sesion.es_de_pantalla(token):
         token = None
     return token, None
 

@@ -1648,7 +1648,7 @@ cada carácter que rompe alguno de los cuatro contextos de la pantalla por otro 
 - **Defensa en profundidad en el servidor (`rce/api/topes.py`, `ids_seguros`):** antes de toda acción de `/rce/api`,
   los campos de identificador (`idCama`, `ID_CAMA`, `patientId`, `PATIENT_ID`, `id`, `idEvolucion`, `idVm`,
   `TURNO_KEY`, `idArchivo`, `idCamas`, `pids`… 23 en total) solo aceptan letras con tildes, dígitos, espacio,
-  tabulación y `_ . : / # @ + -`. Si no, VALIDACION nombrando el campo y nunca el valor. El texto libre (nombre,
+  tabulación y `_ . : / # @ + ~ -` (`~` va en ID_EVOLUCION, `CAMA_3_<turno>~<pid>`). Si no, VALIDACION nombrando el campo y nunca el valor. El texto libre (nombre,
   diagnóstico, notas) no se restringe en el servidor: lleva apóstrofos y comillas legítimos, y lo cubre el filtro.
 - **Pruebas:**
   - `rce/pantalla/pruebas/filtro_prueba.cjs` (node; también la corre pytest): un catálogo de 24 cargas (comillas
@@ -1668,8 +1668,37 @@ cada carácter que rompe alguno de los cuatro contextos de la pantalla por otro 
 
 **M2. Solo lectura con listas de permitidas.** Ver «Interruptor de solo lectura».
 
+**Segunda revisión (sobre `c5d7f5d`), GRAVE 1: claves de objeto.** El filtro no tocaba las claves de primer nivel, y
+el servidor usa texto libre como clave: `calcular_indicadores` (`rce/logica/estadisticas.py:643-662`) agrupa por
+EXT_MOTIVO en `motivosFuera` (GET_INDICADORES), y `indRender` de Diego (`index.html:21776-21783`) pinta esas claves en
+`<span>${mo}</span>` sin escapar. Un EXT_MOTIVO `<img onerror>` corría JS a quien abriera Indicadores. Arreglo:
+`neutralizar` y `restaurar` filtran las claves en todos los niveles. Los nombres de columna no cambian; una clave que es
+un id se filtra igual que ese id como valor, así que siguen calzando.
+- Decisión sin preguntar: el servidor sigue usando el texto como clave, igual que Diego. Cambiar la forma de
+  `motivosFuera` rompería la paridad (`scripts/rce-oraculo.cjs`) y la pantalla, que lee `Object.keys`.
+- Barrido de respuestas de `/rce/api` donde un texto libre termina como clave (todas quedan cubiertas por el filtro de
+  claves):
+  - GET_INDICADORES: `motivosFuera` (EXT_MOTIVO).
+  - GET_STATS (`calcular_estadisticas`): `pve.motivosNo` (razón de no PVE), `ktm.niveles`, `ktm.motivosNo`,
+    `ktm.motivosContra`, `ktm.motivosNoReal` (razones de KTM), `procs` (cada texto de PROC_JSON), `catResp` y
+    `catMotor`. Los «otros» de KTM y PVE salen como lista: su clave interna `_var` (fundamento libre) se borra antes de
+    responder.
+  - GET_STOCK: `asignacion` por cama (`equipos.py:470-510`, pintado en `index.html:18720`). Hoy sus claves son
+    idCama validados.
+  - Mapas por id (PATIENT_ID, ID_CAMA, ID_VM, mes o fecha): `timeline.py:134`, `camas.py:340-342`, `entrega.py:613-632`,
+    `gases.py:354`, `estadisticas.py:280/669-699`. Los ids vienen del servidor o pasan por `ids_seguros`.
+  - Fuera de `/rce/api`: `kaptus_lote.py:706/753/848` (lote del celular, no lo lee la pantalla).
+- Pruebas:
+  - unitaria: claves con `<img onerror>`, comillas y `');` en `motivosFuera` y `asignacion`, con ida y vuelta exacta;
+  - e2e:
+    - EXT_MOTIVO sembrado y abierto con `indRender`. Corre con el filtro de `c5d7f5d` (y nada más) y con el de
+      `709a3ee`; no corre con el arreglo.
+    - `href="${x.foto}"` con `javascript:` (`vmFallasCargar`): enlace activo sin el arreglo; con él el `:` queda `∶`
+      y el navegador lo toma como ruta relativa.
+    - FASE_JSON con `<img>` y comillas: `_tlFaseTxt` de Diego hace JSON.parse y devuelve el texto filtrado. No se
+      halló una columna `*_JSON` pintada sin escapar; Diego usa `_tlEscHtml`/`_escSt` en esas.
+
 **Pendientes MENOR de las dos revisiones del PR #64 (no se arreglaron en este bloque):**
-- XSS m1: el filtro no toca las claves de los objetos de la respuesta (sí las de un texto JSON).
 - XSS m2: el filtro vive solo en el cliente. Otro consumidor que no pase por el adaptador recibe el dato crudo. El
   servidor solo restringe los identificadores, no el texto libre.
 - Ingreso m1: se puede saber qué correos existen. Un correo inexistente no calcula hash (responde más rápido) y

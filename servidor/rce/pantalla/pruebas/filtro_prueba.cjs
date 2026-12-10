@@ -116,7 +116,7 @@ test('un texto JSON se filtra por dentro y sigue siendo JSON', () => {
   assert.equal(F.neutralizarTexto('{"a": 1}'), '{"a": 1}');   // sin cambios, no se reescribe
 });
 
-test('recorre objetos y listas sin mutar la entrada; las claves de primer nivel no se tocan', () => {
+test('recorre objetos y listas sin mutar la entrada; los nombres de columna no cambian', () => {
   const r = { ok: true, data: [{ ID_CAMA: "1');window.__xss=1;//", NOMBRE: "O'Ryan", N: 3, B: true, Z: null }] };
   const copia = JSON.parse(JSON.stringify(r));
   const n = F.neutralizar(r);
@@ -124,4 +124,20 @@ test('recorre objetos y listas sin mutar la entrada; las claves de primer nivel 
   assert.equal(n.data[0].NOMBRE, 'OʼRyan');
   assert.equal(n.data[0].N, 3); assert.equal(n.data[0].B, true); assert.equal(n.data[0].Z, null);
   assert.deepEqual(JSON.parse(JSON.stringify(F.restaurar(n))), r);   // (otro contexto de vm: se compara por JSON)
+});
+
+// Segunda revisión del PR #64 (GRAVE 1): GET_INDICADORES usa el texto libre EXT_MOTIVO como CLAVE de `motivosFuera`
+// y Diego pinta `<span>${mo}</span>` con Object.keys (index.html:21776-21783). Las claves se filtran en todo nivel.
+test('las claves de objeto se filtran en todos los niveles y vuelven exactas', () => {
+  const r = { ok: true, data: { motivosFuera: { '<img src=x onerror=window.__xss=1>': { total: 1, noche: 0 },
+    '" onmouseover="window.__xss=1': { total: 2, noche: 1 }, "Sedación — O'Ryan": { total: 1, noche: 1 } },
+  asignacion: { "1');window.__xss=1;//": 2 } } };
+  const n = JSON.parse(JSON.stringify(F.neutralizar(r)));
+  const claves = Object.keys(n.data.motivosFuera);
+  assert.deepEqual(claves, ['‹img src=x onerror=window.__xss=1>', '＂ onmouseover=＂window.__xss=1', 'Sedación — OʼRyan']);
+  for (const k of claves) { assert.ok(!abreEtiqueta(k) && !/["'`\\]/.test(k), k); assert.equal(enCadena(k), false, k); }
+  assert.deepEqual(Object.keys(n.data.asignacion), ['1ʼ);window.__xss=1;//']);
+  assert.equal(n.data.motivosFuera['Sedación — OʼRyan'].total, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(F.restaurar(n))), r);   // lo que sale vuelve con sus claves originales
+  assert.deepEqual(Object.keys(F.neutralizar({ ID_CAMA: 1, PATIENT_ID: 2, motivosFuera: 3 })), ['ID_CAMA', 'PATIENT_ID', 'motivosFuera']);
 });

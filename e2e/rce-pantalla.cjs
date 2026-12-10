@@ -44,7 +44,8 @@ async function esperar(pag, fn, arg, ms = 20000) {
   throw new Error("No llegó a tiempo: " + String(fn).slice(0, 80));
 }
 // Dispara cada manejador en línea que nombre una marca __xss (lo que haría el mouse o un clic) y lee las marcas.
-const MARCAS = ["Nombre", "Dx", "Img", "Cama", "Sug", "Firma", "Texto"];
+// Motivo = EXT_MOTIVO como CLAVE de motivosFuera (Indicadores); Foto = enlaces con href javascript: activo.
+const MARCAS = ["Nombre", "Dx", "Img", "Cama", "Sug", "Firma", "Texto", "Motivo", "Foto"];
 async function sondear(pag) {
   const disparar = () => pag.evaluate(() => {
     for (const el of document.querySelectorAll("*")) {
@@ -64,6 +65,17 @@ async function sondear(pag) {
   await pag.evaluate(() => { ARC_VIEW = [{ cama: "3", patientId: "pid-e2e-xss", nombre: "Archivado", cod: "", fEgreso: "" }]; arcDetalle(0); });
   await pag.waitForTimeout(1200);
   await disparar();
+  // Indicadores (segunda revisión del PR #64): indRender de Diego pinta las CLAVES de motivosFuera sin escapar.
+  await pag.evaluate(() => { if (!document.getElementById("indOut")) { const d = document.createElement("div");
+    d.id = "indOut"; d.style.display = "none"; document.body.appendChild(d); }
+    return api("GET_INDICADORES", { desde: "2026-12-01", hasta: "2026-12-31" }).then((d) => indRender(d)); });
+  // Historial de fallas de un ventilador: href="${x.foto}".
+  await pag.evaluate(() => { if (!document.getElementById("vmFallasLista")) { const d = document.createElement("div");
+    d.id = "vmFallasLista"; d.style.display = "none"; document.body.appendChild(d); } vmFallasCargar("VM_E2E"); });
+  await pag.waitForTimeout(1200);
+  await disparar();
+  await pag.evaluate(() => { window.__xssFoto = Array.from(document.querySelectorAll("#vmFallasLista a"))
+    .filter((a) => a.protocol === "javascript:").length; });
   await pag.waitForTimeout(300);
   return pag.evaluate((m) => Object.fromEntries(m.map((k) => [k, window["__xss" + k] || 0])), MARCAS);
 }
@@ -75,13 +87,17 @@ const FILTROS = {
     "restaurar = function (x) { return x; };",
   ninguno: "var neutralizar = function (x) { return x; }, restaurar = function (x) { return x; };",
 };
+// «c5d7f5d» = el filtro de la primera corrección, que no filtraba las claves de objeto (segunda revisión del PR #64).
+const EN_FILTRO = { c5d7f5d: ["neutralizar: function (x) { return recorrer(x, neutralizarTexto, true); },",
+  "neutralizar: function (x) { return recorrer(x, neutralizarTexto, false); },"] };
 async function abrirConFiltro(navegador, modo) {
   const pag = await navegador.newPage();
   let cambiado = false;
   await pag.route(BASE + "/rce/", async (ruta) => {
     const resp = await ruta.fetch();
     const original = await resp.text();
-    const cuerpo = original.replace("var neutralizar = FILTRO.neutralizar, restaurar = FILTRO.restaurar;", FILTROS[modo]);
+    const cuerpo = EN_FILTRO[modo] ? original.replace(EN_FILTRO[modo][0], EN_FILTRO[modo][1])
+      : original.replace("var neutralizar = FILTRO.neutralizar, restaurar = FILTRO.restaurar;", FILTROS[modo]);
     cambiado = cuerpo !== original;
     await ruta.fulfill({ response: resp, body: cuerpo });
   });
@@ -138,6 +154,11 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
     await pagina.evaluate(() => { const m = document.getElementById("arcMod"); if (m) m.classList.remove("on");
       const o = document.getElementById("ovl"); if (o) o.classList.remove("on"); });
 
+    // Una columna *_JSON se filtra por dentro y sigue siendo JSON: _tlFaseTxt de Diego (JSON.parse de FASE_JSON).
+    const fase = await pagina.evaluate(() => api("GET_HISTORIAL_PACIENTE", { idCama: "3", patientId: "pid-e2e-xss" })
+      .then((d) => _tlFaseTxt(d.evoluciones.find((e) => e.ID_EVOLUCION === "EVO_E2E_XSS"))));
+    ok(fase === "‹img src=x onerror=window.__xssJson=1> + OʼRyan ＂x＂", "4c: FASE_JSON filtrado por dentro y JSON.parse de Diego sigue: «" + fase + "»");
+
     // Ida y vuelta: la ficha de identificación (O'Ryan, comillas, &#39;, barra invertida) se vuelve a guardar igual
     await pagina.evaluate(() => identAbrir("2"));
     const enFicha = await pagina.inputValue("#idNombre");
@@ -178,11 +199,15 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
     // 4c sin el arreglo: con el filtro anterior (solo «<») SÍ corren las de comillas y entidades; sin filtro, todas
     const ant = await abrirConFiltro(navegador, "anterior");
     const sinArreglo = await sondear(ant.pag);
-    ok(ant.cambiado && sinArreglo.Nombre > 0 && sinArreglo.Cama > 0 && sinArreglo.Sug > 0,
-      "4c: con el filtro ANTERIOR (709a3ee) SÍ se ejecutan NOMBRE con comilla, ID_CAMA con &#39; y el id de la sugerencia " + JSON.stringify(sinArreglo));
+    ok(ant.cambiado && sinArreglo.Nombre > 0 && sinArreglo.Cama > 0 && sinArreglo.Sug > 0 && sinArreglo.Motivo > 0 && sinArreglo.Foto > 0,
+      "4c: con el filtro ANTERIOR (709a3ee) SÍ se ejecutan NOMBRE con comilla, ID_CAMA con &#39;, el id de la sugerencia y el EXT_MOTIVO, y el href javascript: queda activo " + JSON.stringify(sinArreglo));
+    const pri = await abrirConFiltro(navegador, "c5d7f5d");
+    const sinClaves = await sondear(pri.pag);
+    ok(pri.cambiado && sinClaves.Motivo > 0 && MARCAS.filter((k) => k !== "Motivo").every((k) => sinClaves[k] === 0),
+      "4c: con el filtro de c5d7f5d (sin claves) SÍ se ejecuta el EXT_MOTIVO al abrir Indicadores, y nada más " + JSON.stringify(sinClaves));
     const nada = await abrirConFiltro(navegador, "ninguno");
     const sinFiltro = await sondear(nada.pag);
-    ok(nada.cambiado && MARCAS.every((k) => sinFiltro[k] > 0), "4c: SIN filtro se ejecutan TODAS " + JSON.stringify(sinFiltro));
+    ok(nada.cambiado && MARCAS.every((k) => sinFiltro[k] > 0), "4c: SIN filtro se ejecutan TODAS (y el href javascript: queda activo) " + JSON.stringify(sinFiltro));
     ok(errores.length === 0, "sin errores de JS en la página" + (errores.length ? ": " + errores.slice(0, 2).join(" | ") : ""));
   } finally {
     await navegador.close();

@@ -26,7 +26,11 @@
  *
  * Un texto que es JSON (objeto o lista: las columnas *_JSON) se filtra por dentro (valores y claves) y se vuelve a
  * serializar, para que JSON.parse de Diego siga funcionando; solo se reescribe si algo cambió.
- * Las claves de los objetos de la respuesta (nombres de columna) no se tocan (pendiente MENOR del PR #64). */
+ * Las CLAVES de los objetos también se filtran, en todos los niveles (segunda revisión del PR #64, GRAVE 1): el servidor
+ * usa texto libre como clave (EXT_MOTIVO en `motivosFuera` de GET_INDICADORES, motivos y procedimientos en GET_STATS) y
+ * Diego las pinta con Object.keys sin escapar. Los nombres de columna ([A-Za-z0-9_]) no cambian; una clave que es un id
+ * se filtra igual que el mismo id como valor, así siguen calzando. Dos claves distintas que filtran igual se pisarían
+ * (solo si una trae el carácter de aspecto parecido y la otra el original: despreciable). */
 (function (raiz) {
   'use strict';
   var ETIQUETA = /<(?!\/?b>)(?=[A-Za-z\/!?])/g;
@@ -79,9 +83,9 @@
 
   var filtro = {
     // Lo que llega del servidor, antes de que Diego lo vea.
-    neutralizar: function (x) { return recorrer(x, neutralizarTexto, false); },
+    neutralizar: function (x) { return recorrer(x, neutralizarTexto, true); },
     // Lo que la pantalla manda al servidor: deshace el cambio (ida y vuelta exacta).
-    restaurar: function (x) { return recorrer(x, restaurarTexto, false); },
+    restaurar: function (x) { return recorrer(x, restaurarTexto, true); },
     neutralizarTexto: neutralizarTexto,
     restaurarTexto: restaurarTexto
   };

@@ -11,7 +11,8 @@ from rce.logica import repo
 
 MALOS = ["1');alert(1);//", '1" onmouseover="x', "1&#39;);x;//", "1\\", "`1`", "<b>1", "1;x", "1(2)", "1\n2", "1 "]
 BUENOS = ["1", "12", "UCI-3", "pid-inventado-1", "b2c1f4a0-6a3e-4f3e-9a55-0d6c9b2e8f11", "SUG_1765380000000",
-          "2026-12-10-Día", "2026-12-10-Noche", "EVO_1.2", "VM 07", "a/b", "#3", "kine@inventado.test", "x+y", "", "  ", "\t"]
+          "2026-12-10-Día", "2026-12-10-Noche", "EVO_1.2", "VM 07", "a/b", "#3", "kine@inventado.test", "x+y", "", "  ", "\t",
+          "CAMA_3_2026-12-09-Noche~pid-A", "sin-pid:cama:3"]   # ID_EVOLUCION real (paridad) y marcas sin pid
 
 
 @pytest.mark.parametrize("malo", MALOS)

@@ -106,14 +106,14 @@ def profundidad_json(texto: str) -> int:
 
 # --- Identificadores (revisión de seguridad del PR #64, GRAVE 1: defensa en profundidad) -----------------------------
 # La pantalla de Diego mete los ids dentro de onclick="f('…')" sin escapar. Aquí, antes de cualquier acción, un campo
-# de identificador solo acepta letras (con tildes), dígitos, espacio, tabulación y `_ . : / # @ + -`: sin comillas, barra invertida,
-# `&`, `<`, `;`, paréntesis ni saltos de línea. El texto libre lo cubre el filtro de la pantalla (filtro.js).
+# de identificador solo acepta letras (con tildes), dígitos, espacio, tabulación y `_ . : / # @ + ~ -` (`~` va en
+# ID_EVOLUCION: `CAMA_3_<turno>~<pid>`): sin comillas, barra invertida, `&`, `<`, `;`, paréntesis ni saltos de línea. El texto libre lo cubre el filtro de la pantalla (filtro.js).
 CAMPOS_ID = frozenset((
     "idCama", "ID_CAMA", "idCamaA", "idCamaB", "idCamas", "patientId", "PATIENT_ID", "pids", "id", "idEvolucion",
     "ID_EVOLUCION", "idVm", "turnoKey", "TURNO_KEY", "idGsa", "anulaId", "idProc", "idOrigen", "idEvento", "idDestino",
     "idA", "idB", "idArchivo",
 ))
-_ID_PERMITIDO = re.compile(r"[\w \t.:/#@+\-]*")   # tabulación: un pid «en blanco» que la acción recorta (PR #53)
+_ID_PERMITIDO = re.compile(r"[\w \t.:/#@+~\-]*")   # tabulación: un pid «en blanco» que la acción recorta (PR #53)
 
 
 def _id_malo(valor) -> bool:

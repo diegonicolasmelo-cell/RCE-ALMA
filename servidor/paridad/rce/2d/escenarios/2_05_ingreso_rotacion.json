@@ -1,0 +1,158 @@
+{
+  "nombre": "2_05_ingreso_rotacion",
+  "hereda": "_comun_2",
+  "descripcion": "Ingreso desde la evolución en la cama 3 libre (código del paciente, peso ideal, fecha y hora de ingreso escritas, hito de ingreso, días de VM desde el ingreso), re-guardado que conserva la KTM si el payload calla y la limpia si declara otra cosa, controles de Kaptus que suben las KTR, texto editado a mano con bloques; la cama 2 que rotó sin alta (fila aparte); rechazos: PVE sin razón, ingreso sin nombre y firma ajena (los topes de entrada se prueban en test_evoluciones_escritura.py).",
+  "siembra": {
+    "EVOLUCIONES": [
+      {
+        "ID_EVOLUCION": "CAMA_2_2026-12-10-Dia",
+        "ID_CAMA": "2",
+        "PATIENT_ID": "pid-inventado-anterior",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "FECHA": "2026-12-10",
+        "TURNO": "Dia",
+        "VENT_SOPORTE": "Ambiente",
+        "VENT_VIA_AEREA": "Natural",
+        "TEXTO_GENERADO": "Del paciente anterior inventado.",
+        "PLAN_FIRMA_KINE": "KU1"
+      }
+    ],
+    "KAPTUS_CONTROLES": [
+      {
+        "ID": "kc-1",
+        "PATIENT_ID": "pid-inventado-1",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "ESTADO": "ok"
+      },
+      {
+        "ID": "kc-2",
+        "PATIENT_ID": "pid-inventado-1",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "ESTADO": "ok"
+      },
+      {
+        "ID": "kc-3",
+        "PATIENT_ID": "pid-inventado-1",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "ESTADO": "anulado"
+      }
+    ]
+  },
+  "pasos": [
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "3",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "ES_INGRESO": true,
+        "PAC_NOMBRE": "Carla Gama Delta Inventada",
+        "PAC_EDAD": 55,
+        "PAC_SEXO": "F",
+        "PAC_TALLA": 160,
+        "PAC_DIAGNOSTICO": "Shock séptico inventado",
+        "PAC_FECHA_INGRESO": "2026-12-09",
+        "PAC_HORA_INGRESO": "22:15",
+        "PAC_RUT": "11.111.111-1",
+        "VENT_VIA_AEREA": "TOT",
+        "VENT_SOPORTE": "VM",
+        "VENT_MODO": "ACVC",
+        "VENT_VT": 380,
+        "VENT_FR": 20,
+        "VENT_PEEP": 10,
+        "VENT_FIO2": 70,
+        "PAC_AISLAMIENTO": true,
+        "KTM_REALIZADA": true,
+        "KTM_NIVEL_KTR": "0",
+        "KTM_CANT": 12
+      }
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "3",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "VENT_FIO2": 60,
+        "ES_INGRESO": false
+      },
+      "nota": "re-guardado: hereda, el ingreso no se pierde, la KTM callada se conserva"
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "3",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "KTM_SUSPENDIDA": true,
+        "KTM_CONTRA_RAZON": "FiO2 alta"
+      },
+      "nota": "declara suspendida: la realizada heredada se apaga y el nivel se borra"
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "1",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "VENT_VIA_AEREA": "TOT",
+        "VENT_SOPORTE": "VM",
+        "RESP_KTR_CANT": "1",
+        "TEXTO_GENERADO": "Texto a mano inventado.",
+        "TEXTO_AUTO": "Texto del motor inventado.",
+        "TEXTO_MANUAL": true,
+        "TEXTO_BLOQUES": "[\"intro\"]"
+      },
+      "nota": "dos controles de Kaptus vivos suben RESP_KTR_CANT a 2"
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "2",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "VENT_VIA_AEREA": "Natural",
+        "VENT_SOPORTE": "Ambiente",
+        "PLAN_PLANES": "Plan inventado del nuevo"
+      },
+      "nota": "la fila del turno es de otro paciente: fila aparte, sin heredar"
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "2",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "PVE_VAL": "no"
+      },
+      "nota": "PVE no realizada sin razón: VALIDACION"
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "4",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "KU1",
+        "ES_INGRESO": "true"
+      },
+      "nota": "ingreso sin nombre: VALIDACION"
+    },
+    {
+      "api": "GUARDAR_EVOLUCION",
+      "token": "tok-kine1",
+      "datos": {
+        "ID_CAMA": "2",
+        "TURNO_KEY": "2026-12-10-Dia",
+        "PLAN_FIRMA_KINE": "XX9"
+      },
+      "nota": "firma ajena: NO_AUTORIZADO"
+    }
+  ]
+}

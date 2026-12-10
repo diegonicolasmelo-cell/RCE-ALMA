@@ -4,11 +4,20 @@ import re
 
 from rce.logica import camas, catalogos, cierre, config, evoluciones, fechas, js, kinesiologos, notificaciones, repo, turnos
 
+from tens.formato import largo_utf16
+
 from ..registro import accion
 
 ok, err = camas.ok, camas.err
 _HISTORICO = re.compile(r"^HISTORICO_(\d{4})$")
 _PESTANAS = ("G", "P", "D", "E", "A", "V")
+# Topes de largo (revisión de seguridad del PR #44; Diego no los tiene). La portada es un nombre de degradado o una
+# URL https; el nombre de una fase, un rótulo corto. Más largo: rechazo VALIDACION (y se audita `_RECHAZADO`).
+MAX_BANNER = 2000
+MAX_FASE = 80
+# El sello de versión del aviso: Diego ya ignora más de 60 caracteres; aquí, además, solo letras, dígitos, «.»,
+# «-» y «_» (como los sellos reales, p. ej. «7.18-ctaf-sin-vol-min»), para que el buzón no reciba texto libre.
+_VERSION = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._-]{0,59}$")
 
 
 @accion("GET_LOGIN_INFO", publica=True)
@@ -81,12 +90,16 @@ def set_banner(datos, ctx, ahora):
     if tab not in _PESTANAS:
         return err("Pestaña inválida.", camas.VALIDACION)
     valor = js.texto(js.o(datos.get("valor"), ""))
+    if largo_utf16(valor) > MAX_BANNER:
+        return err(f"La portada es demasiado larga (máximo {MAX_BANNER} caracteres).", camas.VALIDACION)
     config.escribir("BANNER_" + tab, valor)
     return ok({"entidad": "CONFIG", "accion": "portada " + tab, "valor": valor})
 
 
 @accion("AGREGAR_FASE", auditada=True)
 def agregar_fase(datos, ctx, ahora):
+    if largo_utf16(js.recortar(js.texto(js.o(datos.get("nombre"), "")))) > MAX_FASE:
+        return err(f"El nombre de la fase es demasiado largo (máximo {MAX_FASE} caracteres).", camas.VALIDACION)
     return catalogos.agregar_fase_clinica(datos.get("nombre"))
 
 
@@ -107,10 +120,21 @@ def get_historicos(datos, ctx, ahora):
     return ok(salida)
 
 
-def _con_identidad(filas, campos, entregados: list) -> None:
+def _con_identidad(filas, campos, entregados: list, marca: str) -> None:
+    """Anota el PATIENT_ID de cada fila que entrega nombre o RUT. Si la fila trae nombre o RUT pero no PATIENT_ID
+    (revisión de seguridad del PR #44), anota un marcador `sin-pid:<marca>:<cama>` para que el acceso quede igual."""
     for f in filas:
-        if any(js.verdad(f.get(c)) for c in campos) and js.verdad(f.get("PATIENT_ID")):
+        if not any(js.verdad(f.get(c)) for c in campos):
+            continue
+        if js.verdad(f.get("PATIENT_ID")):
             entregados.append(js.texto(f["PATIENT_ID"]))
+        else:
+            entregados.append(f"sin-pid:{marca}:{js.texto(js.o(f.get('ID_CAMA'), '?'))}")
+
+
+def version_aceptable(version) -> bool:
+    v = js.recortar(js.texto(js.o(version, "")))
+    return not v or bool(_VERSION.match(v))
 
 
 @accion("GET_BOOT", identidad=True)
@@ -118,7 +142,8 @@ def get_boot(datos, ctx, ahora, entregados):
     """obtenerBoot: todo lo que el arranque necesita en una respuesta."""
     try:
         try:
-            notificaciones.notif_version_vista(datos.get("version"), ahora)
+            if version_aceptable(datos.get("version")):
+                notificaciones.notif_version_vista(datos.get("version"), ahora)
         except Exception:  # noqa: BLE001 — como Diego: la versión vista nunca rompe el arranque
             pass
         fecha = js.o(datos.get("fecha"), fechas.hoy(ahora))
@@ -135,8 +160,8 @@ def get_boot(datos, ctx, ahora, entregados):
             notifs = []
         lista_camas = r_camas["data"] if r_camas.get("ok") else []
         lista_evos = r_evos["data"] if r_evos.get("ok") else []
-        _con_identidad(lista_camas, ("NOMBRE", "RUT"), entregados)
-        _con_identidad(lista_evos, ("PAC_NOMBRE",), entregados)
+        _con_identidad(lista_camas, ("NOMBRE", "RUT"), entregados, "cama")
+        _con_identidad(lista_evos, ("PAC_NOMBRE",), entregados, "evo")
         return ok({
             "yo": {"email": ctx["email"], "firma": ctx["firma"], "dev": bool(ctx["dev"])},
             "config": config_ui(),

@@ -61,9 +61,11 @@ def test_2a_2b_y_2c_enteras_y_las_demas_pendientes():
     assert portadas >= parte1_2d
     assert portadas <= set(registro.FAMILIAS["2a"][1]) | set(registro.FAMILIAS["2b"][1]) | set(
         registro.FAMILIAS["2c"][1]) | set(registro.FAMILIAS["2d"][1]) | set(registro.FAMILIAS["2e"][1]) | set(
-        registro.FAMILIAS["2h"][1]) | PARTE1_2I | {"GENERAR_REM", "GET_AUDITORIA"}   # 2i-2
+        registro.FAMILIAS["2f"][1]) | set(registro.FAMILIAS["2h"][1]) | PARTE1_2I | {
+        "GENERAR_REM", "GET_AUDITORIA"}   # 2i-2
     assert sum(len(v) for v in pend.values()) == 99 - len(portadas)
     assert "2d" not in pend   # parte 2: GUARDAR_EVOLUCION y ANULAR_EVENTO
+    assert "2f" not in pend   # notificaciones, alertas y sugerencias
     assert "2h" not in pend   # familia 2h: entrega de turno y asignación
 
 
@@ -74,9 +76,9 @@ def test_no_se_registra_una_accion_que_api_gs_no_tiene():
 
 @con_bases
 def test_accion_pendiente_dice_su_familia(pedir, sesion):
-    r = pedir("GET_SUGERENCIAS", token=sesion)
+    r = pedir("GET_STOCK", token=sesion)
     assert r == {"ok": False, "codigo": "INTERNO",
-                 "error": 'La acción "GET_SUGERENCIAS" todavía no está en este servidor (familia 2f de la mudanza).'}
+                 "error": 'La acción "GET_STOCK" todavía no está en este servidor (familia 2g de la mudanza).'}
 
 
 # --- Autorizar -------------------------------------------------------------------------------------------------------

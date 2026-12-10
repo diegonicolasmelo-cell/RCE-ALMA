@@ -1228,6 +1228,61 @@ Comportamientos de Diego portados tal cual (2i-1, para que él decida):
 - Un motivo escrito igual que una propiedad de `Object.prototype` («constructor», «__proto__») rompe el conteo en
   Apps Script; aquí se cuenta normal (no se imita).
 
+### Familia 2f: Notificaciones, alertas y sugerencias (6 acciones)
+
+GET_ALERTAS, GET_NOTIFICACIONES, COORD_AVISO, GET_SUGERENCIAS, GUARDAR_SUGERENCIA y SET_SUGERENCIA_ESTADO, en
+`rce/api/acciones/notificaciones.py`. La campana (`alertas_unidad`) y el buzón (`notif_listar`) ya estaban portados en
+2a para GET_BOOT y se reutilizan sin cambios; lo nuevo es `coord_aviso` (`rce/logica/notificaciones.py`) y
+`rce/logica/sugerencias.py`. Paridad: `paridad/rce/2f/` (4 escenarios, 46 pasos); el oráculo no necesitó cambios
+(`svc_notificaciones.gs` ya se cargaba y `svc_turnos.gs` viene con el simulador). Pruebas propias:
+`rce/api/pruebas/test_notificaciones_sugerencias.py` y `test_notificaciones_revision_pr54.py`. Antes de fijar las reglas se miró qué manda la pantalla de Diego:
+GET_ALERTAS `{fecha: gDate || hoy()}` (input type=date), GET_NOTIFICACIONES `{}`, COORD_AVISO `{token, texto}`
+(textarea con maxlength 500), GUARDAR_SUGERENCIA `{texto, firma}` (textarea sin límite; la firma sale de un selector
+con todo el equipo) y SET_SUGERENCIA_ESTADO `{id, estado}`.
+
+Diferencias deliberadas (reglas de la casa; todas declaradas en `paridad/rce/2f/diferencias.json`):
+- **Firma de la sesión:** GUARDAR_SUGERENCIA guarda FIRMA y AUTOR_EMAIL de la sesión; una `firma` distinta es
+  NO_AUTORIZADO sin escribir (Diego guardaba la que mandara el cliente; el selector de la pantalla deja elegir
+  cualquier firma del equipo, así que con Django solo funciona la propia).
+- **Candado y errores:** GUARDAR_SUGERENCIA, SET_SUGERENCIA_ESTADO y COORD_AVISO escriben bajo `con_candado` (Diego no
+  toma candado); la búsqueda de la fila de SET_SUGERENCIA_ESTADO va dentro. COORD_AVISO usa `notif_registrar(...,
+  estricto=True)`: un fallo de escritura responde INTERNO en vez de tragarse (los demás avisos al buzón siguen como
+  Diego: el buzón nunca rompe a quien lo llama).
+- **Identidad fuera del buzón y de las sugerencias (endurecido en la revisión del PR #54):** COORD_AVISO, el texto de
+  GUARDAR_SUGERENCIA y la `nota` de SET_SUGERENCIA_ESTADO se leen en claro (NOTIFICACIONES.DETALLE, SUGERENCIAS.TEXTO
+  y NOTA_COORD; GET_SUGERENCIAS los entrega a cualquiera), así que `rce/logica/identidad_texto.py` los rechaza
+  (VALIDACION, sin escribir, leyendo los pacientes bajo el candado) si traen: algo con forma de RUT (7 a 9 dígitos
+  seguidos, o 1-2 + 3 + 3 dígitos separados por puntos, espacios, guiones, guiones bajos, apóstrofos o puntos medios;
+  con o sin DV, también K; tras NFKC, con los dígitos de otras escrituras pasados a ASCII y sin caracteres
+  invisibles); dos palabras del nombre (en cualquier orden, sin acentos ni mayúsculas, sin «de», «la»…) de un paciente
+  de una cama ocupada o de un egreso de los últimos 30 días (solo NOMBRE y COD_PACIENTE de esos egresos); o su código
+  como palabra entera (antes era subcadena: «PIU-010» ya no choca con «PIU-01»). **Es un filtro de mejor esfuerzo, no
+  una garantía:** un nombre mal escrito, un apodo, un nombre o un apellido suelto, un egreso más antiguo o un RUT
+  deletreado pasan, y eso sigue dependiendo de quien escribe. Falsos positivos aceptados (lado seguro): 7 a 9 cifras
+  seguidas (un teléfono sin espacios, un folio) y tres grupos «1-2 + 3 + 3» separados por espacios («5 100 200»).
+  Probados por los dos lados: números de cama, fechas, horas, dosis, parámetros del ventilador y un teléfono con
+  espacios siguen pasando (`test_notificaciones_revision_pr54.py`, escenario `04_identidad`).
+- **Nota de la sugerencia (no es diferencia: arreglo de paridad del PR #54):** se corta a 500 unidades UTF-16 (`cortar_utf16`), como `slice(0, 500)` de Diego (antes
+  se cortaba por caracteres de Python: un emoji contaba 1 y no 2).
+- **Registro de accesos:** GET_ALERTAS (estado clínico por cama) anota el PATIENT_ID de cada cama con alerta;
+  GET_NOTIFICACIONES anota `sin-pid:notif:<cama>` por cada fila con cama que entrega (el buzón no guarda paciente):
+  toda fila con REF_CAMA (hoy la «nota» del turno; cualquier tipo futuro que la lleve también) y la importación de
+  gases de Diego («gsa», que nombra las camas en el DETALLE: «camas 3, 5»). «version» y «coord» no traen cama
+  (revisión del PR #54; antes solo se anotaba el tipo «nota»).
+- **Entradas (`topes`):** `texto` 50.000 (Diego corta la sugerencia a 1000 y el aviso tiene su propio tope de 500),
+  `firma` 20, `token` 200, `id` 80, `estado` 20, `nota` 2000, `fecha` 30, `limite` 20; `texto`, `firma`, `estado`,
+  `nota`, `fecha` y `token` solo texto (Diego hace String(): un `texto` 12345 se guardaba «12345»); `id` y `limite`
+  texto o número. La fecha de GET_ALERTAS, si viene, es `AAAA-MM-DD` ASCII (`re.ASCII`, `\Z`), existe y no pasa de
+  un año adelante (Diego cortaba a 10 caracteres y calculaba con lo que saliera).
+
+Comportamientos de Diego portados tal cual (para que él decida):
+- SET_SUGERENCIA_ESTADO no pide coordinación: cualquier kinesiólogo con sesión cambia el estado (la pantalla lo
+  ofrece solo en Estadísticas, pero el servidor no lo exige). GET_SUGERENCIAS entrega todas, con firma, a cualquiera.
+- El ID de la sugerencia es `SUG_<milisegundos>`: dos sugerencias en el mismo milisegundo comparten ID y
+  SET_SUGERENCIA_ESTADO cambia la primera.
+- Una `nota` null se guarda como «null» (String(null)); una sugerencia de más de 1000 caracteres se corta sin aviso.
+- GET_NOTIFICACIONES con `limite` 0 o no numérico usa 60; con más de 200 usa 200.
+
 ### Familia 2i, parte 2: GENERAR_REM y GET_AUDITORIA (2 de 5 acciones de 2i)
 
 Código: `rce/api/acciones/rem.py`, `rce/logica/rem.py` (svc_rem.gs) y `rce/logica/auditoria_calidad.py`

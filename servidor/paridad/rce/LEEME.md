@@ -86,6 +86,15 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 03_historial | GUARDAR_ENTREGA_TURNO (completa, ceros, sin camas, snapshot cortado a 45 000, otra firma, sin sesión), GET_ENTREGAS_TURNO (sin límite, 1, «abc», -1, «2», 0) |
 | 04_endurecimientos | Diferencias deliberadas: idCamas que no es lista, fecha vacía en Noche, turno inventado, asignación null / assign lista / objeto en el equipo, KINE_ENTREGA de la sesión, resumen que no es objeto; GUARDAR_ENTREGA_TURNO sin fecha, 2026-02-30, con hora, turno «Tarde» y sin turno (revisión del PR #58) |
 
+## Cobertura de la familia 2f (4 escenarios, 46 pasos)
+
+| Escenario | Acciones |
+|---|---|
+| 01_alertas | GET_ALERTAS sobre la unidad de 2a/06 (con fecha, sin fecha, otro día, otra CONFIG) y fechas que Django rechaza (marca de hora, 2099, número: diferencia deliberada), sin sesión |
+| 02_buzon_aviso | GET_NOTIFICACIONES (límite por defecto, 2, «1», 500), COORD_AVISO (sin sesión, sesión mala, vacío, 501 caracteres, bien) y avisos con RUT, nombre completo o código de un internado (diferencia deliberada) |
+| 03_sugerencias | GUARDAR_SUGERENCIA (bien, vacía, sin firma, firma ajena y texto numérico: diferencias deliberadas, más de 1000), GET_SUGERENCIAS, SET_SUGERENCIA_ESTADO (bien, con nota, estado desconocido, id que no existe) |
+| 04_identidad | Revisión del PR #54: RUT con espacios y sin DV, nombre en otro orden y egreso reciente en COORD_AVISO; RUT de ancho completo en GUARDAR_SUGERENCIA; nombre en la nota de SET_SUGERENCIA_ESTADO (diferencias deliberadas); aviso y sugerencia legítimos con camas, fechas, horas y dosis, y la nota cortada en 500 unidades UTF-16 (iguales a Diego) |
+
 ## Cobertura de la familia 2e (6 escenarios, 120 pasos)
 
 | Escenario | Acciones |

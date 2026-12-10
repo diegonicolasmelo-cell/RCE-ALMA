@@ -1596,6 +1596,27 @@ pese a un `OCUPADO_REINTENTAR`; un `servidor.json` con otro dominio que se ignor
   `PIN_ACTUAL_INCORRECTO`. Opciones: el corte usa `libre` durante el enrolamiento, o la app pide el PIN temporal en
   esa pantalla (cambio chico, no hecho aquí).
 
+- **Antes de encender `MOVIL_EXIGIR_SESION`** (revisión de seguridad del PR #62, 10-dic-2026; los tres MEDIO solo
+  pesan con la sesión exigida): (1) en los GET la sesión viaja en la URL y el access log del hosting la guarda:
+  aceptarla por cabecera o POST también en lecturas, o quitar la consulta del log de `/movil/exec`; (2) «Salir» en
+  `src/celular/Celular.tsx` solo hace `setSesion(null)`: debe llamar `api.olvidarSesion()` para que el token de una
+  persona no siga en el teléfono compartido; (3) mientras esté apagado, «contraseña una vez por turno» lo hace solo
+  el cliente. Menor: el tope de 4 KB de `servidor.json` se aplica después de descargarlo.
+
+## Pulse: retirado (bloque 3 de la etapa 4)
+
+**Retirado por decisión de Manuel, 10-dic-2026** («Pulse está descartado, lo podemos eliminar»; responde la pregunta
+abierta 6). No se porta `v2/svc_pulse.gs` (login, definirPin, lectura de 55 campos) ni `kaptusSubirControles`.
+
+- Queda solo `/pulse/exec` (`pulse/vistas.py`): con cualquier método y cuerpo responde HTTP 200
+  `{"ok": false, "error": "PUERTA_CERRADA"}` sin leer el cuerpo, sin tocar la base y sin registrar nada.
+- **Decisión tomada sin preguntar:** se deja la dirección con PUERTA_CERRADA en vez de quitarla (404), para que un
+  cliente viejo de Pulse reciba el mismo error claro que da hoy Apps Script con `PULSE_ACTIVO` en FALSE.
+- No hay llave, PIN, sesión, modelo ni migración de Pulse, ni variables `PULSE_*` en settings o `.env.example`. La
+  fila `PULSE_ACTIVO` de CONFIG y las columnas PIN_* de KINESIOLOGOS se trasladan o no como ya decía el traslado;
+  ningún código las lee.
+- Prueba: `cd servidor && .venv/bin/pytest -q pulse`.
+
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).
 2. **Dos horas por registro:** `recibido_en` (primera recepción, viaja en `recibidoEn`) y `cursor_en` (cuándo lo guardó este servidor; ordena la bajada y sale en `hasta`). En esta etapa valen lo mismo.

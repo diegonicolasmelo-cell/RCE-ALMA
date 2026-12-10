@@ -11,6 +11,8 @@ urlpatterns = [
     path("movil/", include("movil.urls")),
     # Pantalla del RCE (mudanza etapa 4, bloque 2): POST /rce/api; SIN_BASE_CLINICA si no hay alias `rce`.
     path("rce/", include("rce.api.urls")),
+    # Pulse retirado (Manuel, 10-dic-2026): /pulse/exec responde siempre PUERTA_CERRADA, sin leer el cuerpo.
+    path("pulse/", include("pulse.urls")),
     path("", vistas.entrada),
     # Modo de ensayo: responden 404 si KAPTUS_ENSAYO está apagado (lo decide la vista en cada petición).
     path("_ensayo/censo", ensayo.vista_censo),

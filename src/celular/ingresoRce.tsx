@@ -46,7 +46,7 @@ export function useEnviarIngresoRce(): (datos: DatosIngresoRce, ep?: Episodio) =
       const actual = await db.episodios.get(ep.id);
       if (actual) await repo.guardarEpisodio({ ...actual, pidRce: r.pid });
     }
-    const base = r.estado === "ingresado" ? "Ingresado también en el RCE." : r.estado === "completado" ? "Identificación completada en el RCE." : "El RCE ya tenía esos datos.";
+    const base = r.estado === "ingresado" ? "Ingresado también en el RCE. En el PC, toca 🔄 (o recarga la página) para verlo." : r.estado === "completado" ? "Identificación completada en el RCE." : "El RCE ya tenía esos datos.";
     return { ok: true, texto: [base, ...r.avisos].join(" ") };
   };
 }

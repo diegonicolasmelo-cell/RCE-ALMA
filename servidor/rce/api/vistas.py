@@ -1,7 +1,8 @@
 """POST /rce/api: la pantalla del RCE manda `{accion, datos, token}` y recibe `{ok, data}` o `{ok:false, error, codigo}`
 (el mismo sobre que `google.script.run.api`), siempre con HTTP 200, como Apps Script.
 
-El cuerpo se lee como texto sea cual sea el Content-Type, sin CSRF ni cookie (la protege la sesión del cuerpo). Sin la
+El cuerpo se lee como texto sea cual sea el Content-Type. La sesión llega en la cookie HttpOnly de la pantalla servida
+por Django (con CSRF; bloque 4a) o, en convivencia, como `token` del cuerpo (`token_de_la_peticion`). Sin la
 base clínica (alias `rce`) responde SIN_BASE_CLINICA. Una excepción responde INTERNO sin detalle; al log va solo el
 tipo. Un número que no es finito (NaN de JS) sale como null, igual que con JSON.stringify.
 
@@ -13,13 +14,16 @@ import math
 
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
+from django.middleware.csrf import CsrfViewMiddleware
 from django.views.decorators.csrf import csrf_exempt
 
 from movil import puerta
 from tens import reloj
 from tens.vistas import _leer_cuerpo, origen_de
 
-from . import despachador
+from rce.pantalla import sesion
+
+from . import despachador, registro
 
 registro_log = logging.getLogger("rce")
 
@@ -62,6 +66,33 @@ def a_json(v):
     return v
 
 
+def csrf_rechazado(request) -> bool:
+    """La revisión CSRF de Django (cookie `csrftoken` + cabecera X-CSRFToken + Origin/Referer) sobre una vista exenta:
+    solo se exige cuando la persona viene con la cookie de sesión de pantalla (bloque 4a)."""
+    return CsrfViewMiddleware(lambda r: None).process_view(request, None, (), {}) is not None
+
+
+def token_de_la_peticion(request, cuerpo: dict, ahora) -> tuple:
+    """(token, rechazo) de una petición a /rce/api (bloque 4a, «Pantalla del RCE servida por Django»):
+    - con la cookie de pantalla: exige CSRF y que la sesión siga viva (15 minutos sin uso la cierran; la cabecera
+      `X-RCE-Uso: 1` dice que hubo uso); el `token` del cuerpo se ignora;
+    - sin cookie: el `token` del cuerpo (sesión del celular), solo con RCE_API_TOKEN_CUERPO encendido (apagado por
+      defecto: revisión del PR #64, M1) y nunca una sesión de pantalla. Una acción pública (GET_LOGIN_INFO) pasa sin sesión."""
+    cookie = request.COOKIES.get(sesion.COOKIE)
+    if cookie:
+        if csrf_rechazado(request):
+            return None, {"ok": False, "error": "Falta la protección CSRF: recarga la página.", "codigo": "NO_AUTORIZADO"}
+        _, codigo = sesion.revisar(cookie, ahora, uso=request.headers.get("X-RCE-Uso") == "1")
+        if codigo is None:
+            return cookie, None
+        hallada = registro.buscar(cuerpo.get("accion"))
+        return None, (None if hallada is not None and hallada.publica else sesion.error(codigo))
+    token = cuerpo.get("token")
+    if not getattr(settings, "RCE_API_TOKEN_CUERPO", False) or sesion.es_de_pantalla(token):
+        token = None
+    return token, None
+
+
 @csrf_exempt
 def api(request):
     if request.method != "POST":
@@ -76,9 +107,12 @@ def api(request):
     cuerpo = _leer_cuerpo(request)
     if not isinstance(cuerpo, dict):
         return JsonResponse({"ok": False, "error": "Petición inválida.", "codigo": "VALIDACION"})
+    ahora = reloj.ahora()
+    token, rechazo = token_de_la_peticion(request, cuerpo, ahora)
+    if rechazo:
+        return JsonResponse(rechazo)
     try:
-        r = despachador.api(cuerpo.get("accion"), cuerpo.get("datos"), cuerpo.get("token"), reloj.ahora(),
-                            origen=origen_de(request) or "?")
+        r = despachador.api(cuerpo.get("accion"), cuerpo.get("datos"), token, ahora, origen=origen_de(request) or "?")
     except Exception as e:  # noqa: BLE001 — ni traza ni datos a la respuesta
         registro_log.error("rce.api: error interno (%s)", type(e).__name__)
         r = {"ok": False, "error": "Error interno del servidor.", "codigo": "INTERNO"}

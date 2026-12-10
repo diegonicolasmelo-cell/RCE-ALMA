@@ -14,6 +14,7 @@ VALIDACION en cualquier campo y a cualquier profundidad (revisión de seguridad 
 
 El mensaje nombra solo el campo de primer nivel (cortado a 40), nunca el valor."""
 import math
+import re
 
 from tens.formato import cortar_utf16, largo_utf16
 
@@ -101,3 +102,34 @@ def profundidad_json(texto: str) -> int:
         elif ch in "]}":
             hondo -= 1
     return maximo
+
+
+# --- Identificadores (revisión de seguridad del PR #64, GRAVE 1: defensa en profundidad) -----------------------------
+# La pantalla de Diego mete los ids dentro de onclick="f('…')" sin escapar. Aquí, antes de cualquier acción, un campo
+# de identificador solo acepta letras (con tildes), dígitos, espacio, tabulación y `_ . : / # @ + ~ -` (`~` va en
+# ID_EVOLUCION: `CAMA_3_<turno>~<pid>`): sin comillas, barra invertida, `&`, `<`, `;`, paréntesis ni saltos de línea. El texto libre lo cubre el filtro de la pantalla (filtro.js).
+CAMPOS_ID = frozenset((
+    "idCama", "ID_CAMA", "idCamaA", "idCamaB", "idCamas", "patientId", "PATIENT_ID", "pids", "id", "idEvolucion",
+    "ID_EVOLUCION", "idVm", "turnoKey", "TURNO_KEY", "idGsa", "anulaId", "idProc", "idOrigen", "idEvento", "idDestino",
+    "idA", "idB", "idArchivo",
+))
+_ID_PERMITIDO = re.compile(r"[\w \t.:/#@+~\-]*")   # tabulación: un pid «en blanco» que la acción recorta (PR #53)
+
+
+def _id_malo(valor) -> bool:
+    if isinstance(valor, str):
+        return _ID_PERMITIDO.fullmatch(valor) is None
+    if isinstance(valor, list):
+        return any(_id_malo(v) for v in valor)
+    return False   # números, null y lo demás: lo revisa `revisar` con los `ids` de cada acción
+
+
+def ids_seguros(datos) -> "dict | None":
+    """VALIDACION del primer campo de identificador con caracteres no permitidos, o None. Nombra el campo, nunca el
+    valor."""
+    if not isinstance(datos, dict):
+        return None
+    for clave in sorted(CAMPOS_ID):
+        if clave in datos and _id_malo(datos[clave]):
+            return _err(f"El campo «{clave}» trae caracteres que un identificador no lleva.")
+    return None

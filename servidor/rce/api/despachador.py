@@ -11,7 +11,7 @@ from datetime import datetime
 from rce.logica import auditoria, js
 from tens.formato import cortar_utf16
 
-from . import registro
+from . import registro, solo_lectura, topes
 from .autorizacion import autorizar
 
 registro_log = logging.getLogger("rce")
@@ -44,12 +44,18 @@ def _auditar(ctx: dict, accion: str, r: dict, datos: dict, ahora: datetime, extr
 def api(accion, datos, token, ahora: datetime, origen: str = "") -> dict:
     datos = datos if isinstance(datos, dict) else {}
     hallada = registro.buscar(accion)
+    cortada = solo_lectura.corta_pantalla(accion)   # interruptor de solo lectura (bloque 4a): antes de todo
+    if cortada:
+        return cortada
     if hallada is not None and hallada.publica:
         return hallada.hacer(datos, None, ahora)
     auth = autorizar(token, js.o(datos.get("PLAN_FIRMA_KINE"), datos.get("firmaKine"), ""), ahora)
     if not auth["ok"]:
         return auth
     ctx = {"email": auth["email"], "firma": auth["firma"], "dev": auth["dev"]}
+    id_malo = topes.ids_seguros(datos)   # ids sin comillas ni código (revisión del PR #64): antes de toda acción
+    if id_malo:
+        return id_malo
     try:
         if hallada is None:
             familia = registro.familia_de(accion)

@@ -129,7 +129,8 @@ def sesion_vigente(token, ahora: datetime) -> "str | None":
     """El correo de una sesión abierta y no vencida cuyo correo sigue en la dotación (revisión m2), o None."""
     if not isinstance(token, str) or not token or len(token) > 200:
         return None
-    s = Sesion.objects.filter(huella=_huella(token), vence__gt=ahora).first()
+    # Bloque 4a: una sesión de la pantalla del RCE no sirve en el celular (vive en una cookie HttpOnly).
+    s = Sesion.objects.filter(huella=_huella(token), vence__gt=ahora, pantalla=False).first()
     return s.correo if s and dotacion.fila_usuario(s.correo) is not None else None
 
 
@@ -197,7 +198,9 @@ def login(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
     return {"ok": True, "correo": correo, "sesion": token, "vence": iso(vence)}
 
 
-def definir_pin(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
+def definir_pin(cuerpo: dict, ahora: datetime, origen: str = "", exigir_temporal: bool = False) -> dict:
+    """`exigir_temporal` (pantalla del RCE, bloque 4a): el primer PIN exige el temporal de coordinación sea cual sea
+    MOVIL_PRIMER_PIN (la pantalla no tiene la llave de la app)."""
     pin_nuevo = cuerpo.get("pinNuevo")
     if not js.verdad(pin_nuevo) or largo_utf16(js.texto(pin_nuevo)) < 4:
         return {"ok": False, "error": "PIN_DEMASIADO_CORTO"}
@@ -220,7 +223,7 @@ def definir_pin(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
         actual_errado = bool(cred.pin_hash) and not (vigente and _pin_correcto(cuerpo.get("pinActual"), cred.pin_hash))
         # Revisión G2: sin PIN, con MOVIL_PRIMER_PIN=temporal, el primero exige un temporal (no hay nada que adivinar:
         # no cuenta como fallo).
-        sin_temporal = not cred.pin_hash and _primer_pin() == "temporal"
+        sin_temporal = not cred.pin_hash and (exigir_temporal or _primer_pin() == "temporal")
         if not espera and not actual_errado and not sin_temporal:
             cred.pin_hash, cred.fallos, cred.bloqueado_hasta, cred.actualizado = nuevo_hash, 0, None, ahora
             cred.temporal, cred.temporal_vence = False, None

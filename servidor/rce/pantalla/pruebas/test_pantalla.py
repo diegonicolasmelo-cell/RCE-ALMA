@@ -1,0 +1,304 @@
+"""Pantalla del RCE servida por Django (bloque 4a): página + adaptador, cabeceras, ingreso con correo + PIN, cookie,
+CSRF, cierre a los 15 minutos sin uso, «Cambiar de persona», PIN temporal de coordinación y convivencia con el
+`token` del cuerpo. Todo inventado (@inventado.test)."""
+import hashlib
+import json
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from django.contrib.auth.hashers import make_password
+from django.test import Client
+
+from movil import ingreso
+from movil.models import Credencial, Sesion
+from rce.enrutador import ALIAS
+from rce.logica import repo
+from rce.pantalla import pagina, sesion
+
+con_bases = pytest.mark.django_db(databases=["default", ALIAS])
+AHORA = datetime(2026, 12, 10, 15, 0, tzinfo=timezone.utc)   # 12:00 en Santiago, turno Día
+KINE, OTRA, SIN_FIRMA = "kine.uno@inventado.test", "kine.dos@inventado.test", "sin.firma@inventado.test"
+PIN = "4321"
+HTML = "<!DOCTYPE html><html><head></head><body><script>function api(){} window.onload=function(){};</script></body></html>"
+
+
+@pytest.fixture
+def reloj_fijo(monkeypatch):
+    from tens import reloj
+    estado = {"ahora": AHORA}
+    monkeypatch.setattr(reloj, "ahora", lambda: estado["ahora"])
+    return estado
+
+
+@pytest.fixture
+def indice(tmp_path, settings, monkeypatch):
+    ruta = tmp_path / "index.html"
+    ruta.write_text(HTML, encoding="utf-8")
+    settings.RCE_PANTALLA_INDEX = str(ruta)
+    monkeypatch.setattr(pagina, "huella_anotada", lambda: ("c" * 40, "v2/index.html",
+                                                           hashlib.sha256(HTML.encode()).hexdigest()))
+    pagina._cache.clear()
+    return ruta
+
+
+@pytest.fixture
+def equipo(db, settings):
+    settings.MOVIL_PIMIENTA = "pimienta-inventada"
+    for correo, firma in ((KINE, "KU1"), (OTRA, "KD2")):
+        repo.insertar("KINESIOLOGOS", {"FIRMA": firma, "NOMBRE": "Kine Inventada", "EMAIL": correo, "ACTIVO": True})
+    for correo in (KINE, OTRA, SIN_FIRMA):
+        repo.insertar("MOVIL_USUARIOS", {"correo": correo, "nombre": "Inventada"})
+        Credencial.objects.create(correo=correo, pin_hash=make_password(PIN + "pimienta-inventada"))
+
+
+def _post(c, url, cuerpo, **extra):
+    r = c.post(url, data=json.dumps(cuerpo), content_type="text/plain;charset=utf-8", **extra)
+    assert r.status_code == 200, r.status_code
+    return r.json()
+
+
+def _entrar(c, correo=KINE, pin=PIN):
+    return _post(c, "/rce/ingreso", {"correo": correo, "pin": pin})
+
+
+def _api(c, accion, datos=None, token="", uso=True):
+    extra = {"HTTP_X_RCE_USO": "1"} if uso else {}
+    return _post(c, "/rce/api", {"accion": accion, "datos": datos or {}, "token": token}, **extra)
+
+
+# --- Página -----------------------------------------------------------------------------------------------------------
+
+@con_bases
+def test_pagina_con_adaptador_y_cabeceras(client, indice, reloj_fijo):
+    r = client.get("/rce/")
+    assert r.status_code == 200
+    html = r.content.decode()
+    assert html.index("function api(){}") < html.index('id="rce-adaptador-cfg"') < html.index("</body>")
+    assert "fetch(url" in html and "'/rce/api'" in html
+    # El filtro (revisión del PR #64) va antes que el adaptador, que lo usa al cargar.
+    assert html.index("raiz.__rceFiltro = filtro") < html.index("var FILTRO = window.__rceFiltro") < html.index("</body>")
+    cfg = json.loads(html.split('id="rce-adaptador-cfg">')[1].split("</script>")[0])
+    assert cfg["sesion"] is None and cfg["csrf"] and cfg["minutosSinUso"] == 15
+    csp = r["Content-Security-Policy"]
+    assert "frame-ancestors 'none'" in csp and "connect-src 'self'" in csp and "unsafe-eval" not in csp
+    assert "object-src 'none'" in csp and "accounts.google.com" not in csp
+    assert r["X-Frame-Options"] == "DENY" and r["X-Content-Type-Options"] == "nosniff"
+    assert r["Cache-Control"] == "no-store" and "csrftoken" in r.cookies
+
+
+@con_bases
+def test_sin_copia_o_con_huella_distinta_no_se_sirve(client, indice, reloj_fijo):
+    indice.write_text(HTML + "<!-- cambio -->", encoding="utf-8")
+    r = client.get("/rce/")
+    assert r.status_code == 503 and b"huella" in r.content
+    indice.unlink()
+    pagina._cache.clear()
+    assert client.get("/rce/").status_code == 503
+
+
+def test_filtro_en_node():
+    """La prueba unitaria del filtro de la pantalla (filtro_prueba.cjs: catálogo de cargas en texto, atributo, cadena
+    JS dentro de un manejador y URL; con y sin el arreglo; ida y vuelta exacta). Revisión del PR #64, GRAVE 1."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("sin node en esta máquina")
+    prueba = Path(__file__).resolve().parent / "filtro_prueba.cjs"
+    r = subprocess.run([node, "--test", str(prueba)], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, (r.stdout[-4000:], r.stderr[-2000:])
+
+
+def test_la_huella_anotada_es_la_version_congelada_de_diego():
+    commit, ruta, sha = pagina.huella_anotada()
+    assert commit.startswith("499358a") and ruta == "v2/index.html" and len(sha) == 64
+
+
+def test_json_de_config_no_cierra_el_script():
+    assert "</script>" not in pagina._json_en_html({"x": "</script><img src=x onerror=alert(1)>"})
+
+
+# --- Ingreso ----------------------------------------------------------------------------------------------------------
+
+@con_bases
+def test_ingreso_abre_sesion_en_cookie_segura(client, equipo, reloj_fijo):
+    c = Client()
+    r = c.post("/rce/ingreso", data=json.dumps({"correo": " Kine.Uno@inventado.test ", "pin": PIN}),
+               content_type="text/plain")
+    assert r.json() == {"ok": True, "correo": KINE, "firma": "KU1"}
+    galleta = r.cookies[sesion.COOKIE]
+    assert galleta["httponly"] and galleta["samesite"] == "Strict" and galleta["path"] == "/rce/"
+    assert galleta.value not in r.content.decode()   # el token solo viaja en la cookie
+    s = Sesion.objects.get()
+    assert s.pantalla and s.ultimo_uso == AHORA and s.vence == datetime(2026, 12, 11, 0, 0, tzinfo=timezone.utc)
+    assert _api(c, "WHOAMI")["data"]["firma"] == "KU1"
+
+
+@con_bases
+def test_ingreso_fallido_no_revela_si_el_correo_existe_y_bloquea(client, equipo, reloj_fijo):
+    malo = _entrar(client, pin="0000")
+    desconocido = _entrar(client, correo="nadie@inventado.test")
+    assert malo == desconocido and malo["codigo"] == "CREDENCIALES" and "coordinación" in malo["error"]
+    for _ in range(3):
+        _entrar(client, pin="0000")
+    r = _entrar(client, pin="0000")
+    assert r["codigo"] == "USUARIO_BLOQUEADO" and r["minutos"] == 15
+    assert _entrar(client)["codigo"] == "USUARIO_BLOQUEADO"   # ni con el PIN bueno durante el bloqueo
+    assert not Sesion.objects.exists()
+
+
+@con_bases
+def test_sin_firma_activa_no_entra(client, equipo, reloj_fijo):
+    r = client.post("/rce/ingreso", data=json.dumps({"correo": SIN_FIRMA, "pin": PIN}), content_type="text/plain")
+    assert r.json()["codigo"] == "NO_AUTORIZADO" and sesion.COOKIE not in r.cookies
+    assert not Sesion.objects.exists()
+
+
+@con_bases
+def test_ingreso_y_api_exigen_csrf(equipo, reloj_fijo):
+    c = Client(enforce_csrf_checks=True)
+    assert c.post("/rce/ingreso", data="{}", content_type="text/plain").status_code == 403
+    c.get("/rce/")   # 503 sin copia, pero deja la cookie CSRF igual
+    token = c.cookies["csrftoken"].value
+    r = c.post("/rce/ingreso", data=json.dumps({"correo": KINE, "pin": PIN}), content_type="text/plain",
+               HTTP_X_CSRFTOKEN=token)
+    assert r.json()["ok"] is True
+    sin = _post(c, "/rce/api", {"accion": "WHOAMI", "datos": {}})
+    assert sin["codigo"] == "NO_AUTORIZADO" and "CSRF" in sin["error"]
+    con = _post(c, "/rce/api", {"accion": "WHOAMI", "datos": {}}, HTTP_X_CSRFTOKEN=token)
+    assert con["ok"] is True
+
+
+# --- 15 minutos sin uso -----------------------------------------------------------------------------------------------
+
+@con_bases
+def test_quince_minutos_sin_uso_cierran_la_sesion(client, equipo, reloj_fijo):
+    _entrar(client)
+    reloj_fijo["ahora"] = AHORA + timedelta(minutes=14)
+    assert _api(client, "WHOAMI", uso=False)["ok"] is True          # una consulta de fondo no cuenta como uso
+    reloj_fijo["ahora"] = AHORA + timedelta(minutes=15, seconds=1)
+    r = _api(client, "GUARDAR_EVOLUCION", {"ID_CAMA": "1"})
+    assert r == sesion.error("SESION_INACTIVA")
+    assert not Sesion.objects.exists()                               # cerrada: hace falta el PIN de nuevo
+    assert _api(client, "WHOAMI")["codigo"] == "SESION_NO_VALIDA"
+    assert _entrar(client)["ok"] is True and _api(client, "WHOAMI")["ok"] is True
+
+
+@con_bases
+def test_el_uso_mantiene_viva_la_sesion(client, equipo, reloj_fijo):
+    _entrar(client)
+    for minuto in (10, 20, 30):
+        reloj_fijo["ahora"] = AHORA + timedelta(minutes=minuto)
+        assert _post(client, "/rce/uso", {}) == {"ok": True}
+    reloj_fijo["ahora"] = AHORA + timedelta(minutes=44)
+    assert _api(client, "WHOAMI", uso=True)["ok"] is True
+    reloj_fijo["ahora"] = AHORA + timedelta(minutes=58)
+    assert _api(client, "WHOAMI")["ok"] is True
+
+
+@con_bases
+def test_la_sesion_vence_en_el_corte_de_turno(client, equipo, reloj_fijo):
+    _entrar(client)
+    for minuto in range(10, 9 * 60 + 1, 10):   # usada sin parar hasta pasadas las 21:00
+        reloj_fijo["ahora"] = AHORA + timedelta(minutes=minuto)
+        _post(client, "/rce/uso", {})
+    assert _api(client, "WHOAMI")["codigo"] == "SESION_NO_VALIDA"
+
+
+# --- Cambiar de persona y salir ---------------------------------------------------------------------------------------
+
+@con_bases
+def test_cambiar_de_persona(client, equipo, reloj_fijo):
+    _entrar(client)
+    assert _post(client, "/rce/salir", {}) == {"ok": True}
+    assert not Sesion.objects.exists() and _api(client, "WHOAMI")["codigo"] in ("NO_AUTORIZADO", "SESION_NO_VALIDA")
+    assert _entrar(client, correo=OTRA)["firma"] == "KD2"
+    assert _api(client, "WHOAMI")["data"]["firma"] == "KD2"
+
+
+@con_bases
+def test_entrar_encima_cierra_la_sesion_anterior_del_equipo(client, equipo, reloj_fijo):
+    _entrar(client)
+    _entrar(client, correo=OTRA)
+    assert list(Sesion.objects.values_list("correo", flat=True)) == [OTRA]
+
+
+@con_bases
+def test_firma_declarada_de_otra_persona_se_rechaza(client, equipo, reloj_fijo):
+    _entrar(client, correo=OTRA)
+    r = _api(client, "GUARDAR_EVOLUCION", {"ID_CAMA": "1", "TURNO_KEY": "2026-12-10-Dia", "PLAN_FIRMA_KINE": "KU1"})
+    assert r["codigo"] == "NO_AUTORIZADO" and "No puedes firmar como KU1" in r["error"]
+
+
+# --- Convivencia con el token del cuerpo ------------------------------------------------------------------------------
+
+@con_bases
+def test_token_del_cuerpo_convive_y_se_apaga(client, equipo, reloj_fijo, settings):
+    token_movil, _ = ingreso.abrir_sesion(KINE, AHORA)
+    assert _api(client, "WHOAMI", token=token_movil)["ok"] is True
+    settings.RCE_API_TOKEN_CUERPO = False
+    assert _api(client, "WHOAMI", token=token_movil)["codigo"] == "NO_AUTORIZADO"
+
+
+def test_token_del_cuerpo_apagado_por_defecto():
+    """Revisión del PR #64 (M1): sin la variable en el .env, /rce/api acepta solo la cookie de la pantalla (un token
+    del celular en el cuerpo saltaría la cookie HttpOnly, el CSRF y los 15 minutos sin uso). Se lee el valor de
+    kaptus/settings.py en un proceso aparte, sin el .env ni los ajustes de pruebas (que lo encienden)."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    entorno = {k: v for k, v in os.environ.items() if not k.startswith(("RCE_", "DJANGO_"))}
+    entorno.update(DEBUG="true", RCE_API_TOKEN_CUERPO="")
+    salida = subprocess.run([sys.executable, "-c", "import kaptus.settings as s; print(s.RCE_API_TOKEN_CUERPO)"],
+                            cwd=Path(__file__).resolve().parents[3], env=entorno, capture_output=True, text=True,
+                            check=True).stdout.strip()
+    assert salida == "False"
+
+
+@con_bases
+def test_una_sesion_de_pantalla_no_vale_en_el_cuerpo_ni_en_el_celular(equipo, reloj_fijo):
+    c = Client()
+    token = c.post("/rce/ingreso", data=json.dumps({"correo": KINE, "pin": PIN}),
+                   content_type="text/plain").cookies[sesion.COOKIE].value
+    otro = Client()
+    assert _api(otro, "WHOAMI", token=token)["codigo"] == "NO_AUTORIZADO"
+    assert ingreso.sesion_vigente(token, AHORA) is None
+
+
+@con_bases
+def test_publica_sin_sesion(client, equipo, reloj_fijo):
+    assert _api(client, "GET_LOGIN_INFO")["ok"] is True
+    client.cookies[sesion.COOKIE] = "vencida-inventada"
+    assert _api(client, "GET_LOGIN_INFO")["ok"] is True
+    assert _api(client, "WHOAMI")["codigo"] == "SESION_NO_VALIDA"
+
+
+# --- PIN temporal de coordinación -------------------------------------------------------------------------------------
+
+@con_bases
+def test_primer_pin_solo_con_temporal_de_coordinacion(client, equipo, reloj_fijo, settings):
+    settings.MOVIL_PRIMER_PIN = "libre"   # aun así, en la pantalla el primer PIN exige el temporal
+    Credencial.objects.filter(correo=OTRA).delete()
+    sin = _post(client, "/rce/pin", {"correo": OTRA, "pinTemporal": "", "pinNuevo": "5678"})
+    assert sin["codigo"] == "CREDENCIALES" and not Credencial.objects.filter(correo=OTRA, pin_hash__gt="").exists()
+    temporal = ingreso.emitir_pin_temporal(OTRA, AHORA)
+    assert _entrar(client, correo=OTRA, pin=temporal)["codigo"] == "CREDENCIALES"   # el temporal no sirve para entrar
+    assert _post(client, "/rce/pin", {"correo": OTRA, "pinTemporal": temporal, "pinNuevo": "5678"}) == {"ok": True}
+    assert _entrar(client, correo=OTRA, pin="5678")["ok"] is True
+
+
+@con_bases
+def test_temporal_vencido_no_sirve(client, equipo, reloj_fijo):
+    temporal = ingreso.emitir_pin_temporal(OTRA, AHORA)
+    reloj_fijo["ahora"] = AHORA + timedelta(hours=25)
+    assert _post(client, "/rce/pin", {"correo": OTRA, "pinTemporal": temporal, "pinNuevo": "5678"})["codigo"] == \
+        "CREDENCIALES"
+
+
+@con_bases
+def test_cuerpo_grande_o_ilegible(client, equipo, reloj_fijo):
+    assert _post(client, "/rce/ingreso", {"correo": "x" * 5000})["codigo"] == "VALIDACION"
+    r = client.post("/rce/ingreso", data="{roto", content_type="text/plain")
+    assert r.json()["codigo"] == "VALIDACION"

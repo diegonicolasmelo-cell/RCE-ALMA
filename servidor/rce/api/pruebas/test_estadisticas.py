@@ -1,7 +1,7 @@
 """Pruebas propias de la familia 2i, parte 1 (GET_STATS, GET_PIVOT, GET_INDICADORES) que la paridad no cubre:
 las guardias de Diego como pruebas (cifras calculadas a mano en build/checks/indicadores.js, pivot.js,
 ktm_otro_fundamento.js y pve_otra_motivo.js), la lista blanca del pivot (jamás nombre ni RUT), su tope de filas, el
-registro de accesos, los topes de entrada y la fecha de JS. Todo inventado (@inventado.test, pid-inventado-…)."""
+registro de accesos (también el de GET_INDICADORES en paralelo, 7.28), los topes de entrada y la fecha de JS. Todo inventado (@inventado.test, pid-inventado-…)."""
 import json
 
 import pytest
@@ -9,7 +9,7 @@ import pytest
 from rce.api.pruebas import paridad
 from rce.api.pruebas.test_despachador import KINE, con_bases, pedir, sesion  # noqa: F401 — fixtures
 from rce.enrutador import ALIAS
-from rce.logica import estadisticas, repo
+from rce.logica import config, estadisticas, repo
 from rce.models import RegistroAcceso
 
 JULIO = {"desde": "2026-07-01", "hasta": "2026-07-31"}
@@ -36,7 +36,9 @@ def test_parte_1_de_2i_registrada():
     for nombre in ("GET_STATS", "GET_INDICADORES", "GET_PIVOT"):
         assert nombre in portadas and portadas[nombre].familia == "2i" and not portadas[nombre].auditada
     assert portadas["GET_PIVOT"].identidad
-    assert not portadas["GET_STATS"].identidad and not portadas["GET_INDICADORES"].identidad
+    assert not portadas["GET_STATS"].identidad
+    # Desde 7.28 (Diego): en PARALELO/CELULAR `paralelo.diferencias` trae el nombre del paciente (nunca el RUT).
+    assert portadas["GET_INDICADORES"].identidad
 
 
 # --- Guardias de Diego como pruebas ----------------------------------------------------------------------------------
@@ -165,6 +167,135 @@ def test_pivot_deja_registro_y_stats_indicadores_no(pedir, sesion, escenario):
                                                    ])]
     assert pedir("GET_PIVOT", {"desde": "2027-01-01"}, token=sesion)["data"]["filas"] == []
     assert len(_accesos()) == 1                                    # sin filas entregadas, sin registro
+
+
+# --- GET_INDICADORES desde el celular (Diego 7.28/7.29) ---------------------------------------------------------------
+
+DICIEMBRE = {"desde": "2026-12-01", "hasta": "2026-12-31"}
+I1, I2, I3, I4 = (f"pid-inventado-i{n}" for n in (1, 2, 3, 4))
+
+
+@con_bases
+def test_indicadores_paralelo_cada_nombre_deja_registro_y_ningun_rut(pedir, sesion, escenario):
+    """PARALELO (sin fila FUENTE_REM): las diferencias traen nombre; cada PATIENT_ID con nombre va al registro de
+    accesos, el que sale «(sin nombre)» no, y en la respuesta no hay ningún RUT."""
+    escenario("08_indicadores_celular")
+    repo.actualizar("ARCHIVO_PACIENTES", "ID_ARCHIVO", "ARCH_I3", {"RUT": "11.111.111-1"})
+    r = pedir("GET_INDICADORES", DICIEMBRE, token=sesion)
+    d = r["data"]
+    assert d["fuente"] == "PARALELO" and d["paralelo"]["evolucion"]["fracaso24"] == 1
+    assert (d["paralelo"]["celular"]["fracaso24"], d["paralelo"]["celular"]["fracaso48"]) == (2, 3)
+    filas = [f for c in d["paralelo"]["diferencias"].values() for f in c["filas"]]
+    assert {f["nombre"] for f in filas} >= {"Paciente Tablero Uno", "Paciente Tablero Tres", "(sin nombre)"}
+    texto = json.dumps(r, ensure_ascii=False)
+    assert "11.111.111-1" not in texto and "11111111" not in texto and "RUT" not in texto
+    [(quien, accion, episodios)] = _accesos()
+    assert (quien, accion) == (KINE, "rce:GET_INDICADORES")
+    assert set(episodios) == {I1, I2, I3} and I4 not in episodios
+
+
+@con_bases
+def test_indicadores_sin_paralelo_no_deja_registro(pedir, sesion, escenario):
+    escenario("08_indicadores_celular")
+    d = pedir("GET_INDICADORES", {"desde": "2026-11-01", "hasta": "2026-11-30"}, token=sesion)["data"]
+    assert d["fuente"] == "EVOLUCION" and d["paralelo"] is None
+    assert _accesos() == []
+
+
+@con_bases
+def test_indicadores_celular_manda_cuando_todo_el_rango_cae_desde_el_corte(pedir, sesion, escenario):
+    escenario("08_indicadores_celular")
+    config.escribir("FUENTE_REM", "CELULAR")
+    d = pedir("GET_INDICADORES", DICIEMBRE, token=sesion)["data"]
+    assert d["fuente"] == "CELULAR" and (d["fracaso24"], d["fracaso48"], d["fracaso"]) == (2, 3, 3)
+    assert d["extubaciones"] == d["paralelo"]["celular"]["extubaciones"] == 5
+    assert pedir("GET_INDICADORES", {"desde": "2026-11-15", "hasta": "2026-12-31"}, token=sesion)["data"][
+        "fuente"] == "PARALELO"
+
+
+@pytest.mark.parametrize("ts, minutos", [
+    ("1970-01-01T00:00", 0), ("1970-01-01 00:01:59", 1), ("2026-12-04T08:00:00", None), ("2026-13-01T00:00", None),
+    ("2026-12-04", None), ("2026-12-04X08:00", None), ("", None), (None, None), ("２０２６-12-04T08:00", None),
+])
+def test_minutos_como_date_utc(ts, minutos):
+    from datetime import datetime, timezone
+
+    from rce.logica.indicadores_celular import minutos as m
+    if ts in ("2026-12-04T08:00:00", "2026-13-01T00:00"):   # contra la aritmética de Date.UTC (un mes 13 es enero)
+        y, mo = (2026, 12) if ts.startswith("2026-12") else (2027, 1)
+        esperado = int(datetime(y, mo, 4 if mo == 12 else 1, 8 if mo == 12 else 0, tzinfo=timezone.utc).timestamp()
+                       // 60)
+        assert m(ts) == esperado
+    else:
+        assert m(ts) == minutos
+
+
+@pytest.mark.parametrize("ts", ["9999-13-01T00:00", "9999-99-99T99:99"])
+def test_minutos_fuera_de_rango_es_dato_invalido(ts):
+    """Una HORA que se sale del calendario de Python (año 10000) no tumba el tablero: se ignora como dato inválido."""
+    from rce.logica.indicadores_celular import minutos
+    assert minutos(ts) is None
+
+
+def _evento(i, pid, fecha, hora, codigo, datos=None, cama="1"):
+    repo.insertar("KAPTUS_EVENTOS", {"ID_EVENTO": f"KE_T{i}", "ID_CAMA": cama, "PATIENT_ID": pid, "FECHA": fecha,
+                                     "TURNO": "Dia", "TURNO_KEY": f"{fecha}-Dia", "HORA": hora, "CODIGO": codigo,
+                                     "FIRMA": "KU1", "ESTADO": "vigente", "DATOS_JSON": datos or {}})
+
+
+@con_bases
+def test_indicadores_hora_fuera_de_rango_no_tumba_y_no_cuenta_fracaso(pedir, sesion, escenario):
+    escenario("08_indicadores_celular")
+    _evento(1, I4, "2026-12-10", "9999-13-01T10:00:00", "EXTUBACION")
+    _evento(2, I4, "2026-12-10", "9999-13-02T10:00:00", "REINTUBACION")
+    r = pedir("GET_INDICADORES", DICIEMBRE, token=sesion)
+    assert r["ok"], r
+    cel = r["data"]["paralelo"]["celular"]
+    # base de diciembre: 5 extubaciones, 3 fracasos, 4 reintubaciones; los dos eventos cuentan, el fracaso no
+    assert (cel["extubaciones"], cel["fracaso"], cel["reintubaciones"]) == (6, 3, 5)
+
+
+@con_bases
+@pytest.mark.parametrize("datos", ["{roto", "[1, 2]", "\"texto\"", "0", 7])
+def test_indicadores_datos_json_roto_o_no_objeto_es_vacio(pedir, sesion, escenario, datos):
+    """DATOS_JSON roto o que no es objeto: como {} (sin `sinPve`, sin soporte VM), sin error."""
+    escenario("08_indicadores_celular")
+    _evento(1, I1, "2026-12-10", "2026-12-10T10:00:00", "EXTUBACION", datos=datos)
+    repo.insertar("KAPTUS_CONTROLES", {"ID_CONTROL": "KC_T1", "ID_CAMA": "1", "PATIENT_ID": I1, "FECHA": "2026-12-10",
+                                       "TURNO": "Dia", "TURNO_KEY": "2026-12-10-Dia", "HORA_TOMA": "2026-12-10T09:00:00",
+                                       "FIRMA": "KU1", "ESTADO": "vigente", "DATOS_JSON": datos})
+    r = pedir("GET_INDICADORES", DICIEMBRE, token=sesion)
+    assert r["ok"], r
+    cel = r["data"]["paralelo"]["celular"]
+    assert (cel["extubaciones"], cel["fueraProtocolo"], cel["pacienteDias"], cel["diasVM"]) == (6, 2, 7, 4)
+
+
+@con_bases
+def test_indicadores_tope_de_200_filas_por_casilla_y_solo_se_registra_lo_visible(pedir, sesion):
+    """250 pacientes con extubación solo en el celular: la casilla trae 200 filas, `n` 250 y `recortada`; al registro
+    van solo los 200 entregados."""
+    for i in range(250):
+        pid = f"pid-inventado-t{i:03d}"
+        repo.insertar("ARCHIVO_PACIENTES", {"ID_ARCHIVO": f"ARCH_T{i}", "PATIENT_ID": pid, "NOMBRE": f"Paciente T{i}",
+                                            "FECHA_INGRESO": "2026-12-01"})
+        _evento(i, pid, f"2026-12-{1 + i % 28:02d}", f"2026-12-{1 + i % 28:02d}T10:00:00", "EXTUBACION", cama=str(i))
+    c = pedir("GET_INDICADORES", DICIEMBRE, token=sesion)["data"]["paralelo"]["diferencias"]["extubaciones"]
+    assert (c["n"], len(c["filas"]), c["recortada"]) == (250, 200, True)
+    [(_, _, episodios)] = _accesos()
+    assert len(episodios) == 200 and set(episodios) <= {f"pid-inventado-t{i:03d}" for i in range(250)}
+
+
+@con_bases
+def test_indicadores_celular_tambien_deja_registro(pedir, sesion, escenario):
+    """Con fuente CELULAR la respuesta sigue trayendo `paralelo.diferencias` con nombres: también deja fila."""
+    escenario("08_indicadores_celular")
+    config.escribir("FUENTE_REM", "CELULAR")
+    d = pedir("GET_INDICADORES", DICIEMBRE, token=sesion)["data"]
+    assert d["fuente"] == "CELULAR"
+    con_nombre = {f["nombre"] for c in d["paralelo"]["diferencias"].values() for f in c["filas"]} - {"(sin nombre)"}
+    assert con_nombre
+    [(quien, accion, episodios)] = _accesos()
+    assert (quien, accion) == (KINE, "rce:GET_INDICADORES") and set(episodios) == {I1, I2, I3}
 
 
 # --- Entrada ---------------------------------------------------------------------------------------------------------

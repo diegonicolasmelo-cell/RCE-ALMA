@@ -17,7 +17,7 @@ import math
 import re
 import unicodedata
 
-from . import config, js, repo
+from . import config, indicadores_celular, js, rem, repo
 from .camas import VALIDACION, err, flotante, numero_js, ok, redondear, rut_normal, stat_iso
 from .pacientes import _clave_locale
 
@@ -604,8 +604,13 @@ def _mediana(lista: list):
     return lista[(n - 1) // 2] if n % 2 else (lista[n // 2 - 1] + lista[n // 2]) / 2
 
 
-def calcular_indicadores(desde, hasta) -> dict:
-    """calcularIndicadores: tablero de indicadores centinela con numerador y denominador."""
+def calcular_indicadores(desde, hasta, entregados: "list | None" = None) -> dict:
+    """calcularIndicadores: tablero de indicadores centinela con numerador y denominador (al día con 0b22283, 7.31).
+
+    Desde 7.28/7.29 (Diego, 10-dic-2026): fracaso a 24 h (`fracaso24`, el oficial del celular) y a 48 h (`fracaso48`;
+    `fracaso`/`fracasoPct` siguen siendo el de 48 h), `reintubaciones`, `fuente` y `paralelo` (cifras de la evolución y
+    del celular, avisos y diferencias por paciente y día). Con `fuente` CELULAR las cifras de arriba salen del celular
+    (`indicadores_celular`). Las diferencias traen nombre (nunca RUT): su PATIENT_ID va a `entregados`."""
     desde = js.texto(js.o(desde, ""))[:10]
     hasta = js.texto(js.o(hasta, ""))[:10]
     if not _ISO_FECHA.match(desde) or not _ISO_FECHA.match(hasta) or js.menor(hasta, desde):
@@ -614,6 +619,14 @@ def calcular_indicadores(desde, hasta) -> dict:
     def en_r(f) -> bool:
         s = stat_iso(f)
         return not js.menor(s, desde) and not js.menor(hasta, s)
+
+    # Lo mismo por paciente y día, para la lista de diferencias con el celular (no cambia ninguna cifra).
+    ek_: dict = {}
+
+    def ek(cas, pid, fecha):
+        k = js.texto(pid) + "|" + stat_iso(fecha)
+        x = ek_.setdefault(cas, {}).setdefault(k, {"n": 0, "pid": js.texto(pid), "fecha": stat_iso(fecha)})
+        x["n"] += 1
 
     todas_evos = _leer_evos(CAMPOS_INDICADORES)
     evos_r = [e for e in todas_evos if en_r(e.get("FECHA"))]
@@ -650,21 +663,25 @@ def calcular_indicadores(desde, hasta) -> dict:
             continue
         if tipo in accidentales:
             n_autoext += 1
+            ek("autoextubaciones", e.get("PATIENT_ID"), e.get("FECHA"))
             continue
         if tipo not in programadas:
             continue
         ext_prog.append({"pid": js.texto(e.get("PATIENT_ID")), "fecha": stat_iso(e.get("FECHA")),
                          "hora": js.texto(js.o(e.get("EXT_HORA"), ""))})
+        ek("extubaciones", e.get("PATIENT_ID"), e.get("FECHA"))
         if tipo in fuera:
             n_fuera += 1
+            ek("fueraProtocolo", e.get("PATIENT_ID"), e.get("FECHA"))
             mot = _trim(e.get("EXT_MOTIVO")) or "Sin motivo registrado"
             m = motivos_fuera.setdefault(mot, {"total": 0, "noche": 0})
             m["total"] += 1
             if es_noche:
                 m["noche"] += 1
 
+    reintubs = _leer("REINTUBACIONES", ("PATIENT_ID", "FECHA", "HORA_REINTUBACION"))
     reintub_por_pid: dict = {}
-    for r in _leer("REINTUBACIONES", ("PATIENT_ID", "FECHA", "HORA_REINTUBACION")):
+    for r in reintubs:
         pid = js.texto(js.o(r.get("PATIENT_ID"), ""))
         reintub_por_pid.setdefault(pid, []).append({"fecha": stat_iso(r.get("FECHA")),
                                                     "hora": js.texto(js.o(r.get("HORA_REINTUBACION"), ""))})
@@ -684,13 +701,21 @@ def calcular_indicadores(desde, hasta) -> dict:
         if mejor is None:
             continue
         mes["fra"] += 1
+        ek("fracaso", x["pid"], x["fecha"])
         if mejor < 24:
             n_precoz += 1
+            ek("fracaso24", x["pid"], x["fecha"])
         else:
             n_tardio += 1
     n_fracaso = n_precoz + n_tardio
 
     n_pve = sum(1 for e in evos_r if js.texto(e.get("PVE_VAL")) == "si")
+    for e in evos_r:
+        if js.texto(e.get("PVE_VAL")) == "si":
+            ek("pve", e.get("PATIENT_ID"), e.get("FECHA"))
+    reintubs_r = [r for r in reintubs if en_r(r.get("FECHA"))]
+    for r in reintubs_r:
+        ek("reintubaciones", r.get("PATIENT_ID"), r.get("FECHA"))
 
     vm_dias_episodio: dict = {}
     for e in todas_evos:
@@ -701,6 +726,7 @@ def calcular_indicadores(desde, hasta) -> dict:
     for e in evos_r:
         if not es_v(e.get("TQT_OCURRIO")):
             continue
+        ek("tqt", e.get("PATIENT_ID"), e.get("FECHA"))
         f = stat_iso(e.get("FECHA"))
         dias_vm_pre_tqt.append(sum(1 for d in vm_dias_episodio.get(js.texto(e.get("PATIENT_ID")), {})
                                    if not js.menor(f, d)))
@@ -797,18 +823,38 @@ def calcular_indicadores(desde, hasta) -> dict:
     def pct(num, den, escala=1000, div=10):
         return _nulo(redondear(escala * num / den) / div) if den else None
 
-    return ok({
-        "desde": desde, "hasta": hasta, "diasRango": _nulo(dias_rango),
+    # El celular en paralelo (o como fuente): svc_indicadores_celular.gs.
+    fuente = rem.fuente_rango(desde, hasta)
+    cel = None if fuente == "EVOLUCION" else indicadores_celular.desde_celular(desde, hasta)
+    evo = {
         "pacienteDias": n_pac_dias, "diasVM": n_vm_dias,
         "extubaciones": n_ext, "fracaso": n_fracaso, "fracasoPrecoz": n_precoz, "fracasoTardio": n_tardio,
         "fracasoPct": pct(n_fracaso, n_ext),
+        # Diego (10-dic-2026): «deja ambos a las 24 y 48 horas». ≤24 h es el oficial del celular; ≤48 h el de siempre.
+        "fracaso24": n_precoz, "fracaso24Pct": pct(n_precoz, n_ext),
+        "fracaso48": n_fracaso, "fracaso48Pct": pct(n_fracaso, n_ext),
         "autoextubaciones": n_autoext,
         "autoextPor100VM": pct(n_autoext, n_vm_dias, 100 * 100, 100),
         "fueraProtocolo": n_fuera,
         "fueraPct": pct(n_fuera, n_ext),
         "motivosFuera": motivos_fuera,
         "pve": n_pve, "pvePor100PacDia": pct(n_pve, n_pac_dias, 100 * 100, 100),
-        "tqt": len(dias_vm_pre_tqt), "medianaVMpreTQT": _nulo(mediana_tqt),
+        "tqt": len(dias_vm_pre_tqt), "reintubaciones": len(reintubs_r),
+    }
+    of = cel["cifras"] if fuente == "CELULAR" else evo
+    paralelo = None
+    if cel is not None:
+        nombres = cel["nombres"]
+        paralelo = {"evolucion": evo, "celular": cel["cifras"], "avisos": cel["avisos"],
+                    "diferencias": rem.diferencias(
+                        ek_, cel["K"], lambda pid: js.texto(js.o(nombres.get(js.texto(pid)), "(sin nombre)")),
+                        indicadores_celular.TOPE_DIFERENCIAS, entregados if entregados is not None else [],
+                        casillas=indicadores_celular.CASILLAS, con_turno=False)}
+
+    # Object.assign({…}, OF): primero lo que no depende de la fuente y al final las cifras de la fuente oficial.
+    return ok({
+        "desde": desde, "hasta": hasta, "diasRango": _nulo(dias_rango),
+        "medianaVMpreTQT": _nulo(mediana_tqt),
         "ventilados": n_ventilados, "vmProlongada": n_vm_prolongada,
         "vmProlongadaPct": pct(n_vm_prolongada, n_ventilados),
         "atenciones": atenciones,
@@ -825,4 +871,7 @@ def calcular_indicadores(desde, hasta) -> dict:
         "egresos": n_egr, "fallecidos": n_fallecidos,
         "mortalidadPct": pct(n_fallecidos, n_egr),
         "tendencia": tendencia,
+        "fuente": fuente,
+        "paralelo": paralelo,
+        **of,
     })

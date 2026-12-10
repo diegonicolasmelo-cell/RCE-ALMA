@@ -1,5 +1,5 @@
 {
-  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "oraculo": {"repo":"RCE-KINE","commit":"0b2228307c32ce6fdcab704e7c22e72f74394005"},
   "familia": "2i",
   "escenario": "01_unidad_inventada",
   "reloj": {"fecha":"2026-12-10","hora":"12:00"},
@@ -257,21 +257,6 @@
           "desde": "2026-12-01",
           "hasta": "2026-12-31",
           "diasRango": 31,
-          "pacienteDias": 24,
-          "diasVM": 20,
-          "extubaciones": 2,
-          "fracaso": 2,
-          "fracasoPrecoz": 1,
-          "fracasoTardio": 1,
-          "fracasoPct": 100,
-          "autoextubaciones": 2,
-          "autoextPor100VM": 10,
-          "fueraProtocolo": 1,
-          "fueraPct": 50,
-          "motivosFuera": {"Agitación psicomotora":{"total":1,"noche":1}},
-          "pve": 3,
-          "pvePor100PacDia": 12.5,
-          "tqt": 2,
           "medianaVMpreTQT": 7.5,
           "ventilados": 5,
           "vmProlongada": 1,
@@ -300,7 +285,261 @@
             {"mes":"2026-09","fuente":"planilla","fracasoPct":20},
             {"mes":"2026-10","fuente":"planilla","fracasoPct":null},
             {"mes":"2026-12","fuente":"rce","fracasoPct":100}
-          ]
+          ],
+          "fuente": "PARALELO",
+          "paralelo": {
+            "evolucion": {
+              "pacienteDias": 24,
+              "diasVM": 20,
+              "extubaciones": 2,
+              "fracaso": 2,
+              "fracasoPrecoz": 1,
+              "fracasoTardio": 1,
+              "fracasoPct": 100,
+              "fracaso24": 1,
+              "fracaso24Pct": 50,
+              "fracaso48": 2,
+              "fracaso48Pct": 100,
+              "autoextubaciones": 2,
+              "autoextPor100VM": 10,
+              "fueraProtocolo": 1,
+              "fueraPct": 50,
+              "motivosFuera": {"Agitación psicomotora":{"total":1,"noche":1}},
+              "pve": 3,
+              "pvePor100PacDia": 12.5,
+              "tqt": 2,
+              "reintubaciones": 3
+            },
+            "celular": {
+              "pacienteDias": 0,
+              "diasVM": 0,
+              "extubaciones": 0,
+              "fracaso": 0,
+              "fracasoPrecoz": 0,
+              "fracasoTardio": 0,
+              "fracasoPct": null,
+              "fracaso24": 0,
+              "fracaso24Pct": null,
+              "fracaso48": 0,
+              "fracaso48Pct": null,
+              "autoextubaciones": 0,
+              "autoextPor100VM": null,
+              "fueraProtocolo": 0,
+              "fueraPct": null,
+              "motivosFuera": {},
+              "pve": 0,
+              "pvePor100PacDia": null,
+              "tqt": 0,
+              "reintubaciones": 0
+            },
+            "avisos": [],
+            "diferencias": {
+              "extubaciones": {
+                "titulo": "Extubaciones programadas",
+                "n": 2,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 2",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "fueraProtocolo": {
+                "titulo": "Fuera de protocolo (sin PVE)",
+                "n": 1,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 2",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "fracaso24": {
+                "titulo": "Fracaso (reintubación ≤ 24 h)",
+                "n": 1,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "fracaso": {
+                "titulo": "Fracaso (reintubación ≤ 48 h)",
+                "n": 2,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 2",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "autoextubaciones": {
+                "titulo": "Autoextubaciones",
+                "n": 2,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 2",
+                    "fecha": "2026-12-07",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 2",
+                    "fecha": "2026-12-09",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "reintubaciones": {
+                "titulo": "Reintubaciones",
+                "n": 3,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 5",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-04",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 2",
+                    "fecha": "2026-12-05",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "pve": {
+                "titulo": "PVE",
+                "n": 3,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 5",
+                    "fecha": "2026-12-01",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-02",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "tqt": {
+                "titulo": "Traqueostomías",
+                "n": 2,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 5",
+                    "fecha": "2026-12-01",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-09",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              }
+            }
+          },
+          "pacienteDias": 24,
+          "diasVM": 20,
+          "extubaciones": 2,
+          "fracaso": 2,
+          "fracasoPrecoz": 1,
+          "fracasoTardio": 1,
+          "fracasoPct": 100,
+          "fracaso24": 1,
+          "fracaso24Pct": 50,
+          "fracaso48": 2,
+          "fracaso48Pct": 100,
+          "autoextubaciones": 2,
+          "autoextPor100VM": 10,
+          "fueraProtocolo": 1,
+          "fueraPct": 50,
+          "motivosFuera": {"Agitación psicomotora":{"total":1,"noche":1}},
+          "pve": 3,
+          "pvePor100PacDia": 12.5,
+          "tqt": 2,
+          "reintubaciones": 3
         }
       }
     },
@@ -311,21 +550,6 @@
           "desde": "2026-11-01",
           "hasta": "2026-12-31",
           "diasRango": 61,
-          "pacienteDias": 29,
-          "diasVM": 25,
-          "extubaciones": 4,
-          "fracaso": 2,
-          "fracasoPrecoz": 1,
-          "fracasoTardio": 1,
-          "fracasoPct": 50,
-          "autoextubaciones": 2,
-          "autoextPor100VM": 8,
-          "fueraProtocolo": 1,
-          "fueraPct": 25,
-          "motivosFuera": {"Agitación psicomotora":{"total":1,"noche":1}},
-          "pve": 3,
-          "pvePor100PacDia": 10.34,
-          "tqt": 2,
           "medianaVMpreTQT": 7.5,
           "ventilados": 5,
           "vmProlongada": 1,
@@ -355,7 +579,285 @@
             {"mes":"2026-10","fuente":"planilla","fracasoPct":null},
             {"mes":"2026-11","fuente":"rce","fracasoPct":0},
             {"mes":"2026-12","fuente":"rce","fracasoPct":100}
-          ]
+          ],
+          "fuente": "PARALELO",
+          "paralelo": {
+            "evolucion": {
+              "pacienteDias": 29,
+              "diasVM": 25,
+              "extubaciones": 4,
+              "fracaso": 2,
+              "fracasoPrecoz": 1,
+              "fracasoTardio": 1,
+              "fracasoPct": 50,
+              "fracaso24": 1,
+              "fracaso24Pct": 25,
+              "fracaso48": 2,
+              "fracaso48Pct": 50,
+              "autoextubaciones": 2,
+              "autoextPor100VM": 8,
+              "fueraProtocolo": 1,
+              "fueraPct": 25,
+              "motivosFuera": {"Agitación psicomotora":{"total":1,"noche":1}},
+              "pve": 3,
+              "pvePor100PacDia": 10.34,
+              "tqt": 2,
+              "reintubaciones": 4
+            },
+            "celular": {
+              "pacienteDias": 0,
+              "diasVM": 0,
+              "extubaciones": 0,
+              "fracaso": 0,
+              "fracasoPrecoz": 0,
+              "fracasoTardio": 0,
+              "fracasoPct": null,
+              "fracaso24": 0,
+              "fracaso24Pct": null,
+              "fracaso48": 0,
+              "fracaso48Pct": null,
+              "autoextubaciones": 0,
+              "autoextPor100VM": null,
+              "fueraProtocolo": 0,
+              "fueraPct": null,
+              "motivosFuera": {},
+              "pve": 0,
+              "pvePor100PacDia": null,
+              "tqt": 0,
+              "reintubaciones": 0
+            },
+            "avisos": [],
+            "diferencias": {
+              "extubaciones": {
+                "titulo": "Extubaciones programadas",
+                "n": 4,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-11-30",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 5",
+                    "fecha": "2026-11-30",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 2",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "fueraProtocolo": {
+                "titulo": "Fuera de protocolo (sin PVE)",
+                "n": 1,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 2",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "fracaso24": {
+                "titulo": "Fracaso (reintubación ≤ 24 h)",
+                "n": 1,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "fracaso": {
+                "titulo": "Fracaso (reintubación ≤ 48 h)",
+                "n": 2,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 2",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "autoextubaciones": {
+                "titulo": "Autoextubaciones",
+                "n": 2,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 2",
+                    "fecha": "2026-12-07",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 2",
+                    "fecha": "2026-12-09",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "reintubaciones": {
+                "titulo": "Reintubaciones",
+                "n": 4,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-11-29",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 5",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-04",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 2",
+                    "fecha": "2026-12-05",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "pve": {
+                "titulo": "PVE",
+                "n": 3,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 5",
+                    "fecha": "2026-12-01",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-02",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "tqt": {
+                "titulo": "Traqueostomías",
+                "n": 2,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 5",
+                    "fecha": "2026-12-01",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-09",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              }
+            }
+          },
+          "pacienteDias": 29,
+          "diasVM": 25,
+          "extubaciones": 4,
+          "fracaso": 2,
+          "fracasoPrecoz": 1,
+          "fracasoTardio": 1,
+          "fracasoPct": 50,
+          "fracaso24": 1,
+          "fracaso24Pct": 25,
+          "fracaso48": 2,
+          "fracaso48Pct": 50,
+          "autoextubaciones": 2,
+          "autoextPor100VM": 8,
+          "fueraProtocolo": 1,
+          "fueraPct": 25,
+          "motivosFuera": {"Agitación psicomotora":{"total":1,"noche":1}},
+          "pve": 3,
+          "pvePor100PacDia": 10.34,
+          "tqt": 2,
+          "reintubaciones": 4
         }
       }
     },
@@ -369,21 +871,6 @@
           "desde": "2026-02-01",
           "hasta": "2026-02-30",
           "diasRango": 30,
-          "pacienteDias": 0,
-          "diasVM": 0,
-          "extubaciones": 0,
-          "fracaso": 0,
-          "fracasoPrecoz": 0,
-          "fracasoTardio": 0,
-          "fracasoPct": null,
-          "autoextubaciones": 0,
-          "autoextPor100VM": null,
-          "fueraProtocolo": 0,
-          "fueraPct": null,
-          "motivosFuera": {},
-          "pve": 0,
-          "pvePor100PacDia": null,
-          "tqt": 0,
           "medianaVMpreTQT": null,
           "ventilados": 0,
           "vmProlongada": 0,
@@ -411,7 +898,29 @@
             {"mes":"2026-08","fuente":"planilla","fracasoPct":33.3},
             {"mes":"2026-09","fuente":"planilla","fracasoPct":20},
             {"mes":"2026-10","fuente":"planilla","fracasoPct":null}
-          ]
+          ],
+          "fuente": "EVOLUCION",
+          "paralelo": null,
+          "pacienteDias": 0,
+          "diasVM": 0,
+          "extubaciones": 0,
+          "fracaso": 0,
+          "fracasoPrecoz": 0,
+          "fracasoTardio": 0,
+          "fracasoPct": null,
+          "fracaso24": 0,
+          "fracaso24Pct": null,
+          "fracaso48": 0,
+          "fracaso48Pct": null,
+          "autoextubaciones": 0,
+          "autoextPor100VM": null,
+          "fueraProtocolo": 0,
+          "fueraPct": null,
+          "motivosFuera": {},
+          "pve": 0,
+          "pvePor100PacDia": null,
+          "tqt": 0,
+          "reintubaciones": 0
         }
       }
     },
@@ -422,21 +931,6 @@
           "desde": "2026-12-03",
           "hasta": "2026-12-03",
           "diasRango": 1,
-          "pacienteDias": 2,
-          "diasVM": 2,
-          "extubaciones": 2,
-          "fracaso": 2,
-          "fracasoPrecoz": 1,
-          "fracasoTardio": 1,
-          "fracasoPct": 100,
-          "autoextubaciones": 0,
-          "autoextPor100VM": 0,
-          "fueraProtocolo": 1,
-          "fueraPct": 50,
-          "motivosFuera": {"Agitación psicomotora":{"total":1,"noche":1}},
-          "pve": 1,
-          "pvePor100PacDia": 50,
-          "tqt": 0,
           "medianaVMpreTQT": null,
           "ventilados": 2,
           "vmProlongada": 1,
@@ -465,7 +959,185 @@
             {"mes":"2026-09","fuente":"planilla","fracasoPct":20},
             {"mes":"2026-10","fuente":"planilla","fracasoPct":null},
             {"mes":"2026-12","fuente":"rce","fracasoPct":100}
-          ]
+          ],
+          "fuente": "PARALELO",
+          "paralelo": {
+            "evolucion": {
+              "pacienteDias": 2,
+              "diasVM": 2,
+              "extubaciones": 2,
+              "fracaso": 2,
+              "fracasoPrecoz": 1,
+              "fracasoTardio": 1,
+              "fracasoPct": 100,
+              "fracaso24": 1,
+              "fracaso24Pct": 50,
+              "fracaso48": 2,
+              "fracaso48Pct": 100,
+              "autoextubaciones": 0,
+              "autoextPor100VM": 0,
+              "fueraProtocolo": 1,
+              "fueraPct": 50,
+              "motivosFuera": {"Agitación psicomotora":{"total":1,"noche":1}},
+              "pve": 1,
+              "pvePor100PacDia": 50,
+              "tqt": 0,
+              "reintubaciones": 1
+            },
+            "celular": {
+              "pacienteDias": 0,
+              "diasVM": 0,
+              "extubaciones": 0,
+              "fracaso": 0,
+              "fracasoPrecoz": 0,
+              "fracasoTardio": 0,
+              "fracasoPct": null,
+              "fracaso24": 0,
+              "fracaso24Pct": null,
+              "fracaso48": 0,
+              "fracaso48Pct": null,
+              "autoextubaciones": 0,
+              "autoextPor100VM": null,
+              "fueraProtocolo": 0,
+              "fueraPct": null,
+              "motivosFuera": {},
+              "pve": 0,
+              "pvePor100PacDia": null,
+              "tqt": 0,
+              "reintubaciones": 0
+            },
+            "avisos": [],
+            "diferencias": {
+              "extubaciones": {
+                "titulo": "Extubaciones programadas",
+                "n": 2,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 2",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "fueraProtocolo": {
+                "titulo": "Fuera de protocolo (sin PVE)",
+                "n": 1,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 2",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "fracaso24": {
+                "titulo": "Fracaso (reintubación ≤ 24 h)",
+                "n": 1,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "fracaso": {
+                "titulo": "Fracaso (reintubación ≤ 48 h)",
+                "n": 2,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  },
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 2",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "autoextubaciones": {"titulo":"Autoextubaciones","n":0,"filas":[],"recortada":false},
+              "reintubaciones": {
+                "titulo": "Reintubaciones",
+                "n": 1,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 5",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "pve": {
+                "titulo": "PVE",
+                "n": 1,
+                "filas": [
+                  {
+                    "cama": "",
+                    "nombre": "Paciente Inventado 1",
+                    "fecha": "2026-12-03",
+                    "evolucion": 1,
+                    "celular": 0,
+                    "porque": "nada en el celular"
+                  }
+                ],
+                "recortada": false
+              },
+              "tqt": {"titulo":"Traqueostomías","n":0,"filas":[],"recortada":false}
+            }
+          },
+          "pacienteDias": 2,
+          "diasVM": 2,
+          "extubaciones": 2,
+          "fracaso": 2,
+          "fracasoPrecoz": 1,
+          "fracasoTardio": 1,
+          "fracasoPct": 100,
+          "fracaso24": 1,
+          "fracaso24Pct": 50,
+          "fracaso48": 2,
+          "fracaso48Pct": 100,
+          "autoextubaciones": 0,
+          "autoextPor100VM": 0,
+          "fueraProtocolo": 1,
+          "fueraPct": 50,
+          "motivosFuera": {"Agitación psicomotora":{"total":1,"noche":1}},
+          "pve": 1,
+          "pvePor100PacDia": 50,
+          "tqt": 0,
+          "reintubaciones": 1
         }
       }
     },

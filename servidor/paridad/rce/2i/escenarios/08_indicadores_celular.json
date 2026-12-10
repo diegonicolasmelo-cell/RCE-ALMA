@@ -1,0 +1,647 @@
+{
+ "nombre": "08_indicadores_celular",
+ "hereda": "_comun",
+ "descripcion": "GET_INDICADORES de diciembre con KAPTUS_CONTROLES y KAPTUS_EVENTOS sembrados (Diego 7.28/7.29, svc_indicadores_celular.gs): PARALELO por defecto, CELULAR, rango que cruza el corte, noviembre, EVOLUCION en minúsculas, valor desconocido, FUENTE_REM_DESDE posterior y enero. Fracaso a 24 h y 48 h por la hora del celular, reintubación pasadas las 48 h, extubación sin hora, sinPve vacío o en texto, anulados, sin ficha, sin PATIENT_ID, DATOS_JSON roto y paciente sin nombre. Todo inventado.",
+ "siembra": {
+  "CAMAS_ESTADO": [
+   {
+    "ID_CAMA": "1",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-i1",
+    "NOMBRE": "Paciente Tablero Uno",
+    "FECHA_INGRESO": "2026-11-28"
+   },
+   {
+    "ID_CAMA": "2",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-i2",
+    "NOMBRE": "Paciente Tablero Dos",
+    "FECHA_INGRESO": "2026-12-01"
+   },
+   {
+    "ID_CAMA": "4",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-i4",
+    "FECHA_INGRESO": "2026-12-02"
+   }
+  ],
+  "ARCHIVO_PACIENTES": [
+   {
+    "ID_ARCHIVO": "ARCH_I3",
+    "PATIENT_ID": "pid-inventado-i3",
+    "CAMA_ORIGEN": "3",
+    "NOMBRE": "Paciente Tablero Tres",
+    "FECHA_INGRESO": "2026-12-01",
+    "FECHA_EGRESO": "2026-12-09",
+    "MOTIVO_EGRESO": "Traslado"
+   }
+  ],
+  "EVOLUCIONES": [
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-11-30-Dia",
+    "ID_CAMA": "1",
+    "TURNO_KEY": "2026-11-30-Dia",
+    "FECHA": "2026-11-30",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-i1",
+    "VENT_SOPORTE": "VM"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-02-Dia",
+    "ID_CAMA": "1",
+    "TURNO_KEY": "2026-12-02-Dia",
+    "FECHA": "2026-12-02",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-i1",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "si"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-03-Dia",
+    "ID_CAMA": "1",
+    "TURNO_KEY": "2026-12-03-Dia",
+    "FECHA": "2026-12-03",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-i1",
+    "VENT_SOPORTE": "VM",
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "protocolo",
+    "EXT_HORA": "10:00"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_2_2026-12-04-Noche",
+    "ID_CAMA": "2",
+    "TURNO_KEY": "2026-12-04-Noche",
+    "FECHA": "2026-12-04",
+    "TURNO": "Noche",
+    "PATIENT_ID": "pid-inventado-i2",
+    "VENT_SOPORTE": "VM",
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "sin_protocolo",
+    "EXT_MOTIVO": "Agitación psicomotora",
+    "EXT_HORA": "09:00"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_2_2026-12-07-Dia",
+    "ID_CAMA": "2",
+    "TURNO_KEY": "2026-12-07-Dia",
+    "FECHA": "2026-12-07",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-i2",
+    "VENT_SOPORTE": "VM",
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "autoextubacion"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_4_2026-12-08-Dia",
+    "ID_CAMA": "4",
+    "TURNO_KEY": "2026-12-08-Dia",
+    "FECHA": "2026-12-08",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-i4",
+    "VENT_SOPORTE": "VNI"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-09-Dia",
+    "ID_CAMA": "1",
+    "TURNO_KEY": "2026-12-09-Dia",
+    "FECHA": "2026-12-09",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-i1",
+    "VENT_SOPORTE": "VM",
+    "EXT_OCURRIO": true,
+    "EXT_TIPO": "protocolo",
+    "EXT_HORA": "09:00"
+   }
+  ],
+  "EVOLUCIONES_ARCHIVO": [
+   {
+    "ID_EVOLUCION": "CAMA_3_2026-12-05-Dia",
+    "ID_CAMA": "3",
+    "TURNO_KEY": "2026-12-05-Dia",
+    "FECHA": "2026-12-05",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-i3",
+    "VENT_SOPORTE": "VM"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_3_2026-12-06-Dia",
+    "ID_CAMA": "3",
+    "TURNO_KEY": "2026-12-06-Dia",
+    "FECHA": "2026-12-06",
+    "TURNO": "Dia",
+    "PATIENT_ID": "pid-inventado-i3",
+    "VENT_SOPORTE": "VM",
+    "TQT_OCURRIO": true
+   }
+  ],
+  "REINTUBACIONES": [
+   {
+    "ID_REINTUB": "R_I1",
+    "PATIENT_ID": "pid-inventado-i1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-04",
+    "HORA_REINTUBACION": "08:00"
+   }
+  ],
+  "KAPTUS_CONTROLES": [
+   {
+    "ID_CONTROL": "KC_I1",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-i1",
+    "FECHA": "2026-12-02",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-02-Dia",
+    "HORA_TOMA": "2026-12-02T10:00:00",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {
+     "VENT_SOPORTE": "VM"
+    }
+   },
+   {
+    "ID_CONTROL": "KC_I2",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-i1",
+    "FECHA": "2026-12-03",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-03-Dia",
+    "HORA_TOMA": "2026-12-03T09:00:00",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {
+     "VENT_SOPORTE": "VM"
+    }
+   },
+   {
+    "ID_CONTROL": "KC_I3",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-i1",
+    "FECHA": "2026-12-03",
+    "TURNO": "Noche",
+    "TURNO_KEY": "2026-12-03-Noche",
+    "HORA_TOMA": "2026-12-03T21:00:00",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {
+     "VENT_SOPORTE": "VNI"
+    }
+   },
+   {
+    "ID_CONTROL": "KC_I4",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-i2",
+    "FECHA": "2026-12-04",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-04-Dia",
+    "HORA_TOMA": "2026-12-04T08:00:00",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {
+     "VENT_SOPORTE": "VM"
+    }
+   },
+   {
+    "ID_CONTROL": "KC_I5",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-i3",
+    "FECHA": "2026-12-06",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-06-Dia",
+    "HORA_TOMA": "2026-12-06T09:30:00",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": "{\"VENT_SOPORTE\":\"VM\"}"
+   },
+   {
+    "ID_CONTROL": "KC_I6",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-i3",
+    "FECHA": "2026-12-07",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-07-Dia",
+    "HORA_TOMA": "2026-12-07T09:30:00",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": "no es json"
+   },
+   {
+    "ID_CONTROL": "KC_I7",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-i1",
+    "FECHA": "2026-12-05",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-05-Dia",
+    "HORA_TOMA": "2026-12-05T09:00:00",
+    "FIRMA": "KU1",
+    "ESTADO": "anulado",
+    "DATOS_JSON": {
+     "VENT_SOPORTE": "VM"
+    }
+   },
+   {
+    "ID_CONTROL": "KC_I8",
+    "ID_CAMA": "9",
+    "PATIENT_ID": "pid-inventado-fantasma",
+    "FECHA": "2026-12-04",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-04-Dia",
+    "HORA_TOMA": "2026-12-04T12:00:00",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {
+     "VENT_SOPORTE": "VM"
+    }
+   },
+   {
+    "ID_CONTROL": "KC_I9",
+    "ID_CAMA": "9",
+    "PATIENT_ID": "pid-inventado-fantasma",
+    "FECHA": "2026-11-20",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-11-20-Dia",
+    "HORA_TOMA": "2026-11-20T12:00:00",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {
+     "VENT_SOPORTE": "VM"
+    }
+   },
+   {
+    "ID_CONTROL": "KC_I10",
+    "ID_CAMA": "5",
+    "PATIENT_ID": "",
+    "FECHA": "2026-12-04",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-04-Dia",
+    "HORA_TOMA": "2026-12-04T12:00:00",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {
+     "VENT_SOPORTE": "VM"
+    }
+   },
+   {
+    "ID_CONTROL": "KC_I11",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-i1",
+    "FECHA": "2026-11-30",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-11-30-Dia",
+    "HORA_TOMA": "2026-11-30T10:00:00",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {
+     "VENT_SOPORTE": "VM"
+    }
+   },
+   {
+    "ID_CONTROL": "KC_I12",
+    "ID_CAMA": "4",
+    "PATIENT_ID": "pid-inventado-i4",
+    "FECHA": "2026-12-08",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-08-Dia",
+    "HORA_TOMA": "2026-12-08T10:00:00",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {
+     "VENT_SOPORTE": "VNI"
+    }
+   }
+  ],
+  "KAPTUS_EVENTOS": [
+   {
+    "ID_EVENTO": "KE_I1",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-i1",
+    "FECHA": "2026-12-02",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-02-Dia",
+    "HORA": "2026-12-02T11:00:00",
+    "CODIGO": "PVE",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {}
+   },
+   {
+    "ID_EVENTO": "KE_I2",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-i1",
+    "FECHA": "2026-12-03",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-03-Dia",
+    "HORA": "2026-12-03T10:00:00",
+    "CODIGO": "EXTUBACION",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {}
+   },
+   {
+    "ID_EVENTO": "KE_I3",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-i1",
+    "FECHA": "2026-12-04",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-04-Dia",
+    "HORA": "2026-12-04T08:00:00",
+    "CODIGO": "REINTUBACION",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {}
+   },
+   {
+    "ID_EVENTO": "KE_I4",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-i2",
+    "FECHA": "2026-12-04",
+    "TURNO": "Noche",
+    "TURNO_KEY": "2026-12-04-Noche",
+    "HORA": "2026-12-04 09:00",
+    "CODIGO": "EXTUBACION",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {
+     "sinPve": "Agitación psicomotora"
+    }
+   },
+   {
+    "ID_EVENTO": "KE_I5",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-i2",
+    "FECHA": "2026-12-05",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-05-Dia",
+    "HORA": "2026-12-05T21:00:00",
+    "CODIGO": "REINTUBACION",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {}
+   },
+   {
+    "ID_EVENTO": "KE_I6",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-i3",
+    "FECHA": "2026-12-05",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-05-Dia",
+    "HORA": "2026-12-05T10:00:00",
+    "CODIGO": "EXTUBACION",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": "{\"sinPve\":\"  \"}"
+   },
+   {
+    "ID_EVENTO": "KE_I7",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-i3",
+    "FECHA": "2026-12-08",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-08-Dia",
+    "HORA": "2026-12-08T11:00:00",
+    "CODIGO": "REINTUBACION",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {}
+   },
+   {
+    "ID_EVENTO": "KE_I8",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-i3",
+    "FECHA": "2026-12-06",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-06-Dia",
+    "HORA": "2026-12-06T12:00:00",
+    "CODIGO": "TQT",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {}
+   },
+   {
+    "ID_EVENTO": "KE_I9",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-i2",
+    "FECHA": "2026-12-07",
+    "TURNO": "Noche",
+    "TURNO_KEY": "2026-12-07-Noche",
+    "HORA": "2026-12-07T03:00:00",
+    "CODIGO": "AUTOEXTUBACION",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {}
+   },
+   {
+    "ID_EVENTO": "KE_I10",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-i1",
+    "FECHA": "2026-12-08",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-08-Dia",
+    "HORA": "2026-12-08T16:00:00",
+    "CODIGO": "EXTUBACION_ACCIDENTAL",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {}
+   },
+   {
+    "ID_EVENTO": "KE_I11",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-i1",
+    "FECHA": "2026-12-09",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-09-Dia",
+    "HORA": "2026-12-09T09:00:00",
+    "CODIGO": "EXTUBACION",
+    "FIRMA": "KU1",
+    "ESTADO": "anulado",
+    "DATOS_JSON": {}
+   },
+   {
+    "ID_EVENTO": "KE_I12",
+    "ID_CAMA": "9",
+    "PATIENT_ID": "pid-inventado-fantasma",
+    "FECHA": "2026-12-04",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-04-Dia",
+    "HORA": "2026-12-04T12:30:00",
+    "CODIGO": "EXTUBACION",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {}
+   },
+   {
+    "ID_EVENTO": "KE_I13",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-i1",
+    "FECHA": "2026-11-30",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-11-30-Dia",
+    "HORA": "2026-11-30T10:00:00",
+    "CODIGO": "REINTUBACION",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {}
+   },
+   {
+    "ID_EVENTO": "KE_I14",
+    "ID_CAMA": "4",
+    "PATIENT_ID": "pid-inventado-i4",
+    "FECHA": "2026-12-08",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-08-Dia",
+    "HORA": "",
+    "CODIGO": "EXTUBACION",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {}
+   },
+   {
+    "ID_EVENTO": "KE_I15",
+    "ID_CAMA": "4",
+    "PATIENT_ID": "pid-inventado-i4",
+    "FECHA": "2026-12-08",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-08-Dia",
+    "HORA": "2026-12-08T20:00:00",
+    "CODIGO": "REINTUBACION",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {}
+   },
+   {
+    "ID_EVENTO": "KE_I16",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-i1",
+    "FECHA": "2026-12-09",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-09-Dia",
+    "HORA": "2026-12-09T10:00:00",
+    "CODIGO": "PVE",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": "no es json"
+   },
+   {
+    "ID_EVENTO": "KE_I17",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-i2",
+    "FECHA": "2026-12-31",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-31-Dia",
+    "HORA": "2026-12-31T23:00:00",
+    "CODIGO": "EXTUBACION",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {}
+   },
+   {
+    "ID_EVENTO": "KE_I18",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-i2",
+    "FECHA": "2027-01-01",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2027-01-01-Dia",
+    "HORA": "2027-01-01T10:00:00",
+    "CODIGO": "REINTUBACION",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {}
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-12-01",
+    "hasta": "2026-12-31"
+   },
+   "nota": "sin fila FUENTE_REM: PARALELO (evolución oficial + celular al lado y diferencias con nombre)"
+  },
+  {
+   "config": {
+    "FUENTE_REM": "CELULAR"
+   }
+  },
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-12-01",
+    "hasta": "2026-12-31"
+   },
+   "nota": "CELULAR y el rango entero desde FUENTE_REM_DESDE: las cifras oficiales salen del celular"
+  },
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-11-15",
+    "hasta": "2026-12-31"
+   },
+   "nota": "CELULAR pero el rango parte antes del corte: PARALELO"
+  },
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-11-01",
+    "hasta": "2026-11-30"
+   },
+   "nota": "rango que termina antes del corte: siempre la evolución, sin paralelo"
+  },
+  {
+   "config": {
+    "FUENTE_REM": "evolucion"
+   }
+  },
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-12-01",
+    "hasta": "2026-12-31"
+   },
+   "nota": "EVOLUCION en minúsculas también vale"
+  },
+  {
+   "config": {
+    "FUENTE_REM": "otra cosa"
+   }
+  },
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-12-01",
+    "hasta": "2026-12-31"
+   },
+   "nota": "valor desconocido: PARALELO"
+  },
+  {
+   "config": {
+    "FUENTE_REM": "CELULAR",
+    "FUENTE_REM_DESDE": "2027-01-15"
+   }
+  },
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-12-01",
+    "hasta": "2026-12-31"
+   },
+   "nota": "corte posterior (con día, se corta a 7): diciembre sale de la evolución"
+  },
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2027-01-01",
+    "hasta": "2027-01-31"
+   },
+   "nota": "enero de 2027 en CELULAR: el celular, aunque esté casi vacío"
+  }
+ ]
+}

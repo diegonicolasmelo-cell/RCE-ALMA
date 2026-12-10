@@ -182,13 +182,31 @@ def leer_o_nada(hoja: str) -> list:
         return []
 
 
-def fuente(prefijo: str) -> str:
-    """_remFuente: qué fuente manda en ese mes."""
+def _interruptor() -> tuple:
+    """El `cfg` de _remFuente y de _indFuente: (CONFIG.FUENTE_REM en mayúsculas, CONFIG.FUENTE_REM_DESDE cortado a 7)."""
     f = js.recortar(js.texto(js.o(config.valor("FUENTE_REM", "PARALELO"), "PARALELO"))).upper()
     desde = js.recortar(js.texto(js.o(config.valor("FUENTE_REM_DESDE", "2026-12"), "2026-12")))[:7]
+    return f, desde
+
+
+def fuente(prefijo: str) -> str:
+    """_remFuente: qué fuente manda en ese mes."""
+    f, desde = _interruptor()
     if js.menor(prefijo, desde):
         return "EVOLUCION"
     return f if f in ("CELULAR", "EVOLUCION") else "PARALELO"
+
+
+def fuente_rango(desde: str, hasta: str) -> str:
+    """_indFuente (svc_indicadores_celular.gs, 7.28): qué fuente manda para un rango del tablero de indicadores. Mismo
+    interruptor que el REM; un rango que termina antes del corte sale de la evolución y el tablero pasa al celular solo
+    si el rango ENTERO cae desde el corte (si no, PARALELO)."""
+    f, mes_desde = _interruptor()
+    if js.menor(js.texto(hasta)[:7], mes_desde) or f == "EVOLUCION":
+        return "EVOLUCION"
+    if f == "CELULAR" and not js.menor(js.texto(desde)[:7], mes_desde):
+        return "CELULAR"
+    return "PARALELO"
 
 
 def _desde_celular(en_mes, f_ingreso: dict, pac: dict) -> dict:
@@ -358,11 +376,15 @@ def _desde_celular(en_mes, f_ingreso: dict, pac: dict) -> dict:
             "K": k_, "avisos": avisos}
 
 
-def diferencias(pc: dict, cel: dict, nom, tope: int, entregados: list) -> dict:
+def diferencias(pc: dict, cel: dict, nom, tope: int, entregados: list, *, casillas=CASILLAS_PARALELO,
+                 con_turno: bool = True) -> dict:
     """_remDiferencias: fila por fila, dónde la evolución y el celular no cuentan lo mismo. Sin RUT; el PATIENT_ID de
-    cada fila que sale con nombre va a `entregados` (registro de accesos)."""
+    cada fila que sale con nombre va a `entregados` (registro de accesos).
+
+    Con `con_turno=False` y las casillas del tablero es _indDiferencias (svc_indicadores_celular.gs): la fila no lleva
+    `turno` y se ordena solo por fecha (el sort de JS es estable: a igual fecha queda el orden de llegada)."""
     out = {}
-    for cas, titulo in CASILLAS_PARALELO:
+    for cas, titulo in casillas:
         a, b = pc.get(cas) or {}, cel.get(cas) or {}
         filas = []
         for k in js.claves(dict.fromkeys(list(a) + list(b))):
@@ -371,11 +393,17 @@ def diferencias(pc: dict, cel: dict, nom, tope: int, entregados: list) -> dict:
                 continue
             ref = y if y["n"] else x
             pid = js.o(ref.get("pid"), x.get("pid"), "")
-            filas.append(({"cama": js.o(ref.get("cama"), x.get("cama"), ""), "nombre": nom(pid),
-                           "fecha": js.o(ref.get("fecha"), x.get("fecha"), ""),
-                           "turno": js.o(ref.get("turno"), x.get("turno"), ""), "evolucion": x["n"], "celular": y["n"],
-                           "porque": " · ".join(y.get("porque") or []) or "nada en el celular"}, pid))
-        filas.sort(key=lambda fp: (_clave_locale(fp[0]["fecha"]), _clave_locale(fp[0]["cama"])))
+            fila = {"cama": js.o(ref.get("cama"), x.get("cama"), ""), "nombre": nom(pid),
+                    "fecha": js.o(ref.get("fecha"), x.get("fecha"), "")}
+            if con_turno:
+                fila["turno"] = js.o(ref.get("turno"), x.get("turno"), "")
+            fila.update({"evolucion": x["n"], "celular": y["n"],
+                         "porque": " · ".join(y.get("porque") or []) or "nada en el celular"})
+            filas.append((fila, pid))
+        if con_turno:
+            filas.sort(key=lambda fp: (_clave_locale(fp[0]["fecha"]), _clave_locale(fp[0]["cama"])))
+        else:
+            filas.sort(key=lambda fp: _clave_locale(fp[0]["fecha"]))
         visibles = filas[:tope]
         entregados += [js.texto(pid) for fila, pid in visibles if fila["nombre"] != "(sin nombre)"]
         out[cas] = {"titulo": titulo, "n": len(filas), "filas": [f for f, _ in visibles], "recortada": len(filas) > tope}

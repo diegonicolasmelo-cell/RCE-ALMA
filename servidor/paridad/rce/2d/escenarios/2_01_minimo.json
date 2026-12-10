@@ -1,0 +1,20 @@
+{
+  "nombre": "2_01_minimo",
+  "hereda": "_comun_2",
+  "descripcion": "GUARDAR_EVOLUCION mínimo: con el texto que mandó la pantalla (vista previa) y re-guardado del mismo turno; rechazos de validación.",
+  "pasos": [
+    {"api": "GUARDAR_EVOLUCION", "token": "tok-kine1",
+     "datos": {"ID_CAMA": "2", "TURNO_KEY": "2026-12-10-Dia", "PLAN_FIRMA_KINE": "KU1", "VENT_VIA_AEREA": "Natural",
+               "VENT_SOPORTE": "Ambiente", "TEXTO_GENERADO": "Texto de la vista previa inventado.",
+               "TEXTO_AUTO": "Texto de la vista previa inventado.", "TEXTO_MANUAL": false}},
+    {"api": "GUARDAR_EVOLUCION", "token": "tok-kine1",
+     "datos": {"ID_CAMA": "2", "TURNO_KEY": "2026-12-10-Dia", "PLAN_FIRMA_KINE": "KU1", "VENT_FIO2": 30,
+               "TEXTO_GENERADO": "Texto corregido inventado.", "TEXTO_MANUAL": true},
+     "nota": "re-guardado: hereda lo guardado y respeta el texto editado a mano"},
+    {"api": "GUARDAR_EVOLUCION", "token": "tok-kine1", "datos": {"ID_CAMA": "2", "TURNO_KEY": "2026-12-10-Dia"},
+     "nota": "sin firma: VALIDACION"},
+    {"api": "GUARDAR_EVOLUCION", "token": "tok-kine1",
+     "datos": {"ID_CAMA": "2", "TURNO_KEY": "2026-12-10-Dia", "PLAN_FIRMA_KINE": "KU1", "VENT_FIO2": 10, "PAC_EDAD": 3},
+     "nota": "rangos: VALIDACION"}
+  ]
+}

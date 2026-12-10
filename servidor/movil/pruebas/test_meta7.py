@@ -82,6 +82,23 @@ def test_toda_diferencia_declarada_trae_faceta_motivo_seccion_y_valor():
         assert "esperadoDjango" in d or d.get("sinEsperado"), d
 
 
+@pytest.mark.parametrize("comando, argumentos", [("meta7_turno", []), ("ensayo_corte", ["/no-existe"])])
+def test_los_comandos_del_bloque_6_se_niegan_sin_debug(settings, comando, argumentos):
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+    settings.DEBUG = False
+    with pytest.raises(CommandError, match="DEBUG"):
+        call_command(comando, *argumentos)
+
+
+def test_ensayo_corte_pide_la_carpeta_que_arma_el_guion(settings, tmp_path):
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+    settings.DEBUG = True
+    with pytest.raises(CommandError, match="corte.json"):
+        call_command("ensayo_corte", str(tmp_path))
+
+
 def test_el_escenario_es_inventado():
     texto = (meta7.CARPETA / "escenarios" / "turno.json").read_text(encoding="utf-8")
     import re

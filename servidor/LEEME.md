@@ -1617,6 +1617,90 @@ abierta 6). No se porta `v2/svc_pulse.gs` (login, definirPin, lectura de 55 camp
   ningún código las lee.
 - Prueba: `cd servidor && .venv/bin/pytest -q pulse`.
 
+## Ensayo general: meta 7 y ensayo del corte (bloque 6 de la etapa 4)
+
+Plan: `docs/superpowers/plans/2026-12-10-mudanza-etapa-4-contrato.md` (bloque 6 y §7); diseño 2 (meta 7) y 7.1. Todo
+con datos inventados, en este equipo; nada toca el hosting, la planilla real ni Apps Script en la nube.
+
+### Guion de la meta 7 (`scripts/meta7-guion.cjs`)
+```bash
+cd ~/Developer/RCE-ALMA
+node scripts/meta7-guion.cjs            # (a) Apps Script de Diego en Node = grabación, y (b) Django contra ella
+node scripts/meta7-guion.cjs grabar     # regenera servidor/paridad/meta7/grabaciones/turno.json (necesita RCE-KINE)
+node scripts/meta7-guion.cjs django     # solo (b): DEBUG=true manage.py meta7_turno (no necesita RCE-KINE)
+node scripts/meta7-guion.cjs ver        # la grabación paso a paso
+cd servidor && .venv/bin/pytest -q movil/pruebas/test_meta7.py   # lo mismo que (b), en el CI
+```
+- Un turno de Día en UNA planilla (`servidor/paridad/meta7/escenarios/turno.json`, 18 pasos): Ana entra con su PIN,
+  baja la dotación, toma camas, sincroniza controles (3 y 5) y eventos (prono, filtro, metas), ingresa un paciente en
+  la 4 desde el teléfono, lo controla, escribe su historia, traslada al de la 5 a la 9 y lo egresa; la pantalla mira
+  el censo dos veces, la sábana de la 4 y del de la 9, y el archivo; al final, lo que baja al teléfono.
+- (a) son los `.gs` reales de Diego (commit `499358a`) con el cargador de `movil-oraculo.cjs` (que ahora se puede
+  cargar como módulo) más los `.gs` de la pantalla que agrega `rce-oraculo.cjs`, sobre las mismas hojas.
+- (b) `manage.py meta7_turno` (se niega sin DEBUG; bases SQLite temporales que borra) repite el turno contra
+  `/movil/exec` y `POST /rce/api` con los dos corredores de paridad y compara en tres facetas: **lo que baja al
+  teléfono** (respuestas de la puerta y bajada final), **lo que muestra el RCE** (respuestas de `/rce/api` y la vista
+  de Kaptus por episodio y turno) y **lo guardado** (hojas y propiedades de datos).
+- Resultado hoy (10-dic-2026): **las tres facetas iguales, 0 diferencias declaradas.** Se compara con las reglas de
+  equivalencia ya documentadas de los bloques 1 y 2 (`movil/pruebas/paridad.py` y `rce/api/pruebas/paridad.py`:
+  llaves en el `.env`, sesión en `login`, PIN en `Credencial`, ids al azar, filas ralas del simulador…; el informe
+  las nombra) y una nueva, `config_espejo_del_simulador` (`movil/pruebas/meta7.py`).
+- Una diferencia deliberada del turno, si aparece, va en `servidor/paridad/meta7/diferencias.json` con `faceta`,
+  `paso`, `ruta`, `motivo`, `leeme` (la sección de este archivo que la documenta) y `esperadoDjango`; el informe la
+  lista aparte como «declarada», nunca como falla.
+
+### Ensayo del corte y de la vuelta atrás (`scripts/ensayo-corte.cjs`)
+```bash
+cd ~/Developer/RCE-ALMA
+npm ci                                   # usa el esbuild de vite para cargar el validador real de servidor.json
+node scripts/ensayo-corte.cjs            # código 1 si algún paso FALLA
+```
+La copia inventada es el turno de la meta 7 hasta la historia de la 4, corrido en el Apps Script de Diego (Node);
+Django es `manage.py ensayo_corte <carpeta>` (lo llama el guion; se niega sin DEBUG, bases temporales y llaves de
+identidad de un solo uso que borra). Cada paso termina en OK, SUSTITUTO, PENDIENTE, FALTA o FALLA:
+
+| Paso (7.1) | Qué comprueba | Hoy |
+|---|---|---|
+| 1 respaldo | respaldo de la copia, sha256, releído igual | OK |
+| 2 solo lectura del RCE | teléfono recibe OCUPADO_REINTENTAR, nada se escribe, la pantalla lee | SUSTITUTO: candado de Apps Script tomado |
+| 3 traslado | exporta la copia (`rce-exportacion/1`), trasladar + comprobaciones LIMPIO + segunda carga sin cambios | OK |
+| 3c censo | GET_TODAS_CAMAS de Django = el del Apps Script | OK |
+| 4 servidor.json | el del corte (`usar: django`) y el de hoy, con el validador real de la app | OK |
+| 5 tras el corte | el teléfono vacía su cola en Django, anota, toma camas; la sábana lo muestra | OK |
+| V1 Django solo lectura | `RCE_SOLO_LECTURA`: teléfono OCUPADO_REINTENTAR, pantalla SOLO_LECTURA, nada se escribe | PENDIENTE (bloque 4a); probado OK con 4a mezclado en local sin commit |
+| V3 revertir servidor.json | vuelve a `enlace` | OK |
+| V4 apagar solo lectura del RCE | la cola del teléfono llega al Apps Script | PENDIENTE (4a); OK con 4a |
+| V6 | la planilla conserva todo lo de antes del corte | OK |
+
+**Lo que exige a Diego, al hosting, a datos reales o una pieza por construir (FALTA; no se simula como hecho):**
+1. **Diego:** interruptor de solo lectura en el Apps Script (pantalla, `svc_movil.gs`, `svc_kaptus.gs`) que responda
+   OCUPADO_REINTENTAR a los teléfonos: no existe en `499358a` (el SOLO_LECTURA de `svc_movil.gs` es solo para médicos).
+2. **Diego:** la versión del Apps Script que redirige los PC a Django (6.10), y la copia de Google de la planilla el día anterior.
+3. **Hosting:** respaldo de la base antes del corte (guion de `servidor/despliegue`); las tres corridas de traslado sobre
+   copias reales en `ficli_rce_ensayo` (etapa 2).
+4. **Espejo hacia la planilla (6.8), por construir. Bloquea el corte:** sin él, la vuelta atrás pierde lo escrito en
+   Django después del corte (en el ensayo: 2 o 3 controles de Kaptus y su AUDIT_LOG).
+5. **Propiedades del script** (turnos asignados `ASIG_TURNO_*`, claves de coordinación, llaves): no vuelven solas;
+   el guion de vuelta atrás tiene que decir quién las repone.
+6. **PIN:** no se trasladan; tras el corte `login` responde `PIN_NO_DEFINIDO` y cada persona define el suyo. Ligado al
+   hallazgo del bloque 5 (la app no deja usar el PIN temporal): decidir `MOVIL_PRIMER_PIN` para el enrolamiento.
+7. **Llave de la app:** el ensayo pone en Django la huella de la llave de hoy (si no, los teléfonos que llegan por
+   `servidor.json` no entran). Choca con 6.6 (llave nueva): lo deciden Manuel y Diego (hallazgo del bloque 5).
+8. Indicadores y REM de cada mes, Apps Script contra Django, sobre la copia: las comprobaciones del traslado aún no
+   los comparan (etapa 2, decisión 2).
+9. El día del corte: el PR de `servidor.json`, una evolución real y un teléfono real (meta 7 con la app de hoy),
+   avisar al equipo; el ensayo con Diego mirando y la práctica del ingreso con PIN del equipo.
+
+### Decisiones tomadas sin preguntar (bloque 6)
+1. El «Apps Script de ensayo» es el oráculo local (los `.gs` de Diego en Node), no una implementación en la nube.
+2. Un solo escenario de turno; la grabación del Apps Script queda en el repo para que el CI compare Django sin el
+   repo de Diego (como las paridades de los bloques 1 y 2).
+3. El solo lectura del Apps Script, que no existe, se sustituye en el ensayo por el candado tomado (el código real de
+   Diego responde OCUPADO_REINTENTAR); queda marcado SUSTITUTO y su falta, como FALTA.
+4. `scripts/movil-oraculo.cjs` se exporta como módulo (`require.main`); como programa no cambia.
+5. El ensayo del corte no está en el CI: necesita el repo de Diego. El CI corre la meta 7 (lado Django) y las
+   negativas sin DEBUG de `meta7_turno` y `ensayo_corte`.
+
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).
 2. **Dos horas por registro:** `recibido_en` (primera recepción, viaja en `recibidoEn`) y `cursor_en` (cuándo lo guardó este servidor; ordena la bajada y sale en `hasta`). En esta etapa valen lo mismo.

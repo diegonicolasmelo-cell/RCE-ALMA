@@ -21,6 +21,13 @@ TOPE_GENERAL = 2000
 TOPE_CLAVE = 200        # el nombre de una clave anidada
 PROFUNDIDAD_MAX = 20
 VALIDACION = "VALIDACION"
+# Foto de una falla de ventilador (REGISTRAR_FALLA_VM, familia 2g). Diego la guardaba en Drive revisando solo que el
+# tipo empiece con «image/»; aquí va al disco del servidor y se revisa: tipo permitido, tamaño ya decodificado y que
+# los bytes sean de ese tipo. El cliente la reduce a 1280 px en JPEG 0,8 (≈0,2–1 MB) y el cuerpo de la petición ya
+# está acotado a 3 MB (RCE_API_MAX_BYTES): el texto base64 no puede pasar de ~2,9 millones de caracteres.
+FOTO_B64_MAX = 2_950_000
+FOTO_MAX_BYTES = 2_200_000
+FOTO_MIMES = ("image/jpeg", "image/png", "image/webp")
 
 
 def _err(msg: str) -> dict:

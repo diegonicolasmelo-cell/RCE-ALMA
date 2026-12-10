@@ -86,6 +86,15 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 03_historial | GUARDAR_ENTREGA_TURNO (completa, ceros, sin camas, snapshot cortado a 45 000, otra firma, sin sesión), GET_ENTREGAS_TURNO (sin límite, 1, «abc», -1, «2», 0) |
 | 04_endurecimientos | Diferencias deliberadas: idCamas que no es lista, fecha vacía en Noche, turno inventado, asignación null / assign lista / objeto en el equipo, KINE_ENTREGA de la sesión, resumen que no es objeto; GUARDAR_ENTREGA_TURNO sin fecha, 2026-02-30, con hora, turno «Tarde» y sin turno (revisión del PR #58) |
 
+## Cobertura de la familia 2g (4 escenarios, 114 pasos)
+
+| Escenario | Acciones |
+|---|---|
+| 01_lecturas | GET_VENTILADORES, GET_MOVIMIENTOS_VM (por equipo, todos, límites 1, «abc», -1, « 2 »), GET_FALLAS_VM, GET_HISTORIAL_EQUIPO, GET_STOCK (reparto con basura, último ajuste), GET_MOVS_STOCK (tope 100), GET_GRILLA_EQUIPOS (de día y de madrugada), sin sesión |
+| 02_ventiladores | GUARDAR_VENTILADOR, MOVER_VENTILADOR (validaciones, choque de VM, VNI junto al VM, enUso), MOVER_VENTILADORES_LOTE (problemas juntos, choque en el estado final, intercambio), BAJA_VENTILADOR, EQUIPO_EN_USO, REGISTRAR_FALLA_VM sin foto |
+| 03_camas_stock | EQUIPO_FILTRO_FECHA, EQUIPO_CHECK (de día y de madrugada), GUARDAR_STOCK, AJUSTAR_STOCK, ASIGNAR_STOCK (límites, asignar, devolver, devolver de una cama que no existe) |
+| 04_endurecimientos | Diferencias deliberadas (`2g/diferencias.json`): registros dados de baja, EN_USO y reparto al editar, cama libre o inexistente, patientId ajeno, topes de tipo |
+
 ## Cobertura de la familia 2f (4 escenarios, 46 pasos)
 
 | Escenario | Acciones |

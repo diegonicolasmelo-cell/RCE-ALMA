@@ -1,0 +1,1045 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2g",
+  "escenario": "03_camas_stock",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {"respuesta":{"ok":false,"error":"Filtro desconocido.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Cama no encontrada.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "La cama 4 no tiene paciente: los filtros se registran con el episodio.",
+        "codigo": "VALIDACION"
+      }
+    },
+    {"respuesta":{"ok":false,"error":"Fecha inválida.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "idCama": "3",
+          "entidad": "CAMAS_ESTADO",
+          "k": "hme",
+          "fecha": "2026-12-10",
+          "edit": {"ts":"2026-12-10 12:00:00","f":"KU1","o":"grilla"},
+          "accion": "HME cama 3: 2026-12-10"
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "idCama": "3",
+          "entidad": "CAMAS_ESTADO",
+          "k": "tc",
+          "fecha": "",
+          "edit": {"ts":"2026-12-10 12:00:00","f":"KU1","o":"grilla"},
+          "accion": "Trachcare cama 3: sin fecha"
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "idCama": "5",
+          "entidad": "CAMAS_ESTADO",
+          "k": "hepa",
+          "fecha": "2026-12-09",
+          "edit": {"ts":"2026-12-10 12:00:00","f":"KU1","o":"kaptus"},
+          "accion": "HEPA cama 5: 2026-12-09"
+        }
+      }
+    },
+    {"respuesta":{"ok":false,"error":"Falta la cama.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Cama fuera de rango.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Cama fuera de rango.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "idCama": "3",
+          "entidad": "CHECK_EQUIPOS",
+          "id": "CHK_«id»",
+          "turnoKey": "2026-12-10-Dia",
+          "check": {"hora":"12:00","firma":"KU1"},
+          "accion": "revisada cama 3"
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "idCama": "4",
+          "entidad": "CHECK_EQUIPOS",
+          "id": "CHK_«id»",
+          "turnoKey": "2026-12-10-Dia",
+          "check": {"hora":"12:00","firma":"KU1"},
+          "accion": "revisada cama 4"
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "idCama": "3",
+          "entidad": "CHECK_EQUIPOS",
+          "id": "CHK_«id»",
+          "turnoKey": "2026-12-10-Dia",
+          "check": null,
+          "accion": "check anulado cama 3"
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "idCama": "5",
+          "entidad": "CHECK_EQUIPOS",
+          "id": "CHK_«id»",
+          "turnoKey": "2026-12-10-Noche",
+          "check": {"hora":"02:30","firma":"KU1"},
+          "accion": "revisada cama 5"
+        }
+      }
+    },
+    {"respuesta":{"ok":false,"error":"El equipo necesita un nombre.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":true,"data":{"id":"STK_«id»","accion":"alta","entidad":"STOCK_EQUIPOS"}}},
+    {"respuesta":{"ok":true,"data":{"id":"STK_«id»","accion":"alta","entidad":"STOCK_EQUIPOS"}}},
+    {"respuesta":{"ok":true,"data":{"id":"STK-2","accion":"editar","entidad":"STOCK_EQUIPOS"}}},
+    {"respuesta":{"ok":true,"data":{"id":"STK-2","accion":"editar","entidad":"STOCK_EQUIPOS"}}},
+    {"respuesta":{"ok":false,"error":"Equipo de stock no encontrado: STK-NO","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Equipo de stock no encontrado.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Indica cuántas unidades sacar o reponer.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"El ajuste necesita un motivo.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"No puedes sacar 9: solo hay 5.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Hay 3 en camas: devuélvelos antes de sacarlos del inventario (disponibles: 2).",
+        "codigo": "VALIDACION"
+      }
+    },
+    {"respuesta":{"ok":true,"data":{"id":"STK-1","antes":5,"cantidad":7,"entidad":"STOCK_EQUIPOS"}}},
+    {"respuesta":{"ok":true,"data":{"id":"STK-1","antes":7,"cantidad":5,"entidad":"STOCK_EQUIPOS"}}},
+    {"respuesta":{"ok":false,"error":"Equipo de stock no encontrado.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Indica a qué cama.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Indica cuántas unidades mover.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Solo hay 2 disponible(s) para asignar.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"La cama 3 tiene 1.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Solo hay 0 disponible(s) para asignar.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Solo hay 0 disponible(s) para asignar.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"La cama 5 tiene 0.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":true,"data":{"id":"STK-1","cama":"7","enCama":0,"disponible":4,"entidad":"STOCK_EQUIPOS"}}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "id": "STK-1",
+            "nombre": "Aerogen Pro-X",
+            "marca": "Aerogen",
+            "modelo": "Pro-X",
+            "categoria": "APOYO",
+            "cantidad": 5,
+            "asignacion": {"3":1},
+            "enUso": 1,
+            "disponible": 4,
+            "estado": "Operativo",
+            "obs": "",
+            "ultimo": {"fecha":"2026-12-09","delta":2,"motivo":"Reposición","firma":"KU1"}
+          },
+          {
+            "id": "STK_«id»",
+            "nombre": "Bolsa de reanimación",
+            "marca": "",
+            "modelo": "",
+            "categoria": "",
+            "cantidad": 0,
+            "asignacion": {},
+            "enUso": 0,
+            "disponible": 0,
+            "estado": "Operativo",
+            "obs": "",
+            "ultimo": null
+          },
+          {
+            "id": "STK_«id»",
+            "nombre": "Capnógrafo de mano",
+            "marca": "",
+            "modelo": "",
+            "categoria": "APOYO",
+            "cantidad": 3,
+            "asignacion": {},
+            "enUso": 0,
+            "disponible": 3,
+            "estado": "Operativo",
+            "obs": "",
+            "ultimo": {"fecha":"2026-12-08","delta":3,"motivo":"Carga inicial","firma":"KU1"}
+          },
+          {
+            "id": "STK-2",
+            "nombre": "Capnógrafo portátil",
+            "marca": "Masimo",
+            "modelo": "",
+            "categoria": "APOYO",
+            "cantidad": 0,
+            "asignacion": {},
+            "enUso": 0,
+            "disponible": 0,
+            "estado": "Operativo",
+            "obs": "Revisado (inventado)",
+            "ultimo": null
+          }
+        ]
+      }
+    },
+    {"respuesta":{"ok":true,"data":{"movs":[],"total":0}}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "fecha": "2026-12-10",
+          "turno": "Noche",
+          "turnoKey": "2026-12-10-Noche",
+          "hora": "02:30",
+          "numCamas": 12,
+          "camas": [
+            {
+              "cama": "1",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "2",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "3",
+              "ocupada": true,
+              "enVM": true,
+              "viaAerea": "TOT",
+              "vm": {
+                "id": "VM-A1",
+                "nombre": "PB 840 10",
+                "marca": "Puritan Bennett",
+                "modelo": "840",
+                "serie": "S-INV-1",
+                "categoria": "VM",
+                "estado": "Operativo",
+                "enUso": true,
+                "obs": "",
+                "ubicTipo": "CAMA",
+                "ubicDetalle": "3",
+                "fechaUbicacion": "2026-12-01",
+                "fechaMantProx": ""
+              },
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": {"ts":"2026-12-10 12:00:00","f":"KU1","o":"grilla"}
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "2026-12-01",
+                  "aplica": true,
+                  "fija": true,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "2026-12-10",
+                  "aplica": true,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "2026-12-12",
+                  "edit": {"ts":"2026-12-10 12:00:00","f":"KU1","o":"grilla"}
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "4",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "5",
+              "ocupada": true,
+              "enVM": true,
+              "viaAerea": "TQT",
+              "vm": {
+                "id": "VM-B1",
+                "nombre": "Servo U 2",
+                "marca": "Maquet",
+                "modelo": "Servo-u",
+                "serie": "",
+                "categoria": "VM",
+                "estado": "Operativo",
+                "enUso": false,
+                "obs": "",
+                "ubicTipo": "CAMA",
+                "ubicDetalle": "5",
+                "fechaUbicacion": "2026-12-05",
+                "fechaMantProx": ""
+              },
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "2026-12-09",
+                  "aplica": true,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "2026-12-12",
+                  "edit": {"ts":"2026-12-10 12:00:00","f":"KU1","o":"kaptus"}
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "2026-12-09",
+                  "aplica": true,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": true,
+                  "fechaCambio": "2026-12-11",
+                  "edit": null
+                }
+              ],
+              "check": {"hora":"02:30","firma":"KU1"},
+              "alerta": "vm_sin_uso"
+            },
+            {
+              "cama": "6",
+              "ocupada": true,
+              "enVM": false,
+              "viaAerea": "Natural",
+              "vm": null,
+              "otros": [
+                {
+                  "id": "VM-C1",
+                  "nombre": "V60 1",
+                  "marca": "Philips",
+                  "modelo": "V60",
+                  "serie": "",
+                  "categoria": "VNI",
+                  "estado": "Operativo",
+                  "enUso": true,
+                  "obs": "",
+                  "ubicTipo": "CAMA",
+                  "ubicDetalle": "6",
+                  "fechaUbicacion": "2026-12-07",
+                  "fechaMantProx": ""
+                }
+              ],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "7",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "8",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "9",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "10",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "11",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            },
+            {
+              "cama": "12",
+              "ocupada": false,
+              "enVM": false,
+              "viaAerea": "",
+              "vm": null,
+              "otros": [],
+              "filtros": [
+                {
+                  "k": "tc",
+                  "nombre": "Trachcare",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hepa",
+                  "nombre": "HEPA",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                },
+                {
+                  "k": "hme",
+                  "nombre": "HME",
+                  "fecha": "",
+                  "aplica": false,
+                  "fija": false,
+                  "vence": false,
+                  "estaNoche": false,
+                  "fechaCambio": "",
+                  "edit": null
+                }
+              ],
+              "check": null,
+              "alerta": ""
+            }
+          ],
+          "revisadas": 1,
+          "bodega": {
+            "VM": [
+              {
+                "id": "VM-A2",
+                "nombre": "PB 840 9",
+                "marca": "Puritan Bennett",
+                "modelo": "840",
+                "serie": "",
+                "categoria": "VM",
+                "estado": "Operativo",
+                "enUso": false,
+                "obs": "",
+                "ubicTipo": "BODEGA",
+                "ubicDetalle": "",
+                "fechaUbicacion": "2026-11-20",
+                "fechaMantProx": "2027-01-15"
+              }
+            ],
+            "VNI": [],
+            "CNAF": [],
+            "APOYO": [],
+            "stock": [
+              {
+                "id": "STK-1",
+                "nombre": "Aerogen Pro-X",
+                "categoria": "APOYO",
+                "cantidad": 5,
+                "enUso": 1,
+                "disponible": 4,
+                "asignacion": {"3":1}
+              },
+              {
+                "id": "STK_«id»",
+                "nombre": "Bolsa de reanimación",
+                "categoria": "",
+                "cantidad": 0,
+                "enUso": 0,
+                "disponible": 0,
+                "asignacion": {}
+              },
+              {
+                "id": "STK_«id»",
+                "nombre": "Capnógrafo de mano",
+                "categoria": "APOYO",
+                "cantidad": 3,
+                "enUso": 0,
+                "disponible": 3,
+                "asignacion": {}
+              },
+              {
+                "id": "STK-2",
+                "nombre": "Capnógrafo portátil",
+                "categoria": "APOYO",
+                "cantidad": 0,
+                "enUso": 0,
+                "disponible": 0,
+                "asignacion": {}
+              }
+            ]
+          },
+          "pasillo": [
+            {
+              "id": "VM-E1",
+              "nombre": "Capnógrafo 1",
+              "marca": "Nihon",
+              "modelo": "OLG",
+              "serie": "",
+              "categoria": "APOYO",
+              "estado": "En mantención",
+              "enUso": false,
+              "obs": "",
+              "ubicTipo": "PASILLO",
+              "ubicDetalle": "",
+              "fechaUbicacion": "2026-12-03",
+              "fechaMantProx": ""
+            }
+          ],
+          "equipos": [
+            {
+              "id": "VM-E2",
+              "nombre": "MR850 3",
+              "marca": "Fisher",
+              "modelo": "MR850",
+              "serie": "",
+              "categoria": "APOYO",
+              "estado": "Operativo",
+              "enUso": false,
+              "obs": "",
+              "ubicTipo": "EQUIPOS",
+              "ubicDetalle": "",
+              "fechaUbicacion": "2026-12-03",
+              "fechaMantProx": ""
+            }
+          ],
+          "prestamo": [
+            {
+              "id": "VM-D1",
+              "nombre": "Airvo 2 1",
+              "marca": "Fisher",
+              "modelo": "Airvo 2",
+              "serie": "",
+              "categoria": "CNAF",
+              "estado": "Operativo",
+              "enUso": false,
+              "obs": "",
+              "ubicTipo": "PRESTAMO",
+              "ubicDetalle": "Urgencias",
+              "fechaUbicacion": "2026-12-02",
+              "fechaMantProx": ""
+            }
+          ],
+          "flota": [
+            {
+              "id": "VM-B1",
+              "nombre": "Servo U 2",
+              "marca": "Maquet",
+              "modelo": "Servo-u",
+              "serie": "",
+              "categoria": "VM",
+              "estado": "Operativo",
+              "enUso": false,
+              "obs": "",
+              "ubicTipo": "CAMA",
+              "ubicDetalle": "5",
+              "fechaUbicacion": "2026-12-05",
+              "fechaMantProx": ""
+            },
+            {
+              "id": "VM-A2",
+              "nombre": "PB 840 9",
+              "marca": "Puritan Bennett",
+              "modelo": "840",
+              "serie": "",
+              "categoria": "VM",
+              "estado": "Operativo",
+              "enUso": false,
+              "obs": "",
+              "ubicTipo": "BODEGA",
+              "ubicDetalle": "",
+              "fechaUbicacion": "2026-11-20",
+              "fechaMantProx": "2027-01-15"
+            },
+            {
+              "id": "VM-A1",
+              "nombre": "PB 840 10",
+              "marca": "Puritan Bennett",
+              "modelo": "840",
+              "serie": "S-INV-1",
+              "categoria": "VM",
+              "estado": "Operativo",
+              "enUso": true,
+              "obs": "",
+              "ubicTipo": "CAMA",
+              "ubicDetalle": "3",
+              "fechaUbicacion": "2026-12-01",
+              "fechaMantProx": ""
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_FILTRO_FECHA_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"3","PATIENT_ID":"","RESUMEN":"Filtro desconocido."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_FILTRO_FECHA_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"99","PATIENT_ID":"","RESUMEN":"Cama no encontrada."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_FILTRO_FECHA_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"4","PATIENT_ID":"","RESUMEN":"La cama 4 no tiene paciente: los filtros se registran con el episodio."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_FILTRO_FECHA_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"3","PATIENT_ID":"","RESUMEN":"Fecha inválida."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_FILTRO_FECHA","ENTIDAD":"CAMAS_ESTADO","ID_ENTIDAD":"3","PATIENT_ID":"","RESUMEN":"HME cama 3: 2026-12-10"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_FILTRO_FECHA","ENTIDAD":"CAMAS_ESTADO","ID_ENTIDAD":"3","PATIENT_ID":"","RESUMEN":"Trachcare cama 3: sin fecha"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_FILTRO_FECHA","ENTIDAD":"CAMAS_ESTADO","ID_ENTIDAD":"5","PATIENT_ID":"","RESUMEN":"HEPA cama 5: 2026-12-09"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_CHECK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Falta la cama."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_CHECK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"13","PATIENT_ID":"","RESUMEN":"Cama fuera de rango."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_CHECK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"0","PATIENT_ID":"","RESUMEN":"Cama fuera de rango."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_CHECK","ENTIDAD":"CHECK_EQUIPOS","ID_ENTIDAD":"3","PATIENT_ID":"","RESUMEN":"revisada cama 3"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_CHECK","ENTIDAD":"CHECK_EQUIPOS","ID_ENTIDAD":"4","PATIENT_ID":"","RESUMEN":"revisada cama 4"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_CHECK","ENTIDAD":"CHECK_EQUIPOS","ID_ENTIDAD":"3","PATIENT_ID":"","RESUMEN":"check anulado cama 3"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"EQUIPO_CHECK","ENTIDAD":"CHECK_EQUIPOS","ID_ENTIDAD":"5","PATIENT_ID":"","RESUMEN":"revisada cama 5"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_STOCK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"El equipo necesita un nombre."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_STOCK","ENTIDAD":"STOCK_EQUIPOS","ID_ENTIDAD":"STK_«id»","PATIENT_ID":"","RESUMEN":"alta"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_STOCK","ENTIDAD":"STOCK_EQUIPOS","ID_ENTIDAD":"STK_«id»","PATIENT_ID":"","RESUMEN":"alta"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_STOCK","ENTIDAD":"STOCK_EQUIPOS","ID_ENTIDAD":"STK-2","PATIENT_ID":"","RESUMEN":"editar"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_STOCK","ENTIDAD":"STOCK_EQUIPOS","ID_ENTIDAD":"STK-2","PATIENT_ID":"","RESUMEN":"editar"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_STOCK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"STK-NO","PATIENT_ID":"","RESUMEN":"Equipo de stock no encontrado: STK-NO"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"AJUSTAR_STOCK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"STK-NO","PATIENT_ID":"","RESUMEN":"Equipo de stock no encontrado."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"AJUSTAR_STOCK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"STK-1","PATIENT_ID":"","RESUMEN":"Indica cuántas unidades sacar o reponer."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"AJUSTAR_STOCK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"STK-1","PATIENT_ID":"","RESUMEN":"El ajuste necesita un motivo."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"AJUSTAR_STOCK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"STK-1","PATIENT_ID":"","RESUMEN":"No puedes sacar 9: solo hay 5."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"AJUSTAR_STOCK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"STK-1","PATIENT_ID":"","RESUMEN":"Hay 3 en camas: devuélvelos antes de sacarlos del inventario (disponibles: 2)."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"AJUSTAR_STOCK","ENTIDAD":"STOCK_EQUIPOS","ID_ENTIDAD":"STK-1","PATIENT_ID":"","RESUMEN":"AJUSTAR_STOCK"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"AJUSTAR_STOCK","ENTIDAD":"STOCK_EQUIPOS","ID_ENTIDAD":"STK-1","PATIENT_ID":"","RESUMEN":"AJUSTAR_STOCK"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ASIGNAR_STOCK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"3","PATIENT_ID":"","RESUMEN":"Equipo de stock no encontrado."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ASIGNAR_STOCK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"  ","PATIENT_ID":"","RESUMEN":"Indica a qué cama."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ASIGNAR_STOCK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"3","PATIENT_ID":"","RESUMEN":"Indica cuántas unidades mover."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ASIGNAR_STOCK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"5","PATIENT_ID":"","RESUMEN":"Solo hay 2 disponible(s) para asignar."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ASIGNAR_STOCK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"3","PATIENT_ID":"","RESUMEN":"La cama 3 tiene 1."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ASIGNAR_STOCK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"5","PATIENT_ID":"","RESUMEN":"Solo hay 0 disponible(s) para asignar."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ASIGNAR_STOCK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":5,"PATIENT_ID":"","RESUMEN":"Solo hay 0 disponible(s) para asignar."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ASIGNAR_STOCK_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"5","PATIENT_ID":"","RESUMEN":"La cama 5 tiene 0."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 02:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ASIGNAR_STOCK","ENTIDAD":"STOCK_EQUIPOS","ID_ENTIDAD":"STK-1","PATIENT_ID":"","RESUMEN":"ASIGNAR_STOCK"}
+      ],
+      "NOTIFICACIONES": [],
+      "CAMAS_ESTADO": [
+        {"ID_CAMA":"1","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"2","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"3","OCUPADA":true,"STATUS_CAMA":"Ocupada","PATIENT_ID":"pid-inventado-3","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"TOT","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"VM","MODO":"","FECHA_INGRESO":"2026-12-01","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"2026-12-10","DISP_HEPA_FECHA":"2026-12-01","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"{\"hme\":{\"ts\":\"2026-12-10 12:00:00\",\"f\":\"KU1\",\"o\":\"grilla\"},\"tc\":{\"ts\":\"2026-12-10 12:00:00\",\"f\":\"KU1\",\"o\":\"grilla\"}}","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"4","OCUPADA":false,"STATUS_CAMA":"Libre","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"5","OCUPADA":true,"STATUS_CAMA":"Ocupada","PATIENT_ID":"pid-inventado-5","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"TQT","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"VM","MODO":"","FECHA_INGRESO":"2026-12-05","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"2026-12-09","DISP_HEPA_FECHA":"2026-12-09","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"{\"hepa\":{\"ts\":\"2026-12-10 12:00:00\",\"f\":\"KU1\",\"o\":\"kaptus\"}}","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"6","OCUPADA":true,"STATUS_CAMA":"Ocupada","PATIENT_ID":"pid-inventado-6","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"Natural","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"VMNI","MODO":"","FECHA_INGRESO":"2026-12-07","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"7","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"8","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"9","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"10","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"11","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"12","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""}
+      ],
+      "CHECK_EQUIPOS": [
+        {"ID_CHECK":"CHK_«id»","TURNO_KEY":"2026-12-10-Dia","FECHA":"2026-12-10","TURNO":"Dia","ID_CAMA":"3","HORA":"12:00","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","ESTADO":"ok","DETALLE_JSON":"{\"vm\":\"PB 840 10\",\"filtros\":[\"hme\"]}","TIMESTAMP":"2026-12-10 12:00:00"},
+        {"ID_CHECK":"CHK_«id»","TURNO_KEY":"2026-12-10-Dia","FECHA":"2026-12-10","TURNO":"Dia","ID_CAMA":"4","HORA":"12:00","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","ESTADO":"ok","DETALLE_JSON":"{}","TIMESTAMP":"2026-12-10 12:00:00"},
+        {"ID_CHECK":"CHK_«id»","TURNO_KEY":"2026-12-10-Dia","FECHA":"2026-12-10","TURNO":"Dia","ID_CAMA":"3","HORA":"12:00","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","ESTADO":"anulado","DETALLE_JSON":"{}","TIMESTAMP":"2026-12-10 12:00:00"},
+        {"ID_CHECK":"CHK_«id»","TURNO_KEY":"2026-12-10-Noche","FECHA":"2026-12-10","TURNO":"Noche","ID_CAMA":"5","HORA":"02:30","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","ESTADO":"ok","DETALLE_JSON":"{}","TIMESTAMP":"2026-12-11 02:30:00"}
+      ],
+      "MOVIMIENTOS_STOCK": [
+        {"ID_MOV":"MST-1","ID_STOCK":"STK-1","NOMBRE":"Aerogen Pro-X","TIMESTAMP":"2026-12-01 09:00:00","FECHA":"2026-12-01","DELTA":5,"CANTIDAD_FINAL":5,"MOTIVO":"Carga inicial","DETALLE":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","DESDE":"","HACIA":""},
+        {"ID_MOV":"MST-2","ID_STOCK":"STK-1","NOMBRE":"Aerogen Pro-X","TIMESTAMP":"2026-12-02 09:00:00","FECHA":"2026-12-02","DELTA":0,"CANTIDAD_FINAL":5,"MOTIVO":"Asignado a cama","DETALLE":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","DESDE":"Disponible","HACIA":"Cama 3"},
+        {"ID_MOV":"MST_«id»","ID_STOCK":"STK_«id»","NOMBRE":"Capnógrafo de mano","TIMESTAMP":"2026-12-11 02:30:00","FECHA":"2026-12-08","DELTA":3,"CANTIDAD_FINAL":3,"MOTIVO":"Carga inicial","DETALLE":"Donación (inventado)","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","DESDE":"","HACIA":""},
+        {"ID_MOV":"MST_«id»","ID_STOCK":"STK-1","NOMBRE":"Aerogen Pro-X","TIMESTAMP":"2026-12-11 02:30:00","FECHA":"2026-12-09","DELTA":2,"CANTIDAD_FINAL":7,"MOTIVO":"Reposición","DETALLE":"Compra (inventada)","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","DESDE":"","HACIA":""},
+        {"ID_MOV":"MST_«id»","ID_STOCK":"STK-1","NOMBRE":"Aerogen Pro-X","TIMESTAMP":"2026-12-11 02:30:00","FECHA":"2026-12-11","DELTA":-2,"CANTIDAD_FINAL":5,"MOTIVO":"Mantención","DETALLE":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","DESDE":"","HACIA":""},
+        {"ID_MOV":"MST_«id»","ID_STOCK":"STK-1","NOMBRE":"Aerogen Pro-X","TIMESTAMP":"2026-12-11 02:30:00","FECHA":"2026-12-11","DELTA":0,"CANTIDAD_FINAL":5,"MOTIVO":"Devuelto de cama","DETALLE":"","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","DESDE":"Cama 7","HACIA":"Disponible"}
+      ],
+      "STOCK_EQUIPOS": [
+        {"ID_STOCK":"STK-1","NOMBRE":"Aerogen Pro-X","MARCA":"Aerogen","MODELO":"Pro-X","CATEGORIA":"APOYO","CANTIDAD":5,"ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"2026-12-11 02:30:00","ASIGNACION_JSON":"{\"3\":1}"},
+        {"ID_STOCK":"STK-2","NOMBRE":"Capnógrafo portátil","MARCA":"Masimo","MODELO":"","CATEGORIA":"APOYO","CANTIDAD":0,"ESTADO":"Operativo","ACTIVO":true,"OBS":"Revisado (inventado)","TIMESTAMP":"2026-12-11 02:30:00","ASIGNACION_JSON":""},
+        {"ID_STOCK":"STK-3","NOMBRE":"Nebulizador viejo","MARCA":"","MODELO":"","CATEGORIA":"","CANTIDAD":1,"ESTADO":"De baja","ACTIVO":false,"OBS":"","TIMESTAMP":"2026-10-01 09:00:00","ASIGNACION_JSON":""},
+        {"ID_STOCK":"STK_«id»","NOMBRE":"Capnógrafo de mano","MARCA":"","MODELO":"","CATEGORIA":"APOYO","CANTIDAD":3,"ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"2026-12-11 02:30:00","ASIGNACION_JSON":""},
+        {"ID_STOCK":"STK_«id»","NOMBRE":"Bolsa de reanimación","MARCA":"","MODELO":"","CATEGORIA":"","CANTIDAD":0,"ESTADO":"Operativo","ACTIVO":true,"OBS":"","TIMESTAMP":"2026-12-11 02:30:00","ASIGNACION_JSON":""}
+      ]
+    },
+    "propiedades": {}
+  }
+}

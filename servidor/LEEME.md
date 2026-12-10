@@ -1164,6 +1164,94 @@ Comportamientos de Diego portados tal cual (2i-1, para que él decida):
 - Un motivo escrito igual que una propiedad de `Object.prototype` («constructor», «__proto__») rompe el conteo en
   Apps Script; aquí se cuenta normal (no se imita).
 
+### Familia 2g: Equipos y stock (18 acciones)
+
+`rce/api/acciones/equipos.py` (registro) sobre `rce/logica/equipos.py` (la misma lógica que usa el celular, `movil/`;
+lo nuevo de svc_equipos.gs: las 7 lecturas, `moverVentilador`, `bajaVentilador`, `registrarFallaVM`, `equipoEnUso`,
+`guardarStockEquipo`, `ajustarStockEquipo` y `asignarStockACama`). Las escrituras pasan por `_auditar` y corren bajo
+`con_candado` con las validaciones dentro, como en Diego. Ninguna entrega nombre ni RUT (hablan de camas y equipos):
+no dejan registro de accesos. Paridad: `servidor/paridad/rce/2g/` (4 escenarios, 114 pasos; las diferencias
+declaradas son solo las del escenario `04_endurecimientos`). Pruebas propias: `rce/api/pruebas/test_equipos.py`
+(con guardias de Diego de `build/checks/fallas_vm.js`, `stock.js` y `vm_lote.js`). `_clave_es` (el orden
+`localeCompare('es', {numeric})`) pasó de `kaptus_acciones.py` a `equipos.clave_es` (una sola copia).
+
+Diferencias deliberadas con Diego (todas rechazan con VALIDACION antes de escribir nada, salvo donde se dice):
+
+1. **Registros dados de baja no se reviven ni se pisan:** GUARDAR_VENTILADOR de un ventilador dado de baja (Diego lo
+   reactivaba con ACTIVO verdadero y ESTADO «De baja»), BAJA_VENTILADOR de uno ya dado de baja (Diego dejaba otro
+   movimiento) y REGISTRAR_FALLA_VM a uno dado de baja (Diego cambiaba «De baja» por «Con falla»). AJUSTAR_STOCK y
+   ASIGNAR_STOCK de un tipo de stock dado de baja: «Ese equipo de stock está dado de baja.». GUARDAR_STOCK de un tipo
+   dado de baja también se rechaza con ese mensaje, venga o no `activo` (revisión del PR #57: Diego lo editaba y lo
+   revivía); sin `activo` conserva el ACTIVO de la fila. Dar de baja un tipo de stock (`activo` falso o un ESTADO con
+   «baja») que tiene unidades asignadas a camas se rechaza: «Hay N en camas: devuélvelos antes de dar de baja el
+   equipo.» (Diego lo dejaba y la grilla escondía esas unidades).
+2. **Editar metadatos no borra el estado vivo** (el upsert reescribe la fila entera): GUARDAR_VENTILADOR conserva
+   EN_USO y GUARDAR_STOCK conserva ASIGNACION_JSON (Diego los dejaba vacíos: un equipo en uso quedaba «sin uso» y el
+   reparto por cama del stock se perdía).
+3. **Cama bajo candado:** ASIGNAR_STOCK con delta positivo exige que la cama exista («Cama no encontrada.») y tenga
+   paciente («La cama N no tiene paciente: no se le asignan equipos.»); devolver (delta negativo) no lo exige, para
+   poder vaciar la cama de un paciente que ya se fue. ASIGNAR_STOCK y EQUIPO_FILTRO_FECHA con un `patientId` del
+   cliente distinto del de la cama: «La cama N tiene otro paciente: recarga la lista.» (la pantalla de Diego no lo
+   manda; si llega, se revisa). EQUIPO_FILTRO_FECHA ya rechazaba, como Diego, la cama inexistente o libre.
+4. **`repo.actualizar` que no encuentra su fila** lanza `EscrituraFallida` y revierte todo (INTERNO), también en
+   MOVER_VENTILADORES_LOTE y EQUIPO_FILTRO_FECHA que ya usa el celular.
+5. **REGISTRAR_FALLA_VM, la foto:** no va a Drive. Se guarda en `RCE_FALLAS_FOTOS_DIR` (por defecto
+   `~/kaptus-data/rce-fallas-fotos`, fuera del código desplegado; carpeta 700, archivo 600, creado exclusivo) con un
+   nombre que arma el servidor (`<ID_FALLA>.jpg|png|webp`), y en FALLAS_VM.FOTO_URL queda `foto-falla:<nombre>`.
+   Revisión (`topes.py`: `FOTO_B64_MAX`, `FOTO_MAX_BYTES`, `FOTO_MIMES`): además del «empieza con image/» de Diego,
+   solo JPEG, PNG o WebP; base64 estricto; a lo más 2,2 MB decodificada; los primeros bytes tienen que ser del tipo
+   declarado (un SVG, un GIF o un texto con extensión de foto se rechazan). Todo o nada, como Diego: si la hoja falla
+   después de escribir la foto, la foto se borra. `RCE_FALLAS_FOTOS_DIR=NO` apaga las fotos (la falla sin foto se
+   registra igual). Revisión del PR #57: el archivo se crea con `os.open(O_CREAT|O_EXCL|O_WRONLY|O_NOFOLLOW, 0o600)` y,
+   si la escritura falla a medias (disco lleno), el parcial se borra y el error original sigue (un `unlink` que también
+   falla se registra en el log, no lo tapa); la carpeta se crea en 700 y, si ya existía con permisos más abiertos, se
+   corrige a 700 (si es un enlace simbólico, INTERNO sin escribir; las carpetas padre no se tocan); si la transacción
+   no confirma (el COMMIT al salir del candado), la foto ya escrita se borra. **Decisión:** `RCE_FALLAS_FOTOS_DIR`
+   relativo (tras expandir `~`) desactiva las fotos como «NO» (la foto se rechaza con «Este servidor no tiene dónde
+   guardar fotos…»; la falla sin foto se registra), en vez de impedir el arranque de todo el servidor. El mensaje de
+   foto grande dice «máx ~2 MB» (el tope real es 2,2 MB; se quitó el chequeo muerto de 6 millones de caracteres, que
+   los topes ya impedían). **Pendiente:** nada sirve todavía esas fotos; el enlace «📷 foto» de la pantalla apunta a
+   `foto-falla:…`, que el navegador no abre. Servirlas (con sesión, `Content-Type` fijo por la extensión y
+   `X-Content-Type-Options: nosniff`) queda para el bloque 4, junto con la pantalla. Las fotos de Drive existentes no
+   se trasladan (FOTO_URL de Drive sigue siendo un enlace).
+6. **Topes:** todo texto tiene largo máximo (nombre 120, marca/modelo/serie/inventario 80, motivo y detalle 500,
+   descripción y obs 2000, la foto `FOTO_B64_MAX`…); `idVm`, `id`, `patientId`, fechas, tipo y los textos son solo
+   texto (Diego hacía `String(7)`); cama, cantidades, delta y límites, texto o número; `movimientos` una lista de a lo
+   más 200 objetos (Diego respondía INTERNO con un texto o un `null` dentro).
+7. La firma de FALLAS_VM, MOVIMIENTOS_VM, MOVIMIENTOS_STOCK y CHECK_EQUIPOS sale siempre de la sesión (Diego caía a
+   `firmaKine` del cliente si la sesión no traía firma; en Django la sesión siempre la trae y `autorizar` rechaza una
+   `firmaKine` ajena, como Diego).
+8. **Revisión de seguridad del PR #57** (además de lo dicho en 1 y 5):
+   - GUARDAR_VENTILADOR en EDICIÓN ignora `ubicTipo` y `ubicDetalle` (no rechaza, porque el formulario de Diego los
+     manda siempre): mover un equipo es solo MOVER_VENTILADOR o el lote, que revisan «un VM invasivo por cama» y
+     dejan fila en MOVIMIENTOS_VM. Diego los aplicaba al editar: era una puerta trasera al flujo auditado.
+   - La cama de MOVER_VENTILADOR, del lote y de EQUIPO_CHECK se recorta y tiene que ser una fila de CAMAS_ESTADO
+     (MOVER_VENTILADOR y EQUIPO_CHECK: «Cama no encontrada.»; lote: «<equipo>: la cama N no existe.», todo o nada).
+     Diego aceptaba «3 Juan» como cama 3 en EQUIPO_CHECK (parseInt) y la guardaba tal cual, y un UBIC_DETALLE «3 »
+     esquivaba el choque de VM por cama (el choque ahora compara recortado). El alta de GUARDAR_VENTILADOR recorta
+     `ubicDetalle`. Una cama vacía sigue sirviendo de destino y de check.
+   - CANTIDAD (GUARDAR_STOCK y el resultado de AJUSTAR_STOCK) y |delta| (AJUSTAR_STOCK, ASIGNAR_STOCK) no pasan de
+     10000: «La cantidad no puede pasar de 10000.».
+   - `detalle` (EQUIPO_CHECK lo guarda en DETALLE_JSON) a lo más 100 claves y elementos contados a fondo: «El campo
+     «detalle» trae demasiados elementos.».
+   Paridad: solo cambia el paso 5 de `04_endurecimientos` (GUARDAR_STOCK de STK-3, dado de baja) y el volcado final
+   de AUDIT_LOG y STOCK_EQUIPOS; declarados en `2g/diferencias.json`. Lo demás va en `test_equipos.py`.
+
+Comportamientos de Diego portados tal cual (para que él decida):
+
+- GUARDAR_VENTILADOR de un equipo nuevo con `ubicTipo` CAMA no revisa el choque «un VM invasivo por cama» (solo lo
+  revisan los movimientos) ni que `ubicTipo` sea un destino válido.
+- MOVER_VENTILADOR y el lote admiten una cama sin paciente (el equipo es de la unidad, no del paciente, y se puede
+  dejar en una cama vacía para prepararla). EQUIPO_CHECK se admite en camas vacías («aquí no hay VM» también es
+  revisar).
+- GUARDAR_STOCK puede dejar CANTIDAD por debajo de lo asignado a camas (AJUSTAR_STOCK sí lo impide).
+- `fecha` de los movimientos se guarda tal cual (`_statISO`: los 10 primeros caracteres de cualquier texto).
+- GET_MOVIMIENTOS_VM sin `idVm` lista los movimientos de todos los equipos; GET_MOVS_STOCK con límite negativo corta
+  desde el final (`slice(0, -n)`).
+- La pantalla mueve stock de cama a cama en dos llamadas (devolver y asignar): si la segunda se rechaza, la primera
+  queda hecha.
+- El orden de los nombres usa `localeCompare('es', {numeric: true})`; Django lo aproxima (`equipos.clave_es`).
+
 ### Familia 2f: Notificaciones, alertas y sugerencias (6 acciones)
 
 GET_ALERTAS, GET_NOTIFICACIONES, COORD_AVISO, GET_SUGERENCIAS, GUARDAR_SUGERENCIA y SET_SUGERENCIA_ESTADO, en

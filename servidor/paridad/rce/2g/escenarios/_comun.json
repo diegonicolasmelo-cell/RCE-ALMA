@@ -1,0 +1,76 @@
+{
+  "nombre": "_comun",
+  "descripcion": "Base de la familia 2g: un kinesiólogo de turno (tok-kine1 → KU1), 12 camas (3 y 5 ocupadas, 4 libre), un inventario de equipos (VM, VNI, CNAF, APOYO; uno dado de baja) y stock sin número. Todo inventado.",
+  "reloj": {"fecha": "2026-12-10", "hora": "12:00"},
+  "tokens": {
+    "tok-kine1": {"email": "kine.uno@inventado.test", "aud": "cliente-inventado.apps.test"}
+  },
+  "siembra": {
+    "KINESIOLOGOS": [
+      {"FIRMA": "KU1", "NOMBRE": "Kine Uno Inventada", "EMAIL": "kine.uno@inventado.test", "ACTIVO": true}
+    ],
+    "CAMAS_ESTADO": [
+      {"ID_CAMA": "3", "OCUPADA": true, "STATUS_CAMA": "Ocupada", "PATIENT_ID": "pid-inventado-3", "FECHA_INGRESO": "2026-12-01",
+       "SOPORTE": "VM", "VIA_AEREA": "TOT", "DISP_HME_FECHA": "2026-12-08", "DISP_HEPA_FECHA": "2026-12-01",
+       "DISP_TC_FECHA": "2026-12-09", "DISP_EDIT_JSON": "{\"hme\":{\"ts\":\"2026-12-08 10:00:00\",\"f\":\"KU1\",\"o\":\"grilla\"}}"},
+      {"ID_CAMA": "4", "OCUPADA": false, "STATUS_CAMA": "Libre"},
+      {"ID_CAMA": "5", "OCUPADA": true, "STATUS_CAMA": "Ocupada", "PATIENT_ID": "pid-inventado-5", "FECHA_INGRESO": "2026-12-05",
+       "SOPORTE": "VM", "VIA_AEREA": "TQT", "DISP_HME_FECHA": "2026-12-09"},
+      {"ID_CAMA": "6", "OCUPADA": true, "STATUS_CAMA": "Ocupada", "PATIENT_ID": "pid-inventado-6", "FECHA_INGRESO": "2026-12-07",
+       "SOPORTE": "VMNI", "VIA_AEREA": "Natural"}
+    ],
+    "VENTILADORES": [
+      {"ID_VM": "VM-A1", "NOMBRE": "PB 840 10", "MARCA": "Puritan Bennett", "MODELO": "840", "NUM_SERIE": "S-INV-1",
+       "NUM_INVENTARIO": "INV-1", "ANIO_ADQ": "2019", "UBIC_TIPO": "CAMA", "UBIC_DETALLE": "3", "FECHA_UBICACION": "2026-12-01",
+       "ESTADO": "Operativo", "ACTIVO": true, "OBS": "", "TIMESTAMP": "2026-12-01 09:00:00", "CATEGORIA": "VM", "EN_USO": true},
+      {"ID_VM": "VM-A2", "NOMBRE": "PB 840 9", "MARCA": "Puritan Bennett", "MODELO": "840", "UBIC_TIPO": "BODEGA",
+       "UBIC_DETALLE": "", "FECHA_UBICACION": "2026-11-20", "ESTADO": "Operativo", "ACTIVO": true,
+       "TIMESTAMP": "2026-11-20 09:00:00", "CATEGORIA": "", "EN_USO": false, "FECHA_MANT_PROX": "2027-01-15"},
+      {"ID_VM": "VM-B1", "NOMBRE": "Servo U 2", "MARCA": "Maquet", "MODELO": "Servo-u", "UBIC_TIPO": "CAMA",
+       "UBIC_DETALLE": "5", "FECHA_UBICACION": "2026-12-05", "ESTADO": "Operativo", "ACTIVO": true,
+       "TIMESTAMP": "2026-12-05 09:00:00", "CATEGORIA": "VM", "EN_USO": false},
+      {"ID_VM": "VM-C1", "NOMBRE": "V60 1", "MARCA": "Philips", "MODELO": "V60", "UBIC_TIPO": "CAMA", "UBIC_DETALLE": "6",
+       "FECHA_UBICACION": "2026-12-07", "ESTADO": "Operativo", "ACTIVO": true, "TIMESTAMP": "2026-12-07 09:00:00", "EN_USO": true},
+      {"ID_VM": "VM-D1", "NOMBRE": "Airvo 2 1", "MARCA": "Fisher", "MODELO": "Airvo 2", "UBIC_TIPO": "PRESTAMO",
+       "UBIC_DETALLE": "Urgencias", "FECHA_UBICACION": "2026-12-02", "ESTADO": "Operativo", "ACTIVO": true,
+       "TIMESTAMP": "2026-12-02 09:00:00"},
+      {"ID_VM": "VM-E1", "NOMBRE": "Capnógrafo 1", "MARCA": "Nihon", "MODELO": "OLG", "UBIC_TIPO": "PASILLO",
+       "UBIC_DETALLE": "", "FECHA_UBICACION": "2026-12-03", "ESTADO": "En mantención", "ACTIVO": true,
+       "TIMESTAMP": "2026-12-03 09:00:00", "CATEGORIA": "APOYO"},
+      {"ID_VM": "VM-E2", "NOMBRE": "MR850 3", "MARCA": "Fisher", "MODELO": "MR850", "UBIC_TIPO": "EQUIPOS",
+       "UBIC_DETALLE": "", "FECHA_UBICACION": "2026-12-03", "ESTADO": "Operativo", "ACTIVO": true,
+       "TIMESTAMP": "2026-12-03 09:00:00"},
+      {"ID_VM": "VM-Z9", "NOMBRE": "Avea 1", "MARCA": "Avea", "MODELO": "Avea", "UBIC_TIPO": "BODEGA", "UBIC_DETALLE": "",
+       "FECHA_UBICACION": "2026-10-01", "ESTADO": "De baja", "ACTIVO": false, "TIMESTAMP": "2026-10-01 09:00:00",
+       "CATEGORIA": "VM", "OBS": "Sin calibración (inventado)"}
+    ],
+    "MOVIMIENTOS_VM": [
+      {"ID_MOV": "MOV-1", "ID_VM": "VM-A1", "TIMESTAMP": "2026-11-01 09:00:00", "FECHA": "2026-11-01", "DESDE": "ALTA EN INVENTARIO",
+       "HACIA": "Bodega", "MOTIVO": "Ingreso al inventario", "FIRMA": "KU1", "AUTOR_EMAIL": "kine.uno@inventado.test"},
+      {"ID_MOV": "MOV-2", "ID_VM": "VM-A1", "TIMESTAMP": "2026-12-01 09:00:00", "FECHA": "2026-12-01", "DESDE": "Bodega",
+       "HACIA": "Cama 3", "MOTIVO": "", "FIRMA": "KU1", "AUTOR_EMAIL": "kine.uno@inventado.test"},
+      {"ID_MOV": "MOV-3", "ID_VM": "VM-B1", "TIMESTAMP": "2026-12-05 09:00:00", "FECHA": "2026-12-05", "DESDE": "Bodega",
+       "HACIA": "Cama 5", "MOTIVO": "Ingreso", "FIRMA": "KU1", "AUTOR_EMAIL": "kine.uno@inventado.test"}
+    ],
+    "FALLAS_VM": [
+      {"ID_FALLA": "FALLA-1", "ID_VM": "VM-A1", "NOMBRE_VM": "PB 840 10", "TIMESTAMP": "2026-11-15 10:00:00", "FECHA": "2026-11-15",
+       "DESCRIPCION": "Alarma de presión inventada", "FOTO_URL": "", "FIRMA": "KU1", "AUTOR_EMAIL": "kine.uno@inventado.test"}
+    ],
+    "STOCK_EQUIPOS": [
+      {"ID_STOCK": "STK-1", "NOMBRE": "Aerogen Pro-X", "MARCA": "Aerogen", "MODELO": "Pro-X", "CATEGORIA": "APOYO",
+       "CANTIDAD": 5, "ESTADO": "Operativo", "ACTIVO": true, "OBS": "", "TIMESTAMP": "2026-12-01 09:00:00",
+       "ASIGNACION_JSON": "{\"3\":1,\"7\":\"2\",\"9\":0}"},
+      {"ID_STOCK": "STK-2", "NOMBRE": "Capnógrafo portátil", "MARCA": "", "MODELO": "", "CATEGORIA": "APOYO",
+       "CANTIDAD": 2, "ESTADO": "Operativo", "ACTIVO": true, "TIMESTAMP": "2026-12-01 09:00:00", "ASIGNACION_JSON": ""},
+      {"ID_STOCK": "STK-3", "NOMBRE": "Nebulizador viejo", "CANTIDAD": 1, "ESTADO": "De baja", "ACTIVO": false,
+       "TIMESTAMP": "2026-10-01 09:00:00"}
+    ],
+    "MOVIMIENTOS_STOCK": [
+      {"ID_MOV": "MST-1", "ID_STOCK": "STK-1", "NOMBRE": "Aerogen Pro-X", "TIMESTAMP": "2026-12-01 09:00:00", "FECHA": "2026-12-01",
+       "DELTA": 5, "CANTIDAD_FINAL": 5, "MOTIVO": "Carga inicial", "DETALLE": "", "FIRMA": "KU1", "AUTOR_EMAIL": "kine.uno@inventado.test"},
+      {"ID_MOV": "MST-2", "ID_STOCK": "STK-1", "NOMBRE": "Aerogen Pro-X", "TIMESTAMP": "2026-12-02 09:00:00", "FECHA": "2026-12-02",
+       "DELTA": 0, "CANTIDAD_FINAL": 5, "MOTIVO": "Asignado a cama", "DETALLE": "", "FIRMA": "KU1",
+       "AUTOR_EMAIL": "kine.uno@inventado.test", "DESDE": "Disponible", "HACIA": "Cama 3"}
+    ]
+  }
+}

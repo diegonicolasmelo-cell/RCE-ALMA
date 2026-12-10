@@ -8,7 +8,6 @@ Diferencia deliberada (diseño 6.3): `KAPTUS_NOMBRES_CELULAR` y `KAPTUS_RUT_CELU
 fila en CONFIG (en Diego, encendido). Nombre y RUT nunca van a logs ni a mensajes de error."""
 import math
 import re
-import unicodedata
 from datetime import datetime
 
 from . import auditoria, camas, config, equipos, fechas, ids, js, repo, turnos
@@ -223,17 +222,7 @@ def historias_entrega(cuerpo, *, ahora) -> dict:
 # Equipos
 # ---------------------------------------------------------------------------
 
-def _clave_es(texto: str):
-    """Aproxima `a.localeCompare(b, 'es', {numeric: true})` (ICU): signos < números (por valor) < letras (sin
-    acentos ni mayúsculas); empates por acentos y luego minúsculas primero."""
-    primaria = []
-    for parte in re.findall(r"[0-9]+|[^0-9]", texto):
-        if parte.isdigit():
-            primaria.append((1, int(parte), ""))
-        else:
-            base = re.sub("[̀-ͯ]", "", unicodedata.normalize("NFD", parte)).lower() or parte
-            primaria.append((2 if base.isalpha() else 0, 0, base))
-    return (primaria, unicodedata.normalize("NFD", texto).lower(), texto.swapcase())
+_clave_es = equipos.clave_es   # la única copia vive en equipos.py (también ordena GET_VENTILADORES y la grilla)
 
 
 def inventario_equipos(cuerpo, *, ahora) -> dict:

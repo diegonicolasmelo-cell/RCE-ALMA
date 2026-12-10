@@ -35,7 +35,7 @@ _EPOCA = date(1970, 1, 1).toordinal()
 
 def minutos(ts):
     """_indMin: minutos desde «AAAA-MM-DD HH:MM» (o con T), con la aritmética de Date.UTC (un mes 13 pasa al año
-    siguiente, un día 32 al mes siguiente, un año 0..99 es 1900+). Sin ese formato, None."""
+    siguiente, un día 32 al mes siguiente, un año 0..99 es 1900+). Sin ese formato, o pasado el año 9999, None."""
     t = js.texto(js.o(ts, ""))
     if len(t) < 16 or t[10] not in " T" or t[4] != "-" or t[7] != "-" or t[13] != ":":
         return None
@@ -47,6 +47,10 @@ def minutos(ts):
         a += 1900
     a += (m - 1) // 12
     m = (m - 1) % 12 + 1
+    if a > 9999:
+        # Date.UTC llega hasta el año 275760, `date` solo hasta 9999. Una HORA así (9999 con mes ≥ 13) es un dato
+        # inválido: se ignora como sin hora, en vez de tumbar GET_INDICADORES para todos (diferencia mínima con Diego).
+        return None
     dias = date(a, m, 1).toordinal() - _EPOCA + d - 1
     return dias * 1440 + h * 60 + mi
 

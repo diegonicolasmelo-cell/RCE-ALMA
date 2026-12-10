@@ -230,6 +230,74 @@ def test_minutos_como_date_utc(ts, minutos):
         assert m(ts) == minutos
 
 
+@pytest.mark.parametrize("ts", ["9999-13-01T00:00", "9999-99-99T99:99"])
+def test_minutos_fuera_de_rango_es_dato_invalido(ts):
+    """Una HORA que se sale del calendario de Python (año 10000) no tumba el tablero: se ignora como dato inválido."""
+    from rce.logica.indicadores_celular import minutos
+    assert minutos(ts) is None
+
+
+def _evento(i, pid, fecha, hora, codigo, datos=None, cama="1"):
+    repo.insertar("KAPTUS_EVENTOS", {"ID_EVENTO": f"KE_T{i}", "ID_CAMA": cama, "PATIENT_ID": pid, "FECHA": fecha,
+                                     "TURNO": "Dia", "TURNO_KEY": f"{fecha}-Dia", "HORA": hora, "CODIGO": codigo,
+                                     "FIRMA": "KU1", "ESTADO": "vigente", "DATOS_JSON": datos or {}})
+
+
+@con_bases
+def test_indicadores_hora_fuera_de_rango_no_tumba_y_no_cuenta_fracaso(pedir, sesion, escenario):
+    escenario("08_indicadores_celular")
+    _evento(1, I4, "2026-12-10", "9999-13-01T10:00:00", "EXTUBACION")
+    _evento(2, I4, "2026-12-10", "9999-13-02T10:00:00", "REINTUBACION")
+    r = pedir("GET_INDICADORES", DICIEMBRE, token=sesion)
+    assert r["ok"], r
+    cel = r["data"]["paralelo"]["celular"]
+    # base de diciembre: 5 extubaciones, 3 fracasos, 4 reintubaciones; los dos eventos cuentan, el fracaso no
+    assert (cel["extubaciones"], cel["fracaso"], cel["reintubaciones"]) == (6, 3, 5)
+
+
+@con_bases
+@pytest.mark.parametrize("datos", ["{roto", "[1, 2]", "\"texto\"", "0", 7])
+def test_indicadores_datos_json_roto_o_no_objeto_es_vacio(pedir, sesion, escenario, datos):
+    """DATOS_JSON roto o que no es objeto: como {} (sin `sinPve`, sin soporte VM), sin error."""
+    escenario("08_indicadores_celular")
+    _evento(1, I1, "2026-12-10", "2026-12-10T10:00:00", "EXTUBACION", datos=datos)
+    repo.insertar("KAPTUS_CONTROLES", {"ID_CONTROL": "KC_T1", "ID_CAMA": "1", "PATIENT_ID": I1, "FECHA": "2026-12-10",
+                                       "TURNO": "Dia", "TURNO_KEY": "2026-12-10-Dia", "HORA_TOMA": "2026-12-10T09:00:00",
+                                       "FIRMA": "KU1", "ESTADO": "vigente", "DATOS_JSON": datos})
+    r = pedir("GET_INDICADORES", DICIEMBRE, token=sesion)
+    assert r["ok"], r
+    cel = r["data"]["paralelo"]["celular"]
+    assert (cel["extubaciones"], cel["fueraProtocolo"], cel["pacienteDias"], cel["diasVM"]) == (6, 2, 7, 4)
+
+
+@con_bases
+def test_indicadores_tope_de_200_filas_por_casilla_y_solo_se_registra_lo_visible(pedir, sesion):
+    """250 pacientes con extubación solo en el celular: la casilla trae 200 filas, `n` 250 y `recortada`; al registro
+    van solo los 200 entregados."""
+    for i in range(250):
+        pid = f"pid-inventado-t{i:03d}"
+        repo.insertar("ARCHIVO_PACIENTES", {"ID_ARCHIVO": f"ARCH_T{i}", "PATIENT_ID": pid, "NOMBRE": f"Paciente T{i}",
+                                            "FECHA_INGRESO": "2026-12-01"})
+        _evento(i, pid, f"2026-12-{1 + i % 28:02d}", f"2026-12-{1 + i % 28:02d}T10:00:00", "EXTUBACION", cama=str(i))
+    c = pedir("GET_INDICADORES", DICIEMBRE, token=sesion)["data"]["paralelo"]["diferencias"]["extubaciones"]
+    assert (c["n"], len(c["filas"]), c["recortada"]) == (250, 200, True)
+    [(_, _, episodios)] = _accesos()
+    assert len(episodios) == 200 and set(episodios) <= {f"pid-inventado-t{i:03d}" for i in range(250)}
+
+
+@con_bases
+def test_indicadores_celular_tambien_deja_registro(pedir, sesion, escenario):
+    """Con fuente CELULAR la respuesta sigue trayendo `paralelo.diferencias` con nombres: también deja fila."""
+    escenario("08_indicadores_celular")
+    config.escribir("FUENTE_REM", "CELULAR")
+    d = pedir("GET_INDICADORES", DICIEMBRE, token=sesion)["data"]
+    assert d["fuente"] == "CELULAR"
+    con_nombre = {f["nombre"] for c in d["paralelo"]["diferencias"].values() for f in c["filas"]} - {"(sin nombre)"}
+    assert con_nombre
+    [(quien, accion, episodios)] = _accesos()
+    assert (quien, accion) == (KINE, "rce:GET_INDICADORES") and set(episodios) == {I1, I2, I3}
+
+
 # --- Entrada ---------------------------------------------------------------------------------------------------------
 
 @con_bases

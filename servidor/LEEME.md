@@ -442,6 +442,13 @@ Las que tomaron los agentes al construir:
     `repo.insertar` necesitan ver lo que otra conexión ya confirmó. `kaptus/settings.py` arma las dos bases con
     `_base_de_datos`, que en MariaDB pone `isolation_level: read committed`. Lo fija
     `rce/pruebas/test_aislamiento.py` (configuración, y en MariaDB la sesión real). No cambiar a REPEATABLE READ.
+27. **Revisión M4: el bloqueo se acepta con su riesgo.** Quien tenga la llave de la app (va dentro de la app
+    publicada) puede mandar 5 PIN errados contra el correo de un kine y bloquearlo 15 min, y repetirlo cada 15 min
+    para dejarlo fuera del turno. A la inversa, el contador vuelve a 0 tras cada bloqueo (5 intentos cada 15 min,
+    unos 480 al día por cuenta) y el PIN mínimo es de 4 caracteres, como hoy. Es el bloqueo estándar que pide el
+    diseño (6.5) y no se cambia. Mitigaciones: el límite de fallos por origen y por correo (`mf:o:`, `mf:c:#`), el
+    límite de peticiones por origen (decisión 25) y la auditoría `login_fallido`/`pin_fallido` en `MOVIL_AUDITORIA`,
+    que deja ver el ataque. Escalar el tiempo, bloquear por (correo, origen) o pedir 6 dígitos queda para Manuel y Diego.
 
 ### Diferencias deliberadas con `svc_movil.gs`
 Lista única: es `movil/puerta.py::DIFERENCIAS`, en el mismo orden y con el mismo texto. Las diferencias por escenario
@@ -543,6 +550,15 @@ No se alcanzan sin tocar el código de Diego; los cubren pruebas propias o queda
 - La puerta Pulse (bloque 3) y las funciones de editor de limpieza por paciente, antiguos y migración.
 - Los escenarios corren siempre con los interruptores encendidos (regla `config_sembrada`) y sin exigir sesión:
   los casos apagados y con sesión están en las pruebas propias.
+
+### Pendientes menores de la revisión
+Hallazgos menores de la revisión independiente del bloque 1 que no se arreglaron (los arreglados: m2, m3, m4, m6):
+- m1: con la sesión exigida, los GET llevan `?sesion=…` en la URL y queda en los logs del hosting (pide cambiar la app).
+- m5: `rce_perdido` vuelca en `MOVIL_AUDITORIA` el JSON completo de los ítems perdidos (texto libre clínico); es paridad.
+- m7: la nota del paso 4 de `09_efectos_egreso.json` dice «confirmado sin efecto», pero se graba `PACIENTE_YA_NO_ESTA`
+  (corregirla obliga a regrabar con el clon de RCE-KINE).
+- m8: el alta del lote (`kaptus_lote._alta`) mira `PATIENT_ID` y egresa en pasos sin un candado común (igual que Diego).
+- `login_bloqueado` escribe una fila de auditoría por cada intento durante el bloqueo: una ráfaga la llena.
 
 ### Qué depende de datos reales o de Diego
 - De datos reales: los valores vivos de CONFIG (`KAPTUS_NOMBRES_CELULAR`, `KAPTUS_RUT_CELULAR`, `NUM_CAMAS`,

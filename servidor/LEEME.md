@@ -658,7 +658,7 @@ Decisiones tomadas sin preguntar (2b):
    audita `COORD_INTENTO_FALLIDO` («código del segundo factor incorrecto»). No hay `coord1/2/3` fijos.
 2. **Sesión e intentos fuera de Propiedades:** `coordinacion.SesionRce` (solo la huella sha256 del token, vence a
    los 30 min sin uso y cada uso la renueva; cae si la cuenta se desactiva o pierde el permiso) y
-   `coordinacion.FallosCoordRce` (3 fallos → 15 min de espera, como `coord_fallidos_*`; `temporal` es
+   los intentos (ver «Revisión de seguridad del PR #46»; `coordinacion.FallosCoordRce.temporal` es
    `coord_temp_*`). Los fallos del RCE no suman al límite de `/coordinacion/` (claves `c:…`) ni al revés.
 3. COORD_CAMBIAR_CLAVE exige además las reglas de contraseña de Django (12 caracteres, no común ni solo números):
    son cuentas con permiso de administrar. COORD_RESTABLECER deja una clave temporal (hay que cambiarla al entrar,
@@ -672,7 +672,7 @@ Decisiones tomadas sin preguntar (2b):
    COORD_SUPERVISIONES, los episodios cuyas filas salen con RUT.
 7. Candado: COORD_CORREGIR y COORD_CORREGIR_EVENTO corren bajo el candado de escritura del RCE (`conLock` de
    Diego; ocupado → LOCK_TIMEOUT); el PIN, en la transacción de `emitir_pin_temporal`; el contador de fallos, con
-   `select_for_update`. Las demás, sin candado, como en Diego.
+   `select_for_update` y `F()`. Las demás, sin candado, como en Diego.
 
 Comportamientos de Diego portados tal cual (2b, para que él decida):
 
@@ -681,10 +681,43 @@ Comportamientos de Diego portados tal cual (2b, para que él decida):
 - COORD_SUPERVISIONES no exige la sesión de coordinación (Diego, 1-dic-2026) y entrega el RUT de cada episodio.
 - COORD_CORREGIR_EVENTO anula solo con `anular === true` (un `"true"` texto cae en «Escribe la fecha y la hora»),
   y la marca de corrección se llama `anul|corr` + `Date.now()` + `Math.random()` en base 36 (sin garantía de único).
-- COORD_RESTABLECER devuelve la clave temporal en la respuesta; las COORD_* se auditan con el correo
-  `coordinacion`, no con el de la persona del turno.
+- COORD_RESTABLECER devuelve la clave temporal en la respuesta.
 - No probado: corregir FECHA_INICIO_SOPORTE/VA de un egresado escribe TS_* que ARCHIVO_PACIENTES no tiene (en
   Django `repo.actualizar` ignora la columna).
+
+### Revisión de seguridad del PR #46 (arreglos sobre 2b)
+
+Pruebas: `rce/api/pruebas/test_coordinacion_revision.py` (una o más por punto).
+
+1. **COORD_ENTRAR sin revelar cuentas ni dejar afuera a nadie:** los fallos se cuentan en
+   `coordinacion.IntentosCoordRce` (solo huellas sha256, nunca el texto) con dos contadores por el **usuario
+   tecleado, exista o no la cuenta**: (a) persona + usuario (el correo de la sesión de persona, no el token: abrir otra
+   sesión no reinicia la cuenta) → 3 fallos = 15 min, como Diego; (b) tope global holgado del usuario → 30 fallos de
+   cualquier persona en una ventana de 60 min = 15 min para todos (hace falta que al menos 3 personas distintas se
+   pongan de acuerdo; contra el ataque repartido). Sin cuenta se calcula igual un hash (`check_password` contra una
+   huella simulada) y se cuenta el fallo: mismo mensaje, misma espera, mismo costo. Entrar bien borra el contador de
+   esa persona; el tope global sigue su ventana. El conteo no tiene carrera: `get_or_create` + `select_for_update`
+   en una transacción y el incremento es un `UPDATE … n = n + 1` (`F()`); el paso a espera es un UPDATE condicional
+   (una sola petición lo gana y lo audita). Sin cuenta no se audita (no hay firma, y lo tecleado puede ser cualquier
+   cosa); con cuenta, cada fallo y cada paso a espera (`COORD_BLOQUEO`, nuevo).
+2. **La auditoría dice qué kine actuó:** todas las COORD_* (también los intentos fallidos y los bloqueos) escriben en
+   USUARIO_EMAIL el correo de la sesión de persona (`ctx["email"]`), no `coordinacion`/`pulse`; la cuenta de
+   coordinación sigue en FIRMA (y en ID_ENTIDAD en las de sesión y clave).
+3. **Topes en COORD_CORREGIR:** NOMBRE 150, SEXO 20, DIAGNOSTICO y DIAG_REM 500, MOTIVO_EGRESO y DESTINO_EGRESO 200
+   unidades UTF-16; más largo → `«Etiqueta»: máximo N caracteres.` (VALIDACION, sin escribir). **COORD_CORREGIR_EVENTO**
+   exige una fecha de calendario real: «Esa fecha no existe.» (VALIDACION; en Diego, el 30 de febrero pasa la
+   expresión regular y `turnoLogico` se cae). COORD_CORREGIR sigue aceptando las fechas que V8 corre, como Diego.
+4. **COORD_CAMBIAR_CLAVE** cierra las otras sesiones de la cuenta (la que cambia sigue viva) y la clave actual errada
+   cuenta en el mismo contador persona + cuenta de COORD_ENTRAR (`COORD_INTENTO_FALLIDO` «clave actual incorrecta al
+   cambiarla»; tres → espera, también para entrar). **Clave temporal:** una sesión abierta con clave temporal solo
+   puede COORD_CAMBIAR_CLAVE (y COORD_ESTADO/COORD_SALIR); el resto responde NO_AUTORIZADO «Tu clave es temporal:
+   cámbiala…» (Diego lo exige solo en la pantalla). **Tope de sesiones:** 5 vivas por cuenta; abrir la sexta cierra la
+   más vieja (no se rechaza, para que nadie pueda dejar afuera a la dueña abriendo sesiones).
+
+Diferencias de paridad que esto declara (`paridad/rce/2b/diferencias.json`, paso `final`, `hojas.AUDIT_LOG` en los
+5 escenarios): USUARIO_EMAIL con el correo del kine; 01_sesion suma la fila COORD_BLOQUEO del tercer fallo;
+02_claves suma el COORD_INTENTO_FALLIDO de la clave actual errada (paso 4). Ninguna respuesta de paso cambia.
+`FallosCoordRce` queda solo con `temporal` (migración `coordinacion/0003`; nada estaba desplegado).
 
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).

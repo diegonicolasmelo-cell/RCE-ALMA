@@ -1883,7 +1883,16 @@ huella de `HUELLA`).
      pasa, faltaban los datos o el espía de ese servidor simulado. Si no, la diferencia está en la página servida.
 - Línea de base: `--modo file` (como Diego, `file://`, sin Django) da **102 de 102**.
 
-**Resultado (modo django, corrida final):** 60 pasan, 41 no pasan, 1 no aplica. De las 41, 38 pasan en espejo. Las 3 restantes son
+**Arnés con siembra y espía (rama `feature/guardias-arnes-siembra`, 10-dic-2026): 85 pasan, 16 no pasan, 1 no aplica.**
+Lo que se agregó, sin tocar las guardias:
+- Siembra por guardia con datos inventados: `e2e/guardias-siembra/<guardia>.json`, cuyo formato está en `e2e/guardias-sembrar.py`.
+- Espía en paralelo: cada `POST /rce/api` también se anota en el `google.script.run` simulado de la guardia.
+- Traza del espía: `--traza` o el campo `espia` del `--json`. Muestra acción, nombres de campos y forma de la respuesta, nunca valores.
+- `--servir --guardia G`.
+
+La clasificación vigente, con evidencia, está en `scripts/guardias-django-clasificacion.md`. Hay 1 defecto compartido con Apps Script: `PAC_NOMBRE` queda en la copia del historial que se guarda en el navegador. La tabla de abajo es la de antes del arnés.
+
+**Resultado (modo django, corrida final, antes del arnés):** 60 pasan, 41 no pasan, 1 no aplica. De las 41, 38 pasan en espejo. Las 3 restantes son
 el filtro XSS, el `patientId` del adaptador y la sesión de coordinación simulada. **Ningún defecto de la página
 servida detectado** (en la vuelta espejo el servidor no participa: el gancho reemplaza `fetch` por el
 `google.script.run` simulado; lo que respalda al servidor es `rce-oraculo`, no este puente; revisión del PR #66).

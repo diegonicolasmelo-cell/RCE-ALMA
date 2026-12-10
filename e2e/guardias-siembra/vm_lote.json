@@ -1,0 +1,9 @@
+{
+  "por_que": "Su servidor simulado tiene dos ventiladores, VM1 «Servo 1» en la cama 1 y VM2 «Servo 2» en la cama 2, y la guardia aplica un intercambio entre ellos en lote; se siembran ambos ventiladores en esas camas.",
+  "filas": {
+    "VENTILADORES": [
+      { "ID_VM": "VM1", "NOMBRE": "Servo 1", "ACTIVO": true, "UBIC_TIPO": "CAMA", "UBIC_DETALLE": "1", "ESTADO": "Operativo" },
+      { "ID_VM": "VM2", "NOMBRE": "Servo 2", "ACTIVO": true, "UBIC_TIPO": "CAMA", "UBIC_DETALLE": "2", "ESTADO": "Operativo" }
+    ]
+  }
+}

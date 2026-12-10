@@ -1,0 +1,84 @@
+{
+  "por_que": "La guardia inventa la cama 4 (p4), la previa y, en su primer escenario, 3 controles del celular del turno (el último con secreciones mucopurulentas espesas moderadas, tos deficiente, flujo pico 140, deglución ausente). Se siembran esos 3 controles.",
+  "filas": {
+    "CAMAS_ESTADO": [
+      {
+        "ID_CAMA": "4",
+        "OCUPADA": true,
+        "PATIENT_ID": "p4",
+        "NOMBRE": "Prueba Inventada",
+        "FECHA_INGRESO": "${HOY-5}",
+        "VIA_AEREA": "TOT",
+        "SOPORTE": "VM",
+        "MODO": "ACVC"
+      }
+    ],
+    "EVOLUCIONES": [
+      {
+        "ID_EVOLUCION": "CAMA_4_${HOY-1}-Noche",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "TURNO_KEY": "${HOY-1}-Noche",
+        "FECHA": "${HOY-1}",
+        "TURNO": "Noche",
+        "VENT_VIA_AEREA": "TOT",
+        "VENT_SOPORTE": "VM",
+        "VENT_MODO": "ACVC",
+        "VENT_PEEP": 10
+      }
+    ],
+    "KAPTUS_CONTROLES": [
+      {
+        "ID_CONTROL": "KC-t1",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "FECHA": "${HOY}",
+        "TURNO": "Dia",
+        "TURNO_KEY": "${HOY}-Dia",
+        "HORA_TOMA": "${HOY} 06:00",
+        "FIRMA": "KIN",
+        "ESTADO": "vigente",
+        "DATOS_JSON": {
+          "VENT_VIA_AEREA": "TOT",
+          "VENT_SOPORTE": "VM"
+        }
+      },
+      {
+        "ID_CONTROL": "KC-t2",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "FECHA": "${HOY}",
+        "TURNO": "Dia",
+        "TURNO_KEY": "${HOY}-Dia",
+        "HORA_TOMA": "${HOY} 08:00",
+        "FIRMA": "KIN",
+        "ESTADO": "vigente",
+        "DATOS_JSON": {
+          "VENT_VIA_AEREA": "TOT",
+          "VENT_SOPORTE": "VM"
+        }
+      },
+      {
+        "ID_CONTROL": "KC-t3",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "FECHA": "${HOY}",
+        "TURNO": "Dia",
+        "TURNO_KEY": "${HOY}-Dia",
+        "HORA_TOMA": "${HOY} 10:40",
+        "FIRMA": "KIN",
+        "ESTADO": "vigente",
+        "DATOS_JSON": {
+          "VENT_VIA_AEREA": "TOT",
+          "VENT_SOPORTE": "VM",
+          "RESP_SECR_CAR": "Mucopurulentas",
+          "RESP_SECR_REOL": "espesa",
+          "RESP_SECR_QTY": "moderada",
+          "KAP_TOS": "deficiente",
+          "KAP_PFT": 140,
+          "KAP_DEGLUCION": "ausente"
+        }
+      }
+    ]
+  }
+}

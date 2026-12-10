@@ -1,0 +1,9 @@
+{
+  "por_que": "La guardia guarda en la cama 4 con TOT y texto manual, firmando DMV: cama 4 con VIA_AEREA TOT ingresada el 2026-01-01 (si no, Django rechaza «Venía con Natural y queda con TOT…», igual que dominio_validacion.gs) y sesión firmada DMV.",
+  "firma": "DMV",
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "4", "OCUPADA": true, "PATIENT_ID": "p4", "NOMBRE": "Ñandú Inventado", "FECHA_INGRESO": "2026-01-01", "VIA_AEREA": "TOT", "SOPORTE": "VM" }
+    ]
+  }
+}

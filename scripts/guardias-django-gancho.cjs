@@ -13,7 +13,8 @@
  * 4. Sin PUENTE_BASE (modo «file»): solo el punto 2. Sirve de línea de base: lo que falla así falla también con Diego.
  *
  * Variables: PUENTE_BASE, PUENTE_INDEX (ruta absoluta del v2/index.html de Diego que se reemplaza), PUENTE_CORREO,
- * PUENTE_PIN, PUENTE_SIN_CSP=1 (diagnóstico: bypassCSP en cada contexto).
+ * PUENTE_PIN, PUENTE_SIN_CSP=1 (diagnóstico: bypassCSP en cada contexto), PUENTE_ESPIA=0 (sin espía en paralelo),
+ * PUENTE_ESPEJO=1 (vuelta espejo).
  */
 "use strict";
 const fs = require("node:fs");
@@ -69,16 +70,46 @@ async function abrirSesion() {
   return galletas;
 }
 
+/** Nombres de los campos del sobre (sin valores). */
+function camposDe(d) {
+  return d && typeof d === "object" && !Array.isArray(d) ? Object.keys(d).sort().join(",") : (Array.isArray(d) ? "lista(" + d.length + ")" : "");
+}
+
+/** Forma de una respuesta sin sus valores: `lista(n)`, `{clave:forma,…}` (un nivel más), `valor` o `nulo`. */
+function forma(v, hondo = 0) {
+  if (v === null || v === undefined) return "nulo";
+  if (Array.isArray(v)) return "lista(" + v.length + ")";
+  if (typeof v === "object") {
+    const ks = Object.keys(v);
+    if (hondo >= 1) return "{" + ks.length + " claves}";
+    return "{" + ks.slice(0, 12).map((k) => k + ":" + forma(v[k], hondo + 1)).join(",") + (ks.length > 12 ? ",…" : "") + "}";
+  }
+  return typeof v === "boolean" ? String(v) : "valor";
+}
+
 function envolverPagina(pag) {
   if (!BASE || pag.__puente) return pag;
   pag.__puente = true;
   // Cada respuesta de /rce/api que no es ok queda anotada (sin datos: solo acción, código y mensaje).
+  // Espía (traza): CADA POST /rce/api deja una línea `[espia] ACCION campos=[…] → ok forma` o `→ CÓDIGO`, con los
+  // NOMBRES de los campos enviados y la FORMA de la respuesta (claves y largos), nunca los valores: sin contenido clínico.
+  // Las que la guardia no alcanzó a ver contestadas (cerró la página antes) quedan como «sin respuesta al cerrar».
+  const pendientes = new Set();
+  pag.on("request", (req) => { if (/\/rce\/api$/.test(req.url()) && req.method() === "POST") pendientes.add(req); });
+  pag.on("close", () => {
+    for (const req of pendientes) {
+      try { const sobre = JSON.parse(req.postData() || "{}"); process.stderr.write(`[espia] ${sobre.accion} campos=[${camposDe(sobre.datos)}] → sin respuesta al cerrar la página\n`); } catch (_) { /* nada */ }
+    }
+  });
   pag.on("response", async (resp) => {
     if (!/\/rce\/api$/.test(resp.url())) return;
+    pendientes.delete(resp.request());
     try {
+      const sobre = JSON.parse(resp.request().postData() || "{}");
+      const accion = sobre.accion;
       const j = await resp.json();
+      process.stderr.write(`[espia] ${accion} campos=[${camposDe(sobre.datos)}] → ${j && j.ok ? "ok " + forma(j.data) : (j && j.codigo) || "?"}\n`);
       if (j && j.ok === false) {
-        const accion = JSON.parse(resp.request().postData() || "{}").accion;
         process.stderr.write(`[puente] /rce/api ${accion} → ${j.codigo || "?"}: ${String(j.error || "").slice(0, 160)}\n`);
       }
     } catch (_) { /* respuesta sin cuerpo JSON */ }
@@ -115,9 +146,35 @@ function espejoEnPagina() {
   };
 }
 
+/* Espía en paralelo (por defecto en modo «django»; PUENTE_ESPIA=0 lo apaga): cada POST /rce/api sigue yendo a Django
+ * y su respuesta es la que ve la pantalla, pero el mismo sobre (acción y datos que armó el adaptador) también se le
+ * pasa, en el mismo instante y con manejadores vacíos, al google.script.run simulado que instaló la guardia. Así las
+ * guardias que miran su propio espía (`window._ll`, `_calls`…) ven lo que de verdad se mandó a Django, sin que su
+ * servidor simulado conteste nada a la pantalla. */
+function espiaEnPagina() {
+  const original = window.fetch;
+  window.fetch = function (url, opciones) {
+    try {
+      if (/\/rce\/api$/.test(String(url)) && opciones && opciones.method === "POST") {
+        const g = window.google && window.google.script && window.google.script.run;
+        if (g) {
+          const sobre = JSON.parse(opciones.body || "{}");
+          const nada = function () {};
+          let r = g;
+          if (typeof r.withSuccessHandler === "function") r = r.withSuccessHandler(nada);
+          if (r && typeof r.withFailureHandler === "function") r = r.withFailureHandler(nada);
+          if (r && typeof r.api === "function") r.api(sobre.accion, sobre.datos, sobre.token);
+        }
+      }
+    } catch (_) { /* el espía nunca rompe la petición real */ }
+    return original.apply(this, arguments);
+  };
+}
+
 async function prepararContexto(ctx) {
   if (!BASE) return ctx;
   if (process.env.PUENTE_ESPEJO === "1") await ctx.addInitScript(espejoEnPagina);
+  else if (process.env.PUENTE_ESPIA !== "0") await ctx.addInitScript(espiaEnPagina);
   await ctx.addCookies(await abrirSesion());
   const nuevaOriginal = ctx.newPage.bind(ctx);
   ctx.newPage = async () => envolverPagina(await nuevaOriginal());
@@ -164,4 +221,4 @@ if (require.main !== module && !process.env.PUENTE_SOLO_FUNCIONES) {
   };
 }
 
-module.exports = { traducir, opcionesLanzar };
+module.exports = { traducir, opcionesLanzar, espiaEnPagina, camposDe, forma };

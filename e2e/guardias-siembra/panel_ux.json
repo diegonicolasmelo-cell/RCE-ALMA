@@ -1,0 +1,9 @@
+{
+  "por_que": "La guardia guarda en la cama 3 con TOT (PVE «no» sin razón), firmando Diego Melo, y hace fallar a propósito el 1.er intento en su simulado: cama 3 ocupada por un paciente inventado con TOT ingresado antes del turno y sesión firmada Diego Melo. El reintento tras falla de red no se reproduce con Django (ver informe).",
+  "firma": "Diego Melo",
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "3", "OCUPADA": true, "PATIENT_ID": "p3", "NOMBRE": "Ñandú Inventado", "FECHA_INGRESO": "2026-01-01", "VIA_AEREA": "TOT", "SOPORTE": "VM" }
+    ]
+  }
+}

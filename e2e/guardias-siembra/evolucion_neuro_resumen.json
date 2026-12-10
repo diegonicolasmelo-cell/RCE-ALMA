@@ -1,0 +1,90 @@
+{
+  "por_que": "La guardia inventa la cama 4 (p4), la previa y un control del celular de las 10:40 (Escalón 3, SAS 2, GCS 2/1T/5, dosis de fentanilo y propofol) con dos evaluaciones (S5Q 1/5 a las 09:20, CAM-ICU a las 09:15). Se siembran el control y los dos eventos EVALUACION.",
+  "filas": {
+    "CAMAS_ESTADO": [
+      {
+        "ID_CAMA": "4",
+        "OCUPADA": true,
+        "PATIENT_ID": "p4",
+        "NOMBRE": "Prueba Inventada",
+        "FECHA_INGRESO": "${HOY-5}",
+        "VIA_AEREA": "TOT",
+        "SOPORTE": "VM",
+        "MODO": "ACVC"
+      }
+    ],
+    "EVOLUCIONES": [
+      {
+        "ID_EVOLUCION": "CAMA_4_${HOY-1}-Noche",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "TURNO_KEY": "${HOY-1}-Noche",
+        "FECHA": "${HOY-1}",
+        "TURNO": "Noche",
+        "VENT_VIA_AEREA": "TOT",
+        "VENT_SOPORTE": "VM",
+        "VENT_MODO": "ACVC",
+        "VENT_PEEP": 10
+      }
+    ],
+    "KAPTUS_CONTROLES": [
+      {
+        "ID_CONTROL": "KC-n1",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "FECHA": "${HOY}",
+        "TURNO": "Dia",
+        "TURNO_KEY": "${HOY}-Dia",
+        "HORA_TOMA": "${HOY} 10:40",
+        "FIRMA": "KIN",
+        "ESTADO": "vigente",
+        "DATOS_JSON": {
+          "VENT_VIA_AEREA": "TOT",
+          "VENT_SOPORTE": "VM",
+          "SED_TIPO": "Escalón 3",
+          "SED_SAS": "2",
+          "SED_GCS_O": "2",
+          "SED_GCS_V": "1T",
+          "SED_GCS_M": "5",
+          "KAP_SED_DETALLE": "Fentanilo 100 mcg/h (esc. 3) · Propofol 20 ml/h (esc. 2)"
+        }
+      }
+    ],
+    "KAPTUS_EVENTOS": [
+      {
+        "ID_EVENTO": "KE-n1",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "FECHA": "${HOY}",
+        "TURNO": "Dia",
+        "TURNO_KEY": "${HOY}-Dia",
+        "HORA": "${HOY} 09:20",
+        "CODIGO": "EVALUACION",
+        "FIRMA": "KIN",
+        "ESTADO": "vigente",
+        "DATOS_JSON": {
+          "escala": "S5Q",
+          "total": 1,
+          "texto": "S5Q"
+        }
+      },
+      {
+        "ID_EVENTO": "KE-n2",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "FECHA": "${HOY}",
+        "TURNO": "Dia",
+        "TURNO_KEY": "${HOY}-Dia",
+        "HORA": "${HOY} 09:15",
+        "CODIGO": "EVALUACION",
+        "FIRMA": "KIN",
+        "ESTADO": "vigente",
+        "DATOS_JSON": {
+          "escala": "CAM_ICU",
+          "total": null,
+          "texto": "CAM-ICU"
+        }
+      }
+    ]
+  }
+}

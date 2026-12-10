@@ -36,7 +36,7 @@ Aplicación nueva de Django: `rce`. Comandos: `rce_trasladar`, `rce_comprobar`, 
 1. **Una tabla por hoja y una columna por columna, con los nombres de Diego** (regla de 6.2). Las columnas no se
    escriben a mano: `servidor/rce/esquema/esquema_rce.json` se genera evaluando `v2/esquema.gs` de Diego
    (30 hojas, 1.216 columnas, sello del commit de origen) con `scripts/rce-extraer-esquema.cjs`, y los modelos
-   se arman desde ese archivo. Las 10 hojas que no están en `esquema.gs` (`MOVIL_*` y `PAUTAS_APLICADAS`) se
+   se arman desde ese archivo. Las 8 hojas con tabla que no están en `esquema.gs` (7 `MOVIL_*` y `PAUTAS_APLICADAS`) se
    declaran en `esquema_extra.json` con las columnas del mapa.
 2. **Cada tabla es un espejo de su hoja**: lleva `fila` (el número de fila en la planilla, llave primaria), las
    columnas de la hoja, y tres campos técnicos: `x_crudo` (celdas que no calzan con el tipo declarado, tal como
@@ -122,7 +122,7 @@ Manuel pidió avanzar sin detenerse. Donde el diseño dejó algo abierto se elig
 Cada tarea: escribir la prueba, verla fallar, programar, verla pasar, `pytest -q` completo, commit.
 
 - **T1. Esquema.** `scripts/rce-extraer-esquema.cjs`, los dos JSON de esquema y `rce/esquema/__init__.py`.
-  Pruebas: 30 + 9 hojas, 1.216 columnas, 396 en evoluciones, filas de encabezado 2 y 3, tipos válidos, columnas
+  Pruebas: 30 + 8 hojas, 1.216 columnas, 396 en evoluciones, filas de encabezado 2 y 3, tipos válidos, columnas
   de identidad y excluidas existen.
 - **T2. Base aparte.** `DATABASE_RCE_URL`, alias `rce`, enrutador, ajustes de pruebas. Pruebas: el enrutador
   manda `rce` a su alias y nada de `rce` migra en `default`; sin la variable y sin DEBUG el alias no existe.

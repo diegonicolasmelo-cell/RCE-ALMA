@@ -181,6 +181,104 @@ Con `django` levanta `servidor/.venv/bin/python servidor/manage.py tens_ensayo` 
 (9-dic-2026, con las pertenencias de la sección «PRD §9»; la escritura de «otra persona» entra como `tens3`).
 Ningún punto de la e2e depende del rechazo `PACIENTE` de los registros (no el de las pertenencias), así que no hay punto que difiera por la diferencia 1.
 
+## Base clínica del RCE-KINE: modelo y traslado (mudanza, etapa 2)
+
+Plan: `docs/superpowers/plans/2026-12-10-mudanza-etapa-2-modelo-y-traslado.md`. Diseño:
+`docs/superpowers/specs/2026-12-09-mudanza-rce-kaptus-django-design.md` (6.2, 6.3 y 6.7).
+
+**Estado: construido y probado solo con datos inventados.** La etapa 0 de la mudanza (visto bueno de Diego y de
+la jefatura) no está dada: ningún dato real entra a Django, a esta máquina ni al repo. Nada de esto está
+desplegado.
+
+La aplicación `rce` es la base de datos de cada elemento que guarda el RCE KINE 3.0:
+
+- **Una tabla por hoja y una columna por columna, con los nombres de Diego** (38 tablas, 1.267 columnas). Los
+  modelos se arman desde `rce/esquema/esquema_rce.json`, que se genera evaluando el `v2/esquema.gs` de Diego:
+
+  ```bash
+  node scripts/rce-extraer-esquema.cjs <ruta al RCE-KINE>/v2/esquema.gs <commit>
+  ```
+
+  Si Diego agrega una columna: regenerar, `python manage.py makemigrations rce` y commit. Las hojas del celular
+  (`MOVIL_*`) y `PAUTAS_APLICADAS` no están en `esquema.gs`: van en `rce/esquema/esquema_extra.json`, a mano.
+- Cada tabla es un **espejo de su hoja**: `fila` es el número de fila en la planilla. Lo que no calza con el tipo
+  declarado (un «SI» en una columna booleana, una fecha en otro formato) deja la columna vacía y se guarda tal
+  cual en `x_crudo`: no se pierde ni se arregla nada al trasladar. Las columnas que el esquema no conoce van
+  cifradas en `x_extras`.
+- **Nombre, RUT y número de ficha van cifrados** campo a campo (`rce/identidad.py`, lista en
+  `rce.esquema.IDENTIDAD`), con una huella con llave del RUT para encontrar reingresos (`x_huella_rut`).
+- **Base aparte de la de TENS**: alias `rce` (`DATABASE_RCE_URL`), con enrutador. Sin esa variable no hay base
+  clínica: `migrate` no crea ninguna tabla clínica y los comandos `rce_*` se niegan. Cuando exista, sus tablas se
+  crean con `python manage.py migrate --database rce`.
+- No se trasladan: llaves, secretos, pases y cachés de las Propiedades del script; las columnas de PIN; `REM_28`;
+  `_llaves_para_rce`; `MOVIL_PENDIENTES_RCE` (tiene que llegar vacía o el traslado se frena).
+
+### Ensayo de traslado (el comando único)
+
+```bash
+cd servidor
+DEBUG=true .venv/bin/python manage.py rce_ensayo_traslado --inventados
+```
+
+Hace todo de una vez: comprueba que la base de ensayo esté **vacía**, crea las tablas, carga la exportación,
+corre las comprobaciones, **repite la carga** (no debe cambiar nada), vuelve a comprobar, **borra todas las
+tablas** y escribe que la base quedó vacía. Termina en `RESULTADO DEL ENSAYO: LIMPIO` o sale con error.
+
+- `--inventados` genera y usa el juego de datos inventados (`rce/inventados.py`, con los casos raros del mapa).
+  Con una exportación propia: `rce_ensayo_traslado <carpeta>`.
+- La base de ensayo es `DATABASE_RCE_ENSAYO_URL` (una base vacía creada en el panel: en hosting compartido no se
+  crean ni eliminan bases por SQL). Sin esa variable usa un SQLite temporal, que se elimina.
+- Se niega si la base de ensayo ya tiene tablas o si es una base configurada del servidor. Usa llaves de cifrado
+  de un solo uso. El informe **no trae valores de celdas**: solo hoja, fila, columna y cuentas.
+- `--informe archivo.txt` guarda el informe; `--muestra N --semilla S` compara celda por celda solo N filas por
+  hoja (por defecto, todas); `--ignorar-hoja HOJA` declara una hoja de la planilla que no se traslada.
+
+Las comprobaciones (6.7): hojas, filas por hoja, filas por episodio, huella por episodio con sus evoluciones,
+suma de cada columna numérica, celda por celda, censo de camas, huérfanas y propiedades. Además lista las
+**diferencias declaradas**, que no fallan: celdas fuera de tipo, columnas desconocidas o faltantes, hojas que no
+se trasladan, evoluciones con (episodio, `TURNO_KEY`) repetido. **No compara indicadores ni REM**: eso llega con
+las reglas clínicas (etapa 4) y lo dice en cada corrida.
+
+Los pasos sueltos, sobre la base clínica configurada (alias `rce`):
+
+```bash
+DEBUG=true .venv/bin/python manage.py rce_exportacion_inventada /tmp/exportacion-inventada
+DEBUG=true .venv/bin/python manage.py migrate --database rce
+DEBUG=true .venv/bin/python manage.py rce_trasladar /tmp/exportacion-inventada
+DEBUG=true .venv/bin/python manage.py rce_comprobar /tmp/exportacion-inventada
+```
+
+### Formato de la exportación (`rce-exportacion/1`)
+
+Una carpeta con `manifiesto.json` (`formato`, `generado_en`, `origen`, `hojas: {HOJA: {archivo, filas}}`), un
+`HOJA.json` por hoja (`{"hoja": …, "valores": [[…], …]}`) y, opcional, `PROPIEDADES.json`. `valores` es lo que
+entrega la API de Google Sheets (`values.get` con `UNFORMATTED_VALUE`): todas las filas con las de encabezado,
+celdas de texto, número o booleano, filas recortadas a la derecha. Las columnas se ubican por el nombre del
+encabezado. El lector con la cuenta de servicio de Google llega en la etapa 3.
+
+### Decisiones tomadas sin preguntar (pendientes de Manuel y Diego)
+
+1. D1 a D4 del diseño no están aprobadas: se aplicó «si se rechaza» (copias del nombre cifradas en cada tabla,
+   396 columnas reales en evoluciones, viva y archivo en dos tablas, sin restricción de unicidad).
+2. Indicadores y REM no se comparan en esta etapa.
+3. La conversión es estricta: nada se normaliza al trasladar; lo raro queda en `x_crudo` y se cuenta.
+4. `uuid` y `email` se guardan como texto (hay episodios provisorios `rce-<pid>`).
+5. Pases del teléfono y claves de coordinación no se trasladan (son credenciales).
+6. También se cifran `COD_HOSPITAL` y `MOVIL_REFERENCIA.dato`.
+7. El ensayo recibe una base vacía y la devuelve vacía; no crea ni elimina la base.
+8. No hay aplicación `identidad` aparte: sin D1 no hay tabla de personas.
+9. Las hojas «Histórico <año>» no entran: nadie las ha visto.
+
+### Qué falta y solo se puede hacer con datos reales (después de la etapa 0)
+
+- Crear en el panel las bases `ficli_rce` y `ficli_rce_ensayo`, y cargar `DATABASE_RCE_URL`,
+  `DATABASE_RCE_ENSAYO_URL`, `RCE_LLAVE_IDENTIDAD` y `RCE_LLAVE_HUELLA_RUT` (las carga Manuel).
+- Tres ensayos limpios sobre copias reales, en el servidor, en días distintos.
+- Mirar cuántas celdas caen en `x_crudo` y decidir con Diego qué se normaliza; confirmar los formatos reales
+  de fecha y hora.
+- Revisar `TURNOS`, `IMPORTAR` y las «Histórico <año>»; vaciar `MOVIL_PENDIENTES_RCE`.
+- Comparar indicadores y REM contra el simulador de Diego.
+
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).
 2. **Dos horas por registro:** `recibido_en` (primera recepción, viaja en `recibidoEn`) y `cursor_en` (cuándo lo guardó este servidor; ordena la bajada y sale en `hasta`). En esta etapa valen lo mismo.

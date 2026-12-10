@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     "django_otp.plugins.otp_totp",
     "tens",
     "coordinacion",
+    "rce",
 ]
 # SecurityMiddleware aplica la redirección a HTTPS, HSTS, nosniff y la política de referencia (sin él no valen).
 # Sesión, CSRF, usuario y segundo factor son para la pantalla de coordinación; la API del teléfono (POST / y
@@ -152,6 +153,31 @@ def _base_de_datos(url=None):
 
 DATABASES = {"default": _base_de_datos()}
 
+# Base clínica del RCE-KINE, aparte de la de TENS (diseño de la mudanza, 6.1). Sin DATABASE_RCE_URL el alias `rce`
+# no existe: `migrate` no crea ninguna tabla clínica y los comandos `rce_*` se niegan. Con DEBUG (desarrollo y
+# pruebas, solo datos inventados) cae en un SQLite propio. El enrutador impide que una tabla clínica nazca en la
+# base de TENS, y al revés.
+if os.environ.get("DATABASE_RCE_URL"):
+    DATABASES["rce"] = _base_de_datos(os.environ["DATABASE_RCE_URL"])
+elif DEBUG:
+    DATABASES["rce"] = {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db_rce.sqlite3",
+                        "OPTIONS": dict(_SQLITE_OPCIONES)}
+DATABASE_ROUTERS = ["rce.enrutador.EnrutadorRce"]
+# Llave de cifrado de nombre y RUT, y llave de las huellas (RUT y filas): distintas entre sí (6.3 y 6.6). Las carga
+# Manuel en el .env; si se pierde la de identidad, los nombres no se recuperan. Obligatorias en cuanto hay base clínica.
+RCE_LLAVE_IDENTIDAD = os.environ.get("RCE_LLAVE_IDENTIDAD", "")
+RCE_LLAVE_HUELLA_RUT = os.environ.get("RCE_LLAVE_HUELLA_RUT", "")
+if DEBUG:
+    RCE_LLAVE_IDENTIDAD = RCE_LLAVE_IDENTIDAD or "ensayo-no-secreto-rce_llave_identidad"
+    RCE_LLAVE_HUELLA_RUT = RCE_LLAVE_HUELLA_RUT or "ensayo-no-secreto-rce_llave_huella_rut"
+elif "rce" in DATABASES:
+    if not RCE_LLAVE_IDENTIDAD or not RCE_LLAVE_HUELLA_RUT:
+        raise ImproperlyConfigured(
+            "Con DATABASE_RCE_URL hacen falta RCE_LLAVE_IDENTIDAD y RCE_LLAVE_HUELLA_RUT."
+        )
+    if RCE_LLAVE_IDENTIDAD == RCE_LLAVE_HUELLA_RUT:
+        raise ImproperlyConfigured("RCE_LLAVE_IDENTIDAD y RCE_LLAVE_HUELLA_RUT deben ser distintas.")
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 USE_TZ = True
 TIME_ZONE = "UTC"
@@ -242,3 +268,7 @@ if not DEBUG:
     X_FRAME_OPTIONS = "DENY"
     SECURE_CONTENT_TYPE_NOSNIFF = True
     SECURE_REFERRER_POLICY = "same-origin"
+
+# Ensayo de traslado del RCE (`manage.py rce_ensayo_traslado`): una base VACÍA que el comando llena, comprueba y
+# vuelve a dejar vacía. Sin la variable usa un SQLite temporal (solo para datos inventados).
+RCE_BASE_ENSAYO_URL = os.environ.get("DATABASE_RCE_ENSAYO_URL", "")

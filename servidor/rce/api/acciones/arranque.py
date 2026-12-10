@@ -6,6 +6,7 @@ from rce.logica import camas, catalogos, cierre, config, evoluciones, fechas, js
 
 from tens.formato import largo_utf16
 
+from .. import solo_lectura
 from ..registro import accion
 
 ok, err = camas.ok, camas.err
@@ -142,7 +143,7 @@ def get_boot(datos, ctx, ahora, entregados):
     """obtenerBoot: todo lo que el arranque necesita en una respuesta."""
     try:
         try:
-            if version_aceptable(datos.get("version")):
+            if version_aceptable(datos.get("version")) and not solo_lectura.activo():
                 notificaciones.notif_version_vista(datos.get("version"), ahora)
         except Exception:  # noqa: BLE001 — como Diego: la versión vista nunca rompe el arranque
             pass

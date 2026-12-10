@@ -5,6 +5,7 @@ from datetime import datetime
 
 from django.conf import settings
 
+from rce.api import solo_lectura
 from rce.logica import js
 
 from . import accesos, acciones, dotacion, ingreso, llaves, registros
@@ -132,6 +133,9 @@ def procesar_post(cuerpo, ahora: datetime, origen: str = "") -> dict:
     hacer = _acciones().get(accion) if isinstance(accion, str) else None
     if hacer is None:
         return {"ok": False, "error": "ACCION_DESCONOCIDA"}
+    cortada = solo_lectura.corta_movil(accion)   # interruptor de solo lectura (bloque 4a; diseño 7.1, paso 2)
+    if cortada:
+        return cortada
     if not identidad and accion not in _SIN_SESION and accion != "registrarEstacion":
         falta = ingreso.revisar_sesion(cuerpo, ahora)
         if falta:

@@ -29,6 +29,7 @@ from tens.formato import largo_utf16
 from tens.servicio.acceso import sha256
 from tens.vistas import _leer_cuerpo, origen_de
 
+from . import solo_lectura
 from .vistas import DEMASIADO_GRANDE, OCUPADO, _largo_declarado, a_json, limite_por_origen
 
 registro_log = logging.getLogger("rce")
@@ -98,6 +99,8 @@ def importar(request):
         return JsonResponse(_err("Petición inválida.", "VALIDACION"))
     if not llave_valida(cuerpo.get("llave")):
         return JsonResponse(_err("Llave no válida.", "NO_AUTORIZADO"))
+    if solo_lectura.activo():   # interruptor de solo lectura (bloque 4a): el robot reintenta en su próxima corrida
+        return JsonResponse(solo_lectura.respuesta())
     rechazo = revisar_informes(cuerpo.get("informes"))
     if rechazo:
         return JsonResponse(rechazo)

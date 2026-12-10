@@ -74,7 +74,9 @@ def _pin_correcto(pin, codificado: str) -> bool:
     return bool(codificado) and texto is not None and check_password(texto + _pimienta(), codificado)
 
 
-_RELLENO: list = []
+# Se crea al cargar el módulo (menor 1 de la revisión del PR #69): si naciera en el primer correo inexistente, esa
+# respuesta haría dos hashes y sería una señal única por proceso.
+_RELLENO: str = make_password(secrets.token_hex(32))
 
 
 def _gastar_hash_de_relleno(pin) -> None:
@@ -82,9 +84,7 @@ def _gastar_hash_de_relleno(pin) -> None:
     relleno (mismo hasher que los PIN de verdad, sal y secreto al azar del proceso), para tardar lo mismo que un PIN
     errado y que el tiempo no delate qué correos existen. Nunca coincide y su resultado no se usa; la respuesta (texto
     y código) no cambia."""
-    if not _RELLENO:
-        _RELLENO.append(make_password(secrets.token_hex(32)))
-    _pin_correcto(pin, _RELLENO[0])
+    _pin_correcto(pin, _RELLENO)
 
 
 # ---------------------------------------------------------------------------
@@ -191,7 +191,8 @@ SIN_PERMISO = "SIN_PERMISO"
 
 def login(cuerpo: dict, ahora: datetime, origen: str = "", pantalla: bool = False, admitir=None) -> dict:
     """`pantalla` y `admitir` son de la pantalla del RCE (Ingreso m4): con el PIN correcto, si `admitir(correo)` es
-    falso responde SIN_PERMISO sin abrir sesión; si no, la sesión nace marcada como de pantalla."""
+    falso responde SIN_PERMISO sin abrir sesión (y lo anota como `login_sin_permiso`); si no, la sesión nace marcada
+    como de pantalla y la respuesta trae en `admitido` lo que `admitir` devolvió."""
     correo_pedido = dotacion.correo_normal(js.o(cuerpo.get("correo"), cuerpo.get("rut")))
     if _limite_excedido(origen, correo_pedido, ahora):
         return acceso.error("OCUPADO_REINTENTAR")
@@ -217,11 +218,16 @@ def login(cuerpo: dict, ahora: datetime, origen: str = "", pantalla: bool = Fals
         auditoria.registrar(ahora, correo, "login_fallido", "")
         return {"ok": False, "error": "PIN_INCORRECTO"}
     Credencial.objects.filter(pk=cred.pk).update(fallos=0, bloqueado_hasta=None, actualizado=ahora)
-    if admitir is not None and not admitir(correo):
+    admitido = admitir(correo) if admitir is not None else None
+    if admitir is not None and not admitido:
+        auditoria.registrar(ahora, correo, "login_sin_permiso", "")   # menor 4 de la revisión del PR #69
         return {"ok": False, "error": SIN_PERMISO}
     token, vence = abrir_sesion(correo, ahora, pantalla=pantalla)
     auditoria.registrar(ahora, correo, "login", "")
-    return {"ok": True, "correo": correo, "sesion": token, "vence": iso(vence)}
+    r = {"ok": True, "correo": correo, "sesion": token, "vence": iso(vence)}
+    if admitir is not None:
+        r["admitido"] = admitido   # lo que `admitir` validó (la firma, en la pantalla): no se vuelve a consultar
+    return r
 
 
 def definir_pin(cuerpo: dict, ahora: datetime, origen: str = "", exigir_temporal: bool = False) -> dict:

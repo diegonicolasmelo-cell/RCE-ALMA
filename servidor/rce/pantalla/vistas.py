@@ -108,13 +108,13 @@ def ingreso_rce(request):
     cuerpo, ahora, origen = entrada
     # Ingreso m4: la firma ACTIVA se exige antes de abrir la sesión, y la sesión nace ya marcada como de pantalla.
     r = ingreso.login({"correo": cuerpo.get("correo"), "pin": cuerpo.get("pin")}, ahora, origen=origen,
-                      pantalla=True, admitir=lambda c: bool(firma_de_email(c)))
+                      pantalla=True, admitir=firma_de_email)
     if r.get("error") == ingreso.SIN_PERMISO:
         return _err("Tu correo no está registrado como kinesiólogo activo del RCE.", "NO_AUTORIZADO")
     if not r.get("ok"):
         return _rechazo_de_ingreso(r)
-    token, correo = r["sesion"], r["correo"]
-    firma = firma_de_email(correo)
+    # Menor 3 de la revisión del PR #69: la firma que se entrega es la que `admitir` validó (una sola consulta).
+    token, correo, firma = r["sesion"], r["correo"], r["admitido"]
     anterior = request.COOKIES.get(sesion.COOKIE)
     if anterior and anterior != token:
         sesion.cerrar(anterior)   # quien entra en este equipo cierra la sesión de quien estaba

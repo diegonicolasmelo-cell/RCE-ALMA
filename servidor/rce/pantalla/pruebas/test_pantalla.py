@@ -362,3 +362,29 @@ def test_sin_firma_activa_no_se_crea_ninguna_sesion(client, equipo, reloj_fijo):
     finally:
         soltar()
     assert r["codigo"] == "NO_AUTORIZADO" and guardadas == [] and not Sesion.objects.exists()
+    # Menor 4 de la revisión del PR #69: el intento con PIN correcto y sin firma queda en la auditoría del ingreso.
+    auditoria = [(f.get("usuario"), f.get("accion")) for f in repo.leer("MOVIL_AUDITORIA")]
+    assert (SIN_FIRMA, "login_sin_permiso") in auditoria and (SIN_FIRMA, "login") not in auditoria
+
+
+@con_bases
+def test_la_firma_se_consulta_una_sola_vez_y_nunca_sale_vacia(client, equipo, reloj_fijo, monkeypatch):
+    """Menor 3 de la revisión del PR #69: si la firma se desactiva entre `admitir` y la respuesta, no debe quedar una
+    sesión abierta que responda `firma: null`. La firma que se valida es la que se entrega."""
+    from rce.pantalla import vistas
+    respuestas = iter(["KU1", None])
+    llamadas = []
+
+    def firma(correo):
+        llamadas.append(correo)
+        return next(respuestas)
+
+    monkeypatch.setattr(vistas, "firma_de_email", firma)
+    r = _entrar(Client())
+    assert r == {"ok": True, "correo": KINE, "firma": "KU1"} and llamadas == [KINE]
+
+
+def test_el_hash_de_relleno_existe_al_cargar_el_modulo():
+    """Menor 1 de la revisión del PR #69: el relleno no se crea en el primer correo inexistente (esa primera respuesta
+    haría dos hashes y sería una señal única por proceso)."""
+    assert isinstance(ingreso._RELLENO, str) and ingreso._RELLENO.count("$") >= 2

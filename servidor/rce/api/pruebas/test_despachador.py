@@ -61,13 +61,14 @@ def test_2a_2b_y_2c_enteras_y_las_demas_pendientes():
     assert portadas >= parte1_2d
     assert portadas <= set(registro.FAMILIAS["2a"][1]) | set(registro.FAMILIAS["2b"][1]) | set(
         registro.FAMILIAS["2c"][1]) | set(registro.FAMILIAS["2d"][1]) | set(registro.FAMILIAS["2e"][1]) | set(
-        registro.FAMILIAS["2f"][1]) | PARTE1_2I | {
+        registro.FAMILIAS["2f"][1]) | set(registro.FAMILIAS["2h"][1]) | PARTE1_2I | {
         "GENERAR_REM", "GET_AUDITORIA"} | set(registro.FAMILIAS["2g"][1]) | set(registro.FAMILIAS["2j"][1])   # 2i-2, 2g y 2j
     assert "2g" not in pend   # familia 2g entera (equipos y stock)
     assert "2j" not in pend   # familia 2j (gases) entera
     assert sum(len(v) for v in pend.values()) == 99 - len(portadas)
     assert "2d" not in pend   # parte 2: GUARDAR_EVOLUCION y ANULAR_EVENTO
     assert "2f" not in pend   # notificaciones, alertas y sugerencias
+    assert "2h" not in pend   # familia 2h: entrega de turno y asignación
 
 
 def test_no_se_registra_una_accion_que_api_gs_no_tiene():
@@ -76,10 +77,13 @@ def test_no_se_registra_una_accion_que_api_gs_no_tiene():
 
 
 @con_bases
-def test_accion_pendiente_dice_su_familia(pedir, sesion):
-    r = pedir("GET_ENTREGA_TURNO", token=sesion)   # 2g y 2j ya están portadas: queda 2h
+def test_accion_pendiente_dice_su_familia(pedir, sesion, monkeypatch):
+    # Con 2j las 99 acciones quedan portadas: se simula una pendiente sacándola del registro solo en esta prueba.
+    registro.portadas()   # carga el registro antes de quitarla
+    monkeypatch.delitem(registro._PORTADAS, "GET_GSA_DIA")
+    r = pedir("GET_GSA_DIA", token=sesion)
     assert r == {"ok": False, "codigo": "INTERNO",
-                 "error": 'La acción "GET_ENTREGA_TURNO" todavía no está en este servidor (familia 2h de la mudanza).'}
+                 "error": 'La acción "GET_GSA_DIA" todavía no está en este servidor (familia 2j de la mudanza).'}
 
 
 # --- Autorizar -------------------------------------------------------------------------------------------------------

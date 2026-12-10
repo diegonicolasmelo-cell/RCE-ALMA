@@ -1,0 +1,71 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2h",
+  "escenario": "01_asignacion",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {
+      "respuesta": {"ok":false,"error":"Clave de turno inválida: undefined","codigo":"VALIDACION"},
+      "nota": "sin clave"
+    },
+    {"respuesta":{"ok":false,"error":"Clave de turno inválida: 2026-12-10-Tarde","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":true,"data":{"team":[],"assign":{}}},"nota":"vacía"},
+    {
+      "respuesta": {"ok":true,"data":{"team":["KD2","KU1"],"assign":{"1":"KU1","2":"KD2","10":"KU1"}}},
+      "nota": "sembrada"
+    },
+    {"respuesta":{"ok":true,"data":{"team":[],"assign":{}}},"nota":"no es JSON"},
+    {"respuesta":{"ok":true,"data":{"team":[],"assign":{}}},"nota":"una lista"},
+    {"respuesta":{"ok":false,"error":"Clave de turno inválida: 2026-12-10","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Payload de asignación no es JSON válido","codigo":"VALIDACION"}},
+    {
+      "respuesta": {"ok":true,"data":{"accion":"asignacion_guardada","key":"2026-12-10-Dia"}},
+      "nota": "equipo de 7, claves desordenadas y una extra"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {"team":["KU1","KD2","AA1","BB2","CC3","DD4"],"assign":{"1":"KU1","3":"KD2","7":null,"12":"KU1","b":"KD2"}}
+      }
+    },
+    {"respuesta":{"ok":true,"data":{"accion":"asignacion_guardada","key":"2026-12-11-Noche"}},"nota":"sin data"},
+    {
+      "respuesta": {"ok":true,"data":{"accion":"asignacion_guardada","key":"2026-12-11-Dia"}},
+      "nota": "número en el equipo"
+    },
+    {
+      "respuesta": {"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"},
+      "nota": "sin sesión"
+    },
+    {"respuesta":{"ok":true,"data":{"team":[],"assign":{}}},"nota":"podada"},
+    {"respuesta":{"ok":true,"data":{"team":[],"assign":{}}},"nota":"sigue"}
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"SET_ASIGNACION_TURNO_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Clave de turno inválida: 2026-12-10"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"SET_ASIGNACION_TURNO_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Payload de asignación no es JSON válido"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"SET_ASIGNACION_TURNO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"asignacion_guardada"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"SET_ASIGNACION_TURNO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"asignacion_guardada"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.dos@inventado.test","FIRMA":"KD2","ACCION":"SET_ASIGNACION_TURNO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"asignacion_guardada"}
+      ],
+      "NOTIFICACIONES": []
+    },
+    "propiedades": {
+      "ASIG_TURNO_2026-11-01-Dia": null,
+      "ASIG_TURNO_2026-11-02-Dia": null,
+      "ASIG_TURNO_2026-11-03-Dia": null,
+      "ASIG_TURNO_2026-11-04-Dia": null,
+      "ASIG_TURNO_2026-11-05-Dia": null,
+      "ASIG_TURNO_2026-11-06-Dia": null,
+      "ASIG_TURNO_2026-12-10-Dia": "{\"team\":[\"KU1\",\"KD2\",\"AA1\",\"BB2\",\"CC3\",\"DD4\"],\"assign\":{\"1\":\"KU1\",\"3\":\"KD2\",\"7\":null,\"12\":\"KU1\",\"b\":\"KD2\"}}",
+      "ASIG_TURNO_2026-12-11-Dia": "{\"team\":[\"KU1\",\"7\"],\"assign\":{\"4\":7}}",
+      "ASIG_TURNO_2026-12-11-Noche": "{\"team\":[],\"assign\":{}}"
+    }
+  }
+}

@@ -77,6 +77,15 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 1_evo_turno | GET_EVO_TURNO: cama rotada, previa, pronación abierta y su cierre con supino, controles y eventos del celular del turno, cama sin evoluciones, episodio solo con eventos, sin turno, token desconocido |
 | 1_plantillas | GET_PLANTILLAS, PLANTILLA_GUARDAR (validaciones, comodines, crear, editar, ajena, inexistente, de la unidad sin y con sesión de coordinación), PLANTILLA_RETIRAR (inexistente, ajena, propia, de la unidad sin y con sesión) |
 
+## Cobertura de la familia 2h (4 escenarios, 46 pasos; base `_comun.json`)
+
+| Escenario | Acciones |
+|---|---|
+| 01_asignacion | GET_ASIGNACION_TURNO (sin clave, clave inválida, vacía, sembrada, no JSON, lista, podada), SET_ASIGNACION_TURNO (clave inválida, JSON roto, equipo de 7, claves numéricas desordenadas, clave extra, sin data, número en el equipo, sin sesión) y la poda a 30 claves |
+| 02_entrega | GET_ENTREGA_TURNO: episodio largo con todos los eventos y el corte a 8, weaning prolongado, racha de candidato a PVE, dispositivos (HEPA fijo, HME por modo, T.Care), alertas, último cultivo, cama rotada, ficha heredada, cama libre, cama inexistente, ids numéricos, turno Noche, CONFIG de cortes, sin camas, sin sesión |
+| 03_historial | GUARDAR_ENTREGA_TURNO (completa, ceros, sin camas, snapshot cortado a 45 000, otra firma, sin sesión), GET_ENTREGAS_TURNO (sin límite, 1, «abc», -1, «2», 0) |
+| 04_endurecimientos | Diferencias deliberadas: idCamas que no es lista, fecha vacía en Noche, turno inventado, asignación null / assign lista / objeto en el equipo, KINE_ENTREGA de la sesión, resumen que no es objeto; GUARDAR_ENTREGA_TURNO sin fecha, 2026-02-30, con hora, turno «Tarde» y sin turno (revisión del PR #58) |
+
 ## Cobertura de la familia 2g (4 escenarios, 114 pasos)
 
 | Escenario | Acciones |

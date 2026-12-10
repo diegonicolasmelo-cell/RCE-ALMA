@@ -5,16 +5,28 @@ claro por cualquiera del equipo, así que lo que parezca identidad se rechaza si
 ESFUERZO, no una garantía: un nombre mal escrito, un apodo, solo el primer nombre o un apellido suelto, o un RUT
 deletreado pasan. Lo que sí atrapa:
 
-- RUT: 7 a 9 dígitos seguidos (con o sin DV), o 1-2 + 3 + 3 dígitos separados por puntos, espacios, guiones, guiones
-  bajos, apóstrofos o puntos medios (con o sin DV, que puede ser K). Antes se normaliza con NFKC (dígitos de ancho
-  completo), se pasan a ASCII los dígitos de otras escrituras y se quitan los caracteres invisibles (U+200B y otros).
+- RUT (antes se normaliza con NFKC, se pasan a ASCII los dígitos de otras escrituras, se quitan los invisibles —U+200B
+  y otros—, todo guion de la categoría Unicode Pd —U+2011, –, —…— y el signo menos U+2212 pasan a «-», y todo espacio,
+  saltos de línea incluidos, a « »):
+  - 7 a 9 dígitos seguidos (con o sin DV), o 7-8 dígitos + K;
+  - 1-2 + 3 + 3 dígitos separados por 1 a 4 caracteres de entre espacio, guion, guion bajo, apóstrofo, punto medio,
+    punto, coma, «/» y «:» («12 - 345 - 678», «12/345/678», «12:345:678»), con o sin DV (también K);
+  - barrido: grupos de dígitos unidos solo por 1 a 4 separadores (cualquier carácter que no sea letra, dígito ni «%»),
+    que no empiezan pegados a una letra y suman 7 a 9 dígitos («1234 5678», «1 2 3 4 5 6 7 8», «12 3456 78-k»). Antes
+    del barrido se tapan las horas válidas («13:45», que no sean parte de «12:34:56») y las fechas válidas aisladas
+    («10/12», «10-12-2026», «2026-12-10»), para que «08:00-20:00» o «10/12/2026» no sumen.
 - Nombre: dos o más palabras del nombre de un paciente (en cualquier orden, sin importar acentos ni mayúsculas; se
   ignoran «de», «la», «del»…) de una cama ocupada o de un egreso de los últimos `DIAS_EGRESO` días. Si el nombre tiene
   una sola palabra (de 3 letras o más), basta esa.
 - Código del paciente (COD_PACIENTE) de esos mismos pacientes, como palabra entera.
 
-Falsos positivos conocidos (lado seguro): un número de 7 a 9 cifras seguidas (un teléfono sin espacios, un folio) y
-tres grupos «1-2 + 3 + 3» separados por espacios («5 100 200»)."""
+Falsos positivos conocidos (lado seguro): un número de 7 a 9 cifras seguidas (un teléfono sin espacios, un folio);
+tres grupos «1-2 + 3 + 3» separados por espacios («5 100 200»); y toda lista de números unida solo por signos que sume
+7 a 9 dígitos («camas 1, 2, 3, 4, 5, 6, 7», «PA 120/80 - 85», «BH 1.250/2.300», un celular «9 1234 5678» sin prefijo).
+
+No atrapa (sigue siendo de mejor esfuerzo): un RUT deletreado o con letras entre los dígitos; separado por 5 o más
+caracteres; rellenado hasta 10 dígitos o más («00 1234 5678»); o cuyos dígitos formen horas o fechas válidas
+(«12:34 56:78» tapa «12:34»; «12-11-5678» es una fecha)."""
 import re
 import unicodedata
 from datetime import date, timedelta
@@ -27,21 +39,45 @@ from .camas import leer_todos, s
 DIAS_EGRESO = 30
 _PARTICULAS = frozenset(("de", "del", "la", "las", "los", "el", "y", "e", "da", "do", "dos", "das", "van", "von",
                          "der", "di", "mc", "mac", "san", "santa"))
-_SEP = r"(?:[ .\-_'’·•∙⋅‧]{1,2})"   # tras NFKC y sin invisibles; NBSP ya es espacio
+# Tras _normal todo espacio (saltos de línea incluidos) es « » y todo guion (Pd y U+2212) es «-». Cuantificadores
+# acotados y clases de separador sin dígitos: ningún patrón puede retroceder de forma catastrófica.
+_SEP = r"(?:[ \-_'’·•∙⋅‧.,/:]{1,4})"
 _RE_RUT = re.compile(
     r"(?<![0-9])(?:"
     r"[0-9]{7,9}"                                          # seguidos: 7-8 dígitos, o 8-9 con el DV pegado
     r"|[0-9]{7,8}" + _SEP + r"?k"                           # DV K
-    r"|[0-9]{1,2}" + _SEP + r"[0-9]{3}" + _SEP + r"[0-9]{3}"  # 12.345.678, 12 345 678, 12·345·678…
+    r"|[0-9]{1,2}" + _SEP + r"[0-9]{3}" + _SEP + r"[0-9]{3}"  # 12.345.678, 12 - 345 - 678, 12/345/678, 12:345:678…
     r")(?![0-9])", re.ASCII)
+# Barrido: grupos de dígitos unidos solo por 1 a 4 separadores (cualquier cosa que no sea letra, dígito ni «%»), que
+# no empiezan pegados a una letra («FiO2») y suman 7 a 9 dígitos en total: «1234 5678», «1 2 3 4 5 6 7 8»,
+# «12 3456 78-5». Una corrida de 10 dígitos o más (un teléfono con prefijo) no cuenta. Antes se tapan horas y fechas.
+_RE_BARRIDO = re.compile(r"(?<![^\W_])[0-9]{1,9}(?:(?:[^\w%]|_){1,4}[0-9]{1,9}){0,8}(?![0-9])")
+# Hora «h:mm»/«hh:mm» que no es parte de una cadena «12:34:56» (así «12:34:56:78» no se tapa).
+_RE_HORA = re.compile(r"(?<![0-9])(?<![0-9]:)(?:[01]?[0-9]|2[0-3]):[0-5][0-9](?![0-9])(?!:[0-9])", re.ASCII)
+# Fecha «d/m», «d/m/aa», «d/m/aaaa» (con / - .) o «aaaa-mm-dd», aislada: sin otro grupo de dígitos pegado por / - .
+# (así «1-2-3-4-5-6-7-8» o «1.2.3.4.5.6.7.8» no se tapan).
+_DIA, _MES = r"(?:0?[1-9]|[12][0-9]|3[01])", r"(?:0?[1-9]|1[0-2])"
+_RE_FECHA = re.compile(
+    r"(?<![0-9])(?<![0-9][/.\-])(?:"
+    + _DIA + r"([/.\-])" + _MES + r"(?:\1(?:[0-9]{4}|[0-9]{2}))?"
+    r"|[0-9]{4}-" + _MES + r"-" + _DIA +
+    r")(?![0-9])(?![/.\-][0-9])", re.ASCII)
 
 
 def _normal(texto: str) -> str:
-    """NFKC, dígitos de cualquier escritura a ASCII, sin invisibles (categoría Cf), en minúsculas."""
+    """NFKC, dígitos de cualquier escritura a ASCII, sin invisibles (categoría Cf), guiones (Pd y U+2212) a «-» y
+    espacios de toda clase (saltos de línea incluidos) a « », en minúsculas."""
     t = unicodedata.normalize("NFKC", texto)
     salida = []
     for ch in t:
-        if unicodedata.category(ch) == "Cf":
+        cat = unicodedata.category(ch)
+        if cat == "Cf":
+            continue
+        if cat == "Pd" or ch == "−":
+            salida.append("-")
+            continue
+        if ch.isspace():
+            salida.append(" ")
             continue
         d = unicodedata.decimal(ch, None)
         salida.append(str(d) if d is not None and not ch.isascii() else ch)
@@ -57,7 +93,11 @@ def _palabras(texto: str) -> list:
 
 
 def tiene_rut(texto: str) -> bool:
-    return bool(_RE_RUT.search(_normal(texto)))
+    t = _normal(texto)
+    if _RE_RUT.search(t):
+        return True
+    t = _RE_FECHA.sub("x", _RE_HORA.sub("x", t))
+    return any(7 <= sum(ch.isdigit() for ch in m.group()) <= 9 for m in _RE_BARRIDO.finditer(t))
 
 
 def _pacientes(ahora) -> list:

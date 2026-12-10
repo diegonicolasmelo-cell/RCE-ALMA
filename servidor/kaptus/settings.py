@@ -272,6 +272,11 @@ RCE_LIMITE_PETICIONES_ORIGEN = (1200, timedelta(minutes=1))
 # es REGISTRAR_FALLA_VM con la foto: el cliente la reduce a 1280 px en JPEG 0,8 (≈0,2–1 MB; en base64, ≈1,4 MB a lo
 # más); los textos más largos (historia, 20 000 caracteres) no llegan a 100 KB. 3 MB deja holgura a la foto.
 RCE_API_MAX_BYTES = 3_000_000
+# Carpeta privada de las fotos de fallas de ventiladores (REGISTRAR_FALLA_VM; Diego las guardaba en Drive). Fuera del
+# código desplegado (cada despliegue lo reemplaza) y fuera de lo que sirve el sitio; «~» se expande al usarla.
+# «NO» apaga las fotos: la falla se registra igual, pero una foto se rechaza.
+_fotos = (os.environ.get("RCE_FALLAS_FOTOS_DIR") or "~/kaptus-data/rce-fallas-fotos").strip()
+RCE_FALLAS_FOTOS_DIR = "" if _fotos.upper() == "NO" else _fotos
 
 
 def _cabecera_https(texto):

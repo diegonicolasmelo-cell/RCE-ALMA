@@ -1,0 +1,26 @@
+{
+  "nombre": "04_endurecimientos",
+  "hereda": "_comun",
+  "descripcion": "Diferencias deliberadas de 2g (todas declaradas en diferencias.json): editar un ventilador dado de baja (Diego lo revive), editar uno en uso (Diego borra EN_USO), dar de baja dos veces, registrar una falla a uno dado de baja (Diego le pisa «De baja»), firma del cliente sin firma de sesión no aplica, editar stock con reparto (Diego borra ASIGNACION_JSON), editar stock dado de baja sin `activo` (Diego lo revive), ajustar y asignar stock dado de baja, asignar a una cama libre o inexistente, filtro con un patientId de otro paciente, y topes de tipo (idVm número, movimientos que no son lista).",
+  "pasos": [
+    {"api": "GUARDAR_VENTILADOR", "token": "tok-kine1", "datos": {"id": "VM-Z9", "nombre": "Avea 1", "obs": "Reparado (inventado)"}},
+    {"api": "GUARDAR_VENTILADOR", "token": "tok-kine1", "datos": {"id": "VM-A1", "nombre": "PB 840 10", "obs": "Revisado (inventado)"}},
+    {"api": "BAJA_VENTILADOR", "token": "tok-kine1", "datos": {"idVm": "VM-Z9", "motivo": "otra vez"}},
+    {"api": "REGISTRAR_FALLA_VM", "token": "tok-kine1", "datos": {"idVm": "VM-Z9", "descripcion": "No enciende (inventado)"}},
+    {"api": "GUARDAR_STOCK", "token": "tok-kine1", "datos": {"id": "STK-1", "nombre": "Aerogen Pro-X", "obs": "Revisado (inventado)"}},
+    {"api": "GUARDAR_STOCK", "token": "tok-kine1", "datos": {"id": "STK-3", "nombre": "Nebulizador viejo", "obs": "Nota (inventada)"}},
+    {"api": "AJUSTAR_STOCK", "token": "tok-kine1", "datos": {"id": "STK-3", "delta": 1, "motivo": "Apareció"}},
+    {"api": "ASIGNAR_STOCK", "token": "tok-kine1", "datos": {"id": "STK-3", "idCama": "3", "delta": 1}},
+    {"api": "ASIGNAR_STOCK", "token": "tok-kine1", "datos": {"id": "STK-2", "idCama": "4", "delta": 1}},
+    {"api": "ASIGNAR_STOCK", "token": "tok-kine1", "datos": {"id": "STK-2", "idCama": "99", "delta": 1}},
+    {"api": "ASIGNAR_STOCK", "token": "tok-kine1", "datos": {"id": "STK-2", "idCama": "3", "delta": 1, "patientId": "pid-inventado-otro"}},
+    {"api": "EQUIPO_FILTRO_FECHA", "token": "tok-kine1", "datos": {"idCama": "3", "k": "hme", "fecha": "2026-12-10",
+      "patientId": "pid-inventado-otro"}},
+    {"api": "EQUIPO_FILTRO_FECHA", "token": "tok-kine1", "datos": {"idCama": "3", "k": "hme", "fecha": "2026-12-10",
+      "patientId": "pid-inventado-3"}},
+    {"api": "MOVER_VENTILADOR", "token": "tok-kine1", "datos": {"idVm": 7, "tipo": "BODEGA"}},
+    {"api": "MOVER_VENTILADORES_LOTE", "token": "tok-kine1", "datos": {"movimientos": "VM-A2"}},
+    {"api": "GET_STOCK", "token": "tok-kine1", "datos": {}},
+    {"api": "GET_VENTILADORES", "token": "tok-kine1", "datos": {}}
+  ]
+}

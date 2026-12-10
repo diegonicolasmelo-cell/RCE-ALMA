@@ -85,3 +85,15 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 02_entrega | GET_ENTREGA_TURNO: episodio largo con todos los eventos y el corte a 8, weaning prolongado, racha de candidato a PVE, dispositivos (HEPA fijo, HME por modo, T.Care), alertas, último cultivo, cama rotada, ficha heredada, cama libre, cama inexistente, ids numéricos, turno Noche, CONFIG de cortes, sin camas, sin sesión |
 | 03_historial | GUARDAR_ENTREGA_TURNO (completa, ceros, sin camas, snapshot cortado a 45 000, otra firma, sin sesión), GET_ENTREGAS_TURNO (sin límite, 1, «abc», -1, «2», 0) |
 | 04_endurecimientos | Diferencias deliberadas: idCamas que no es lista, fecha vacía en Noche, turno inventado, asignación null / assign lista / objeto en el equipo, KINE_ENTREGA de la sesión, resumen que no es objeto |
+
+## Cobertura de la familia 2i, parte 1 (7 escenarios, 32 pasos; base `_comun.json`)
+
+| Escenario | Acciones |
+|---|---|
+| 01_unidad_inventada | GET_STATS (sin sesión, sin fechas, al revés, con hora, una sola fecha, cortes MRC raros), GET_INDICADORES (diciembre, dos meses, al revés, formato malo, vacío, 2026-02-30, un día), GET_PIVOT (rango, sin fechas, solo desde, solo hasta) sobre un mes inventado con todos los eventos |
+| 02_guardia_indicadores | GET_INDICADORES y GET_STATS con el caso a mano de `build/checks/indicadores.js` |
+| 03_guardia_dos_reintubaciones | GET_INDICADORES: tres extubaciones y dos reintubaciones del mismo paciente (66,7 %) |
+| 04_guardia_ktm_mes | GET_STATS y GET_PIVOT: `ktm_otro_fundamento.js` §3-5 (vivos y egresados, subregistro) |
+| 05_guardia_ktm_variantes | GET_STATS: `ktm_otro_fundamento.js` §9-10 (variantes de mayúsculas, el hueco aparte) |
+| 06_guardia_pve | GET_STATS, GET_PIVOT y GET_INDICADORES: `pve_otra_motivo.js` §4-8 |
+| 07_guardia_pivot | GET_PIVOT: `pivot.js` (lista blanca aunque la fila traiga nombre y RUT inventados, rango, al revés, sin sesión) |

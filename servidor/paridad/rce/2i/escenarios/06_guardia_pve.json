@@ -1,0 +1,166 @@
+{
+ "nombre": "06_guardia_pve",
+ "hereda": "_comun",
+ "descripcion": "build/checks/pve_otra_motivo.js §4-8: PVE no realizadas con su motivo, subregistro de «Otra» (cuatro formas, una fila), el hueco aparte, el extubado y «sin_condiciones»; el pivot con PVE_MOTIVO y PVE_DETALLE.",
+ "siembra": {
+  "EVOLUCIONES": [
+   {
+    "PATIENT_ID": "pid-inventado-k1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-01",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-01-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "no",
+    "PVE_SC_RAZON": "Otra",
+    "PVE_SC_DET": "Pabellón de urgencia"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-02",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-02-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "no",
+    "PVE_SC_RAZON": "Otra",
+    "PVE_SC_DET": "pabellón de urgencia"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-03",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-03-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "no",
+    "PVE_SC_RAZON": "Otra",
+    "PVE_SC_DET": ""
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-04",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-04-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "no",
+    "PVE_SC_RAZON": "Sedación profunda / BNM"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-05",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-05-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "no",
+    "PVE_SC_RAZON": ""
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-06",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-06-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "si",
+    "PVE_RESULTADO": "superada"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-07",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-07-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "nc"
+   }
+  ],
+  "EVOLUCIONES_ARCHIVO": [
+   {
+    "PATIENT_ID": "pid-inventado-k2",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-08",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-08-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "no",
+    "PVE_SC_RAZON": "Otra",
+    "PVE_SC_DET": "PABELLÓN DE URGENCIA "
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k2",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-11",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-11-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "no",
+    "PVE_SC_RAZON": "Otra",
+    "PVE_SC_DET": "Pabellón de urgencia "
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k2",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-09",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-09-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "no",
+    "PVE_SC_RAZON": "",
+    "EXT_OCURRIO": "TRUE",
+    "EXT_TIPO": "autoextubacion"
+   },
+   {
+    "PATIENT_ID": "pid-inventado-k2",
+    "ID_CAMA": "1",
+    "FECHA": "2026-08-10",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-08-10-Dia",
+    "PAC_DIAG_REM": "Respiratorio",
+    "VENT_SOPORTE": "VM",
+    "PVE_VAL": "no",
+    "PVE_SC_RAZON": "Menos de 24 h de VM",
+    "EXT_OCURRIO": "TRUE",
+    "EXT_TIPO": "sin_condiciones"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "GET_STATS",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-08-01",
+    "hasta": "2026-08-31"
+   }
+  },
+  {
+   "api": "GET_PIVOT",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-08-01",
+    "hasta": "2026-08-31"
+   }
+  },
+  {
+   "api": "GET_INDICADORES",
+   "token": "tok-kine1",
+   "datos": {
+    "desde": "2026-08-01",
+    "hasta": "2026-08-31"
+   }
+  }
+ ]
+}

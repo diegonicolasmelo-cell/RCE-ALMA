@@ -860,6 +860,56 @@ Comportamientos de Diego portados tal cual (2d-1, para que él decida):
 - GET_EVO_TURNO sin `patientId` toma la primera fila del turno aunque sea de otro episodio (cama rotada) y entonces no
   trae lo del celular; la previa y la pronación se leen por cama, no por episodio (decisión de Diego del 6-ago-2026).
 
+### Familia 2d, parte 2: GUARDAR_EVOLUCION y ANULAR_EVENTO (2 de 11 acciones; con la parte 1, 2d entera)
+
+Módulo `rce/api/acciones/evoluciones_escritura.py`; lógica en `rce/logica/evolucion_escritura.py` (guardar, anular,
+`_ubicarFilaGuardado`, prono), `evolucion_comun.py` (validación, cálculos respiratorios, fechas del turno, dispositivos y
+`_syncCamaDesdeEvolucion`), `evolucion_efectos.py` (procedimientos, timeline del guardado, evaluaciones a la serie,
+cultivo, reintubación) y `texto_clinico.py` (`generarTextoEvolucion`, idéntico carácter a carácter). Reutiliza de la
+parte 1 `obtener_evolucion_previa`, `prono_abierto_ts` y `ubicar_evolucion_de_turno`.
+
+Paridad: `servidor/paridad/rce/2d/escenarios/2_*.json` (base `_comun_2.json`), 5 escenarios, 34 pasos: texto de la
+pantalla y re-guardado; texto del servidor con VM invasiva, sedación, hemodinamia, cálculos, auscultación, KTR/KTM,
+evaluaciones (MRC, FSS, CPAx, PIM, dinamometría, deglución) y cultivo pendiente → resultado, nota del turno (hito y
+notificación), BDT y test de apnea, prono → supino; VNI, CNAF, oxigenoterapia, válvula de fonación, desvinculación, RCP,
+IMT, EMS, UPOT, transición de vía aérea sin evento (rechazo y hito); extubación + reintubación (REINTUBACIONES con
+tiempo extubado), intubación, traqueostomía, decanulación; ANULAR_EVENTO pve_ext (+reintub), cambio_tot, decan y sus
+rechazos; ingreso desde la evolución, KTM callada/declarada, controles de Kaptus, cama que rotó sin alta.
+
+Decisiones tomadas sin preguntar:
+- **Todo o nada.** Evolución, cama, procedimientos, timeline, evaluaciones, reintubación y notificación se escriben bajo
+  `con_candado` en una transacción; los `try/catch` de Diego que siguen de largo (`_evalDesdeEvolucion`,
+  `_registrarReintubacion`) corren en su propio punto de guardado. En Apps Script lo escrito antes de un error quedaba.
+- **A EVOLUCIONES solo van columnas de la hoja** (como `esquemaObjetoAFila`): las llaves del payload que no son
+  columnas (`PAC_FECHA_INGRESO`, `TRANS_MOTIVO`, `_VFON_HORAS`…) no se guardan en `x_extras`.
+- **Topes de entrada** que no rechazan lo que manda la pantalla (~400 llaves sin `maxlength`): 5.000 unidades por
+  texto; 50.000 (una celda de Sheets) para el texto clínico, sus bloques, plan, nota y toda llave `*_JSON`; cama y turno
+  solo texto o número (40); firma, texto clínico, `tipo` y `patientId` solo texto. Diego los pasaría por `String()`
+  (p. ej. una cama `{…}` crea la evolución `CAMA_[object Object]_…`): diferencia deliberada, probada en
+  `test_evoluciones_escritura.py` y no en la paridad.
+- **Firma:** como Diego, `PLAN_FIRMA_KINE` es obligatoria y `autorizar` exige que sea la del kine de la sesión; la
+  auditoría registra el correo y la firma de `ctx`.
+- **Errores internos** responden `guardarEvolucion: <tipo>` / `anularEvento: <tipo>` sin el mensaje (Diego: el mensaje
+  de JS; en ANULAR_EVENTO, `Error en ANULAR_EVENTO: …` del despachador).
+- **Arreglo fuera de la familia:** `js.numero` escribía 0.9 como «9» (todo número entre 0 y 1); afectaba a lo ya
+  portado que escribe decimales menores que 1 (p. ej. VENT_TI en el cuerpo de las pruebas). Prueba en
+  `test_evoluciones_escritura.py`.
+
+Diferencias de la paridad (en `2d/diferencias.json`): `CAMAS_ESTADO.VA_PREV_DIAS` vale 0 y no '' tras un re-guardado o
+una anulación (regla `filas_ralas_del_simulador`: Apps Script lee la fila entera, VA_EXTERNO incluida).
+
+Defectos de Diego portados tal cual (para que él decida):
+- Sin diagnóstico, el hito de ingreso del timeline lleva el **nombre del paciente** («Ingreso UCI. Dx: <nombre>»).
+- `AISLAMIENTO` de la cama se reescribe en cada guardado con `PAC_AISLAMIENTO` del payload (si no viene, queda en falso).
+- `val(a, b)` usa `b || ''`: un 0 o un falso de la cama se pierde si el payload no trae el campo.
+- La KTM declarada de noche no se rechaza (`validarKTM` existe pero `validarPayloadEvolucion` no la llama).
+- ANULAR_EVENTO de una evolución que solo está en EVOLUCIONES_ARCHIVO la vuelve a crear en EVOLUCIONES.
+- El servidor genera el texto solo si la pantalla no lo manda; la pantalla siempre lo manda (vista previa), así que
+  el generador del servidor corre de verdad en ANULAR_EVENTO y en llamadas sin navegador.
+
+Qué no cubre: los JSON del payload con formas raras (un `null` dentro de EX_RUIDOS_JSON lanza como en JS, pero el
+mensaje difiere); `METAS_JSON` o `WEAN_PVE_JSON` de la cama que no sean objetos; el reloj `VM_POR_HORAS=FALSE`.
+
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).
 2. **Dos horas por registro:** `recibido_en` (primera recepción, viaja en `recibidoEn`) y `cursor_en` (cuándo lo guardó este servidor; ordena la bajada y sale en `hasta`). En esta etapa valen lo mismo.

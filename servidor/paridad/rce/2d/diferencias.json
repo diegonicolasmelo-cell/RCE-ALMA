@@ -1,0 +1,10 @@
+{
+ "1_plantillas": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[0].USUARIO_EMAIL",
+   "motivo": "La misma diferencia de 2b (revisión de seguridad del PR #46): la fila COORD_ENTRADA del paso 0 registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion»; la cuenta de coordinación sigue en FIRMA e ID_ENTIDAD. Las filas de PLANTILLA_GUARDAR/RETIRAR son idénticas a Diego.",
+   "esperadoDjango": "kine.uno@inventado.test"
+  }
+ ]
+}

@@ -1,0 +1,429 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2d",
+  "escenario": "1_lecturas",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {"respuesta":{"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"}},
+    {"respuesta":{"ok":true,"data":null}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "ID_EVOLUCION": "CAMA_3_2026-12-09-Dia",
+          "ID_CAMA": "3",
+          "TURNO_KEY": "2026-12-09-Dia",
+          "PATIENT_ID": "pid-inventado-3",
+          "PAC_NOMBRE": "Paciente Inventado -3",
+          "COD_PACIENTE": "011226Pinvi3",
+          "VENT_MODO": "TQT-T",
+          "VENT_MODO_FINAL": "Válvula de fonación",
+          "KTM_REALIZADA": true
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "ID_EVOLUCION": "CAMA_3_2026-12-09-Noche",
+          "ID_CAMA": "3",
+          "TURNO_KEY": "2026-12-09-Noche",
+          "PATIENT_ID": "pid-inventado-3",
+          "PAC_NOMBRE": "Paciente Inventado -3",
+          "COD_PACIENTE": "011226Pinvi3",
+          "VFON_USADA": true
+        }
+      }
+    },
+    {"respuesta":{"ok":true,"data":null}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "ID_EVOLUCION": "CAMA_9_2026-12-05-Dia",
+          "ID_CAMA": "9",
+          "TURNO_KEY": "2026-12-05-Dia",
+          "PATIENT_ID": "pid-inventado-9",
+          "PAC_NOMBRE": "Paciente Inventado -9",
+          "COD_PACIENTE": "011226Pinvi9"
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "ID_EVOLUCION": "CAMA_9_2026-12-05-Dia",
+          "ID_CAMA": "9",
+          "TURNO_KEY": "2026-12-05-Dia",
+          "PATIENT_ID": "pid-inventado-9",
+          "PAC_NOMBRE": "Paciente Inventado -9",
+          "COD_PACIENTE": "011226Pinvi9"
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "La cama 5 tuvo dos pacientes en ese turno: hay que indicar de cuál se está hablando.",
+        "codigo": "VALIDACION"
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "ID_EVOLUCION": "CAMA_5_2026-12-08-Noche",
+          "ID_CAMA": "5",
+          "TURNO_KEY": "2026-12-08-Noche",
+          "PATIENT_ID": "pid-inventado-5b",
+          "PAC_NOMBRE": "Paciente Inventado 5b",
+          "COD_PACIENTE": "011226Pinvib"
+        }
+      }
+    },
+    {
+      "respuesta": {"ok":true,"data":{"ID_EVOLUCION":"CAMA_6_2026-12-09-Dia","ID_CAMA":"6","TURNO_KEY":"2026-12-09-Dia"}}
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "ID_EVOLUCION": "CAMA_3_2026-12-09-Noche",
+          "ID_CAMA": "3",
+          "TURNO_KEY": "2026-12-09-Noche",
+          "PATIENT_ID": "pid-inventado-3",
+          "PAC_NOMBRE": "Paciente Inventado -3",
+          "COD_PACIENTE": "011226Pinvi3",
+          "VFON_USADA": true,
+          "_PREVIA_DIA": {
+            "ID_EVOLUCION": "CAMA_3_2026-12-09-Dia",
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-09-Dia",
+            "PATIENT_ID": "pid-inventado-3",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VENT_MODO": "TQT-T",
+            "VENT_MODO_FINAL": "Válvula de fonación",
+            "KTM_REALIZADA": true
+          },
+          "_VFON_HORAS": 36
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "ID_EVOLUCION": "CAMA_3_2026-12-09-Dia",
+          "ID_CAMA": "3",
+          "TURNO_KEY": "2026-12-09-Dia",
+          "PATIENT_ID": "pid-inventado-3",
+          "PAC_NOMBRE": "Paciente Inventado -3",
+          "COD_PACIENTE": "011226Pinvi3",
+          "VENT_MODO": "TQT-T",
+          "VENT_MODO_FINAL": "Válvula de fonación",
+          "KTM_REALIZADA": true,
+          "_VFON_HORAS": 24
+        }
+      }
+    },
+    {"respuesta":{"ok":true,"data":null}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "ID_EVOLUCION": "CAMA_3_2026-12-09-Noche",
+          "ID_CAMA": "3",
+          "TURNO_KEY": "2026-12-09-Noche",
+          "PATIENT_ID": "pid-inventado-3",
+          "PAC_NOMBRE": "Paciente Inventado -3",
+          "COD_PACIENTE": "011226Pinvi3",
+          "VFON_USADA": true,
+          "_PREVIA_DIA": {
+            "ID_EVOLUCION": "CAMA_3_2026-12-09-Dia",
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-09-Dia",
+            "PATIENT_ID": "pid-inventado-3",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VENT_MODO": "TQT-T",
+            "VENT_MODO_FINAL": "Válvula de fonación",
+            "KTM_REALIZADA": true
+          },
+          "_VFON_HORAS": 36
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "ID_EVOLUCION": "CAMA_5_2026-12-08-Noche",
+          "ID_CAMA": 5,
+          "TURNO_KEY": "2026-12-08-Noche",
+          "PATIENT_ID": "pid-inventado-5a",
+          "PAC_NOMBRE": "Paciente Inventado 5a",
+          "COD_PACIENTE": "011226Pinvia",
+          "_VFON_HORAS": 0
+        }
+      }
+    },
+    {"respuesta":{"ok":true,"data":null}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "ID_EVOLUCION": "CAMA_3_2026-12-09-Noche",
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-09-Noche",
+            "PATIENT_ID": "pid-inventado-3",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VFON_USADA": true
+          },
+          {
+            "ID_EVOLUCION": "CAMA_3_2026-12-09-Dia",
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-09-Dia",
+            "PATIENT_ID": "pid-inventado-3",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VENT_MODO": "TQT-T",
+            "VENT_MODO_FINAL": "Válvula de fonación",
+            "KTM_REALIZADA": true
+          }
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "ID_EVOLUCION": "CAMA_3_2026-12-09-Noche",
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-09-Noche",
+            "PATIENT_ID": "pid-inventado-3",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VFON_USADA": true
+          },
+          {
+            "ID_EVOLUCION": "CAMA_3_2026-12-09-Dia",
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-09-Dia",
+            "PATIENT_ID": "pid-inventado-3",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VENT_MODO": "TQT-T",
+            "VENT_MODO_FINAL": "Válvula de fonación",
+            "KTM_REALIZADA": true
+          },
+          {
+            "ID_EVOLUCION": "CAMA_3_2026-12-08-Noche",
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-08-Noche",
+            "PATIENT_ID": "pid-inventado-3",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VENT_MODO": "Válvula de fonación"
+          },
+          {
+            "ID_EVOLUCION": "CAMA_3_2026-12-08-Dia",
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-08-Dia",
+            "PATIENT_ID": "pid-inventado-3",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VFON_USADA": false,
+            "VENT_MODO": "PSV"
+          }
+        ]
+      }
+    },
+    {"respuesta":{"ok":true,"data":[]}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "ID_EVOLUCION": "CAMA_3_2026-12-09-Noche",
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-09-Noche",
+            "PATIENT_ID": "pid-inventado-3",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VFON_USADA": true
+          },
+          {
+            "ID_EVOLUCION": "CAMA_3_2026-12-09-Dia",
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-09-Dia",
+            "PATIENT_ID": "pid-inventado-3",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VENT_MODO": "TQT-T",
+            "VENT_MODO_FINAL": "Válvula de fonación",
+            "KTM_REALIZADA": true
+          },
+          {
+            "ID_EVOLUCION": "CAMA_3_2026-12-08-Noche",
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-08-Noche",
+            "PATIENT_ID": "pid-inventado-3",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VENT_MODO": "Válvula de fonación"
+          }
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "ID_EVOLUCION": "CAMA_3_2026-12-09-Noche",
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-09-Noche",
+            "PATIENT_ID": "pid-inventado-3",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VFON_USADA": true
+          },
+          {
+            "ID_EVOLUCION": "CAMA_3_2026-12-09-Dia",
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-09-Dia",
+            "PATIENT_ID": "pid-inventado-3",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VENT_MODO": "TQT-T",
+            "VENT_MODO_FINAL": "Válvula de fonación",
+            "KTM_REALIZADA": true
+          },
+          {
+            "ID_EVOLUCION": "CAMA_3_2026-12-08-Noche",
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-08-Noche",
+            "PATIENT_ID": "pid-inventado-3",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VENT_MODO": "Válvula de fonación"
+          }
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "ID_EVOLUCION": "CAMA_5_2026-12-08-Noche",
+            "ID_CAMA": 5,
+            "TURNO_KEY": "2026-12-08-Noche",
+            "PATIENT_ID": "pid-inventado-5a",
+            "PAC_NOMBRE": "Paciente Inventado 5a",
+            "COD_PACIENTE": "011226Pinvia"
+          },
+          {
+            "ID_EVOLUCION": "CAMA_5_2026-12-08-Noche",
+            "ID_CAMA": "5",
+            "TURNO_KEY": "2026-12-08-Noche",
+            "PATIENT_ID": "pid-inventado-5b",
+            "PAC_NOMBRE": "Paciente Inventado 5b",
+            "COD_PACIENTE": "011226Pinvib"
+          }
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-09-Dia",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "KTM_REALIZADA": true,
+            "PATIENT_ID": "pid-inventado-3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VENT_VIA_AEREA": "",
+            "VENT_MODO": "Válvula de fonación"
+          },
+          {
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-09-Noche",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "PATIENT_ID": "pid-inventado-3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VENT_VIA_AEREA": "",
+            "VENT_MODO": ""
+          },
+          {"ID_CAMA":"6","TURNO_KEY":"2026-12-09-Dia","VENT_VIA_AEREA":"","VENT_MODO":""}
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-08-Dia",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "PATIENT_ID": "pid-inventado-3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VENT_VIA_AEREA": "",
+            "VENT_MODO": "PSV"
+          },
+          {
+            "ID_CAMA": "3",
+            "TURNO_KEY": "2026-12-08-Noche",
+            "PAC_NOMBRE": "Paciente Inventado -3",
+            "PATIENT_ID": "pid-inventado-3",
+            "COD_PACIENTE": "011226Pinvi3",
+            "VENT_VIA_AEREA": "",
+            "VENT_MODO": "Válvula de fonación"
+          },
+          {
+            "ID_CAMA": "5",
+            "TURNO_KEY": "2026-12-08-Noche",
+            "PAC_NOMBRE": "Paciente Inventado 5a",
+            "PATIENT_ID": "pid-inventado-5a",
+            "COD_PACIENTE": "011226Pinvia",
+            "VENT_VIA_AEREA": "",
+            "VENT_MODO": ""
+          },
+          {
+            "ID_CAMA": "5",
+            "TURNO_KEY": "2026-12-08-Noche",
+            "PAC_NOMBRE": "Paciente Inventado 5b",
+            "PATIENT_ID": "pid-inventado-5b",
+            "COD_PACIENTE": "011226Pinvib",
+            "VENT_VIA_AEREA": "",
+            "VENT_MODO": ""
+          }
+        ]
+      }
+    },
+    {"respuesta":{"ok":true,"data":{"pid-inventado-3":2,"pid-inventado-9":1}}},
+    {"respuesta":{"ok":true,"data":{}}},
+    {"respuesta":{"ok":true,"data":{}}}
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [],
+      "NOTIFICACIONES": []
+    },
+    "propiedades": {}
+  }
+}

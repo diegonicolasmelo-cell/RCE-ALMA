@@ -1,0 +1,36 @@
+{
+ "nombre": "_comun_1",
+ "descripcion": "Base de la familia 2d, parte 1: un kinesiólogo de turno (tok-kine1 → KU1) y la coordinación inventada coord1 → MCC. Pacientes y nombres inventados.",
+ "reloj": {
+  "fecha": "2026-12-10",
+  "hora": "12:00"
+ },
+ "tokens": {
+  "tok-kine1": {
+   "email": "kine.uno@inventado.test",
+   "aud": "cliente-inventado.apps.test"
+  }
+ },
+ "coordinacion": {
+  "coord1": {
+   "clave": "clave-inventada-uno",
+   "correo": "mcc@inventado.test"
+  }
+ },
+ "siembra": {
+  "KINESIOLOGOS": [
+   {
+    "FIRMA": "KU1",
+    "NOMBRE": "Kine Uno Inventada",
+    "EMAIL": "kine.uno@inventado.test",
+    "ACTIVO": true
+   },
+   {
+    "FIRMA": "MCC",
+    "NOMBRE": "Coordinadora Inventada",
+    "EMAIL": "mcc@inventado.test",
+    "ACTIVO": true
+   }
+  ]
+ }
+}

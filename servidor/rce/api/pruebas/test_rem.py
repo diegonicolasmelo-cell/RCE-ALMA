@@ -71,7 +71,7 @@ def test_registradas_como_diego_mas_identidad():
 # --- Hoja REM_28: las cifras de Diego, celda a celda -------------------------------------------------------------------
 
 @con_bases
-@pytest.mark.parametrize("nombre", ["01_rem_validacion", "02_rem_mes"])
+@pytest.mark.parametrize("nombre", ["01_rem_validacion", "02_rem_mes", "04_rem_celular"])
 def test_cifras_rem28_iguales_a_la_hoja_que_escribe_diego(client, nombre):
     esc, grab = paridad.cargar("2i-2", nombre)
     with paridad.corrida(esc) as ctx:
@@ -90,7 +90,7 @@ def test_cifras_rem28_iguales_a_la_hoja_que_escribe_diego(client, nombre):
 
 
 @con_bases
-@pytest.mark.parametrize("nombre", ["01_rem_validacion", "02_rem_mes"])
+@pytest.mark.parametrize("nombre", ["01_rem_validacion", "02_rem_mes", "04_rem_celular"])
 def test_texto_rem_solo_cambia_la_ultima_linea(client, nombre):
     esc, grab = paridad.cargar("2i-2", nombre)
     with paridad.corrida(esc) as ctx:
@@ -393,3 +393,11 @@ def test_guardia_rem_js_de_diego():
     assert (c[(100, 4)], c[(120, 4)]) == (6, 9)
     assert [c[(129, k)] for k in (5, 6, 7, 10)] == [1, 1, 1, 1]
     assert (c[(174, 5)], c[(174, 6)], c[(170, 5)]) == (1, 1, 4)
+
+
+@con_bases
+def test_fuente_rem_por_defecto_como_siembra_diego():
+    """Sin filas en CONFIG valen las que siembra Diego (esquema.gs, 0b22283): PARALELO desde 2026-12."""
+    from rce.logica import config
+    assert config.valor("FUENTE_REM") == "PARALELO" and config.valor("FUENTE_REM_DESDE") == "2026-12"
+    assert (rem.fuente("2026-11"), rem.fuente("2026-12"), rem.fuente("2027-03")) == ("EVOLUCION", "PARALELO", "PARALELO")

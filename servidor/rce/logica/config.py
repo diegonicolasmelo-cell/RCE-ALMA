@@ -30,6 +30,9 @@ POR_DEFECTO = {
     "TEXTO_CONCISO": "TRUE",
     "KAPTUS_ENLACE_ACTIVO": "FALSE",
     "KAPTUS_EVENTOS_OFICIALES": "FALSE",
+    # REM (Diego 7.27, 0b22283): EVOLUCION | PARALELO | CELULAR; los meses antes de FUENTE_REM_DESDE, siempre evolución.
+    "FUENTE_REM": "PARALELO",
+    "FUENTE_REM_DESDE": "2026-12",
     # Diego siembra TRUE; aquí, sin la fila, apagado (diseño 6.3, decisión 5; revisión m4). Ojo: como en Diego, el
     # interruptor está encendido con todo valor que no sea FALSE (también «0», «NO» o «APAGADO»).
     "KAPTUS_NOMBRES_CELULAR": "FALSE",

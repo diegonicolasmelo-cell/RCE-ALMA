@@ -127,7 +127,7 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 06_guardia_pve | GET_STATS, GET_PIVOT y GET_INDICADORES: `pve_otra_motivo.js` §4-8 |
 | 07_guardia_pivot | GET_PIVOT: `pivot.js` (lista blanca aunque la fila traiga nombre y RUT inventados, rango, al revés, sin sesión) |
 
-## Cobertura de la familia 2i, parte 2 (carpeta `2i-2/`, 3 escenarios, 15 pasos)
+## Cobertura de la familia 2i, parte 2 (carpeta `2i-2/`, 4 escenarios, 31 pasos)
 
 GENERAR_REM además escribe la hoja visual REM_28 con SpreadsheetApp: el oráculo carga `svc_rem_plantilla.gs` y, solo
 durante ese paso, pone un libro de mentira; las cifras que Diego escribe en la hoja se graban aparte (`hojaREM28` del
@@ -138,6 +138,7 @@ paso, filas de `_REM_POS`) y las compara `rce/api/pruebas/test_rem.py`, no el co
 | 01_rem_validacion | GENERAR_REM: sin sesión, año/mes faltantes o mal escritos, mes 13 (diferencia deliberada), números, espacios, mes vacío |
 | 02_rem_mes | GENERAR_REM con activos y egresados: ingresos y excluidos, egresos (fallecimiento, óbito, sin motivo, PCR), B.2/B.3/B.4/B.6, PTO, vía aérea, conciliación; el mismo mes dos veces y octubre |
 | 03_auditoria | GET_AUDITORIA: huecos, transiciones sin evento, evaluaciones, PVE, clones, textos a mano, cortes de CONFIG, orden de camas |
+| 04_rem_celular | GENERAR_REM de diciembre con KAPTUS_CONTROLES y KAPTUS_EVENTOS sembrados (Diego 7.27/7.30): FUENTE_REM por defecto (PARALELO: dos columnas, avisos y diferencias por casilla), CELULAR, «evolucion» en minúsculas, valor desconocido, FUENTE_REM_DESDE posterior y noviembre (siempre evolución); anulados, sin ficha, sin PATIENT_ID, DATOS_JSON en texto o roto, EMS una vez por turno, PTO del episodio, escalas formales (y «dinamometría» con tilde, que no cuenta), vía aérea e inicio de VNI |
 
 ## Cobertura de la familia 2j (4 escenarios, 51 pasos)
 

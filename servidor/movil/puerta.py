@@ -48,6 +48,8 @@ DIFERENCIAS = (
     "(PIN_NO_DEFINIDO). Hoy el primer PIN lo define cualquiera con la llave de la app (MOVIL_PRIMER_PIN=libre).",
     "Toda petición cuenta por origen (MOVIL_LIMITE_PETICIONES_ORIGEN, 1200 por minuto); pasado el tope responde "
     "OCUPADO_REINTENTAR. Hoy no hay límite.",
+    "Con RCE_SOLO_LECTURA=1 (corte, diseño 7.1) las acciones que escriben responden OCUPADO_REINTENTAR sin escribir; "
+    "login, definirPin y las lecturas siguen. Una sesión abierta en la pantalla del RCE no sirve en el celular.",
 )
 
 _IDENTIDAD = ("guardarReferencia", "purgarReferencia")

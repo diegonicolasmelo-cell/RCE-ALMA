@@ -491,6 +491,8 @@ de `paridad/movil/diferencias.json` citan estos números.
     (PIN_NO_DEFINIDO). Hoy el primer PIN lo define cualquiera con la llave de la app (MOVIL_PRIMER_PIN=libre).
 21. Toda petición cuenta por origen (MOVIL_LIMITE_PETICIONES_ORIGEN, 1200 por minuto); pasado el tope responde
     OCUPADO_REINTENTAR. Hoy no hay límite.
+22. Con RCE_SOLO_LECTURA=1 (corte, diseño 7.1) las acciones que escriben responden OCUPADO_REINTENTAR sin escribir;
+    login, definirPin y las lecturas siguen. Una sesión abierta en la pantalla del RCE no sirve en el celular.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
@@ -1507,6 +1509,137 @@ la paridad `paridad/rce/2i-2/` (3 escenarios, 15 pasos).
   fechas en la conciliación) se porta como orden de texto: igual para fechas ISO y `AAAA-MM-DD-Dia|Noche`.
 - **Rendimiento (pendiente):** GENERAR_REM lee EVOLUCIONES y EVOLUCIONES_ARCHIVO enteras (como Diego), ya fuera del
   candado; con datos reales conviene medirlo y, si pesa, leer solo las columnas que usa (`repo.leer_columnas`).
+
+## Pantalla del RCE servida por Django (bloque 4a de la etapa 4)
+
+`GET /rce/` sirve el `index.html` **plano** de Diego (commit `499358a`, `v2/index.html`, sin «cohete») con un
+adaptador inyectado justo antes del último `</body>`. El archivo de Diego no se versiona aquí ni se edita: lo traen
+`manage.py rce_pantalla_traer` (desarrollo; `git show 499358a:v2/index.html` de `RCE_KINE_DIR`) o
+`RCE_KINE_DIR=… bash servidor/despliegue/empaquetar.sh <commit>` (despliegue). Se sirve solo si su sha256 es el de
+`rce/pantalla/diego/HUELLA` (`85c454a6…cc87`); si falta o no calza, responde 503. Para actualizar la pantalla se
+cambia HUELLA a la versión nueva y se vuelve a traer.
+
+**Adaptador** (`rce/pantalla/adaptador.js`):
+- reemplaza `api()` (`index.html:5766`, google.script.run) por `fetch('/rce/api')` con el mismo sobre
+  `{accion, datos, token}` → `{ok, data|error, codigo}`;
+- el arranque de Diego (`window.onload`, `index.html:22038`) espera a que haya sesión;
+- `mostrarLogin` (`index.html:22118`) abre el ingreso propio;
+- envuelve `abrirPanel` (`index.html:7054`), `escalaDesdeTarjeta` y `medirDesdeTarjeta` para recordar el paciente
+  que la pantalla tiene a la vista.
+
+**Ingreso** (diseño 6.5):
+- Correo + PIN en `POST /rce/ingreso`. Usa el PIN, el bloqueo a los 5 fallos y el límite de intentos del celular
+  (`movil.ingreso.login`), y además exige firma ACTIVA en KINESIOLOGOS.
+- La sesión es una fila de `movil.Sesion` con `pantalla=True` (migración `movil/0003`); en la base solo queda su
+  huella. El token viaja solo en la cookie `rce_sesion`: HttpOnly, SameSite=Strict, Secure con HTTPS, ruta `/rce/`,
+  vence en el corte de turno.
+- Se cierra a los **15 minutos sin uso**. `ultimo_uso` lo mueven `POST /rce/uso` (la pantalla lo manda a lo más una
+  vez por minuto mientras alguien toca el equipo) y las peticiones con `X-RCE-Uso: 1`. Las consultas de fondo no
+  mantienen viva la sesión.
+- Botón «Cambiar de persona» (`POST /rce/salir`).
+- Si la sesión se cerró por inactividad, un guardado (p. ej. GUARDAR_EVOLUCION) se detiene y se pide el PIN. Se
+  reintenta solo si vuelve a entrar la misma persona. Si entra otra, la página se recarga: nada sale firmado por
+  quien dejó el equipo.
+- Primer PIN o PIN olvidado: con el PIN temporal que emite coordinación (COORD_PIN_RESTABLECER o
+  `manage.py movil_pin_temporal`) en `POST /rce/pin`. En la pantalla ese temporal se exige siempre, sea cual sea
+  MOVIL_PRIMER_PIN; así se cierra para la pantalla el hueco de la decisión 2 del plan.
+- Las POST llevan CSRF (`X-CSRFToken` con el valor que trae la página); `/rce/api` lo exige cuando llega la cookie.
+
+**Cabeceras de la página:**
+- CSP `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'
+  data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'none'; object-src 'none'; base-uri 'none';
+  form-action 'self'; frame-ancestors 'none'`.
+- `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin`, `Cache-Control: no-store`.
+- **El archivo de Diego exige `'unsafe-inline'`** en `script-src`: tiene 3 bloques `<script>` en línea y unos 610
+  manejadores `onclick=`/`oninput=`… en el HTML y en las plantillas que arma. También lo exige en `style-src`.
+- No usa `eval` ni `new Function`, así que no hace falta `'unsafe-eval'`.
+- El login de Google (GIS) queda bloqueado; en esta versión `LOGIN_UI_ACTIVO=false`.
+
+### Variables nuevas
+
+- `RCE_SOLO_LECTURA` (por defecto apagado): interruptor de solo lectura del corte (7.1, paso 2).
+- `RCE_API_TOKEN_CUERPO` (por defecto encendido): `/rce/api` acepta además el `token` de una sesión del celular en
+  el cuerpo, para convivir con las pruebas y la paridad. **Al servir la pantalla en producción se apaga** y entonces
+  solo vale la cookie. Una sesión de pantalla nunca vale en el cuerpo ni en el celular.
+- `RCE_PANTALLA_INDEX`: ruta de la copia congelada. Por defecto `servidor/rce/pantalla/diego/index.html`, que git
+  ignora.
+
+### Interruptor de solo lectura
+
+Con `RCE_SOLO_LECTURA=1`:
+- `/rce/api` responde `{ok:false, codigo:'SOLO_LECTURA'}`, antes de autenticar, a toda acción que no sea lectura.
+  La lista de permitidas está en `rce/api/solo_lectura.py`: las 44 GET_*, WHOAMI, COORD_ESTADO, COORD_ENTRAR,
+  COORD_SALIR, COORD_FICHA, COORD_SUPERVISIONES y GENERAR_REM. Una acción nueva queda cortada hasta declararla.
+- `/movil/exec` responde OCUPADO_REINTENTAR a sus 10 acciones que escriben; login, definirPin y las lecturas siguen.
+- `/rce/gases` responde SOLO_LECTURA.
+- GET_BOOT no anota la «versión vista» del buzón.
+- Las lecturas solo escriben el registro de accesos, AUDIT_LOG (GENERAR_REM) y sesiones.
+
+Pruebas: `rce/api/pruebas/test_solo_lectura.py` recorre las 99 acciones y comprueba que ninguna cambia la base
+clínica; `movil/pruebas/test_solo_lectura.py` hace lo mismo con las del celular.
+
+### Comprobaciones abiertas por las revisiones (respuestas)
+
+**4a. Números donde Django espera texto:** no hay ningún caso confirmado y no se cambió nada.
+- Los campos `_SOLO_TEXTO` salen del `.value` de inputs, de `String(…)` o de ids que Django mismo devolvió. Esos ids
+  son texto en el esquema (ID_VM, ID_STOCK, ID_ARCHIVO, ID).
+- Los números (`limite:40`, `delta`, `cantidad`, `anio`, `total`, `valor`) caen en `_IDS`, que los acepta.
+- Los booleanos y números de GUARDAR_EVOLUCION (`index.html:9330` y siguientes) los deja pasar
+  `_revisar_numeros_y_json`.
+
+**4b. `patientId` a la vista:**
+- ANEXAR_EVENTO ya lo manda (`index.html:14296`, `patientId:_evPid`).
+- EPISODIO_ESCALA (`index.html:19821`), EVAL_REGISTRAR (`index.html:19866`) y GUARDAR_EVOLUCION
+  (`index.html:9330`) **no** lo mandan.
+- El adaptador agrega `patientId` o `PATIENT_ID` con el paciente que la cama tenía cuando se abrió el formulario o
+  la escala. Si no se abrió por ahí, usa el que la grilla tiene en `DB`.
+- Una pestaña vieja recibe «La cama X tiene ahora otro paciente» (comprobado en `e2e/rce-pantalla.cjs`).
+
+**4c. XSS almacenado: GRAVE, confirmado en navegador.**
+- Sin escapar, con innerHTML:
+  - la grilla pinta `NOMBRE` (`index.html:6217`) y `DIAGNOSTICO` (`index.html:6226`);
+  - `TEXTO_GENERADO` y `PLAN_FIRMA_KINE` (`index.html:17747-17748`, `11208`, `17513`);
+  - `firma` y `estado` de sugerencias (`index.html:10531`, `10547`);
+  - `icono` de alertas (`index.html:10310`).
+- Un `<img src=x onerror=…>` sembrado en NOMBRE se ejecutó en Chromium (2 veces) aun con la CSP puesta, porque
+  `'unsafe-inline'` no frena los manejadores en línea.
+- **Mitigación aplicada en el adaptador:** en cualquier texto de una respuesta, todo `<` que abre una etiqueta se
+  muestra como `‹`. Se exceptúan `<b>` y `</b>`, que Django manda a propósito en la entrega de turno. Con eso el
+  mismo dato ya no se ejecuta y se lee como texto.
+- `connect-src 'self'` impide además mandar datos a otro sitio con fetch.
+- **Queda para Diego** (el adaptador no lo cubre): `_docsEsc` (`index.html:10208`) no escapa `'` y se usa dentro de
+  `onclick="f('…')"` con `cama`/`REF_CAMA` (`index.html:10308`, `10333`). El `id` de sugerencias también va sin
+  escape (`index.html:10548`). Hoy esos valores los genera el servidor (ids de cama y uuid), no un usuario.
+- El arreglo de fondo es escapar en la pantalla.
+
+### Decisiones tomadas sin preguntar (bloque 4a)
+
+1. La copia de Diego no entra al repo: la traen un comando y un paso opcional de `empaquetar.sh`, con el commit y el
+   sha256 anotados.
+2. La sesión de pantalla reutiliza `movil.Sesion` (con dos campos nuevos) y `movil.ingreso.login`. Además exige
+   firma ACTIVA en KINESIOLOGOS; la dotación del PIN es MOVIL_USUARIOS, como en el celular.
+3. El ingreso no distingue «correo desconocido», «PIN errado» y «sin PIN»: los tres dicen «Correo o PIN
+   incorrecto. Si nunca definiste tu PIN, pide uno temporal a coordinación.» El bloqueo sí se informa.
+4. «Uso» es tocar el equipo (clic, tecla, toque o rueda). Lo mide el navegador y lo avisa al servidor a lo más una
+   vez por minuto; quien cierra la sesión es el servidor.
+5. Entrar en un equipo cierra la sesión de pantalla de quien estaba en ese navegador. La misma persona puede tener
+   sesiones en varios equipos.
+6. La cookie no lleva el prefijo `__Host-`, que exigiría la ruta `/`; va con ruta `/rce/`.
+7. Diferencia visible con Diego: un texto con `<` seguido de letra, `/`, `!` o `?` se ve con `‹`, y si se vuelve a
+   guardar así, queda `‹`. «<200», «< 40» y «>92%» no cambian.
+8. Lo que Diego guarda en el navegador sigue igual: borradores en localStorage, copia de la sábana en IndexedDB y
+   copia del arranque. Como el arranque espera al ingreso, esa copia ya no se pinta antes del PIN. Queda para decidir
+   con Diego si se borra al cambiar de persona: en un PC compartido la ve cualquiera que entre con su PIN.
+
+### Cómo se prueba
+
+```bash
+cd servidor && .venv/bin/python manage.py rce_pantalla_traer
+cd servidor && .venv/bin/pytest -q rce/pantalla rce/api/pruebas/test_solo_lectura.py movil/pruebas/test_solo_lectura.py
+NODE_PATH=<carpeta con playwright> node e2e/rce-pantalla.cjs
+```
+
+Queda para el bloque 4b: la batería de 102 guardias de navegador contra la página servida por Django.
 
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).

@@ -15,7 +15,7 @@ Además de Diego (decisiones 2e, en servidor/LEEME.md):
 - 2ª revisión del PR #52: GET_EVALUACIONES y GET_PROCEDIMIENTOS leen historia de un patientId o idEvolucion
   cualquiera: también van con `identidad=True`."""
 from rce.logica import evaluaciones, eventos, js, timeline
-from rce.logica.evoluciones_lectura import INDEFINIDO, cadena
+from rce.logica.evoluciones_lectura import INDEFINIDO
 
 from .. import topes
 from ..registro import accion
@@ -53,7 +53,7 @@ def _d(datos: dict, clave: str):
 @accion("GET_TIMELINE", identidad=True)
 @_con_topes
 def get_timeline(datos, ctx, ahora, entregados):
-    r = timeline.obtener_timeline(cadena(_d(datos, "idCama")))
+    r = timeline.obtener_timeline(_d(datos, "idCama"))
     if r.get("ok"):
         for h in r["data"]:
             entregados.append(js.texto(h["PATIENT_ID"]) if js.verdad(h.get("PATIENT_ID"))
@@ -64,7 +64,7 @@ def get_timeline(datos, ctx, ahora, entregados):
 @accion("GET_PROCEDIMIENTOS", identidad=True)
 @_con_topes
 def get_procedimientos(datos, ctx, ahora, entregados):
-    r = timeline.obtener_procedimientos(cadena(_d(datos, "idEvolucion")))
+    r = timeline.obtener_procedimientos(_d(datos, "idEvolucion"))
     if r.get("ok"):
         for p in r["data"]:
             entregados.append(js.texto(p["PATIENT_ID"]) if js.verdad(p.get("PATIENT_ID"))

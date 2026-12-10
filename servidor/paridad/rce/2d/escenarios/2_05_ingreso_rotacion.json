@@ -22,19 +22,22 @@
         "ID": "kc-1",
         "PATIENT_ID": "pid-inventado-1",
         "TURNO_KEY": "2026-12-10-Dia",
-        "ESTADO": "ok"
+        "ESTADO": "ok",
+        "HORA_TOMA": "09:00"
       },
       {
         "ID": "kc-2",
         "PATIENT_ID": "pid-inventado-1",
         "TURNO_KEY": "2026-12-10-Dia",
-        "ESTADO": "ok"
+        "ESTADO": "ok",
+        "HORA_TOMA": "11:00"
       },
       {
         "ID": "kc-3",
         "PATIENT_ID": "pid-inventado-1",
         "TURNO_KEY": "2026-12-10-Dia",
-        "ESTADO": "anulado"
+        "ESTADO": "anulado",
+        "HORA_TOMA": "13:00"
       }
     ]
   },

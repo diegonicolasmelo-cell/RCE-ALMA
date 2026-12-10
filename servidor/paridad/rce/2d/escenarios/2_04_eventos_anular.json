@@ -1,7 +1,7 @@
 {
   "nombre": "2_04_eventos_anular",
   "hereda": "_comun_2",
-  "descripcion": "Eventos de vía aérea con texto del servidor y ANULAR_EVENTO: cama 1 (TOT, VM) PVE superada con extubación y reintubación (hito, procedimientos, REINTUBACIONES con tiempo extubado), anular pve_ext (arrastra reintub) y sus rechazos; cama 2 intubación, al día siguiente traqueostomía, luego decanulación y anular decan; anular cambio_tot; anular con turnos posteriores.",
+  "descripcion": "Eventos de vía aérea con texto del servidor y ANULAR_EVENTO: cama 1 (TOT, VM) PVE superada con extubación y reintubación (hito, procedimientos, REINTUBACIONES con tiempo extubado), anular pve_ext (arrastra reintub) y sus rechazos; cama 2 intubación, al día siguiente traqueostomía, luego decanulación y anular decan; anular cambio_tot; anular con turnos posteriores. Desde 7.26 (0b22283) anular exige motivo (≥4 caracteres): los pasos que anulan lo traen y los 4 últimos lo omiten o lo traen corto.",
   "pasos": [
     {
       "api": "GUARDAR_EVOLUCION",
@@ -47,7 +47,8 @@
       "datos": {
         "idCama": "1",
         "turnoKey": "2026-12-10-Dia",
-        "tipo": "otro"
+        "tipo": "otro",
+        "motivo": "Error de digitación"
       },
       "nota": "tipo desconocido"
     },
@@ -57,7 +58,8 @@
       "datos": {
         "idCama": "1",
         "turnoKey": "2026-12-09-Dia",
-        "tipo": "pve_ext"
+        "tipo": "pve_ext",
+        "motivo": "No ocurrió"
       },
       "nota": "sin evolución en ese turno"
     },
@@ -67,7 +69,8 @@
       "datos": {
         "idCama": "1",
         "turnoKey": "2026-12-10-Dia",
-        "tipo": "pve_ext"
+        "tipo": "pve_ext",
+        "motivo": "Error de digitación"
       },
       "nota": "anula extubación y reintubación: texto regenerado, procedimientos fuera, fila de REINTUBACIONES borrada"
     },
@@ -131,7 +134,8 @@
       "datos": {
         "idCama": "2",
         "turnoKey": "2026-12-10-Dia",
-        "tipo": "intub"
+        "tipo": "intub",
+        "motivo": "Duplicado"
       },
       "nota": "hay un turno posterior: VALIDACION"
     },
@@ -141,7 +145,8 @@
       "datos": {
         "idCama": "2",
         "turnoKey": "2026-12-11-Dia",
-        "tipo": "cambio_tot"
+        "tipo": "cambio_tot",
+        "motivo": "Paciente equivocado"
       },
       "nota": "cambio de TOT: no toca soporte ni fechas"
     },
@@ -176,7 +181,8 @@
         "ID_CAMA": "2",
         "TURNO_KEY": "2026-12-12-Dia",
         "tipo": "decan",
-        "patientId": "pid-inventado-2"
+        "patientId": "pid-inventado-2",
+        "motivo": "Otro: se marcó en el turno equivocado"
       }
     },
     {
@@ -202,6 +208,48 @@
         "PROC_JSON": "[\"AUTOEXTUBACIÓN\",\"REINTUBACIÓN\"]"
       },
       "nota": "autoextubación y reintubación: queda la fila de REINTUBACIONES con el tiempo extubado"
+    },
+    {
+      "api": "ANULAR_EVENTO",
+      "token": "tok-kine1",
+      "datos": {
+        "idCama": "1",
+        "turnoKey": "2026-12-11-Dia",
+        "tipo": "pve_ext"
+      },
+      "nota": "7.26: sin motivo, VALIDACION «Elige el motivo de la anulación.»"
+    },
+    {
+      "api": "ANULAR_EVENTO",
+      "token": "tok-kine1",
+      "datos": {
+        "idCama": "1",
+        "turnoKey": "2026-12-11-Dia",
+        "tipo": "pve_ext",
+        "motivo": "abc"
+      },
+      "nota": "motivo de 3 caracteres: VALIDACION"
+    },
+    {
+      "api": "ANULAR_EVENTO",
+      "token": "tok-kine1",
+      "datos": {
+        "idCama": "1",
+        "turnoKey": "2026-12-11-Dia",
+        "tipo": "pve_ext",
+        "motivo": "   ab   "
+      },
+      "nota": "motivo que recortado queda corto: VALIDACION"
+    },
+    {
+      "api": "ANULAR_EVENTO",
+      "token": "tok-kine1",
+      "datos": {
+        "idCama": "1",
+        "turnoKey": "2026-12-11-Dia",
+        "tipo": "otro"
+      },
+      "nota": "tipo desconocido y sin motivo: manda el motivo (se revisa antes)"
     }
   ]
 }

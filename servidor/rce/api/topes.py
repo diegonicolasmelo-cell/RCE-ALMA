@@ -111,7 +111,7 @@ def profundidad_json(texto: str) -> int:
 CAMPOS_ID = frozenset((
     "idCama", "ID_CAMA", "idCamaA", "idCamaB", "idCamas", "patientId", "PATIENT_ID", "pids", "id", "idEvolucion",
     "ID_EVOLUCION", "idVm", "turnoKey", "TURNO_KEY", "idGsa", "anulaId", "idProc", "idOrigen", "idEvento", "idDestino",
-    "idA", "idB", "idArchivo",
+    "idA", "idB", "idArchivo", "patientIdA", "patientIdB",
 ))
 _ID_PERMITIDO = re.compile(r"[\w \t.:/#@+~\-]*")   # tabulación: un pid «en blanco» que la acción recorta (PR #53)
 

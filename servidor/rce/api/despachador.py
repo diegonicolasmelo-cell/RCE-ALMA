@@ -11,7 +11,7 @@ from datetime import datetime
 from rce.logica import auditoria, js
 from tens.formato import cortar_utf16
 
-from . import registro, solo_lectura, topes
+from . import pid_pantalla, registro, solo_lectura, topes
 from .autorizacion import autorizar
 
 registro_log = logging.getLogger("rce")
@@ -41,7 +41,9 @@ def _auditar(ctx: dict, accion: str, r: dict, datos: dict, ahora: datetime, extr
     return r
 
 
-def api(accion, datos, token, ahora: datetime, origen: str = "") -> dict:
+def api(accion, datos, token, ahora: datetime, origen: str = "", pantalla: bool = False) -> dict:
+    """`pantalla=True` cuando la petición viene de la pantalla servida por Django (cookie de sesión): las acciones de
+    cama exigen el paciente que la pantalla tenía a la vista (`pid_pantalla`, arreglo A2)."""
     datos = datos if isinstance(datos, dict) else {}
     hallada = registro.buscar(accion)
     cortada = solo_lectura.corta_pantalla(accion)   # interruptor de solo lectura (bloque 4a): antes de todo
@@ -62,6 +64,9 @@ def api(accion, datos, token, ahora: datetime, origen: str = "") -> dict:
             if familia is None:
                 return err(f'Acción desconocida: "{js.texto(accion)}"', VALIDACION)
             return err(f'La acción "{accion}" todavía no está en este servidor (familia {familia} de la mudanza).', INTERNO)
+        falta = pid_pantalla.falta_paciente(hallada.nombre, datos) if pantalla else None
+        if falta:
+            return _auditar(ctx, hallada.nombre, falta, datos, ahora) if hallada.auditada else falta
         if hallada.identidad:
             from movil import accesos
             entregados: list = []

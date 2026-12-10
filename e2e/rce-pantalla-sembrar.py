@@ -10,7 +10,10 @@ traído de la planilla: así no pasan por las validaciones del servidor y se pru
 - EVOLUCIONES de pid-e2e-ext: EXT_MOTIVO con `<img onerror>` (clave de motivosFuera en GET_INDICADORES);
 - FALLAS_VM de VM_E2E: FOTO_URL `javascript:` (href del historial de fallas).
 Con E2E_PASO=cambiar_paciente simula otra pestaña que dio de alta e ingresó a otro paciente en la cama 1. Con
-E2E_PASO=leer_cama2 imprime el NOMBRE y el DIAGNOSTICO guardados de la cama 2 (JSON)."""
+E2E_PASO=leer_cama2 imprime el NOMBRE y el DIAGNOSTICO guardados de la cama 2 (JSON). Con leer_cama1, el estado de la
+cama 1 y cuántos egresos hay; con leer_metas2, las metas de la cama 2 y el correo de la última auditoría de
+GUARDAR_METAS; con cambiar_paciente2, otro paciente en la cama 2; con leer_estado, cuántos gases hay y la cama 2.
+Un segundo kine (kine.dos.e2e) para las dos pestañas en el mismo equipo."""
 import json
 import os
 
@@ -21,6 +24,7 @@ from movil.models import Credencial
 from rce.logica import repo
 
 KINE, PIN = "kine.e2e@inventado.test", os.environ.get("E2E_PIN", "2468")
+KINE2 = "kine.dos.e2e@inventado.test"
 NOMBRE_XSS = '" onmouseover="window.__xssNombre=1" style="position:fixed;inset:0;z-index:9" x="'
 DX_XSS = "<b onmouseover=window.__xssDx=1>dx</b>"
 IMG_XSS = "<img src=x onerror=window.__xssImg=1>"
@@ -30,13 +34,30 @@ NOMBRE_2, DX_2 = "O'Ryan \"Toto\" D'Angelo R&B", "Dx \"grave\" &#39; C:\\ruta `x
 if os.environ.get("E2E_PASO") == "cambiar_paciente":
     repo.escribir_fila("CAMAS_ESTADO", repo.buscar_fila("CAMAS_ESTADO", "ID_CAMA", "1"), {
         **repo.buscar("CAMAS_ESTADO", "ID_CAMA", "1"), "PATIENT_ID": "pid-e2e-otro", "NOMBRE": NOMBRE_XSS})
+elif os.environ.get("E2E_PASO") == "cambiar_paciente2":
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "2", {"PATIENT_ID": "pid-e2e-nuevo2"})
+elif os.environ.get("E2E_PASO") == "leer_estado":
+    c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "2")
+    print(json.dumps({"gsa": len(repo.leer("GSA_IMPORTADAS")), "cama2": [bool(c["OCUPADA"]), c["PATIENT_ID"]]}))
+elif os.environ.get("E2E_PASO") == "leer_cama1":
+    c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "1")
+    print(json.dumps({"OCUPADA": bool(c["OCUPADA"]), "PATIENT_ID": c["PATIENT_ID"], "METAS_JSON": c.get("METAS_JSON") or "",
+                      "archivados": len(repo.leer("ARCHIVO_PACIENTES"))}))
+elif os.environ.get("E2E_PASO") == "leer_metas2":
+    c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "2")
+    audit = [f for f in repo.leer("AUDIT_LOG") if f["ACCION"] == "GUARDAR_METAS"]
+    print(json.dumps({"METAS_JSON": c.get("METAS_JSON") or "", "email": audit[-1]["USUARIO_EMAIL"] if audit else ""}))
 elif os.environ.get("E2E_PASO") == "leer_cama2":
     c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "2")
     print(json.dumps({"NOMBRE": c["NOMBRE"], "DIAGNOSTICO": c["DIAGNOSTICO"], "esperado": [NOMBRE_2, DX_2]}))
 else:
     repo.insertar("KINESIOLOGOS", {"FIRMA": "KE2E", "NOMBRE": "Kine E2E Inventada", "EMAIL": KINE, "ACTIVO": True})
     repo.insertar("MOVIL_USUARIOS", {"correo": KINE, "nombre": "Kine E2E Inventada", "rol": "KINE_CLINICO"})
-    Credencial.objects.update_or_create(correo=KINE, defaults={"pin_hash": make_password(PIN + settings.MOVIL_PIMIENTA)})
+    repo.insertar("KINESIOLOGOS", {"FIRMA": "KE2B", "NOMBRE": "Kine Dos E2E Inventada", "EMAIL": KINE2, "ACTIVO": True})
+    for correo in (KINE, KINE2):
+        if correo != KINE:
+            repo.insertar("MOVIL_USUARIOS", {"correo": correo, "nombre": "Kine Dos E2E Inventada", "rol": "KINE_CLINICO"})
+        Credencial.objects.update_or_create(correo=correo, defaults={"pin_hash": make_password(PIN + settings.MOVIL_PIMIENTA)})
     for i in ("1", "2", "3", CAMA_XSS):
         repo.insertar("CAMAS_ESTADO", {"ID_CAMA": i, "OCUPADA": False})
     for cama, celdas in (("1", {"PATIENT_ID": "pid-e2e-1", "NOMBRE": NOMBRE_XSS, "DIAGNOSTICO": DX_XSS, "VIA_AEREA": IMG_XSS}),

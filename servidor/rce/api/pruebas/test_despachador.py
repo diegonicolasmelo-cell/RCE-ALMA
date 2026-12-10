@@ -61,7 +61,7 @@ def test_2a_2b_y_2c_enteras_y_las_demas_pendientes():
     assert portadas >= parte1_2d
     assert portadas <= set(registro.FAMILIAS["2a"][1]) | set(registro.FAMILIAS["2b"][1]) | set(
         registro.FAMILIAS["2c"][1]) | set(registro.FAMILIAS["2d"][1]) | set(registro.FAMILIAS["2e"][1]) | set(
-        registro.FAMILIAS["2h"][1]) | PARTE1_2I
+        registro.FAMILIAS["2h"][1]) | PARTE1_2I | {"GENERAR_REM", "GET_AUDITORIA"}   # 2i-2
     assert sum(len(v) for v in pend.values()) == 99 - len(portadas)
     assert "2d" not in pend   # parte 2: GUARDAR_EVOLUCION y ANULAR_EVENTO
     assert "2h" not in pend   # familia 2h: entrega de turno y asignación

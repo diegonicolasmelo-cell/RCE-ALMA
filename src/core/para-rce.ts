@@ -16,6 +16,7 @@ import { calcularPbw } from "./fisiologia";
 import { ASPECTOS_SECRECIONES, ESTADOS_VIGILIA, MODALIDAD_POR_DISPOSITIVO } from "./catalogos";
 import { etiquetaEquipo } from "./equipos";
 import { describirEvento } from "./nota-alma";
+import { esReintubacion } from "./eventos";
 import { metasADatos } from "./metas";
 import { respuestasATexto } from "./pauta-succion";
 import type { Control, Episodio, EquipoEnSala, EventoClinico, Modalidad, ValidacionApk, ViaAerea } from "./tipos";
@@ -174,19 +175,23 @@ export function controlParaRce(c: Control, ep: Episodio, eventos: readonly Event
     KAP_OBS: c.observaciones && c.observaciones.trim() ? c.observaciones.trim().slice(0, 300) : null
   });
   const ev = c.eventoId ? eventos.find((e) => e.id === c.eventoId) : undefined;
-  const cod = ev ? eventoRceDe(ev) : null;
+  const cod = ev ? eventoRceDe(ev, eventos) : null;
   return {
     id: c.id, tipo: "CONTROL", cama, horaToma: horaLocal(c.registradoEn), autor: c.rutAutor, datos, equipos: equiposRce(ep.equipos),
     ...(cod ? { eventos: [{ tipo: cod, hora: ev!.hora }] } : {})
   };
 }
 
-/** El código del RCE para un evento de Kaptus (primera tanda del PRD); null = no se envía. */
-export function eventoRceDe(e: EventoClinico): string | null {
+/**
+ * El código del RCE para un evento de Kaptus (primera tanda del PRD); null = no se envía.
+ * `eventos` (los del episodio): con ellos, la PRIMERA intubación viaja como «INTUBACION» y no como
+ * «REINTUBACION» (10-dic-2026: el RCE la contaba como reintubación). Sin ellos, como siempre.
+ */
+export function eventoRceDe(e: EventoClinico, eventos?: readonly EventoClinico[]): string | null {
   switch (e.tipo) {
     case "EXTUBACION_PROGRAMADA": return "EXTUBACION";
     case "AUTOEXTUBACION": return e.accidental ? "EXTUBACION_ACCIDENTAL" : "AUTOEXTUBACION";
-    case "REINTUBACION": return "REINTUBACION";
+    case "REINTUBACION": return eventos && !esReintubacion(e, eventos) ? "INTUBACION" : "REINTUBACION";
     case "FALLA_POST_EXTUB": return "FALLA_POST_EXTUB";
     case "DECANULACION": return "DECANULACION";
     case "DESVINCULACION": return "DESVINCULACION";
@@ -241,9 +246,9 @@ export function eventoRceDe(e: EventoClinico): string | null {
 }
 
 /** Un evento de Kaptus en el idioma del RCE. Null si no está en la primera tanda o la cama no tiene número. */
-export function eventoParaRce(e: EventoClinico, ep: Episodio): ItemParaRce | null {
+export function eventoParaRce(e: EventoClinico, ep: Episodio, eventos?: readonly EventoClinico[]): ItemParaRce | null {
   const cama = camaRce(ep.cama);
-  const evento = eventoRceDe(e);
+  const evento = eventoRceDe(e, eventos);
   if (cama === null || evento === null) return null;
   const real = "realizadaEn" in e && typeof e.realizadaEn === "string" ? e.realizadaEn : e.registradoEn;
   const x = e as unknown as Record<string, unknown>;

@@ -108,6 +108,12 @@ export interface BorradorControl {
   /** `conPve` (7-dic-2026): extubación tras una PVE superada, por protocolo: sin motivo. */
   extubar?: { readonly motivo: MotivoExtubacionSinPve | ""; readonly hora: string; readonly conPve?: boolean } | null;
   /**
+   * Intubación desde el modo (Diego, 10-dic-2026: «en el control, de NRC a ACVC se asume intubación y debería
+   * anotar ese evento»): con vía natural se elige un modo de TOT y, al guardar, se registra la intubación (o la
+   * reintubación, si ya se retiró la vía en el episodio) con su tubo, y el control queda como su monitorización.
+   */
+  intubar?: { readonly calibre: string; readonly cm: string; readonly hora: string } | null;
+  /**
    * Hora REAL (HH:mm) de la desvinculacion o reconexion que deduce el cambio de modo
    * respecto del control anterior. Puede ser antes del control; "" = la de ahora.
    */
@@ -387,6 +393,7 @@ export function validarBorrador(b: BorradorControl, ctx: ContextoValidacion): re
     if (medicionDe(b[c]) === null) falta(c, ETIQUETA_VITAL[c]);
   }
   if (b.extubar && !b.extubar.conPve && !b.extubar.motivo) falta("extubar", "Motivo de la extubación sin protocolo");
+  if (b.intubar && !b.intubar.calibre.trim()) falta("intubar", "N° del tubo de la intubación");
   // Valores imposibles (24-nov-2026): casi siempre un dato escrito en la casilla equivocada (un Vt en la FR).
   const fuera = (campo: string, etiqueta: string, unidad: string, v: number | null): void => {
     const r = RANGOS_CONTROL[campo];

@@ -30,7 +30,8 @@ import {
   firmarApk,
   inicialesDe,
   marcasPorDefecto,
-  mostrarCamasPrueba
+  mostrarCamasPrueba,
+  esReintubacion
 } from "@core/index";
 import type { BorradorControl, DispositivoPosterior, Episodio, EventoClinico } from "@core/index";
 import { useServicios } from "../app/contexto";
@@ -467,9 +468,11 @@ export function Celular() {
     const sinApk = apkActual === null;
     // Extubación desde el modo (28-nov-2026): el control se valida con la vía con que QUEDA el paciente.
     const extubando = !!b.extubar && ep.viaAereaActual === "TET";
+    // Intubación desde el modo (10-dic-2026): el control se valida con la vía con que QUEDA (TOT).
+    const intubando = !extubando && !!b.intubar && ep.viaAereaActual === "NATURAL";
     const problemas = validarBorrador(b, {
       apkVigente: apkActual,
-      viaAerea: extubando ? "NATURAL" : ep.viaAereaActual,
+      viaAerea: extubando ? "NATURAL" : intubando ? "TET" : ep.viaAereaActual,
       modalidadAnterior: ultimo?.ventilacion.modalidad ?? null,
       ahora: new Date()
     }).filter((p) => !(sinApk && p.campo === "apk" && /firmar la APK/.test(p.mensaje)));
@@ -514,8 +517,18 @@ export function Celular() {
       await repo.registrarEvento(extEv);
       ligado = { episodioId: ep.id, eventoId: extEv.id, texto: extPorProtocolo ? "Extubación (PVE superada)" : "Extubación fuera de protocolo", hora: extEv.hora };
     }
-    const enControl = extEv && realControl.getTime() <= new Date(extEv.registradoEn).getTime() ? new Date(new Date(extEv.registradoEn).getTime() + 1000) : realControl;
-    const control = { ...materializarControl(b, { id: nuevoId(), numero: controles.length + 1, ahora: enControl, viaAerea: extEv ? "NATURAL" : ep.viaAereaActual, monitoreo: ep.monitoreo }), ...(ligado ? { eventoId: ligado.eventoId } : {}) };
+    // Intubación elegida en el modo (Diego, 10-dic-2026): primero el evento con su tubo y su hora real (o
+    // reintubación, si ya se retiró la vía en el episodio); el control queda ligado a él como su monitorización.
+    let intEv: EventoClinico | null = null;
+    if (intubando && b.intubar) {
+      const realInt = momentoDeEvaluacion(b.intubar.hora || horaDe(t), t) ?? t;
+      intEv = { ...baseEvento(ep, sesion.rut, realInt), tipo: "REINTUBACION", via: "TET", calibre: b.intubar.calibre.trim(), fijacionCm: b.intubar.cm.trim() } as EventoClinico;
+      await repo.registrarEvento(intEv);
+      ligado = { episodioId: ep.id, eventoId: intEv.id, texto: esReintubacion(intEv, eventos) ? "Reintubación" : "Intubación", hora: intEv.hora };
+    }
+    const evPrevio = extEv ?? intEv;
+    const enControl = evPrevio && realControl.getTime() <= new Date(evPrevio.registradoEn).getTime() ? new Date(new Date(evPrevio.registradoEn).getTime() + 1000) : realControl;
+    const control = { ...materializarControl(b, { id: nuevoId(), numero: controles.length + 1, ahora: enControl, viaAerea: extEv ? "NATURAL" : intEv ? "TET" : ep.viaAereaActual, monitoreo: ep.monitoreo }), ...(ligado ? { eventoId: ligado.eventoId } : {}) };
     // Un control normal que cae en un momento post extubación (30, 60, 120 min) queda como esa reevaluación.
     const momentoPost = extEv ? "EXTUB" : estadoFlujoPve(eventos, realControl).bloque?.momentos.find((m) => m.estado === "TOCA")?.id ?? null;
     const automaticos = await repo.guardarControl(control);
@@ -528,7 +541,7 @@ export function Celular() {
     }
     // Cambio de soporte (p. ej. CPAP+PS a tubo T / HME): desvinculacion o reconexion, con su hora real.
     // Extubar no es desvincular (Diego, 7-dic-2026): con extubación no se registra desvinculación.
-    const tr = extubando ? null : transicionSoporte(ultimo?.ventilacion.modalidad ?? null, b.modalidad, ep.viaAereaActual);
+    const tr = extubando || intubando ? null : transicionSoporte(ultimo?.ventilacion.modalidad ?? null, b.modalidad, ep.viaAereaActual);
     if (tr) {
       const real = momentoDeEvaluacion(b.horaEvento || horaDe(t), t) ?? t;
       await repo.registrarEvento({ ...baseEvento(ep, sesion.rut, t), hora: horaDe(real), realizadaEn: real.toISOString(), tipo: tr.tipo, desde: tr.desde, hasta: tr.hasta });

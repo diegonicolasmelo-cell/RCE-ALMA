@@ -31,6 +31,8 @@ import {
   MOTIVOS_KTM_NO_REALIZADA,
   RAZONES_PVE_NO_REALIZADA_GRUPOS,
   MOTIVOS_REINTUBACION,
+  MOTIVOS_ANULACION,
+  motivoAnulacion,
   CALIBRES_CANULA,
   TIPOS_CANULA,
   contextoFiltros,
@@ -538,12 +540,14 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
   const esCoord = buscarProfesional(rutAutor)?.rol === "COORDINACION";
   const [anulando, setAnulando] = useState<string | null>(null);
   const [motivoAnula, setMotivoAnula] = useState("");
+  // 10-dic-2026 (Diego): el motivo se elige de una lista; «Otro» pide escribirlo.
+  const [tipoAnula, setTipoAnula] = useState("");
   const anular = async (id: string): Promise<void> => {
-    const m = motivoAnula.trim();
-    if (m.length < 4) return avisar("Escribe por qué se anula (por ejemplo: «reintubación anotada por error»).");
-    await repo.registrarEvento({ ...baseEvento(ep, rutAutor, new Date()), tipo: "ANULACION_EVENTO", anulaId: id, motivo: m.slice(0, 200) });
+    const m = motivoAnulacion(tipoAnula, motivoAnula);
+    if (!m) return avisar(tipoAnula === "Otro" ? "Escribe el motivo de la anulación." : "Elige el motivo de la anulación.");
+    await repo.registrarEvento({ ...baseEvento(ep, rutAutor, new Date()), tipo: "ANULACION_EVENTO", anulaId: id, motivo: m });
     avisar("Evento anulado: ya no cuenta en la estadística.");
-    setAnulando(null); setMotivoAnula("");
+    setAnulando(null); setMotivoAnula(""); setTipoAnula("");
   };
   // Coordinación corrige la HORA de un evento (26-nov-2026): queda la marca con motivo; el original no se toca.
   const [corrigiendo, setCorrigiendo] = useState<string | null>(null);
@@ -732,10 +736,14 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
                     <button type="button" className="linkbtn" onClick={() => setCorrigiendo(null)}>Cancelar</button>
                   </span>
                 )}
-                {esCoord && x.evento && anulando !== x.id && corrigiendo !== x.id && <button type="button" className="linkbtn anular-ev" aria-label={`Anular · ${x.texto}`} onClick={() => { setAnulando(x.id); setMotivoAnula(""); }}>Anular</button>}
+                {esCoord && x.evento && anulando !== x.id && corrigiendo !== x.id && <button type="button" className="linkbtn anular-ev" aria-label={`Anular · ${x.texto}`} onClick={() => { setAnulando(x.id); setMotivoAnula(""); setTipoAnula(""); }}>Anular</button>}
                 {anulando === x.id && (
                   <span className="anular-form">
-                    <input type="text" value={motivoAnula} maxLength={200} placeholder="¿Por qué se anula?" aria-label="Motivo de la anulación" onChange={(e) => setMotivoAnula(e.target.value)} />
+                    <select value={tipoAnula} aria-label="Motivo de la anulación" onChange={(e) => setTipoAnula(e.target.value)}>
+                      <option value="">— ¿por qué se anula? —</option>
+                      {MOTIVOS_ANULACION.map((m) => <option key={m} value={m}>{m}</option>)}
+                    </select>
+                    {tipoAnula === "Otro" && <input type="text" value={motivoAnula} maxLength={180} placeholder="Escribe el motivo" aria-label="Otro motivo" onChange={(e) => setMotivoAnula(e.target.value)} />}
                     <button type="button" className="btn" onClick={() => void anular(x.id)}>Anular</button>
                     <button type="button" className="linkbtn" onClick={() => setAnulando(null)}>Cancelar</button>
                   </span>

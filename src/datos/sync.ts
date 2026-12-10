@@ -184,7 +184,8 @@ export class Sincronizador {
         } else {
           const ev = await this.db.eventos.get(e.registroId);
           const ep = ev ? await this.db.episodios.get(ev.episodioId) : undefined;
-          const it = ev && ep ? eventoParaRce(ev, ep) : null;
+          const evsEp = ep ? await this.db.eventos.where("episodioId").equals(ep.id).toArray() : [];
+          const it = ev && ep ? eventoParaRce(ev, ep, evsEp) : null;
           if (it) paraRce.push(conPid(it, ep));
         }
       }
@@ -390,7 +391,7 @@ export class Sincronizador {
         if (it) { const { equipos: _sinEquipos, ...resto } = it; void _sinEquipos; items.push({ ...conPid(resto, ep), relleno: true }); }
       }
       for (const ev of evs) {
-        const it = eventoParaRce(ev, ep);
+        const it = eventoParaRce(ev, ep, evs);
         if (it && !SIN_RELLENO.has(String(it.evento ?? ""))) { const { equipos: _sinEquipos, ...resto } = it; void _sinEquipos; items.push({ ...conPid(resto, ep), relleno: true }); }
       }
       for (const a of await this.db.apk.where("episodioId").equals(ep.id).toArray()) {

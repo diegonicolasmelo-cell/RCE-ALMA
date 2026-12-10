@@ -165,11 +165,13 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
   const permitidos = MODALIDADES_POR_VIA[ep.viaAereaActual];
   const grupos = [...new Set(permitidos.map((m) => GRUPO_MODALIDAD[m]))];
   // 7-dic-2026 (Diego): extubar no es desvincular. Con la extubación elegida no se ofrece «desvinculación».
-  const transicion = b.extubar ? null : transicionSoporte(ultimo?.ventilacion.modalidad ?? null, b.modalidad, ep.viaAereaActual);
+  const transicion = b.extubar || b.intubar ? null : transicionSoporte(ultimo?.ventilacion.modalidad ?? null, b.modalidad, ep.viaAereaActual);
   // PVE superada y por extubar: la extubación desde aquí es POR PROTOCOLO, sin motivo.
   const flujoPve = estadoFlujoPve(ctx.eventos, ctx.ahora);
   const pveSuperada = ep.viaAereaActual === "TET" && flujoPve.fase === "TERMINADA";
   // Un control que cae en un momento post extubación queda como esa reevaluación (30, 60, 120 min).
+  // Si ya se retiró la vía en este episodio, intubar de nuevo es REintubación (misma regla que Eventos).
+  const yaRetiradaVia = ctx.eventos.some((e) => e.tipo === "EXTUBACION_PROGRAMADA" || e.tipo === "AUTOEXTUBACION" || e.tipo === "DECANULACION");
   const momentoPost = !b.extubar ? flujoPve.bloque?.momentos.find((m) => m.estado === "TOCA") ?? null : null;
   const horaEvento = b.horaEvento || horaDe(new Date());
   const controlada = esModalidadControlada(b.modalidad);
@@ -395,14 +397,16 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
           {sugeribles.length > 0 && <button type="button" className="peq" onClick={() => editar((x) => sugerirAnterior(x, ultimo))}>Usar lo anterior</button>}
         </h2>
         <Fila etiqueta="Modo" {...vz("modalidad")}>
-          <select id="in-modo" data-campo="modalidad" aria-label="Modo ventilatorio" value={b.extubar ? `EXT:${b.modalidad}` : b.modalidad}
+          <select id="in-modo" data-campo="modalidad" aria-label="Modo ventilatorio" value={b.extubar ? `EXT:${b.modalidad}` : b.intubar ? `INT:${b.modalidad}` : b.modalidad}
             onChange={(e) => {
               const val = e.target.value;
               // Extubación desde el modo (28-nov-2026): con TOT, un modo de vía aérea natural abre la extubación.
-              if (val.startsWith("EXT:")) editar((x) => ({ ...cambiarModalidad(x, val.slice(4) as Modalidad), extubar: { motivo: x.extubar?.motivo ?? "", hora: x.extubar?.hora ?? "", conPve: pveSuperada } }));
-              else editar((x) => ({ ...cambiarModalidad(x, val as Modalidad), extubar: null }));
+              if (val.startsWith("EXT:")) editar((x) => ({ ...cambiarModalidad(x, val.slice(4) as Modalidad), extubar: { motivo: x.extubar?.motivo ?? "", hora: x.extubar?.hora ?? "", conPve: pveSuperada }, intubar: null }));
+              // Intubación desde el modo (10-dic-2026): con vía natural, un modo de TOT abre la intubación.
+              else if (val.startsWith("INT:")) editar((x) => ({ ...cambiarModalidad(x, val.slice(4) as Modalidad), intubar: { calibre: x.intubar?.calibre ?? "", cm: x.intubar?.cm ?? "", hora: x.intubar?.hora ?? "" }, extubar: null }));
+              else editar((x) => ({ ...cambiarModalidad(x, val as Modalidad), extubar: null, intubar: null }));
             }}>
-            {!b.extubar && !permitidos.includes(b.modalidad) && <option value={b.modalidad}>{ETIQUETA_MODALIDAD[b.modalidad]} (no corresponde)</option>}
+            {!b.extubar && !b.intubar && !permitidos.includes(b.modalidad) && <option value={b.modalidad}>{ETIQUETA_MODALIDAD[b.modalidad]} (no corresponde)</option>}
             {grupos.map((g) => (
               <optgroup key={g} label={ETIQUETA_GRUPO_MODALIDAD[g]}>
                 {permitidos.filter((x) => GRUPO_MODALIDAD[x] === g).map((x) => <option key={x} value={x}>{ETIQUETA_MODALIDAD[x]}</option>)}
@@ -411,6 +415,11 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
             {ep.viaAereaActual === "TET" && (
               <optgroup label="Extubar · queda con vía aérea natural">
                 {MODALIDADES_POR_VIA.NATURAL.map((x) => <option key={x} value={`EXT:${x}`}>Extubar → {ETIQUETA_MODALIDAD[x]}</option>)}
+              </optgroup>
+            )}
+            {ep.viaAereaActual === "NATURAL" && (
+              <optgroup label="Intubar · queda con TOT">
+                {MODALIDADES_POR_VIA.TET.filter((x) => conSoporte(x)).map((x) => <option key={x} value={`INT:${x}`}>Intubar → {ETIQUETA_MODALIDAD[x]}</option>)}
               </optgroup>
             )}
           </select>
@@ -446,6 +455,18 @@ export function ControlSimple({ ctx }: { ctx: ContextoCama }) {
             <label className="small" htmlFor="in-ext-hora">Hora real de la extubación</label>
             <input id="in-ext-hora" type="time" value={b.extubar.hora} onChange={(e) => editar((x) => ({ ...x, extubar: { motivo: x.extubar?.motivo ?? "", hora: e.target.value } }))} />
             <p className="small muted" style={{ margin: 0 }}>Autoextubación o extubación accidental: se anotan en Eventos de la cama.</p>
+          </div>
+        )}
+        {b.intubar && (
+          <div className="extubar-modo" role="group" aria-label="Intubación">
+            <b>¿Hubo {yaRetiradaVia ? "reintubación" : "intubación"}? · queda con TOT en {ETIQUETA_MODALIDAD[b.modalidad]}</b>
+            <p className="small" style={{ margin: 0 }}>Al guardar se registra la {yaRetiradaVia ? "reintubación" : "intubación"} con su tubo, y este control queda como su monitorización. Si no hubo, vuelve el modo a uno de vía natural.</p>
+            <label className="small" htmlFor="in-int-cal">N° del tubo</label>
+            <input id="in-int-cal" data-campo="intubar" inputMode="decimal" value={b.intubar.calibre} onChange={(e) => editar((x) => ({ ...x, intubar: { calibre: e.target.value, cm: x.intubar?.cm ?? "", hora: x.intubar?.hora ?? "" } }))} />
+            <label className="small" htmlFor="in-int-cm">Fijación (cm en la arcada dental)</label>
+            <input id="in-int-cm" inputMode="decimal" value={b.intubar.cm} onChange={(e) => editar((x) => ({ ...x, intubar: { calibre: x.intubar?.calibre ?? "", cm: e.target.value, hora: x.intubar?.hora ?? "" } }))} />
+            <label className="small" htmlFor="in-int-hora">Hora real de la {yaRetiradaVia ? "reintubación" : "intubación"}</label>
+            <input id="in-int-hora" type="time" value={b.intubar.hora} onChange={(e) => editar((x) => ({ ...x, intubar: { calibre: x.intubar?.calibre ?? "", cm: x.intubar?.cm ?? "", hora: e.target.value } }))} />
           </div>
         )}
         {transicion && (

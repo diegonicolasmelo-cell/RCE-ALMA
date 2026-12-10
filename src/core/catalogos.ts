@@ -744,3 +744,24 @@ export function textoEdad(rango: RangoEdad | null): string {
 export function textoEdadPaciente(rango: RangoEdad | null, edadExacta: number | null | undefined): string {
   return edadExacta ? `${edadExacta} años` : textoEdad(rango);
 }
+
+/**
+ * Motivos para anular un registro (Diego, 10-dic-2026: «la anulación de eventos se hace con un motivo y eso hay
+ * que dejarlo tipificado»). La MISMA lista en el celular, en el ✖ del PC y en «anular evento» del formulario.
+ * «Otro» exige escribir el motivo.
+ */
+export const MOTIVOS_ANULACION: readonly string[] = [
+  "Error de digitación",
+  "Paciente equivocado",
+  "Duplicado",
+  "No ocurrió (anotado por adelantado)",
+  "Otro"
+];
+
+/** El motivo que se guarda: el de la lista, u «Otro: …» con el texto. `null` si falta algo. */
+export function motivoAnulacion(elegido: string, texto: string): string | null {
+  if (!MOTIVOS_ANULACION.includes(elegido)) return null;
+  if (elegido !== "Otro") return elegido;
+  const t = texto.trim();
+  return t.length >= 4 ? `Otro: ${t}`.slice(0, 200) : null;
+}

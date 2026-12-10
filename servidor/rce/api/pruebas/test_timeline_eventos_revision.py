@@ -38,7 +38,7 @@ def test_pestana_vieja_con_p1_tras_alta_e_ingreso_de_p2_no_pisa_a_p2(pedir, sesi
     # La pestaña vieja todavía cree que en la cama 1 está P1 (A) y manda su patientId.
     r = pedir("EVAL_REGISTRAR", {"idCama": "1", "escala": "MRC", "total": 12, "patientId": A, "firma": "KU1",
                                  "origen": "tarjeta"}, token=sesion)
-    _rechazo(r, "ya tiene a otro paciente")
+    _rechazo(r, "es de un paciente que ya no está en la cama 1")   # mensaje de Diego 0b22283
     assert _hojas() == antes                                    # nada escrito: ni medición, ni hito, ni espejo
     cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "1")
     assert (cama["PATIENT_ID"], js_t(cama["ULT_MRC"])) == (p2, "55")
@@ -144,7 +144,7 @@ def mediciones(unidad):
     ("ev-no-existe", "MRC", "no es de este paciente"),
     ("ev-b-mrc", "MRC", "no es de este paciente"),
     ("ev-a-mrc", "FSS", "no es de este paciente"),
-    ("ev-a-anulada", "MRC", "ya estaba anulada"),
+    ("ev-a-anulada", "MRC", "ya estaba corregida"),   # Diego 0b22283: un solo mensaje
 ])
 @con_bases
 def test_anula_id_que_no_calza_es_rechazo_sin_escribir(pedir, sesion, mediciones, anula, escala, error):

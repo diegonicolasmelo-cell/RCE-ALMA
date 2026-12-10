@@ -1,5 +1,5 @@
 {
-  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "oraculo": {"repo":"RCE-KINE","commit":"0b2228307c32ce6fdcab704e7c22e72f74394005"},
   "familia": "2d",
   "escenario": "2_04_eventos_anular",
   "reloj": {"fecha":"2026-12-10","hora":"12:00"},
@@ -138,6 +138,22 @@
         }
       },
       "nota": "autoextubación y reintubación: queda la fila de REINTUBACIONES con el tiempo extubado"
+    },
+    {
+      "respuesta": {"ok":false,"error":"Elige el motivo de la anulación.","codigo":"VALIDACION"},
+      "nota": "7.26: sin motivo, VALIDACION «Elige el motivo de la anulación.»"
+    },
+    {
+      "respuesta": {"ok":false,"error":"Elige el motivo de la anulación.","codigo":"VALIDACION"},
+      "nota": "motivo de 3 caracteres: VALIDACION"
+    },
+    {
+      "respuesta": {"ok":false,"error":"Elige el motivo de la anulación.","codigo":"VALIDACION"},
+      "nota": "motivo que recortado queda corto: VALIDACION"
+    },
+    {
+      "respuesta": {"ok":false,"error":"Elige el motivo de la anulación.","codigo":"VALIDACION"},
+      "nota": "tipo desconocido y sin motivo: manda el motivo (se revisa antes)"
     }
   ],
   "final": {
@@ -159,7 +175,11 @@
         {"ID":"«id»","TIMESTAMP":"2026-12-11 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ANULAR_EVENTO","ENTIDAD":"EVOLUCIONES","ID_ENTIDAD":"2","PATIENT_ID":"pid-inventado-2","RESUMEN":"anular_cambio_tot"},
         {"ID":"«id»","TIMESTAMP":"2026-12-12 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_EVOLUCION","ENTIDAD":"EVOLUCIONES","ID_ENTIDAD":"2","PATIENT_ID":"pid-inventado-2","RESUMEN":"crear"},
         {"ID":"«id»","TIMESTAMP":"2026-12-12 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ANULAR_EVENTO","ENTIDAD":"EVOLUCIONES","ID_ENTIDAD":"2","PATIENT_ID":"pid-inventado-2","RESUMEN":"anular_decan"},
-        {"ID":"«id»","TIMESTAMP":"2026-12-11 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_EVOLUCION","ENTIDAD":"EVOLUCIONES","ID_ENTIDAD":"1","PATIENT_ID":"pid-inventado-1","RESUMEN":"crear"}
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_EVOLUCION","ENTIDAD":"EVOLUCIONES","ID_ENTIDAD":"1","PATIENT_ID":"pid-inventado-1","RESUMEN":"crear"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ANULAR_EVENTO_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"1","PATIENT_ID":"","RESUMEN":"Elige el motivo de la anulación."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ANULAR_EVENTO_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"1","PATIENT_ID":"","RESUMEN":"Elige el motivo de la anulación."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ANULAR_EVENTO_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"1","PATIENT_ID":"","RESUMEN":"Elige el motivo de la anulación."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"ANULAR_EVENTO_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"1","PATIENT_ID":"","RESUMEN":"Elige el motivo de la anulación."}
       ],
       "NOTIFICACIONES": [],
       "CAMAS_ESTADO": [

@@ -141,7 +141,9 @@ def eval_registrar_interno(datos: dict, ctx: dict, *, ahora) -> dict:
             return err(f"{escala} fuera de rango (0-{d['max']}): {total}", VALIDACION)
     hallado, rechazo = paciente_de_la_cama(
         id_cama, js.o(datos.get("patientId"), datos.get("PATIENT_ID")),
-        "La cama " + id_cama + " no tiene episodio: ingresa al paciente antes de medir.")
+        "La cama " + id_cama + " no tiene episodio: ingresa al paciente antes de medir.",
+        "Esa medición es de un paciente que ya no está en la cama " + id_cama + ". No se guardó. Toca 🔄 y vuelve a "
+        "abrir la cama.")
     if rechazo:
         return rechazo
     pid = hallado[1]
@@ -156,13 +158,12 @@ def eval_registrar_interno(datos: dict, ctx: dict, *, ahora) -> dict:
             return err(motivo, VALIDACION)
     anula = js.texto(datos["anulaId"]) if js.verdad(datos.get("anulaId")) else ""
     if anula:
+        # Diego 0b22283 (falla 3) ya lo exige, con un solo mensaje para los cuatro casos.
         previa = repo.buscar("EVALUACIONES", "ID_EVAL", anula)
-        if not previa or s(previa.get("PATIENT_ID")) != pid or s(previa.get("ESCALA")) != escala:
-            return err("La medición que se corrige no es de este paciente y esta escala (o ya no existe): no se "
-                       "guardó nada.", VALIDACION)
-        if config.es_verdadero(previa.get("ANULADA")):
-            return err("La medición que se corrige ya estaba anulada (otro colega pudo haberla corregido): actualiza "
-                       "con 🔄. No se guardó nada.", VALIDACION)
+        if (not previa or js.recortar(s(previa.get("PATIENT_ID"))) != pid or eval_escala(previa.get("ESCALA")) != escala
+                or config.es_verdadero(previa.get("ANULADA"))):
+            return err("La medición que se quería corregir no es de este paciente ni de esta escala (o ya estaba "
+                       "corregida). No se guardó nada.", VALIDACION)
     fecha = js.texto(js.o(fecha_cliente, fechas.hoy(ahora)))
     turno = js.texto(js.o(datos.get("turno"), datos.get("TURNO"), _turno_actual(ahora)))
     items = datos["items"] if not _nulo(datos, "items") else ("" if _nulo(datos, "ITEMS_JSON") else datos["ITEMS_JSON"])

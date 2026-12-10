@@ -240,6 +240,19 @@ def _antes_de(a, b) -> bool:
     return ma is not None and mb is not None and ma < mb
 
 
+def _hora_valida(ts: str) -> bool:
+    """La forma de _KAPTUS_RE_TS y además un día que existe. Diferencia deliberada (revisión del PR #72, M2 por otra
+    puerta): Diego solo mira la forma y `new Date` corre «2026-06-31» al 1 de julio; así una hora de toma inexistente
+    pasaba como del pasado y fijaba TS_INICIO_VA/TS_INICIO_SOPORTE. Aquí es HORA_INVALIDA."""
+    if not _RE_TS.fullmatch(ts):
+        return False
+    try:
+        date.fromisoformat(ts[:10])
+    except ValueError:
+        return False
+    return True
+
+
 def _futura(ahora_ts: str, ts: str) -> bool:
     """`_pulseAntesDe(_pulseTsMas(ahora, 10), ts)`: la hora de toma es más de 10 minutos posterior a ahora."""
     ma, mb = _ms(ahora_ts), _ms(ts)
@@ -656,7 +669,7 @@ def desde_servidor(items, *, ahora: datetime) -> dict:
         if not js.verdad(it) or not _RE_ID.fullmatch(_t(_campo(it, "id"))):
             return False
         c, ts = js.entero(_campo(it, "cama")), _t(_campo(it, "horaToma"))
-        if not _en_rango(c, n_camas) or not _RE_TS.fullmatch(ts) or _futura(ahora_ts, ts):
+        if not _en_rango(c, n_camas) or not _hora_valida(ts) or _futura(ahora_ts, ts):
             return False
         tipo = _campo(it, "tipo")
         if tipo == "EVENTO" and _arriba(_t(_campo(it, "evento"))) not in KAPTUS_EVENTOS:
@@ -790,7 +803,7 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
     if not _en_rango(cama, n_camas):
         return no("CAMA_INVALIDA")
     ts = _t(_campo(it, "horaToma"))
-    if not _RE_TS.fullmatch(ts):
+    if not _hora_valida(ts):
         return no("HORA_INVALIDA")
     if _futura(ahora_ts, ts):
         return no("HORA_FUTURA")

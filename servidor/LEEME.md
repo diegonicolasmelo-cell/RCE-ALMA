@@ -986,6 +986,183 @@ Pruebas: `rce/api/pruebas/test_evoluciones_residuos_pr51.py`. Antes de cambiar s
   `CAMAS_ESTADO.TIMELINE_JSON` sin tragar el error (si falla, se revierte la anulación) y anota los textos quitados en
   la copia cifrada de AUDIT_LOG (`hitosQuitados`). Paridad: `2_04_eventos_anular` declara `hojas.TIMELINE`,
   `CAMAS_ESTADO[0|1].TIMELINE_JSON` y el nuevo RESUMEN de AUDIT_LOG.
+- **GUARDAR_EVOLUCION: el PATIENT_ID se escribe SIEMPRE desde la cama** leída bajo candado (o se genera un uuid en un
+  ingreso sobre cama libre); el del cliente solo se compara, recortado, y se rechaza si difiere. Diego usa
+  `datos.PATIENT_ID || cama.PATIENT_ID`: un `"  "`, `"\t"` o `" pid-… "` pasaba la comparación y quedaba escrito en la
+  evolución, en CAMAS_ESTADO y en TIMELINE, desligando al paciente real de su cama (revisión del PR #53). La pantalla
+  de Diego no manda PATIENT_ID, así que ninguna grabación cambia (paridad igual, sin entrada en `diferencias.json`).
+  En `evolucion_efectos.py` no queda escritura con el pid del cliente: los hitos se arman en el servidor sin
+  `patientId` y el cultivo, la reintubación y la evaluación leen el de la cama o el de la evolución ya corregida.
+
+### Familia 2e: Timeline, procedimientos, eventos y escalas (11 acciones)
+
+`rce/api/acciones/timeline_eventos.py` (registro) sobre `rce/logica/timeline.py` (`obtenerTimeline`, `agregarHito`,
+`obtenerProcedimientos`, `obtenerHistorialPaciente`, `obtenerHistorialUnidad`, `gsaDeEpisodio`, `_hitoAnexoPrefijo`,
+`_procClaveHito`), `rce/logica/eventos.py` (`cambiosEstaNoche`, `anexarEventoRapido`, `anularAnexo` y lo que llaman:
+`_fechaEfectivaTurno`, `refTurno`, `_tsEventoTurno`, `_procNombreCiclo`, `_pronoSellarCiclo`) y
+`rce/logica/evaluaciones.py` (`evalRegistrar`, `_evalRegistrarInterno`, `obtenerEvaluaciones`, `episodioEscala`).
+`camas.agregar_hito_interno` se partió en `agregar_hito_sin_sync` + sincronizar (`_agregarHitoInternoSinSync` de
+Diego). Acciones: GET_TIMELINE, GET_HISTORIAL_PACIENTE, GET_HISTORIAL_UNIDAD, GET_PROCEDIMIENTOS, AGREGAR_HITO,
+ANEXAR_EVENTO, ANULAR_ANEXO, GET_CAMBIOS_NOCHE, GET_EVALUACIONES, EVAL_REGISTRAR, EPISODIO_ESCALA. Las escrituras pasan
+por `_auditar`, como Diego. Paridad: `servidor/paridad/rce/2e/` (6 escenarios, 120 pasos). Pruebas propias:
+`rce/api/pruebas/test_timeline_eventos.py`, `test_timeline_eventos_revision.py` (revisión del PR #52) y
+`test_timeline_eventos_revision_2.py` (2ª revisión). Para la parte 2 de 2d (GUARDAR_EVOLUCION) quedan expuestas
+`evaluaciones.eval_registrar_interno`, `eventos.prono_sellar_ciclo`, `eventos.ts_evento_turno`,
+`eventos.fecha_efectiva_turno`, `timeline.proc_clave_hito` y `timeline.hito_anexo_prefijo`; `_timelineDelGuardado`,
+`PROC_TO_HITO`, `_procLabelGenerico` y `_evalDesdeEvolucion` no se portaron aquí (solo los usa el guardado).
+
+Decisiones tomadas sin preguntar (2e):
+
+1. **Registro de accesos (6.3):** GET_HISTORIAL_PACIENTE y GET_HISTORIAL_UNIDAD (evoluciones con PAC_NOMBRE y
+   COD_PACIENTE; sin PATIENT_ID, `sin-pid:evo:<cama>`) y GET_CAMBIOS_NOCHE (el NOMBRE de cada cama con cambios; sin
+   PATIENT_ID, `sin-pid:cama:<cama>`) van con `identidad`. GET_TIMELINE también (revisión del PR #52): entrega los
+   hitos de todos los ocupantes de la cama, así que deja fila con cada PATIENT_ID (sin él, `sin-pid:hito:<cama>`).
+   GET_PROCEDIMIENTOS y GET_EVALUACIONES también (2ª revisión del PR #52): leen la historia de un `patientId` o un
+   `idEvolucion` cualquiera; dejan el PATIENT_ID de lo entregado (procedimiento sin él, `sin-pid:proc:<cama>`) y,
+   como GET_TIMELINE, nada si no entregaron nada.
+2. **Topes y tipos** (`rce/api/topes.py`): ids de cama 20; `patientId`, `idEvolucion`, `idProc`, `anulaId` 80;
+   `turnoKey`, `fecha` 30; `turno`, `hora` 10; `tipo`, `escala`, `origen`, `total`, `valor` 30; `proc`, `cultTipo` 200;
+   `detalle`, `cultHallazgo` 2000; `firma`, `autor` 60 (Diego recorta después a 15 o 60, se conserva); `texto` del hito
+   5000; `coordToken` y `autorEmail` 200; anidados (`items`, `datos`) 2000 por texto. Ids, `total` y `valor` aceptan
+   texto o número; los demás campos de texto, solo texto. Ningún escenario de paridad cambia.
+3. **Candado:** ANEXAR_EVENTO, ANULAR_ANEXO, EVAL_REGISTRAR, EPISODIO_ESCALA y AGREGAR_HITO bajo el candado de
+   escritura del RCE (en Diego, `conLock` en las cinco). Ocupado → LOCK_TIMEOUT sin escribir ni auditar. Un error
+   interno deshace todo (Diego deja lo que alcanzó a escribir: PROC_JSON sin su fila, o la fila sin su hito) y el
+   mensaje lleva solo el tipo. EPISODIO_ESCALA valida antes del candado, como Diego.
+4. **Filtro en la base:** Diego baja TIMELINE y PROCEDIMIENTOS enteras (ANULAR_ANEXO) o una columna entera
+   (`repoLeerTodos` con filtro); aquí la base adelanta el superconjunto exacto y después se aplica la comparación de
+   Diego (con o sin recortar, según la suya). GET_HISTORIAL_UNIDAD filtra por los PATIENT_ID de las camas ocupadas.
+   CAMAS_ESTADO (una fila por cama) y CONFIG se leen enteras, como Diego.
+5. **Un filtro que no vino** (GET_TIMELINE sin `idCama`, GET_PROCEDIMIENTOS sin `idEvolucion`) se compara con el texto
+   «undefined», como el simulador de Diego: responde `[]`. El `repoLeerTodos` de producción, con valor `undefined`,
+   devuelve la hoja ENTERA (todos los pacientes); no se porta eso.
+6. **Fechas como V8:** `_fechaEfectivaTurno`/`refTurno` corren los días que no existen (2026-02-30 → 2 de marzo) y con
+   mes 13 o día 32 lanzan (INTERNO), como `new Date(...).toISOString()`.
+7. Oráculo: `scripts/rce-oraculo.cjs` carga además `gsaDeEpisodio` de svc_gsa.gs (sin ella el simulador respondería
+   el historial sin gases). Ninguna grabación anterior cambió (`comprobar`: 21 escenarios iguales).
+8. Paridad: diferencias declaradas (`paridad/rce/2e/diferencias.json`): la de 2b (la fila COORD_ENTRADA lleva el
+   correo del kine en USUARIO_EMAIL, 02_anexar paso 6 y 03_anular paso 8) y las de la revisión del PR #52 (abajo):
+   ID_ENTIDAD/PATIENT_ID de AUDIT_LOG en 04_escalas_hitos y los 19 rechazos de 05_revision; y las de la 2ª revisión:
+   los 10 rechazos de 06_revision_2 (abajo).
+
+**Revisión de seguridad del PR #52 (diferencias deliberadas con Diego).** Comprobado antes de endurecer: la pantalla
+de Diego (499358a, `v2/index.html`) llama EVAL_REGISTRAR solo desde `_evalAplicarTarjeta` con
+`{idCama, escala, total, items, firma, origen:'tarjeta'}` (sin `patientId`, `fecha` ni `anulaId`) y EPISODIO_ESCALA solo
+desde `escalaDesdeTarjeta` con `{idCama, escala, valor, items, firma}`, ambas solo si la cama tiene paciente
+(`_epRetro`); la `firma` es la de `_pedirFirma` (formulario, la última del navegador o se pregunta). AGREGAR_HITO y
+GET_TIMELINE no las llama la pantalla. Ningún flujo legítimo mide a un paciente que no está en la cama, así que se
+eligió el rechazo (no la variante «guardar sin espejo»).
+
+1. **EVAL_REGISTRAR (grave):** el paciente sale de la cama, bajo el candado; cama inexistente o vacía (sin PATIENT_ID
+   o no OCUPADA) es rechazo, y un `patientId`/`PATIENT_ID` distinto del de la cama (pestaña vieja con P1 tras el alta de
+   P1 y el ingreso de P2) es rechazo sin escribir nada: ni medición, ni hito, ni espejo `ULT_*`. Límite: la pantalla no
+   manda `patientId`, así que una pestaña vieja que no lo mande mide al paciente que está hoy en la cama (para cerrarlo,
+   la pantalla del bloque 4 debe mandar el `patientId` que tiene a la vista).
+2. **AGREGAR_HITO:** `idCama` obligatoria, de una cama ocupada con PATIENT_ID; paciente de la cama (otro `patientId`
+   es rechazo); AUTOR y AUTOR_EMAIL siempre de la sesión (Diego deja que el cliente los pise); `tipo` solo `general` (el
+   de Diego si no viene) o `nota` (los tipos «de persona» que pinta la línea de tiempo; `anexo`, `evaluacion`,
+   `via_aerea`, `procedimiento`, `kine`… los genera el sistema); `fecha` validada como en el punto 5.
+3. **Firma de la sesión** en EVAL_REGISTRAR y EPISODIO_ESCALA: vacía → la de la sesión; otra (también `FIRMA` o una de
+   más de 15 caracteres) → rechazo «No puedes firmar como X: tu firma es Y.» (Diego guarda la que mande el cliente).
+   Puede rechazar la firma que `_pedirFirma` recuerde de otro kine en un computador compartido: es lo buscado.
+4. **`anulaId`:** solo anula una medición del mismo paciente y la misma escala, vigente; si no existe, no calza o ya
+   estaba anulada, rechazo sin escribir (Diego guarda igual y anula lo que sea, o nada, en un try/catch vacío).
+5. **`fecha` de EVAL_REGISTRAR** (y de AGREGAR_HITO): AAAA-MM-DD (`re.ASCII`, `\Z`), que exista, y a lo más un día
+   después de hoy (`timeline.MARGEN_FUTURO_DIAS`: el turno Noche fecha el día en que empezó, el margen cubre un reloj
+   corrido); hacia atrás no hay límite (correcciones retroactivas). Diego guarda cualquier texto y lo espeja en
+   `ULT_*_FECHA` (una fecha futura quedaría como «última» para siempre).
+6. **AUDIT_LOG con cama y paciente** en EVAL_REGISTRAR, EPISODIO_ESCALA y AGREGAR_HITO. La respuesta a la pantalla no
+   cambia: la acción pasa `{idCama, patientId}` aparte (`_auditoria`) y el despachador lo saca antes de responder.
+7. **Menores:** regex de fechas con `re.ASCII` y `\Z` (`eventos._TURNO_KEY`, `_ISO`, `_TS`); ANULAR_ANEXO vacía la
+   tarjeta si el episodio vigente se quedó sin hitos aunque queden de ocupantes anteriores (Diego solo si la cama se
+   queda sin ninguno); `_sincronizar_timeline_cama` corre en su propio punto de guardado (su error se traga sin dejar
+   la transacción a medias; el insert del hito no se protege, así que AGREGAR_HITO nunca responde ok sin hito); un
+   `repo.actualizar` que no encuentra su fila (espejo `ULT_*`, anulación, escala del episodio, tarjeta vacía) lanza y
+   el candado deshace todo (INTERNO).
+
+En paridad, 04_escalas_hitos quedó solo con flujos legítimos (pasos 8, 10, 12 y 27 ya no mandan firma ajena,
+`patientId` ajeno ni hito sin cama) y los casos hostiles, grabados con el código de Diego, están en 05_revision.
+
+**2ª revisión de seguridad del PR #52 (diferencias deliberadas con Diego).** Escenario `06_revision_2` (12 pasos,
+grabado con el código de Diego, que en cada caso escribe); de 02_anexar salieron los tres pasos que ahora se rechazan
+(HEPA y procedimiento sobre la evolución archivada, fecha 2026-02-30) y se volvió a grabar: queda en paridad exacta.
+
+1. **Nada sobre el archivo (grave):** ANEXAR_EVENTO y ANULAR_ANEXO rechazan, aun con clave de coordinación, si la
+   evolución del turno está en EVOLUCIONES_ARCHIVO (`ubicar_evolucion_de_turno` → `vivo` falso), como ANULAR_EVENTO.
+   Diego reescribe PROC_JSON del egresado, inserta en PROCEDIMIENTOS y TIMELINE, o borra su hito y su procedimiento.
+2. **Sin paciente no hay evento:** ANEXAR_EVENTO en una cama libre sin evolución (con clave) es rechazo; Diego deja un
+   hito con PATIENT_ID vacío que `_sincronizarTimelineCama` le muestra al próximo ocupante. Sigue entrando (como Diego)
+   el de una evolución sin PATIENT_ID en una cama con paciente (ver «portados tal cual»).
+3. **EVAL_REGISTRAR sin `try/except`:** si el hito de la medición falla, sube, el candado deshace la medición, la
+   anulación y el espejo `ULT_*`, y responde INTERNO (Diego: `console.warn` y ok sin hito). El cache de la tarjeta se
+   sigue tragando en su propio punto de guardado.
+4. **Registro de accesos** en GET_EVALUACIONES y GET_PROCEDIMIENTOS (decisión 1 de arriba).
+5. **Menores:** ANEXAR_EVENTO sin evolución con un `patientId` distinto del de la cama (pestaña vieja) y
+   EPISODIO_ESCALA con un `patientId` ajeno son rechazo (Diego anota en el paciente de la cama); la firma del hito de
+   ANEXAR_EVENTO sale solo de la sesión (nunca de `datos.firma`); el reloj de dispositivos (`DISP_*_FECHA`) usa
+   `exigir_escrito`; la fecha de `turnoKey` se valida como la de EVAL_REGISTRAR (que exista, a lo más un día adelante;
+   antes V8 corría 2026-02-30 al 2 de marzo) y el `turno` de AGREGAR_HITO solo puede ser `Dia` o `Noche`.
+
+Comportamientos de Diego portados tal cual (2e, para que él decida):
+
+- GET_TIMELINE lee por cama, no por episodio: entrega los hitos de los ocupantes anteriores de la cama (escenario
+  01, paso 0). GET_HISTORIAL_PACIENTE sí filtra por episodio.
+- Un hito de ANEXAR_EVENTO sobre una evolución sin PATIENT_ID toma el PATIENT_ID del ocupante actual de la cama
+  (`_agregarHitoInternoSinSync`).
+- EPISODIO_ESCALA fecha su hito hoy y en turno «Dia» aunque sea de noche; EVAL_REGISTRAR acepta valores negativos
+  en escalas sin máximo (PIM −35, escenario 04 paso 10) y texto crudo en las que no tienen rango (decisión de
+  Manuel/Diego en la revisión del PR #52: no se cambia).
+- Las lecturas (timeline, historiales, evaluaciones) no tienen tope ni paginación (revisión del PR #52: no se cambia).
+- ANEXAR_EVENTO y ANULAR_ANEXO escriben el `detalle` libre en el RESUMEN de AUDIT_LOG (desde el PR #48, cifrado).
+- ANULAR_ANEXO sin clave de coordinación anula un anexo AJENO (de otro kine) del turno de hoy y del paciente en la cama:
+  no mira el autor (2ª revisión del PR #52, decisión pendiente de Manuel/Diego).
+
+### Familia 2i, parte 1: GET_STATS, GET_PIVOT y GET_INDICADORES (3 de 5 acciones)
+
+`rce/api/acciones/estadisticas.py` (registro) sobre `rce/logica/estadisticas.py` (`obtenerStats`, `datosPivot`,
+`_ktmMotivo`, `_pveMotivo`, `_ktmFundNorm` de svc_stats.gs y `calcularIndicadores` de svc_indicadores.gs). GENERAR_REM
+y GET_AUDITORIA son la parte 2 (otro módulo); de aquí puede reutilizar `ktm_motivo`, `pve_motivo`, `fund_norm` y
+`ms_fecha` (y `camas.stat_iso`, que es `_statISO`). Paridad: `servidor/paridad/rce/2i/` (7 escenarios, 32 pasos, sin
+diferencias declaradas): un mes inventado de la unidad y los fixtures de las guardias de Diego `indicadores.js`,
+`ktm_otro_fundamento.js`, `pve_otra_motivo.js` y `pivot.js` con ids inventados. Pruebas propias:
+`rce/api/pruebas/test_estadisticas.py` (las cifras escritas a mano en esas guardias, lista blanca, tope, accesos,
+topes de entrada y la fecha de JS).
+
+Decisiones tomadas sin preguntar (2i-1):
+
+1. **Las cifras son las de Diego**, también donde la skill `rce-kine` (references/indicadores.md) dice otra cosa
+   (manda la paridad). Diferencias skill ↔ Diego, para que Manuel corrija la skill o Diego el código:
+   `sin_condiciones` (skill: extubación programada y fuera de protocolo, motivo «≤24 h de VM»; Diego: NO es
+   extubación y se ignora); fuera de protocolo (skill: `sin_protocolo` + `sin_condiciones`; Diego: solo
+   `sin_protocolo`); día con VM (skill: solo `VENT_SOPORTE`; Diego: `VENT_SOPORTE` o `VENT_SOPORTE_FINAL`, decisión
+   del 8-ago-2026); PVE (skill: `PVE_VAL='si'` y `PVE_RESULTADO` no vacío; Diego: solo `PVE_VAL='si'`, y
+   `PVE_RESULTADO` ni se lee); mortalidad (skill: «Fallecimiento»; Diego: `/fallec/i`); reingresos (skill: personas
+   con más de un `PATIENT_ID`; Diego: personas con más de un episodio —filas de ARCHIVO_PACIENTES más camas
+   ocupadas— por RUT normalizado, sin mirar si el PATIENT_ID se repite).
+2. **Solo se leen las columnas que cada cálculo usa** (`repo.leer_columnas`): nombre y RUT de las evoluciones no se
+   bajan ni se descifran; el RUT de ARCHIVO_PACIENTES y CAMAS_ESTADO se descifra solo para contar reingresos y no
+   sale. Lo que Diego no declara en `_CAMPOS_INDICADORES` tampoco se lee aquí.
+3. **GET_PIVOT deja registro de accesos (6.3)** aunque no trae nombre ni RUT: es una fila por turno con cama, fecha,
+   edad, sexo y diagnóstico (historia clínica reidentificable). Anota el PATIENT_ID de cada fila entregada (sin él,
+   `sin-pid:pivot:<cama>`); el PATIENT_ID no viaja en la respuesta. GET_STATS y GET_INDICADORES entregan solo
+   agregados y no dejan fila.
+4. **Entrada** (`rce/api/topes.py`): `desde` y `hasta` solo texto (o null), de a lo más 30 caracteres; Diego los
+   pasaba por `String()` (un número o una lista eran fechas raras). Los demás campos, con el tope general.
+5. **Fecha de JS** (`ms_fecha`, para `diasRango` y las horas entre extubación y reintubación): se imita
+   `new Date('AAAA[-MM[-DD]]')` de V8 (medianoche UTC; día 1..31 en cualquier mes, que se corre: 2026-02-30 es el 2 de
+   marzo). Cualquier otra forma da NaN; V8 probaría su lector heredado en hora local (no se imita: las fechas de la
+   base son ISO).
+
+Comportamientos de Diego portados tal cual (2i-1, para que él decida):
+
+- GET_PIVOT sin `desde`/`hasta` devuelve TODA la historia (cortada en 2 500 filas, `truncado`), y con `desde` mayor
+  que `hasta` devuelve vacío; GET_STATS intercambia las fechas al revés; GET_INDICADORES las rechaza. GET_STATS no
+  valida el formato de las fechas (compara textos).
+- GET_STATS cuenta `diasPacienteVM` solo con `VENT_SOPORTE='VM'` (la pestaña), mientras GET_INDICADORES usa
+  también `VENT_SOPORTE_FINAL`: dos definiciones de «día con VM» en la misma pantalla.
+- La DAUCI actual de GET_STATS es una foto de hoy (camas ocupadas), no depende del rango.
+- Un motivo escrito igual que una propiedad de `Object.prototype` («constructor», «__proto__») rompe el conteo en
+  Apps Script; aquí se cuenta normal (no se imita).
 
 ### Familia 2f: Notificaciones, alertas y sugerencias (6 acciones)
 

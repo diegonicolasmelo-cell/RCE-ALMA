@@ -224,7 +224,10 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
                 if k not in payload_ktm and es_verdadero(datos.get(k)):
                     datos[k] = False
 
-    patient_id = js.o(datos.get("PATIENT_ID"), cama.get("PATIENT_ID"), "")
+    # El paciente sale SIEMPRE de la cama leída bajo candado (o se genera en un ingreso sobre cama libre): el
+    # PATIENT_ID del cliente solo sirvió para comparar (recortado) en _rechazo_por_cama. Diego toma el del cliente
+    # primero; así un "  " o " pid " pasaba la comparación y quedaba escrito, desligando al paciente de su cama.
+    patient_id = js.o(cama.get("PATIENT_ID"), "")
     if not js.verdad(patient_id):
         patient_id = ids.nuevo_uuid()
     datos["PATIENT_ID"] = patient_id

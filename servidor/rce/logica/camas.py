@@ -371,22 +371,36 @@ def obtener_todas_las_camas(*, ahora) -> dict:
 
 def _sincronizar_timeline_cama(id_cama: str) -> None:
     """_sincronizarTimelineCama: los últimos 30 hitos del episodio vigente en CAMAS_ESTADO.TIMELINE_JSON."""
+    from django.db import transaction
+
+    from rce.enrutador import ALIAS
     try:
-        cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_cama)
-        pid = s(cama.get("PATIENT_ID") if cama else "")
-        hitos = leer_donde("TIMELINE", "ID_CAMA", id_cama)
-        if pid:
-            hitos = [h for h in hitos if not s(h["PATIENT_ID"]) or s(h["PATIENT_ID"]) == pid]
-        if not hitos:
-            return
-        hitos = sorted(hitos, key=lambda h: js.texto(h["TIMESTAMP"]), reverse=True)
-        repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, {"TIMELINE_JSON": js.stringify(hitos[:30])})
+        # Punto de guardado (revisión del PR #52): un error del cache se traga sin dejar la transacción de quien
+        # llama a medias; el hito ya insertado sigue en pie.
+        with transaction.atomic(using=ALIAS):
+            cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_cama)
+            pid = s(cama.get("PATIENT_ID") if cama else "")
+            hitos = leer_donde("TIMELINE", "ID_CAMA", id_cama)
+            if pid:
+                hitos = [h for h in hitos if not s(h["PATIENT_ID"]) or s(h["PATIENT_ID"]) == pid]
+            if not hitos:
+                return
+            hitos = sorted(hitos, key=lambda h: js.texto(h["TIMESTAMP"]), reverse=True)
+            repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, {"TIMELINE_JSON": js.stringify(hitos[:30])})
     except Exception as e:  # noqa: BLE001 — Diego: console.warn y sigue
         registro_log.warning("_sincronizarTimelineCama: %s", type(e).__name__)
 
 
 def agregar_hito_interno(hito: dict, *, ahora) -> dict:
-    """_agregarHitoInterno: inserta el hito en TIMELINE y refresca el cache de la cama."""
+    """_agregarHitoInterno: inserta el hito en TIMELINE y refresca el cache de la cama. El insert no se protege: si
+    falla, lanza y quien llama (bajo el candado) deshace y responde INTERNO, nunca ok sin hito."""
+    id_hito = agregar_hito_sin_sync(hito, ahora=ahora)
+    _sincronizar_timeline_cama(js.texto(hito.get("idCama")))
+    return {"accion": "hito_agregado", "idHito": id_hito}
+
+
+def agregar_hito_sin_sync(hito: dict, *, ahora) -> str:
+    """_agregarHitoInternoSinSync: inserta el hito en TIMELINE (sin tocar el cache de la cama). Devuelve el ID_HITO."""
     pat_id = js.o(hito.get("patientId"), "")
     if not js.verdad(pat_id) and js.verdad(hito.get("idCama")):
         c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", js.texto(hito["idCama"]))
@@ -407,8 +421,7 @@ def agregar_hito_interno(hito: dict, *, ahora) -> dict:
         "TIMESTAMP": fechas.ahora_ts(ahora),
         "DATOS_JSON": (datos if isinstance(datos, str) else js.stringify(datos)) if js.verdad(datos) else "",
     })
-    _sincronizar_timeline_cama(js.texto(hito.get("idCama")))
-    return {"accion": "hito_agregado", "idHito": id_hito}
+    return id_hito
 
 
 # ---------------------------------------------------------------------------

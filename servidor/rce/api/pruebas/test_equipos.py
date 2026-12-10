@@ -73,7 +73,7 @@ def test_foto_se_guarda_en_disco_privado_con_nombre_del_servidor(pedir, sesion, 
     ({"fotoB64": b64(PNG), "fotoMime": "image/jpeg"}, "El archivo debe ser una imagen."),
     ({"fotoB64": "no es base64 ¡", "fotoMime": "image/jpeg"}, "La foto no se pudo leer (base64 inválido)."),
     ({"fotoB64": b64(b"\xff\xd8\xff" + b"\x00" * 2_200_000), "fotoMime": "image/jpeg"},
-     "La foto es demasiado grande incluso comprimida (máx ~4 MB)."),
+     "La foto es demasiado grande incluso comprimida (máx ~2 MB)."),
 ])
 @con_bases
 def test_foto_rechazada_sin_escribir_nada(pedir, sesion, unidad, fotos, extra, mensaje):
@@ -247,3 +247,163 @@ def test_editar_metadatos_conserva_en_uso_y_reparto(pedir, sesion, unidad):
     assert pedir("ASIGNAR_STOCK", {"id": "STK-1", "idCama": "3", "delta": 2}, token=sesion)["ok"]
     assert pedir("GUARDAR_STOCK", {"id": "STK-1", "nombre": "Aerogen", "obs": "nota"}, token=sesion)["ok"]
     assert pedir("GET_STOCK", {}, token=sesion)["data"][0]["asignacion"] == {"3": 2}
+
+
+# --- Revisión de seguridad del PR #57 -----------------------------------------------------------------------------------
+
+@con_bases
+def test_foto_disco_lleno_no_deja_parcial_y_el_error_sigue(pedir, sesion, unidad, fotos, monkeypatch):
+    """MEDIO 1: un fallo a mitad de la escritura (disco lleno) borra el archivo parcial y no deja fila."""
+    import errno
+    from rce.logica import equipos as eq
+    real = os.write
+
+    def lleno(fd, datos):
+        real(fd, bytes(datos)[:10])
+        raise OSError(errno.ENOSPC, "disco lleno")
+    monkeypatch.setattr(eq.os, "write", lleno)
+    r = _falla(pedir, sesion, fotoB64=b64(JPEG), fotoMime="image/jpeg")
+    assert (r["ok"], r["codigo"], r["error"]) == (False, "INTERNO", "registrarFallaVM: OSError")
+    assert repo.leer("FALLAS_VM") == [] and list(fotos.iterdir()) == []
+
+
+@con_bases
+def test_foto_borrar_parcial_que_falla_no_tapa_el_error_original(pedir, sesion, unidad, fotos, monkeypatch):
+    from rce.logica import equipos as eq
+    real = repo.actualizar
+    monkeypatch.setattr(repo, "actualizar", lambda h, *a, **k: False if h == "VENTILADORES" else real(h, *a, **k))
+
+    def unlink_falla(*a, **k):
+        raise PermissionError("no")
+    monkeypatch.setattr(eq.os, "unlink", unlink_falla)
+    monkeypatch.setattr(eq.Path, "unlink", unlink_falla)
+    r = _falla(pedir, sesion, fotoB64=b64(JPEG), fotoMime="image/jpeg")
+    assert r["error"] == "registrarFallaVM: EscrituraFallida"
+
+
+@con_bases
+def test_foto_carpeta_existente_abierta_se_corrige_a_700(pedir, sesion, unidad, fotos):
+    """MEDIO 2: la carpeta que ya existía con permisos de más queda en 700; el archivo nace 600 aunque el umask sea 0."""
+    fotos.mkdir(mode=0o755)
+    os.chmod(fotos, 0o755)
+    viejo = os.umask(0)
+    try:
+        r = _falla(pedir, sesion, fotoB64=b64(JPEG), fotoMime="image/jpeg")
+    finally:
+        os.umask(viejo)
+    assert r["ok"], r
+    archivo = fotos / r["data"]["fotoUrl"].split(":", 1)[1]
+    assert stat.S_IMODE(os.stat(fotos).st_mode) == 0o700 and stat.S_IMODE(os.stat(archivo).st_mode) == 0o600
+
+
+@con_bases
+def test_foto_carpeta_que_es_enlace_se_rechaza(pedir, sesion, unidad, fotos, tmp_path):
+    otra = tmp_path / "otra"
+    otra.mkdir()
+    fotos.symlink_to(otra)
+    r = _falla(pedir, sesion, fotoB64=b64(JPEG), fotoMime="image/jpeg")
+    assert r["codigo"] == "INTERNO" and list(otra.iterdir()) == [] and repo.leer("FALLAS_VM") == []
+
+
+@con_bases
+def test_foto_carpeta_relativa_desactiva_las_fotos(pedir, sesion, unidad, settings, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    settings.RCE_FALLAS_FOTOS_DIR = "fotos-relativas"
+    r = _falla(pedir, sesion, fotoB64=b64(JPEG), fotoMime="image/jpeg")
+    assert r["error"] == "Este servidor no tiene dónde guardar fotos: registra la falla sin foto."
+    assert not (tmp_path / "fotos-relativas").exists()
+
+
+@con_bases
+def test_foto_se_borra_si_la_transaccion_no_confirma(pedir, sesion, unidad, fotos, monkeypatch):
+    from django.db import OperationalError
+    real = candado.bajo_candado
+
+    @contextmanager
+    def commit_falla(nombre, espera_s=30):
+        with real(nombre, espera_s):
+            yield
+        raise OperationalError("el commit no confirmó (inventado)")
+    monkeypatch.setattr(candado, "bajo_candado", commit_falla)
+    r = _falla(pedir, sesion, fotoB64=b64(JPEG), fotoMime="image/jpeg")
+    assert r["codigo"] == "INTERNO" and list(fotos.iterdir()) == []
+
+
+@con_bases
+def test_stock_de_baja_no_se_edita_ni_revive(pedir, sesion, unidad):
+    """MEDIO 3."""
+    repo.insertar("STOCK_EQUIPOS", {"ID_STOCK": "STK-9", "NOMBRE": "Viejo", "CANTIDAD": 2, "ACTIVO": False,
+                                    "ESTADO": "De baja"})
+    for d in ({"id": "STK-9", "nombre": "Viejo", "obs": "x"}, {"id": "STK-9", "nombre": "Viejo", "activo": True}):
+        r = pedir("GUARDAR_STOCK", d, token=sesion)
+        assert (r["ok"], r["error"]) == (False, "Ese equipo de stock está dado de baja.")
+    fila = repo.buscar("STOCK_EQUIPOS", "ID_STOCK", "STK-9")
+    assert fila["ACTIVO"] is False and fila.get("OBS", "") == ""
+
+
+@con_bases
+def test_stock_con_unidades_en_camas_no_se_da_de_baja(pedir, sesion, unidad):
+    assert pedir("ASIGNAR_STOCK", {"id": "STK-1", "idCama": "3", "delta": 2}, token=sesion)["ok"]
+    antes = repo.buscar("STOCK_EQUIPOS", "ID_STOCK", "STK-1")
+    for d in ({"activo": False}, {"estado": "De baja"}):
+        r = pedir("GUARDAR_STOCK", {"id": "STK-1", "nombre": "Aerogen", **d}, token=sesion)
+        assert (r["ok"], r["error"]) == (False, "Hay 2 en camas: devuélvelos antes de dar de baja el equipo.")
+    assert repo.buscar("STOCK_EQUIPOS", "ID_STOCK", "STK-1") == antes
+    assert pedir("ASIGNAR_STOCK", {"id": "STK-1", "idCama": "3", "delta": -2}, token=sesion)["ok"]
+    assert pedir("GUARDAR_STOCK", {"id": "STK-1", "nombre": "Aerogen", "activo": False}, token=sesion)["ok"]
+
+
+@con_bases
+def test_editar_ventilador_no_lo_mueve(pedir, sesion, unidad):
+    """MEDIO 4: en edición, ubicTipo/ubicDetalle se ignoran; mover es MOVER_VENTILADOR (deja fila en MOVIMIENTOS_VM)."""
+    r = pedir("GUARDAR_VENTILADOR", {"id": "VM-2", "nombre": "Servo 2", "ubicTipo": "CAMA", "ubicDetalle": "3"},
+              token=sesion)
+    assert r["ok"]
+    vm = repo.buscar("VENTILADORES", "ID_VM", "VM-2")
+    assert (vm["UBIC_TIPO"], vm.get("UBIC_DETALLE", "")) == ("BODEGA", "")
+    assert repo.leer("MOVIMIENTOS_VM") == []
+
+
+@pytest.mark.parametrize("accion, datos", [
+    ("MOVER_VENTILADOR", {"idVm": "VM-2", "tipo": "CAMA", "detalle": "3 Juan"}),
+    ("MOVER_VENTILADOR", {"idVm": "VM-2", "tipo": "CAMA", "detalle": "77"}),
+    ("MOVER_VENTILADORES_LOTE", {"movimientos": [{"idVm": "VM-2", "tipo": "CAMA", "detalle": "3 Juan"}]}),
+    ("EQUIPO_CHECK", {"idCama": "3 Juan"}),
+])
+@con_bases
+def test_cama_inexistente_se_rechaza_sin_escribir(pedir, sesion, unidad, accion, datos):
+    antes = repo.leer("VENTILADORES")
+    r = pedir(accion, datos, token=sesion)
+    assert (r["ok"], r["codigo"]) == (False, "VALIDACION")
+    assert repo.leer("VENTILADORES") == antes and repo.leer("CHECK_EQUIPOS") == []
+
+
+@con_bases
+def test_cama_con_espacios_se_recorta_y_choca(pedir, sesion, unidad):
+    """UBIC_DETALLE sin recortar esquivaba el choque de un VM por cama."""
+    r = pedir("MOVER_VENTILADOR", {"idVm": "VM-2", "tipo": "CAMA", "detalle": " 3 "}, token=sesion)
+    assert r["error"] == "La cama 3 ya tiene asignado Servo 1. Muévelo primero."
+    r = pedir("MOVER_VENTILADOR", {"idVm": "VM-2", "tipo": "CAMA", "detalle": " 4 "}, token=sesion)
+    assert r["ok"] and repo.buscar("VENTILADORES", "ID_VM", "VM-2")["UBIC_DETALLE"] == "4"
+    assert pedir("EQUIPO_CHECK", {"idCama": " 4 "}, token=sesion)["data"]["idCama"] == "4"
+
+
+@pytest.mark.parametrize("accion, datos, mensaje", [
+    ("GUARDAR_STOCK", {"nombre": "Nuevo", "cantidad": 10001}, "La cantidad no puede pasar de 10000."),
+    ("AJUSTAR_STOCK", {"id": "STK-1", "delta": 10001, "motivo": "x"}, "La cantidad no puede pasar de 10000."),
+    ("AJUSTAR_STOCK", {"id": "STK-1", "delta": 9991, "motivo": "x"}, "La cantidad no puede pasar de 10000."),
+    ("ASIGNAR_STOCK", {"id": "STK-1", "idCama": "3", "delta": -10001}, "La cantidad no puede pasar de 10000."),
+])
+@con_bases
+def test_cantidad_y_delta_con_tope(pedir, sesion, unidad, accion, datos, mensaje):
+    antes = repo.leer("STOCK_EQUIPOS")
+    r = pedir(accion, datos, token=sesion)
+    assert (r["ok"], r["error"]) == (False, mensaje)
+    assert repo.leer("STOCK_EQUIPOS") == antes
+
+
+@con_bases
+def test_detalle_con_demasiadas_claves_se_rechaza(pedir, sesion, unidad):
+    r = pedir("EQUIPO_CHECK", {"idCama": "3", "detalle": {f"k{i}": 1 for i in range(101)}}, token=sesion)
+    assert (r["codigo"], r["error"]) == ("VALIDACION", "El campo «detalle» trae demasiados elementos.")
+    assert pedir("EQUIPO_CHECK", {"idCama": "3", "detalle": {f"k{i}": 1 for i in range(100)}}, token=sesion)["ok"]

@@ -17,12 +17,16 @@ import base64
 import binascii
 import math
 import os
+import logging
 import re
+import stat
 import unicodedata
 from pathlib import Path
 
 from . import config, dispositivos, fechas, ids, js, repo
 from .camas import (VALIDACION, completa, con_candado, err, leer_donde, leer_todos, ok, s, stat_iso)
+
+registro_log = logging.getLogger(__name__)
 
 TIPOS_UBICACION = ("CAMA", "BODEGA", "PRESTAMO", "PASILLO", "EQUIPOS")
 _EQ_FILTROS = (
@@ -120,6 +124,15 @@ def clave_locale(texto) -> tuple:
     return (primaria, unicodedata.normalize("NFD", t).lower(), t.swapcase())
 
 
+MAX_UNIDADES = 10000   # tope de CANTIDAD y de un delta de stock (revisión del PR #57)
+_MSG_MAX_UNIDADES = f"La cantidad no puede pasar de {MAX_UNIDADES}."
+
+
+def _cama_existe(id_cama: str) -> bool:
+    """La cama (ya recortada) es una fila de CAMAS_ESTADO: «3 Juan» o «77» no lo son (revisión del PR #57)."""
+    return bool(id_cama) and repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_cama) is not None
+
+
 class EscrituraFallida(RuntimeError):
     """Un `repo.actualizar` no encontró su fila: `con_candado` revierte todo en vez de dejar la escritura a medias."""
 
@@ -143,7 +156,13 @@ def guardar_ventilador(d: dict, ctx: "dict | None" = None, *, ahora) -> dict:
         if previo and not config.es_verdadero(previo.get("ACTIVO")):   # Diego lo reactivaba en silencio (ACTIVO: true)
             return err("El ventilador está dado de baja.", VALIDACION)
         p = previo or {}
-        ubic_tipo = js.o(d.get("ubicTipo"), p.get("UBIC_TIPO"), "BODEGA")
+        # Revisión del PR #57: en EDICIÓN la ubicación no se toca (Diego aplicaba ubicTipo/ubicDetalle sin chequeo de
+        # un VM por cama ni fila en MOVIMIENTOS_VM); mover es MOVER_VENTILADOR(ES_LOTE). En el alta sí se usa.
+        if previo:
+            ubic_tipo, ubic_detalle = p.get("UBIC_TIPO"), s(p.get("UBIC_DETALLE"))
+        else:
+            ubic_tipo = js.o(d.get("ubicTipo"), "BODEGA")
+            ubic_detalle = js.recortar(s(d.get("ubicDetalle")))
         hoy = fechas.hoy(ahora)
         fila = {
             "ID_VM": id_vm, "NOMBRE": d["nombre"],
@@ -151,7 +170,7 @@ def guardar_ventilador(d: dict, ctx: "dict | None" = None, *, ahora) -> dict:
             "NUM_SERIE": js.o(d.get("serie"), ""), "NUM_INVENTARIO": js.o(d.get("inventario"), ""),
             "ANIO_ADQ": js.o(d.get("anio"), ""),
             "UBIC_TIPO": ubic_tipo,
-            "UBIC_DETALLE": s(d["ubicDetalle"]) if "ubicDetalle" in d else s(p.get("UBIC_DETALLE")),
+            "UBIC_DETALLE": ubic_detalle,
             "FECHA_UBICACION": (js.o(stat_iso(d.get("fecha")), hoy) if es_nuevo
                                 else (p["FECHA_UBICACION"] if previo else hoy)),
             "ESTADO": js.o(d.get("estado"), p.get("ESTADO"), "Operativo"),
@@ -215,9 +234,13 @@ def mover_ventiladores_lote(d: dict, ctx: "dict | None" = None, *, ahora) -> dic
             if tipo == "PRESTAMO" and not js.verdad(m.get("detalle")):
                 problemas.append(nom + ": falta la unidad del préstamo.")
                 continue
+            det = js.recortar(js.texto(m["detalle"])) if tipo in ("CAMA", "PRESTAMO") else ""
+            if tipo == "CAMA" and not _cama_existe(det):
+                problemas.append(f"{nom}: la cama {det} no existe.")
+                continue
             normal.append({
                 "idVm": js.texto(m.get("idVm")), "vmx": vmx, "tipo": tipo,
-                "detalle": js.texto(m["detalle"]) if tipo in ("CAMA", "PRESTAMO") else "",
+                "detalle": det,
                 "motivo": js.o(m.get("motivo"), ""), "fecha": js.o(stat_iso(m.get("fecha")), hoy),
                 "estado": js.o(m.get("estado"), ""), "tieneEnUso": "enUso" in m, "enUso": m.get("enUso"),
             })
@@ -227,7 +250,7 @@ def mover_ventiladores_lote(d: dict, ctx: "dict | None" = None, *, ahora) -> dic
                 if (not config.es_verdadero(x["ACTIVO"]) or x["UBIC_TIPO"] != "CAMA"
                         or not vm_es_de_cama(vm_categoria(x)) or js.texto(x["ID_VM"]) in vistos):
                     continue
-                cama_final[js.texto(x["UBIC_DETALLE"])] = js.o(x["NOMBRE"], x["ID_VM"])
+                cama_final[js.recortar(js.texto(x["UBIC_DETALLE"]))] = js.o(x["NOMBRE"], x["ID_VM"])
             for m in normal:
                 if m["tipo"] != "CAMA" or not vm_es_de_cama(vm_categoria(m["vmx"])):
                     continue
@@ -312,13 +335,15 @@ def equipo_check(d: dict, ctx: "dict | None" = None, *, ahora) -> dict:
     ctx = ctx or {}
 
     def hacer():
-        id_cama = s(d.get("idCama"))
+        id_cama = js.recortar(s(d.get("idCama")))
         if not id_cama:
             return err("Falta la cama.", VALIDACION)
         n = js.entero(config.valor("NUM_CAMAS", "18")) or 18
         num = js.entero(id_cama)
         if num is None or not (1 <= num <= n):
             return err("Cama fuera de rango.", VALIDACION)
+        if not _cama_existe(id_cama):   # «3 Juan» pasaba como cama 3 y se guardaba tal cual (revisión del PR #57)
+            return err("Cama no encontrada.", VALIDACION)
         marcar = True if d.get("marcar") is None else config.es_verdadero(d.get("marcar"))
         hora = fechas.hora(ahora)
         t = fechas.turno_logico(fechas.hoy(ahora), hora)
@@ -640,11 +665,13 @@ def mover_ventilador(d: dict, ctx: "dict | None" = None, *, ahora) -> dict:
             return err("Indica el número de cama.", VALIDACION)
         if tipo == "PRESTAMO" and not js.verdad(d.get("detalle")):
             return err("Indica la unidad del préstamo.", VALIDACION)
-        detalle = js.texto(d["detalle"]) if tipo in ("CAMA", "PRESTAMO") else ""
+        detalle = js.recortar(js.texto(d["detalle"])) if tipo in ("CAMA", "PRESTAMO") else ""
+        if tipo == "CAMA" and not _cama_existe(detalle):
+            return err("Cama no encontrada.", VALIDACION)
         if tipo == "CAMA" and vm_es_de_cama(vm_categoria(vmx)):
             choque = next((x for x in leer_todos("VENTILADORES")
                            if config.es_verdadero(x["ACTIVO"]) and x["UBIC_TIPO"] == "CAMA"
-                           and js.texto(x["UBIC_DETALLE"]) == detalle and x["ID_VM"] != vmx["ID_VM"]
+                           and js.recortar(js.texto(x["UBIC_DETALLE"])) == detalle and x["ID_VM"] != vmx["ID_VM"]
                            and vm_es_de_cama(vm_categoria(x))), None)
             if choque:
                 return err(f"La cama {detalle} ya tiene asignado {js.texto(choque['NOMBRE'])}. Muévelo primero.",
@@ -723,7 +750,7 @@ def _foto_revisada(b64, mime, foto_max: int) -> tuple:
     except (binascii.Error, ValueError):
         return None, err("La foto no se pudo leer (base64 inválido).", VALIDACION)
     if len(crudo) > foto_max:
-        return None, err("La foto es demasiado grande incluso comprimida (máx ~4 MB).", VALIDACION)
+        return None, err("La foto es demasiado grande incluso comprimida (máx ~2 MB).", VALIDACION)
     firma_ok = any(crudo.startswith(f) for f in FOTO_FIRMAS[mime])
     if mime == "image/webp":
         firma_ok = firma_ok and crudo[8:12] == b"WEBP"
@@ -732,16 +759,53 @@ def _foto_revisada(b64, mime, foto_max: int) -> tuple:
     return crudo, None
 
 
+def _carpeta_fotos(carpeta: str) -> str:
+    """La carpeta de fotos ya expandida, o '' (fotos desactivadas) si no viene o no es absoluta: una ruta relativa
+    dependería del directorio desde el que arranque el servidor (revisión del PR #57)."""
+    if not carpeta:
+        return ""
+    ruta = os.path.expanduser(carpeta)
+    return ruta if os.path.isabs(ruta) else ""
+
+
+def _borrar_sin_tapar(ruta) -> None:
+    """Borra un archivo propio en la limpieza de un fallo: si borrar también falla, se registra y sigue el error
+    original (un `unlink` que lanza no debe tapar la causa)."""
+    try:
+        os.unlink(ruta)
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        registro_log.warning("foto de falla sin borrar: %s", type(e).__name__)
+
+
 def _guardar_foto(carpeta: str, id_falla: str, mime: str, crudo: bytes) -> Path:
-    """Escribe la foto (archivo nuevo, legible solo por el dueño) en la carpeta privada; nunca se ejecuta ni se sirve
-    desde aquí. El nombre lo arma el servidor (el id de la falla), nunca el cliente."""
-    base = Path(os.path.expanduser(carpeta))
+    """Escribe la foto en la carpeta privada; nunca se ejecuta ni se sirve desde aquí. El nombre lo arma el servidor
+    (el id de la falla), nunca el cliente. Revisión del PR #57: la carpeta queda en 700 (si ya existía más abierta se
+    corrige; si es un enlace se rechaza), el archivo nace 600 con O_EXCL|O_NOFOLLOW (nunca pisa ni sigue un enlace)
+    y, si la escritura falla a medias (disco lleno), el parcial se borra y el error sigue."""
+    base = Path(carpeta)
     base.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = os.lstat(base)
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        raise NotADirectoryError("la carpeta de fotos no es una carpeta propia")
+    if stat.S_IMODE(info.st_mode) != 0o700:
+        os.chmod(base, 0o700)
     nombre = re.sub(r"[^A-Za-z0-9_-]", "_", id_falla) + "." + FOTO_EXTENSION[mime]
     ruta = base / nombre
-    with open(ruta, "xb") as f:
-        f.write(crudo)
-    os.chmod(ruta, 0o600)
+    fd = os.open(ruta, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    try:
+        try:
+            os.fchmod(fd, 0o600)
+            vista = memoryview(crudo)
+            while vista:
+                vista = vista[os.write(fd, vista):]
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except BaseException:
+        _borrar_sin_tapar(ruta)   # solo el archivo que este llamado creó (O_EXCL)
+        raise
     return ruta
 
 
@@ -769,15 +833,14 @@ def registrar_falla_vm(d: dict, ctx: "dict | None" = None, *, ahora, carpeta_fot
             mime = s(d.get("fotoMime"))
             if not mime.startswith("image/"):
                 return err("El archivo debe ser una imagen.", VALIDACION)
-            if len(s(d["fotoB64"])) > 6000000:
-                return err("La foto es demasiado grande incluso comprimida (máx ~4 MB).", VALIDACION)
             crudo, rechazo = _foto_revisada(d["fotoB64"], mime, foto_max)
             if rechazo:
                 return rechazo
-            if not carpeta_fotos:
+            if not carpeta:
                 return err("Este servidor no tiene dónde guardar fotos: registra la falla sin foto.", VALIDACION)
         id_falla = ids.nuevo_uid("FALLA", ahora)
-        ruta = _guardar_foto(carpeta_fotos, id_falla, mime, crudo) if crudo is not None else None
+        ruta = _guardar_foto(carpeta, id_falla, mime, crudo) if crudo is not None else None
+        escrita.append(ruta)
         foto_url = FOTO_PREFIJO + ruta.name if ruta else ""
         try:
             repo.insertar("FALLAS_VM", {
@@ -788,12 +851,18 @@ def registrar_falla_vm(d: dict, ctx: "dict | None" = None, *, ahora, carpeta_fot
             _exigir(repo.actualizar("VENTILADORES", "ID_VM", id_vm, {"ESTADO": "Con falla"}), "el ventilador")
         except BaseException:
             if ruta:
-                ruta.unlink(missing_ok=True)   # sin fila no queda foto huérfana; el error sigue hacia con_candado
+                _borrar_sin_tapar(ruta)   # sin fila no queda foto huérfana; el error sigue hacia con_candado
             raise
         return ok({"entidad": "FALLAS_VM", "id": id_falla, "idVm": id_vm, "fotoUrl": foto_url,
                    "accion": "falla registrada: " + js.texto(js.o(vmx["NOMBRE"], id_vm))})
 
-    return con_candado("registrarFallaVM", hacer)
+    carpeta = _carpeta_fotos(carpeta_fotos)
+    escrita = []
+    r = con_candado("registrarFallaVM", hacer)
+    if not r.get("ok") and escrita and escrita[0]:
+        # La transacción no confirmó (p. ej. el COMMIT al salir del candado): la foto ya escrita no queda huérfana.
+        _borrar_sin_tapar(escrita[0])
+    return r
 
 
 # --- Stock sin número ---------------------------------------------------------------------------------------------
@@ -822,21 +891,30 @@ def guardar_stock_equipo(d: dict, ctx: "dict | None" = None, *, ahora) -> dict:
         if not es_nuevo and not encontrado:
             return err("Equipo de stock no encontrado: " + js.texto(id_), VALIDACION)
         previo = completa("STOCK_EQUIPOS", encontrado) if encontrado else None
+        if previo and not config.es_verdadero(previo.get("ACTIVO")):   # no se edita ni se revive (revisión PR #57)
+            return err("Ese equipo de stock está dado de baja.", VALIDACION)
         p = previo or {}
         if "cantidad" in d and d["cantidad"] != "":
             cant = max(0, js.entero(d["cantidad"]) or 0)
         else:
             cant = (js.entero(p.get("CANTIDAD")) or 0) if previo else 0
+        if cant > MAX_UNIDADES:
+            return err(_MSG_MAX_UNIDADES, VALIDACION)
         if "activo" in d:
             activo = js.verdad(d["activo"])
         else:
             activo = config.es_verdadero(p.get("ACTIVO")) if previo else True
+        estado = js.o(d.get("estado"), p.get("ESTADO"), "Operativo")
+        if previo and (not activo or re.search("baja", js.texto(estado), re.IGNORECASE)):
+            en_camas = _stk_en_uso(_stk_asig(previo))
+            if en_camas:   # darlo de baja escondería unidades que siguen en camas (revisión del PR #57)
+                return err(f"Hay {en_camas} en camas: devuélvelos antes de dar de baja el equipo.", VALIDACION)
         fila = {
             "ID_STOCK": id_, "NOMBRE": d["nombre"],
             "MARCA": d["marca"] if "marca" in d else s(p.get("MARCA")),
             "MODELO": d["modelo"] if "modelo" in d else s(p.get("MODELO")),
             "CATEGORIA": d["categoria"] if "categoria" in d else s(p.get("CATEGORIA")),
-            "CANTIDAD": cant, "ESTADO": js.o(d.get("estado"), p.get("ESTADO"), "Operativo"), "ACTIVO": activo,
+            "CANTIDAD": cant, "ESTADO": estado, "ACTIVO": activo,
             "OBS": d["obs"] if "obs" in d else s(p.get("OBS")), "TIMESTAMP": fechas.ahora_ts(ahora),
         }
         if previo:   # upsert reescribe la fila entera: el reparto por cama no se pierde al editar
@@ -872,12 +950,16 @@ def ajustar_stock_equipo(d: dict, ctx: "dict | None" = None, *, ahora) -> dict:
         delta = js.entero(d.get("delta")) or 0
         if not delta:
             return err("Indica cuántas unidades sacar o reponer.", VALIDACION)
+        if abs(delta) > MAX_UNIDADES:
+            return err(_MSG_MAX_UNIDADES, VALIDACION)
         if not js.recortar(s(d.get("motivo"))):
             return err("El ajuste necesita un motivo.", VALIDACION)
         antes = js.entero(item["CANTIDAD"]) or 0
         final = antes + delta
         if final < 0:
             return err(f"No puedes sacar {abs(delta)}: solo hay {antes}.", VALIDACION)
+        if final > MAX_UNIDADES:
+            return err(_MSG_MAX_UNIDADES, VALIDACION)
         en_uso = _stk_en_uso(_stk_asig(item))
         if final < en_uso:
             return err(f"Hay {en_uso} en camas: devuélvelos antes de sacarlos del inventario (disponibles: "
@@ -907,6 +989,8 @@ def asignar_stock_a_cama(d: dict, ctx: "dict | None" = None, *, ahora) -> dict:
         delta = js.entero(d.get("delta")) or 0
         if not delta:
             return err("Indica cuántas unidades mover.", VALIDACION)
+        if abs(delta) > MAX_UNIDADES:
+            return err(_MSG_MAX_UNIDADES, VALIDACION)
         if delta > 0:
             fila_cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", cama)
             if not fila_cama:

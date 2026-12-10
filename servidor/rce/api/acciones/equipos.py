@@ -32,8 +32,21 @@ _SOLO_TEXTO = frozenset((
 _IDS = frozenset(("idCama", "limite", "delta", "cantidad", "anio", "ubicDetalle"))
 
 
+MAX_ELEMENTOS_DETALLE = 100   # claves y elementos de `detalle` (EQUIPO_CHECK lo guarda en DETALLE_JSON), contados a fondo
+
+
+def _elementos(v) -> int:
+    if isinstance(v, dict):
+        return len(v) + sum(_elementos(x) for x in v.values())
+    if isinstance(v, list):
+        return len(v) + sum(_elementos(x) for x in v)
+    return 0
+
+
 def _revisar(datos) -> "dict | None":
     r = topes.revisar(datos, _TOPES, _SOLO_TEXTO, _IDS)
+    if not r and isinstance(datos, dict) and _elementos(datos.get("detalle")) > MAX_ELEMENTOS_DETALLE:
+        r = topes._err("El campo «detalle» trae demasiados elementos.")   # revisión del PR #57
     if r or not isinstance(datos, dict) or "movimientos" not in datos:
         return r
     movs = datos["movimientos"]

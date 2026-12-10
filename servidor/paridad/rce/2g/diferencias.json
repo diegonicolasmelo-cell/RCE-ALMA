@@ -31,6 +31,16 @@
    }
   },
   {
+   "paso": 5,
+   "ruta": "",
+   "motivo": "Revisión del PR #57: un tipo de stock dado de baja no se edita ni se revive con GUARDAR_STOCK (Diego lo editaba y, sin `activo`, lo dejaba activo de nuevo).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "Ese equipo de stock está dado de baja.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
    "paso": 6,
    "ruta": "",
    "motivo": "Endurecimiento 2g: un tipo de stock dado de baja no se ajusta (registro archivado).",
@@ -305,7 +315,7 @@
   {
    "paso": "final",
    "ruta": "hojas.AUDIT_LOG",
-   "motivo": "Las escrituras rechazadas por los endurecimientos se auditan como <ACCION>_RECHAZADO con el mensaje (Diego las auditaba como hechas); el lote con movimientos que no son lista también (en Diego fue INTERNO, que no se audita).",
+   "motivo": "Las escrituras rechazadas por los endurecimientos se auditan como <ACCION>_RECHAZADO con el mensaje (Diego las auditaba como hechas); el lote con movimientos que no son lista también (en Diego fue INTERNO, que no se audita). Incluye el GUARDAR_STOCK rechazado sobre STK-3 (revisión del PR #57).",
    "esperadoDjango": [
     {
      "ID": "«id»",
@@ -367,11 +377,11 @@
      "TIMESTAMP": "2026-12-10 12:00:00",
      "USUARIO_EMAIL": "kine.uno@inventado.test",
      "FIRMA": "KU1",
-     "ACCION": "GUARDAR_STOCK",
-     "ENTIDAD": "STOCK_EQUIPOS",
+     "ACCION": "GUARDAR_STOCK_RECHAZADO",
+     "ENTIDAD": "",
      "ID_ENTIDAD": "STK-3",
      "PATIENT_ID": "",
-     "RESUMEN": "editar"
+     "RESUMEN": "Ese equipo de stock está dado de baja."
     },
     {
      "ID": "«id»",
@@ -644,7 +654,7 @@
   {
    "paso": "final",
    "ruta": "hojas.STOCK_EQUIPOS",
-   "motivo": "STK-1 conserva ASIGNACION_JSON al editarse (Diego la borraba); STK-2 no se asigna a las camas 4 (libre) y 99 (no existe); STK-3 sigue de baja, sin cantidad nueva ni reparto.",
+   "motivo": "STK-1 conserva ASIGNACION_JSON al editarse (Diego la borraba); STK-2 no se asigna a las camas 4 (libre) y 99 (no existe); STK-3 sigue de baja, sin cantidad nueva ni reparto. STK-3 (dado de baja) no se edita (revisión del PR #57).",
    "esperadoDjango": [
     {
      "ID_STOCK": "STK-1",
@@ -681,8 +691,8 @@
      "CANTIDAD": 1,
      "ESTADO": "De baja",
      "ACTIVO": false,
-     "OBS": "Nota (inventada)",
-     "TIMESTAMP": "2026-12-10 12:00:00",
+     "OBS": "",
+     "TIMESTAMP": "2026-10-01 09:00:00",
      "ASIGNACION_JSON": ""
     }
    ]

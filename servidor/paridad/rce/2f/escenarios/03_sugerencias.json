@@ -1,0 +1,110 @@
+{
+ "nombre": "03_sugerencias",
+ "hereda": "_comun",
+ "descripcion": "GUARDAR_SUGERENCIA (bien, vacía, sin firma, firma ajena, texto que no es texto, más de 1000 caracteres), GET_SUGERENCIAS y SET_SUGERENCIA_ESTADO (bien, con nota, estado desconocido, id que no existe).",
+ "pasos": [
+  {
+   "api": "GUARDAR_SUGERENCIA",
+   "token": "tok-kine1",
+   "datos": {
+    "texto": "  Idea inventada: un botón para copiar la nota  ",
+    "firma": "KU1"
+   }
+  },
+  {
+   "api": "GUARDAR_SUGERENCIA",
+   "token": "tok-kine1",
+   "datos": {
+    "texto": "   ",
+    "firma": "KU1"
+   }
+  },
+  {
+   "api": "GUARDAR_SUGERENCIA",
+   "token": "tok-kine1",
+   "datos": {
+    "texto": "Idea sin firma",
+    "firma": ""
+   }
+  },
+  {
+   "reloj": {
+    "hora": "12:01"
+   },
+   "api": "GUARDAR_SUGERENCIA",
+   "token": "tok-kine1",
+   "datos": {
+    "texto": "Idea a nombre de otro",
+    "firma": "KD2"
+   },
+   "nota": "firma ajena: Django rechaza"
+  },
+  {
+   "reloj": {
+    "hora": "12:02"
+   },
+   "api": "GUARDAR_SUGERENCIA",
+   "token": "tok-kine1",
+   "datos": {
+    "texto": 12345,
+    "firma": "KU1"
+   },
+   "nota": "texto que no es texto: Django rechaza"
+  },
+  {
+   "reloj": {
+    "hora": "12:03"
+   },
+   "api": "GUARDAR_SUGERENCIA",
+   "token": "tok-kine2",
+   "datos": {
+    "texto": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "firma": "KD2"
+   },
+   "nota": "Diego corta a 1000"
+  },
+  {
+   "api": "GET_SUGERENCIAS",
+   "token": "tok-kine2",
+   "datos": {}
+  },
+  {
+   "api": "SET_SUGERENCIA_ESTADO",
+   "token": "tok-kine1",
+   "datos": {
+    "id": "«dato:0:id»",
+    "estado": "aplicada"
+   }
+  },
+  {
+   "api": "SET_SUGERENCIA_ESTADO",
+   "token": "tok-kine1",
+   "datos": {
+    "id": "«dato:5:id»",
+    "estado": "descartada",
+    "nota": "Nota de coordinación inventada"
+   }
+  },
+  {
+   "api": "SET_SUGERENCIA_ESTADO",
+   "token": "tok-kine1",
+   "datos": {
+    "id": "«dato:0:id»",
+    "estado": "otra"
+   }
+  },
+  {
+   "api": "SET_SUGERENCIA_ESTADO",
+   "token": "tok-kine1",
+   "datos": {
+    "id": "SUG_no_existe",
+    "estado": "nueva"
+   }
+  },
+  {
+   "api": "GET_SUGERENCIAS",
+   "token": "tok-kine1",
+   "datos": {}
+  }
+ ]
+}

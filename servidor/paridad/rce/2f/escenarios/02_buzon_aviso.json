@@ -1,0 +1,175 @@
+{
+ "nombre": "02_buzon_aviso",
+ "hereda": "_comun",
+ "descripcion": "GET_NOTIFICACIONES (límite por defecto, menor, en texto, sobre 200) y COORD_AVISO (sin sesión, sesión mala, vacío, largo, bien) con el buzón resultante; y los avisos con identidad que Django rechaza (RUT, nombre completo y código de un paciente internado).",
+ "siembra": {
+  "CAMAS_ESTADO": [
+   {
+    "ID_CAMA": "1",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-1",
+    "NOMBRE": "Paciente Inventado Uno",
+    "COD_PACIENTE": "PIU-01",
+    "FECHA_INGRESO": "2026-12-01"
+   },
+   {
+    "ID_CAMA": "2",
+    "OCUPADA": false
+   }
+  ],
+  "NOTIFICACIONES": [
+   {
+    "ID_NOTIF": "ntf-1",
+    "TS": "2026-12-08 10:00:00",
+    "FECHA": "2026-12-08",
+    "TIPO": "version",
+    "TITULO": "🚀 Se publicó la versión inventada",
+    "DETALLE": "",
+    "REF_CAMA": "",
+    "AUTOR": "",
+    "ORIGEN_ID": "v:inventada"
+   },
+   {
+    "ID_NOTIF": "ntf-2",
+    "TS": "2026-12-09 11:00:00",
+    "FECHA": "2026-12-09",
+    "TIPO": "nota",
+    "TITULO": "📌 Nota del turno — cama 1",
+    "DETALLE": "Nota clínica inventada",
+    "REF_CAMA": "1",
+    "AUTOR": "KU1",
+    "ORIGEN_ID": "CAMA_1_2026-12-09-Dia"
+   },
+   {
+    "ID_NOTIF": "ntf-3",
+    "TS": "2026-12-09 20:00:00",
+    "FECHA": "2026-12-09",
+    "TIPO": "coord",
+    "TITULO": "📣 Aviso de coordinación",
+    "DETALLE": "Aviso inventado anterior",
+    "REF_CAMA": "",
+    "AUTOR": "MCC",
+    "ORIGEN_ID": ""
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "GET_NOTIFICACIONES",
+   "token": "tok-kine1",
+   "datos": {}
+  },
+  {
+   "api": "GET_NOTIFICACIONES",
+   "token": "tok-kine1",
+   "datos": {
+    "limite": 2
+   }
+  },
+  {
+   "api": "GET_NOTIFICACIONES",
+   "token": "tok-kine1",
+   "datos": {
+    "limite": "1"
+   }
+  },
+  {
+   "api": "GET_NOTIFICACIONES",
+   "token": "tok-kine1",
+   "datos": {
+    "limite": 500
+   }
+  },
+  {
+   "api": "COORD_AVISO",
+   "token": "tok-kine1",
+   "datos": {
+    "texto": "Aviso sin sesión"
+   }
+  },
+  {
+   "api": "COORD_AVISO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "token-inventado-malo",
+    "texto": "Aviso"
+   }
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "clave-inventada-uno"
+   }
+  },
+  {
+   "api": "COORD_AVISO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:6»",
+    "texto": "   "
+   }
+  },
+  {
+   "api": "COORD_AVISO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:6»",
+    "texto": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   }
+  },
+  {
+   "reloj": {
+    "hora": "12:05"
+   },
+   "api": "COORD_AVISO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:6»",
+    "texto": "  Reunión de equipo inventada el viernes a las 14:00  "
+   }
+  },
+  {
+   "api": "GET_NOTIFICACIONES",
+   "token": "tok-kine2",
+   "datos": {}
+  },
+  {
+   "reloj": {
+    "hora": "12:06"
+   },
+   "api": "COORD_AVISO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:6»",
+    "texto": "Revisar al paciente 12.345.678-5 inventado"
+   },
+   "nota": "RUT: Django rechaza"
+  },
+  {
+   "reloj": {
+    "hora": "12:07"
+   },
+   "api": "COORD_AVISO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:6»",
+    "texto": "Ojo con paciente inventado uno en la cama 1"
+   },
+   "nota": "nombre completo de un internado: Django rechaza"
+  },
+  {
+   "reloj": {
+    "hora": "12:08"
+   },
+   "api": "COORD_AVISO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:6»",
+    "texto": "Revisar PIU-01 hoy"
+   },
+   "nota": "código: Django rechaza"
+  }
+ ]
+}

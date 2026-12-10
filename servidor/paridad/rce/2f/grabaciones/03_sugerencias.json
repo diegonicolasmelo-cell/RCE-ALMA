@@ -1,0 +1,130 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2f",
+  "escenario": "03_sugerencias",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {"respuesta":{"ok":true,"data":{"id":"SUG_1796914800000","entidad":"SUGERENCIAS","accion":"sugerencia"}}},
+    {"respuesta":{"ok":false,"error":"Escribe la sugerencia antes de enviar.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Falta la firma de quien sugiere.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {"ok":true,"data":{"id":"SUG_1796914860000","entidad":"SUGERENCIAS","accion":"sugerencia"}},
+      "nota": "firma ajena: Django rechaza"
+    },
+    {
+      "respuesta": {"ok":true,"data":{"id":"SUG_1796914920000","entidad":"SUGERENCIAS","accion":"sugerencia"}},
+      "nota": "texto que no es texto: Django rechaza"
+    },
+    {
+      "respuesta": {"ok":true,"data":{"id":"SUG_1796914980000","entidad":"SUGERENCIAS","accion":"sugerencia"}},
+      "nota": "Diego corta a 1000"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "id": "SUG_1796914980000",
+            "ts": "2026-12-10 12:03:00",
+            "firma": "KD2",
+            "texto": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "estado": "nueva",
+            "nota": ""
+          },
+          {"id":"SUG_1796914920000","ts":"2026-12-10 12:02:00","firma":"KU1","texto":"12345","estado":"nueva","nota":""},
+          {
+            "id": "SUG_1796914860000",
+            "ts": "2026-12-10 12:01:00",
+            "firma": "KD2",
+            "texto": "Idea a nombre de otro",
+            "estado": "nueva",
+            "nota": ""
+          },
+          {
+            "id": "SUG_1796914800000",
+            "ts": "2026-12-10 12:00:00",
+            "firma": "KU1",
+            "texto": "Idea inventada: un botón para copiar la nota",
+            "estado": "nueva",
+            "nota": ""
+          }
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {"id":"SUG_1796914800000","estado":"aplicada","entidad":"SUGERENCIAS","accion":"estado sugerencia"}
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {"id":"SUG_1796914980000","estado":"descartada","entidad":"SUGERENCIAS","accion":"estado sugerencia"}
+      }
+    },
+    {"respuesta":{"ok":false,"error":"Estado desconocido: otra","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Sugerencia no encontrada.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "id": "SUG_1796914980000",
+            "ts": "2026-12-10 12:03:00",
+            "firma": "KD2",
+            "texto": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "estado": "descartada",
+            "nota": "Nota de coordinación inventada"
+          },
+          {"id":"SUG_1796914920000","ts":"2026-12-10 12:02:00","firma":"KU1","texto":"12345","estado":"nueva","nota":""},
+          {
+            "id": "SUG_1796914860000",
+            "ts": "2026-12-10 12:01:00",
+            "firma": "KD2",
+            "texto": "Idea a nombre de otro",
+            "estado": "nueva",
+            "nota": ""
+          },
+          {
+            "id": "SUG_1796914800000",
+            "ts": "2026-12-10 12:00:00",
+            "firma": "KU1",
+            "texto": "Idea inventada: un botón para copiar la nota",
+            "estado": "aplicada",
+            "nota": ""
+          }
+        ]
+      }
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_SUGERENCIA","ENTIDAD":"SUGERENCIAS","ID_ENTIDAD":"SUG_1796914800000","PATIENT_ID":"","RESUMEN":"sugerencia"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_SUGERENCIA_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Escribe la sugerencia antes de enviar."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_SUGERENCIA_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Falta la firma de quien sugiere."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:01:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_SUGERENCIA","ENTIDAD":"SUGERENCIAS","ID_ENTIDAD":"SUG_1796914860000","PATIENT_ID":"","RESUMEN":"sugerencia"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:02:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_SUGERENCIA","ENTIDAD":"SUGERENCIAS","ID_ENTIDAD":"SUG_1796914920000","PATIENT_ID":"","RESUMEN":"sugerencia"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:03:00","USUARIO_EMAIL":"kine.dos@inventado.test","FIRMA":"KD2","ACCION":"GUARDAR_SUGERENCIA","ENTIDAD":"SUGERENCIAS","ID_ENTIDAD":"SUG_1796914980000","PATIENT_ID":"","RESUMEN":"sugerencia"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:03:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"SET_SUGERENCIA_ESTADO","ENTIDAD":"SUGERENCIAS","ID_ENTIDAD":"SUG_1796914800000","PATIENT_ID":"","RESUMEN":"estado sugerencia"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:03:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"SET_SUGERENCIA_ESTADO","ENTIDAD":"SUGERENCIAS","ID_ENTIDAD":"SUG_1796914980000","PATIENT_ID":"","RESUMEN":"estado sugerencia"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:03:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"SET_SUGERENCIA_ESTADO_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"SUG_1796914800000","PATIENT_ID":"","RESUMEN":"Estado desconocido: otra"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:03:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"SET_SUGERENCIA_ESTADO_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"SUG_no_existe","PATIENT_ID":"","RESUMEN":"Sugerencia no encontrada."}
+      ],
+      "NOTIFICACIONES": [],
+      "SUGERENCIAS": [
+        {"ID":"SUG_1796914800000","TIMESTAMP":"2026-12-10 12:00:00","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","TEXTO":"Idea inventada: un botón para copiar la nota","ESTADO":"aplicada","NOTA_COORD":""},
+        {"ID":"SUG_1796914860000","TIMESTAMP":"2026-12-10 12:01:00","FIRMA":"KD2","AUTOR_EMAIL":"kine.uno@inventado.test","TEXTO":"Idea a nombre de otro","ESTADO":"nueva","NOTA_COORD":""},
+        {"ID":"SUG_1796914920000","TIMESTAMP":"2026-12-10 12:02:00","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","TEXTO":"12345","ESTADO":"nueva","NOTA_COORD":""},
+        {"ID":"SUG_1796914980000","TIMESTAMP":"2026-12-10 12:03:00","FIRMA":"KD2","AUTOR_EMAIL":"kine.dos@inventado.test","TEXTO":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","ESTADO":"descartada","NOTA_COORD":"Nota de coordinación inventada"}
+      ]
+    },
+    "propiedades": {}
+  }
+}

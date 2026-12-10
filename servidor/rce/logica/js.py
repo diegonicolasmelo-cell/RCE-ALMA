@@ -34,8 +34,8 @@ def numero(n) -> str:
     digitos = (entero + fraccion).lstrip("0")
     # n de la especificación: posición del punto decimal respecto de los dígitos significativos.
     pos = len(entero) + (int(exponente) if exponente else 0)
-    if entero == "0":
-        pos -= len(fraccion) - len(fraccion.lstrip("0"))
+    if entero == "0":   # 0.x: el cero de la izquierda no es una cifra significativa (0.9 → pos 0, no 1)
+        pos = (int(exponente) if exponente else 0) - (len(fraccion) - len(fraccion.lstrip("0")))
     digitos = digitos.rstrip("0") or "0"
     k = len(digitos)
     if k <= pos <= 21:

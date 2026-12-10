@@ -50,8 +50,8 @@ def test_2a_2b_y_2c_enteras_y_las_demas_pendientes():
     pend = registro.pendientes()
     assert "2a" not in pend and "2b" not in pend and "2c" not in pend
     assert set(registro.portadas()) == (set(registro.FAMILIAS["2a"][1]) | set(registro.FAMILIAS["2b"][1])
-                                        | set(registro.FAMILIAS["2c"][1]))
-    assert sum(len(v) for v in pend.values()) == 62
+                                        | set(registro.FAMILIAS["2c"][1]) | {"GUARDAR_EVOLUCION", "ANULAR_EVENTO"})
+    assert sum(len(v) for v in pend.values()) == 60
 
 
 def test_no_se_registra_una_accion_que_api_gs_no_tiene():

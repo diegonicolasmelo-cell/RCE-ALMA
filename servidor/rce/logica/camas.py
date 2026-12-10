@@ -110,7 +110,7 @@ def stat_iso(x) -> str:
     return js.texto(x)[:10]
 
 
-_FLOTANTE = re.compile(r"^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
+_FLOTANTE = re.compile(r"^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?", re.ASCII)
 
 
 def flotante(x):

@@ -313,8 +313,8 @@ def a_numero_js(x) -> float:
             return float("inf")
         if t == "-Infinity":
             return float("-inf")
-        if any(ch.isalpha() and ch not in "eE" for ch in t) or "_" in t:
-            return float("nan")
+        if any(ch.isalpha() and ch not in "eE" for ch in t) or "_" in t or not t.isascii():
+            return float("nan")   # Number() de JS solo lee dígitos ASCII (float() de Python acepta «٣»)
         return float(t)
     except ValueError:
         return float("nan")

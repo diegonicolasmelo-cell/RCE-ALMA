@@ -135,10 +135,10 @@ def get_plantillas(datos, ctx, ahora):
 @accion("PLANTILLA_GUARDAR", auditada=True)
 @_con_topes
 def plantilla_guardar(datos, ctx, ahora):
-    return plantillas.guardar(datos, ahora)
+    return plantillas.guardar(datos, ahora, ctx)
 
 
 @accion("PLANTILLA_RETIRAR", auditada=True)
 @_con_topes
 def plantilla_retirar(datos, ctx, ahora):
-    return plantillas.desactivar(datos, ahora)
+    return plantillas.desactivar(datos, ahora, ctx)

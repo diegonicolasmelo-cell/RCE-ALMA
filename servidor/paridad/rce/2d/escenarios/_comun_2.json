@@ -1,0 +1,25 @@
+{
+  "nombre": "_comun_2",
+  "descripcion": "Base de GUARDAR_EVOLUCION y ANULAR_EVENTO (familia 2d, parte 2): un kinesiólogo de turno (tok-kine1 → KU1) y dos camas ocupadas con pacientes inventados (cama 1 en VM por TOT, cama 2 respirando aire ambiente).",
+  "reloj": {"fecha": "2026-12-10", "hora": "12:00"},
+  "tokens": {
+    "tok-kine1": {"email": "kine.uno@inventado.test", "aud": "cliente-inventado.apps.test"}
+  },
+  "siembra": {
+    "KINESIOLOGOS": [
+      {"FIRMA": "KU1", "NOMBRE": "Kine Uno Inventada", "EMAIL": "kine.uno@inventado.test", "ACTIVO": true}
+    ],
+    "CAMAS_ESTADO": [
+      {"ID_CAMA": "1", "OCUPADA": true, "STATUS_CAMA": "Ocupada", "PATIENT_ID": "pid-inventado-1",
+       "COD_PACIENTE": "011226Aalfa60", "NOMBRE": "Ana Alfa Inventada", "EDAD": 60, "SEXO": "F",
+       "DIAGNOSTICO": "Neumonía inventada", "FECHA_INGRESO": "2026-12-01", "TS_INGRESO": "2026-12-01 10:00",
+       "VIA_AEREA": "TOT", "SOPORTE": "VM", "MODO": "ACVC", "FECHA_INICIO_SOPORTE": "2026-12-01",
+       "TS_INICIO_SOPORTE": "2026-12-01 10:00", "FECHA_INICIO_VA": "2026-12-01", "TS_INICIO_VA": "2026-12-01 10:00",
+       "TOT_NUMERO": "7.5", "TOT_CM_LABIO": "22", "TALLA_CM": 165, "PESO_IDEAL_KG": 57},
+      {"ID_CAMA": "2", "OCUPADA": true, "STATUS_CAMA": "Ocupada", "PATIENT_ID": "pid-inventado-2",
+       "COD_PACIENTE": "051226Bbeta70", "NOMBRE": "Beto Beta Inventado", "EDAD": 70, "SEXO": "M",
+       "DIAGNOSTICO": "EPOC inventado", "FECHA_INGRESO": "2026-12-05", "TS_INGRESO": "2026-12-05 15:00",
+       "VIA_AEREA": "Natural", "SOPORTE": "Ambiente"}
+    ]
+  }
+}

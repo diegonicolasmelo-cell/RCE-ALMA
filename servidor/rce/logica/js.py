@@ -11,7 +11,7 @@ from tens.formato import es_numero
 
 _MAX_SEGURO = 2 ** 53
 _INDICE = re.compile(r"^(0|[1-9][0-9]*)$")
-_ENTERO = re.compile(r"^[+-]?\d+")
+_ENTERO = re.compile(r"^[+-]?\d+", re.ASCII)
 # Espacios que quita String.prototype.trim y que parseInt salta al principio.
 _ESPACIOS_JS = "\t\n\v\f\r              " \
                "    　﻿"
@@ -34,8 +34,8 @@ def numero(n) -> str:
     digitos = (entero + fraccion).lstrip("0")
     # n de la especificación: posición del punto decimal respecto de los dígitos significativos.
     pos = len(entero) + (int(exponente) if exponente else 0)
-    if entero == "0":
-        pos -= len(fraccion) - len(fraccion.lstrip("0"))
+    if entero == "0":   # 0.x: el cero de la izquierda no es una cifra significativa (0.9 → pos 0, no 1)
+        pos = (int(exponente) if exponente else 0) - (len(fraccion) - len(fraccion.lstrip("0")))
     digitos = digitos.rstrip("0") or "0"
     k = len(digitos)
     if k <= pos <= 21:

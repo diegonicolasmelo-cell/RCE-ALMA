@@ -8,7 +8,13 @@
   ahí es VALIDACION. Diego los pasaría por `String()`; es una diferencia deliberada.
 - `ids`: campos de identificador (cama, archivo…) que aceptan texto o número, pero no booleano, objeto ni lista.
 
+Un número que no es finito (Infinity o 1e400 en el cuerpo: JSON.stringify de la pantalla nunca los manda) es
+VALIDACION en cualquier campo y a cualquier profundidad (revisión de seguridad del PR #51: antes respondía INTERNO).
+`profundidad_json` mide el anidamiento de un JSON que viene como texto (las columnas `*_JSON`) sin parsearlo.
+
 El mensaje nombra solo el campo de primer nivel (cortado a 40), nunca el valor."""
+import math
+
 from tens.formato import cortar_utf16, largo_utf16
 
 TOPE_GENERAL = 2000
@@ -25,6 +31,8 @@ def _excede(valor, tope: int, topes: dict, profundidad: int = 0) -> "str | None"
     """'largo' si algún texto pasa su tope, 'profundo' si el anidamiento pasa PROFUNDIDAD_MAX; None si está bien."""
     if isinstance(valor, str):
         return "largo" if largo_utf16(valor) > tope else None
+    if isinstance(valor, float) and not math.isfinite(valor):
+        return "infinito"
     if isinstance(valor, (dict, list)) and profundidad >= PROFUNDIDAD_MAX:
         return "profundo"
     if isinstance(valor, dict):
@@ -61,4 +69,28 @@ def revisar(datos: dict, topes: dict, solo_texto=frozenset(), ids=frozenset()) -
             return _err(f"El campo «{nombre}» trae un texto demasiado largo.")
         if motivo == "profundo":
             return _err(f"El campo «{nombre}» está anidado demasiado hondo.")
+        if motivo == "infinito":
+            return _err(f"El campo «{nombre}» trae un número que no es finito.")
     return None
+
+
+def profundidad_json(texto: str) -> int:
+    """El anidamiento máximo de corchetes y llaves de un texto JSON (lo que va dentro de comillas no cuenta)."""
+    hondo = maximo = 0
+    en_texto = escapado = False
+    for ch in texto:
+        if en_texto:
+            if escapado:
+                escapado = False
+            elif ch == "\\":
+                escapado = True
+            elif ch == '"':
+                en_texto = False
+        elif ch == '"':
+            en_texto = True
+        elif ch in "[{":
+            hondo += 1
+            maximo = max(maximo, hondo)
+        elif ch in "]}":
+            hondo -= 1
+    return maximo

@@ -37,6 +37,9 @@ const EXTRA_GS = ["infra_lock.gs", "infra_log.gs", "infra_auth.gs", "svc_plantil
   "svc_docs.gs"];
 // Funciones sueltas de archivos que no se cargan enteros (mantenimiento.gs trae utilidades de editor).
 const EXTRA_FUNCIONES = { "mantenimiento.gs": ["_cierreDatosAnio", "avisoCierreAnio"] };
+// svc_rem_plantilla.gs (familia 2i-2): solo constantes. Sus `const` se cargan como `var` para que queden globales y
+// generarREM (evaluado por el simulador en otro eval) las vea.
+const PLANTILLA_REM = "svc_rem_plantilla.gs";
 // Hojas que siempre se vuelcan al final (además, cualquier otra que haya cambiado).
 const HOJAS_SIEMPRE = ["CONFIG", "AUDIT_LOG", "NOTIFICACIONES"];
 
@@ -156,6 +159,7 @@ function cargar() {
     EXTRA_FUNCIONES[archivo].forEach((n) => codigo.push(extraerFuncion(fuente, n)));
   }
   (0, eval)(codigo.join("\n;\n"));
+  (0, eval)(fs.readFileSync(path.join(V2, PLANTILLA_REM), "utf8").replace(/^const /gm, "var "));
   global.uid = (p) => (p || "ID") + "_" + idSim();
   // COL (esquema.gs, «derivados»): el simulador no carga esquema.gs y desegresarPaciente lo lee (familia 2c).
   global.COL = {};
@@ -227,6 +231,48 @@ function conTokens(v, anteriores) {
   return v;
 }
 
+// GENERAR_REM (familia 2i-2) además escribe la hoja visual REM_28 con SpreadsheetApp, que el simulador no tiene
+// (getActiveSpreadsheet lanza). Solo durante ese paso se pone un libro de mentira que acepta las llamadas de formato y
+// guarda los valores escritos: de ellos se graban, aparte de la respuesta (`hojaREM28` del paso), las filas de la
+// plantilla donde generarREM escribe cifras (_REM_POS). Django no hace la hoja; su prueba compara esas cifras.
+let HOJA_REM28 = null;
+function libroDeMentira() {
+  const hojas = {};
+  const rango = (fila) => new Proxy({}, { get: (_, m) => (...a) => {
+    if (m === "setValues" && hojas.REM_28 && hojas.REM_28._rango === fila) hojas.REM_28.valores = { fila, m: a[0] };
+    return rango(fila);
+  } });
+  const hoja = (nombre) => {
+    const h = { _filas: 1000, _cols: 26 };
+    return Object.assign(h, {
+      clear: () => {}, getMaxRows: () => h._filas, getMaxColumns: () => h._cols,
+      insertColumnsAfter: (x, n) => { h._cols += n; }, insertRowsAfter: (x, n) => { h._filas += n; },
+      getRange: (fila) => { h._rango = fila; return rango(fila); },
+      setColumnWidth: () => {}, setRowHeights: () => {}, setFrozenRows: () => {}, _nombre: nombre,
+    });
+  };
+  return {
+    flush: () => {},
+    BorderStyle: { SOLID_MEDIUM: "SOLID_MEDIUM", DOUBLE: "DOUBLE" },
+    getActiveSpreadsheet: () => ({
+      getSheetByName: (n) => hojas[n] || null,
+      insertSheet: (n) => (hojas[n] = hoja(n)),
+    }),
+    _hojas: hojas,
+  };
+}
+function cifrasREM28(libro) {
+  const h = libro._hojas.REM_28;
+  if (!h || !h.valores) return null;
+  const P = global._REM_POS, F0 = global._REM_TPL_FILA0;
+  const filas = [P.totalIng, P.pti, P.egAlta, P.egFallece, P.b2Kine, P.b2Total, P.b3Kine, P.b3Total, P.b4Kine,
+    P.b4Total, P.b6Fisio, P.b6Ejerc, P.b6Educ, P.b6Resp, P.b6Total]
+    .concat(Object.keys(P.diag).map((d) => P.diag[d]), Object.keys(P.cod).map((c) => P.cod[c]));
+  const out = {};
+  filas.sort((a, b) => a - b).forEach((f) => { out[String(f)] = h.valores.m[f - F0]; });
+  return out;
+}
+
 function ejecutarPaso(paso, S, anteriores) {
   fijarReloj(paso.reloj);
   CANDADO.intentos = 0;
@@ -249,7 +295,14 @@ function ejecutarPaso(paso, S, anteriores) {
       // El simulador guarda CONFIG en un mapa y deja la hoja vacía; obtenerHistoricos lee la hoja: se refleja el mapa.
       S.DB.CONFIG = Object.keys(S.CONFIG).map((k) => ({ CLAVE: k, VALOR: S.CONFIG[k] }));
       const datos = paso.datos === undefined ? {} : conTokens(paso.datos, anteriores || []);
-      const r = global.api(paso.api, datos, paso.token === undefined ? null : paso.token);
+      const sheetsSim = global.SpreadsheetApp;
+      const libro = paso.api === "GENERAR_REM" ? libroDeMentira() : null;
+      if (libro) global.SpreadsheetApp = libro;
+      let r;
+      try { r = global.api(paso.api, datos, paso.token === undefined ? null : paso.token); } finally {
+        global.SpreadsheetApp = sheetsSim;
+        if (libro) HOJA_REM28 = cifrasREM28(libro);
+      }
       return r === undefined ? { _sinRespuesta: true } : JSON.parse(JSON.stringify(r));
     }
     throw new Error("paso sin acción");
@@ -323,7 +376,9 @@ function ejecutar(familia, nombre) {
   try {
     const crudas = [];
     (esc.pasos || []).forEach((p) => {
+      HOJA_REM28 = null;
       const r = { respuesta: ejecutarPaso(p, S, crudas) };
+      if (HOJA_REM28) r.hojaREM28 = HOJA_REM28;
       crudas.push(r.respuesta);
       if (p.nota) r.nota = p.nota;
       pasos.push(r);

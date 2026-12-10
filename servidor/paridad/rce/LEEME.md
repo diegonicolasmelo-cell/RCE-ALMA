@@ -76,3 +76,15 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 1_lecturas | GET_EVOLUCION (sin turno, por clave, por episodio con espacios e id numérico, archivada, ambigua, inexistente, sin sesión), GET_EVOLUCION_PREVIA (previa de Día, racha de válvula de fonación, sin turno), GET_EVOLUCIONES_RECIENTES (límites 2, sin límite, «abc», -1, «3», 0), GET_EVOS_DEL_DIA, GET_REINTUB_N |
 | 1_evo_turno | GET_EVO_TURNO: cama rotada, previa, pronación abierta y su cierre con supino, controles y eventos del celular del turno, cama sin evoluciones, episodio solo con eventos, sin turno, token desconocido |
 | 1_plantillas | GET_PLANTILLAS, PLANTILLA_GUARDAR (validaciones, comodines, crear, editar, ajena, inexistente, de la unidad sin y con sesión de coordinación), PLANTILLA_RETIRAR (inexistente, ajena, propia, de la unidad sin y con sesión) |
+
+## Cobertura de la familia 2i, parte 2 (carpeta `2i-2/`, 3 escenarios, 15 pasos)
+
+GENERAR_REM además escribe la hoja visual REM_28 con SpreadsheetApp: el oráculo carga `svc_rem_plantilla.gs` y, solo
+durante ese paso, pone un libro de mentira; las cifras que Diego escribe en la hoja se graban aparte (`hojaREM28` del
+paso, filas de `_REM_POS`) y las compara `rce/api/pruebas/test_rem.py`, no el corredor de paridad.
+
+| Escenario | Acciones |
+|---|---|
+| 01_rem_validacion | GENERAR_REM: sin sesión, año/mes faltantes o mal escritos, mes 13 (diferencia deliberada), números, espacios, mes vacío |
+| 02_rem_mes | GENERAR_REM con activos y egresados: ingresos y excluidos, egresos (fallecimiento, óbito, sin motivo, PCR), B.2/B.3/B.4/B.6, PTO, vía aérea, conciliación; el mismo mes dos veces y octubre |
+| 03_auditoria | GET_AUDITORIA: huecos, transiciones sin evento, evaluaciones, PVE, clones, textos a mano, cortes de CONFIG, orden de camas |

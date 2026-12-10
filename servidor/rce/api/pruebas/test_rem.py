@@ -1,0 +1,277 @@
+"""Pruebas propias de la familia 2i, parte 2 (GENERAR_REM y GET_AUDITORIA) que la paridad no cubre: las cifras de la
+hoja visual REM_28 contra lo que escribió el código de Diego, el texto (solo cambia la última línea), registro de
+accesos, topes, candado, firma de la sesión, idempotencia y bordes de las auxiliares. Todo inventado (@inventado.test).
+"""
+import logging
+from contextlib import contextmanager
+
+import pytest
+
+from rce.api.pruebas import paridad
+from rce.api.pruebas.test_despachador import KINE, con_bases, pedir, sesion  # noqa: F401 — fixtures
+from rce.enrutador import ALIAS
+from rce.logica import auditoria_calidad, candado, rem, repo
+from rce.models import RegistroAcceso
+
+P1, P2 = "pid-inventado-1", "pid-inventado-2"
+NOMBRE1 = "Paciente Inventado Uno"
+ULTIMA_DIEGO = "✅ Hoja «REM_28» actualizada en la planilla con el detalle por sexo, edad y diagnóstico."
+
+
+def _accesos():
+    return list(RegistroAcceso.objects.using(ALIAS).values_list("quien", "accion", "episodios"))
+
+
+@pytest.fixture
+def unidad(db):
+    for i in range(1, 4):
+        repo.insertar("CAMAS_ESTADO", {"ID_CAMA": str(i), "OCUPADA": False})
+    repo.escribir_fila("CAMAS_ESTADO", repo.buscar_fila("CAMAS_ESTADO", "ID_CAMA", "1"), {
+        "ID_CAMA": "1", "OCUPADA": True, "PATIENT_ID": P1, "NOMBRE": NOMBRE1, "FECHA_INGRESO": "2026-11-05",
+        "EDAD": 45, "SEXO": "F", "DIAG_REM": "ACV"})
+    repo.insertar("EVOLUCIONES", {"ID_EVOLUCION": "CAMA_1_2026-11-05-Dia", "ID_CAMA": "1", "PATIENT_ID": P1,
+                                  "TURNO_KEY": "2026-11-05-Dia", "FECHA": "2026-11-05", "TURNO": "Dia",
+                                  "ES_INGRESO": True, "RESP_KTR_CANT": 2})
+    repo.insertar("EVOLUCIONES", {"ID_EVOLUCION": "CAMA_1_2026-11-06-Dia", "ID_CAMA": "1", "PATIENT_ID": P1,
+                                  "TURNO_KEY": "2026-11-06-Dia", "FECHA": "2026-11-06", "TURNO": "Dia",
+                                  "EVAL_T_MRC": 40})
+
+
+# --- Registro ----------------------------------------------------------------------------------------------------------
+
+def test_registradas_como_diego_mas_identidad():
+    from rce.api import registro
+    p = registro.portadas()
+    assert p["GENERAR_REM"].auditada and p["GENERAR_REM"].identidad
+    assert not p["GET_AUDITORIA"].auditada and p["GET_AUDITORIA"].identidad
+
+
+# --- Hoja REM_28: las cifras de Diego, celda a celda -------------------------------------------------------------------
+
+@con_bases
+@pytest.mark.parametrize("nombre", ["01_rem_validacion", "02_rem_mes"])
+def test_cifras_rem28_iguales_a_la_hoja_que_escribe_diego(client, nombre):
+    esc, grab = paridad.cargar("2i-2", nombre)
+    with paridad.corrida(esc) as ctx:
+        paridad.sembrar(ctx)
+        obtenidas = paridad.ejecutar(ctx, client)
+    comparadas = 0
+    for paso, o in zip(grab["pasos"], obtenidas):
+        hoja = paso.get("hojaREM28")
+        if not hoja or not o.get("ok"):
+            continue
+        for (fila, col), valor in rem.celdas_rem28(o["data"]["rem28"]).items():
+            assert hoja[str(fila)][col - 1] == valor, (nombre, fila, col)
+            comparadas += 1
+        assert set(hoja) == {str(f) for f, _ in rem.celdas_rem28(o["data"]["rem28"])}
+    assert comparadas >= 2 * 801   # 801 casillas por REM generado; al menos dos pasos en cada escenario
+
+
+@con_bases
+@pytest.mark.parametrize("nombre", ["01_rem_validacion", "02_rem_mes"])
+def test_texto_rem_solo_cambia_la_ultima_linea(client, nombre):
+    esc, grab = paridad.cargar("2i-2", nombre)
+    with paridad.corrida(esc) as ctx:
+        paridad.sembrar(ctx)
+        obtenidas = paridad.ejecutar(ctx, client)
+    vistos = 0
+    for paso, o in zip(grab["pasos"], obtenidas):
+        g = paso["respuesta"]
+        if g.get("ok") and o.get("ok"):
+            a, b = g["data"]["textoREM"].split("\n"), o["data"]["textoREM"].split("\n")
+            assert a[:-1] == b[:-1] and a[-1] == ULTIMA_DIEGO and "no se genera" in b[-1]
+            vistos += 1
+    assert vistos >= 2
+
+
+def test_celdas_rem28_cubren_todas_las_casillas_de_diego():
+    vacio = {"T": 0, "H": 0, "M": 0, **{r + s: 0 for r in rem.RANGOS for s in "HM"}}
+    r28 = {"A": {"ingresos": vacio, "pti": vacio, "porDiagnostico": {d: vacio for d in rem.DIAGS},
+                 "egresosAlta": vacio, "egresosFallecimiento": vacio},
+           "B2": vacio, "B3": vacio, "B4": vacio,
+           "B6": {"fisioterapia": 0, "ejercicios": 0, "educacion": 0, "respiratoria": 0, "total": 0},
+           "codigos": {c: {"actividades": 0, "beneficiarios": 0} for c in rem.CODIGOS}}
+    celdas = rem.celdas_rem28(r28)
+    # filaA: 3 + 28 + 1 = 32 celdas × 21 filas; filaB: 1 + 14 + 1 = 16 × 6; B.6: 5; códigos: 4 × 7.
+    assert len(celdas) == 32 * 21 + 16 * 6 + 5 + 4 * 7
+
+
+# --- Escritura: firma de la sesión, idempotencia, candado, topes -------------------------------------------------------
+
+@con_bases
+def test_generar_rem_firma_de_la_sesion_y_misma_fila(pedir, sesion, unidad):
+    datos = {"anio": "2026", "mes": "11", "email": "otro@inventado.test", "firmaKine": "KU1",
+             "GENERADO_POR": "otro@inventado.test"}
+    r1 = pedir("GENERAR_REM", datos, token=sesion)
+    r2 = pedir("GENERAR_REM", datos, token=sesion)
+    assert r1["ok"] and r2["ok"] and r1["data"]["ingresos"] == 1 and r1["data"]["evalIntermedia"] == 1
+    filas = repo.leer("ESTADISTICAS_REM")
+    assert len(filas) == 1 and filas[0]["MES"] == "2026-11" and filas[0]["GENERADO_POR"] == KINE
+    assert filas[0]["INGRESOS"] == 1 and filas[0]["SUM_KTR"] == 2 and filas[0]["KTR_PROM"] == 1
+    auditoria = [(f["ACCION"], f["USUARIO_EMAIL"]) for f in repo.leer("AUDIT_LOG")]
+    assert auditoria == [("GENERAR_REM", KINE)] * 2
+
+
+@con_bases
+@pytest.mark.parametrize("mes", ["0", "00", "13", "99"])
+def test_mes_fuera_de_1_a_12_se_rechaza_sin_escribir(pedir, sesion, unidad, mes):
+    r = pedir("GENERAR_REM", {"anio": "2026", "mes": mes}, token=sesion)
+    assert r == {"ok": False, "codigo": "VALIDACION", "error": "Indica año y mes válidos."}
+    assert repo.leer("ESTADISTICAS_REM") == []
+    assert [f["ACCION"] for f in repo.leer("AUDIT_LOG")] == ["GENERAR_REM_RECHAZADO"]
+
+
+@con_bases
+@pytest.mark.parametrize("datos, error", [
+    ({"anio": {"x": 1}, "mes": "11"}, "El campo «anio» debe ser texto o número."),
+    ({"anio": "2026", "mes": [11]}, "El campo «mes» debe ser texto o número."),
+    ({"anio": "2026", "mes": True}, "El campo «mes» debe ser texto o número."),
+    ({"anio": "2" * 11, "mes": "11"}, "El campo «anio» pasa de 10 caracteres."),
+])
+def test_topes_y_tipos(pedir, sesion, unidad, datos, error):
+    assert pedir("GENERAR_REM", datos, token=sesion) == {"ok": False, "codigo": "VALIDACION", "error": error}
+    assert repo.leer("ESTADISTICAS_REM") == [] and _accesos() == []
+
+
+@con_bases
+def test_candado_ocupado_no_escribe(pedir, sesion, unidad, monkeypatch):
+    @contextmanager
+    def ocupado(nombre, espera_s=30):
+        raise candado.Ocupado(nombre)
+        yield
+
+    monkeypatch.setattr(candado, "bajo_candado", ocupado)
+    r = pedir("GENERAR_REM", {"anio": "2026", "mes": "11"}, token=sesion)
+    assert r["ok"] is False and r["codigo"] == "LOCK_TIMEOUT"
+    assert repo.leer("ESTADISTICAS_REM") == [] and _accesos() == []
+
+
+@con_bases
+def test_un_fallo_al_escribir_no_se_traga_ni_deja_nombres_en_el_log(pedir, sesion, unidad, monkeypatch, caplog):
+    def falla(*a, **k):
+        raise RuntimeError(NOMBRE1)
+
+    monkeypatch.setattr(repo, "upsert", falla)
+    with caplog.at_level(logging.DEBUG):
+        r = pedir("GENERAR_REM", {"anio": "2026", "mes": "11"}, token=sesion)
+    assert r == {"ok": False, "codigo": "INTERNO", "error": "generarREM: RuntimeError"}
+    assert NOMBRE1 not in caplog.text and repo.leer("ESTADISTICAS_REM") == []
+
+
+# --- Registro de accesos y nada de identidad fuera de la respuesta -----------------------------------------------------
+
+@con_bases
+def test_generar_rem_con_nombres_deja_registro_de_acceso(pedir, sesion, unidad):
+    r = pedir("GENERAR_REM", {"anio": "2026", "mes": "11"}, token=sesion)
+    assert r["data"]["detalle"]["ingresos"]["filas"][0]["nombre"] == NOMBRE1
+    assert _accesos() == [(KINE, "rce:GENERAR_REM", [P1])]
+    pedir("GENERAR_REM", {"anio": "2026", "mes": "05"}, token=sesion)       # mes sin filas: sin nombres, sin fila
+    assert len(_accesos()) == 1
+    for hoja in ("AUDIT_LOG", "ESTADISTICAS_REM"):
+        assert NOMBRE1 not in str(repo.leer(hoja))
+
+
+@con_bases
+def test_auditoria_deja_registro_de_las_camas_con_hallazgos(pedir, sesion, unidad):
+    repo.escribir_fila("CAMAS_ESTADO", repo.buscar_fila("CAMAS_ESTADO", "ID_CAMA", "2"), {
+        "ID_CAMA": "2", "OCUPADA": True, "PATIENT_ID": P2, "FECHA_INGRESO": "2026-12-10"})   # sin hallazgos
+    r = pedir("GET_AUDITORIA", {}, token=sesion)
+    assert r["ok"] and [f["cama"] for f in r["data"]["filas"]] == ["1"] and r["data"]["filas"][0]["nombre"] == NOMBRE1
+    assert _accesos() == [(KINE, "rce:GET_AUDITORIA", [P1])]
+    assert repo.leer("AUDIT_LOG") == []
+
+
+@con_bases
+def test_detalle_recortado_registra_solo_lo_que_sale(db):
+    det = rem._Detalle()
+    for i in range(305):
+        det.add("x", {"cama": "", "nombre": f"N{i}", "fecha": f"2026-11-{i % 28 + 1:02d}"}, f"pid-inventado-{i}")
+    det.add("x", {"cama": "4", "nombre": "(sin nombre)", "fecha": "2026-11-01"}, "")
+    entregados = []
+    out = det.cerrar(300, entregados)
+    assert out["x"]["n"] == 306 and out["x"]["recortada"] and len(out["x"]["filas"]) == 300
+    assert len(entregados) == 299 and all(e.startswith("pid-inventado-") for e in entregados)
+
+
+# --- Auxiliares ------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("key, siguiente", [
+    ("2026-12-10-Dia", "2026-12-10-Noche"),
+    ("2026-11-30-Noche", "2026-12-01-Dia"),
+    ("2026-12-31-Noche", "2027-01-01-Dia"),
+    ("2028-02-28-Noche", "2028-02-29-Dia"),
+    ("basura", "NaN-aN-aN-Dia"),
+    ("2026-13-01-Noche", "2027-01-02-Dia"),
+])
+def test_turno_siguiente_como_js(key, siguiente):
+    assert auditoria_calidad.turno_siguiente(key) == siguiente
+
+
+@pytest.mark.parametrize("anio, mm, texto", [("2026", "07", "julio de 2026"), ("2027", "01", "enero de 2027"),
+                                             ("0050", "12", "diciembre de 1950")])
+def test_nombre_mes(anio, mm, texto):
+    assert rem.nombre_mes(anio, mm) == texto
+
+
+@pytest.mark.parametrize("edad, rango", [(14, ""), ("15", "15-19"), (19.9, "15-19"), ("57 años", "55-59"),
+                                         (79, "75-79"), (80, "80+"), ("", ""), (None, "")])
+def test_rango(edad, rango):
+    assert rem.rango(edad) == rango
+
+
+@pytest.mark.parametrize("x, sexo", [("M", "H"), ("masculino", "H"), (" f", "M"), ("Femenino", "M"), ("", ""),
+                                     (None, ""), ("X", "")])
+def test_sexo(x, sexo):
+    assert rem.sexo(x) == sexo
+
+
+# --- Guardia de Diego build/checks/rem.js (su fixture y sus cifras esperadas, celda a celda) -------------------------
+
+@con_bases
+def test_guardia_rem_js_de_diego():
+    from datetime import datetime, timezone
+    repo.insertar("CAMAS_ESTADO", {"ID_CAMA": "1", "PATIENT_ID": "p1", "EDAD": 45, "SEXO": "M", "DIAG_REM": "ACV",
+                                   "OCUPADA": True})
+    for a in ({"ID_ARCHIVO": "A2", "PATIENT_ID": "p2", "EDAD": 82, "SEXO": "F", "FECHA_EGRESO": "2026-07-10",
+               "MOTIVO_EGRESO": "Traslado a sala"},
+              {"ID_ARCHIVO": "A3", "PATIENT_ID": "p3", "EDAD": 60, "SEXO": "M", "DIAG_REM": "COVID-19",
+               "FECHA_EGRESO": "2026-07-20", "MOTIVO_EGRESO": "Fallecimiento"}):
+        repo.insertar("ARCHIVO_PACIENTES", a)
+    for e in (
+        {"PATIENT_ID": "p1", "FECHA": "2026-07-02", "TURNO_KEY": "2026-07-02-Dia", "ES_INGRESO": True,
+         "KTM_REALIZADA": True, "KTM_NIVEL_KTR": 2, "KTM_CANT": 1, "RESP_KTR_CANT": 2, "EVAL_T_MRC": 40,
+         "VENT_SOPORTE": "VM"},
+        {"PATIENT_ID": "p1", "FECHA": "2026-07-03", "TURNO_KEY": "2026-07-03-Dia", "KTM_REALIZADA": True,
+         "KTM_NIVEL_KTR": 4, "RESP_KTR_CANT": 3, "EVAL_T_FSS": 28, "KTM_EMS": True, "EDU_REALIZADA": True,
+         "KTM_IMT": True, "VENT_SOPORTE": "VM"},
+        {"PATIENT_ID": "p1", "FECHA": "2026-07-03", "TURNO_KEY": "2026-07-03-Noche", "KTM_REALIZADA": True,
+         "KTM_NIVEL_KTR": 4, "KTM_CANT": 2, "RESP_KTR_CANT": 1, "EVAL_T_PIM": 30, "VENT_SOPORTE": "VNI"},
+        {"PATIENT_ID": "p1", "FECHA": "2026-07-04", "TURNO_KEY": "2026-07-04-Dia", "KTM_REALIZADA": True,
+         "KTM_NIVEL_KTR": 5, "TQT_CAMBIO": True, "INTUB_OCURRIO": True},
+    ):
+        repo.insertar("EVOLUCIONES", {"ID_EVOLUCION": e["TURNO_KEY"], **e})
+    for e in (
+        {"PATIENT_ID": "p2", "FECHA": "2026-06-28", "TURNO_KEY": "2026-06-28-Dia", "ES_INGRESO": True, "PAC_EDAD": 82,
+         "PAC_SEXO": "F"},
+        {"PATIENT_ID": "p2", "FECHA": "2026-06-30", "TURNO_KEY": "2026-06-30-Dia", "KTM_REALIZADA": True,
+         "KTM_NIVEL_KTR": 4},
+        {"PATIENT_ID": "p2", "FECHA": "2026-07-01", "TURNO_KEY": "2026-07-01-Dia", "KTM_REALIZADA": True,
+         "KTM_NIVEL_KTR": 4, "RESP_KTR_CANT": 2},
+    ):
+        repo.insertar("EVOLUCIONES_ARCHIVO", {"ID_EVOLUCION": e["TURNO_KEY"], **e})
+    repo.insertar("REINTUBACIONES", {"ID_REINTUB": "R1", "PATIENT_ID": "p1", "FECHA": "2026-07-05"})
+
+    r = rem.generar_rem("2026", "7", email="x@inventado.test", ahora=datetime(2026, 8, 1, 15, tzinfo=timezone.utc),
+                        entregados=[])
+    assert r["ok"]
+    d = r["data"]
+    assert (d["ingresos"], d["egresosAlta"], d["egresosFallecimiento"], d["evalInicial"], d["evalIntermedia"]) == (
+        1, 1, 1, 1, 1)
+    assert (d["sumKTR"], d["sumKTM"], d["sesiones"], d["turnosEMS"], d["turnosEdu"], d["turnosIMT"]) == (8, 6, 14, 1, 1, 1)
+    assert (d["pto"], d["asistenciasVA"]) == (1, 4)
+    c = rem.celdas_rem28(d["rem28"])
+    assert (c[(27, 4)], c[(28, 4)], c[(29, 4)], c[(29, 19)], c[(27, 36)]) == (1, 1, 1, 1, 1)
+    assert (c[(57, 4)], c[(59, 4)], c[(67, 4)], c[(79, 4)], c[(90, 4)], c[(90, 25)]) == (1, 1, 1, 1, 14, 14)
+    assert (c[(100, 4)], c[(120, 4)]) == (6, 9)
+    assert [c[(129, k)] for k in (5, 6, 7, 10)] == [1, 1, 1, 1]
+    assert (c[(174, 5)], c[(174, 6)], c[(170, 5)]) == (1, 1, 4)

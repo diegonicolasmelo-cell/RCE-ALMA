@@ -1,0 +1,138 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2f",
+  "escenario": "04_identidad",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {"respuesta":{"ok":true,"data":{"token":"«id»","firma":"MCC","minutos":30,"debeCambiarClave":false}}},
+    {"respuesta":{"ok":true,"data":{"id":"ntf_«id»"}},"nota":"RUT con espacios y sin DV: Django rechaza"},
+    {"respuesta":{"ok":true,"data":{"id":"ntf_«id»"}},"nota":"nombre en otro orden: Django rechaza"},
+    {"respuesta":{"ok":true,"data":{"id":"ntf_«id»"}},"nota":"egreso reciente: Django rechaza"},
+    {"respuesta":{"ok":true,"data":{"id":"ntf_«id»"}},"nota":"legítimo: pasa igual"},
+    {
+      "respuesta": {"ok":true,"data":{"id":"SUG_1796915100000","entidad":"SUGERENCIAS","accion":"sugerencia"}},
+      "nota": "RUT de ancho completo: Django rechaza"
+    },
+    {
+      "respuesta": {"ok":true,"data":{"id":"SUG_1796915160000","entidad":"SUGERENCIAS","accion":"sugerencia"}},
+      "nota": "legítima: pasa igual"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {"id":"SUG_1796915160000","estado":"aplicada","entidad":"SUGERENCIAS","accion":"estado sugerencia"}
+      },
+      "nota": "nombre en la nota: Django rechaza"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {"id":"SUG_1796915160000","estado":"considerada","entidad":"SUGERENCIAS","accion":"estado sugerencia"}
+      },
+      "nota": "nota cortada en 500 unidades UTF-16: igual"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          {
+            "id": "SUG_1796915160000",
+            "ts": "2026-12-10 12:06:00",
+            "firma": "KU1",
+            "texto": "Idea: que la cama 12 muestre a las 08:00 la dosis de 1.000 mg",
+            "estado": "considerada",
+            "nota": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+          },
+          {
+            "id": "SUG_1796915100000",
+            "ts": "2026-12-10 12:05:00",
+            "firma": "KU1",
+            "texto": "Idea: el RUT １２.３４５.６７８-５ no se ve",
+            "estado": "nueva",
+            "nota": ""
+          }
+        ]
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "notifs": [
+            {
+              "ID_NOTIF": "ntf_«id»",
+              "TS": "2026-12-10 12:04:00",
+              "FECHA": "2026-12-10",
+              "TIPO": "coord",
+              "TITULO": "📣 Aviso de coordinación",
+              "DETALLE": "Reunión en la cama 1 a las 08:00 del 10-12-2026; dosis 1.000 mg, PEEP 8",
+              "REF_CAMA": "",
+              "AUTOR": "MCC",
+              "ORIGEN_ID": ""
+            },
+            {
+              "ID_NOTIF": "ntf_«id»",
+              "TS": "2026-12-10 12:03:00",
+              "FECHA": "2026-12-10",
+              "TIPO": "coord",
+              "TITULO": "📣 Aviso de coordinación",
+              "DETALLE": "Cuatro Egresada volvió a control",
+              "REF_CAMA": "",
+              "AUTOR": "MCC",
+              "ORIGEN_ID": ""
+            },
+            {
+              "ID_NOTIF": "ntf_«id»",
+              "TS": "2026-12-10 12:02:00",
+              "FECHA": "2026-12-10",
+              "TIPO": "coord",
+              "TITULO": "📣 Aviso de coordinación",
+              "DETALLE": "Ojo: Inventado Paciente en la 1",
+              "REF_CAMA": "",
+              "AUTOR": "MCC",
+              "ORIGEN_ID": ""
+            },
+            {
+              "ID_NOTIF": "ntf_«id»",
+              "TS": "2026-12-10 12:01:00",
+              "FECHA": "2026-12-10",
+              "TIPO": "coord",
+              "TITULO": "📣 Aviso de coordinación",
+              "DETALLE": "Revisar 12 345 678 sin dígito",
+              "REF_CAMA": "",
+              "AUTOR": "MCC",
+              "ORIGEN_ID": ""
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_ENTRADA","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord1","PATIENT_ID":"","RESUMEN":"entró al modo coordinación"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:05:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_SUGERENCIA","ENTIDAD":"SUGERENCIAS","ID_ENTIDAD":"SUG_1796915100000","PATIENT_ID":"","RESUMEN":"sugerencia"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:06:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_SUGERENCIA","ENTIDAD":"SUGERENCIAS","ID_ENTIDAD":"SUG_1796915160000","PATIENT_ID":"","RESUMEN":"sugerencia"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:07:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"SET_SUGERENCIA_ESTADO","ENTIDAD":"SUGERENCIAS","ID_ENTIDAD":"SUG_1796915160000","PATIENT_ID":"","RESUMEN":"estado sugerencia"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:08:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"SET_SUGERENCIA_ESTADO","ENTIDAD":"SUGERENCIAS","ID_ENTIDAD":"SUG_1796915160000","PATIENT_ID":"","RESUMEN":"estado sugerencia"}
+      ],
+      "NOTIFICACIONES": [
+        {"ID_NOTIF":"ntf_«id»","TS":"2026-12-10 12:01:00","FECHA":"2026-12-10","TIPO":"coord","TITULO":"📣 Aviso de coordinación","DETALLE":"Revisar 12 345 678 sin dígito","REF_CAMA":"","AUTOR":"MCC","ORIGEN_ID":""},
+        {"ID_NOTIF":"ntf_«id»","TS":"2026-12-10 12:02:00","FECHA":"2026-12-10","TIPO":"coord","TITULO":"📣 Aviso de coordinación","DETALLE":"Ojo: Inventado Paciente en la 1","REF_CAMA":"","AUTOR":"MCC","ORIGEN_ID":""},
+        {"ID_NOTIF":"ntf_«id»","TS":"2026-12-10 12:03:00","FECHA":"2026-12-10","TIPO":"coord","TITULO":"📣 Aviso de coordinación","DETALLE":"Cuatro Egresada volvió a control","REF_CAMA":"","AUTOR":"MCC","ORIGEN_ID":""},
+        {"ID_NOTIF":"ntf_«id»","TS":"2026-12-10 12:04:00","FECHA":"2026-12-10","TIPO":"coord","TITULO":"📣 Aviso de coordinación","DETALLE":"Reunión en la cama 1 a las 08:00 del 10-12-2026; dosis 1.000 mg, PEEP 8","REF_CAMA":"","AUTOR":"MCC","ORIGEN_ID":""}
+      ],
+      "SUGERENCIAS": [
+        {"ID":"SUG_1796915100000","TIMESTAMP":"2026-12-10 12:05:00","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","TEXTO":"Idea: el RUT １２.３４５.６７８-５ no se ve","ESTADO":"nueva","NOTA_COORD":""},
+        {"ID":"SUG_1796915160000","TIMESTAMP":"2026-12-10 12:06:00","FIRMA":"KU1","AUTOR_EMAIL":"kine.uno@inventado.test","TEXTO":"Idea: que la cama 12 muestre a las 08:00 la dosis de 1.000 mg","ESTADO":"considerada","NOTA_COORD":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}
+      ]
+    },
+    "propiedades": {}
+  }
+}

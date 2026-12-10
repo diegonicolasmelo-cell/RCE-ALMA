@@ -20,6 +20,7 @@ from rce.traslado.conversion import es_vacia
 from tens import reloj
 
 _COORD = re.compile(r"^«coord:(\d+)»$")
+_DATO = re.compile(r"^«dato:(\d+):([A-Za-z_]+)»$")
 BASE = Path(__file__).resolve().parents[3] / "paridad" / "rce"
 ZONA = ZoneInfo("America/Santiago")
 HOJAS_SIEMPRE = ("AUDIT_LOG", "NOTIFICACIONES")
@@ -50,7 +51,9 @@ REGLAS = {
     "tokens_de_coordinacion": "«coord:N» en los datos de un paso es el token que devolvió el paso N; el token, el PIN "
                               "temporal y la clave temporal se comparan por su forma («id», «pin», «clave»), y el "
                               "ID_EVENTO de una marca de corrección (anul…/corr…, con Math.random) como «az».",
-    "memos_por_peticion": "el oráculo olvida entre pasos el memo de ventiladores de svc_eventos.gs y devuelve copias de "
+    "datos_de_un_paso_anterior": "«dato:N:campo» en los datos de un paso es `data[campo]` de la respuesta del paso N "
+                                 "(p. ej. el idArchivo que devolvió DAR_ALTA, que es un id al azar en los dos lados).",
+    "memos_por_peticion":"el oráculo olvida entre pasos el memo de ventiladores de svc_eventos.gs y devuelve copias de "
                           "las filas (en Apps Script cada petición es un proceso nuevo); Django no memoriza entre "
                           "peticiones.",
 }
@@ -193,6 +196,11 @@ def _codigo_totp(usuario: str) -> str:
 def _con_tokens(v, anteriores: list):
     """Regla tokens_de_coordinacion: «coord:N» → el token del paso N."""
     if isinstance(v, str):
+        d = _DATO.match(v)
+        if d:   # regla datos_de_un_paso_anterior
+            r = anteriores[int(d[1])] if int(d[1]) < len(anteriores) else None
+            datos = r.get("data") if isinstance(r, dict) and isinstance(r.get("data"), dict) else {}
+            return datos.get(d[2], "dato-que-no-existe")
         m = _COORD.match(v)
         if not m:
             return v

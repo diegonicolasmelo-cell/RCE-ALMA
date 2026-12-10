@@ -157,6 +157,10 @@ function cargar() {
   }
   (0, eval)(codigo.join("\n;\n"));
   global.uid = (p) => (p || "ID") + "_" + idSim();
+  // COL (esquema.gs, «derivados»): el simulador no carga esquema.gs y desegresarPaciente lo lee (familia 2c).
+  global.COL = {};
+  const E = esquema();
+  Object.keys(E).forEach((h) => { const m = {}; E[h].cols.forEach((c, i) => { m[c[0]] = i + 1; }); global.COL[h] = m; });
   // En producción repoLeerTodos/repoLeerFiltrado arman objetos nuevos desde la hoja; el simulador devuelve las filas
   // vivas y obtenerTodasLasCamas las muta (OCUPADA, DIA_ESTADIA…). Aquí se devuelven copias, como en Apps Script.
   const leerTodos = global.repoLeerTodos, leerFiltrado = global.repoLeerFiltrado;
@@ -205,8 +209,14 @@ function sembrar(siembra, S) {
 }
 
 // «coord:N» en los datos de un paso: el token de coordinación que devolvió el paso N (COORD_ENTRAR).
+// «dato:N:campo» (familia 2c): `data[campo]` de la respuesta del paso N (p. ej. el idArchivo que devolvió DAR_ALTA).
 function conTokens(v, anteriores) {
   if (typeof v === "string") {
+    const d = /^«dato:(\d+):([A-Za-z_]+)»$/.exec(v);
+    if (d) {
+      const r = anteriores[Number(d[1])];
+      return r && r.data && r.data[d[2]] !== undefined ? r.data[d[2]] : "dato-que-no-existe";
+    }
     const m = /^«coord:(\d+)»$/.exec(v);
     if (!m) return v;
     const r = anteriores[Number(m[1])];

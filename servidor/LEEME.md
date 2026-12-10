@@ -719,6 +719,60 @@ Diferencias de paridad que esto declara (`paridad/rce/2b/diferencias.json`, paso
 02_claves suma el COORD_INTENTO_FALLIDO de la clave actual errada (paso 4). Ninguna respuesta de paso cambia.
 `FallosCoordRce` queda solo con `temporal` (migración `coordinacion/0003`; nada estaba desplegado).
 
+### Familia 2c: Camas y pacientes (15 acciones)
+
+`rce/api/acciones/pacientes.py` (registro) sobre `rce/logica/camas.py` (lo ya portado en el bloque 1 y en 2a:
+lecturas de cama, ingreso, alta, traslado a cama vacía, identificación e historia de entrega) y
+`rce/logica/pacientes.py` (lo nuevo: `desegresarPaciente`, `intercambiarCamas`, `limpiarCama`, `obtenerArchivados`,
+`buscarPacientes`, `episodiosPorRut` de svc_camas.gs; `guardarMetasCama` de svc_kaptus.gs; `confirmarDispositivos`
+de svc_eventos.gs). Las escrituras pasan por `_auditar`, como en Diego. Paridad: `servidor/paridad/rce/2c/`
+(4 escenarios, 78 pasos). Pruebas propias: `rce/api/pruebas/test_pacientes.py`.
+
+Decisiones tomadas sin preguntar (2c):
+
+1. **Registro de accesos (6.3):** GET_TODAS_CAMAS, GET_CAMA, GET_ARCHIVADOS, GET_BUSCAR_PACIENTE, GET_RUT_PREVIO,
+   INGRESAR_PACIENTE y GUARDAR_IDENTIFICACION van con `identidad`: dejan los episodios cuyas filas salen con nombre,
+   RUT o código del paciente (el código lleva iniciales y apellido); sin PATIENT_ID, `sin-pid:<cama|archivo|busqueda|
+   rut>:<cama>`. GET_RUT_PREVIO anota el episodio aunque la respuesta solo traiga la cama y el nombre.
+2. **Topes de largo:** todo texto de primer nivel de `datos` tiene tope (2000 unidades UTF-16 si no tiene uno propio;
+   `nombre` 150, `rut` 20, `q` 200, `diagnostico` y `motivo` 500, `motivoEgreso`/`destinoEgreso` 300, `texto` de la
+   historia 25 000, identificadores de cama 20, de archivo y episodio 80). Más largo: «El campo «x» pasa de N
+   caracteres.» (VALIDACION, antes de leer o escribir; las escrituras lo auditan `_RECHAZADO` sin el texto). Diego
+   no tiene topes (GUARDAR_IDENTIFICACION recorta en silencio nombre a 80 y diagnóstico a 200: eso se conserva
+   debajo del tope). Ningún escenario de paridad cambia.
+3. **Candado:** las escrituras que en Diego usan `conLock` (INGRESAR_PACIENTE, DAR_ALTA, DESEGRESAR,
+   INTERCAMBIAR_CAMAS, MOVER_A_CAMA_VACIA, LIMPIAR_CAMA, GUARDAR_IDENTIFICACION, GUARDAR_HISTORIA_ENTREGA,
+   CONFIRMAR_DISPOSITIVOS) corren bajo el candado de escritura del RCE (transacción; ocupado → LOCK_TIMEOUT sin
+   escribir nada). GUARDAR_METAS sigue sin candado, como Diego (una sola fila).
+4. **Auditoría con el kine:** la fila de `_auditar` lleva el correo y la firma de la sesión de persona (`ctx`), como
+   Diego; DESEGRESO_RESPALDO y DESEGRESO también.
+5. Oráculo: `scripts/rce-oraculo.cjs` expone `COL` (los derivados de esquema.gs que el simulador no carga y que
+   `desegresarPaciente` usa) y acepta `«dato:N:campo»` en los datos de un paso (`data[campo]` del paso N: el
+   idArchivo de un DAR_ALTA). Los escenarios siembran completas (todas las columnas, vacías) las filas que una
+   acción copia o fotografía (camas de 02 y 03, hitos), porque el simulador solo guarda las celdas escritas y en Apps
+   Script `repoBuscarPorId` devuelve la fila entera.
+
+Diferencias deliberadas (2c): una sola, de la regla `filas_ralas_del_simulador`: el respaldo DESEGRESO_RESPALDO del
+escenario 02 trae en Django la columna CORRECCIONES_JSON vacía, como en Apps Script (el simulador la omite).
+
+Comportamientos de Diego portados tal cual (2c, para que él decida):
+
+- LIMPIAR_CAMA audita `LIMPIAR_CAMA_ARCHIVA` sin correo ni firma y con el **nombre del paciente** en el resumen; y
+  responde ok con una cama que no existe.
+- INTERCAMBIAR_CAMAS no revisa que las camas estén ocupadas: con una libre mueve al paciente y deja la otra
+  desocupada con STATUS_CAMA vacío (no «Libre»), y el hito de esa cama queda sin PATIENT_ID (escenario 03, paso 12).
+- GUARDAR_IDENTIFICACION borra el RUT y el diagnóstico si no vienen en `datos` (escenario 04, paso 6).
+- GUARDAR_HISTORIA_ENTREGA cambia por «Paciente» cualquier palabra igual a una parte del nombre de 3 letras o más
+  («rosa en la cara» → «Paciente en la cara»).
+- CONFIRMAR_DISPOSITIVOS dice «(instalados 8/12/2026)» aunque esa fecha no se aplicó (no es AAAA-MM-DD).
+- GET_CAMA sin `idCama` responde `Cama "undefined" no encontrada.`; GET_ARCHIVADOS busca `q` sin quitar acentos (el
+  buscador global sí los quita).
+- DESEGRESO_RESPALDO guarda en AUDIT_LOG la fila de archivo sin nombre ni RUT, pero con COD_PACIENTE (iniciales y
+  apellido).
+- El orden de GET_ARCHIVADOS, GET_BUSCAR_PACIENTE y GET_RUT_PREVIO usa `localeCompare`; Django lo aproxima (signos <
+  dígitos < letras, sin acentos ni mayúsculas). Con fechas AAAA-MM-DD da lo mismo; con identificadores raros podría
+  diferir en el desempate.
+
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).
 2. **Dos horas por registro:** `recibido_en` (primera recepción, viaja en `recibidoEn`) y `cursor_en` (cuándo lo guardó este servidor; ordena la bajada y sale en `hasta`). En esta etapa valen lo mismo.

@@ -1,0 +1,10 @@
+{
+ "02_ingreso_alta": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[10].RESUMEN",
+   "motivo": "Regla filas_ralas_del_simulador, en una escritura: el respaldo DESEGRESO_RESPALDO es JSON.stringify de la fila de archivo leída con repoBuscarPorId. En Apps Script (esquemaFilaAObjeto) trae todas las columnas, también CORRECCIONES_JSON vacía; el simulador guarda solo las celdas que escribió el alta y la omite. Django da lo de Apps Script.",
+   "esperadoDjango": "{\"ID_ARCHIVO\":\"ARCH_«id»\",\"PATIENT_ID\":\"pid-inventado-4\",\"CAMA_ORIGEN\":\"4\",\"COD_PACIENTE\":\"011226Lrojasi60\",\"FECHA_INGRESO\":\"2026-12-01\",\"FECHA_EGRESO\":\"2026-12-10\",\"DIAS_TOTAL\":9,\"DIAS_VM_TOTAL\":9,\"DIAS_VA_TOTAL\":9,\"EDAD\":60,\"SEXO\":\"M\",\"DIAGNOSTICO\":\"Neumonía inventada\",\"DIAG_REM\":\"\",\"MOTIVO_EGRESO\":\"Traslado inventado\",\"DESTINO_EGRESO\":\"Sala inventada\",\"KTR_TOTAL\":3,\"TURNOS_VM\":1,\"TURNOS_KTM\":1,\"TURNOS_KTMC\":1,\"EXTUBACION_OK\":true,\"REINTUBACION\":false,\"BARTHEL_INGRESO\":90,\"BARTHEL_EGRESO\":\"\",\"FSS_EGRESO\":30,\"MRC_SS_EGRESO\":40,\"FIRMA_RESPONSABLE\":\"KU1\",\"AUTOR_EMAIL\":\"kine.uno@inventado.test\",\"OBSERVACIONES\":\"Observación inventada\",\"APNEA_JSON\":\"\",\"BDT_JSON\":\"\",\"FASE_FINAL\":\"\",\"DAUCI\":true,\"MRC_INTERP\":\"DAUCI (<48)\",\"FSS_INTERP\":\"Independencia funcional (≥27)\",\"DINAMO_INTERP\":\"Normal (≥11 kg)\",\"DINAMO_EGRESO\":12,\"CPAX_EGRESO\":\"\",\"APACHE2\":\"\",\"TS_INGRESO\":\"2026-12-01 09:00\",\"CORRECCIONES_JSON\":\"\"}"
+  }
+ ]
+}

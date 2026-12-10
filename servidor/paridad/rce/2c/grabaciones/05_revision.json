@@ -565,7 +565,7 @@
         "ok": true,
         "data": {"idCama":"3","accion":"ingreso","patientId":"«id»","cod":"ch-f-eFrarai50","entidad":"CAMAS_ESTADO"}
       },
-      "nota": "Diego guarda fechaIngreso tal cual (defecto portado) e ignora la hora inválida"
+      "nota": "Diego guarda fechaIngreso tal cual e ignora la hora inválida; Django rechaza sin escribir (diferencia deliberada, revisión 2 del PR #72 M2-a)"
     },
     {
       "respuesta": {

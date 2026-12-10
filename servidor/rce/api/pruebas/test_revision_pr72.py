@@ -125,3 +125,61 @@ def test_ingreso_por_evolucion_con_fecha_en_rango_pasa(pedir, sesion, unidad, fe
     assert pedir("GUARDAR_EVOLUCION", _ingreso_evo(fecha), token=sesion)["ok"] is True
     c3 = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3")
     assert (c3["FECHA_INGRESO"], c3["TS_INGRESO"]) == (fecha, ts)
+
+
+# --- Revisión 2 del PR #72: M2-a (forma no exacta) y M2-b (fecha del turno en un ingreso) ----------------------------
+
+_FORMAS_MALAS = ["1900-01-01x", "1900-01-01 ", " 1900-01-01", "1900-01-01T08:00", "1900-01-01\n", "1900-1-1",
+                 "2099-01-01 zz", "2026-12-8", "no-es-fecha", "T08:00", 20261209]
+
+
+@con_bases
+@pytest.mark.parametrize("fecha", _FORMAS_MALAS)
+@pytest.mark.parametrize("hora", ["08:00", ""])
+def test_ingresar_con_fecha_mal_formada_es_rechazo_sin_escribir(pedir, sesion, unidad, fecha, hora):
+    datos = {"idCama": "3", "nombre": "Fecha Rara Inventada", "firmaKine": "KU1", "viaAerea": "TOT", "soporte": "VM",
+             "fechaIngreso": fecha, "horaIngreso": hora}
+    trozos = ("AAAA-MM-DD", "No se ingresó") if isinstance(fecha, str) else ("debe ser texto",)   # el número: la API
+    _rechazo(pedir("INGRESAR_PACIENTE", datos, token=sesion), *trozos)
+    c3 = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3")
+    assert not config.es_verdadero(c3.get("OCUPADA")) and c3.get("FECHA_INGRESO", "") == ""
+    assert repo.leer("TIMELINE") == []
+
+
+@con_bases
+def test_ingresar_sin_fecha_es_hoy(pedir, sesion, unidad):
+    datos = {"idCama": "3", "nombre": "Sin Fecha Inventada", "firmaKine": "KU1", "viaAerea": "TOT", "soporte": "VM"}
+    assert pedir("INGRESAR_PACIENTE", datos, token=sesion)["ok"] is True
+    c3 = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3")
+    assert (c3["FECHA_INGRESO"], c3["FECHA_INICIO_VA"], c3["FECHA_INICIO_SOPORTE"]) == ("2026-12-10",) * 3
+
+
+@con_bases
+@pytest.mark.parametrize("fecha", _FORMAS_MALAS)
+def test_ingreso_por_evolucion_con_fecha_mal_formada_es_rechazo(pedir, sesion, unidad, fecha):
+    antes = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3")
+    _rechazo(pedir("GUARDAR_EVOLUCION", _ingreso_evo(fecha), token=sesion), "AAAA-MM-DD", "No se guardó nada")
+    assert repo.leer("EVOLUCIONES") == [] and repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3") == antes
+
+
+@con_bases
+@pytest.mark.parametrize("turno_key, hora, trozo", [
+    ("2020-01-01-Dia", "08:00", "días atrás"), ("2020-01-01-Dia", "", "días atrás"),
+    ("2026-10-10-Noche", "", "días atrás"), ("1900-01-01-Dia", "08:00", "días atrás"),
+])
+def test_ingreso_por_evolucion_con_turno_pasado_es_rechazo(pedir, sesion, unidad, turno_key, hora, trozo):
+    """Sin PAC_FECHA_INGRESO la fecha del ingreso es la del turno: también pasa por el tope de 60 días."""
+    antes = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3")
+    datos = _evo(ID_CAMA="3", TURNO_KEY=turno_key, VENT_VIA_AEREA="TOT", VENT_SOPORTE="VM", ES_INGRESO=True,
+                 PAC_NOMBRE="Ingreso Inventado", **({"PAC_HORA_INGRESO": hora} if hora else {}))
+    _rechazo(pedir("GUARDAR_EVOLUCION", datos, token=sesion), trozo, "No se guardó nada")
+    assert repo.leer("EVOLUCIONES") == [] and repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3") == antes
+
+
+@con_bases
+@pytest.mark.parametrize("turno_key", ["2026-12-10-Dia", "2026-12-09-Noche", "2026-10-12-Dia"])
+def test_ingreso_por_evolucion_con_turno_en_rango_pasa(pedir, sesion, unidad, turno_key):
+    datos = _evo(ID_CAMA="3", TURNO_KEY=turno_key, VENT_VIA_AEREA="TOT", VENT_SOPORTE="VM", ES_INGRESO=True,
+                 PAC_NOMBRE="Ingreso Inventado")
+    assert pedir("GUARDAR_EVOLUCION", datos, token=sesion)["ok"] is True
+    assert repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3")["FECHA_INGRESO"] == turno_key[:10]

@@ -1,7 +1,7 @@
 {
  "nombre": "06_restos_episodio",
  "hereda": "_comun",
- "descripcion": "Diego 0b22283 (7.20-7.31): el alta y LIMPIAR_CAMA vacían los restos del episodio (_CAMA_RESTOS_EPISODIO: PIM, PS, firmas de MRC/FSS/PIM, adecuación del esfuerzo terapéutico, UPOT, VA_PREV_DIAS, TS_DATOS_VA, DISP_CONFIRMADO, APACHE2) y CORRECCIONES_JSON; el ingreso los barre de una cama libre sucia; con fecha AAAA-MM-DD y hora válida el ingreso queda a esa fecha y hora exactas (antes la hora se pegaba a «hoy o ayer»); fecha mal escrita u hora inválida, como antes; deshacer el egreso devuelve los restos del propio paciente.",
+ "descripcion": "Diego 0b22283 (7.20-7.31): el alta y LIMPIAR_CAMA vacían los restos del episodio (_CAMA_RESTOS_EPISODIO: PIM, PS, firmas de MRC/FSS/PIM, adecuación del esfuerzo terapéutico, UPOT, VA_PREV_DIAS, TS_DATOS_VA, DISP_CONFIRMADO, APACHE2) y CORRECCIONES_JSON; el ingreso los barre de una cama libre sucia; con fecha AAAA-MM-DD y hora válida el ingreso queda a esa fecha y hora exactas (antes la hora se pegaba a «hoy o ayer»); sin fecha u hora inválida, como antes (una fecha mal escrita la rechaza Django: 05_revision); deshacer el egreso devuelve los restos del propio paciente.",
  "siembra": {
   "CAMAS_ESTADO": [
    {
@@ -326,10 +326,10 @@
     "nombre": "Berta Tres Inventada",
     "firmaKine": "KU1",
     "edad": 60,
-    "fechaIngreso": "2026-12-8",
+    "fechaIngreso": "",
     "horaIngreso": "10:30"
    },
-   "nota": "fecha mal escrita: la hora se pega a hoy o ayer, como antes"
+   "nota": "sin fecha: la hora se pega a hoy o ayer, como antes (una fecha mal escrita ya no ingresa: 05_revision, revisión 2 del PR #72)"
   },
   {
    "api": "INGRESAR_PACIENTE",

@@ -196,6 +196,13 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
     motivo_fi = fecha_ingreso_invalida(datos.get("PAC_FECHA_INGRESO"), datos.get("PAC_HORA_INGRESO"), ahora=ahora)
     if ingreso_libre and motivo_fi:
         return err(motivo_fi + " No se guardó nada: corrige la fecha y hora de ingreso.", VALIDACION)
+    # Revisión 2 (M2-b): sin PAC_FECHA_INGRESO, la fecha del ingreso es la del turno; pasa por el mismo tope hacia
+    # atrás (y que exista). Hacia adelante ya la acota tope_turno_key (a lo más el turno siguiente, que puede ser mañana).
+    if ingreso_libre and not js.verdad(datos.get("PAC_FECHA_INGRESO")) and not js.menor(fechas.hoy(ahora), fecha):
+        motivo_turno = fecha_ingreso_invalida(fecha, "", ahora=ahora)
+        if motivo_turno:
+            return err(motivo_turno + " Es la fecha del turno: un ingreso no se registra en un turno tan antiguo. "
+                       "No se guardó nada.", VALIDACION)
     errs = validar_transicion_va(datos, cama)
     if errs:
         return err("Validación: " + "; ".join(errs), VALIDACION)

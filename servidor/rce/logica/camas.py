@@ -478,13 +478,16 @@ INGRESO_MARGEN_FUTURO_MIN = 10  # reloj del equipo adelantado (el mismo margen d
 def fecha_ingreso_invalida(fecha_ingreso, hora_ingreso, *, ahora) -> "str | None":
     """Revisión del PR #72 (M2): el motivo del rechazo de una fechaIngreso con forma AAAA-MM-DD que no existe, es
     futura (o, con hora, pasa de ahora + INGRESO_MARGEN_FUTURO_MIN) o queda a más de INGRESO_DIAS_ATRAS días atrás; si
-    no, None. Diferencia deliberada: Diego 0b22283 la toma tal cual (svc_camas.gs) y fija con ella TS_INGRESO,
-    TS_INICIO_VA y TS_INICIO_SOPORTE, que cuentan los días de VM y VA. Lo que no tiene forma AAAA-MM-DD sigue como en
-    Diego (FECHA_INGRESO tal cual y la hora a «hoy o ayer»)."""
+    no, None. Revisión 2 (M2-a): una fecha no vacía que no es exactamente AAAA-MM-DD también se rechaza (antes
+    «1900-01-01x» o «1900-1-1» quedaban crudas en los FECHA_*). Vacía = None (el que llama pone hoy). Diferencia
+    deliberada: Diego 0b22283 la toma tal cual (svc_camas.gs) y fija con ella FECHA_INGRESO, FECHA_INICIO_* y los TS_*,
+    que cuentan los días de estadía, VM y VA."""
     from .timeline import fecha_invalida   # timeline importa camas
-    f = js.texto(fecha_ingreso) if js.verdad(fecha_ingreso) else ""
-    if not _FECHA_ISO.fullmatch(f):
+    if not js.verdad(fecha_ingreso):
         return None
+    f = js.texto(fecha_ingreso)
+    if not _FECHA_ISO.fullmatch(f):
+        return "La fecha de ingreso debe venir como AAAA-MM-DD."
     motivo = fecha_invalida(f, ahora)
     if motivo:
         return motivo
@@ -504,7 +507,7 @@ def fecha_ingreso_invalida(fecha_ingreso, hora_ingreso, *, ahora) -> "str | None
 
 def momento_ingreso(fecha_ingreso, hora_ingreso, *, ahora) -> str:
     """El TS_INGRESO de ingresarPaciente (Diego 7.20/7.26): con fecha AAAA-MM-DD y hora válida, esa fecha y hora
-    exactas; si no, la hora pegada a «hoy o ayer» (_tsDesdeHora) o ahora. Como Diego, la fecha solo se mira por forma."""
+    exactas; si no, la hora pegada a «hoy o ayer» (_tsDesdeHora) o ahora. La fecha ya pasó por fecha_ingreso_invalida."""
     h = fechas.hora_valida(hora_ingreso)
     f = js.texto(fecha_ingreso) if js.verdad(fecha_ingreso) else ""
     if _FECHA_ISO.fullmatch(f) and h:
@@ -536,7 +539,8 @@ def ingresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora, origen_c
         edad = js.o(datos.get("edad"), datos.get("EDAD"), "")
         sexo = js.o(datos.get("sexo"), datos.get("SEXO"), "")
         talla = js.o(datos.get("talla"), datos.get("TALLA_CM"), "")
-        fecha = js.o(datos.get("fechaIngreso"), fechas.hoy(ahora))
+        # fechaIngreso ya pasó por fecha_ingreso_invalida: es AAAA-MM-DD exacta o vacía (hoy); nunca el texto crudo.
+        fecha = js.texto(datos["fechaIngreso"]) if js.verdad(datos.get("fechaIngreso")) else fechas.hoy(ahora)
         via = js.o(datos.get("viaAerea"), "Natural")
         sop = js.o(datos.get("soporte"), "Ambiente")
         es_tot, es_tqt = via == "TOT", via == "TQT"

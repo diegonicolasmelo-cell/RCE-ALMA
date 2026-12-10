@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from rce.logica import camas, ids, repo
+from rce.logica import camas, config, ids, repo
 from rce.pruebas.conftest import con_base
 
 AHORA = datetime(2026, 7, 1, 14, 0, tzinfo=timezone.utc)   # 10:00 en Santiago (invierno, UTC-4)
@@ -242,5 +242,8 @@ def test_ingreso_con_fecha_y_hora_exactas_y_marca_del_celular():
     assert camas.ingresar_paciente({**base, "idCama": "6"}, ahora=AHORA, origen_celular=True)["ok"]
     marca = json.loads(repo.buscar("CAMAS_ESTADO", "ID_CAMA", "6")["CORRECCIONES_JSON"])
     assert marca == [{"c": "FECHA_INGRESO", "a": "", "n": "2026-06-29 08:00", "f": "CELULAR", "ts": "2026-07-01 10:00"}]
-    assert camas.ingresar_paciente({**base, "idCama": "7", "fechaIngreso": "2026-6-29"}, ahora=AHORA)["ok"]
-    assert repo.buscar("CAMAS_ESTADO", "ID_CAMA", "7")["TS_INGRESO"] == "2026-07-01 08:00"   # mal escrita: hoy o ayer
+    # Mal escrita: antes «hoy o ayer» con la fecha cruda en FECHA_INGRESO; desde la revisión 2 del PR #72 (M2-a),
+    # rechazo sin escribir.
+    r = camas.ingresar_paciente({**base, "idCama": "7", "fechaIngreso": "2026-6-29"}, ahora=AHORA)
+    assert r["ok"] is False and "AAAA-MM-DD" in r["error"]
+    assert not config.es_verdadero(repo.buscar("CAMAS_ESTADO", "ID_CAMA", "7").get("OCUPADA"))

@@ -771,8 +771,8 @@ Comportamientos de Diego portados tal cual (2c, para que él decida):
   buscador global sí los quita).
 - DESEGRESO_RESPALDO guarda en AUDIT_LOG la fila de archivo sin nombre ni RUT, pero con COD_PACIENTE (iniciales y
   apellido), diagnóstico y observaciones (desde el PR #48, cifrado).
-- INGRESAR_PACIENTE guarda `fechaIngreso` tal cual aunque no sea una fecha (y arma el código del paciente con ella);
-  una `horaIngreso` inválida se ignora y vale la hora actual (escenario 05, paso 10; no se valida, para no cambiar
+- INGRESAR_PACIENTE guardaba `fechaIngreso` tal cual aunque no fuera una fecha (Diego lo sigue haciendo); desde la
+  revisión 2 del PR #72 (M2-a) Django la rechaza (ver «Hora exacta del ingreso»); una `horaIngreso` inválida se ignora y vale la hora actual (escenario 05, paso 10; no se valida, para no cambiar
   qué acepta la pantalla).
 - El orden de GET_ARCHIVADOS, GET_BUSCAR_PACIENTE y GET_RUT_PREVIO usa `localeCompare`; Django lo aproxima (signos <
   dígitos < letras, sin acentos ni mayúsculas). Con fechas AAAA-MM-DD da lo mismo; con identificadores raros podría
@@ -799,8 +799,8 @@ Pruebas: `rce/api/pruebas/test_pacientes_revision.py` (una o más por punto); es
    `PAC_NOMBRE`, `RUT`, `ID_CAMA`, `DIAGNOSTICO`, `FIRMA_KINE`…) y para todo texto anidado (`metas`: tope de su clave
    o el del campo; profundidad máxima 20). Los campos de texto (nombre, RUT, diagnósticos, motivos, firma, fechas,
    `q`…) que llegan como número, booleano, objeto o lista son VALIDACION «El campo «x» debe ser texto.»; los ids de
-   cama aceptan texto o número. Diego aceptaría todo eso con `String()`. `fechaIngreso`/`horaIngreso` NO se validan
-   como fecha y hora: Diego acepta basura (comprobado en el oráculo, escenario 05) y se porta.
+   cama aceptan texto o número. Diego aceptaría todo eso con `String()`. `horaIngreso` NO se valida como hora
+   (inválida = hora actual, como Diego); `fechaIngreso` sí, desde la revisión 2 del PR #72 (diferencia declarada en 05).
 4. **GET_ARCHIVADOS sin cargar la tabla entera:** la base filtra por FECHA_EGRESO cuando `desde`/`hasta` empiezan con
    una fecha real (superconjunto exacto: luego se aplica la comparación de textos de Diego); el orden y `limite` se
    deciden con ID_ARCHIVO y FECHA_EGRESO (sin descifrar); `q` descifra solo nombre, código y diagnósticos de lo que está
@@ -1016,9 +1016,14 @@ Portado (con la paridad del oráculo de 0b22283):
   hora falsa, y en el celular con la marca CELULAR, que manda sobre la evolución. Vale para el celular (`ts` con la
   forma de RE_TS fuera de rango → `NO_SE_INGRESO` con el motivo en `detalle`). No se usa «hoy o ayer» porque la
   pantalla de Diego invita a corregir la fecha si el paciente llegó antes; 60 días es el tope que sugirió la revisión
-  (Diego no tiene tope). Lo que no tiene forma AAAA-MM-DD sigue como en Diego (escenario `2c/05_revision`). La misma
-  regla vale para el ingreso desde el formulario de evolución (GUARDAR_EVOLUCION con ES_INGRESO en cama libre y
-  `PAC_FECHA_INGRESO`/`PAC_HORA_INGRESO`: rechazo sin escribir); en una cama ocupada sin TS_INGRESO (filas antiguas)
+  (Diego no tiene tope). Revisión 2 (M2-a): una `fechaIngreso` no vacía que no sea exactamente AAAA-MM-DD
+  («1900-01-01x», «1900-1-1», «no-es-fecha») también se rechaza, y los FECHA_* salen solo de la fecha validada (vacía =
+  hoy); Diego la guarda cruda (diferencia declarada en `2c/05_revision`). Un paciente con más de 60 días en UCI se
+  ingresa con una fecha dentro del tope y coordinación corrige la real (COORD_CORREGIR). La misma regla vale para el
+  ingreso desde el formulario de evolución (GUARDAR_EVOLUCION con ES_INGRESO en cama libre y
+  `PAC_FECHA_INGRESO`/`PAC_HORA_INGRESO`: rechazo sin escribir); sin `PAC_FECHA_INGRESO` la fecha del ingreso es la
+  del turno, y también pasa por el tope hacia atrás (revisión 2, M2-b: un TURNO_KEY «2020-01-01-Dia» ya no deja 2020
+  en FECHA_INGRESO; hacia adelante la acota `tope_turno_key`). En una cama ocupada sin TS_INGRESO (filas antiguas)
   esa fecha se ignora y se usa la hora del turno, para no trabar las evoluciones de una estadía larga. Las otras vías
   que fijan TS_INICIO_VA/TS_INICIO_SOPORTE salen de TS_INGRESO, de «hoy o ayer» (`ts_desde_hora`) o del celular
   (`kaptus_lote`, que ya exige no futura y no anterior a TS_INGRESO); ahí una hora de toma con un día que no existe

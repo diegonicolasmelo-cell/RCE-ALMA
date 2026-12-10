@@ -68,7 +68,7 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 03_traslados | INTERCAMBIAR_CAMAS (inexistente, dos ocupadas, con una libre), MOVER_A_CAMA_VACIA (origen libre, destino ocupado, inexistente, traslado), LIMPIAR_CAMA (con evoluciones, sin ellas, inexistente) |
 | 04_identificacion | GUARDAR_IDENTIFICACION (validaciones y guardado), GUARDAR_HISTORIA_ENTREGA (nombre y RUT en el texto, borrar), GUARDAR_METAS, CONFIRMAR_DISPOSITIVOS |
 | 05_revision | GET_ARCHIVADOS con los filtros que la base adelanta (fechas reales, prefijos, fechas fuera de tipo, empates, límite con q, límite negativo); INGRESAR_PACIENTE con fechaIngreso y horaIngreso basura (revisión del PR #48) |
-| 06_restos_episodio | Diego 0b22283: DAR_ALTA y LIMPIAR_CAMA vacían los restos del episodio y CORRECCIONES_JSON, INGRESAR_PACIENTE los barre de una cama libre sucia y queda a la fecha y hora exactas (fecha mal escrita u hora inválida, como antes), DESEGRESAR devuelve los restos del propio paciente |
+| 06_restos_episodio | Diego 0b22283: DAR_ALTA y LIMPIAR_CAMA vacían los restos del episodio y CORRECCIONES_JSON, INGRESAR_PACIENTE los barre de una cama libre sucia y queda a la fecha y hora exactas (sin fecha u hora inválida, como antes), DESEGRESAR devuelve los restos del propio paciente |
 
 ## Cobertura de la familia 2d, parte 1 (3 escenarios `1_*`, 62 pasos; base `_comun_1.json`)
 

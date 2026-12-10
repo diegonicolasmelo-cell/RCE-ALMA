@@ -1,0 +1,267 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2i-2",
+  "escenario": "03_auditoria",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {
+      "respuesta": {"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"},
+      "nota": "sin token"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "generado": "2026-12-10 12:00:00",
+          "fecha": "2026-12-10",
+          "camasRevisadas": 9,
+          "camasConHallazgos": 7,
+          "cortes": {"evalDias":7,"pveTurnos":2},
+          "resumen": {"huecos":6,"transicion":5,"evaluacion":2,"pve":1,"clones":1,"texto":2},
+          "filas": [
+            {
+              "cama": "1",
+              "nombre": "Paciente Inventado Uno",
+              "cod": "301126Pinventadou45",
+              "hallazgos": [
+                {
+                  "tipo": "huecos",
+                  "sev": "rojo",
+                  "texto": "14 turno(s) sin evolución dentro del episodio: 01-12 ☀️, 02-12 ☀️, 02-12 🌙, 03-12 ☀️, 03-12 🌙, 04-12 ☀️…"
+                },
+                {"tipo":"huecos","sev":"rojo","texto":"Última evolución hace 2 día(s) (2026-12-08)"},
+                {
+                  "tipo": "transicion",
+                  "sev": "rojo",
+                  "texto": "Salió de TOT (→ Natural) sin extubación registrada — turno 08-12 🌙"
+                }
+              ]
+            },
+            {
+              "cama": "2",
+              "nombre": "Paciente Inventada Dos",
+              "cod": "",
+              "hallazgos": [{"tipo":"huecos","sev":"rojo","texto":"Ingresado el 2026-12-08 sin ninguna evolución del episodio"}]
+            },
+            {
+              "cama": "3",
+              "nombre": "",
+              "cod": "091226Pinventadat30",
+              "hallazgos": [
+                {
+                  "tipo": "transicion",
+                  "sev": "rojo",
+                  "texto": "Pasó de Natural a TOT sin intubación/reintubación registrada — turno 09-12 🌙"
+                },
+                {"tipo":"transicion","sev":"ambar","texto":"Pasó de TOT a TQT sin traqueostomía registrada — turno 10-12 ☀️"}
+              ]
+            },
+            {
+              "cama": "4",
+              "nombre": "Paciente Inventado Cuatro",
+              "cod": "",
+              "hallazgos": [
+                {
+                  "tipo": "transicion",
+                  "sev": "ambar",
+                  "texto": "Salió de VM con TQT (→ CNAF) sin desvinculación registrada — turno 09-12 🌙"
+                },
+                {
+                  "tipo": "transicion",
+                  "sev": "rojo",
+                  "texto": "Salió de TQT (→ Natural) sin decanulación registrada — turno 10-12 ☀️"
+                }
+              ]
+            },
+            {
+              "cama": "5",
+              "nombre": "Paciente Inventado Cinco",
+              "cod": "",
+              "hallazgos": [
+                {"tipo":"evaluacion","sev":"ambar","texto":"Cooperador sin MRC-SS del episodio"},
+                {"tipo":"evaluacion","sev":"ambar","texto":"FSS-ICU hace 9 días (corte 7)"},
+                {"tipo":"pve","sev":"ambar","texto":"Candidato a PVE hace 3 turnos sin PVE registrada"},
+                {
+                  "tipo": "clones",
+                  "sev": "ambar",
+                  "texto": "Mediciones idénticas (FiO₂/PEEP/VT/FR/SpO₂/sedación/HDN) en los últimos 3 turnos — revisar si se están re-midiendo"
+                },
+                {
+                  "tipo": "texto",
+                  "sev": "info",
+                  "texto": "Texto retocado a mano en 2 turno(s): 09-12 ☀️, 10-12 ☀️ — compara con el texto del motor para ver qué frases afinar"
+                }
+              ]
+            },
+            {
+              "cama": "10",
+              "nombre": "Paciente Inventado Ocho",
+              "cod": "",
+              "hallazgos": [
+                {
+                  "tipo": "huecos",
+                  "sev": "rojo",
+                  "texto": "11 turno(s) sin evolución dentro del episodio: 01-12 🌙, 02-12 ☀️, 02-12 🌙, 03-12 ☀️, 03-12 🌙, 04-12 ☀️…"
+                },
+                {"tipo":"huecos","sev":"ambar","texto":"Última evolución hace 1 día(s) (2026-12-09)"},
+                {
+                  "tipo": "texto",
+                  "sev": "info",
+                  "texto": "Texto retocado a mano en 5 turno(s): 05-12 🌙, 06-12 ☀️, 06-12 🌙, 07-12 ☀️… — compara con el texto del motor para ver qué frases afinar"
+                }
+              ]
+            },
+            {
+              "cama": "12",
+              "nombre": "Paciente Inventado Doce",
+              "cod": "",
+              "hallazgos": [{"tipo":"huecos","sev":"rojo","texto":"Ingresado el 2026-12-09 sin ninguna evolución del episodio"}]
+            }
+          ]
+        }
+      }
+    },
+    {"respuesta":{"_config":{"EVAL_DIAS_ALERTA":"","PVE_TURNOS_ALERTA":"4"}}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "generado": "2026-12-11 08:00:00",
+          "fecha": "2026-12-11",
+          "camasRevisadas": 9,
+          "camasConHallazgos": 9,
+          "cortes": {"evalDias":5,"pveTurnos":4},
+          "resumen": {"huecos":11,"transicion":5,"evaluacion":2,"pve":0,"clones":1,"texto":2},
+          "filas": [
+            {
+              "cama": "1",
+              "nombre": "Paciente Inventado Uno",
+              "cod": "301126Pinventadou45",
+              "hallazgos": [
+                {
+                  "tipo": "huecos",
+                  "sev": "rojo",
+                  "texto": "14 turno(s) sin evolución dentro del episodio: 01-12 ☀️, 02-12 ☀️, 02-12 🌙, 03-12 ☀️, 03-12 🌙, 04-12 ☀️…"
+                },
+                {"tipo":"huecos","sev":"rojo","texto":"Última evolución hace 3 día(s) (2026-12-08)"},
+                {
+                  "tipo": "transicion",
+                  "sev": "rojo",
+                  "texto": "Salió de TOT (→ Natural) sin extubación registrada — turno 08-12 🌙"
+                }
+              ]
+            },
+            {
+              "cama": "2",
+              "nombre": "Paciente Inventada Dos",
+              "cod": "",
+              "hallazgos": [{"tipo":"huecos","sev":"rojo","texto":"Ingresado el 2026-12-08 sin ninguna evolución del episodio"}]
+            },
+            {
+              "cama": "3",
+              "nombre": "",
+              "cod": "091226Pinventadat30",
+              "hallazgos": [
+                {"tipo":"huecos","sev":"ambar","texto":"Última evolución hace 1 día(s) (2026-12-10)"},
+                {
+                  "tipo": "transicion",
+                  "sev": "rojo",
+                  "texto": "Pasó de Natural a TOT sin intubación/reintubación registrada — turno 09-12 🌙"
+                },
+                {"tipo":"transicion","sev":"ambar","texto":"Pasó de TOT a TQT sin traqueostomía registrada — turno 10-12 ☀️"}
+              ]
+            },
+            {
+              "cama": "4",
+              "nombre": "Paciente Inventado Cuatro",
+              "cod": "",
+              "hallazgos": [
+                {"tipo":"huecos","sev":"ambar","texto":"Última evolución hace 1 día(s) (2026-12-10)"},
+                {
+                  "tipo": "transicion",
+                  "sev": "ambar",
+                  "texto": "Salió de VM con TQT (→ CNAF) sin desvinculación registrada — turno 09-12 🌙"
+                },
+                {
+                  "tipo": "transicion",
+                  "sev": "rojo",
+                  "texto": "Salió de TQT (→ Natural) sin decanulación registrada — turno 10-12 ☀️"
+                }
+              ]
+            },
+            {
+              "cama": "5",
+              "nombre": "Paciente Inventado Cinco",
+              "cod": "",
+              "hallazgos": [
+                {"tipo":"huecos","sev":"ambar","texto":"Última evolución hace 1 día(s) (2026-12-10)"},
+                {"tipo":"evaluacion","sev":"ambar","texto":"Cooperador sin MRC-SS del episodio"},
+                {"tipo":"evaluacion","sev":"ambar","texto":"FSS-ICU hace 10 días (corte 5)"},
+                {
+                  "tipo": "clones",
+                  "sev": "ambar",
+                  "texto": "Mediciones idénticas (FiO₂/PEEP/VT/FR/SpO₂/sedación/HDN) en los últimos 3 turnos — revisar si se están re-midiendo"
+                },
+                {
+                  "tipo": "texto",
+                  "sev": "info",
+                  "texto": "Texto retocado a mano en 2 turno(s): 09-12 ☀️, 10-12 ☀️ — compara con el texto del motor para ver qué frases afinar"
+                }
+              ]
+            },
+            {
+              "cama": "6",
+              "nombre": "Paciente Inventado Seis",
+              "cod": "",
+              "hallazgos": [{"tipo":"huecos","sev":"ambar","texto":"Última evolución hace 1 día(s) (2026-12-10)"}]
+            },
+            {
+              "cama": "10",
+              "nombre": "Paciente Inventado Ocho",
+              "cod": "",
+              "hallazgos": [
+                {
+                  "tipo": "huecos",
+                  "sev": "rojo",
+                  "texto": "11 turno(s) sin evolución dentro del episodio: 01-12 🌙, 02-12 ☀️, 02-12 🌙, 03-12 ☀️, 03-12 🌙, 04-12 ☀️…"
+                },
+                {"tipo":"huecos","sev":"rojo","texto":"Última evolución hace 2 día(s) (2026-12-09)"},
+                {
+                  "tipo": "texto",
+                  "sev": "info",
+                  "texto": "Texto retocado a mano en 5 turno(s): 05-12 🌙, 06-12 ☀️, 06-12 🌙, 07-12 ☀️… — compara con el texto del motor para ver qué frases afinar"
+                }
+              ]
+            },
+            {
+              "cama": "11",
+              "nombre": "",
+              "cod": "",
+              "hallazgos": [{"tipo":"huecos","sev":"rojo","texto":"Ingresado el 2026-12-10 sin ninguna evolución del episodio"}]
+            },
+            {
+              "cama": "12",
+              "nombre": "Paciente Inventado Doce",
+              "cod": "",
+              "hallazgos": [{"tipo":"huecos","sev":"rojo","texto":"Ingresado el 2026-12-09 sin ninguna evolución del episodio"}]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"},
+        {"CLAVE":"EVAL_DIAS_ALERTA","VALOR":""},
+        {"CLAVE":"PVE_TURNOS_ALERTA","VALOR":"4"}
+      ],
+      "AUDIT_LOG": [],
+      "NOTIFICACIONES": []
+    },
+    "propiedades": {}
+  }
+}

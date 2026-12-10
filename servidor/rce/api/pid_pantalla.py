@@ -33,7 +33,6 @@ CAMPOS = {
     "ASIGNAR_STOCK": ("patientId",),
     # M1 de la revisión del PR #68: un gas de una pestaña vieja iría al paciente nuevo (gases.py, _cama_con_paciente).
     "GSA_PEGAR": ("patientId",),
-    "GSA_ASIGNAR": ("patientId",),
 }
 
 

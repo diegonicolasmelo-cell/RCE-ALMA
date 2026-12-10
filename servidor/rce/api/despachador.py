@@ -60,6 +60,8 @@ def api(accion, datos, token, ahora: datetime, origen: str = "", pantalla: bool 
         return id_malo
     try:
         if hallada is None:
+            if isinstance(accion, str) and accion in registro.RETIRADAS:   # Diego 7.29: «Acción desconocida»
+                return err(registro.RETIRADAS[accion], VALIDACION)
             familia = registro.familia_de(accion)
             if familia is None:
                 return err(f'Acción desconocida: "{js.texto(accion)}"', VALIDACION)

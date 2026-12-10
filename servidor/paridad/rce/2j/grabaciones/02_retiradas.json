@@ -1,0 +1,124 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"0b2228307c32ce6fdcab704e7c22e72f74394005"},
+  "familia": "2j",
+  "escenario": "02_retiradas",
+  "reloj": {"fecha":"2026-12-10","hora":"06:30"},
+  "pasos": [
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "pid-inventado-1": [
+            {
+              "ID_GSA": "gsa_inventado_6",
+              "PATIENT_ID": "pid-inventado-1",
+              "ID_CAMA": "1",
+              "FECHA": "2026-12-10",
+              "HORA": "04:00",
+              "TURNO_KEY": "2026-12-09-Noche",
+              "PH": 7.3,
+              "PACO2": 45,
+              "ARCHIVO": "gsa6.pdf",
+              "ARCHIVO_ID": "drv-inventado-6",
+              "PETICION": "800006",
+              "TS_IMPORT": "2026-12-10 06:36:00",
+              "ESTADO": "ok",
+              "DETALLE": ""
+            }
+          ],
+          "pid-inventado-2": [
+            {
+              "ID_GSA": "gsa_inventado_8",
+              "PATIENT_ID": "pid-inventado-2",
+              "ID_CAMA": "2",
+              "FECHA": "2026-12-10",
+              "HORA": "02:10",
+              "TURNO_KEY": "2026-12-09-Noche",
+              "PH": 7.41,
+              "PACO2": 38,
+              "PAO2": 92,
+              "PAFI": 230,
+              "ARCHIVO": "gsa2.pdf",
+              "ARCHIVO_ID": "drv-inventado-8",
+              "PETICION": "800008",
+              "TS_IMPORT": "2026-12-10 06:30:05",
+              "ESTADO": "ok",
+              "DETALLE": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "respuesta": {"ok":false,"error":"Acción desconocida: \"GSA_IMPORTAR\"","codigo":"VALIDACION"},
+      "nota": "el botón de la pantalla congelada"
+    },
+    {"respuesta":{"ok":false,"error":"Acción desconocida: \"GET_GSA_PENDIENTES\"","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Acción desconocida: \"GSA_ASIGNAR\"","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Acción desconocida: \"GSA_ASIGNAR\"","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Acción desconocida: \"GSA_DESCARTAR\"","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Acción desconocida: \"GSA_DESCARTAR\"","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"}},
+    {"respuesta":{"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"}},
+    {"respuesta":{"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"}},
+    {"respuesta":{"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "pid-inventado-1": [
+            {
+              "ID_GSA": "gsa_inventado_6",
+              "PATIENT_ID": "pid-inventado-1",
+              "ID_CAMA": "1",
+              "FECHA": "2026-12-10",
+              "HORA": "04:00",
+              "TURNO_KEY": "2026-12-09-Noche",
+              "PH": 7.3,
+              "PACO2": 45,
+              "ARCHIVO": "gsa6.pdf",
+              "ARCHIVO_ID": "drv-inventado-6",
+              "PETICION": "800006",
+              "TS_IMPORT": "2026-12-10 06:36:00",
+              "ESTADO": "ok",
+              "DETALLE": ""
+            }
+          ],
+          "pid-inventado-2": [
+            {
+              "ID_GSA": "gsa_inventado_8",
+              "PATIENT_ID": "pid-inventado-2",
+              "ID_CAMA": "2",
+              "FECHA": "2026-12-10",
+              "HORA": "02:10",
+              "TURNO_KEY": "2026-12-09-Noche",
+              "PH": 7.41,
+              "PACO2": 38,
+              "PAO2": 92,
+              "PAFI": 230,
+              "ARCHIVO": "gsa2.pdf",
+              "ARCHIVO_ID": "drv-inventado-8",
+              "PETICION": "800008",
+              "TS_IMPORT": "2026-12-10 06:30:05",
+              "ESTADO": "ok",
+              "DETALLE": ""
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"},
+        {"CLAVE":"GSA_CARPETA_ID","VALOR":"carpeta-gases-inventada"}
+      ],
+      "AUDIT_LOG": [],
+      "NOTIFICACIONES": []
+    },
+    "propiedades": {}
+  }
+}

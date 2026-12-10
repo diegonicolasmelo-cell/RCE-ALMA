@@ -35,10 +35,6 @@ def _de(token, ahora: datetime) -> "Sesion | None":
     return Sesion.objects.filter(huella=acceso.sha256(token), vence__gt=ahora, pantalla=True).first()
 
 
-def marcar_de_pantalla(token: str, ahora: datetime) -> None:
-    Sesion.objects.filter(huella=acceso.sha256(token)).update(pantalla=True, ultimo_uso=ahora)
-
-
 def revisar(token, ahora: datetime, uso: bool) -> "tuple[str | None, str | None]":
     """(correo, None) si la sesión de pantalla vale; (None, código) si no. Pasados 15 minutos sin uso la cierra
     (borra la fila). Con `uso`, mueve `ultimo_uso`."""

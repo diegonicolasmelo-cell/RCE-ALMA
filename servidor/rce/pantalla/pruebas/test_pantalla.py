@@ -322,3 +322,43 @@ def test_el_adaptador_envuelve_funciones_que_existen_en_la_copia_de_diego():
     faltan = [n for n in nombres if not re.search(r"\bfunction\s+" + re.escape(n) + r"\s*\(", html)]
     assert faltan == [], faltan
     assert re.search(r"\blet\s+MOVECAMA\b", html)
+
+
+# --- Ingreso m4 (revisión del PR #64): la sesión nace ya marcada como de pantalla ----------------------------------
+
+def _escuchar_sesiones():
+    """Anota cada post_save de Sesion: (creada, pantalla, ultimo_uso) tal como se guardó."""
+    from django.db.models.signals import post_save
+    guardadas = []
+
+    def anotar(sender, instance, created, **kw):
+        guardadas.append((created, instance.pantalla, instance.ultimo_uso))
+
+    post_save.connect(anotar, sender=Sesion, weak=False)
+    return guardadas, lambda: post_save.disconnect(anotar, sender=Sesion)
+
+
+@con_bases
+def test_ingreso_crea_la_sesion_de_pantalla_en_una_sola_escritura(client, equipo, reloj_fijo):
+    from django.db import connections
+    from django.test.utils import CaptureQueriesContext
+    guardadas, soltar = _escuchar_sesiones()
+    try:
+        with CaptureQueriesContext(connections["default"]) as q:
+            assert _entrar(Client())["ok"]
+    finally:
+        soltar()
+    assert guardadas == [(True, True, AHORA)]   # nace con pantalla=True y uso ahora: nunca existe como sesión del celular
+    escrituras = [x["sql"] for x in q.captured_queries if "movil_sesion" in x["sql"]
+                  and x["sql"].lstrip().upper().startswith(("INSERT", "UPDATE"))]
+    assert len(escrituras) == 1 and escrituras[0].lstrip().upper().startswith("INSERT"), escrituras
+
+
+@con_bases
+def test_sin_firma_activa_no_se_crea_ninguna_sesion(client, equipo, reloj_fijo):
+    guardadas, soltar = _escuchar_sesiones()
+    try:
+        r = _entrar(Client(), correo=SIN_FIRMA)
+    finally:
+        soltar()
+    assert r["codigo"] == "NO_AUTORIZADO" and guardadas == [] and not Sesion.objects.exists()

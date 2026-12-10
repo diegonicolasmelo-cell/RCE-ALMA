@@ -18,7 +18,6 @@ from movil import ingreso, puerta
 from rce.api.vistas import OCUPADO, limite_por_origen
 from rce.logica.kinesiologos import firma_de_email
 from tens import reloj
-from tens.servicio import acceso
 from tens.vistas import _leer_cuerpo, origen_de
 
 from . import pagina, sesion
@@ -107,15 +106,15 @@ def ingreso_rce(request):
     if rechazo:
         return rechazo
     cuerpo, ahora, origen = entrada
-    r = ingreso.login({"correo": cuerpo.get("correo"), "pin": cuerpo.get("pin")}, ahora, origen=origen)
+    # Ingreso m4: la firma ACTIVA se exige antes de abrir la sesión, y la sesión nace ya marcada como de pantalla.
+    r = ingreso.login({"correo": cuerpo.get("correo"), "pin": cuerpo.get("pin")}, ahora, origen=origen,
+                      pantalla=True, admitir=lambda c: bool(firma_de_email(c)))
+    if r.get("error") == ingreso.SIN_PERMISO:
+        return _err("Tu correo no está registrado como kinesiólogo activo del RCE.", "NO_AUTORIZADO")
     if not r.get("ok"):
         return _rechazo_de_ingreso(r)
     token, correo = r["sesion"], r["correo"]
     firma = firma_de_email(correo)
-    if not firma:
-        ingreso.Sesion.objects.filter(huella=acceso.sha256(token)).delete()
-        return _err("Tu correo no está registrado como kinesiólogo activo del RCE.", "NO_AUTORIZADO")
-    sesion.marcar_de_pantalla(token, ahora)
     anterior = request.COOKIES.get(sesion.COOKIE)
     if anterior and anterior != token:
         sesion.cerrar(anterior)   # quien entra en este equipo cierra la sesión de quien estaba

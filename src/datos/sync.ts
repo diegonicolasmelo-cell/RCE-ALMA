@@ -49,6 +49,9 @@ export function textoErrorSync(codigo: string): string {
       return "El servidor no respondió como la app: revisa que la implementación de Apps Script tenga acceso «Cualquier persona».";
     case "OCUPADO_REINTENTAR":
       return "El servidor estaba ocupado: se reintenta solo.";
+    case "SESION_INVALIDA":
+      // Django con MOVIL_EXIGIR_SESION: la sesion del turno vencio o es de otra persona. Nada se pierde: queda en la cola.
+      return "Tu sesión del turno terminó: sal y vuelve a entrar con tu contraseña. Lo anotado queda guardado y se reintenta solo.";
     case "SOLO_LECTURA":
       return "Este perfil no registra eso: el médico solo guarda su historia clínica y APACHE II, SOFA y Charlson.";
     case "SOLO_MEDICO":

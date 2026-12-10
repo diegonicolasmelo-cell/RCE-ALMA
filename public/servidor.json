@@ -1,0 +1,7 @@
+{
+  "formato": "kaptus-servidor/1",
+  "usar": "enlace",
+  "direcciones": {
+    "django": "https://kaptus.ficli.nexsecure.cl/movil/exec"
+  }
+}

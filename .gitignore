@@ -7,6 +7,7 @@ dist/
 !.env.example
 dist-artefacto/
 dist-gas/
+dist-e2e-django/
 e2e/capturas-tens/
 servidor/.venv/
 *.sqlite3

@@ -36,7 +36,9 @@ const ZONA = "America/Santiago";
 const EXTRA_GS = ["infra_lock.gs", "infra_log.gs", "infra_auth.gs", "svc_plantillas.gs", "svc_notificaciones.gs",
   "svc_docs.gs"];
 // Funciones sueltas de archivos que no se cargan enteros (mantenimiento.gs trae utilidades de editor).
-const EXTRA_FUNCIONES = { "mantenimiento.gs": ["_cierreDatosAnio", "avisoCierreAnio"] };
+// svc_gsa.gs: solo gsaDeEpisodio, que obtenerHistorialPaciente llama si existe (familia 2e; el resto de la hoja de
+// gases es la familia 2j y depende de Drive).
+const EXTRA_FUNCIONES = { "mantenimiento.gs": ["_cierreDatosAnio", "avisoCierreAnio"], "svc_gsa.gs": ["gsaDeEpisodio"] };
 // svc_rem_plantilla.gs (familia 2i-2): solo constantes. Sus `const` se cargan como `var` para que queden globales y
 // generarREM (evaluado por el simulador en otro eval) las vea.
 const PLANTILLA_REM = "svc_rem_plantilla.gs";

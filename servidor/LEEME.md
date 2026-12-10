@@ -1883,7 +1883,7 @@ huella de `HUELLA`).
      pasa, faltaban los datos o el espía de ese servidor simulado. Si no, la diferencia está en la página servida.
 - Línea de base: `--modo file` (como Diego, `file://`, sin Django) da **102 de 102**.
 
-**Resultado (modo django):** 59 pasan, 42 no pasan, 1 no aplica. De las 42, 39 pasan en espejo. Las 3 restantes son
+**Resultado (modo django, corrida final):** 60 pasan, 41 no pasan, 1 no aplica. De las 41, 38 pasan en espejo. Las 3 restantes son
 el filtro XSS, el `patientId` del adaptador y la sesión de coordinación simulada. **Ningún defecto del porte del
 servidor.** Un defecto chico de la página servida, ya arreglado: el adaptador envolvía `abrirPanel`, `escalaDesdeTarjeta`
 y `medirDesdeTarjeta` con una función sin parámetros, así que `abrirPanel.length` pasaba de 3 a 0 (guardia
@@ -1891,26 +1891,28 @@ ficha_y_antes). Ahora conserva la aridad. Prueba: `e2e/rce-pantalla.cjs`, que fa
 
 | Resultado | N | Guardias | Causa |
 |---|---|---|---|
-| pasa | 59 | afinado, anotaciones_turno, arranque, asincronia, auscultacion_ruidos, aviso_error_al_centro, aviso_fin_turno, aviso_fin_turno_altas_fallo, aviso_fin_turno_modal, aviso_fin_turno_privacidad, beforeunload_sin_stack, borrador_local, candado_mas_front, catalogo_procedimientos, cero_clinico, cierre_tres_acciones, confirma_guardado, coordinacion_contraste, coordinacion_ui, dia_cero, dia_de_egresado_ui, disp_fecha, dotacion_hoja, entrega_datos, entrega_impresion, evento_paciente_ui, fallo_guardado_visible, ficha_y_antes, fss_ne, gsa_importada, hemodinamia_se_pide, hepa_fijo_y_orden_texto, hoja_apk, hoja_uci, hojas_dia, interaccion_no_se_arrastra, ktm_contra_observacion, lista_y_filtros, movil, movil_panel, piel, prono, prono_horas_a_la_vista, pve_horas, pve_otra_pantalla, regresion_ui, sello_al_tiro, sesion_cabecera, sin_guardar, sin_minimizar, smartevo_rescates, tabla_soporte, tablero_equipos, texto_bloques, texto_conciso, texto_vivo, transicion_hora_retroactiva, traslado_equipos, vm_por_horas | — |
+| pasa | 60 | afinado, anotaciones_turno, arranque, asincronia, auscultacion_ruidos, aviso_error_al_centro, aviso_fin_turno, aviso_fin_turno_altas_fallo, aviso_fin_turno_modal, aviso_fin_turno_privacidad, beforeunload_sin_stack, borrador_local, candado_mas_front, catalogo_procedimientos, cero_clinico, cierre_tres_acciones, confirma_guardado, coordinacion_contraste, coordinacion_ui, dia_cero, dia_de_egresado_ui, disp_fecha, dotacion_hoja, entrega_datos, entrega_impresion, evento_paciente_ui, fallo_guardado_visible, ficha_y_antes, fss_ne, gsa_importada, hemodinamia_se_pide, hepa_fijo_y_orden_texto, hoja_apk, hoja_uci, hojas_dia, interaccion_no_se_arrastra, ktm_contra_observacion, lista_y_filtros, movil, movil_panel, panel_no_pisa_datos, piel, prono, prono_horas_a_la_vista, pve_horas, pve_otra_pantalla, regresion_ui, sello_al_tiro, sesion_cabecera, sin_guardar, sin_minimizar, smartevo_rescates, tabla_soporte, tablero_equipos, texto_bloques, texto_conciso, texto_vivo, transicion_hora_retroactiva, traslado_equipos, vm_por_horas | — |
 | no aplica | 1 | desvinculacion | no abre `v2/index.html` (arma su página con setContent): no hay nada que servir desde Django |
 | no pasa | 4 | v42, ktm_otro_pantalla, reporte_colega, pve_superada_sin_extubar | limitación del puente (datos): la guardia supone CONFIG vacía; Django (y Apps Script sembrado) trae TEXTO_CONCISO=TRUE. Pasa con `--config TEXTO_CONCISO=FALSE` |
 | no pasa | 16 | apache, fio2_venturi, neuro_dve_pic, via_aerea_previo, texto_manual, texto_congelado, ktm_suspension_motivo, panel_ux, transicion_ofrece_evento, vm_lote, fallas_vm, rendimiento, buzon_campana, ayuda, eventos_ui, hoja_registro_dia | limitación del puente (espía): mira lo que viaja a su google.script.run simulado; con Django eso va a /rce/api. Pasa en espejo |
-| no pasa | 19 | evolucion_desde_kaptus, evolucion_eventos_mas, evolucion_grilla, evolucion_hemo_resumen, evolucion_neuro_resumen, evolucion_tr_resumen, evolucion_vent_resumen, historial_cache, mover_camas, nota_synapse_cumple, piel_kaironda, pivot, retro_camas, sabana, sabana_media_pantalla, stock, plantillas_evolucion, pve_no_toca_los_dias, panel_no_pisa_datos | limitación del puente (datos): camas, celular, catálogos o historia viven en su servidor simulado y no en la base sembrada. Pasa en espejo |
+| no pasa | 18 | evolucion_desde_kaptus, evolucion_eventos_mas, evolucion_grilla, evolucion_hemo_resumen, evolucion_neuro_resumen, evolucion_tr_resumen, evolucion_vent_resumen, historial_cache, mover_camas, nota_synapse_cumple, piel_kaironda, pivot, retro_camas, sabana, sabana_media_pantalla, stock, plantillas_evolucion, pve_no_toca_los_dias | limitación del puente (datos): camas, celular, catálogos o historia viven en su servidor simulado y no en la base sembrada. Pasa en espejo |
 | no pasa | 1 | docs | filtro XSS (deliberada): el nombre `<borrador>` y las comillas llegan como ‹ y ＂; además GET_DOCUMENTOS responde NO_ENCONTRADO (deliberada, 2a) |
 | no pasa | 1 | episodio_turno | diferencia deliberada (4b): el adaptador agrega `patientId` a EPISODIO_ESCALA; la guardia compara el sobre exacto |
 | no pasa | 1 | coord_f5 | limitación del puente: la sesión de coordinación TK1 existe solo en el `gs` simulado; tras el F5 Django contesta (bien) que no existe y la pantalla bota el bolsillo como diseñó Diego |
 
 Comprobación de las causas:
 - **TEXTO_CONCISO (4):** con `--config TEXTO_CONCISO=FALSE` pasan las cuatro contra Django, sin espejo.
-- **Espía y datos (35):** pasan en espejo con la misma página de Django. Lo que miraban era el `google.script.run` de la
+- **Espía y datos (34):** pasan en espejo con la misma página de Django. Lo que miraban era el `google.script.run` de la
   guardia (el sobre que «viaja», qué acción se pidió) o datos que solo existen ahí: camas ocupadas en su `DB` del cliente,
   lo que trae el celular, stock, pivot y plantillas. El servidor de Django lo cubre la paridad (`scripts/rce-oraculo.cjs`),
   no estas guardias.
 - En muchas también aparece el rechazo «No puedes firmar como X: tu firma es KIN». Es la regla de la firma de la
   sesión (diferencia deliberada, ver familia 2e punto 3 y `rce/api/autorizacion.py`).
-- **panel_no_pisa_datos:** además, con la red real las respuestas de Django para su cama inventada 17 (que no está en la
-  base) llegan dentro de su ventana de 140 ms y vuelven a llenar el formulario. Con la respuesta simulada de 5 ms eso no
-  pasaba.
+- **panel_no_pisa_datos es intermitente con carga:** pasa sola (3 de 3) y en la corrida final, pero falló en 2 de 3 corridas
+  completas con 5 guardias a la vez. Hace 101 POST /rce/api para su cama inventada 17 (que no está en la base). Con la
+  máquina cargada, alguna respuesta de Django cae dentro de su ventana de 140 ms y vuelve a llenar el formulario. Con
+  la respuesta simulada de 5 ms eso no pasa. Es una carrera de la guardia con la red real, no un dato que la pantalla
+  pise.
 
 **Hallazgos para Diego (no son del porte):**
 - `index.html:21230` pide `GET_ULT_CULTIVOS`, que no existe en su `api.gs`. Django responde igual que Apps Script

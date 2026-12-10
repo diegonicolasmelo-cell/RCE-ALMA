@@ -1,0 +1,136 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2h",
+  "escenario": "04_endurecimientos",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {"respuesta":{"ok":false,"error":"obtenerEntregaTurno: idCamas.map is not a function","codigo":"INTERNO"}},
+    {"respuesta":{"ok":false,"error":"obtenerEntregaTurno: Invalid time value","codigo":"INTERNO"}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "fecha": "2026-12-10",
+          "turno": "Tarde",
+          "turnoKey": "2026-12-10-Tarde",
+          "generado": "2026-12-10T15:00:00.000Z",
+          "resumen": {"ocupadas":1,"enVM":0,"totalCamas":12,"entregadas":1},
+          "fichas": [
+            {
+              "idCama": "3",
+              "ocupada": true,
+              "tieneEvo": false,
+              "heredadoDe": "",
+              "nombre": "Paciente Tres Inventado",
+              "edad": "",
+              "sexo": "",
+              "diagnostico": "",
+              "diasEstadia": "",
+              "diasVM": "",
+              "fechaIngreso": "",
+              "viaAerea": "",
+              "totN": "",
+              "totCm": "",
+              "tqtN": "",
+              "soporte": "",
+              "modo": "",
+              "params": "",
+              "mec": "",
+              "gcs": "",
+              "gcsOVM": "",
+              "pic": "",
+              "ppc": "",
+              "fases": [],
+              "hitoMotor": null,
+              "sedSusp": "",
+              "bnmSusp": "",
+              "catResp": {"pje":"","nivel":""},
+              "catMotor": {"pje":"","nivel":""},
+              "sedTipo": "",
+              "sas": "",
+              "sasMeta": "",
+              "sedVigil": false,
+              "sedFarmacos": [],
+              "bnm": false,
+              "cooperacion": "",
+              "dva": "",
+              "hemoEstado": "",
+              "secr": "",
+              "ktmNivel": "",
+              "ktmRealizada": false,
+              "ktmSuspendida": false,
+              "ktmContra": "",
+              "ktmAlerta": false,
+              "ktmAlertaRaz": "",
+              "ktr": "",
+              "eventos": [],
+              "evals": [],
+              "dispositivos": [],
+              "alertas": ["MRC/FSS no evaluables aún — sedación/cooperación sin registrar","Sin evolución de este turno"],
+              "weaning": null,
+              "prono": null,
+              "icuaw": null,
+              "candidatoPve": false,
+              "pveRacha": 0,
+              "ultimoCultivo": null,
+              "plan": "",
+              "pendientes": [],
+              "nota": "",
+              "firma": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "guardarAsignacionTurno: Cannot read properties of null (reading 'team')",
+        "codigo": "INTERNO"
+      }
+    },
+    {"respuesta":{"ok":true,"data":{"accion":"asignacion_guardada","key":"2026-12-10-Dia"}}},
+    {"respuesta":{"ok":true,"data":{"accion":"asignacion_guardada","key":"2026-12-10-Noche"}}},
+    {"respuesta":{"ok":true,"data":{"id":"ENT_1796914800000","entidad":"ENTREGAS_TURNO"}}},
+    {"respuesta":{"ok":true,"data":{"id":"ENT_1796914860000","entidad":"ENTREGAS_TURNO"}}},
+    {"respuesta":{"ok":true,"data":{"id":"ENT_1796914860000","entidad":"ENTREGAS_TURNO"}}},
+    {"respuesta":{"ok":true,"data":{"id":"ENT_1796914860000","entidad":"ENTREGAS_TURNO"}}},
+    {"respuesta":{"ok":true,"data":{"id":"ENT_1796914860000","entidad":"ENTREGAS_TURNO"}}},
+    {"respuesta":{"ok":true,"data":{"id":"ENT_1796914860000","entidad":"ENTREGAS_TURNO"}}},
+    {"respuesta":{"ok":true,"data":{"id":"ENT_1796914860000","entidad":"ENTREGAS_TURNO"}}}
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"SET_ASIGNACION_TURNO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"asignacion_guardada"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"SET_ASIGNACION_TURNO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"asignacion_guardada"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_ENTREGA_TURNO","ENTIDAD":"ENTREGAS_TURNO","ID_ENTIDAD":"ENT_1796914800000","PATIENT_ID":"","RESUMEN":"GUARDAR_ENTREGA_TURNO"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:01:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_ENTREGA_TURNO","ENTIDAD":"ENTREGAS_TURNO","ID_ENTIDAD":"ENT_1796914860000","PATIENT_ID":"","RESUMEN":"GUARDAR_ENTREGA_TURNO"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:01:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_ENTREGA_TURNO","ENTIDAD":"ENTREGAS_TURNO","ID_ENTIDAD":"ENT_1796914860000","PATIENT_ID":"","RESUMEN":"GUARDAR_ENTREGA_TURNO"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:01:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_ENTREGA_TURNO","ENTIDAD":"ENTREGAS_TURNO","ID_ENTIDAD":"ENT_1796914860000","PATIENT_ID":"","RESUMEN":"GUARDAR_ENTREGA_TURNO"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:01:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_ENTREGA_TURNO","ENTIDAD":"ENTREGAS_TURNO","ID_ENTIDAD":"ENT_1796914860000","PATIENT_ID":"","RESUMEN":"GUARDAR_ENTREGA_TURNO"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:01:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_ENTREGA_TURNO","ENTIDAD":"ENTREGAS_TURNO","ID_ENTIDAD":"ENT_1796914860000","PATIENT_ID":"","RESUMEN":"GUARDAR_ENTREGA_TURNO"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:01:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GUARDAR_ENTREGA_TURNO","ENTIDAD":"ENTREGAS_TURNO","ID_ENTIDAD":"ENT_1796914860000","PATIENT_ID":"","RESUMEN":"GUARDAR_ENTREGA_TURNO"}
+      ],
+      "NOTIFICACIONES": [],
+      "ENTREGAS_TURNO": [
+        {"ID":"ENT_1796914800000","TIMESTAMP":"2026-12-10 12:00:00","FECHA":"2026-12-10","TURNO":"Dia","KINE_ENTREGA":"OTRA","KINE_RECIBE":"","AUTOR_EMAIL":"kine.uno@inventado.test","CAMAS_N":1,"OCUPADAS":"","EN_VM":"","CAMAS_IDS":"3","NOTAS":"","SNAPSHOT_JSON":""},
+        {"ID":"ENT_1796914860000","TIMESTAMP":"2026-12-10 12:01:00","FECHA":"2026-12-10","TURNO":"Dia","KINE_ENTREGA":"KU1","KINE_RECIBE":"","AUTOR_EMAIL":"kine.uno@inventado.test","CAMAS_N":0,"OCUPADAS":"","EN_VM":"","CAMAS_IDS":"","NOTAS":"","SNAPSHOT_JSON":""},
+        {"ID":"ENT_1796914860000","TIMESTAMP":"2026-12-10 12:01:00","FECHA":"","TURNO":"Dia","KINE_ENTREGA":"KU1","KINE_RECIBE":"","AUTOR_EMAIL":"kine.uno@inventado.test","CAMAS_N":1,"OCUPADAS":"","EN_VM":"","CAMAS_IDS":"3","NOTAS":"{}","SNAPSHOT_JSON":""},
+        {"ID":"ENT_1796914860000","TIMESTAMP":"2026-12-10 12:01:00","FECHA":"2026-02-30","TURNO":"Dia","KINE_ENTREGA":"KU1","KINE_RECIBE":"","AUTOR_EMAIL":"kine.uno@inventado.test","CAMAS_N":1,"OCUPADAS":"","EN_VM":"","CAMAS_IDS":"3","NOTAS":"{}","SNAPSHOT_JSON":""},
+        {"ID":"ENT_1796914860000","TIMESTAMP":"2026-12-10 12:01:00","FECHA":"2026-12-10T08:00","TURNO":"Dia","KINE_ENTREGA":"KU1","KINE_RECIBE":"","AUTOR_EMAIL":"kine.uno@inventado.test","CAMAS_N":1,"OCUPADAS":"","EN_VM":"","CAMAS_IDS":"3","NOTAS":"{}","SNAPSHOT_JSON":""},
+        {"ID":"ENT_1796914860000","TIMESTAMP":"2026-12-10 12:01:00","FECHA":"2026-12-10","TURNO":"Tarde","KINE_ENTREGA":"KU1","KINE_RECIBE":"","AUTOR_EMAIL":"kine.uno@inventado.test","CAMAS_N":1,"OCUPADAS":"","EN_VM":"","CAMAS_IDS":"3","NOTAS":"{}","SNAPSHOT_JSON":""},
+        {"ID":"ENT_1796914860000","TIMESTAMP":"2026-12-10 12:01:00","FECHA":"2026-12-10","TURNO":"","KINE_ENTREGA":"KU1","KINE_RECIBE":"","AUTOR_EMAIL":"kine.uno@inventado.test","CAMAS_N":1,"OCUPADAS":"","EN_VM":"","CAMAS_IDS":"3","NOTAS":"{}","SNAPSHOT_JSON":""}
+      ]
+    },
+    "propiedades": {
+      "ASIG_TURNO_2026-12-10-Dia": "{\"team\":[],\"assign\":[\"1\"]}",
+      "ASIG_TURNO_2026-12-10-Noche": "{\"team\":[\"[object Object]\"],\"assign\":{}}"
+    }
+  }
+}

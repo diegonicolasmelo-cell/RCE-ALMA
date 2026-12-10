@@ -61,12 +61,13 @@ def test_2a_2b_y_2c_enteras_y_las_demas_pendientes():
     assert portadas >= parte1_2d
     assert portadas <= set(registro.FAMILIAS["2a"][1]) | set(registro.FAMILIAS["2b"][1]) | set(
         registro.FAMILIAS["2c"][1]) | set(registro.FAMILIAS["2d"][1]) | set(registro.FAMILIAS["2e"][1]) | set(
-        registro.FAMILIAS["2f"][1]) | PARTE1_2I | {
+        registro.FAMILIAS["2f"][1]) | set(registro.FAMILIAS["2h"][1]) | PARTE1_2I | {
         "GENERAR_REM", "GET_AUDITORIA"} | set(registro.FAMILIAS["2g"][1])   # 2i-2 y 2g
     assert "2g" not in pend   # familia 2g entera (equipos y stock)
     assert sum(len(v) for v in pend.values()) == 99 - len(portadas)
     assert "2d" not in pend   # parte 2: GUARDAR_EVOLUCION y ANULAR_EVENTO
     assert "2f" not in pend   # notificaciones, alertas y sugerencias
+    assert "2h" not in pend   # familia 2h: entrega de turno y asignación
 
 
 def test_no_se_registra_una_accion_que_api_gs_no_tiene():

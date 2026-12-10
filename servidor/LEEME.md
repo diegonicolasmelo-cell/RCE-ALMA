@@ -1117,6 +1117,70 @@ Comportamientos de Diego portados tal cual (2e, para que él decida):
 - ANULAR_ANEXO sin clave de coordinación anula un anexo AJENO (de otro kine) del turno de hoy y del paciente en la cama:
   no mira el autor (2ª revisión del PR #52, decisión pendiente de Manuel/Diego).
 
+### Familia 2h: Entrega de turno y asignación (5 acciones)
+
+`rce/api/acciones/entrega.py` (registro) sobre `rce/logica/entrega.py` (nuevo: `obtenerEntregaTurno` con `_entFicha`,
+`_turnoCandidatoPve`, `_weaningClase`, `_entParams`, `_entMec` y `_hitoMotorEpisodio`; `guardarEntregaTurno`,
+`obtenerEntregasTurno`, de svc_entrega.gs) y `rce/logica/turnos.py` (`guardarAsignacionTurno` de svc_turnos.gs; la
+lectura y la poda ya estaban del bloque 1). Acciones: GET_ENTREGA_TURNO, GET_ENTREGAS_TURNO, GUARDAR_ENTREGA_TURNO,
+GET_ASIGNACION_TURNO, SET_ASIGNACION_TURNO. Paridad: `servidor/paridad/rce/2h/` (4 escenarios, 46 pasos; las
+diferencias declaradas son todas del escenario `04_endurecimientos`). Pruebas propias:
+`rce/api/pruebas/test_entrega.py`; las guardias de Diego de la entrega (entrega_no_ajena, entrega_datos,
+entrega_ancha, disp_fecha y la sección 5 de dispositivos_reglas, parte de servidor) en
+`rce/pruebas/test_logica_entrega.py`. Los textos de la ficha (eventos, evaluaciones, alertas, parámetros) salen
+idénticos carácter a carácter a los de Diego; svc_entrega.gs no llama a `generarTextoEvolucion`, así que
+`texto_clinico.py` no se tocó.
+
+Decisiones tomadas sin preguntar (2h):
+
+1. **Registro de accesos (6.3):** GET_ENTREGA_TURNO va con `identidad` (entrega nombre, edad, diagnóstico y la
+   historia del episodio de varias camas). Por ficha se anota el PATIENT_ID de la cama y, si la ficha se armó con
+   una evolución de otro PATIENT_ID (cama sin paciente anotado), también ese; una ficha con datos y sin ningún
+   PATIENT_ID deja `sin-pid:cama:<id>`. Una ficha vacía (cama libre sin evolución, cama inexistente) no se anota.
+   GET_ENTREGAS_TURNO también va con `identidad` (revisión del PR #58): devuelve NOTAS, texto libre del kine que
+   puede traer cualquier cosa de los pacientes, y CAMAS_IDS; anota `entrega:<ID>` por cada fila devuelta (nunca
+   devuelve SNAPSHOT_JSON). GET_ASIGNACION_TURNO no entrega identidad.
+2. **El paciente sale de la cama:** del cliente solo se toman las camas, la fecha y el turno (como Diego); un
+   `patientId` en `datos` no cambia nada.
+3. **Topes y tipos** (`rce/api/topes.py`): `idCamas` lista de a lo más 100 ids (texto o número de 20); fecha
+   `aaaa-mm-dd` válida y turno `Dia`/`Noche` (Diego: con turno inventado arma una entrega con esa clave y con la
+   fecha vacía en Noche lanza «Invalid time value», INTERNO); `key` 30; `data` texto de a lo más 10 000 y 3 niveles;
+   `snapshotJson` texto de a lo más 50 000 (y se corta a 45 000, como Diego); `notas` 50 000; `kineRecibe` 40;
+   `resumen` objeto con `ocupadas`/`enVM` enteros entre 0 y 10 000; `limite` texto o número. GUARDAR_ENTREGA_TURNO
+   exige además FECHA texto `aaaa-mm-dd` que exista (ni 2026-02-30 ni con hora) y TURNO `Dia`/`Noche`, dentro del
+   candado y antes de escribir; si no, VALIDACION y `GUARDAR_ENTREGA_TURNO_RECHAZADO` en la auditoría (revisión del
+   PR #58; Diego guarda lo que llegue, o vacío). Paridad: pasos 8 a 12 de `04_endurecimientos`; el paso 1 de
+   `03_historial` (snapshot cortado) ahora manda fecha y turno.
+4. **Asignación revisada** (`turnos.asignacion_limpia`): tiene que ser un objeto; `team` una lista de a lo más 50
+   firmas (texto o número de 20), cortada a 6 como Diego; `assign` un objeto de a lo más 100 camas (clave de 20) con
+   firma (texto o número de 20) o null. Diego guarda una lista en `assign` y «[object Object]» en `team`, y con
+   `null` lanza (INTERNO). Las claves extra se descartan, como Diego. Vive en `PropiedadScript` (`ASIG_TURNO_` ya
+   estaba admitido: sin migración) y la comparte el celular (`kaptus_acciones.mis_camas`).
+5. **Firma de la sesión:** KINE_ENTREGA y AUTOR_EMAIL de ENTREGAS_TURNO salen de la sesión; `kineEntrega` del cliente
+   no se usa (Diego lo prefiere a la firma de la sesión).
+6. **Candado:** GUARDAR_ENTREGA_TURNO y SET_ASIGNACION_TURNO bajo `con_candado`, con la revisión de la asignación
+   dentro; ocupado → LOCK_TIMEOUT sin escribir ni auditar; una falla al escribir deshace la transacción y responde
+   `<función>: <tipo de error>` (INTERNO). Las lecturas no lo toman, como Diego.
+7. **Lectura acotada:** de EVOLUCIONES se baja la columna ID_CAMA y después solo las filas de las camas elegidas; de
+   PROCEDIMIENTOS, cuatro columnas (Diego baja la hoja entera); de ENTREGAS_TURNO, las cabeceras sin el snapshot.
+8. **Cifrado (revisión del PR #58, 6.3):** ENTREGAS_TURNO.SNAPSHOT_JSON y NOTAS están en `rce.esquema.IDENTIDAD`:
+   se guardan cifradas y `repo` las descifra al leer, así ninguna respuesta cambia. SNAPSHOT_JSON deja de ser un
+   JSONField y queda texto (cifrado): un snapshot cortado a 45 000 ya no es un JSON inválido en la base. Migración
+   `rce/0006_2h_cifrar_entregas_turno` (AlterField + cifrado de las filas que estuvieran en claro, repetible).
+
+Comportamientos de Diego portados tal cual (2h, para que él decida):
+
+- SNAPSHOT_JSON guarda la entrega completa que arma la pantalla, **con los nombres** de los pacientes (fichas con
+  nombre, edad, diagnóstico): es el historial del documento tal como se emitió. Vive en ENTREGAS_TURNO (base clínica,
+  no en las tablas vetadas), cifrado (decisión 8), y ninguna acción lo devuelve; no se cruza con las camas. Si se
+  prefiere sin nombres, hay que decidir el criterio (anonimizar como GUARDAR_HISTORIA_ENTREGA o no guardarlo).
+- Una cama libre muestra la evolución del turno del paciente que se fue (sin PATIENT_ID en la cama no hay filtro de
+  «ajena»): sale su nombre y queda en el registro de accesos. Una cama que no existe sale como ficha vacía.
+- El ID es `ENT_<milisegundos>`: dos guardados en el mismo milisegundo chocarían. KINE_RECIBE, NOTAS, fecha, turno e
+  `idCamas` del guardado se toman del cliente sin cruzarlos con las camas (fecha y turno, ya validados).
+- GET_ENTREGAS_TURNO lee el historial entero y corta con la semántica de `slice` («abc» → nada, -1 → todas menos la
+  última, 0 → 30).
+
 ### Familia 2i, parte 1: GET_STATS, GET_PIVOT y GET_INDICADORES (3 de 5 acciones)
 
 `rce/api/acciones/estadisticas.py` (registro) sobre `rce/logica/estadisticas.py` (`obtenerStats`, `datosPivot`,

@@ -34,7 +34,10 @@ const ZONA = "America/Santiago";
 // .gs que el simulador no carga. infra_lock.gs, infra_log.gs e infra_auth.gs reemplazan los dobles del simulador
 // (conLock sin candado, auditar con columnas inventadas, autorizar que deja pasar a cualquiera) por los reales.
 const EXTRA_GS = ["infra_lock.gs", "infra_log.gs", "infra_auth.gs", "svc_plantillas.gs", "svc_notificaciones.gs",
-  "svc_docs.gs", "svc_gsa.gs"];
+  "svc_docs.gs", "svc_gsa.gs", "svc_indicadores_celular.gs"];
+// svc_indicadores_celular.gs (7.28, familia 2i): _indFuente e _indicadoresDesdeCelular; sin él calcularIndicadores
+// responde siempre `fuente: "EVOLUCION"`. Los commits anteriores de RCE-KINE no lo traen: se carga solo si existe.
+const EXTRA_GS_SI_EXISTE = new Set(["svc_indicadores_celular.gs"]);
 // Funciones sueltas de archivos que no se cargan enteros (mantenimiento.gs trae utilidades de editor).
 // svc_gsa.gs: solo gsaDeEpisodio, que obtenerHistorialPaciente llama si existe (familia 2e; el resto de la hoja de
 // gases es la familia 2j; la importación por PDF desde Drive la retiró Diego en la 7.29).
@@ -155,7 +158,8 @@ function cargar() {
   global.Logger = { log: () => {} };
   // `const ERR` vive en el eval del simulador y no se ve desde este: se expone el mismo objeto de infra_respuesta.gs.
   global.ERR = vm.runInNewContext(fs.readFileSync(path.join(V2, "infra_respuesta.gs"), "utf8") + "\n;ERR", {});
-  const codigo = EXTRA_GS.map((f) => fs.readFileSync(path.join(V2, f), "utf8"));
+  const codigo = EXTRA_GS.filter((f) => !EXTRA_GS_SI_EXISTE.has(f) || fs.existsSync(path.join(V2, f)))
+    .map((f) => fs.readFileSync(path.join(V2, f), "utf8"));
   for (const archivo of Object.keys(EXTRA_FUNCIONES)) {
     const fuente = fs.readFileSync(path.join(V2, archivo), "utf8");
     EXTRA_FUNCIONES[archivo].forEach((n) => codigo.push(extraerFuncion(fuente, n)));

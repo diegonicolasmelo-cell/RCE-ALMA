@@ -1241,9 +1241,10 @@ Comportamientos de Diego portados tal cual (2h, para que él decida):
 `rce/api/acciones/estadisticas.py` (registro) sobre `rce/logica/estadisticas.py` (`obtenerStats`, `datosPivot`,
 `_ktmMotivo`, `_pveMotivo`, `_ktmFundNorm` de svc_stats.gs y `calcularIndicadores` de svc_indicadores.gs). GENERAR_REM
 y GET_AUDITORIA son la parte 2 (otro módulo); de aquí puede reutilizar `ktm_motivo`, `pve_motivo`, `fund_norm` y
-`ms_fecha` (y `camas.stat_iso`, que es `_statISO`). Paridad: `servidor/paridad/rce/2i/` (7 escenarios, 32 pasos, sin
-diferencias declaradas): un mes inventado de la unidad y los fixtures de las guardias de Diego `indicadores.js`,
-`ktm_otro_fundamento.js`, `pve_otra_motivo.js` y `pivot.js` con ids inventados. Pruebas propias:
+`ms_fecha` (y `camas.stat_iso`, que es `_statISO`). Paridad: `servidor/paridad/rce/2i/` (8 escenarios, 44 pasos, sin
+diferencias declaradas; grabada contra 0b22283): un mes inventado de la unidad, los fixtures de las guardias de Diego
+`indicadores.js`, `ktm_otro_fundamento.js`, `pve_otra_motivo.js` y `pivot.js` con ids inventados, y
+`08_indicadores_celular` (diciembre con KAPTUS_* inventados en PARALELO, CELULAR y los bordes del interruptor). Pruebas propias:
 `rce/api/pruebas/test_estadisticas.py` (las cifras escritas a mano en esas guardias, lista blanca, tope, accesos,
 topes de entrada y la fecha de JS).
 
@@ -1263,14 +1264,25 @@ Decisiones tomadas sin preguntar (2i-1):
    sale. Lo que Diego no declara en `_CAMPOS_INDICADORES` tampoco se lee aquí.
 3. **GET_PIVOT deja registro de accesos (6.3)** aunque no trae nombre ni RUT: es una fila por turno con cama, fecha,
    edad, sexo y diagnóstico (historia clínica reidentificable). Anota el PATIENT_ID de cada fila entregada (sin él,
-   `sin-pid:pivot:<cama>`); el PATIENT_ID no viaja en la respuesta. GET_STATS y GET_INDICADORES entregan solo
-   agregados y no dejan fila.
+   `sin-pid:pivot:<cama>`); el PATIENT_ID no viaja en la respuesta. GET_STATS entrega solo agregados y no deja fila;
+   GET_INDICADORES tampoco, salvo en PARALELO/CELULAR (ver «Al día con 0b22283»).
 4. **Entrada** (`rce/api/topes.py`): `desde` y `hasta` solo texto (o null), de a lo más 30 caracteres; Diego los
    pasaba por `String()` (un número o una lista eran fechas raras). Los demás campos, con el tope general.
 5. **Fecha de JS** (`ms_fecha`, para `diasRango` y las horas entre extubación y reintubación): se imita
    `new Date('AAAA[-MM[-DD]]')` de V8 (medianoche UTC; día 1..31 en cualquier mes, que se corre: 2026-02-30 es el 2 de
    marzo). Cualquier otra forma da NaN; V8 probaría su lector heredado en hora local (no se imita: las fechas de la
    base son ISO).
+
+Al día con 0b22283 (7.28/7.29, `svc_indicadores_celular.gs`; Diego, 10-dic-2026): GET_INDICADORES suma `fracaso24`
+/`fracaso24Pct` (≤ 24 h, el oficial del celular) y `fracaso48`/`fracaso48Pct` (`fracaso`/`fracasoPct` siguen siendo el
+de 48 h), `reintubaciones`, `fuente` y `paralelo` = {evolucion, celular, avisos, diferencias}. Mismo interruptor que el
+REM (`rem.fuente_rango` = `_indFuente`): un rango que termina antes de `FUENTE_REM_DESDE` sale de la evolución; con
+CELULAR las cifras oficiales salen del celular solo si el rango ENTERO cae desde el corte. El cálculo del celular es
+`rce/logica/indicadores_celular.py` (`_indicadoresDesdeCelular`, reusa `leer_o_nada`, `datos_json` y `diferencias` de
+`rem.py`). Las diferencias traen el NOMBRE del paciente (nunca el RUT): GET_INDICADORES pasa a `identidad=True` y deja
+en el registro de accesos el PATIENT_ID de cada fila con nombre. Como en Diego, la pide cualquier kine con sesión (no
+exige la sesión de coordinación de GENERAR_REM): **pregunta abierta para Manuel/Diego** (PR de este porte). El oráculo
+carga `svc_indicadores_celular.gs` (sin él Diego responde siempre `fuente: "EVOLUCION"`).
 
 Comportamientos de Diego portados tal cual (2i-1, para que él decida):
 

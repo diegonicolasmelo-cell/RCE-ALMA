@@ -7,13 +7,18 @@ que actuó) para USUARIO_EMAIL (revisión de seguridad del PR #46). Las que entr
 el archivo del laboratorio) van con `identidad`: dejan su fila en el registro de accesos.
 
 Modo edición (7.22, `rce/logica/coordinacion_edicion.py`) y unir estadías del celular (7.17,
-`rce/logica/coordinacion_movil.py`): acciones nuevas de 0b22283."""
+`rce/logica/coordinacion_movil.py`): acciones nuevas de 0b22283. El motivo libre de anular o restaurar se revisa aquí
+(`topes.texto_libre_seguro`, revisión del PR #76): sin `< > " ' ` \\` ni caracteres de control, VALIDACION sin escribir.
+Diego lo guarda tal cual y confía en que su pantalla lo escape al pintarlo."""
 from rce.logica import coordinacion as coord
 from rce.logica import coordinacion_edicion as edicion
 from rce.logica import coordinacion_movil as movil_unir
 from rce.logica import js
 
+from .. import topes
 from ..registro import accion
+
+_MOTIVO = ("motivo",)
 
 
 def _con_pid(r: dict, entregados: list) -> dict:
@@ -86,17 +91,17 @@ def coord_pin_restablecer(datos, ctx, ahora):
 
 @accion("COORD_ANULAR_CONTROL")
 def coord_anular_control(datos, ctx, ahora):
-    return edicion.anular_control(datos, ahora, ctx["email"])
+    return topes.texto_libre_seguro(datos, _MOTIVO) or edicion.anular_control(datos, ahora, ctx["email"])
 
 
 @accion("COORD_RESTAURAR_EVENTO")
 def coord_restaurar_evento(datos, ctx, ahora):
-    return edicion.restaurar_evento(datos, ahora, ctx["email"])
+    return topes.texto_libre_seguro(datos, _MOTIVO) or edicion.restaurar_evento(datos, ahora, ctx["email"])
 
 
 @accion("COORD_ANULAR_GSA")
 def coord_anular_gsa(datos, ctx, ahora):
-    return edicion.anular_gsa(datos, ahora, ctx["email"])
+    return topes.texto_libre_seguro(datos, _MOTIVO) or edicion.anular_gsa(datos, ahora, ctx["email"])
 
 
 @accion("COORD_CORREGIR_VALOR")

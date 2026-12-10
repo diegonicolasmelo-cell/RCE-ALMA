@@ -240,3 +240,127 @@ def test_unir_rechaza_sin_escribir(pedir, sesion, partidas, coord, monkeypatch):
               token=sesion)
     assert (r["ok"], r["error"]) == (False, "El servidor del celular está ocupado: reintenta en un minuto.")
     assert _foto() == antes
+
+
+# --- Revisión independiente del PR #76: hallazgos cerrados antes del merge ------------------------------------------
+
+SIETE = ESCRITURAS + [("COORD_ANULADOS", {"pid": PID}), ("COORD_MOVIL_DUPLICADOS", {}),
+                      ("COORD_MOVIL_UNIR", {"origen": "ep-inv-a", "destino": f"rce-{PID}", "confirmar": True})]
+
+
+@con_bases
+@pytest.mark.parametrize("accion, datos", SIETE)
+def test_sesion_con_clave_temporal_no_entrega_ni_escribe(accion, datos, pedir, sesion, partidas, entrar, cuenta):
+    from coordinacion.models import FallosCoordRce
+    from rce.logica import coordinacion as coord_logica
+    FallosCoordRce.objects.create(usuario=cuenta, temporal=True)
+    token = entrar()["data"]["token"]
+    antes = _foto()
+    r = pedir(accion, {**datos, "token": token}, token=sesion)
+    assert (r["ok"], r["codigo"], r["error"]) == (False, "NO_AUTORIZADO", coord_logica.TEMPORAL)
+    assert _foto() == antes
+    assert not RegistroAcceso.objects.using(ALIAS).exists()
+
+
+@con_bases
+@pytest.mark.parametrize("accion, datos", SIETE)
+def test_sesion_vencida_no_entrega_ni_escribe(accion, datos, pedir, sesion, partidas, coord):
+    from datetime import timedelta
+
+    from rce.logica import coordinacion as coord_logica
+    antes = _foto()
+    despues = AHORA + timedelta(minutes=coord_logica.MINUTOS_SESION, seconds=1)
+    r = pedir(accion, {**datos, "token": coord}, token=sesion, ahora=despues)
+    assert (r["ok"], r["codigo"], r["error"]) == (False, "NO_AUTORIZADO", coord_logica.EXPIRADA)
+    assert _foto() == antes
+    assert not RegistroAcceso.objects.using(ALIAS).exists()
+
+
+MOTIVOS_MALOS = ["<img src=x onerror=alert(1)>", "Dupli>cado", 'Dupli"cado', "Dupli'cado", "Dupli`cado",
+                 "Dupli\\cado", "Dupli\x00cado", "Dupli\ncado", "Dupli\x1bcado", "Dupli\x7fcado"]
+
+
+@con_bases
+@pytest.mark.parametrize("motivo", MOTIVOS_MALOS)
+@pytest.mark.parametrize("accion, datos", [
+    ("COORD_ANULAR_CONTROL", {"idControl": "ctl-inv-1"}),
+    ("COORD_ANULAR_CONTROL", {"idControl": "ctl-inv-2", "restaurar": True}),
+    ("COORD_RESTAURAR_EVENTO", {"idEvento": "ev-inv-5"}),
+    ("COORD_ANULAR_GSA", {"idGsa": "gsa-inv-1"}),
+])
+def test_motivo_con_caracteres_de_codigo_es_validacion_sin_escribir(accion, datos, motivo, pedir, sesion, episodio,
+                                                                     coord):
+    if datos.get("restaurar"):
+        repo.actualizar("KAPTUS_CONTROLES", "ID_CONTROL", "ctl-inv-2", {"ESTADO": "anulado"})
+    antes = _foto()
+    r = pedir(accion, {**datos, "token": coord, "motivo": motivo}, token=sesion)
+    assert (r["ok"], r["codigo"]) == (False, "VALIDACION"), r
+    assert "motivo" in r["error"]
+    assert _foto() == antes
+
+
+@con_bases
+@pytest.mark.parametrize("campo, accion, datos", [
+    ("idControl", "COORD_ANULAR_CONTROL", {"motivo": "Duplicado"}),
+    ("idControl", "COORD_CORREGIR_VALOR", {"cambios": {"KAP_PAS": "130"}}),
+    ("pid", "COORD_ANULADOS", {}),
+    ("origen", "COORD_MOVIL_UNIR", {"destino": f"rce-{PID}"}),
+    ("destino", "COORD_MOVIL_UNIR", {"origen": "ep-inv-a"}),
+])
+def test_ids_de_coordinacion_sin_comillas_ni_codigo(campo, accion, datos, pedir, sesion, partidas, coord):
+    antes = _foto()
+    r = pedir(accion, {**datos, "token": coord, campo: "x');alert(1)//"}, token=sesion)
+    assert (r["ok"], r["codigo"], r["error"]) == (
+        False, "VALIDACION", f"El campo «{campo}» trae caracteres que un identificador no lleva.")
+    assert _foto() == antes
+
+
+@con_bases
+@pytest.mark.parametrize("cual", ["origen", "destino"])
+@pytest.mark.parametrize("confirmar", [False, True])
+def test_unir_no_fusiona_una_estadia_egresada_con_la_actual_de_la_misma_cama(cual, confirmar, pedir, sesion, partidas,
+                                                                            coord):
+    # Un paciente anterior de la misma cama, ya egresado y sin vínculo con el RCE: no es la misma persona.
+    _version("v9", "ep-inv-viejo", "2026-12-01T10:00:00.000Z", cama="UCI-2", ingresadoEn="2026-11-20T10:00",
+             activo=False, egreso={"en": "2026-12-01T09:00", "destino": "Sala"})
+    otro = "ep-inv-viejo"
+    datos = {"origen": otro, "destino": f"rce-{PID}"} if cual == "origen" else {"origen": f"rce-{PID}", "destino": otro}
+    antes = _foto()
+    r = pedir("COORD_MOVIL_UNIR", {**datos, "token": coord, "confirmar": confirmar}, token=sesion)
+    assert (r["ok"], r["codigo"]) == (False, "VALIDACION"), r
+    assert _foto() == antes
+
+
+@con_bases
+def test_unir_revalida_bajo_el_candado_si_otra_union_gano_la_carrera(pedir, sesion, partidas, coord, monkeypatch):
+    from rce.logica import coordinacion_movil
+    real = coordinacion_movil.episodios_con_json
+    llamadas = []
+
+    def falso():
+        llamadas.append(1)
+        eps = real()
+        # Fuera del candado se ve el origen; dentro, otra unión ya lo borró.
+        return eps if len(llamadas) == 1 else [e for e in eps if e["id"] != "ep-inv-a"]
+
+    monkeypatch.setattr(coordinacion_movil, "episodios_con_json", falso)
+    antes = _foto()
+    r = pedir("COORD_MOVIL_UNIR", {"token": coord, "origen": "ep-inv-a", "destino": f"rce-{PID}", "confirmar": True},
+              token=sesion)
+    assert (r["ok"], r["codigo"]) == (False, "NO_ENCONTRADO"), r
+    assert _foto() == antes
+
+
+@con_bases
+def test_unir_si_la_auditoria_falla_no_queda_la_union_hecha(pedir, sesion, partidas, coord, monkeypatch):
+    from rce.logica import coordinacion_movil
+
+    def rota(*a, **k):
+        raise RuntimeError("auditoría inventada caída")
+
+    monkeypatch.setattr(coordinacion_movil, "_auditar", rota)
+    antes = _foto()
+    r = pedir("COORD_MOVIL_UNIR", {"token": coord, "origen": "ep-inv-a", "destino": f"rce-{PID}", "confirmar": True},
+              token=sesion)
+    assert r["ok"] is False
+    assert _foto() == antes

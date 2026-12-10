@@ -12,6 +12,12 @@ Diferencias con Diego (declaradas en paridad/rce/2b/diferencias.json):
   Diego reescribe hoja por hoja y una caída a mitad deja la unión partida.
 - La auditoría registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó), no «coordinacion».
 - COORD_MOVIL_DUPLICADOS entrega el nombre de la cama: deja una fila en el registro de accesos con esos episodios.
+- COORD_MOVIL_UNIR solo une dos estadías ACTIVAS (`activo` distinto de false, el mismo criterio con que DUPLICADOS las
+  lista), y lo vuelve a revisar dentro del candado (revisión de seguridad del PR #76): Diego acepta una egresada, y
+  como dos estadías sin vínculo con el RCE pasan por «misma cama», fusionaba al paciente anterior de esa cama con el
+  actual (mezcla controles de dos personas y la fusión le borra el egreso). Si otra unión ganó la carrera entre la
+  revisión y el candado, responde NO_ENCONTRADO sin escribir. Las dos auditorías van dentro de la transacción: si
+  fallan, la unión no queda hecha.
 Pendiente (PR D, servidor del celular): que `mov_leer` mande `reasignados` a los teléfonos y que un lote atrasado del
 episodio origen se reasigne al llegar (`movilReasignar_`)."""
 import json
@@ -161,8 +167,10 @@ def fusionar(d: dict, o: dict) -> dict:
     return f
 
 
-def _mover(origen: str, destino: str, confirmar: bool, resumen: dict, ahora: datetime, firma: str) -> None:
-    """El `trabajo` de coordMovilUnir: cuenta (y si confirma, mueve) lo del origen al destino."""
+def _mover(origen: str, destino: str, confirmar: bool, resumen: dict, ahora: datetime, firma: str,
+           o: "dict | None" = None, d: "dict | None" = None) -> None:
+    """El `trabajo` de coordMovilUnir: cuenta (y si confirma, mueve) lo del origen al destino. Al confirmar, `o` y `d`
+    son las dos estadías leídas y revisadas DENTRO del candado."""
     from tens.formato import iso
     for llave, hoja in HOJAS_REGISTROS:
         for fila, celdas in repo.leer_con_fila(hoja):
@@ -181,8 +189,6 @@ def _mover(origen: str, destino: str, confirmar: bool, resumen: dict, ahora: dat
     resumen["versionesOrigen"] = len(a_borrar)
     if not confirmar:
         return
-    eps = {e["id"]: e for e in episodios_con_json()}
-    o, d = eps[origen], eps[destino]
     repo.borrar_filas(EPISODIOS, a_borrar)
     # La que queda toma el estado clínico MÁS RECIENTE de las dos: si la extubación quedó en la otra, la paciente no
     # puede seguir figurando intubada. Va como versión nueva, así cada celular la baja sola.
@@ -212,15 +218,9 @@ def unir(datos: dict, ahora: datetime, quien: str = "") -> dict:
     origen, destino = s(datos.get("origen")), s(datos.get("destino"))
     if not origen or not destino or origen == destino:
         return err("Elige dos estadías distintas.", VALIDACION)
-    eps = {e["id"]: e for e in episodios_con_json()}
-    o, d = eps.get(origen), eps.get(destino)
-    if not o or not d:
-        return err("Una de las dos estadías ya no está en el celular (¿ya se unió?).", NO_ENCONTRADO)
-    po, pd = pid_de(o), pid_de(d)
-    mismo = (po and pd and po == pd) or ((not po or not pd) and s(o["j"].get("cama")) == s(d["j"].get("cama")))
-    if not mismo:
-        return err("Esas dos estadías no son del mismo paciente (distinto vínculo con el RCE y distinta cama). "
-                   "No se unen.", VALIDACION)
+    rechazo, _, _ = _revisar_par(origen, destino)
+    if rechazo:
+        return rechazo
     confirmar = datos.get("confirmar") is True
     resumen = {"origen": origen, "destino": destino, "controles": 0, "eventos": 0, "apk": 0, "versionesOrigen": 0,
                "escrito": False}
@@ -229,11 +229,35 @@ def unir(datos: dict, ahora: datetime, quien: str = "") -> dict:
         return ok(resumen)
     try:
         with bajo_candado("movil", ESPERA_CANDADO_S):
-            _mover(origen, destino, True, resumen, ahora, g["firma"])
+            # Otra unión pudo correr entre la revisión de arriba y el candado: se revisa de nuevo con lo que hay ahora.
+            rechazo, o, d = _revisar_par(origen, destino)
+            if rechazo:
+                return rechazo
+            _mover(origen, destino, True, resumen, ahora, g["firma"], o, d)
+            po, pd = pid_de(o), pid_de(d)
+            movil_auditoria.registrar(ahora, "", "union_estadias", js.stringify(resumen))
+            _auditar(ahora, quien, g["firma"], "COORD_MOVIL_UNIR", destino,
+                     f"{g['firma']} unió la estadía {origen} en {destino} ({resumen['controles']} controles, "
+                     f"{resumen['eventos']} eventos, {resumen['apk']} APK)", entidad="MOVIL",
+                     patient_id=pd or po or "")
     except Ocupado:
         return err(OCUPADO, camas.INTERNO)
-    movil_auditoria.registrar(ahora, "", "union_estadias", js.stringify(resumen))
-    _auditar(ahora, quien, g["firma"], "COORD_MOVIL_UNIR", destino,
-             f"{g['firma']} unió la estadía {origen} en {destino} ({resumen['controles']} controles, "
-             f"{resumen['eventos']} eventos, {resumen['apk']} APK)", entidad="MOVIL", patient_id=pd or po or "")
     return ok(resumen)
+
+
+def _revisar_par(origen: str, destino: str):
+    """(rechazo, o, d): las dos estadías tienen que existir, estar ACTIVAS y ser del mismo paciente (mismo vínculo
+    con el RCE o, si alguna no lo tiene, la misma cama)."""
+    eps = {e["id"]: e for e in episodios_con_json()}
+    o, d = eps.get(origen), eps.get(destino)
+    if not o or not d:
+        return err("Una de las dos estadías ya no está en el celular (¿ya se unió?).", NO_ENCONTRADO), None, None
+    if o["j"].get("activo") is False or d["j"].get("activo") is False:
+        return err("Solo se unen dos estadías activas: una de las dos ya egresó del celular. No se unen.",
+                   VALIDACION), None, None
+    po, pd = pid_de(o), pid_de(d)
+    mismo = (po and pd and po == pd) or ((not po or not pd) and s(o["j"].get("cama")) == s(d["j"].get("cama")))
+    if not mismo:
+        return err("Esas dos estadías no son del mismo paciente (distinto vínculo con el RCE y distinta cama). "
+                   "No se unen.", VALIDACION), None, None
+    return None, o, d

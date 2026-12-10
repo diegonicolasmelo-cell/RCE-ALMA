@@ -2,7 +2,7 @@
  "nombre": "07_unir_estadias",
  "hereda": "_comun",
  "movil": true,
- "descripcion": "Unir estadías partidas del celular (0b22283, 7.17): COORD_MOVIL_DUPLICADOS (por vínculo y por cama, nombre de la cama) y COORD_MOVIL_UNIR (simulacro, distinto paciente, unión confirmada con la ficha más reciente y MOVIL_REASIGNADOS).",
+ "descripcion": "Unir estadías partidas del celular (0b22283, 7.17): COORD_MOVIL_DUPLICADOS (por vínculo y por cama, nombre de la cama) y COORD_MOVIL_UNIR (simulacro, distinto paciente, unión confirmada con la ficha más reciente y MOVIL_REASIGNADOS) y una estadía egresada de la misma cama, que Django no une.",
  "siembra": {
   "CAMAS_ESTADO": [
    {
@@ -102,6 +102,22 @@
      "pidRce": "pid-inventado-2",
      "activo": false
     }
+   },
+   {
+    "id": "v8",
+    "episodioId": "ep-inv-viejo",
+    "registradoEn": "2026-12-01T10:00:00.000Z",
+    "json": {
+     "episodioId": "ep-inv-viejo",
+     "cama": "UCI-2",
+     "ingresadoEn": "2026-11-20T10:00",
+     "viaAereaActual": "Natural",
+     "activo": false,
+     "egreso": {
+      "en": "2026-12-01T09:00",
+      "destino": "Sala"
+     }
+    }
    }
   ],
   "MOVIL_CONTROLES": [
@@ -130,6 +146,15 @@
     "json": {
      "id": "c3",
      "episodioId": "rce-pid-inventado-2"
+    }
+   },
+   {
+    "id": "c4",
+    "episodioId": "ep-inv-viejo",
+    "registradoEn": "2026-11-30T11:00:00.000Z",
+    "json": {
+     "id": "c4",
+     "episodioId": "ep-inv-viejo"
     }
    }
   ],
@@ -266,6 +291,16 @@
     "token": "«coord:1»"
    },
    "nota": "queda la cama 10"
+  },
+  {
+   "api": "COORD_MOVIL_UNIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "origen": "ep-inv-viejo",
+    "destino": "rce-pid-inventado-2"
+   },
+   "nota": "estadía egresada y sin vínculo de la misma cama (paciente anterior): Diego la deja pasar"
   }
  ]
 }

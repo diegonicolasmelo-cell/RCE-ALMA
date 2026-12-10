@@ -10,7 +10,9 @@ Una carpeta por familia (`2a/`, luego `2b/` …). En cada una:
 
 Pasos: `{"api": "ACCION", "datos": {…}, "token": "tok-…"}`, `{"config": {…}}` (como `escribirConfig`),
 `{"sembrar": {HOJA: [filas]}}`, `{"propiedades": {…}}`; cualquiera puede traer `"reloj": {"fecha", "hora"}`.
-`tokens` declara los ID tokens de Google inventados que el doble de `tokeninfo` reconoce (`email`, `aud`,
+`coordinacion` declara las cuentas `coordN` (`clave`, `correo`, `temporal`): el oráculo pone la clave con
+`_coordGuardarClave` de Diego y la corrida de Django crea la cuenta de coordinación con segundo factor; en los datos
+de un paso, `«coord:N»` es el token que devolvió el paso N. `tokens` declara los ID tokens de Google inventados que el doble de `tokeninfo` reconoce (`email`, `aud`,
 `verificado`, `expMin`).
 
 ```bash
@@ -46,3 +48,13 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 06_boot_unidad | GET_BOOT con camas ocupadas: días, VM, equipos, metas, evoluciones del día, anexos y campana |
 | 07_boot_cierre | GET_BOOT: aviso de cierre de año dentro y fuera de la ventana |
 | 08_documentos | GET_DOCUMENTOS (diferencia deliberada: Drive) |
+
+## Cobertura de la familia 2b (5 escenarios, 80 pasos)
+
+| Escenario | Acciones |
+|---|---|
+| 01_sesion | COORD_ESTADO, COORD_ENTRAR (desconocido, clave mala, espera de 15 min, sin sesión de persona), COORD_SALIR, vencimiento por inactividad |
+| 02_claves | COORD_PEDIR_CODIGO y COORD_RECUPERAR (apagadas y con COORD_RECUPERA_CORREO=TRUE: diferencia deliberada), COORD_CAMBIAR_CLAVE, COORD_RESTABLECER, clave temporal |
+| 03_ficha_corregir | COORD_FICHA (cama, archivo, no encontrado), COORD_CORREGIR (lista blanca, tipos, RUT, marca de hora, días del egresado, fechas al revés) |
+| 04_supervisiones_eventos | COORD_SUPERVISIONES (meses, anuladas, RUT de cama y archivo), COORD_CORREGIR_EVENTO (validaciones, madrugada, segunda corrección, anular) |
+| 05_pin | COORD_PIN_RESTABLECER (PIN del celular: diferencia deliberada) |

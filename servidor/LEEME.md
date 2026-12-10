@@ -642,6 +642,50 @@ GET_ALERTAS y GET_NOTIFICACIONES.
 - Dos AGREGAR_FASE iguales al mismo tiempo pueden duplicar la fase (sin candado); dos arranques a la vez con una
   versión nueva pueden duplicar el aviso del buzón.
 
+### Familia 2b: Coordinación (12 acciones)
+
+`rce/api/acciones/coordinacion.py` (registro) y `rce/logica/coordinacion.py` (porte de svc_coordinacion.gs,
+`coordCorregirEventoKaptus` de svc_kaptus.gs y `coordPinRestablecer` de svc_pulse.gs). Como en Diego, ninguna pasa
+por `_auditar` (se auditan solas con la firma de quien entró al modo) y la sesión de coordinación (`datos.token`)
+se exige dentro de cada acción, después de `autorizar`. Paridad: `servidor/paridad/rce/2b/` (5 escenarios, 80 pasos).
+
+Decisiones tomadas sin preguntar (2b):
+
+1. **Las cuentas son las de `coordinacion/`** (plan, bloque 2; diseño 6.5): `usuario` es el nombre de una cuenta de
+   Django activa con `tens.administrar`; la clave es su contraseña y COORD_ENTRAR pide además `codigo` (el TOTP de
+   su segundo factor confirmado; la pantalla lo agrega en el bloque 4). La firma sale de KINESIOLOGOS por el correo
+   de la cuenta (fila ACTIVA); sin firma, «Usuario o clave incorrectos.». Un código errado cuenta como fallo y se
+   audita `COORD_INTENTO_FALLIDO` («código del segundo factor incorrecto»). No hay `coord1/2/3` fijos.
+2. **Sesión e intentos fuera de Propiedades:** `coordinacion.SesionRce` (solo la huella sha256 del token, vence a
+   los 30 min sin uso y cada uso la renueva; cae si la cuenta se desactiva o pierde el permiso) y
+   `coordinacion.FallosCoordRce` (3 fallos → 15 min de espera, como `coord_fallidos_*`; `temporal` es
+   `coord_temp_*`). Los fallos del RCE no suman al límite de `/coordinacion/` (claves `c:…`) ni al revés.
+3. COORD_CAMBIAR_CLAVE exige además las reglas de contraseña de Django (12 caracteres, no común ni solo números):
+   son cuentas con permiso de administrar. COORD_RESTABLECER deja una clave temporal (hay que cambiarla al entrar,
+   como Diego) y cierra las sesiones del RCE de esa cuenta.
+4. **Sin correos:** COORD_PEDIR_CODIGO y COORD_RECUPERAR responden siempre «desactivada» y COORD_ESTADO dice
+   `recuperaCorreo:false`, aunque CONFIG COORD_RECUPERA_CORREO esté en TRUE (escenario 2b/02_claves).
+5. **COORD_PIN_RESTABLECER restablece el PIN del celular** (`movil.ingreso.emitir_pin_temporal`, dotación unificada,
+   6.5): el EMAIL de la firma tiene que estar en MOVIL_USUARIOS; no se escriben las columnas PIN_* de KINESIOLOGOS
+   (escenario 2b/05_pin).
+6. Registro de accesos (6.3): COORD_FICHA y COORD_CORREGIR dejan el episodio (o `sin-pid:cama:<n>`);
+   COORD_SUPERVISIONES, los episodios cuyas filas salen con RUT.
+7. Candado: COORD_CORREGIR y COORD_CORREGIR_EVENTO corren bajo el candado de escritura del RCE (`conLock` de
+   Diego; ocupado → LOCK_TIMEOUT); el PIN, en la transacción de `emitir_pin_temporal`; el contador de fallos, con
+   `select_for_update`. Las demás, sin candado, como en Diego.
+
+Comportamientos de Diego portados tal cual (2b, para que él decida):
+
+- COORD_CORREGIR escribe en AUDIT_LOG el valor anterior y el nuevo de NOMBRE y RUT (`«antes» → «después»`).
+- COORD_CORREGIR acepta fechas que V8 corre (el 30 de febrero, el 31 de abril) y las guarda tal como vinieron.
+- COORD_SUPERVISIONES no exige la sesión de coordinación (Diego, 1-dic-2026) y entrega el RUT de cada episodio.
+- COORD_CORREGIR_EVENTO anula solo con `anular === true` (un `"true"` texto cae en «Escribe la fecha y la hora»),
+  y la marca de corrección se llama `anul|corr` + `Date.now()` + `Math.random()` en base 36 (sin garantía de único).
+- COORD_RESTABLECER devuelve la clave temporal en la respuesta; las COORD_* se auditan con el correo
+  `coordinacion`, no con el de la persona del turno.
+- No probado: corregir FECHA_INICIO_SOPORTE/VA de un egresado escribe TS_* que ARCHIVO_PACIENTES no tiene (en
+  Django `repo.actualizar` ignora la columna).
+
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).
 2. **Dos horas por registro:** `recibido_en` (primera recepción, viaja en `recibidoEn`) y `cursor_en` (cuándo lo guardó este servidor; ordena la bajada y sale en `hasta`). En esta etapa valen lo mismo.

@@ -1,0 +1,192 @@
+{
+ "02_claves": [
+  {
+   "paso": 17,
+   "ruta": "data.recuperaCorreo",
+   "motivo": "Este servidor no manda correos: COORD_ESTADO dice siempre recuperaCorreo:false, aunque CONFIG COORD_RECUPERA_CORREO esté en TRUE (decisión 2b-4).",
+   "esperadoDjango": false
+  },
+  {
+   "paso": 18,
+   "ruta": "",
+   "motivo": "COORD_PEDIR_CODIGO responde siempre «desactivada» (sin correos, decisión 2b-4); Apps Script, con COORD_RECUPERA_CORREO=TRUE, manda el código por MailApp.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "La recuperación por correo está desactivada. Pídele a otra persona de coordinación que te restablezca la clave.",
+    "codigo": "NO_AUTORIZADO"
+   }
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "Sin la fila COORD_PIDE_CODIGO del paso 18 (no se manda correo).",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "coordinacion",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "coordinacion",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_CAMBIO_CLAVE",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "cambió su clave"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "coordinacion",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_INTENTO_FALLIDO",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "clave incorrecta"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "coordinacion",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "coordinacion",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_RESTABLECE_CLAVE",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord2",
+     "PATIENT_ID": "",
+     "RESUMEN": "MCC le restableció la clave a DMV (coord2)"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "coordinacion",
+     "FIRMA": "DMV",
+     "ACCION": "COORD_INTENTO_FALLIDO",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord2",
+     "PATIENT_ID": "",
+     "RESUMEN": "clave incorrecta"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "coordinacion",
+     "FIRMA": "MFB",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord3",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "coordinacion",
+     "FIRMA": "MFB",
+     "ACCION": "COORD_CAMBIO_CLAVE",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord3",
+     "PATIENT_ID": "",
+     "RESUMEN": "cambió su clave"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "coordinacion",
+     "FIRMA": "MFB",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord3",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "propiedades",
+   "motivo": "Claves, intentos fallidos y marca de clave temporal de coordinación viven en las cuentas de Django (coordinacion/: contraseña con el hasher de Django, FallosCoordRce), no en Propiedades (decisión 2b-1).",
+   "esperadoDjango": {}
+  }
+ ],
+ "05_pin": [
+  {
+   "paso": 4,
+   "ruta": "",
+   "motivo": "El PIN que se restablece es el del celular (movil.Credencial, dotación unificada): una firma cuyo correo no está en MOVIL_USUARIOS no tiene PIN que restablecer (decisión 2b-5). Apps Script escribe PIN_* en KINESIOLOGOS.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "Esa firma no tiene un correo de la dotación del celular (MOVIL_USUARIOS).",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "Sin la fila COORD_PIN_RESTABLECER de KD2 (paso 4 rechazado).",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "coordinacion",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "coordinacion",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_PIN_RESTABLECER",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "KU1",
+     "PATIENT_ID": "",
+     "RESUMEN": "MCC restableció el PIN de Pulse de KU1 (temporal entregado en persona)"
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.KINESIOLOGOS",
+   "motivo": "El PIN no se guarda en KINESIOLOGOS (PIN_SAL, PIN_HUELLA, PIN_TEMPORAL…): va con el hasher de Django en movil.Credencial (plan, decisión 2); la hoja no cambia.",
+   "esperadoDjango": null
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.MOVIL_AUDITORIA",
+   "motivo": "emitir_pin_temporal del celular audita «pin_temporal» en MOVIL_AUDITORIA (sin el PIN).",
+   "esperadoDjango": [
+    {
+     "registradoEn": "2026-12-10T15:00:00.000Z",
+     "usuario": "kine.uno@inventado.test",
+     "accion": "pin_temporal",
+     "detalle": ""
+    }
+   ]
+  }
+ ]
+}

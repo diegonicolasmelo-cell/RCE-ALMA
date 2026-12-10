@@ -1,0 +1,75 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2b",
+  "escenario": "01_sesion",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {"respuesta":{"ok":true,"data":{"recuperaCorreo":false}}},
+    {"respuesta":{"ok":true,"data":{"token":"«id»","firma":"MCC","minutos":30,"debeCambiarClave":false}}},
+    {
+      "respuesta": {"ok":true,"data":{"recuperaCorreo":false,"viva":true,"firma":"MCC","usuario":"coord1","minutos":30}}
+    },
+    {
+      "respuesta": {"ok":false,"error":"Usuario o clave incorrectos.","codigo":"NO_AUTORIZADO"},
+      "nota": "usuario desconocido"
+    },
+    {"respuesta":{"ok":false,"error":"Usuario o clave incorrectos.","codigo":"NO_AUTORIZADO"}},
+    {"respuesta":{"ok":false,"error":"Usuario o clave incorrectos.","codigo":"NO_AUTORIZADO"}},
+    {
+      "respuesta": {"ok":false,"error":"Usuario o clave incorrectos.","codigo":"NO_AUTORIZADO"},
+      "nota": "tercer fallo: espera"
+    },
+    {
+      "respuesta": {"ok":false,"error":"Demasiados intentos. Vuelve a probar en 15 minutos.","codigo":"NO_AUTORIZADO"},
+      "nota": "en espera aunque la clave sea buena"
+    },
+    {
+      "respuesta": {"ok":false,"error":"Demasiados intentos. Vuelve a probar en 1 minuto.","codigo":"NO_AUTORIZADO"}
+    },
+    {"respuesta":{"ok":true,"data":{"token":"«id»","firma":"DMV","minutos":30,"debeCambiarClave":false}}},
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave.",
+        "codigo": "NO_AUTORIZADO"
+      },
+      "nota": "sin sesión de coordinación"
+    },
+    {"respuesta":{"ok":true,"data":{"cerrada":true,"firma":"MCC"}}},
+    {"respuesta":{"ok":true,"data":{"cerrada":false,"motivo":"la sesión ya no estaba abierta"}}},
+    {"respuesta":{"ok":true,"data":{"cerrada":false,"motivo":"sin token"}}},
+    {"respuesta":{"ok":true,"data":{"recuperaCorreo":false,"viva":false}}},
+    {
+      "respuesta": {"ok":true,"data":{"recuperaCorreo":false,"viva":true,"firma":"DMV","usuario":"coord2","minutos":30}}
+    },
+    {
+      "respuesta": {"ok":true,"data":{"recuperaCorreo":false,"viva":true,"firma":"DMV","usuario":"coord2","minutos":30}}
+    },
+    {"respuesta":{"ok":true,"data":{"recuperaCorreo":false,"viva":false}},"nota":"31 minutos sin uso"},
+    {
+      "respuesta": {"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"},
+      "nota": "sin sesión de persona"
+    },
+    {"respuesta":{"ok":true,"data":{"token":"«id»","firma":"MCC","minutos":30,"debeCambiarClave":false}}}
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_ENTRADA","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord1","PATIENT_ID":"","RESUMEN":"entró al modo coordinación"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"DMV","ACCION":"COORD_INTENTO_FALLIDO","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord2","PATIENT_ID":"","RESUMEN":"clave incorrecta"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"DMV","ACCION":"COORD_INTENTO_FALLIDO","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord2","PATIENT_ID":"","RESUMEN":"clave incorrecta"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"DMV","ACCION":"COORD_INTENTO_FALLIDO","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord2","PATIENT_ID":"","RESUMEN":"clave incorrecta"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:16:00","USUARIO_EMAIL":"coordinacion","FIRMA":"DMV","ACCION":"COORD_ENTRADA","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord2","PATIENT_ID":"","RESUMEN":"entró al modo coordinación"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:16:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_SALIDA","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord1","PATIENT_ID":"","RESUMEN":"cerró la sesión de coordinación"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 13:40:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_ENTRADA","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord1","PATIENT_ID":"","RESUMEN":"entró al modo coordinación"}
+      ],
+      "NOTIFICACIONES": []
+    },
+    "propiedades": {}
+  }
+}

@@ -46,11 +46,11 @@ def test_las_99_acciones_de_api_gs_en_10_familias_sin_repetir():
     assert [len(n) for _, n in registro.FAMILIAS.values()] == [10, 12, 15, 11, 11, 6, 18, 5, 5, 6]
 
 
-def test_2a_entera_y_las_demas_pendientes():
+def test_2a_y_2b_enteras_y_las_demas_pendientes():
     pend = registro.pendientes()
-    assert "2a" not in pend
-    assert set(registro.portadas()) == set(registro.FAMILIAS["2a"][1])
-    assert sum(len(v) for v in pend.values()) == 89
+    assert "2a" not in pend and "2b" not in pend
+    assert set(registro.portadas()) == set(registro.FAMILIAS["2a"][1]) | set(registro.FAMILIAS["2b"][1])
+    assert sum(len(v) for v in pend.values()) == 77
 
 
 def test_no_se_registra_una_accion_que_api_gs_no_tiene():

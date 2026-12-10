@@ -1,0 +1,271 @@
+{
+ "nombre": "04_supervisiones_eventos",
+ "hereda": "_comun",
+ "descripcion": "COORD_SUPERVISIONES (sin sesión de coordinación; RUT desde la cama o el archivo) y COORD_CORREGIR_EVENTO (corregir la hora y anular).",
+ "siembra": {
+  "CAMAS_ESTADO": [
+   {
+    "ID_CAMA": "2",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-2",
+    "NOMBRE": "Paciente Inventado Dos",
+    "RUT": "22.222.222-2",
+    "FECHA_INGRESO": "2026-12-05"
+   }
+  ],
+  "ARCHIVO_PACIENTES": [
+   {
+    "ID_ARCHIVO": "ARC-inv-8",
+    "PATIENT_ID": "pid-inventado-8",
+    "CAMA_ORIGEN": "4",
+    "NOMBRE": "Archivado Inventado",
+    "RUT": "8.888.888-8",
+    "FECHA_INGRESO": "2026-11-20",
+    "FECHA_EGRESO": "2026-12-04"
+   }
+  ],
+  "KAPTUS_EVENTOS": [
+   {
+    "ID_EVENTO": "ev-inv-1",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-2",
+    "FECHA": "2026-12-09",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-09-Dia",
+    "HORA": "2026-12-09 10:30",
+    "CODIGO": "SUPERVISION_SUCCION",
+    "FIRMA": "ku1",
+    "ESTADO": "",
+    "DATOS_JSON": {
+     "supervisado": "Tens Inventada",
+     "resp": "si"
+    },
+    "RECIBIDO_EN": "2026-12-09 10:30:30"
+   },
+   {
+    "ID_EVENTO": "ev-inv-2",
+    "ID_CAMA": "4",
+    "PATIENT_ID": "pid-inventado-8",
+    "FECHA": "2026-12-03",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-03-Dia",
+    "HORA": "2026-12-03 08:15",
+    "CODIGO": "SUPERVISION_SUCCION",
+    "FIRMA": "ZZZ",
+    "ESTADO": "",
+    "DATOS_JSON": {
+     "supervisado": "Otra Tens Inventada",
+     "resp": "no"
+    },
+    "RECIBIDO_EN": "2026-12-03 08:15:30"
+   },
+   {
+    "ID_EVENTO": "ev-inv-3",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-2",
+    "FECHA": "2026-11-30",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-11-30-Dia",
+    "HORA": "2026-11-30 09:00",
+    "CODIGO": "SUPERVISION_SUCCION",
+    "FIRMA": "KU1",
+    "ESTADO": "",
+    "DATOS_JSON": {
+     "supervisado": "Tens Noviembre",
+     "resp": "si"
+    },
+    "RECIBIDO_EN": "2026-11-30 09:00:30"
+   },
+   {
+    "ID_EVENTO": "ev-inv-4",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-2",
+    "FECHA": "2026-12-08",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-08-Dia",
+    "HORA": "2026-12-08 09:00",
+    "CODIGO": "SUPERVISION_SUCCION",
+    "FIRMA": "KU1",
+    "ESTADO": "anulado",
+    "DATOS_JSON": {
+     "supervisado": "Anulada",
+     "resp": "si"
+    },
+    "RECIBIDO_EN": "2026-12-08 09:00:30"
+   },
+   {
+    "ID_EVENTO": "ev-inv-5",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-2",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "HORA": "2026-12-10 10:00",
+    "CODIGO": "PRONO",
+    "FIRMA": "KU1",
+    "ESTADO": "",
+    "DATOS_JSON": {
+     "texto": "Prono inventado",
+     "hora": "10:00"
+    },
+    "RECIBIDO_EN": "2026-12-10 10:00:30"
+   },
+   {
+    "ID_EVENTO": "ev-inv-6",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-2",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "HORA": "2026-12-10 11:00",
+    "CODIGO": "ASPIRACION",
+    "FIRMA": "KU1",
+    "ESTADO": "",
+    "DATOS_JSON": {
+     "texto": "Aspiración inventada"
+    },
+    "RECIBIDO_EN": "2026-12-10 11:00:30"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "COORD_SUPERVISIONES",
+   "token": "tok-kine1",
+   "datos": {}
+  },
+  {
+   "api": "COORD_SUPERVISIONES",
+   "token": "tok-kine1",
+   "datos": {
+    "mes": "2026-11"
+   }
+  },
+  {
+   "api": "COORD_SUPERVISIONES",
+   "token": "tok-kine1",
+   "datos": {
+    "mes": "diciembre"
+   }
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "clave-inventada-uno"
+   }
+  },
+  {
+   "api": "COORD_CORREGIR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:3»",
+    "idEvento": "no-existe"
+   }
+  },
+  {
+   "api": "COORD_CORREGIR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:3»",
+    "idEvento": "ev-inv-5",
+    "hora": "25:00",
+    "motivo": "xxxx"
+   }
+  },
+  {
+   "api": "COORD_CORREGIR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:3»",
+    "idEvento": "ev-inv-5",
+    "hora": "13:00",
+    "motivo": "xxxx"
+   },
+   "nota": "en el futuro"
+  },
+  {
+   "api": "COORD_CORREGIR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:3»",
+    "idEvento": "ev-inv-5",
+    "hora": "08:30",
+    "motivo": "ok"
+   }
+  },
+  {
+   "api": "COORD_CORREGIR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:3»",
+    "idEvento": "ev-inv-5",
+    "hora": "08:30",
+    "motivo": "Hora real según enfermería"
+   },
+   "nota": "madrugada: Noche del día anterior"
+  },
+  {
+   "api": "COORD_CORREGIR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:3»",
+    "idEvento": "ev-inv-5",
+    "fecha": "2026-12-10",
+    "hora": "11:15",
+    "motivo": "Segunda corrección inventada"
+   },
+   "reloj": {
+    "hora": "12:10"
+   }
+  },
+  {
+   "api": "COORD_CORREGIR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:3»",
+    "idEvento": "ev-inv-6",
+    "anular": true,
+    "motivo": "no"
+   }
+  },
+  {
+   "api": "COORD_CORREGIR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:3»",
+    "idEvento": "ev-inv-6",
+    "anular": "true",
+    "motivo": "No ocurrió"
+   },
+   "nota": "anular no booleano"
+  },
+  {
+   "api": "COORD_CORREGIR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:3»",
+    "idEvento": "ev-inv-6",
+    "anular": true,
+    "motivo": "No ocurrió (inventado)"
+   }
+  },
+  {
+   "api": "COORD_CORREGIR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idEvento": "ev-inv-1",
+    "hora": "09:00",
+    "motivo": "sin sesión"
+   }
+  },
+  {
+   "api": "COORD_SUPERVISIONES",
+   "token": "tok-kine1",
+   "datos": {
+    "mes": "2026-12"
+   }
+  }
+ ]
+}

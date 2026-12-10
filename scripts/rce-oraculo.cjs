@@ -177,7 +177,7 @@ function leerEscenario(familia, nombre) {
   if (!e.hereda) return e;
   const b = leerEscenario(familia, e.hereda);
   const r = Object.assign({}, b, e);
-  for (const k of ["config", "propiedades", "tokens"]) r[k] = Object.assign({}, b[k] || {}, e[k] || {});
+  for (const k of ["config", "propiedades", "tokens", "coordinacion"]) r[k] = Object.assign({}, b[k] || {}, e[k] || {});
   r.siembra = Object.assign({}, b.siembra || {});
   for (const h of Object.keys(e.siembra || {})) r.siembra[h] = (b.siembra && b.siembra[h] || []).concat(e.siembra[h]);
   r.pasos = (b.pasos || []).concat(e.pasos || []);
@@ -204,7 +204,20 @@ function sembrar(siembra, S) {
   }
 }
 
-function ejecutarPaso(paso, S) {
+// «coord:N» en los datos de un paso: el token de coordinación que devolvió el paso N (COORD_ENTRAR).
+function conTokens(v, anteriores) {
+  if (typeof v === "string") {
+    const m = /^«coord:(\d+)»$/.exec(v);
+    if (!m) return v;
+    const r = anteriores[Number(m[1])];
+    return r && r.data && r.data.token ? r.data.token : "token-que-no-existe";
+  }
+  if (Array.isArray(v)) return v.map((x) => conTokens(x, anteriores));
+  if (v && typeof v === "object") { const o = {}; for (const k of Object.keys(v)) o[k] = conTokens(v[k], anteriores); return o; }
+  return v;
+}
+
+function ejecutarPaso(paso, S, anteriores) {
   fijarReloj(paso.reloj);
   CANDADO.intentos = 0;
   CANDADO.fallas = new Set(paso.candadoFalla || []);
@@ -225,7 +238,8 @@ function ejecutarPaso(paso, S) {
       global._ventPorCamaMemo = null;
       // El simulador guarda CONFIG en un mapa y deja la hoja vacía; obtenerHistoricos lee la hoja: se refleja el mapa.
       S.DB.CONFIG = Object.keys(S.CONFIG).map((k) => ({ CLAVE: k, VALOR: S.CONFIG[k] }));
-      const r = global.api(paso.api, paso.datos === undefined ? {} : paso.datos, paso.token === undefined ? null : paso.token);
+      const datos = paso.datos === undefined ? {} : conTokens(paso.datos, anteriores || []);
+      const r = global.api(paso.api, datos, paso.token === undefined ? null : paso.token);
       return r === undefined ? { _sinRespuesta: true } : JSON.parse(JSON.stringify(r));
     }
     throw new Error("paso sin acción");
@@ -281,6 +295,12 @@ function ejecutar(familia, nombre) {
     P.setProperty(k, typeof v === "string" ? v : JSON.stringify(v));
   }
   sembrar(esc.siembra, S);
+  // Cuentas de coordinación del escenario (coord1…3): su clave con la función real de Diego (huella con sal).
+  for (const u of Object.keys(esc.coordinacion || {})) {
+    const c = esc.coordinacion[u];
+    global._coordGuardarClave(u, c.clave);
+    global._coordMarcarTemporal(u, c.temporal === true);
+  }
   const dbIni = {};
   for (const h of Object.keys(S.DB)) dbIni[h] = JSON.stringify(S.DB[h]);
   const propsIni = {};
@@ -291,8 +311,10 @@ function ejecutar(familia, nombre) {
   const pasos = [];
   let final;
   try {
+    const crudas = [];
     (esc.pasos || []).forEach((p) => {
-      const r = { respuesta: ejecutarPaso(p, S) };
+      const r = { respuesta: ejecutarPaso(p, S, crudas) };
+      crudas.push(r.respuesta);
       if (p.nota) r.nota = p.nota;
       pasos.push(r);
     });
@@ -321,7 +343,11 @@ function ejecutar(familia, nombre) {
 function enmascarar(g) {
   const s = JSON.stringify(g)
     .replace(/IDSIM\d{4,}Z/g, "«id»")
-    .replace(/\bAUD_\d{10,}_[0-9A-Z]*/g, "«id»");
+    .replace(/\bAUD_\d{10,}_[0-9A-Z]*/g, "«id»")
+    // Secretos de un solo uso y marcas de corrección con Math.random: no se comparan sus cifras (familia 2b).
+    .replace(/"pinTemporal":"\d{6}"/g, '"pinTemporal":"«pin»"')
+    .replace(/"temporal":"[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}"/g, '"temporal":"«clave»"')
+    .replace(/"ID_EVENTO":"(anul|corr)[0-9a-z]+"/g, '"ID_EVENTO":"$1«az»"');
   return JSON.parse(s);
 }
 

@@ -1,0 +1,82 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2b",
+  "escenario": "02_claves",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {"respuesta":{"ok":true,"data":{"token":"«id»","firma":"MCC","minutos":30,"debeCambiarClave":false}}},
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "La recuperación por correo está desactivada. Pídele a otra persona de coordinación que te restablezca la clave.",
+        "codigo": "NO_AUTORIZADO"
+      }
+    },
+    {"respuesta":{"ok":false,"error":"La recuperación por correo está desactivada.","codigo":"NO_AUTORIZADO"}},
+    {"respuesta":{"ok":false,"error":"La clave nueva debe tener al menos 8 caracteres.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"La clave actual no coincide.","codigo":"NO_AUTORIZADO"}},
+    {"respuesta":{"ok":true,"data":{"firma":"MCC"}}},
+    {
+      "respuesta": {"ok":false,"error":"Usuario o clave incorrectos.","codigo":"NO_AUTORIZADO"},
+      "nota": "la clave vieja ya no sirve"
+    },
+    {"respuesta":{"ok":true,"data":{"token":"«id»","firma":"MCC","minutos":30,"debeCambiarClave":false}}},
+    {
+      "respuesta": {"ok":false,"error":"Para cambiar tu propia clave usa «Cambiar mi clave».","codigo":"VALIDACION"}
+    },
+    {"respuesta":{"ok":false,"error":"Ese usuario no existe.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":true,"data":{"usuario":"coord2","firma":"DMV","temporal":"«clave»"}}},
+    {
+      "respuesta": {"ok":false,"error":"Usuario o clave incorrectos.","codigo":"NO_AUTORIZADO"},
+      "nota": "tras restablecer, la vieja no sirve"
+    },
+    {"respuesta":{"ok":true,"data":{"token":"«id»","firma":"MFB","minutos":30,"debeCambiarClave":true}}},
+    {"respuesta":{"ok":true,"data":{"firma":"MFB"}},"nota":"con temporal no pide la actual"},
+    {"respuesta":{"ok":true,"data":{"token":"«id»","firma":"MFB","minutos":30,"debeCambiarClave":false}}},
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave.",
+        "codigo": "NO_AUTORIZADO"
+      },
+      "nota": "sin sesión"
+    },
+    {"respuesta":{"_config":{"COORD_RECUPERA_CORREO":"TRUE"}}},
+    {"respuesta":{"ok":true,"data":{"recuperaCorreo":true}}},
+    {"respuesta":{"ok":true,"data":{"enviadoA":"mc…c@inventado.test","minutos":10}}}
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"},
+        {"CLAVE":"COORD_RECUPERA_CORREO","VALOR":"TRUE"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_ENTRADA","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord1","PATIENT_ID":"","RESUMEN":"entró al modo coordinación"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_CAMBIO_CLAVE","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord1","PATIENT_ID":"","RESUMEN":"cambió su clave"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_INTENTO_FALLIDO","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord1","PATIENT_ID":"","RESUMEN":"clave incorrecta"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_ENTRADA","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord1","PATIENT_ID":"","RESUMEN":"entró al modo coordinación"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_RESTABLECE_CLAVE","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord2","PATIENT_ID":"","RESUMEN":"MCC le restableció la clave a DMV (coord2)"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"DMV","ACCION":"COORD_INTENTO_FALLIDO","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord2","PATIENT_ID":"","RESUMEN":"clave incorrecta"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MFB","ACCION":"COORD_ENTRADA","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord3","PATIENT_ID":"","RESUMEN":"entró al modo coordinación"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MFB","ACCION":"COORD_CAMBIO_CLAVE","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord3","PATIENT_ID":"","RESUMEN":"cambió su clave"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MFB","ACCION":"COORD_ENTRADA","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord3","PATIENT_ID":"","RESUMEN":"entró al modo coordinación"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_PIDE_CODIGO","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord1","PATIENT_ID":"","RESUMEN":"código enviado por correo"}
+      ],
+      "NOTIFICACIONES": []
+    },
+    "propiedades": {
+      "coord_fallidos_coord2": "{\"n\":1,\"hasta\":0}",
+      "coord_hash_coord1": "OGG4mjjMBE/MVZ3fClfDWQXFzkAv6GdNHsuaeY69Y+Q=",
+      "coord_hash_coord2": "5MOOWv+6m3ZWgoD/uTK56GafMnCGVfypij3TrpoEOBE=",
+      "coord_hash_coord3": "a2aa6TP9/pFMu20jnJ4pqaGJ6q3dbBJz/O1cFN7dn8k=",
+      "coord_sal_coord1": "«id»",
+      "coord_sal_coord2": "«id»",
+      "coord_sal_coord3": "«id»",
+      "coord_temp_coord2": "1",
+      "coord_temp_coord3": null
+    }
+  }
+}

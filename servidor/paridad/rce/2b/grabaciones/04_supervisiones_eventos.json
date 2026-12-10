@@ -1,0 +1,187 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2b",
+  "escenario": "04_supervisiones_eventos",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "mes": "2026-12",
+          "items": [
+            {
+              "id": "ev-inv-2",
+              "fecha": "2026-12-03",
+              "hora": "08:15",
+              "cama": "4",
+              "supervisorFirma": "ZZZ",
+              "supervisor": "ZZZ",
+              "supervisado": "Otra Tens Inventada",
+              "resp": "no",
+              "rut": "8.888.888-8"
+            },
+            {
+              "id": "ev-inv-1",
+              "fecha": "2026-12-09",
+              "hora": "10:30",
+              "cama": "2",
+              "supervisorFirma": "ku1",
+              "supervisor": "Kine Uno Inventada",
+              "supervisado": "Tens Inventada",
+              "resp": "si",
+              "rut": "22.222.222-2"
+            }
+          ],
+          "accion": "consulta supervisiones 2026-12",
+          "entidad": "KAPTUS_EVENTOS"
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "mes": "2026-11",
+          "items": [
+            {
+              "id": "ev-inv-3",
+              "fecha": "2026-11-30",
+              "hora": "09:00",
+              "cama": "2",
+              "supervisorFirma": "KU1",
+              "supervisor": "Kine Uno Inventada",
+              "supervisado": "Tens Noviembre",
+              "resp": "si",
+              "rut": "22.222.222-2"
+            }
+          ],
+          "accion": "consulta supervisiones 2026-11",
+          "entidad": "KAPTUS_EVENTOS"
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "mes": "2026-12",
+          "items": [
+            {
+              "id": "ev-inv-2",
+              "fecha": "2026-12-03",
+              "hora": "08:15",
+              "cama": "4",
+              "supervisorFirma": "ZZZ",
+              "supervisor": "ZZZ",
+              "supervisado": "Otra Tens Inventada",
+              "resp": "no",
+              "rut": "8.888.888-8"
+            },
+            {
+              "id": "ev-inv-1",
+              "fecha": "2026-12-09",
+              "hora": "10:30",
+              "cama": "2",
+              "supervisorFirma": "ku1",
+              "supervisor": "Kine Uno Inventada",
+              "supervisado": "Tens Inventada",
+              "resp": "si",
+              "rut": "22.222.222-2"
+            }
+          ],
+          "accion": "consulta supervisiones 2026-12",
+          "entidad": "KAPTUS_EVENTOS"
+        }
+      }
+    },
+    {"respuesta":{"ok":true,"data":{"token":"«id»","firma":"MCC","minutos":30,"debeCambiarClave":false}}},
+    {"respuesta":{"ok":false,"error":"Ese evento no está en el RCE.","codigo":"NO_ENCONTRADO"}},
+    {"respuesta":{"ok":false,"error":"Escribe la fecha y la hora (HH:mm).","codigo":"VALIDACION"}},
+    {
+      "respuesta": {"ok":false,"error":"La hora corregida no puede quedar en el futuro.","codigo":"VALIDACION"},
+      "nota": "en el futuro"
+    },
+    {"respuesta":{"ok":false,"error":"Escribe por qué se corrige.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {"ok":true,"data":{"idEvento":"ev-inv-5","hora":"2026-12-10 08:30","firma":"MCC"}},
+      "nota": "madrugada: Noche del día anterior"
+    },
+    {"respuesta":{"ok":true,"data":{"idEvento":"ev-inv-5","hora":"2026-12-10 11:15","firma":"MCC"}}},
+    {"respuesta":{"ok":false,"error":"Escribe por qué se anula.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {"ok":false,"error":"Escribe la fecha y la hora (HH:mm).","codigo":"VALIDACION"},
+      "nota": "anular no booleano"
+    },
+    {"respuesta":{"ok":true,"data":{"idEvento":"ev-inv-6","anulado":true,"firma":"MCC"}}},
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave.",
+        "codigo": "NO_AUTORIZADO"
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "mes": "2026-12",
+          "items": [
+            {
+              "id": "ev-inv-2",
+              "fecha": "2026-12-03",
+              "hora": "08:15",
+              "cama": "4",
+              "supervisorFirma": "ZZZ",
+              "supervisor": "ZZZ",
+              "supervisado": "Otra Tens Inventada",
+              "resp": "no",
+              "rut": "8.888.888-8"
+            },
+            {
+              "id": "ev-inv-1",
+              "fecha": "2026-12-09",
+              "hora": "10:30",
+              "cama": "2",
+              "supervisorFirma": "ku1",
+              "supervisor": "Kine Uno Inventada",
+              "supervisado": "Tens Inventada",
+              "resp": "si",
+              "rut": "22.222.222-2"
+            }
+          ],
+          "accion": "consulta supervisiones 2026-12",
+          "entidad": "KAPTUS_EVENTOS"
+        }
+      }
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_ENTRADA","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord1","PATIENT_ID":"","RESUMEN":"entró al modo coordinación"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"pulse","FIRMA":"MCC","ACCION":"COORD_CORREGIR_EVENTO","ENTIDAD":"PULSE","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"ev-inv-5 · 2026-12-10 10:00 → 2026-12-10 08:30 · Hora real según enfermería"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:10:00","USUARIO_EMAIL":"pulse","FIRMA":"MCC","ACCION":"COORD_CORREGIR_EVENTO","ENTIDAD":"PULSE","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"ev-inv-5 · 2026-12-10 08:30 → 2026-12-10 11:15 · Segunda corrección inventada"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:10:00","USUARIO_EMAIL":"pulse","FIRMA":"MCC","ACCION":"COORD_ANULAR_EVENTO","ENTIDAD":"PULSE","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"ev-inv-6 · No ocurrió (inventado)"}
+      ],
+      "NOTIFICACIONES": [],
+      "KAPTUS_EVENTOS": [
+        {"ID_EVENTO":"ev-inv-1","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-09","TURNO":"Dia","TURNO_KEY":"2026-12-09-Dia","HORA":"2026-12-09 10:30","CODIGO":"SUPERVISION_SUCCION","FIRMA":"ku1","ESTADO":"","DATOS_JSON":"{\"supervisado\":\"Tens Inventada\",\"resp\":\"si\"}","RECIBIDO_EN":"2026-12-09 10:30:30"},
+        {"ID_EVENTO":"ev-inv-2","ID_CAMA":"4","PATIENT_ID":"pid-inventado-8","FECHA":"2026-12-03","TURNO":"Dia","TURNO_KEY":"2026-12-03-Dia","HORA":"2026-12-03 08:15","CODIGO":"SUPERVISION_SUCCION","FIRMA":"ZZZ","ESTADO":"","DATOS_JSON":"{\"supervisado\":\"Otra Tens Inventada\",\"resp\":\"no\"}","RECIBIDO_EN":"2026-12-03 08:15:30"},
+        {"ID_EVENTO":"ev-inv-3","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-11-30","TURNO":"Dia","TURNO_KEY":"2026-11-30-Dia","HORA":"2026-11-30 09:00","CODIGO":"SUPERVISION_SUCCION","FIRMA":"KU1","ESTADO":"","DATOS_JSON":"{\"supervisado\":\"Tens Noviembre\",\"resp\":\"si\"}","RECIBIDO_EN":"2026-11-30 09:00:30"},
+        {"ID_EVENTO":"ev-inv-4","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-08","TURNO":"Dia","TURNO_KEY":"2026-12-08-Dia","HORA":"2026-12-08 09:00","CODIGO":"SUPERVISION_SUCCION","FIRMA":"KU1","ESTADO":"anulado","DATOS_JSON":"{\"supervisado\":\"Anulada\",\"resp\":\"si\"}","RECIBIDO_EN":"2026-12-08 09:00:30"},
+        {"ID_EVENTO":"ev-inv-5","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA":"2026-12-10 11:15","CODIGO":"PRONO","FIRMA":"KU1","ESTADO":"","DATOS_JSON":"{\"texto\":\"Prono inventado\",\"hora\":\"11:15\",\"_horaOriginal\":\"2026-12-10 10:00\",\"_corregido\":{\"en\":\"2026-12-10 11:15\",\"motivo\":\"Segunda corrección inventada\",\"firma\":\"MCC\"}}","RECIBIDO_EN":"2026-12-10 10:00:30"},
+        {"ID_EVENTO":"ev-inv-6","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA":"2026-12-10 11:00","CODIGO":"ASPIRACION","FIRMA":"KU1","ESTADO":"anulado","DATOS_JSON":"{\"texto\":\"Aspiración inventada\"}","RECIBIDO_EN":"2026-12-10 11:00:30"},
+        {"ID_EVENTO":"corr«az»","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA":"2026-12-10 08:30","CODIGO":"CORRECCION","FIRMA":"MCC","ESTADO":"anulado","DATOS_JSON":"{\"corrige\":\"ev-inv-5\",\"en\":\"2026-12-10 08:30\",\"motivo\":\"Hora real según enfermería\",\"origen\":\"RCE\"}","RECIBIDO_EN":"2026-12-10 12:00:00"},
+        {"ID_EVENTO":"corr«az»","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-09","TURNO":"Noche","TURNO_KEY":"2026-12-09-Noche","HORA":"2026-12-10 11:15","CODIGO":"CORRECCION","FIRMA":"MCC","ESTADO":"anulado","DATOS_JSON":"{\"corrige\":\"ev-inv-5\",\"en\":\"2026-12-10 11:15\",\"motivo\":\"Segunda corrección inventada\",\"origen\":\"RCE\"}","RECIBIDO_EN":"2026-12-10 12:10:00"},
+        {"ID_EVENTO":"anul«az»","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA":"2026-12-10 11:00","CODIGO":"CORRECCION","FIRMA":"MCC","ESTADO":"anulado","DATOS_JSON":"{\"corrige\":\"ev-inv-6\",\"anula\":true,\"en\":\"2026-12-10 11:00\",\"motivo\":\"No ocurrió (inventado)\",\"origen\":\"RCE\"}","RECIBIDO_EN":"2026-12-10 12:10:00"}
+      ]
+    },
+    "propiedades": {}
+  }
+}

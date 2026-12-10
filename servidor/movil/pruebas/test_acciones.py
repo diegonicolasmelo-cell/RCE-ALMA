@@ -49,14 +49,14 @@ def test_validacion_previa_con_el_enlace_encendido(pedir, dotacion, encendido):
     ]
     for cuerpo, error in casos:
         assert pedir(cuerpo) == {"ok": False, "error": error}, cuerpo
-    # Pasada la validación, el lado del RCE todavía no está portado: responde como enlace apagado.
+    # Pasada la validación, la acción llega al RCE (rce.logica.kaptus_acciones): nunca «enlace apagado».
     for cuerpo in ESCRITURAS:
-        assert pedir(cuerpo) == APAGADO, cuerpo["accion"]
+        assert pedir(cuerpo) != APAGADO, cuerpo["accion"]
     assert pedir({"accion": "ubicarEquipos", "correo": KINE, "movimientos": [{"equipo": "VM 1"}]}) == {
         "ok": True, "movidos": 0, "avisos": []}
     assert pedir({"accion": "historias", "camas": [0, 41, "x"]}) == {"ok": True, "historias": []}
-    assert pedir({"accion": "historias", "camas": [1]}) == APAGADO
-    assert pedir({"accion": "inventario"}) == APAGADO
+    assert pedir({"accion": "historias", "camas": [1]})["ok"] is True
+    assert [e["nombre"] for e in pedir({"accion": "inventario"})["equipos"]] == ["VM 9"]  # el alta de arriba
 
 
 @con_bases

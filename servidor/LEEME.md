@@ -346,8 +346,12 @@ Sin el alias `rce` (producción de hoy, sin `DATABASE_RCE_URL`) responde `SIN_BA
 Repite los escenarios de `paridad/movil/` contra Django (ver `paridad/movil/LEEME.md`). Reglas de equivalencia
 (`movil/pruebas/paridad.py`, `REGLAS`): `llaves_en_el_env`, `registro_de_llaves_es_cargar_el_env`, `enlace_sin_llave`,
 `secretos_no_son_propiedades`, `pin_en_credencial`, `login_con_sesion`, `error_interno_sin_detalle`,
-`editor_sin_equivalente`, `hoja_movil_ausente`, `ids_al_azar`, `reloj_fijo`. Diferencias por escenario en
-`paridad/movil/diferencias.json`; lo que espera al enlace, en `PENDIENTES_DEL_ENLACE` (xfail estricto).
+`editor_sin_equivalente`, `hoja_movil_ausente`, `ids_al_azar`, `config_sembrada`, `json_ralo_del_simulador`,
+`reloj_fijo`. Diferencias por escenario en `paridad/movil/diferencias.json`; lo que no pueda pasar todavía va en
+`PENDIENTES_DEL_ENLACE` (xfail estricto; hoy vacío: los 17 escenarios en paridad, pasos y final, con `vistaRce`).
+La cola `MOVIL_PENDIENTES_RCE` es la tabla `rce_x_pendiente_rce` (modelo `rce.PendienteRce`, base clínica, misma
+transacción que el resto; no se traslada y debe llegar vacía al corte). La marca de 60 s de las correcciones del RCE
+va en la caché de Django (no es dato clínico) y se mide con el reloj del servidor.
 
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).

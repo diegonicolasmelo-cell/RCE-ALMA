@@ -54,6 +54,12 @@ REGLAS = {
     "hoja_movil_ausente": "una hoja MOVIL_* que el escenario no crea (sinHojasMovil) existe siempre en Django: no se "
                           "compara su volcado.",
     "ids_al_azar": "uuid y uid de Django salen de un generador IDSIMnnnnZ y se enmascaran como «id», igual que el oráculo.",
+    "config_sembrada": "la hoja CONFIG real trae las filas que siembra Diego (_sembrar): KAPTUS_NOMBRES_CELULAR y "
+                       "KAPTUS_RUT_CELULAR en TRUE salvo que el escenario las cambie. El simulador no las tiene y "
+                       "usa el mismo TRUE por defecto; Django sin la fila las da por apagadas (decisión 5).",
+    "json_ralo_del_simulador": "en las hojas del RCE, una columna *_JSON se compara leída y sin sus valores vacíos: "
+                               "el simulador de Diego guarda las filas ralas (solo las claves escritas) y la planilla "
+                               "real y Django tienen todas las columnas (p. ej. la foto de la cama en DESEGRESO_JSON).",
     "reloj_fijo": "dentro de un paso la hora es fija (tens.reloj.ahora devuelve la hora del escenario), como el SIM.",
 }
 
@@ -134,7 +140,8 @@ class Ctx:
         self.esc, self.ajustes = esc, ajustes
         self.llaves = dict(esc.get("llaves", {}))
         self.reloj = {"fecha": "2026-07-01", "hora": "10:00", **(esc.get("reloj") or {})}
-        self.config = {"NUM_CAMAS": "12", **esc.get("config", {})}
+        self.config = {"NUM_CAMAS": "12", "KAPTUS_NOMBRES_CELULAR": "TRUE", "KAPTUS_RUT_CELULAR": "TRUE",
+                       **esc.get("config", {})}
         self.token_enlace = False
         self.fallas, self.intentos = set(), 0
         self.props_llave = {}
@@ -157,6 +164,8 @@ def corrida(esc: dict, ajustes):
             raise OperationalError("database is locked")
         return tomar_real(nombre, espera_s)
 
+    from django.core.cache import cache
+    cache.clear()  # la marca de 60 s de las correcciones del RCE no pasa de una corrida a otra
     reloj.ahora = lambda: ctx.ahora()
     candado._tomar = tomar
     ids.fijar(IdsSim())
@@ -261,6 +270,7 @@ def sembrar(ctx: Ctx) -> None:
         repo.insertar("CAMAS_ESTADO", {"ID_CAMA": str(i), "OCUPADA": False})
     _propiedades(esc.get("propiedades", {}), ctx)
     _sembrar_filas(esc.get("siembra"), ctx)
+    ctx.inicial = {h: repo.leer(h) for h in esquema.hojas() if h not in HOJAS_RCE and h != "CONFIG" and not h.startswith("MOVIL_")}
 
 
 def _post(cliente, texto: str) -> dict:
@@ -351,10 +361,10 @@ def _pines(esc: dict) -> list:
 
 
 def _volcar_movil(hoja: str, ctx: Ctx):
-    if hoja in ctx.esc.get("sinHojasMovil", []):
-        return None  # regla hoja_movil_ausente
-    if hoja not in esquema.hojas():
-        return []  # MOVIL_PENDIENTES_RCE: la cola llega con el enlace (tarea 1.4); hoy no tiene tabla
+    if hoja == "MOVIL_PENDIENTES_RCE":  # la cola vive en rce.PendienteRce (no es hoja del esquema)
+        from rce.models import PendienteRce
+        return [{"id": i, "creado": c, "json": j} for i, c, j in
+                PendienteRce.objects.using("rce").order_by("id").values_list("id_item", "creado", "json")]
     columnas = [c.nombre for c in esquema.hoja(hoja).columnas if c.nombre != "admin"]  # admin: no la crea Diego
     filas = repo.leer(hoja)
     if hoja != "MOVIL_USUARIOS":
@@ -386,10 +396,50 @@ def volcar_final(ctx: Ctx, cliente) -> dict:
     }
     hojas = {h: _volcar_movil(h, ctx) for h in HOJAS_MOVIL}
     hojas.update({h: _volcar_rce(h) for h in HOJAS_RCE})
+    # Como el grabador: además, toda otra hoja del RCE que cambió durante el escenario (p. ej. TIMELINE).
+    hojas.update({h: _volcar_rce(h) for h, antes in sorted(ctx.inicial.items()) if repo.leer(h) != antes})
     iniciales = {k: sustituir(v, ctx) for k, v in esc.get("propiedades", {}).items() if esquema.propiedad_se_traslada(k)}
     actuales = dict(PropiedadScript.objects.using("rce").values_list("clave", "valor"))
     propiedades = {k: actuales.get(k) for k in sorted(set(iniciales) | set(actuales)) if actuales.get(k) != iniciales.get(k)}
-    return {"hojas": hojas, "propiedades": propiedades, "vistaRce": None, "bajada": bajada}
+    return {"hojas": hojas, "propiedades": propiedades, "vistaRce": vista_rce(ctx), "bajada": bajada}
+
+
+def vista_rce(ctx: Ctx) -> "dict | None":
+    """Lo que mostraría el RCE (como `vistaRce` del grabador), con las lecturas de rce.logica.kaptus_lote."""
+    try:
+        from rce.logica import kaptus_lote
+    except ImportError:
+        return None
+    from rce.logica import config, fechas
+    pids = []
+
+    def agrega(p):
+        p = js.texto(js.o(p, ""))
+        if p and p not in pids:
+            pids.append(p)
+
+    for c in repo.leer("CAMAS_ESTADO"):
+        if config.es_verdadero(c.get("OCUPADA")):
+            agrega(c.get("PATIENT_ID"))
+    controles = repo.leer("KAPTUS_CONTROLES")
+    for hoja in ("KAPTUS_CONTROLES", "KAPTUS_EVENTOS", "ARCHIVO_PACIENTES"):
+        for f in (controles if hoja == "KAPTUS_CONTROLES" else repo.leer(hoja)):
+            agrega(f.get("PATIENT_ID"))
+    ahora = ctx.ahora()
+    tk_ahora = fechas.turno_logico(fechas.hoy(ahora), fechas.hora(ahora))["TURNO_KEY"]
+    por_episodio = []
+    for pid in pids:
+        tks = []
+        for f in controles:
+            tk = js.texto(f.get("TURNO_KEY", ""))
+            if js.texto(f.get("PATIENT_ID", "")) == pid and tk not in tks:
+                tks.append(tk)
+        if tk_ahora not in tks:
+            tks.append(tk_ahora)
+        por_episodio.append({"pid": pid, "controles": kaptus_lote.controles_de_episodio(pid),
+                             "eventos": kaptus_lote.eventos_de_episodio(pid),
+                             "controlesDelTurno": {tk: kaptus_lote.controles_del_turno(pid, tk) for tk in sorted(tks)}})
+    return {"turnoActual": tk_ahora, "porEpisodio": por_episodio}
 
 
 # ---------------------------------------------------------------------------
@@ -397,7 +447,11 @@ def volcar_final(ctx: Ctx, cliente) -> dict:
 # ---------------------------------------------------------------------------
 
 def enmascarar(v):
-    return json.loads(_AUD.sub("«id»", _ID.sub("«id»", json.dumps(v, ensure_ascii=False))))
+    """Regla ids_al_azar, del lado Django: `uid()` de Django es PREFIJO_<ms>_IDSIMnnnnZ y el del simulador
+    PREFIJO_IDSIMnnnnZ (AUDIT_LOG: AUD_<ms>_<azar> en los dos, todo «id»)."""
+    texto = _AUD.sub("«id»", json.dumps(v, ensure_ascii=False))
+    texto = re.sub(r"_\d{10,}_(IDSIM\d{4,}Z)", r"_\1", texto)
+    return json.loads(_ID.sub("«id»", texto))
 
 
 def normalizar_respuesta(grabada, obtenida) -> tuple:
@@ -409,6 +463,35 @@ def normalizar_respuesta(grabada, obtenida) -> tuple:
         o.pop("sesion", None)
         o.pop("vence", None)
     return g, enmascarar(o)
+
+
+def _sin_vacios(v):
+    if isinstance(v, dict):
+        return {k: _sin_vacios(x) for k, x in v.items() if x not in ("", None)}
+    if isinstance(v, list):
+        return [_sin_vacios(x) for x in v]
+    return v
+
+
+def json_ralo(hojas: dict) -> dict:
+    """Regla json_ralo_del_simulador, aplicada a los dos lados."""
+    salida = {}
+    for hoja, filas in hojas.items():
+        if hoja.startswith("MOVIL_") or not isinstance(filas, list):
+            salida[hoja] = filas
+            continue
+        nuevas = []
+        for f in filas:
+            f = dict(f)
+            for col, val in f.items():
+                if col.endswith("_JSON") and isinstance(val, str) and val[:1] in "{[":
+                    try:
+                        f[col] = _sin_vacios(json.loads(val))
+                    except ValueError:
+                        pass
+            nuevas.append(f)
+        salida[hoja] = nuevas
+    return salida
 
 
 def _iguales(a, b) -> bool:

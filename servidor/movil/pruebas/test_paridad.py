@@ -7,20 +7,9 @@ import pytest
 from movil.pruebas import paridad
 from movil.pruebas.conftest import con_bases
 
-_ENLACE = "depende del enlace con el RCE (svc_kaptus: desdeKaptus, acciones sueltas, lecturas de la sábana)"
-_FINAL_RCE = "historias/inventario de la bajada, AUDIT_LOG y vistaRce son del RCE (kaptus_acciones, lecturas)"
-# (escenario, parte) → motivo. Parte: "pasos", "final_movil", "final_rce".
-PENDIENTES_DEL_ENLACE = {
-    **{(e, "final_rce"): _FINAL_RCE for e in paridad.nombres()},
-    **{(e, "pasos"): _ENLACE for e in ("05_sincronizar_enlace", "06_efectos_via_metas_filtros", "07_efectos_equipos",
-                                       "08_efectos_traslado", "09_efectos_egreso", "10_efectos_anulacion_correccion",
-                                       "11_cola_pendientes", "12_historias", "13_equipos_sueltos",
-                                       "14_ingreso_egreso_rce", "15_mis_camas_historia", "17_lectura_correcciones")},
-    # Lo que el enlace deja en las hojas MOVIL_* (cola de pendientes, auditoría rce_*, correcciones del RCE).
-    **{(e, "final_movil"): _ENLACE for e in ("05_sincronizar_enlace", "06_efectos_via_metas_filtros",
-                                             "07_efectos_equipos", "08_efectos_traslado", "09_efectos_egreso",
-                                             "11_cola_pendientes", "15_mis_camas_historia", "17_lectura_correcciones")},
-}
+# (escenario, parte) → motivo, para lo que todavía no puede pasar (xfail estricto, a la vista). Parte: "pasos",
+# "final_movil", "final_rce". Vacío desde que llegaron kaptus_lote y kaptus_acciones: los 17 escenarios en paridad.
+PENDIENTES_DEL_ENLACE: dict = {}
 
 
 def _casos():
@@ -62,18 +51,14 @@ def test_paridad(nombre, parte, client, settings):
             g["propiedades"], o["propiedades"] = grab["final"]["propiedades"], final["propiedades"]
             # Regla secretos_no_son_propiedades: el oráculo vuelca también llaves y pases.
             g["propiedades"] = {k: v for k, v in g["propiedades"].items() if paridad.esquema.propiedad_se_traslada(k)}
-            for h in esc_sin_hojas(nombre):
-                g["hojas"].pop(h, None)
+            for h in [h for h, v in g["hojas"].items() if v is None]:  # regla hoja_movil_ausente
+                g["hojas"].pop(h)
                 o["hojas"].pop(h, None)
         else:
             g["vistaRce"], o["vistaRce"] = grab["final"]["vistaRce"], final["vistaRce"]
+            g["hojas"], o["hojas"] = paridad.json_ralo(g["hojas"]), paridad.json_ralo(paridad.enmascarar(o["hojas"]))
         errores = paridad.comparar(g, paridad.enmascarar(o), declaradas, paso="final")
     assert not errores, f"{len(errores)} diferencias no declaradas:\n" + "\n".join(errores[:40])
-
-
-def esc_sin_hojas(nombre):
-    """Regla hoja_movil_ausente."""
-    return paridad.cargar(nombre)[0].get("sinHojasMovil", [])
 
 
 def test_cada_escenario_tiene_grabacion_y_al_reves():

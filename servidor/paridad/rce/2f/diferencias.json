@@ -1,0 +1,328 @@
+{
+ "01_alertas": [
+  {
+   "paso": 5,
+   "ruta": "",
+   "motivo": "Familia 2f, regla de la casa (entradas validadas): la fecha de GET_ALERTAS, si viene, tiene que ser AAAA-MM-DD con dígitos ASCII (re.ASCII y \\Z), existir, ser texto y no pasar de un año adelante. Diego la corta a 10 caracteres y calcula la campana con lo que salga (una marca de hora, un año 2099 o un número). La pantalla manda `gDate` (input type=date) o hoy: nunca llega aquí.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "Fecha inválida: se espera AAAA-MM-DD (y no más de un año adelante).",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 6,
+   "ruta": "",
+   "motivo": "Familia 2f, regla de la casa (entradas validadas): la fecha de GET_ALERTAS, si viene, tiene que ser AAAA-MM-DD con dígitos ASCII (re.ASCII y \\Z), existir, ser texto y no pasar de un año adelante. Diego la corta a 10 caracteres y calcula la campana con lo que salga (una marca de hora, un año 2099 o un número). La pantalla manda `gDate` (input type=date) o hoy: nunca llega aquí.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "Fecha inválida: se espera AAAA-MM-DD (y no más de un año adelante).",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 7,
+   "ruta": "",
+   "motivo": "Familia 2f, regla de la casa (entradas validadas): la fecha de GET_ALERTAS, si viene, tiene que ser AAAA-MM-DD con dígitos ASCII (re.ASCII y \\Z), existir, ser texto y no pasar de un año adelante. Diego la corta a 10 caracteres y calcula la campana con lo que salga (una marca de hora, un año 2099 o un número). La pantalla manda `gDate` (input type=date) o hoy: nunca llega aquí.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "El campo «fecha» debe ser texto.",
+    "codigo": "VALIDACION"
+   }
+  }
+ ],
+ "02_buzon_aviso": [
+  {
+   "paso": 11,
+   "ruta": "",
+   "motivo": "Familia 2f, regla de la casa (ninguna identidad en claro en NOTIFICACIONES): COORD_AVISO rechaza sin escribir un aviso con algo con forma de RUT, o con el nombre completo o el código de un paciente de una cama ocupada (leídos bajo el candado). Diego lo publica en NOTIFICACIONES.DETALLE en claro.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "El aviso no puede llevar el nombre, el RUT ni el código de un paciente: el buzón se lee en claro. Nombra la cama.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 12,
+   "ruta": "",
+   "motivo": "Familia 2f, regla de la casa (ninguna identidad en claro en NOTIFICACIONES): COORD_AVISO rechaza sin escribir un aviso con algo con forma de RUT, o con el nombre completo o el código de un paciente de una cama ocupada (leídos bajo el candado). Diego lo publica en NOTIFICACIONES.DETALLE en claro.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "El aviso no puede llevar el nombre, el RUT ni el código de un paciente: el buzón se lee en claro. Nombra la cama.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 13,
+   "ruta": "",
+   "motivo": "Familia 2f, regla de la casa (ninguna identidad en claro en NOTIFICACIONES): COORD_AVISO rechaza sin escribir un aviso con algo con forma de RUT, o con el nombre completo o el código de un paciente de una cama ocupada (leídos bajo el candado). Diego lo publica en NOTIFICACIONES.DETALLE en claro.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "El aviso no puede llevar el nombre, el RUT ni el código de un paciente: el buzón se lee en claro. Nombra la cama.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[0].USUARIO_EMAIL",
+   "motivo": "La misma diferencia de 2b (revisión de seguridad del PR #46): la fila COORD_ENTRADA del paso 6 registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion».",
+   "esperadoDjango": "kine.uno@inventado.test"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.NOTIFICACIONES",
+   "motivo": "Familia 2f, regla de la casa (ninguna identidad en claro en NOTIFICACIONES): COORD_AVISO rechaza sin escribir un aviso con algo con forma de RUT, o con el nombre completo o el código de un paciente de una cama ocupada (leídos bajo el candado). Diego lo publica en NOTIFICACIONES.DETALLE en claro. Quedan los 3 sembrados y el aviso bueno del paso 9; faltan los de los pasos 11, 12 y 13.",
+   "esperadoDjango": [
+    {
+     "ID_NOTIF": "ntf-1",
+     "TS": "2026-12-08 10:00:00",
+     "FECHA": "2026-12-08",
+     "TIPO": "version",
+     "TITULO": "🚀 Se publicó la versión inventada",
+     "DETALLE": "",
+     "REF_CAMA": "",
+     "AUTOR": "",
+     "ORIGEN_ID": "v:inventada"
+    },
+    {
+     "ID_NOTIF": "ntf-2",
+     "TS": "2026-12-09 11:00:00",
+     "FECHA": "2026-12-09",
+     "TIPO": "nota",
+     "TITULO": "📌 Nota del turno — cama 1",
+     "DETALLE": "Nota clínica inventada",
+     "REF_CAMA": "1",
+     "AUTOR": "KU1",
+     "ORIGEN_ID": "CAMA_1_2026-12-09-Dia"
+    },
+    {
+     "ID_NOTIF": "ntf-3",
+     "TS": "2026-12-09 20:00:00",
+     "FECHA": "2026-12-09",
+     "TIPO": "coord",
+     "TITULO": "📣 Aviso de coordinación",
+     "DETALLE": "Aviso inventado anterior",
+     "REF_CAMA": "",
+     "AUTOR": "MCC",
+     "ORIGEN_ID": ""
+    },
+    {
+     "ID_NOTIF": "ntf_«id»",
+     "TS": "2026-12-10 12:05:00",
+     "FECHA": "2026-12-10",
+     "TIPO": "coord",
+     "TITULO": "📣 Aviso de coordinación",
+     "DETALLE": "Reunión de equipo inventada el viernes a las 14:00",
+     "REF_CAMA": "",
+     "AUTOR": "MCC",
+     "ORIGEN_ID": ""
+    }
+   ]
+  }
+ ],
+ "03_sugerencias": [
+  {
+   "paso": 3,
+   "ruta": "",
+   "motivo": "Familia 2f, regla de la casa (firma de la sesión): GUARDAR_SUGERENCIA con una `firma` distinta de la de la sesión es NO_AUTORIZADO sin escribir; Diego guardaba la sugerencia a nombre de quien dijera el cliente.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "No puedes firmar como KD2: tu firma es KU1.",
+    "codigo": "NO_AUTORIZADO"
+   }
+  },
+  {
+   "paso": 4,
+   "ruta": "",
+   "motivo": "Familia 2f, regla de la casa (topes y tipos): `texto` tiene que ser texto; Diego lo pasa por String() y guarda «12345». El rechazo VALIDACION se audita como GUARDAR_SUGERENCIA_RECHAZADO.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "El campo «texto» debe ser texto.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 6,
+   "ruta": "",
+   "motivo": "Consecuencia de los pasos 3 y 4: Django no guardó esas dos sugerencias, así que la lista tiene 2 y no 4.",
+   "esperadoDjango": {
+    "ok": true,
+    "data": [
+     {
+      "id": "SUG_1796914980000",
+      "ts": "2026-12-10 12:03:00",
+      "firma": "KD2",
+      "texto": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "estado": "nueva",
+      "nota": ""
+     },
+     {
+      "id": "SUG_1796914800000",
+      "ts": "2026-12-10 12:00:00",
+      "firma": "KU1",
+      "texto": "Idea inventada: un botón para copiar la nota",
+      "estado": "nueva",
+      "nota": ""
+     }
+    ]
+   }
+  },
+  {
+   "paso": 11,
+   "ruta": "",
+   "motivo": "Consecuencia de los pasos 3 y 4 (2 sugerencias y no 4).",
+   "esperadoDjango": {
+    "ok": true,
+    "data": [
+     {
+      "id": "SUG_1796914980000",
+      "ts": "2026-12-10 12:03:00",
+      "firma": "KD2",
+      "texto": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "estado": "descartada",
+      "nota": "Nota de coordinación inventada"
+     },
+     {
+      "id": "SUG_1796914800000",
+      "ts": "2026-12-10 12:00:00",
+      "firma": "KU1",
+      "texto": "Idea inventada: un botón para copiar la nota",
+      "estado": "aplicada",
+      "nota": ""
+     }
+    ]
+   }
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "Familia 2f, regla de la casa (firma de la sesión): GUARDAR_SUGERENCIA con una `firma` distinta de la de la sesión es NO_AUTORIZADO sin escribir; Diego guardaba la sugerencia a nombre de quien dijera el cliente. Familia 2f, regla de la casa (topes y tipos): `texto` tiene que ser texto; Diego lo pasa por String() y guarda «12345». El rechazo VALIDACION se audita como GUARDAR_SUGERENCIA_RECHAZADO. Por eso SUGERENCIAS tiene 2 filas y AUDIT_LOG cambia en los pasos 3 y 4.",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_SUGERENCIA",
+     "ENTIDAD": "SUGERENCIAS",
+     "ID_ENTIDAD": "SUG_1796914800000",
+     "PATIENT_ID": "",
+     "RESUMEN": "sugerencia"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_SUGERENCIA_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "Escribe la sugerencia antes de enviar."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_SUGERENCIA_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "Falta la firma de quien sugiere."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:02:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_SUGERENCIA_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "El campo «texto» debe ser texto."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:03:00",
+     "USUARIO_EMAIL": "kine.dos@inventado.test",
+     "FIRMA": "KD2",
+     "ACCION": "GUARDAR_SUGERENCIA",
+     "ENTIDAD": "SUGERENCIAS",
+     "ID_ENTIDAD": "SUG_1796914980000",
+     "PATIENT_ID": "",
+     "RESUMEN": "sugerencia"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:03:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "SET_SUGERENCIA_ESTADO",
+     "ENTIDAD": "SUGERENCIAS",
+     "ID_ENTIDAD": "SUG_1796914800000",
+     "PATIENT_ID": "",
+     "RESUMEN": "estado sugerencia"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:03:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "SET_SUGERENCIA_ESTADO",
+     "ENTIDAD": "SUGERENCIAS",
+     "ID_ENTIDAD": "SUG_1796914980000",
+     "PATIENT_ID": "",
+     "RESUMEN": "estado sugerencia"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:03:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "SET_SUGERENCIA_ESTADO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "SUG_1796914800000",
+     "PATIENT_ID": "",
+     "RESUMEN": "Estado desconocido: otra"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:03:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "SET_SUGERENCIA_ESTADO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "SUG_no_existe",
+     "PATIENT_ID": "",
+     "RESUMEN": "Sugerencia no encontrada."
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.SUGERENCIAS",
+   "motivo": "Familia 2f, regla de la casa (firma de la sesión): GUARDAR_SUGERENCIA con una `firma` distinta de la de la sesión es NO_AUTORIZADO sin escribir; Diego guardaba la sugerencia a nombre de quien dijera el cliente. Familia 2f, regla de la casa (topes y tipos): `texto` tiene que ser texto; Diego lo pasa por String() y guarda «12345». El rechazo VALIDACION se audita como GUARDAR_SUGERENCIA_RECHAZADO. Por eso SUGERENCIAS tiene 2 filas y AUDIT_LOG cambia en los pasos 3 y 4.",
+   "esperadoDjango": [
+    {
+     "ID": "SUG_1796914800000",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "FIRMA": "KU1",
+     "AUTOR_EMAIL": "kine.uno@inventado.test",
+     "TEXTO": "Idea inventada: un botón para copiar la nota",
+     "ESTADO": "aplicada",
+     "NOTA_COORD": ""
+    },
+    {
+     "ID": "SUG_1796914980000",
+     "TIMESTAMP": "2026-12-10 12:03:00",
+     "FIRMA": "KD2",
+     "AUTOR_EMAIL": "kine.dos@inventado.test",
+     "TEXTO": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "ESTADO": "descartada",
+     "NOTA_COORD": "Nota de coordinación inventada"
+    }
+   ]
+  }
+ ]
+}

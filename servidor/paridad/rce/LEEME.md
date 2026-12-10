@@ -76,3 +76,11 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 1_lecturas | GET_EVOLUCION (sin turno, por clave, por episodio con espacios e id numérico, archivada, ambigua, inexistente, sin sesión), GET_EVOLUCION_PREVIA (previa de Día, racha de válvula de fonación, sin turno), GET_EVOLUCIONES_RECIENTES (límites 2, sin límite, «abc», -1, «3», 0), GET_EVOS_DEL_DIA, GET_REINTUB_N |
 | 1_evo_turno | GET_EVO_TURNO: cama rotada, previa, pronación abierta y su cierre con supino, controles y eventos del celular del turno, cama sin evoluciones, episodio solo con eventos, sin turno, token desconocido |
 | 1_plantillas | GET_PLANTILLAS, PLANTILLA_GUARDAR (validaciones, comodines, crear, editar, ajena, inexistente, de la unidad sin y con sesión de coordinación), PLANTILLA_RETIRAR (inexistente, ajena, propia, de la unidad sin y con sesión) |
+
+## Cobertura de la familia 2f (3 escenarios, 35 pasos)
+
+| Escenario | Acciones |
+|---|---|
+| 01_alertas | GET_ALERTAS sobre la unidad de 2a/06 (con fecha, sin fecha, otro día, otra CONFIG) y fechas que Django rechaza (marca de hora, 2099, número: diferencia deliberada), sin sesión |
+| 02_buzon_aviso | GET_NOTIFICACIONES (límite por defecto, 2, «1», 500), COORD_AVISO (sin sesión, sesión mala, vacío, 501 caracteres, bien) y avisos con RUT, nombre completo o código de un internado (diferencia deliberada) |
+| 03_sugerencias | GUARDAR_SUGERENCIA (bien, vacía, sin firma, firma ajena y texto numérico: diferencias deliberadas, más de 1000), GET_SUGERENCIAS, SET_SUGERENCIA_ESTADO (bien, con nota, estado desconocido, id que no existe) |

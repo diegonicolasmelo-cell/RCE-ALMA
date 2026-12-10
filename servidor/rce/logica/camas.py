@@ -387,6 +387,13 @@ def _sincronizar_timeline_cama(id_cama: str) -> None:
 
 def agregar_hito_interno(hito: dict, *, ahora) -> dict:
     """_agregarHitoInterno: inserta el hito en TIMELINE y refresca el cache de la cama."""
+    id_hito = agregar_hito_sin_sync(hito, ahora=ahora)
+    _sincronizar_timeline_cama(js.texto(hito.get("idCama")))
+    return {"accion": "hito_agregado", "idHito": id_hito}
+
+
+def agregar_hito_sin_sync(hito: dict, *, ahora) -> str:
+    """_agregarHitoInternoSinSync: inserta el hito en TIMELINE (sin tocar el cache de la cama). Devuelve el ID_HITO."""
     pat_id = js.o(hito.get("patientId"), "")
     if not js.verdad(pat_id) and js.verdad(hito.get("idCama")):
         c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", js.texto(hito["idCama"]))
@@ -407,8 +414,7 @@ def agregar_hito_interno(hito: dict, *, ahora) -> dict:
         "TIMESTAMP": fechas.ahora_ts(ahora),
         "DATOS_JSON": (datos if isinstance(datos, str) else js.stringify(datos)) if js.verdad(datos) else "",
     })
-    _sincronizar_timeline_cama(js.texto(hito.get("idCama")))
-    return {"accion": "hito_agregado", "idHito": id_hito}
+    return id_hito
 
 
 # ---------------------------------------------------------------------------

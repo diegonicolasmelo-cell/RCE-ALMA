@@ -1,0 +1,316 @@
+{
+ "nombre": "04_escalas_hitos",
+ "hereda": "_comun",
+ "descripcion": "EVAL_REGISTRAR (validaciones, rangos con coma, cama sin episodio, firma larga, ítems como objeto, corrección retroactiva con anulaId que no pisa el espejo, cultivo sin valor, alias en mayúsculas), GET_EVALUACIONES después, EPISODIO_ESCALA (validaciones, cama libre, ECF, corrección, Barthel con ítems, Charlson) y AGREGAR_HITO (con y sin cama; autorEmail del cliente).",
+ "siembra": {
+  "EVALUACIONES": [
+   {
+    "ID_EVAL": "eval-inv-1",
+    "PATIENT_ID": "pid-inventado-a",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-08",
+    "TURNO": "Dia",
+    "ESCALA": "MRC",
+    "TOTAL": "40",
+    "ITEMS_JSON": "",
+    "FIRMA": "KU1",
+    "ORIGEN": "tarjeta",
+    "ID_EVOLUCION": "",
+    "ANULADA": false,
+    "TIMESTAMP": "2026-12-08 10:00:00"
+   },
+   {
+    "ID_EVAL": "eval-inv-2",
+    "PATIENT_ID": "pid-inventado-a",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-09",
+    "TURNO": "Dia",
+    "ESCALA": "MRC",
+    "TOTAL": "48",
+    "ITEMS_JSON": "{\"hombro\":5}",
+    "FIRMA": "KU1",
+    "ORIGEN": "evolucion",
+    "ID_EVOLUCION": "CAMA_1_2026-12-09-Dia",
+    "ANULADA": false,
+    "TIMESTAMP": "2026-12-09 10:00:00"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "escala": "MRC",
+    "total": 40
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "Barthel",
+    "total": 40
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "mrc-ss",
+    "total": "  "
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "MRC",
+    "total": 61
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "MRC",
+    "total": "abc"
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "99",
+    "escala": "MRC",
+    "total": 50
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "escala": "MRC",
+    "total": 50
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "MRC",
+    "total": 52,
+    "items": {
+     "hombro": 5,
+     "codo": 4
+    }
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "FSS-ICU",
+    "total": "20,5",
+    "firma": "FIRMA-DEMASIADO-LARGA"
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "MRC",
+    "total": "44",
+    "fecha": "2026-12-01",
+    "turno": "Noche",
+    "anulaId": "eval-inv-1",
+    "origen": "correccion"
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "ID_CAMA": "2",
+    "ESCALA": "PIM",
+    "TOTAL": "-35",
+    "FIRMA": "KU9",
+    "ITEMS_JSON": "[1,2]"
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "escala": "cultivo"
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "escala": "dinamo",
+    "total": "18.5",
+    "patientId": "pid-inventado-declarado",
+    "idEvolucion": "CAMA_2_2026-12-10-Dia"
+   }
+  },
+  {
+   "api": "GET_EVALUACIONES",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1"
+   }
+  },
+  {
+   "api": "EPISODIO_ESCALA",
+   "token": "tok-kine1",
+   "datos": {
+    "escala": "ECF",
+    "valor": 4
+   }
+  },
+  {
+   "api": "EPISODIO_ESCALA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "escala": "MRC",
+    "valor": 4
+   }
+  },
+  {
+   "api": "EPISODIO_ESCALA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "escala": "ECF"
+   }
+  },
+  {
+   "api": "EPISODIO_ESCALA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "escala": "barthel",
+    "valor": "33"
+   }
+  },
+  {
+   "api": "EPISODIO_ESCALA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "escala": "ECF",
+    "valor": "0"
+   }
+  },
+  {
+   "api": "EPISODIO_ESCALA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "escala": "Charlson",
+    "valor": 38
+   }
+  },
+  {
+   "api": "EPISODIO_ESCALA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "escala": "ECF",
+    "valor": 2
+   }
+  },
+  {
+   "api": "EPISODIO_ESCALA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "99",
+    "escala": "ECF",
+    "valor": 2
+   }
+  },
+  {
+   "api": "EPISODIO_ESCALA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "escala": "ECF",
+    "valor": "3"
+   }
+  },
+  {
+   "api": "EPISODIO_ESCALA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "escala": "ECF",
+    "valor": "5"
+   }
+  },
+  {
+   "api": "EPISODIO_ESCALA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "escala": "BARTHEL",
+    "valor": "65",
+    "items": {
+     "comer": 10
+    },
+    "firma": "KU1"
+   }
+  },
+  {
+   "api": "EPISODIO_ESCALA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "charlson",
+    "valor": " 7 "
+   }
+  },
+  {
+   "api": "AGREGAR_HITO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "tipo": "nota",
+    "texto": "Reunión con la familia (inventada)",
+    "fecha": "2026-12-10",
+    "turno": "Dia"
+   }
+  },
+  {
+   "api": "AGREGAR_HITO",
+   "token": "tok-kine1",
+   "datos": {
+    "tipo": "general",
+    "texto": "Hito sin cama",
+    "autorEmail": "otra@inventado.test",
+    "datos": {
+     "hora": "10:00"
+    }
+   }
+  },
+  {
+   "api": "GET_TIMELINE",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1"
+   }
+  }
+ ]
+}

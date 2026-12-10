@@ -1,0 +1,18 @@
+{
+ "02_anexar": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[4].USUARIO_EMAIL",
+   "motivo": "La misma diferencia de 2b (revisión de seguridad del PR #46): la fila COORD_ENTRADA del paso 6 registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion»; la cuenta de coordinación sigue en FIRMA e ID_ENTIDAD. Las filas de ANEXAR_EVENTO son idénticas a Diego.",
+   "esperadoDjango": "kine.uno@inventado.test"
+  }
+ ],
+ "03_anular": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[7].USUARIO_EMAIL",
+   "motivo": "La misma diferencia de 2b (revisión de seguridad del PR #46): la fila COORD_ENTRADA del paso 8 registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion»; la cuenta de coordinación sigue en FIRMA e ID_ENTIDAD. Las filas de ANULAR_ANEXO son idénticas a Diego.",
+   "esperadoDjango": "kine.uno@inventado.test"
+  }
+ ]
+}

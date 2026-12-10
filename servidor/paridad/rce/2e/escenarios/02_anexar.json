@@ -1,0 +1,415 @@
+{
+ "nombre": "02_anexar",
+ "hereda": "_comun",
+ "descripcion": "ANEXAR_EVENTO: validaciones, cama inexistente, turno ambiguo (cama rotada), candado de coordinación (turno pasado y episodio cerrado: sin token, token vencido, con sesión), cambio de dispositivo (hoy, Noche en la madrugada, hacia atrás con otro paciente), procedimiento (sin evolución, con hora y detalle, prono que sella el ciclo, prono repetido, supino que cierra horas), cultivo, otro, tipo desconocido y fecha que V8 corre. Auditoría y _RECHAZADO.",
+ "siembra": {
+  "EVOLUCIONES": [
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-10-Dia",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-a",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "PAC_NOMBRE": "Paciente Inventada Uno",
+    "COD_PACIENTE": "COD-A",
+    "PROC_JSON": "[\"KTM\"]",
+    "PROC_CANTIDAD": 1,
+    "PROC_RESUMEN": "KTM"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_2_2026-12-10-Dia",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-b",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "PAC_NOMBRE": "Paciente Inventado Dos",
+    "COD_PACIENTE": "COD-B",
+    "PROC_JSON": "[]",
+    "PROC_CANTIDAD": 0
+   },
+   {
+    "ID_EVOLUCION": "CAMA_2_2026-12-08-Noche",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-b",
+    "TURNO_KEY": "2026-12-08-Noche",
+    "FECHA": "2026-12-08",
+    "TURNO": "Noche",
+    "PAC_NOMBRE": "Paciente Inventado Dos",
+    "COD_PACIENTE": "COD-B"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_10_2026-12-10-Dia",
+    "ID_CAMA": "10",
+    "PATIENT_ID": "pid-inventado-c",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "PAC_NOMBRE": "",
+    "COD_PACIENTE": "",
+    "PROC_JSON": "[]"
+   },
+   {
+    "ID_EVOLUCION": "CAMA_10_2026-12-10-Dia",
+    "ID_CAMA": "10",
+    "PATIENT_ID": "pid-inventado-otro",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "PAC_NOMBRE": "",
+    "COD_PACIENTE": ""
+   },
+   {
+    "ID_EVOLUCION": "CAMA_1_2026-12-09-Noche",
+    "ID_CAMA": "1",
+    "PATIENT_ID": "pid-inventado-a",
+    "TURNO_KEY": "2026-12-09-Noche",
+    "FECHA": "2026-12-09",
+    "TURNO": "Noche",
+    "PAC_NOMBRE": "Paciente Inventada Uno",
+    "COD_PACIENTE": "COD-A",
+    "RESP_PRONO_EVENTO": true,
+    "RESP_POS_PRONO": true,
+    "RESP_PRONO_HORA": "22:00",
+    "PRONO_INICIO_TS": "2026-12-09 22:00"
+   }
+  ],
+  "EVOLUCIONES_ARCHIVO": [
+   {
+    "ID_EVOLUCION": "CAMA_3_2026-12-10-Dia",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-z",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "PAC_NOMBRE": "Paciente Inventado Egresado",
+    "COD_PACIENTE": "COD-Z",
+    "PROC_JSON": "[]"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-12-10-Dia"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-12-10",
+    "tipo": "otro",
+    "detalle": "x"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "99",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "otro",
+    "detalle": "x"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "10",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "otro",
+    "detalle": "x"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "turnoKey": "2026-12-08-Noche",
+    "tipo": "otro",
+    "detalle": "turno pasado"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "turnoKey": "2026-12-08-Noche",
+    "tipo": "otro",
+    "detalle": "turno pasado",
+    "coordToken": "token-vencido-inventado"
+   }
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "clave-inventada-uno"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "turnoKey": "2026-12-08-Noche",
+    "tipo": "otro",
+    "detalle": "turno pasado",
+    "hora": "23:10",
+    "coordToken": "«coord:6»"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "hme",
+    "hora": "10:15",
+    "detalle": "circuito nuevo"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "10",
+    "patientId": "pid-inventado-c",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "sonda"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "patientId": "pid-inventado-z",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "hepa",
+    "coordToken": "«coord:6»"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "patientId": "pid-inventado-z",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "procedimiento",
+    "proc": "IMT",
+    "coordToken": "«coord:6»"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-12-11-Dia",
+    "tipo": "procedimiento",
+    "proc": "IMT",
+    "coordToken": "«coord:6»"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "procedimiento",
+    "proc": "  "
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "procedimiento",
+    "proc": "KTM",
+    "hora": "11:00",
+    "detalle": "en sedestación"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "procedimiento",
+    "proc": "Decúbito prono",
+    "hora": "08:30"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "procedimiento",
+    "proc": "PRONO",
+    "hora": "09:00"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "procedimiento",
+    "proc": "PRONO 08:30 HRS"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "procedimiento",
+    "proc": "supinación",
+    "hora": "11:30"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "procedimiento",
+    "proc": "SUPINO",
+    "hora": "11:45"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "procedimiento",
+    "proc": "SUPINO",
+    "hora": "11:50"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "cultivo",
+    "cultTipo": " "
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "cultivo",
+    "cultTipo": "Secreción traqueal",
+    "hora": "09:40"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "cultivo",
+    "cultTipo": "Hemocultivo",
+    "cultHallazgo": "negativo"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "otro"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "otro",
+    "detalle": "familia informada",
+    "hora": "12:00"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "radiografia"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-12-09-Noche",
+    "tipo": "hme",
+    "hora": "03:00"
+   },
+   "reloj": {
+    "fecha": "2026-12-10",
+    "hora": "04:00"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-02-30-Dia",
+    "tipo": "otro",
+    "detalle": "fecha corrida",
+    "coordToken": "«coord:6»"
+   },
+   "reloj": {
+    "fecha": "2026-12-10",
+    "hora": "12:00"
+   }
+  },
+  {
+   "api": "ANEXAR_EVENTO",
+   "token": null,
+   "datos": {
+    "idCama": "1",
+    "turnoKey": "2026-12-10-Dia",
+    "tipo": "otro",
+    "detalle": "x"
+   }
+  }
+ ]
+}

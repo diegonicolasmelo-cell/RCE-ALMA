@@ -48,7 +48,7 @@ def test_las_99_acciones_de_api_gs_en_10_familias_sin_repetir():
 
 def test_2a_2b_y_2c_enteras_y_las_demas_pendientes():
     pend = registro.pendientes()
-    assert "2a" not in pend and "2b" not in pend and "2c" not in pend
+    assert "2a" not in pend and "2b" not in pend and "2c" not in pend and "2e" not in pend
     portadas = set(registro.portadas())
     assert portadas >= (set(registro.FAMILIAS["2a"][1]) | set(registro.FAMILIAS["2b"][1])
                         | set(registro.FAMILIAS["2c"][1]))
@@ -57,7 +57,7 @@ def test_2a_2b_y_2c_enteras_y_las_demas_pendientes():
                  "GET_EVOS_DEL_DIA", "GET_REINTUB_N", "GET_PLANTILLAS", "PLANTILLA_GUARDAR", "PLANTILLA_RETIRAR"}
     assert portadas >= parte1_2d
     assert portadas <= set(registro.FAMILIAS["2a"][1]) | set(registro.FAMILIAS["2b"][1]) | set(
-        registro.FAMILIAS["2c"][1]) | set(registro.FAMILIAS["2d"][1])
+        registro.FAMILIAS["2c"][1]) | set(registro.FAMILIAS["2d"][1]) | set(registro.FAMILIAS["2e"][1])
     assert sum(len(v) for v in pend.values()) == 99 - len(portadas)
 
 
@@ -68,9 +68,9 @@ def test_no_se_registra_una_accion_que_api_gs_no_tiene():
 
 @con_bases
 def test_accion_pendiente_dice_su_familia(pedir, sesion):
-    r = pedir("GET_TIMELINE", token=sesion)
+    r = pedir("GET_SUGERENCIAS", token=sesion)
     assert r == {"ok": False, "codigo": "INTERNO",
-                 "error": 'La acción "GET_TIMELINE" todavía no está en este servidor (familia 2e de la mudanza).'}
+                 "error": 'La acción "GET_SUGERENCIAS" todavía no está en este servidor (familia 2f de la mudanza).'}
 
 
 # --- Autorizar -------------------------------------------------------------------------------------------------------

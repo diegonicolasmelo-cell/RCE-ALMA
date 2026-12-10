@@ -52,6 +52,17 @@ Como el RCE y el servidor del celular escriben en la misma planilla, **se mudan 
 5. Un corte que no interrumpa el turno y una vuelta atrás que tome minutos y no pierda nada.
 6. Que lo pueda operar alguien más que quien lo construyó: guiones de despliegue, de corte, de vuelta atrás y
    de restauración, probados.
+7. **Criterio de aceptación final** (Manuel, 9-dic-2026: «la prueba final es kaptus actual y que registre en
+   RCE, idem a la funcion actual»). La app Kaptus de kinesiología, tal como la usa hoy el equipo, anota y eso
+   queda registrado en el RCE igual que hoy: en `KAPTUS_CONTROLES` y `KAPTUS_EVENTOS`, en la sábana, en el
+   prellenado de la evolución, con los traslados de cama, equipos y filtros que hoy aplica `desdeKaptus`, y con
+   lo que baja de vuelta al teléfono. Para quien la usa no cambia nada: lo único que se le toca a la app es la
+   dirección del servidor (`servidor.json`) y la llave nueva, que no se ven.
+   **Cómo se prueba (propuesta):** el mismo guion de anotaciones (controles, eventos, ingreso, egreso, traslado,
+   corrección, anulación, un registro subido tarde y uno repetido) se corre dos veces sobre la misma copia de
+   datos: una contra Apps Script y otra contra Django. Se comparan lo que queda guardado, lo que muestra la
+   pantalla del RCE y lo que recibe el teléfono, y debe dar lo mismo salvo las diferencias declaradas. Se
+   corre en el ensayo general (etapa 4) y se repite en el corte (etapa 5, paso 5 de 7.1) con un teléfono real.
 
 **Diferencia de fondo con Kaptus TENS:** el servidor de TENS no guarda ningún dato que identifique al paciente.
 Este sí: «pacientes y sus datos» son nombre, RUT, edad y diagnóstico. Eso cambia la autorización del hospital,
@@ -380,8 +391,8 @@ interna) y las Propiedades del script.
 | 1. Medir el hosting | Desde un PC y una tablet del hospital, abrir `https://kaptus.ficli.nexsecure.cl/salud` (la red del hospital podría bloquear un dominio que no es de Google; si lo bloquea, el camino de DirectAdmin no sirve). Prueba de carga con datos inventados: 25 personas a la vez guardando evoluciones y sincronizando teléfonos, más Kaironda funcionando; lectura de los límites de la cuenta en el panel | Respuestas bajo 1 s en el 95 % de las peticiones y sin errores por límite de procesos o memoria. Si no, se sube de plan o se pasa a un VPS antes de seguir (7.2) |
 | 2. Modelo y traslado | Modelo de datos, programa de traslado y comprobaciones; tres ensayos limpios sobre copias | Comprobaciones exactas; base de ensayo borrada |
 | 3. Lectura | Copia cada minuto; censo de TENS desde Django (se retira el puente); informe diario de paridad | Dos semanas de informes sin diferencias no declaradas |
-| 4. Contrato | Acciones del RCE, del celular y de Pulse en Django; `index.html` servido por Django con el adaptador; batería de guardias contra Django; app de Kaptus lee `servidor.json`; ensayo general con una copia; el equipo practica el ingreso con PIN en el ensayo | Paridad completa contra el oráculo; ensayo general del corte y de la vuelta atrás sobre la copia, con Diego mirando |
-| 5. Corte | El guion de 7.1, en el día y la hora acordados con Diego | Se anotó en Django sin pérdidas; espejo al día |
+| 4. Contrato | Acciones del RCE, del celular y de Pulse en Django; `index.html` servido por Django con el adaptador; batería de guardias contra Django; app de Kaptus lee `servidor.json`; ensayo general con una copia; el equipo practica el ingreso con PIN en el ensayo | Paridad completa contra el oráculo; ensayo general del corte y de la vuelta atrás sobre la copia, con Diego mirando; la prueba final de la meta 7 da lo mismo contra Apps Script y contra Django |
+| 5. Corte | El guion de 7.1, en el día y la hora acordados con Diego | Un teléfono real con la app Kaptus de hoy anota y queda en el RCE como antes (meta 7); sin pérdidas; espejo al día |
 | 6. Estabilización | Espejo encendido; informe diario de paridad; arreglos | Cuatro semanas sin volver atrás y Diego da el paso por cerrado |
 | 7. Cierre | Espejo apagado; planilla congelada como copia de solo lectura; Apps Script archivado; copias de ensayo borradas | Lo decide Diego |
 | Después | Lo pendiente del diseño del 8-dic (segundo servidor, copia en la UCI) y las mejoras que la mudanza deja fáciles (una sola implementación de cada regla clínica) | — |

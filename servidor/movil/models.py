@@ -24,3 +24,7 @@ class Sesion(models.Model):
     correo = models.CharField(max_length=254, db_index=True)
     creada = models.DateTimeField()
     vence = models.DateTimeField(db_index=True)
+    # Bloque 4a: una sesión abierta en la pantalla del RCE (cookie HttpOnly, nunca en el cuerpo) se cierra a los
+    # 15 minutos sin uso; `ultimo_uso` lo mueven el aviso de actividad de la pantalla y las peticiones con uso.
+    pantalla = models.BooleanField(default=False)
+    ultimo_uso = models.DateTimeField(null=True, blank=True)

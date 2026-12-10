@@ -5,6 +5,7 @@ from datetime import datetime
 
 from django.conf import settings
 
+from rce.api import solo_lectura
 from rce.logica import js
 
 from . import accesos, acciones, dotacion, ingreso, llaves, registros
@@ -47,6 +48,8 @@ DIFERENCIAS = (
     "(PIN_NO_DEFINIDO). Hoy el primer PIN lo define cualquiera con la llave de la app (MOVIL_PRIMER_PIN=libre).",
     "Toda petición cuenta por origen (MOVIL_LIMITE_PETICIONES_ORIGEN, 1200 por minuto); pasado el tope responde "
     "OCUPADO_REINTENTAR. Hoy no hay límite.",
+    "Con RCE_SOLO_LECTURA=1 (corte, diseño 7.1) las acciones que escriben responden OCUPADO_REINTENTAR sin escribir; "
+    "login, definirPin y las lecturas siguen. Una sesión abierta en la pantalla del RCE no sirve en el celular.",
 )
 
 _IDENTIDAD = ("guardarReferencia", "purgarReferencia")
@@ -132,6 +135,9 @@ def procesar_post(cuerpo, ahora: datetime, origen: str = "") -> dict:
     hacer = _acciones().get(accion) if isinstance(accion, str) else None
     if hacer is None:
         return {"ok": False, "error": "ACCION_DESCONOCIDA"}
+    cortada = solo_lectura.corta_movil(accion)   # interruptor de solo lectura (bloque 4a; diseño 7.1, paso 2)
+    if cortada:
+        return cortada
     if not identidad and accion not in _SIN_SESION and accion != "registrarEstacion":
         falta = ingreso.revisar_sesion(cuerpo, ahora)
         if falta:

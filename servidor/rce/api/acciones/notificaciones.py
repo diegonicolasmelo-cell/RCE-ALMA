@@ -11,7 +11,8 @@ Además de Diego (reglas de la casa; detalle en servidor/LEEME.md, familia 2f):
 - Entradas con `topes` (largo, tipo); la fecha de GET_ALERTAS, si viene, es `AAAA-MM-DD` ASCII, existe y no pasa de un
   año en el futuro (la pantalla manda `gDate` o hoy).
 - GET_ALERTAS y GET_NOTIFICACIONES quedan en el registro de accesos: la campana es estado clínico por cama (se anota
-  el PATIENT_ID de cada cama con alerta) y el buzón trae las notas del turno (se anota `sin-pid:notif:<cama>`).
+  el PATIENT_ID de cada cama con alerta) y el buzón trae las notas del turno y los gases importados (se anota
+  `sin-pid:notif:<cama>` por cada fila con cama: `camas_de_notif`).
 - La firma de GUARDAR_SUGERENCIA sale de la sesión; COORD_AVISO y las sugerencias escriben bajo candado."""
 import re
 from datetime import date, timedelta
@@ -52,6 +53,21 @@ def fecha_alertas(fecha, ahora) -> "str | None":
     return fecha
 
 
+_GSA_CAMAS = re.compile(r"camas ([0-9]+(?:, [0-9]+)*)")
+
+
+def camas_de_notif(n: dict) -> list:
+    """Las camas de una fila del buzón que trae detalle clínico: toda fila con REF_CAMA (hoy la «nota» del turno;
+    cualquier tipo futuro que la lleve también) y la importación de gases de Diego («gsa»), que nombra las camas en
+    el DETALLE («camas 3, 5 · …»). «version» y «coord» no traen cama (el aviso pasa por `identidad_texto`)."""
+    if js.verdad(n.get("REF_CAMA")):
+        return [js.texto(n["REF_CAMA"])]
+    if js.texto(n.get("TIPO")) == "gsa":
+        m = _GSA_CAMAS.match(js.texto(n.get("DETALLE")))
+        return m[1].split(", ") if m else []
+    return []
+
+
 @accion("GET_ALERTAS", identidad=True)
 @_con_topes
 def get_alertas(datos, ctx, ahora, entregados):
@@ -73,8 +89,8 @@ def get_alertas(datos, ctx, ahora, entregados):
 def get_notificaciones(datos, ctx, ahora, entregados):
     r = notificaciones.notif_listar(datos)
     for n in r["data"]["notifs"]:
-        if js.texto(n.get("TIPO")) == "nota":
-            entregados.append("sin-pid:notif:" + js.texto(js.o(n.get("REF_CAMA"), "?")))
+        for cama in camas_de_notif(n):
+            entregados.append("sin-pid:notif:" + cama)
     return r
 
 
@@ -99,4 +115,4 @@ def guardar_sugerencia(datos, ctx, ahora):
 @accion("SET_SUGERENCIA_ESTADO", auditada=True)
 @_con_topes
 def set_sugerencia_estado(datos, ctx, ahora):
-    return sugerencias.set_sugerencia_estado(datos)
+    return sugerencias.set_sugerencia_estado(datos, ahora=ahora)

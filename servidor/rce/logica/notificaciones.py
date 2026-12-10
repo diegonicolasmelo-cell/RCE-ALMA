@@ -4,7 +4,6 @@
 La hoja NOTIFICACIONES es de solo agregar (regla de Diego): nada se edita ni se borra desde aquí."""
 import json
 import math
-import re
 from pathlib import Path
 
 from tens.formato import largo_utf16
@@ -200,30 +199,13 @@ def alertas_unidad(fecha, ahora) -> list:
 
 # --- COORD_AVISO (familia 2f) --------------------------------------------------------------------------------------
 
-def _identidad_en_texto(texto: str) -> bool:
-    """Algo con forma de RUT, o el nombre completo o el código de un paciente de una cama ocupada (leídos bajo el
-    candado). Un nombre suelto o un apellido no se pueden distinguir de cualquier palabra: no se buscan."""
-    from .camas import _RE_RUT_TEXTO
-    if _RE_RUT_TEXTO.search(texto):
-        return True
-    bajo = re.sub(r"\s+", " ", texto.lower())
-    for c in leer_todos("CAMAS_ESTADO"):
-        if not config.es_verdadero(c.get("OCUPADA")):
-            continue
-        nombre = re.sub(r"\s+", " ", js.recortar(s(c.get("NOMBRE"))).lower())
-        cod = js.recortar(s(c.get("COD_PACIENTE"))).lower()
-        if (nombre and nombre in bajo) or (cod and cod in bajo):
-            return True
-    return False
-
-
 def coord_aviso(datos: dict, ahora) -> dict:
     """coordAviso: aviso de coordinación al buzón del equipo (exige la sesión de coordinación dentro de la acción).
 
     Además de Diego: corre bajo `con_candado` con la escritura sin tragar el error (Diego no toma candado y su
-    notifRegistrar se traga el fallo), y rechaza un aviso que traiga un RUT o el nombre completo, el RUT o el código
-    de un paciente internado: NOTIFICACIONES.DETALLE va en claro."""
-    from . import coordinacion
+    notifRegistrar se traga el fallo), y rechaza un aviso que parezca traer la identidad de un paciente
+    (`identidad_texto`, filtro de mejor esfuerzo): NOTIFICACIONES.DETALLE va en claro."""
+    from . import coordinacion, identidad_texto
     from .camas import VALIDACION, con_candado, err, ok
     ses = coordinacion.exigir_sesion(s(datos.get("token")), ahora)
     if not ses.get("ok"):
@@ -236,7 +218,7 @@ def coord_aviso(datos: dict, ahora) -> dict:
         return err("El aviso es muy largo (máximo 500 caracteres).", VALIDACION)
 
     def escribir():
-        if _identidad_en_texto(texto):
+        if identidad_texto.tiene_identidad(texto, ahora):
             return err("El aviso no puede llevar el nombre, el RUT ni el código de un paciente: el buzón se lee en "
                        "claro. Nombra la cama.", VALIDACION)
         id_ = notif_registrar({"tipo": "coord", "titulo": "📣 Aviso de coordinación", "detalle": texto,

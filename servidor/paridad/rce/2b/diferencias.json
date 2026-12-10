@@ -446,5 +446,155 @@
     }
    ]
   }
+ ],
+ "06_modo_edicion": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "Revisión de seguridad del PR #46: la auditoría de coordinación registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion»/«pulse»; la cuenta de coordinación sigue en FIRMA e ID_ENTIDAD. Vale también para el modo edición y unir estadías (0b22283): Diego escribe «pulse» (_pulseAuditar) o «coordinacion».",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ANULAR_CONTROL",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "ctl-inv-1 · 2026-12-10 10:00 · cama 2 · Duplicado"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ANULAR_CONTROL",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "ctl-inv-2 · 2026-12-10 11:00 · cama 2 · Paciente equivocado"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_RESTAURAR_CONTROL",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "ctl-inv-2 · 2026-12-10 11:00 · cama 2"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_CORREGIR_VALOR",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "ctl-inv-2 · 2026-12-10 11:00 · cama 2 · KAP_PAS 120→150, VENT_VT 450→500, VENT_FR 18→20, RESP_SECR_QTY escasa→abundante, VENT_MODO ACVC→PSV, VENT_PEEP 8→10.5"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_CORREGIR_VALOR",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "ctl-inv-2 · 2026-12-10 11:00 · cama 2 · KAP_PAS 150→120, VENT_PPL 22→null"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_CORREGIR_VALOR",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "ctl-inv-3 · 2026-12-10 09:30 · cama 2 · KAP_FC 90→95"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_RESTAURAR_EVENTO",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "ev-inv-5 · PRONO · 2026-12-10 10:15"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ANULAR_GSA",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "gsa-inv-1 · 2026-12-10 09:00 · Duplicado"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:10:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_RESTAURAR_GSA",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "gsa-inv-1 · 2026-12-10 09:00 · Era otro gas (inventado)"
+    }
+   ]
+  }
+ ],
+ "07_unir_estadias": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "Revisión de seguridad del PR #46: la auditoría de coordinación registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion»/«pulse»; la cuenta de coordinación sigue en FIRMA e ID_ENTIDAD. Vale también para el modo edición y unir estadías (0b22283): Diego escribe «pulse» (_pulseAuditar) o «coordinacion».",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_MOVIL_UNIR",
+     "ENTIDAD": "MOVIL",
+     "ID_ENTIDAD": "rce-pid-inventado-2",
+     "PATIENT_ID": "pid-inventado-2",
+     "RESUMEN": "MCC unió la estadía ep-inv-a en rce-pid-inventado-2 (2 controles, 1 eventos, 0 APK)"
+    }
+   ]
+  }
  ]
 }

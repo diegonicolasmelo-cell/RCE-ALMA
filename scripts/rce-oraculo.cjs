@@ -180,6 +180,86 @@ function cargar() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Hojas del celular (escenarios con "movil": true; familia 2b, unir estadías de 0b22283)
+// ─────────────────────────────────────────────────────────────────────────────
+// COORD_MOVIL_DUPLICADOS / COORD_MOVIL_UNIR (svc_movil_unir.gs) leen y reescriben las hojas MOVIL_* con
+// SpreadsheetApp, que el simulador no tiene. Solo en esos escenarios se carga svc_movil_unir.gs entero, de
+// svc_movil.gs las piezas que usa (mov_HOJAS, mov_hojaPorNombre, mov_borrarFilas_, mov_registrarAuditoria) y un libro
+// en memoria con las 5 hojas y sus encabezados. Los demás escenarios no cambian.
+const HOJAS_MOVIL = { MOVIL_EPISODIOS: ["id", "episodioId", "registradoEn", "json"],
+  MOVIL_CONTROLES: ["id", "episodioId", "registradoEn", "json"], MOVIL_EVENTOS: ["id", "episodioId", "registradoEn", "json"],
+  MOVIL_APK: ["id", "episodioId", "registradoEn", "json"], MOVIL_AUDITORIA: ["registradoEn", "usuario", "accion", "detalle"] };
+class RangoMovil {
+  constructor(hoja, fila, col, nf, nc) { Object.assign(this, { hoja, fila, col, nf: nf || 1, nc: nc || 1 }); }
+  getValues() {
+    const out = [];
+    for (let i = 0; i < this.nf; i++) {
+      const f = this.hoja.filas[this.fila - 1 + i] || [];
+      const r = [];
+      for (let j = 0; j < this.nc; j++) { const v = f[this.col - 1 + j]; r.push(v === undefined || v === null ? "" : v); }
+      out.push(r);
+    }
+    return out;
+  }
+  setValues(m) {
+    if (!Array.isArray(m) || m.length !== this.nf || m.some((r) => !Array.isArray(r) || r.length !== this.nc)) {
+      throw new Error("The number of rows/columns in the data does not match the range (" + this.hoja.nombre + ")");
+    }
+    for (let i = 0; i < this.nf; i++) {
+      const idx = this.fila - 1 + i;
+      while (this.hoja.filas.length <= idx) this.hoja.filas.push([]);
+      const f = this.hoja.filas[idx];
+      for (let j = 0; j < this.nc; j++) {
+        while (f.length < this.col - 1 + j) f.push("");
+        f[this.col - 1 + j] = m[i][j] === undefined || m[i][j] === null ? "" : m[i][j];
+      }
+    }
+    return this;
+  }
+}
+class HojaMovil {
+  constructor(nombre, cab) { this.nombre = nombre; this.filas = [cab.slice()]; }
+  getName() { return this.nombre; }
+  getLastRow() {
+    let n = this.filas.length;
+    while (n > 0 && this.filas[n - 1].every((v) => v === "" || v === undefined || v === null)) n--;
+    return n;
+  }
+  getLastColumn() { return this.filas.reduce((a, f) => Math.max(a, f.length), 0); }
+  getRange(fila, col, nf, nc) { return new RangoMovil(this, fila, col, nf, nc); }
+  appendRow(v) { this.filas.length = this.getLastRow(); this.filas.push(v.map((x) => (x === undefined || x === null ? "" : x))); return this; }
+  deleteRows(i, n) { this.filas.splice(i - 1, n); }
+  deleteRow(i) { this.filas.splice(i - 1, 1); }
+}
+let LIBRO_MOVIL = null;
+function cargarMovil() {
+  const hojas = new Map();
+  Object.keys(HOJAS_MOVIL).forEach((n) => hojas.set(n, new HojaMovil(n, HOJAS_MOVIL[n])));
+  LIBRO_MOVIL = { hojas, getSheetByName: (n) => hojas.get(n) || null, flush: () => {} };
+  const fuente = fs.readFileSync(path.join(V2, "svc_movil.gs"), "utf8");
+  const m = /var mov_HOJAS = \{[^}]*\};/.exec(fuente);
+  if (!m) throw new Error("oráculo: no encuentro mov_HOJAS en svc_movil.gs");
+  const codigo = [m[0].replace(/^var /, "global.")].concat(["mov_hojaPorNombre", "mov_borrarFilas_", "mov_registrarAuditoria"]
+    .map((n) => extraerFuncion(fuente, n)), fs.readFileSync(path.join(V2, "svc_movil_unir.gs"), "utf8"));
+  (0, eval)(codigo.join("\n;\n"));
+  global.SpreadsheetApp = { getActiveSpreadsheet: () => LIBRO_MOVIL, getActive: () => LIBRO_MOVIL, flush: () => {} };
+}
+function sembrarMovil(hoja, f) {
+  const h = LIBRO_MOVIL && LIBRO_MOVIL.getSheetByName(hoja);
+  if (!h) throw new Error("siembra: " + hoja + " necesita \"movil\": true en el escenario");
+  h.appendRow(h.filas[0].map((c) => (f[c] === undefined ? "" : (f[c] && typeof f[c] === "object" ? JSON.stringify(f[c]) : f[c]))));
+}
+function volcarMovil() {
+  const out = {};
+  if (!LIBRO_MOVIL) return out;
+  LIBRO_MOVIL.hojas.forEach((h, n) => {
+    const cab = h.filas[0];
+    out[n] = h.filas.slice(1, h.getLastRow()).map((f) => { const o = {}; cab.forEach((c, i) => { o[c] = valorCelda(f[i]); }); return o; });
+  });
+  return out;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Escenarios
 // ─────────────────────────────────────────────────────────────────────────────
 function carpeta(familia, sub) { return path.join(BASE, familia, sub); }
@@ -206,6 +286,7 @@ function nombresEscenarios(familia) {
 function sembrar(siembra, S) {
   for (const hoja of Object.keys(siembra || {})) {
     siembra[hoja].forEach((f) => {
+      if (Object.prototype.hasOwnProperty.call(HOJAS_MOVIL, hoja)) return sembrarMovil(hoja, f);
       const fila = Object.assign({}, f);
       for (const k of Object.keys(fila)) if (fila[k] && typeof fila[k] === "object") fila[k] = JSON.stringify(fila[k]);
       if (hoja === "CAMAS_ESTADO") {
@@ -349,6 +430,8 @@ function volcarHoja(DB, hoja, avisos) {
 function ejecutar(familia, nombre) {
   const esc = leerEscenario(familia, nombre);
   const S = cargar();
+  LIBRO_MOVIL = null;
+  if (esc.movil) cargarMovil();
   TOKENS = esc.tokens || {};
   fijarReloj(esc.reloj);
   // Base: hojas vacías salvo las fases clínicas que siembra el simulador; camas libres; CONFIG del escenario.
@@ -372,6 +455,7 @@ function ejecutar(familia, nombre) {
   }
   const dbIni = {};
   for (const h of Object.keys(S.DB)) dbIni[h] = JSON.stringify(S.DB[h]);
+  const movilIni = volcarMovil();
   const propsIni = {};
   P.getKeys().forEach((k) => { propsIni[k] = P.getProperty(k); });
 
@@ -397,6 +481,8 @@ function ejecutar(familia, nombre) {
       if (HOJAS_SIEMPRE.indexOf(h) !== -1) return;
       if (JSON.stringify(S.DB[h]) !== (dbIni[h] === undefined ? "[]" : dbIni[h])) hojas[h] = volcarHoja(S.DB, h, avisos);
     });
+    const movilFin = volcarMovil();
+    Object.keys(movilFin).forEach((h) => { if (JSON.stringify(movilFin[h]) !== JSON.stringify(movilIni[h])) hojas[h] = movilFin[h]; });
     const propiedades = {};
     const claves = new Set(Object.keys(propsIni).concat(P.getKeys()));
     Array.from(claves).sort().forEach((k) => { const v = P.getProperty(k); if (v !== propsIni[k]) propiedades[k] = v; });

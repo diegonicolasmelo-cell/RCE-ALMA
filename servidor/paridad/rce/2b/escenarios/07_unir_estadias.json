@@ -1,0 +1,271 @@
+{
+ "nombre": "07_unir_estadias",
+ "hereda": "_comun",
+ "movil": true,
+ "descripcion": "Unir estadías partidas del celular (0b22283, 7.17): COORD_MOVIL_DUPLICADOS (por vínculo y por cama, nombre de la cama) y COORD_MOVIL_UNIR (simulacro, distinto paciente, unión confirmada con la ficha más reciente y MOVIL_REASIGNADOS).",
+ "siembra": {
+  "CAMAS_ESTADO": [
+   {
+    "ID_CAMA": "2",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-2",
+    "NOMBRE": "Paciente Inventado Dos",
+    "RUT": "22.222.222-2",
+    "FECHA_INGRESO": "2026-12-05"
+   }
+  ],
+  "MOVIL_EPISODIOS": [
+   {
+    "id": "v1",
+    "episodioId": "ep-inv-a",
+    "registradoEn": "2026-12-08T10:00:00.000Z",
+    "json": {
+     "episodioId": "ep-inv-a",
+     "cama": "UCI-2",
+     "pidRce": "pid-inventado-2",
+     "ingresadoEn": "2026-12-05T10:00",
+     "viaAereaActual": "TOT",
+     "calibreVia": 7.5,
+     "activo": true
+    }
+   },
+   {
+    "id": "v2",
+    "episodioId": "rce-pid-inventado-2",
+    "registradoEn": "2026-12-09T10:00:00.000Z",
+    "json": {
+     "episodioId": "rce-pid-inventado-2",
+     "cama": "UCI-2",
+     "ingresadoEn": "2026-12-08T10:00",
+     "viaAereaActual": "Natural",
+     "viaDesde": "2026-12-09T09:00",
+     "metas": {
+      "spo2Min": 92
+     },
+     "activo": true
+    }
+   },
+   {
+    "id": "v3",
+    "episodioId": "ep-inv-a",
+    "registradoEn": "2026-12-08T12:00:00.000Z",
+    "json": {
+     "episodioId": "ep-inv-a",
+     "cama": "UCI-2",
+     "pidRce": "pid-inventado-2",
+     "ingresadoEn": "2026-12-05T10:00",
+     "viaAereaActual": "TOT",
+     "calibreVia": 7.5,
+     "activo": true
+    }
+   },
+   {
+    "id": "v4",
+    "episodioId": "ep-inv-c",
+    "registradoEn": "2026-12-09T08:00:00.000Z",
+    "json": {
+     "episodioId": "ep-inv-c",
+     "cama": "UCI-10",
+     "ingresadoEn": "2026-12-09T08:00",
+     "activo": true
+    }
+   },
+   {
+    "id": "v5",
+    "episodioId": "ep-inv-d",
+    "registradoEn": "2026-12-09T09:00:00.000Z",
+    "json": {
+     "episodioId": "ep-inv-d",
+     "cama": "UCI-10",
+     "ingresadoEn": "2026-12-09T09:00",
+     "activo": true
+    }
+   },
+   {
+    "id": "v6",
+    "episodioId": "ep-inv-e",
+    "registradoEn": "2026-12-09T09:00:00.000Z",
+    "json": {
+     "episodioId": "ep-inv-e",
+     "cama": "UCI-4",
+     "pidRce": "pid-inventado-4",
+     "activo": true
+    }
+   },
+   {
+    "id": "v7",
+    "episodioId": "ep-inv-f",
+    "registradoEn": "2026-12-09T09:00:00.000Z",
+    "json": {
+     "episodioId": "ep-inv-f",
+     "cama": "UCI-2",
+     "pidRce": "pid-inventado-2",
+     "activo": false
+    }
+   }
+  ],
+  "MOVIL_CONTROLES": [
+   {
+    "id": "c1",
+    "episodioId": "ep-inv-a",
+    "registradoEn": "2026-12-08T11:00:00.000Z",
+    "json": {
+     "id": "c1",
+     "episodioId": "ep-inv-a"
+    }
+   },
+   {
+    "id": "c2",
+    "episodioId": "ep-inv-a",
+    "registradoEn": "2026-12-08T13:00:00.000Z",
+    "json": {
+     "id": "c2",
+     "episodioId": "ep-inv-a"
+    }
+   },
+   {
+    "id": "c3",
+    "episodioId": "rce-pid-inventado-2",
+    "registradoEn": "2026-12-09T11:00:00.000Z",
+    "json": {
+     "id": "c3",
+     "episodioId": "rce-pid-inventado-2"
+    }
+   }
+  ],
+  "MOVIL_EVENTOS": [
+   {
+    "id": "e1",
+    "episodioId": "ep-inv-a",
+    "registradoEn": "2026-12-08T11:30:00.000Z",
+    "json": {
+     "id": "e1",
+     "episodioId": "ep-inv-a"
+    }
+   }
+  ],
+  "MOVIL_APK": [
+   {
+    "id": "a1",
+    "episodioId": "rce-pid-inventado-2",
+    "registradoEn": "2026-12-09T11:30:00.000Z",
+    "json": {
+     "id": "a1",
+     "episodioId": "rce-pid-inventado-2"
+    }
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "COORD_MOVIL_DUPLICADOS",
+   "token": "tok-kine1",
+   "datos": {},
+   "nota": "sin sesión"
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "clave-inventada-uno"
+   }
+  },
+  {
+   "api": "COORD_MOVIL_DUPLICADOS",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»"
+   }
+  },
+  {
+   "api": "COORD_MOVIL_UNIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "origen": "ep-inv-a",
+    "destino": "ep-inv-a"
+   }
+  },
+  {
+   "api": "COORD_MOVIL_UNIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "origen": "ep-inv-a",
+    "destino": "no-existe"
+   }
+  },
+  {
+   "api": "COORD_MOVIL_UNIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "origen": "ep-inv-a",
+    "destino": "ep-inv-e",
+    "confirmar": true
+   },
+   "nota": "distinto paciente"
+  },
+  {
+   "api": "COORD_MOVIL_UNIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "origen": "ep-inv-a",
+    "destino": "rce-pid-inventado-2"
+   },
+   "nota": "simulacro"
+  },
+  {
+   "api": "COORD_MOVIL_UNIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "origen": "ep-inv-a",
+    "destino": "rce-pid-inventado-2",
+    "confirmar": "true"
+   },
+   "nota": "confirmar no booleano: simulacro"
+  },
+  {
+   "api": "COORD_MOVIL_UNIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "origen": "ep-inv-a",
+    "destino": "rce-pid-inventado-2",
+    "confirmar": true
+   }
+  },
+  {
+   "api": "COORD_MOVIL_UNIR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "origen": "ep-inv-a",
+    "destino": "rce-pid-inventado-2",
+    "confirmar": true
+   },
+   "nota": "ya se unió"
+  },
+  {
+   "api": "COORD_MOVIL_UNIR",
+   "token": "tok-kine1",
+   "datos": {
+    "origen": "ep-inv-c",
+    "destino": "ep-inv-d",
+    "confirmar": true
+   },
+   "nota": "sin sesión"
+  },
+  {
+   "api": "COORD_MOVIL_DUPLICADOS",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»"
+   },
+   "nota": "queda la cama 10"
+  }
+ ]
+}

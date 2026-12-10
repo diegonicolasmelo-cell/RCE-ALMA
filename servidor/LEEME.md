@@ -1884,8 +1884,11 @@ huella de `HUELLA`).
 - Línea de base: `--modo file` (como Diego, `file://`, sin Django) da **102 de 102**.
 
 **Resultado (modo django, corrida final):** 60 pasan, 41 no pasan, 1 no aplica. De las 41, 38 pasan en espejo. Las 3 restantes son
-el filtro XSS, el `patientId` del adaptador y la sesión de coordinación simulada. **Ningún defecto del porte del
-servidor.** Un defecto chico de la página servida, ya arreglado: el adaptador envolvía `abrirPanel`, `escalaDesdeTarjeta`
+el filtro XSS, el `patientId` del adaptador y la sesión de coordinación simulada. **Ningún defecto de la página
+servida detectado** (en la vuelta espejo el servidor no participa: el gancho reemplaza `fetch` por el
+`google.script.run` simulado; lo que respalda al servidor es `rce-oraculo`, no este puente; revisión del PR #66).
+`panel_no_pisa_datos`: la guardia usa ventanas de 140 ms contra un simulado de 5 ms; con la latencia real (Apps Script o
+Django) el caso «respuesta tardía que repuebla el formulario» podría darse en la lógica de Diego: avisarle. Un defecto chico de la página servida, ya arreglado: el adaptador envolvía `abrirPanel`, `escalaDesdeTarjeta`
 y `medirDesdeTarjeta` con una función sin parámetros, así que `abrirPanel.length` pasaba de 3 a 0 (guardia
 ficha_y_antes). Ahora conserva la aridad. Prueba: `e2e/rce-pantalla.cjs`, que falla con el adaptador anterior.
 

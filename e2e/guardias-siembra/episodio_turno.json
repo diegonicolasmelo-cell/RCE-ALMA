@@ -1,0 +1,9 @@
+{
+  "por_que": "La guardia mide la ECF de la cama 3 desde la tarjeta firmando MCC y luego guarda la evolución de esa cama (TOT/VM) con la 1.ª opción del selector de firma (MOW): cama 3 ocupada por un paciente inventado con TOT ingresado hace 2 días y sesión firmada MCC. Dos firmas en una guardia: con una sola sesión, o EPISODIO_ESCALA (MCC) o GUARDAR_EVOLUCION (MOW) es rechazado por la firma; se siembra MCC.",
+  "firma": "MCC",
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "3", "OCUPADA": true, "PATIENT_ID": "p3", "NOMBRE": "Ñandú Inventado", "EDAD": 60, "SEXO": "M", "FECHA_INGRESO": "${HOY-2}", "FECHA_INICIO_SOPORTE": "${HOY-2}", "VIA_AEREA": "TOT", "SOPORTE": "VM" }
+    ]
+  }
+}

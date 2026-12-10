@@ -1,0 +1,11 @@
+{
+  "por_que": "La guardia hace que GET_HISTORIAL_UNIDAD devuelva a p3 con una evolución de hoy (FIO2 35, luego 50): se siembra la cama 3 ocupada por p3 y una evolución de hoy con FIO2 35. El 50 del segundo viaje solo existe en su servidor simulado (Django responde siempre lo sembrado).",
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "3", "OCUPADA": true, "PATIENT_ID": "p3", "NOMBRE": "Ñandú Inventado", "FECHA_INGRESO": "${HOY-5}", "VIA_AEREA": "TOT", "SOPORTE": "VMI" }
+    ],
+    "EVOLUCIONES": [
+      { "ID_EVOLUCION": "ev-hc-1", "ID_CAMA": "3", "PATIENT_ID": "p3", "TURNO_KEY": "${HOY}-Dia", "FECHA": "${HOY}", "TURNO": "Dia", "VENT_FIO2": 35 }
+    ]
+  }
+}

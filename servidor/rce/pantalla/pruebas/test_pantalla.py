@@ -322,3 +322,69 @@ def test_el_adaptador_envuelve_funciones_que_existen_en_la_copia_de_diego():
     faltan = [n for n in nombres if not re.search(r"\bfunction\s+" + re.escape(n) + r"\s*\(", html)]
     assert faltan == [], faltan
     assert re.search(r"\blet\s+MOVECAMA\b", html)
+
+
+# --- Ingreso m4 (revisión del PR #64): la sesión nace ya marcada como de pantalla ----------------------------------
+
+def _escuchar_sesiones():
+    """Anota cada post_save de Sesion: (creada, pantalla, ultimo_uso) tal como se guardó."""
+    from django.db.models.signals import post_save
+    guardadas = []
+
+    def anotar(sender, instance, created, **kw):
+        guardadas.append((created, instance.pantalla, instance.ultimo_uso))
+
+    post_save.connect(anotar, sender=Sesion, weak=False)
+    return guardadas, lambda: post_save.disconnect(anotar, sender=Sesion)
+
+
+@con_bases
+def test_ingreso_crea_la_sesion_de_pantalla_en_una_sola_escritura(client, equipo, reloj_fijo):
+    from django.db import connections
+    from django.test.utils import CaptureQueriesContext
+    guardadas, soltar = _escuchar_sesiones()
+    try:
+        with CaptureQueriesContext(connections["default"]) as q:
+            assert _entrar(Client())["ok"]
+    finally:
+        soltar()
+    assert guardadas == [(True, True, AHORA)]   # nace con pantalla=True y uso ahora: nunca existe como sesión del celular
+    escrituras = [x["sql"] for x in q.captured_queries if "movil_sesion" in x["sql"]
+                  and x["sql"].lstrip().upper().startswith(("INSERT", "UPDATE"))]
+    assert len(escrituras) == 1 and escrituras[0].lstrip().upper().startswith("INSERT"), escrituras
+
+
+@con_bases
+def test_sin_firma_activa_no_se_crea_ninguna_sesion(client, equipo, reloj_fijo):
+    guardadas, soltar = _escuchar_sesiones()
+    try:
+        r = _entrar(Client(), correo=SIN_FIRMA)
+    finally:
+        soltar()
+    assert r["codigo"] == "NO_AUTORIZADO" and guardadas == [] and not Sesion.objects.exists()
+    # Menor 4 de la revisión del PR #69: el intento con PIN correcto y sin firma queda en la auditoría del ingreso.
+    auditoria = [(f.get("usuario"), f.get("accion")) for f in repo.leer("MOVIL_AUDITORIA")]
+    assert (SIN_FIRMA, "login_sin_permiso") in auditoria and (SIN_FIRMA, "login") not in auditoria
+
+
+@con_bases
+def test_la_firma_se_consulta_una_sola_vez_y_nunca_sale_vacia(client, equipo, reloj_fijo, monkeypatch):
+    """Menor 3 de la revisión del PR #69: si la firma se desactiva entre `admitir` y la respuesta, no debe quedar una
+    sesión abierta que responda `firma: null`. La firma que se valida es la que se entrega."""
+    from rce.pantalla import vistas
+    respuestas = iter(["KU1", None])
+    llamadas = []
+
+    def firma(correo):
+        llamadas.append(correo)
+        return next(respuestas)
+
+    monkeypatch.setattr(vistas, "firma_de_email", firma)
+    r = _entrar(Client())
+    assert r == {"ok": True, "correo": KINE, "firma": "KU1"} and llamadas == [KINE]
+
+
+def test_el_hash_de_relleno_existe_al_cargar_el_modulo():
+    """Menor 1 de la revisión del PR #69: el relleno no se crea en el primer correo inexistente (esa primera respuesta
+    haría dos hashes y sería una señal única por proceso)."""
+    assert isinstance(ingreso._RELLENO, str) and ingreso._RELLENO.count("$") >= 2

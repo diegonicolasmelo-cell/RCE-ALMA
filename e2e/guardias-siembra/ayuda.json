@@ -1,0 +1,17 @@
+{
+  "por_que": "Su servidor simulado devuelve una sugerencia previa «Idea previa» (estado nueva): se siembra para que Estadísticas la liste con su selector. La sesión firma «Klgo. M. Rojas», la firma con que la guardia envía, para que Django GUARDE de verdad la sugerencia (con otra firma Django la rechaza y la guardia pasaría solo por el espía, sin que nada se guardara: eso no se acepta como «pasa»). Con la sugerencia guardada la lista trae 2 y la guardia cuenta 1 selector (su simulado no guarda): queda como limitación del arnés, ver scripts/guardias-django-clasificacion.md.",
+  "firma": "Klgo. M. Rojas",
+  "filas": {
+    "SUGERENCIAS": [
+      {
+        "ID": "S1",
+        "TIMESTAMP": "2026-08-02 10:00",
+        "FIRMA": "Klgo. M. Rojas",
+        "AUTOR_EMAIL": "rojas@inventado.test",
+        "TEXTO": "Idea previa",
+        "ESTADO": "nueva",
+        "NOTA_COORD": ""
+      }
+    ]
+  }
+}

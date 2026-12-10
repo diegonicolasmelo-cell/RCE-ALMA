@@ -1,0 +1,14 @@
+{
+  "por_que": "Su servidor simulado trae la cama 4 con RUT y la 5 sin RUT, SYNAPSE_URL = https://ejemplo.cl/login (LIS_URL vacío) y un kinesiólogo «Diego» de cumpleaños hoy; se siembran camas 4 y 5 (RUT inventado 99.990.004-6 solo en la 4), esa CONFIG y un kinesiólogo inventado «Diego Ficticio» con CUMPLE = hoy en formato dd-mm (${DDMM}: marcador que el sembrador aún no trae, ${MMDD} da mm-dd y Django lee día-mes; probado con «10-12» el 10-dic y pasaba).",
+  "firma": "DMV",
+  "config": { "SYNAPSE_URL": "https://ejemplo.cl/login" },
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "4", "OCUPADA": true, "PATIENT_ID": "p4", "NOMBRE": "Ñandú Inventado", "EDAD": 60, "RUT": "99.990.004-6", "VIA_AEREA": "TOT", "SOPORTE": "VM", "FECHA_INGRESO": "${HOY-5}" },
+      { "ID_CAMA": "5", "OCUPADA": true, "PATIENT_ID": "p5", "NOMBRE": "Quillay Inventada", "EDAD": 70, "RUT": "", "VIA_AEREA": "Natural", "SOPORTE": "Ambiente", "FECHA_INGRESO": "${HOY-3}" }
+    ],
+    "KINESIOLOGOS": [
+      { "FIRMA": "DFI", "NOMBRE": "Diego Ficticio", "EMAIL": "diego.ficticio@inventado.test", "ACTIVO": true, "CUMPLE": "${DDMM}" }
+    ]
+  }
+}

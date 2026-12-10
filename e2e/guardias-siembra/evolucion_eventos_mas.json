@@ -1,0 +1,63 @@
+{
+  "por_que": "La guardia inventa la cama 4 (p4, TOT/VM), la previa de ayer-Noche y, en su primer escenario, un celular con solo dos eventos (PVE superada 09:40, prono 13:05), sin controles. Se siembran la cama, la previa y los dos eventos (con `texto` para el nombre que la guardia espera); sin control, porque con uno Django manda nControles y el bloque de terapia respiratoria pasa a resumen (la guardia no lo manda y espera ver las secreciones).",
+  "filas": {
+    "CAMAS_ESTADO": [
+      {
+        "ID_CAMA": "4",
+        "OCUPADA": true,
+        "PATIENT_ID": "p4",
+        "NOMBRE": "Prueba Inventada",
+        "FECHA_INGRESO": "${HOY-5}",
+        "VIA_AEREA": "TOT",
+        "SOPORTE": "VM",
+        "MODO": "ACVC"
+      }
+    ],
+    "EVOLUCIONES": [
+      {
+        "ID_EVOLUCION": "CAMA_4_${HOY-1}-Noche",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "TURNO_KEY": "${HOY-1}-Noche",
+        "FECHA": "${HOY-1}",
+        "TURNO": "Noche",
+        "VENT_VIA_AEREA": "TOT",
+        "VENT_SOPORTE": "VM",
+        "VENT_MODO": "ACVC",
+        "VENT_PEEP": 10
+      }
+    ],
+    "KAPTUS_EVENTOS": [
+      {
+        "ID_EVENTO": "KE-em1",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "FECHA": "${HOY}",
+        "TURNO": "Dia",
+        "TURNO_KEY": "${HOY}-Dia",
+        "HORA": "${HOY} 09:40",
+        "CODIGO": "PVE",
+        "FIRMA": "KIN",
+        "ESTADO": "vigente",
+        "DATOS_JSON": {
+          "texto": "PVE superada"
+        }
+      },
+      {
+        "ID_EVENTO": "KE-em2",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "FECHA": "${HOY}",
+        "TURNO": "Dia",
+        "TURNO_KEY": "${HOY}-Dia",
+        "HORA": "${HOY} 13:05",
+        "CODIGO": "PRONO",
+        "FIRMA": "KIN",
+        "ESTADO": "vigente",
+        "DATOS_JSON": {
+          "texto": "Iniciar prono"
+        }
+      }
+    ]
+  }
+}

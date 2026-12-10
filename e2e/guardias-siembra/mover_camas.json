@@ -1,0 +1,10 @@
+{
+  "por_que": "Su servidor simulado tiene 3 camas: la 1 ocupada (VM invasiva), la 2 libre y la 3 ocupada (CNAF); la guardia mueve y intercambia pacientes entre ellas. Se siembran las camas 1 y 3 con pacientes inventados.",
+  "camas": 3,
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "1", "OCUPADA": true, "PATIENT_ID": "p1", "NOMBRE": "Ñandú Inventado", "EDAD": 64, "SEXO": "M", "DIAGNOSTICO": "NAC", "VIA_AEREA": "TOT", "SOPORTE": "VM", "FECHA_INGRESO": "${HOY-5}", "FECHA_INICIO_SOPORTE": "${HOY-5}" },
+      { "ID_CAMA": "3", "OCUPADA": true, "PATIENT_ID": "p3", "NOMBRE": "Quillay Inventada", "EDAD": 70, "SEXO": "F", "DIAGNOSTICO": "EPOC", "VIA_AEREA": "Natural", "SOPORTE": "CNAF", "FECHA_INGRESO": "${HOY-2}", "FECHA_INICIO_SOPORTE": "${HOY-2}" }
+    ]
+  }
+}

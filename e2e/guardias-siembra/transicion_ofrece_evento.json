@@ -1,0 +1,9 @@
+{
+  "por_que": "La guardia guarda en la cama 6 un cambio TOT → Natural sin extubación (con motivo escrito), firmando KTST: cama 6 con TOT/VM ingresada el 2026-01-01 (el turno de la guardia es de fecha fija; con HOY-5 Django rechaza «el turno es anterior al ingreso») y sesión firmada KTST.",
+  "firma": "KTST",
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "6", "OCUPADA": true, "PATIENT_ID": "p6", "NOMBRE": "Ñandú Inventado", "FECHA_INGRESO": "2026-01-01", "VIA_AEREA": "TOT", "SOPORTE": "VM" }
+    ]
+  }
+}

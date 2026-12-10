@@ -1,0 +1,52 @@
+{
+ "nombre": "_comun",
+ "descripcion": "Base de la familia 2b: un kinesiólogo de turno (tok-kine1) y la coordinación inventada coord1 → MCC, coord2 → DMV (claves inventadas).",
+ "reloj": {
+  "fecha": "2026-12-10",
+  "hora": "12:00"
+ },
+ "tokens": {
+  "tok-kine1": {
+   "email": "kine.uno@inventado.test",
+   "aud": "cliente-inventado.apps.test"
+  }
+ },
+ "coordinacion": {
+  "coord1": {
+   "clave": "clave-inventada-uno",
+   "correo": "mcc@inventado.test"
+  },
+  "coord2": {
+   "clave": "clave-inventada-dos",
+   "correo": "dmv@inventado.test"
+  }
+ },
+ "siembra": {
+  "KINESIOLOGOS": [
+   {
+    "FIRMA": "KU1",
+    "NOMBRE": "Kine Uno Inventada",
+    "EMAIL": "kine.uno@inventado.test",
+    "ACTIVO": true
+   },
+   {
+    "FIRMA": "MCC",
+    "NOMBRE": "Coordinadora Inventada",
+    "EMAIL": "mcc@inventado.test",
+    "ACTIVO": true
+   },
+   {
+    "FIRMA": "DMV",
+    "NOMBRE": "Respaldo Inventado",
+    "EMAIL": "dmv@inventado.test",
+    "ACTIVO": true
+   },
+   {
+    "FIRMA": "MFB",
+    "NOMBRE": "Respaldo Dos Inventado",
+    "EMAIL": "mfb@inventado.test",
+    "ACTIVO": true
+   }
+  ]
+ }
+}

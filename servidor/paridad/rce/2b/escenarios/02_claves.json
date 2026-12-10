@@ -1,0 +1,164 @@
+{
+ "nombre": "02_claves",
+ "hereda": "_comun",
+ "descripcion": "Recuperación por correo (apagada y encendida), COORD_CAMBIAR_CLAVE y COORD_RESTABLECER; coord3 entra con clave temporal.",
+ "coordinacion": {
+  "coord3": {
+   "clave": "clave-temporal-tres",
+   "correo": "mfb@inventado.test",
+   "temporal": true
+  }
+ },
+ "pasos": [
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "clave-inventada-uno"
+   }
+  },
+  {
+   "api": "COORD_PEDIR_CODIGO",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1"
+   }
+  },
+  {
+   "api": "COORD_RECUPERAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "codigo": "123456",
+    "nueva": "otra-clave-inventada"
+   }
+  },
+  {
+   "api": "COORD_CAMBIAR_CLAVE",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "nueva": "corta"
+   }
+  },
+  {
+   "api": "COORD_CAMBIAR_CLAVE",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "actual": "mala",
+    "nueva": "Nueva-clave-inventada-1"
+   }
+  },
+  {
+   "api": "COORD_CAMBIAR_CLAVE",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:0»",
+    "actual": "clave-inventada-uno",
+    "nueva": "Nueva-clave-inventada-1"
+   }
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "clave-inventada-uno"
+   },
+   "nota": "la clave vieja ya no sirve"
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "Nueva-clave-inventada-1"
+   }
+  },
+  {
+   "api": "COORD_RESTABLECER",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:7»",
+    "usuario": "coord1"
+   }
+  },
+  {
+   "api": "COORD_RESTABLECER",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:7»",
+    "usuario": "nadie"
+   }
+  },
+  {
+   "api": "COORD_RESTABLECER",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:7»",
+    "usuario": "COORD2"
+   }
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord2",
+    "clave": "clave-inventada-dos"
+   },
+   "nota": "tras restablecer, la vieja no sirve"
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord3",
+    "clave": "clave-temporal-tres"
+   }
+  },
+  {
+   "api": "COORD_CAMBIAR_CLAVE",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:12»",
+    "nueva": "Clave-definitiva-tres"
+   },
+   "nota": "con temporal no pide la actual"
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord3",
+    "clave": "Clave-definitiva-tres"
+   }
+  },
+  {
+   "api": "COORD_RESTABLECER",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord2"
+   },
+   "nota": "sin sesión"
+  },
+  {
+   "config": {
+    "COORD_RECUPERA_CORREO": "TRUE"
+   }
+  },
+  {
+   "api": "COORD_ESTADO",
+   "token": "tok-kine1",
+   "datos": {}
+  },
+  {
+   "api": "COORD_PEDIR_CODIGO",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1"
+   }
+  }
+ ]
+}

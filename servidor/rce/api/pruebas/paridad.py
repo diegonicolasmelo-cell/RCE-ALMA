@@ -6,6 +6,7 @@ una cosa del simulador equivale a otra de Django están en `REGLAS`; las diferen
 `servidor/paridad/rce/<familia>/diferencias.json`."""
 import copy
 import json
+import re
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -18,6 +19,7 @@ from rce.logica import config, ids, js, repo
 from rce.traslado.conversion import es_vacia
 from tens import reloj
 
+_COORD = re.compile(r"^«coord:(\d+)»$")
 BASE = Path(__file__).resolve().parents[3] / "paridad" / "rce"
 ZONA = ZoneInfo("America/Santiago")
 HOJAS_SIEMPRE = ("AUDIT_LOG", "NOTIFICACIONES")
@@ -40,6 +42,14 @@ REGLAS = {
     "reloj_fijo": "dentro de un paso la hora es fija (tens.reloj.ahora devuelve la hora del escenario), como el SIM.",
     "limite_de_peticiones": "el oráculo no limita peticiones por origen: la corrida sube RCE_LIMITE_PETICIONES_ORIGEN "
                             "para que ningún escenario largo lo toque.",
+    "cuentas_de_coordinacion": "cada cuenta coordN del escenario (clave con huella en Propiedades, como la siembra "
+                               "Diego) es en Django una cuenta de coordinación con ese nombre, su correo, la misma "
+                               "clave, el permiso tens.administrar y un segundo factor confirmado; la corrida agrega a "
+                               "COORD_ENTRAR el código TOTP vigente (y olvida el último usado, para poder entrar dos "
+                               "veces en el mismo medio minuto).",
+    "tokens_de_coordinacion": "«coord:N» en los datos de un paso es el token que devolvió el paso N; el token, el PIN "
+                              "temporal y la clave temporal se comparan por su forma («id», «pin», «clave»), y el "
+                              "ID_EVENTO de una marca de corrección (anul…/corr…, con Math.random) como «az».",
     "memos_por_peticion": "el oráculo olvida entre pasos el memo de ventiladores de svc_eventos.gs y devuelve copias de "
                           "las filas (en Apps Script cada petición es un proceso nuevo); Django no memoriza entre "
                           "peticiones.",
@@ -53,7 +63,7 @@ def _leer(familia: str, sub: str, nombre: str) -> dict:
 def _fusionar(base: dict, hijo: dict) -> dict:
     out = copy.deepcopy(base)
     for k, v in hijo.items():
-        if k in ("config", "propiedades", "tokens"):
+        if k in ("config", "propiedades", "tokens", "coordinacion"):
             out[k] = {**out.get(k, {}), **v}
         elif k == "siembra":
             s = out.setdefault("siembra", {})
@@ -148,7 +158,61 @@ def sembrar(ctx: Ctx) -> None:
     for clave, valor in esc.get("propiedades", {}).items():
         config.fijar_propiedad(clave, valor if isinstance(valor, str) else js.stringify(valor), ctx.ahora())
     _sembrar_filas(esc.get("siembra"))
+    _cuentas_de_coordinacion(esc.get("coordinacion") or {})
     ctx.inicial = {h: repo.leer(h) for h in esquema.hojas() if h not in HOJAS_SIEMPRE and h != "CONFIG"}
+
+
+def _cuentas_de_coordinacion(cuentas: dict) -> None:
+    """Regla cuentas_de_coordinacion."""
+    from django.contrib.auth import get_user_model
+    from django_otp.plugins.otp_totp.models import TOTPDevice
+
+    from coordinacion.cuentas import permiso_administrar
+    from coordinacion.models import FallosCoordRce
+    for usuario, c in cuentas.items():
+        cuenta = get_user_model().objects.create_user(username=usuario, email=c["correo"], password=c["clave"])
+        cuenta.user_permissions.add(permiso_administrar())
+        TOTPDevice.objects.create(user=cuenta, name="principal", confirmed=True)
+        if c.get("temporal"):
+            FallosCoordRce.objects.create(usuario=cuenta, temporal=True)
+
+
+def _codigo_totp(usuario: str) -> str:
+    from django_otp.oath import TOTP
+    from django_otp.plugins.otp_totp.models import TOTPDevice
+    d = TOTPDevice.objects.filter(user__username=usuario, confirmed=True).first()
+    if d is None:
+        return ""
+    d.last_t = -1
+    d.throttling_failure_count = 0
+    d.save()
+    t = TOTP(d.bin_key, d.step, d.t0, d.digits, d.drift)
+    return f"{t.token():0{d.digits}d}"
+
+
+def _con_tokens(v, anteriores: list):
+    """Regla tokens_de_coordinacion: «coord:N» → el token del paso N."""
+    if isinstance(v, str):
+        m = _COORD.match(v)
+        if not m:
+            return v
+        r = anteriores[int(m[1])] if int(m[1]) < len(anteriores) else None
+        token = r.get("data", {}).get("token") if isinstance(r, dict) and isinstance(r.get("data"), dict) else None
+        return token or "token-que-no-existe"
+    if isinstance(v, list):
+        return [_con_tokens(x, anteriores) for x in v]
+    if isinstance(v, dict):
+        return {k: _con_tokens(x, anteriores) for k, x in v.items()}
+    return v
+
+
+def secretos_por_forma(r):
+    """Regla tokens_de_coordinacion, del lado Django."""
+    texto = json.dumps(r, ensure_ascii=False)
+    texto = re.sub(r'"pinTemporal": "\d{6}"', '"pinTemporal": "«pin»"', texto)
+    texto = re.sub(r'"temporal": "[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}"', '"temporal": "«clave»"', texto)
+    texto = re.sub(r'"ID_EVENTO": "(anul|corr)[0-9a-z]+"', r'"ID_EVENTO": "\1«az»"', texto)
+    return json.loads(texto)
 
 
 def _token(paso: dict, ctx: Ctx):
@@ -161,7 +225,7 @@ def _token(paso: dict, ctx: Ctx):
     return t
 
 
-def ejecutar_paso(paso: dict, ctx: Ctx, cliente):
+def ejecutar_paso(paso: dict, ctx: Ctx, cliente, anteriores=()):
     if paso.get("reloj"):
         ctx.reloj.update(paso["reloj"])
     if "sembrar" in paso:
@@ -179,13 +243,27 @@ def ejecutar_paso(paso: dict, ctx: Ctx, cliente):
                 config.fijar_propiedad(clave, valor if isinstance(valor, str) else js.stringify(valor), ctx.ahora())
         return {"_propiedades": list(paso["propiedades"])}
     if "api" in paso:
-        cuerpo = {"accion": paso["api"], "datos": paso.get("datos", {}), "token": _token(paso, ctx)}
-        return cliente.post("/rce/api", data=js.stringify(cuerpo), content_type="text/plain;charset=utf-8").json()
+        datos = _con_tokens(paso.get("datos", {}), list(anteriores))
+        if paso["api"] == "COORD_ENTRAR" and isinstance(datos, dict) and "codigo" not in datos:
+            datos = {**datos, "codigo": _codigo_totp(js.recortar(js.texto(js.o(datos.get("usuario"), ""))).lower())}
+        cuerpo = {"accion": paso["api"], "datos": datos, "token": _token(paso, ctx)}
+        r = cliente.post("/rce/api", data=js.stringify(cuerpo), content_type="text/plain;charset=utf-8").json()
+        if paso["api"] == "COORD_ENTRAR" and r.get("ok") and isinstance(r.get("data"), dict):
+            anteriores_token = r["data"].get("token")
+            r = {**r, "data": {**r["data"], "token": "«id»"}, "_token": anteriores_token}
+        return r
     raise ValueError("paso sin acción")
 
 
 def ejecutar(ctx: Ctx, cliente) -> list:
-    return [ejecutar_paso(p, ctx, cliente) for p in ctx.esc.get("pasos", [])]
+    """Las respuestas de Django; el token real de un COORD_ENTRAR viaja aparte (`_token`) para «coord:N»."""
+    crudas, salida = [], []
+    for p in ctx.esc.get("pasos", []):
+        r = ejecutar_paso(p, ctx, cliente, crudas)
+        token = r.pop("_token", None) if isinstance(r, dict) else None
+        crudas.append({**r, "data": {**r["data"], "token": token}} if token else r)
+        salida.append(secretos_por_forma(r))
+    return salida
 
 
 def volcar_final(ctx: Ctx) -> dict:
@@ -221,5 +299,5 @@ def errores(familia: str, nombre: str, client) -> list:
         g = g["respuesta"]
         salida += p1.comparar(g, podar_vacios(g, p1.enmascarar(o)), declaradas, paso=i)
     gf = {"hojas": grab["final"]["hojas"], "propiedades": grab["final"]["propiedades"]}
-    salida += p1.comparar(gf, p1.enmascarar(final), declaradas, paso="final")
+    salida += p1.comparar(gf, secretos_por_forma(p1.enmascarar(final)), declaradas, paso="final")
     return salida

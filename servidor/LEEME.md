@@ -958,8 +958,41 @@ Diferencias deliberadas con Diego (todas rechazan con VALIDACION **antes de escr
 
 Decisiones de Manuel y Diego que **no** se cambiaron (quedan listadas en el PR): un kine puede re-guardar la evolución
 de otro (sin control de versión); ANULAR_EVENTO no pide motivo ni coordinación; la nota del turno va a
-NOTIFICACIONES.DETALLE en claro. Queda pendiente (la revisión lo nombró, no se pidió arreglarlo aquí): ANULAR_EVENTO
-no saca del timeline los hitos del evento anulado (como Diego).
+NOTIFICACIONES.DETALLE en claro. El pendiente del timeline al anular quedó resuelto en los residuos (abajo).
+
+### Residuos de la segunda revisión del PR #51
+
+Pruebas: `rce/api/pruebas/test_evoluciones_residuos_pr51.py`. Antes de cambiar se miró la pantalla de Diego
+(`v2/index.html`): `ES_INGRESO` sale de `cIng`, que solo vale `'true'` al abrir con «+ Ingresar Paciente» (cama libre);
+«✏️ Ver / editar» abre con `abrirPanel(id, false)`, así el re-guardado del turno de ingreso manda `ES_INGRESO: false`
+(el servidor hereda la marca de la evolución previa) y el campo de fecha de ingreso va oculto. Diferencias deliberadas:
+- **ES_INGRESO solo vale con la cama libre.** Sobre una cama ocupada se ignora como ingreso: corre el chequeo de fecha
+  normal (Diego se lo saltaba), no reescribe `FECHA_INGRESO`/`TS_INGRESO` y la evolución nueva no queda marcada como
+  ingreso ni deja hito de ingreso. El re-guardado del turno de ingreso sigue andando y conserva la marca heredada; la
+  fecha de ingreso solo se mueve por COORD_CORREGIR. (Se porta tal cual de Diego: cualquier guardado con
+  `PAC_HORA_INGRESO` distinta ajusta la HORA de `TS_INGRESO`, nunca la fecha.)
+- **Un solo criterio de verdad para ES_INGRESO** (`esVerdadero`): Diego validaba con `=== true || 'true'` y procesaba
+  con `esVerdadero`, así un `"SI"` o un `1` se saltaba la validación del ingreso (nombre obligatorio) y aun así ocupaba
+  la cama. Se normaliza al entrar.
+- **Tope de futuro para TURNO_KEY:** el turno vigente (`turno_logico` de la hora del servidor) más **un turno** de
+  margen (la pantalla puede abrir el turno siguiente justo antes del cambio). Más adelante → VALIDACION sin escribir
+  (un `2099-…` adelantaba `ULTIMO_TURNO_KEY` y los guardados reales dejaban de sincronizar la cama).
+- **ANULAR_EVENTO, evolución sin PATIENT_ID** (legada): se rechaza; el cruce de paciente no puede hacerse. Solo
+  pasaría si la cama tampoco tuviera PATIENT_ID, y una cama así ya se rechaza como libre.
+- **ANULAR_EVENTO saca del timeline los hitos del evento anulado** (Diego los dejaba): los hitos de TIMELINE de la
+  misma cama, paciente (igual, nunca vacío), fecha y turno, de tipo automático y con el TEXTO exacto de `PROC_TO_HITO`
+  de los procedimientos que la anulación quitó de PROC_JSON. Si para un procedimiento hay más hitos que veces que
+  figuraba (otro origen escribió uno igual) no se sabe cuál es: esos se dejan. Después rehace
+  `CAMAS_ESTADO.TIMELINE_JSON` sin tragar el error (si falla, se revierte la anulación) y anota los textos quitados en
+  la copia cifrada de AUDIT_LOG (`hitosQuitados`). Paridad: `2_04_eventos_anular` declara `hojas.TIMELINE`,
+  `CAMAS_ESTADO[0|1].TIMELINE_JSON` y el nuevo RESUMEN de AUDIT_LOG.
+- **GUARDAR_EVOLUCION: el PATIENT_ID se escribe SIEMPRE desde la cama** leída bajo candado (o se genera un uuid en un
+  ingreso sobre cama libre); el del cliente solo se compara, recortado, y se rechaza si difiere. Diego usa
+  `datos.PATIENT_ID || cama.PATIENT_ID`: un `"  "`, `"\t"` o `" pid-… "` pasaba la comparación y quedaba escrito en la
+  evolución, en CAMAS_ESTADO y en TIMELINE, desligando al paciente real de su cama (revisión del PR #53). La pantalla
+  de Diego no manda PATIENT_ID, así que ninguna grabación cambia (paridad igual, sin entrada en `diferencias.json`).
+  En `evolucion_efectos.py` no queda escritura con el pid del cliente: los hitos se arman en el servidor sin
+  `patientId` y el cultivo, la reintubación y la evaluación leen el de la cama o el de la evolución ya corregida.
 
 ### Familia 2i, parte 1: GET_STATS, GET_PIVOT y GET_INDICADORES (3 de 5 acciones)
 

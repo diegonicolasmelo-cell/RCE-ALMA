@@ -401,3 +401,80 @@ def test_fuente_rem_por_defecto_como_siembra_diego():
     from rce.logica import config
     assert config.valor("FUENTE_REM") == "PARALELO" and config.valor("FUENTE_REM_DESDE") == "2026-12"
     assert (rem.fuente("2026-11"), rem.fuente("2026-12"), rem.fuente("2027-03")) == ("EVOLUCION", "PARALELO", "PARALELO")
+
+
+# --- Modo PARALELO (diciembre, KAPTUS_*): nombres solo con registro de acceso, nunca RUT ------------------------------
+
+P_CEL = "pid-inventado-solo-celular"
+NOMBRE_CEL = "Paciente Solo Celular"
+RUT1, RUT_CEL = "11.111.111-1", "22.222.222-2"
+
+
+@pytest.fixture
+def diciembre_paralelo(db):
+    """Dos pacientes con nombre y RUT inventados. P1 tiene evolución y celular en diciembre; P_CEL ingresó en octubre
+    y en diciembre SOLO tiene registros del celular: su nombre sale únicamente en `paralelo.diferencias`."""
+    repo.insertar("CAMAS_ESTADO", {"ID_CAMA": "1", "OCUPADA": True, "PATIENT_ID": P1, "NOMBRE": NOMBRE1, "RUT": RUT1,
+                                   "FECHA_INGRESO": "2026-12-03", "EDAD": 45, "SEXO": "F", "DIAG_REM": "ACV"})
+    repo.insertar("CAMAS_ESTADO", {"ID_CAMA": "2", "OCUPADA": True, "PATIENT_ID": P_CEL, "NOMBRE": NOMBRE_CEL,
+                                   "RUT": RUT_CEL, "FECHA_INGRESO": "2026-10-20", "EDAD": 60, "SEXO": "M",
+                                   "DIAG_REM": "TEC"})
+    repo.insertar("EVOLUCIONES", {"ID_EVOLUCION": "CAMA_1_2026-12-03-Dia", "ID_CAMA": "1", "PATIENT_ID": P1,
+                                  "TURNO_KEY": "2026-12-03-Dia", "FECHA": "2026-12-03", "TURNO": "Dia",
+                                  "ES_INGRESO": True, "RESP_KTR_CANT": 2})
+    for i, (pid, cama, fecha) in enumerate([(P1, "1", "2026-12-04"), (P_CEL, "2", "2026-12-05"),
+                                            (P_CEL, "2", "2026-12-06")]):
+        repo.insertar("KAPTUS_CONTROLES", {"ID_CONTROL": f"KC_{i}", "ID_CAMA": cama, "PATIENT_ID": pid, "FECHA": fecha,
+                                           "TURNO": "Dia", "TURNO_KEY": f"{fecha}-Dia", "HORA_TOMA": f"{fecha}T10:00:00",
+                                           "FIRMA": "KU1", "ESTADO": "vigente", "DATOS_JSON": {}})
+    repo.insertar("KAPTUS_EVENTOS", {"ID_EVENTO": "KE_1", "ID_CAMA": "2", "PATIENT_ID": P_CEL, "FECHA": "2026-12-05",
+                                     "TURNO": "Dia", "TURNO_KEY": "2026-12-05-Dia", "HORA": "2026-12-05T11:00:00",
+                                     "CODIGO": "KTM", "FIRMA": "KU1", "ESTADO": "vigente", "DATOS_JSON": {"nivel": 4}})
+
+
+@con_bases
+def test_paralelo_cada_nombre_de_las_diferencias_deja_registro_y_ningun_rut(pedir_rem, sesion, diciembre_paralelo):
+    r = pedir_rem({"anio": "2026", "mes": "12"}, token=sesion)
+    assert r["ok"] and r["data"]["fuente"] == "PARALELO", r
+    difs = r["data"]["paralelo"]["diferencias"]
+    nombres = {f["nombre"] for c in difs.values() for f in c["filas"]}
+    assert NOMBRE_CEL in nombres and difs["ktr"]["n"] >= 1 and difs["pto"]["n"] == 1
+    # P_CEL solo aparece con nombre en `paralelo`: si diferencias() no llena `entregados`, falta en el registro.
+    assert NOMBRE_CEL not in str(r["data"]["detalle"])
+    pid_de = {NOMBRE1: P1, NOMBRE_CEL: P_CEL}
+    [(quien, accion_, episodios)] = _accesos()
+    assert (quien, accion_) == (KINE, "rce:GENERAR_REM")
+    assert {pid_de[n] for n in nombres if n in pid_de} <= set(episodios) and P_CEL in episodios
+    texto = str(r)
+    for rut in (RUT1, RUT_CEL, "11111111", "22222222"):
+        assert rut not in texto
+    for hoja in ("AUDIT_LOG", "ESTADISTICAS_REM"):
+        assert NOMBRE_CEL not in str(repo.leer(hoja)) and RUT_CEL not in str(repo.leer(hoja))
+
+
+# --- Sesión de coordinación vencida o de otra persona ------------------------------------------------------------------
+
+@con_bases
+def test_coord_token_vencido_no_genera(pedir, sesion, unidad, coord):
+    from datetime import timedelta
+
+    from rce.api.pruebas.test_despachador import AHORA
+    from rce.logica.coordinacion import MINUTOS_SESION
+    tarde = AHORA + timedelta(minutes=MINUTOS_SESION, seconds=1)
+    r = pedir("GENERAR_REM", {"anio": "2026", "mes": "11", "coordToken": coord}, token=sesion, ahora=tarde)
+    assert r == {"ok": False, "codigo": "NO_AUTORIZADO",
+                 "error": "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave."}
+    assert repo.leer("ESTADISTICAS_REM") == [] and repo.leer("AUDIT_LOG") == [] and _accesos() == []
+
+
+@con_bases
+def test_sesion_de_coordinacion_de_otra_persona_sirve_como_en_diego(pedir, sesion, unidad, coord):
+    """Como Diego (coordExigirSesion no mira quién pide): la sesión de coordinación no se liga al kine de la sesión de
+    persona. La fila de AUDIT_LOG y el registro de acceso quedan a nombre del kine que pidió, no de quien abrió la
+    sesión de coordinación (MCC). Si algún día se liga, esta prueba tiene que cambiar a propósito."""
+    from coordinacion.models import SesionRce
+    assert SesionRce.objects.get().usuario.email != KINE
+    r = pedir("GENERAR_REM", {"anio": "2026", "mes": "11", "coordToken": coord}, token=sesion)
+    assert r["ok"]
+    assert [(f["ACCION"], f["USUARIO_EMAIL"]) for f in repo.leer("AUDIT_LOG")] == [("GENERAR_REM", KINE)]
+    assert _accesos() == [(KINE, "rce:GENERAR_REM", [P1])]

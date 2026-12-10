@@ -1,0 +1,241 @@
+"""Pruebas de rce.logica.kaptus_acciones (acciones sueltas del enlace de svc_kaptus.gs, sin desdeKaptus).
+
+Casos de las grabaciones 12 (historias), 13 (equipos), 14 (ingreso/egreso), 15 (misCamas, guardarHistoria) y 17
+(correcciones). Lo que el RCE responde se ve en la grabación después del filtro de svc_movil; aquí se prueba la
+respuesta del RCE antes de ese filtro. Datos inventados."""
+import json
+from datetime import datetime, timezone
+
+from rce.logica import config, kaptus_acciones as ka, repo
+from rce.pruebas.conftest import con_base
+from rce.pruebas.test_logica_camas import AHORA, cama, ids_fijos, sembrar  # noqa: F401 — ids_fijos es autouse
+
+ANA = "ana.prueba@inventado.test"
+
+
+def audit():
+    return [(a["ACCION"], a.get("RESUMEN", "")) for a in repo.leer("AUDIT_LOG")]
+
+
+@con_base
+def test_firma_de():
+    sembrar()
+    f = ka.firmas_por_correo()
+    assert ka.firma_de({"autor": " Ana.Prueba@inventado.test "}, f) == "APF"
+    assert ka.firma_de({"autor": "bruno.ensayo@inventado.test", "firma": "bes"}, f) == "BES"
+    assert ka.firma_de({"autor": "dario.sinrce@inventado.test", "firma": "DSF"}, f) == "KAPTUS"
+    assert ka.firma_de(None, f) == "KAPTUS"
+
+
+def _sembrar_historias(config_extra=None):
+    sembrar(config_extra)
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "3", {"HISTORIA_ENTREGA": "Paciente Ficticio Tres, RUT 20.111.222 - 2, "
+                                                    "ingresa por neumonía.\r\n\r\n\r\nFicticio responde bien."})
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "7", {"OCUPADA": True, "PATIENT_ID": "pid-inventado-0007",
+                                                    "NOMBRE": "Paciente Ficticio Siete", "RUT": "17.000.222-9",
+                                                    "EDAD": "80", "SEXO": "M", "FECHA_INGRESO": "2026-06-25",
+                                                    "TS_INGRESO": "2026-06-25 11:00"})
+    for tk, pend, plan in (("2026-06-30-Noche", '["Pendiente viejo"]', "Plan viejo"),
+                           ("2026-07-01-Dia", '["Gases a las 12","Avisar a Paciente Ficticio Tres","p3","p4","p5",'
+                                              '"p6","p7","p8","p9"]', "Destete progresivo de Tres")):
+        repo.insertar("EVOLUCIONES", {"ID_EVOLUCION": "evo-" + tk, "ID_CAMA": "3", "PATIENT_ID": "pid-inventado-0003",
+                                      "TURNO_KEY": tk, "PLAN_PENDIENTES": pend, "PLAN_PLANES": plan})
+
+
+@con_base
+def test_historias_sin_fila_en_config_no_manda_nombres_ni_rut():
+    """Diferencia deliberada (diseño 6.3): sin la fila KAPTUS_NOMBRES_CELULAR / KAPTUS_RUT_CELULAR, apagado."""
+    _sembrar_historias({"SYNAPSE_URL": "https://synapse.inventado.test/visor?rut="})
+    r = ka.historias_entrega({"camas": [3, 7, 5, 4]}, ahora=AHORA)
+    assert r["pacientes"] == [] and "enlaces" not in r
+    h3 = r["historias"][0]
+    assert h3 == {"cama": 3, "texto": "Paciente, RUT , ingresa por neumonía.\n\nPaciente responde bien.",
+                  "firma": "APF", "fecha": "2026-06-30",
+                  "pendientes": ["Gases a las 12", "Avisar a Paciente", "p3", "p4", "p5", "p6", "p7", "p8"],
+                  "plan": "Destete progresivo de Paciente", "turnoPlan": "2026-07-01-Dia"}
+    assert [h["cama"] for h in r["historias"]] == [3]
+    assert [c["cama"] for c in r["censo"]] == [3, 7, 5, 4] and r["censo"][3] == {"cama": 4, "ocupada": False}
+    assert r["censo"][0] == {"cama": 3, "ocupada": True, "pid": "pid-inventado-0003", "ingreso": "2026-06-28 15:00",
+                             "va": "TOT", "calibre": "7.5", "cm": "22", "vaDesde": "2026-06-28 15:00", "tqtTipo": "",
+                             "vaPrevDias": 0, "tsDatosVa": "", "metas": None, "tsMetas": "", "sexo": "M", "talla": 170,
+                             "edad": 64, "filtros": {"hme": "", "tc": "", "hepa": ""}}
+    assert audit() == [("KAPTUS_HISTORIAS", "1 historias leídas (4 camas pedidas)")]
+
+
+@con_base
+def test_historias_con_nombres_y_rut_encendidos():
+    _sembrar_historias({"KAPTUS_NOMBRES_CELULAR": "TRUE", "KAPTUS_RUT_CELULAR": "TRUE",
+                        "SYNAPSE_URL": "https://synapse.inventado.test/visor?rut="})
+    r = ka.historias_entrega({"camas": [7, 3, 5, "x", -1, 3]}, ahora=AHORA)
+    assert [p["cama"] for p in r["pacientes"]] == [3, 5, 7]
+    assert r["pacientes"][0] == {"cama": 3, "nombre": "Paciente Ficticio Tres", "edad": 64,
+                                 "diagnostico": "Neumonía (inventado)", "ingreso": "2026-06-28 15:00", "dias": 3,
+                                 "rut": "20111222-2"}
+    assert r["enlaces"] == {"synapse": "https://synapse.inventado.test/visor?rut=", "lis": ""}
+    assert [c["cama"] for c in r["censo"]] == [7, 3, 5, 3]
+    repo.actualizar("CONFIG", "CLAVE", "KAPTUS_NOMBRES_CELULAR", {"VALOR": "false"})
+    r = ka.historias_entrega({"camas": [3]}, ahora=AHORA)
+    assert r["pacientes"] == [{"cama": 3, "nombre": "", "edad": None, "rut": "20111222-2"}]
+
+
+@con_base
+def test_historias_rut_sin_enlaces_no_viaja():
+    _sembrar_historias({"KAPTUS_NOMBRES_CELULAR": "TRUE", "KAPTUS_RUT_CELULAR": "TRUE"})
+    r = ka.historias_entrega({"camas": [3]}, ahora=AHORA)
+    assert "rut" not in r["pacientes"][0] and "enlaces" not in r
+    assert ka.historias_entrega({"camas": "3"}, ahora=AHORA)["historias"] == []
+
+
+@con_base
+def test_inventario_ordena_y_omite_de_baja():
+    sembrar()
+    r = ka.inventario_equipos({}, ahora=AHORA)
+    assert [e["nombre"] for e in r["equipos"]] == ["Airvo 2 1", "PB 840 1", "PB 840 2", "V60 1"]
+    assert r["equipos"][1] == {"nombre": "PB 840 1", "categoria": "VM", "ubicacion": "CAMA", "cama": 3, "enUso": True,
+                               "estado": "Operativo", "detalle": "", "serie": "SER-INV-001", "marca": "MarcaDemo",
+                               "modelo": "840"}
+    assert audit() == [("KAPTUS_INVENTARIO", "4 equipos leídos")]
+
+
+@con_base
+def test_ubicar_equipos():
+    sembrar()
+    r = ka.ubicar_equipos({"autor": ANA, "firma": "APF", "movimientos": [
+        {"equipo": "PB 840 2", "tipo": "CAMA", "detalle": "7", "enUso": True},
+        {"equipo": "V60 1", "tipo": "PRESTAMO", "detalle": "", "enUso": False},
+        {"equipo": "Airvo 2 1", "tipo": "CAMA", "detalle": "5", "enUso": False},
+        {"equipo": "No Existe 1", "tipo": "CAMA", "detalle": "1"}, {"equipo": "PB 840 1", "tipo": "LUNA"},
+        {"equipo": "PB 840 1", "tipo": "CAMA", "detalle": "x"}]}, ahora=AHORA)
+    assert r == {"ok": True, "movidos": 3, "avisos": ["«No Existe 1» no está en el inventario del RCE",
+                                                      "destino inválido para PB 840 1", "falta la cama para PB 840 1"]}
+    assert repo.buscar("VENTILADORES", "ID_VM", "vm-inv-03")["UBIC_DETALLE"] == "Otra unidad"
+    assert repo.buscar("VENTILADORES", "ID_VM", "vm-inv-04")["EN_USO"] is False
+    assert {m["FIRMA"] for m in repo.leer("MOVIMIENTOS_VM")} == {"APF"}
+    assert ka.ubicar_equipos({"movimientos": []}, ahora=AHORA) == {"ok": True, "movidos": 0, "avisos": []}
+    r = ka.ubicar_equipos({"movimientos": [{"equipo": "PB 840 2", "tipo": "CAMA", "detalle": "3"}]}, ahora=AHORA)
+    assert r["ok"] is False and r["error"] == "NO_SE_PUDO_MOVER" and "dos ventiladores" in r["avisos"][0]
+
+
+@con_base
+def test_alta_y_ficha_de_equipo():
+    sembrar()
+    assert ka.alta_equipo({"autor": ANA, "nombre": "Servo U 3", "categoria": "vm"}, ahora=AHORA) == \
+        {"ok": True, "estado": "creado", "equipo": "Servo U 3", "ubicacion": "BODEGA"}
+    assert ka.alta_equipo({"nombre": "PB 1", "categoria": "VM"}, ahora=AHORA) == \
+        {"ok": True, "estado": "ya_existe", "equipo": "PB 840 1", "ubicacion": "CAMA"}
+    assert ka.alta_equipo({"nombre": "<script>", "categoria": "VM"}, ahora=AHORA)["error"] == "NOMBRE_INVALIDO"
+    assert ka.alta_equipo({"nombre": "Equipo 9", "categoria": "XX"}, ahora=AHORA)["error"] == "CATEGORIA_INVALIDA"
+    assert ka.ficha_equipo({"autor": ANA, "equipo": "PB 840 2", "serie": " SER-INV-002 ", "confirmar": False},
+                           ahora=AHORA) == {"ok": True, "equipo": "PB 840 2", "serie": "SER-INV-002", "confirmado": False}
+    assert ka.ficha_equipo({"equipo": "PB 1", "serie": 5, "confirmar": True}, ahora=AHORA) == \
+        {"ok": True, "equipo": "PB 840 1", "serie": "SER-INV-001", "confirmado": True}
+    conf = repo.leer("MOVIMIENTOS_VM")[-1]
+    assert (conf["DESDE"], conf["HACIA"], conf["MOTIVO"], conf["FIRMA"]) == ("Cama 3", "Cama 3", "Confirmado en Kaptus",
+                                                                            "KAPTUS")
+    assert ka.ficha_equipo({"equipo": "PB 840 1", "serie": "mala;serie"}, ahora=AHORA)["error"] == "SERIE_INVALIDA"
+    assert ka.ficha_equipo({"equipo": "Nada 1"}, ahora=AHORA)["error"] == "EQUIPO_NO_EXISTE"
+    assert [a for a, _ in audit()] == ["KAPTUS_ALTA_EQUIPO", "KAPTUS_FICHA_EQUIPO", "KAPTUS_FICHA_EQUIPO"]
+
+
+@con_base
+def test_ingreso_libre_completar_y_otro_paciente():
+    sembrar()
+    r = ka.ingreso({"autor": ANA, "cama": 4, "ts": "2026-07-01 09:30", "via": "TOT", "soporte": "VM", "modo": "VC-AC",
+                    "sexo": "F", "talla": 165, "edad": 58, "calibre": "7.5", "fijacionCm": "21",
+                    "nombre": "Paciente Ficticia Cuatro", "rut": "21.555.666-2", "diagnostico": "Shock séptico (inventado)",
+                    "codHospital": "HOSP-INV-0004", "residente": "R2", "pid": ""}, ahora=AHORA)
+    assert r["ok"] and r["estado"] == "ingresado" and r["pid"] == cama(4)["PATIENT_ID"]
+    assert r["paciente"] == {"nombre": "Paciente Ficticia Cuatro", "edad": 58, "rut": "21555666-2"}
+    r6 = ka.ingreso({"cama": 6, "ts": "2026-07-0110:00", "edad": "", "residente": "X1"}, ahora=AHORA)
+    assert r6["paciente"] == {"nombre": "Sin nombre · cama 6", "edad": None, "rut": ""}
+    assert cama(6)["FIRMA_KINE"] == "KAPTUS" and cama(6)["TS_INGRESO"] == "2026-07-01 10:00"
+    r = ka.ingreso({"cama": 6, "pid": r6["pid"], "nombre": "Paciente Ficticio Seis", "rut": "15.999.888-6",
+                    "edad": 70, "sexo": "M"}, ahora=AHORA)
+    assert r == {"ok": True, "estado": "completado", "pid": r6["pid"], "avisos": [],
+                 "paciente": {"nombre": "Paciente Ficticio Seis", "edad": 70, "rut": "15999888-6"}}
+    r = ka.ingreso({"cama": 6, "pid": r6["pid"], "nombre": "Paciente Ficticio Seis", "edad": 70}, ahora=AHORA)
+    assert r["estado"] == "sin_cambios"
+    r = ka.ingreso({"cama": 3, "rut": "20.111.222-2", "nombre": "Otro Nombre Distinto"}, ahora=AHORA)
+    assert r["estado"] == "sin_cambios" and r["pid"] == "pid-inventado-0003" and len(r["avisos"]) == 1
+    assert r["paciente"] == {"nombre": "Paciente Ficticio Tres", "edad": 64, "rut": "20111222-2"}
+    otro = {"ok": False, "error": "OTRO_PACIENTE_EN_CAMA", "ingreso": "2026-06-28 15:00"}
+    assert ka.ingreso({"cama": 3, "rut": "15.999.888-6"}, ahora=AHORA) == otro
+    assert ka.ingreso({"cama": 3, "pid": "pid-de-otro-0001"}, ahora=AHORA) == otro
+    assert ka.ingreso({"cama": 3, "ts": "2026-07-01 09:00"}, ahora=AHORA) == otro      # > 36 h
+    r = ka.ingreso({"cama": 5, "ts": "2026-07-01 09:00", "codHospital": "HOSP-INV-0005", "residente": "r1"}, ahora=AHORA)
+    assert r["estado"] == "completado" and r["paciente"]["rut"] == "19333444-K" and cama(5)["RESIDENTE"] == "R1"
+    assert ka.ingreso({"cama": 4, "rut": "21.555.666-3"}, ahora=AHORA)["error"] == "RUT_INVALIDO"
+    assert ka.ingreso({"cama": 15}, ahora=AHORA)["error"] == "CAMA_INVALIDA"
+    assert ka.ingreso({}, ahora=AHORA)["error"] == "CAMA_INVALIDA"
+    assert [a for a, _ in audit()] == ["KAPTUS_INGRESO", "KAPTUS_INGRESO", "KAPTUS_IDENTIFICACION",
+                                       "KAPTUS_IDENTIFICACION"]
+    assert audit()[1][1] == "cama 6 ingresada desde el celular (sin nombre)"
+
+
+@con_base
+def test_egreso():
+    sembrar()
+    assert ka.egreso({"autor": ANA, "cama": 3, "pid": "pid-inventado-0005", "destino": "Domicilio"}, ahora=AHORA) == \
+        {"ok": False, "error": "EN_OTRA_CAMA", "cama": 5}
+    assert ka.egreso({"cama": 3, "pid": ""}, ahora=AHORA) == {"ok": False, "error": "SIN_VINCULO"}
+    assert ka.egreso({"cama": 20, "pid": "pid-inventado-0003"}, ahora=AHORA) == {"ok": False, "error": "CAMA_INVALIDA"}
+    r = ka.egreso({"autor": ANA, "cama": 3, "pid": "pid-inventado-0003",
+                   "destino": "Fallecimiento (anatomía patológica)"}, ahora=AHORA)
+    assert r == {"ok": True, "estado": "egresado"}
+    arch = repo.leer("ARCHIVO_PACIENTES")[0]
+    assert (arch["MOTIVO_EGRESO"], arch["DESTINO_EGRESO"], arch["FIRMA_RESPONSABLE"], arch["OBSERVACIONES"]) == \
+        ("Fallecimiento", "Anatomía patológica", "APF", "Alta registrada desde Kaptus")
+    assert ka.egreso({"cama": 3, "pid": "pid-inventado-0003"}, ahora=AHORA) == {"ok": True, "estado": "ya_estaba"}
+    assert audit() == [("KAPTUS_EGRESO", "cama 3 egresada desde el celular · Anatomía patológica")]
+
+
+@con_base
+def test_mis_camas():
+    sembrar()
+    assert ka.mis_camas({"autor": ANA, "firma": "APF", "camas": [3, "5", 3, 0, 99, "x"]}, ahora=AHORA) == \
+        {"ok": True, "firma": "APF", "turno": "2026-07-01-Dia", "camas": [3, 5]}
+    assert ka.mis_camas({"autor": "bruno.ensayo@inventado.test", "firma": "BES", "camas": [5, 7]}, ahora=AHORA)["ok"]
+    assert ka.mis_camas({"autor": ANA, "camas": [9]}, ahora=AHORA)["ok"]
+    assert json.loads(config.propiedad("ASIG_TURNO_2026-07-01-Dia")) == \
+        {"team": ["APF", "BES"], "assign": {"5": "BES", "7": "BES", "9": "APF"}}
+    assert ka.mis_camas({"autor": "dario.sinrce@inventado.test", "firma": "DSF"}, ahora=AHORA) == \
+        {"ok": False, "error": "FIRMA_DESCONOCIDA"}
+    config.fijar_propiedad("ASIG_TURNO_2026-07-01-Dia", '{"team":["A","B","C","D","E","F"],"assign":{}}', AHORA)
+    assert ka.mis_camas({"autor": ANA}, ahora=AHORA) == {"ok": False, "error": "TURNO_LLENO"}
+    madrugada = datetime(2026, 7, 2, 8, 0, tzinfo=timezone.utc)   # 04:00 en Santiago
+    assert ka.mis_camas({"autor": "zoe.quinta@inventado.test"}, ahora=madrugada)["turno"] == "2026-07-01-Noche"
+    assert audit()[1] == ("KAPTUS_MIS_CAMAS", "BES · 2026-07-01-Dia · camas 5,7 · 1 cambiaron de firma")
+
+
+@con_base
+def test_guardar_historia():
+    sembrar()
+    r = ka.guardar_historia({"autor": ANA, "cama": 3, "texto": " Ficticio Tres evoluciona bien "}, ahora=AHORA)
+    assert r == {"ok": True, "cama": 3, "texto": "Paciente evoluciona bien", "firma": "APF", "fecha": "2026-07-01"}
+    assert ka.guardar_historia({"cama": 3, "texto": "  "}, ahora=AHORA) == {"ok": False, "error": "HISTORIA_VACIA"}
+    assert ka.guardar_historia({"cama": 3, "texto": "x" * 20001}, ahora=AHORA)["error"] == "HISTORIA_LARGA"
+    assert ka.guardar_historia({"cama": 4, "texto": "x"}, ahora=AHORA) == {"ok": False, "error": "CAMA_VACIA"}
+    assert ka.guardar_historia({"cama": 0, "texto": "x"}, ahora=AHORA) == {"ok": False, "error": "CAMA_INVALIDA"}
+    assert ka.guardar_historia({"autor": "carla.demo@inventado.test", "cama": 3, "texto": "Nota"},
+                               ahora=AHORA)["firma"] == "KAPTUS"
+    assert audit()[0] == ("KAPTUS_HISTORIA", "cama 3 · APF · 24 letras")
+
+
+@con_base
+def test_correcciones_eventos():
+    sembrar()
+    for i, (rec, datos) in enumerate((
+            ("2026-07-01 10:05:00", {"corrige": "ev-2", "en": "2026-07-01 09:40", "motivo": "hora", "origen": "RCE"}),
+            ("2026-07-01 10:00:00", {"corrige": "ev-1", "en": "2026-07-01 09:30", "anula": True, "origen": "RCE"}),
+            ("2026-07-01 10:06:00", {"corrige": "ev-3", "origen": "KAPTUS"}))):
+        repo.insertar("KAPTUS_EVENTOS", {"ID_EVENTO": f"corr-{i}", "CODIGO": "CORRECCION", "FIRMA": "APF",
+                                         "ESTADO": "anulado", "DATOS_JSON": json.dumps(datos), "RECIBIDO_EN": rec})
+    repo.insertar("KAPTUS_EVENTOS", {"ID_EVENTO": "roto", "CODIGO": "CORRECCION", "DATOS_JSON": "{roto"})
+    r = ka.correcciones_eventos({"desde": ""}, ahora=AHORA)
+    assert r["correcciones"] == [
+        {"id": "corr-1", "corrige": "ev-1", "en": "2026-07-01 09:30", "anula": True, "motivo": "", "firma": "APF",
+         "recibido": "2026-07-01 10:00:00"},
+        {"id": "corr-0", "corrige": "ev-2", "en": "2026-07-01 09:40", "anula": False, "motivo": "hora", "firma": "APF",
+         "recibido": "2026-07-01 10:05:00"}]
+    assert [c["id"] for c in ka.correcciones_eventos({"desde": "2026-07-01 10:05:00"}, ahora=AHORA)["correcciones"]] \
+        == ["corr-0"]

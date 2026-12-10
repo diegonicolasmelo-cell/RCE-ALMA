@@ -1,0 +1,631 @@
+"""Las acciones sueltas del enlace Kaptus → RCE (todas las de `v2/svc_kaptus.gs` menos `desdeKaptus`).
+
+Cada función recibe el mismo cuerpo que la de Diego (sin `token`) y devuelve el mismo dict plano `{ok, …}`. El
+chequeo de llave y de `KAPTUS_ENLACE_ACTIVO` (`ENLACE_APAGADO`/`TOKEN_INVALIDO`) NO va aquí: lo hace quien llama.
+Commit de Diego 499358a. Mismas convenciones que `camas.py`.
+
+Diferencia deliberada (diseño 6.3): `KAPTUS_NOMBRES_CELULAR` y `KAPTUS_RUT_CELULAR` valen APAGADO cuando falta la
+fila en CONFIG (en Diego, encendido). Nombre y RUT nunca van a logs ni a mensajes de error."""
+import math
+import re
+import unicodedata
+from datetime import datetime
+
+from . import auditoria, camas, config, equipos, fechas, ids, js, repo, turnos
+from .camas import completa, con_candado, leer_donde, leer_todos, s, stat_iso, v
+
+# Diseño 6.3: sin la fila en CONFIG, el celular no recibe nombres ni RUT (Diego: 'TRUE').
+NOMBRES_CELULAR_POR_DEFECTO = "FALSE"
+RUT_CELULAR_POR_DEFECTO = "FALSE"
+
+KAPTUS_CAMAS_PRUEBA = 2
+KAPTUS_SIN_NOMBRE = "Sin nombre · cama "
+RE_TS = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2} ([01][0-9]|2[0-3]):[0-5][0-9]")
+_RE_FECHA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_RE_NOMBRE_EQUIPO = re.compile(r"[A-Za-z0-9ÁÉÍÓÚáéíóúÑñº° ._/-]{2,40}")
+_RE_SERIE = re.compile(r"[A-Za-z0-9 ._/-]{1,40}")
+_KAPTUS_DEST_MOTIVO = {
+    "Medicina": "Traslado a sala", "Cirugía": "Traslado a sala", "Traumatología": "Traslado a sala",
+    "Neurología/Neurocirugía": "Traslado a sala", "Pediatría": "Traslado a sala", "Pensionado": "Traslado a sala",
+    "Psiquiatría": "Traslado a sala", "UGA": "Traslado a sala", "UTI": "Traslado a sala",
+    "Domicilio": "Alta a domicilio", "ELEAM": "Traslado a otro establecimiento",
+    "Otro hospital": "Traslado a otro establecimiento",
+    "Anatomía patológica": "Fallecimiento", "Fallecimiento (anatomía patológica)": "Fallecimiento",
+}
+
+
+# ---------------------------------------------------------------------------
+# Firma y auditoría
+# ---------------------------------------------------------------------------
+
+def _firma_norm(f) -> str:
+    """_pulseFirmaNorm."""
+    return js.recortar(s(f)).upper()
+
+
+def firmas_por_correo() -> dict:
+    """_kaptusFirmasPorCorreo: correo → firma y '@firma:<FIRMA>' → firma, de KINESIOLOGOS."""
+    m = {}
+    try:
+        for k in repo.leer("KINESIOLOGOS"):
+            c = js.recortar(s(k.get("EMAIL"))).lower()
+            if js.verdad(k.get("FIRMA")):
+                m["@firma:" + _firma_norm(k["FIRMA"])] = _firma_norm(k["FIRMA"])
+                if c:
+                    m[c] = _firma_norm(k["FIRMA"])
+    except Exception:  # noqa: BLE001 — sin dotación: firma genérica
+        pass
+    return m
+
+
+def firma_de(it: dict, firmas: dict) -> str:
+    """_kaptusFirmaDe: 1º el correo en KINESIOLOGOS.EMAIL; 2º las iniciales, si esa FIRMA existe; si no 'KAPTUS'."""
+    it = it if isinstance(it, dict) else {}
+    por_correo = firmas.get(js.recortar(s(it.get("autor"))).lower())
+    if js.verdad(por_correo):
+        return por_correo
+    ini = _firma_norm(s(it.get("firma")))
+    return (ini and firmas.get("@firma:" + ini)) or "KAPTUS"
+
+
+def pulse_auditar(firma, accion, resumen, *, ahora) -> None:
+    """_pulseAuditar: AUDIT_LOG con usuario 'pulse' y entidad 'PULSE'."""
+    auditoria.auditar(ahora, email="pulse", firma=firma or "", accion=accion, entidad="PULSE",
+                      resumen=s(resumen)[:300])
+
+
+def _campo(x, clave):
+    return x.get(clave) if isinstance(x, dict) else None
+
+
+def _num(x):
+    """parseInt(x, 10) con NaN → None."""
+    return js.entero(x)
+
+
+# ---------------------------------------------------------------------------
+# historias_entrega y censo
+# ---------------------------------------------------------------------------
+
+def _id_cama(n) -> "str | None":
+    """String(parseInt(n, 10)) si es un entero ≥ 0, si no None."""
+    e = _num(n)
+    return str(e) if e is not None and e >= 0 else None
+
+
+def _ts_censo(x) -> str:
+    t = s(x)[:16]
+    if RE_TS.fullmatch(t):
+        return t
+    return s(x)[:10] + " 00:00" if _RE_FECHA.fullmatch(s(x)[:10]) else ""
+
+
+def _metas_leer(json_):
+    """_metasLeer: el JSON de metas, o None si está vacío o roto."""
+    try:
+        m = js.parse(js.o(s(json_), "{}"))
+    except ValueError:
+        return None
+    if m is None or isinstance(m, bool):
+        return None
+    if isinstance(m, (dict, list, str)):
+        return m if len(m) else None
+    return None
+
+
+def censo(camas_pedidas) -> list:
+    """_kaptusCenso: por cada cama pedida, libre u ocupada con el episodio, la vía aérea, sexo, talla, edad y filtros."""
+    out = []
+    for n in (camas_pedidas or []):
+        id_ = _id_cama(n)
+        if id_ is None:
+            continue
+        c = camas.buscar_completa("CAMAS_ESTADO", "ID_CAMA", id_)
+        if c is None:
+            continue
+        if not config.es_verdadero(c["OCUPADA"]) or not js.verdad(c["PATIENT_ID"]):
+            out.append({"cama": int(id_), "ocupada": False})
+            continue
+        va = js.texto(js.o(c["VIA_AEREA"], "Natural"))
+        edad = _num(c["EDAD"])
+
+        def dia(x):
+            d = js.o(stat_iso(x), s(x)[:10])
+            return d if _RE_FECHA.fullmatch(js.texto(d)) else ""
+
+        out.append({
+            "cama": int(id_), "ocupada": True, "pid": js.texto(c["PATIENT_ID"]),
+            "ingreso": _ts_censo(c["TS_INGRESO"]) or _ts_censo(c["FECHA_INGRESO"]),
+            "va": va,
+            "calibre": s(c["TOT_NUMERO"] if va == "TOT" else c["TQT_CALIBRE"] if va == "TQT" else "")[:6],
+            "cm": s(c["TOT_CM_LABIO"] if va == "TOT" else "")[:6],
+            "vaDesde": _ts_censo(c["TS_INICIO_VA"]) or _ts_censo(c["FECHA_INICIO_VA"]),
+            "tqtTipo": s(c["TQT_TIPO"] if va == "TQT" else "")[:40],
+            "vaPrevDias": _num(c["VA_PREV_DIAS"]) or 0, "tsDatosVa": _ts_censo(c["TS_DATOS_VA"]),
+            "metas": _metas_leer(c["METAS_JSON"]), "tsMetas": _ts_censo(c["TS_METAS"]),
+            "sexo": js.texto(c["SEXO"]) if s(c["SEXO"]) in ("M", "F") else "",
+            "talla": _num(c["TALLA_CM"]) or None,
+            "edad": edad if edad is not None and 0 <= edad <= 120 else None,
+            "filtros": {"hme": dia(c["DISP_HME_FECHA"]), "tc": dia(c["DISP_TC_FECHA"]), "hepa": dia(c["DISP_HEPA_FECHA"])},
+        })
+    return out
+
+
+def _interruptor(clave: str, por_defecto: str) -> bool:
+    return js.recortar(js.texto(js.o(config.valor(clave, por_defecto), por_defecto))).upper() != "FALSE"
+
+
+def historias_entrega(cuerpo, *, ahora) -> dict:
+    """kaptusHistoriasEntrega: historia, pendientes y plan de la última evolución, nombres/RUT según CONFIG, censo."""
+    pedidas = _campo(cuerpo, "camas")
+    pedidas = pedidas[:40] if isinstance(pedidas, list) else []
+    por_cama, pids = {}, {}
+    for n in pedidas:
+        id_ = _id_cama(n)
+        if id_ is None:
+            continue
+        c = camas.buscar_completa("CAMAS_ESTADO", "ID_CAMA", id_)
+        if not c or not config.es_verdadero(c["OCUPADA"]) or not js.verdad(c["PATIENT_ID"]):
+            continue
+        por_cama[id_] = c
+        pids[js.texto(c["PATIENT_ID"])] = id_
+    ultima = {}
+    try:
+        for fila, celda in repo.columna("EVOLUCIONES", "PATIENT_ID"):
+            pid = js.recortar(js.texto(celda))
+            if pid not in pids:
+                continue
+            e = completa("EVOLUCIONES", repo.leer_fila("EVOLUCIONES", fila))
+            if pid not in ultima or js.menor(js.texto(ultima[pid]["TURNO_KEY"]), js.texto(e["TURNO_KEY"])):
+                ultima[pid] = e
+    except Exception:  # noqa: BLE001 — sin evoluciones: solo la historia
+        pass
+    historias = []
+    for id_ in js.claves(por_cama):
+        c = por_cama[id_]
+        e = ultima.get(js.texto(c["PATIENT_ID"]), {})
+        try:
+            crudos = js.parse(js.o(v(e, "PLAN_PENDIENTES"), "[]")) or []
+            if not isinstance(crudos, list):
+                raise TypeError
+            pend = [x for x in (camas.historia_anonima(p, c)[:140] for p in crudos) if x][:8]
+        except (ValueError, TypeError):
+            pend = []
+        plan = camas.historia_anonima(js.o(v(e, "PLAN_PLANES"), ""), c)[:400]
+        texto = camas.historia_anonima(c["HISTORIA_ENTREGA"], c)[:camas.HISTORIA_MAX]
+        if not texto and not pend and not plan:
+            continue
+        historias.append({"cama": int(id_), "texto": texto, "firma": s(c["HISTORIA_FIRMA"]),
+                          "fecha": s(c["HISTORIA_FECHA"]), "pendientes": pend, "plan": plan,
+                          "turnoPlan": s(v(e, "TURNO_KEY"))})
+    pacientes = []
+    con_nombres = _interruptor("KAPTUS_NOMBRES_CELULAR", NOMBRES_CELULAR_POR_DEFECTO)
+    enlaces = {"synapse": js.recortar(s(config.valor("SYNAPSE_URL", ""))),
+               "lis": js.recortar(s(config.valor("LIS_URL", "")))}
+    con_rut = _interruptor("KAPTUS_RUT_CELULAR", RUT_CELULAR_POR_DEFECTO) and bool(enlaces["synapse"] or enlaces["lis"])
+    if con_nombres or con_rut:
+        hoy = fechas.hoy(ahora)
+        for id_ in js.claves(por_cama):
+            c = por_cama[id_]
+            nombre = js.recortar(s(c["NOMBRE"]))[:80] if con_nombres else ""
+            rut = js.recortar(js.texto(c["RUT"]))[:14] if con_rut and camas.rut_valido(s(c["RUT"])) else ""
+            if not nombre and not rut:
+                continue
+            edad = _num(c["EDAD"])
+            p = {"cama": int(id_), "nombre": nombre,
+                 "edad": edad if con_nombres and edad is not None and 0 <= edad <= 120 else None}
+            if con_nombres:
+                dx = js.recortar(s(c["DIAGNOSTICO"]))[:160]
+                ing = s(c["TS_INGRESO"])[:16] or s(stat_iso(c["FECHA_INGRESO"]))[:10]
+                if dx:
+                    p["diagnostico"] = dx
+                if ing:
+                    p["ingreso"] = ing
+                if js.verdad(c["FECHA_INGRESO"]):
+                    dd = fechas.dias_entre(c["FECHA_INGRESO"], hoy)
+                    if isinstance(dd, int) or (isinstance(dd, float) and math.isfinite(dd)):
+                        p["dias"] = dd
+            if rut:
+                p["rut"] = rut
+            pacientes.append(p)
+    pulse_auditar("KAPTUS", "KAPTUS_HISTORIAS",
+                  f"{len(historias)} historias leídas ({len(pedidas)} camas pedidas)"
+                  + (f" · {len(pacientes)} nombres" if pacientes else "")
+                  + (" · con RUT para Synapse/cobas" if con_rut else ""), ahora=ahora)
+    res = {"ok": True, "historias": historias, "pacientes": pacientes, "censo": censo(pedidas)}
+    if con_rut:
+        res["enlaces"] = enlaces
+    return res
+
+
+# ---------------------------------------------------------------------------
+# Equipos
+# ---------------------------------------------------------------------------
+
+def _clave_es(texto: str):
+    """Aproxima `a.localeCompare(b, 'es', {numeric: true})` (ICU): signos < números (por valor) < letras (sin
+    acentos ni mayúsculas); empates por acentos y luego minúsculas primero."""
+    primaria = []
+    for parte in re.findall(r"[0-9]+|[^0-9]", texto):
+        if parte.isdigit():
+            primaria.append((1, int(parte), ""))
+        else:
+            base = re.sub("[̀-ͯ]", "", unicodedata.normalize("NFD", parte)).lower() or parte
+            primaria.append((2 if base.isalpha() else 0, 0, base))
+    return (primaria, unicodedata.normalize("NFD", texto).lower(), texto.swapcase())
+
+
+def inventario_equipos(cuerpo, *, ahora) -> dict:
+    """kaptusInventarioEquipos: equipos activos y no dados de baja, ordenados por nombre (sin datos de pacientes)."""
+    lista = []
+    try:
+        for x in leer_todos("VENTILADORES"):
+            if not config.es_verdadero(x["ACTIVO"]) or not js.recortar(s(x["NOMBRE"])):
+                continue
+            est = js.texto(js.o(x["ESTADO"], "Operativo"))
+            if re.search("baja", est, re.IGNORECASE):
+                continue
+            tipo = js.texto(js.o(x["UBIC_TIPO"], "BODEGA")).upper()
+            lista.append({
+                "nombre": js.recortar(js.texto(x["NOMBRE"])), "categoria": equipos.vm_categoria(x), "ubicacion": tipo,
+                "cama": (_num(x["UBIC_DETALLE"]) or None) if tipo == "CAMA" else None,
+                "enUso": config.es_verdadero(x["EN_USO"]), "estado": est,
+                "detalle": s(x["UBIC_DETALLE"])[:40] if tipo == "PRESTAMO" else "",
+                "serie": s(x["NUM_SERIE"])[:40], "marca": s(x["MARCA"])[:40], "modelo": s(x["MODELO"])[:40],
+            })
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "error": "SIN_INVENTARIO"}
+    lista.sort(key=lambda e: _clave_es(e["nombre"]))
+    pulse_auditar("KAPTUS", "KAPTUS_INVENTARIO", f"{len(lista)} equipos leídos", ahora=ahora)
+    return {"ok": True, "equipos": lista}
+
+
+def _activos_por_clave():
+    vms = [x for x in leer_todos("VENTILADORES") if config.es_verdadero(x["ACTIVO"])]
+    return vms, {equipos.eq_clave(x["NOMBRE"]): x for x in vms}
+
+
+def ubicar_equipos(cuerpo, *, ahora) -> dict:
+    """kaptusUbicarEquipos: mueve equipos sin pasar por un paciente (cama, bodega, equipos, préstamo, pasillo)."""
+    movimientos = _campo(cuerpo, "movimientos")
+    lista = movimientos[:12] if isinstance(movimientos, list) else []
+    if not lista:
+        return {"ok": True, "movidos": 0, "avisos": []}
+    firma = firma_de({"autor": _campo(cuerpo, "autor"), "firma": _campo(cuerpo, "firma")}, firmas_por_correo())
+    try:
+        _, por_clave = _activos_por_clave()
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "error": "SIN_INVENTARIO"}
+    avisos, movs, usos = [], [], []
+    for m in lista:
+        vm = por_clave.get(equipos.eq_clave(_campo(m, "equipo")))
+        tipo = s(_campo(m, "tipo")).upper()
+        if not vm:
+            avisos.append("«" + s(_campo(m, "equipo")) + "» no está en el inventario del RCE")
+            continue
+        nombre = js.texto(vm["NOMBRE"])
+        if tipo not in equipos.TIPOS_UBICACION:
+            avisos.append("destino inválido para " + nombre)
+            continue
+        if tipo == "CAMA":
+            detalle = js.texto(js.o(_num(m.get("detalle")), ""))
+        elif tipo == "PRESTAMO":
+            detalle = js.texto(js.o(m.get("detalle"), "Otra unidad"))[:40]
+        else:
+            detalle = ""
+        if tipo == "CAMA" and not detalle:
+            avisos.append("falta la cama para " + nombre)
+            continue
+        en_uso = m.get("enUso") is True
+        if not (vm["UBIC_TIPO"] == tipo and s(vm["UBIC_DETALLE"]) == detalle):
+            movs.append({"idVm": vm["ID_VM"], "tipo": tipo, "detalle": detalle, "enUso": tipo == "CAMA" and en_uso,
+                         "motivo": "Kaptus · ronda"})
+        elif tipo == "CAMA" and config.es_verdadero(vm["EN_USO"]) != en_uso:
+            usos.append({"id": vm["ID_VM"], "enUso": en_uso})
+    if movs:
+        r = equipos.mover_ventiladores_lote({"movimientos": movs}, {"firma": firma, "email": ""}, ahora=ahora)
+        if not r or r.get("ok") is False:
+            return {"ok": False, "error": "NO_SE_PUDO_MOVER", "avisos": avisos + [s((r or {}).get("error"))]}
+    for u in usos:
+        repo.actualizar("VENTILADORES", "ID_VM", u["id"], {"EN_USO": u["enUso"]})
+    pulse_auditar("KAPTUS", "KAPTUS_UBICAR", f"{len(movs) + len(usos)} equipos ubicados"
+                  + (" · " + " | ".join(avisos) if avisos else ""), ahora=ahora)
+    return {"ok": True, "movidos": len(movs) + len(usos), "avisos": avisos}
+
+
+def alta_equipo(cuerpo, *, ahora) -> dict:
+    """kaptusAltaEquipo: crea el equipo en BODEGA; si ya hay uno con esa clave de nombre, no lo duplica."""
+    nombre = js.recortar(s(_campo(cuerpo, "nombre")))[:40]
+    if not _RE_NOMBRE_EQUIPO.fullmatch(nombre):
+        return {"ok": False, "error": "NOMBRE_INVALIDO"}
+    cat = s(_campo(cuerpo, "categoria")).upper()
+    if cat not in ("VM", "VNI", "CNAF", "APOYO"):
+        return {"ok": False, "error": "CATEGORIA_INVALIDA"}
+    try:
+        clave = equipos.eq_clave(nombre)
+        ya = next((x for x in leer_todos("VENTILADORES")
+                   if config.es_verdadero(x["ACTIVO"]) and equipos.eq_clave(x["NOMBRE"]) == clave), None)
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "error": "SIN_INVENTARIO"}
+    if ya:
+        return {"ok": True, "estado": "ya_existe", "equipo": js.texto(ya["NOMBRE"]), "ubicacion": s(ya["UBIC_TIPO"])}
+    firma = firma_de({"autor": _campo(cuerpo, "autor"), "firma": _campo(cuerpo, "firma")}, firmas_por_correo())
+    r = equipos.guardar_ventilador({"nombre": nombre, "modelo": s(_campo(cuerpo, "modelo"))[:40], "categoria": cat,
+                                    "ubicTipo": "BODEGA", "ubicDetalle": "", "obs": "Cargado desde Kaptus (bodega)"},
+                                   {"firma": firma, "email": ""}, ahora=ahora)
+    if not r or r.get("ok") is False:
+        return {"ok": False, "error": "NO_SE_CREO", "detalle": s((r or {}).get("error"))[:200]}
+    pulse_auditar("KAPTUS", "KAPTUS_ALTA_EQUIPO", nombre + " a bodega", ahora=ahora)
+    return {"ok": True, "estado": "creado", "equipo": nombre, "ubicacion": "BODEGA"}
+
+
+def ficha_equipo(cuerpo, *, ahora) -> dict:
+    """kaptusFichaEquipo: escribe el n.º de serie y/o deja constancia «está donde dice» en MOVIMIENTOS_VM."""
+    firma = firma_de({"autor": _campo(cuerpo, "autor"), "firma": _campo(cuerpo, "firma")}, firmas_por_correo())
+    cambia_serie = isinstance(_campo(cuerpo, "serie"), str)
+    serie = js.recortar(cuerpo["serie"])[:40] if cambia_serie else ""
+    if cambia_serie and serie and not _RE_SERIE.fullmatch(serie):
+        return {"ok": False, "error": "SERIE_INVALIDA"}
+
+    def hacer():
+        try:
+            clave = equipos.eq_clave(_campo(cuerpo, "equipo"))
+            vm = next((x for x in leer_todos("VENTILADORES")
+                       if config.es_verdadero(x["ACTIVO"]) and equipos.eq_clave(x["NOMBRE"]) == clave), None)
+        except Exception:  # noqa: BLE001
+            return {"ok": False, "error": "SIN_INVENTARIO"}
+        if not vm:
+            return {"ok": False, "error": "EQUIPO_NO_EXISTE"}
+        if cambia_serie:
+            repo.actualizar("VENTILADORES", "ID_VM", vm["ID_VM"], {"NUM_SERIE": serie, "TIMESTAMP": fechas.ahora_ts(ahora)})
+        confirmado = False
+        if _campo(cuerpo, "confirmar") is True:
+            aqui = equipos.vm_ubic_label(js.texto(js.o(vm["UBIC_TIPO"], "BODEGA")), s(vm["UBIC_DETALLE"]))
+            repo.insertar("MOVIMIENTOS_VM", {
+                "ID_MOV": ids.nuevo_uid("MOV", ahora), "ID_VM": vm["ID_VM"], "TIMESTAMP": fechas.ahora_ts(ahora),
+                "FECHA": fechas.hoy(ahora), "DESDE": aqui, "HACIA": aqui, "MOTIVO": "Confirmado en Kaptus",
+                "FIRMA": firma, "AUTOR_EMAIL": "",
+            })
+            confirmado = True
+        pulse_auditar("KAPTUS", "KAPTUS_FICHA_EQUIPO", js.texto(vm["NOMBRE"]) + (" · n.º de serie" if cambia_serie else "")
+                      + (" · ubicación confirmada" if confirmado else ""), ahora=ahora)
+        return {"ok": True, "equipo": js.texto(vm["NOMBRE"]), "serie": serie if cambia_serie else s(vm["NUM_SERIE"]),
+                "confirmado": confirmado}
+
+    return con_candado("kaptusFichaEquipo", hacer)
+
+
+# ---------------------------------------------------------------------------
+# Ingreso y egreso
+# ---------------------------------------------------------------------------
+
+def _nombre_provisorio(nombre) -> bool:
+    return not js.recortar(s(nombre)) or js.texto(nombre).startswith(KAPTUS_SIN_NOMBRE)
+
+
+def _momento(ts: str) -> "datetime | None":
+    """new Date('yyyy-MM-ddTHH:mm:00'): hora local del proyecto (America/Santiago)."""
+    try:
+        return datetime.strptime(ts, "%Y-%m-%d %H:%M").replace(tzinfo=fechas.ZONA_SCRIPT)
+    except ValueError:
+        return None
+
+
+def ingreso(cuerpo, *, ahora) -> dict:
+    """kaptusIngreso: cama libre → ingresa; ocupada por el MISMO paciente → completa lo vacío; si no, OTRO_PACIENTE."""
+    cuerpo = cuerpo if isinstance(cuerpo, dict) else {}
+    n_camas = _num(config.valor("NUM_CAMAS", "18")) or 18
+    n = _num(cuerpo.get("cama"))
+    if n is None or not (1 <= n <= n_camas + KAPTUS_CAMAS_PRUEBA):
+        return {"ok": False, "error": "CAMA_INVALIDA"}
+    firma = firma_de({"autor": cuerpo.get("autor"), "firma": cuerpo.get("firma")}, firmas_por_correo())
+    nombre = js.recortar(s(cuerpo.get("nombre")))[:80]
+    rut = js.recortar(s(cuerpo.get("rut")))
+    if rut and not camas.rut_valido(rut):
+        return {"ok": False, "error": "RUT_INVALIDO"}
+    edad_c = cuerpo.get("edad")
+    edad = "" if edad_c is None or edad_c == "" else _num(edad_c)
+    if edad != "" and (edad is None or not (15 <= edad <= 110)):
+        edad = ""
+    sexo = s(cuerpo.get("sexo")) if s(cuerpo.get("sexo")) in ("M", "F") else ""
+    diag = js.recortar(s(cuerpo.get("diagnostico")))[:200]
+    cama = camas.buscar_completa("CAMAS_ESTADO", "ID_CAMA", str(n))
+    if not cama:
+        return {"ok": False, "error": "CAMA_INVALIDA"}
+
+    if not config.es_verdadero(cama["OCUPADA"]):
+        ts = s(cuerpo.get("ts"))
+        ts_ok = bool(RE_TS.fullmatch(ts))
+        via = s(cuerpo.get("via")) if s(cuerpo.get("via")) in ("TOT", "TQT", "Natural") else "Natural"
+        talla = _num(cuerpo.get("talla"))
+        provisorio = nombre or (KAPTUS_SIN_NOMBRE + str(n))
+        r = camas.ingresar_paciente({
+            "idCama": str(n), "nombre": provisorio, "rut": rut, "edad": edad, "sexo": sexo,
+            "talla": talla if talla is not None and 100 <= talla <= 230 else "",
+            "fechaIngreso": ts[:10] if ts_ok else fechas.hoy(ahora), "horaIngreso": ts[11:16] if ts_ok else "",
+            "viaAerea": via, "soporte": js.texto(js.o(cuerpo.get("soporte"), "Ambiente"))[:30],
+            "modo": js.texto(js.o(cuerpo.get("modo"), "Sin soporte"))[:30], "diagnostico": diag,
+            "totNum": s(cuerpo.get("calibre"))[:6] if via == "TOT" else "",
+            "totCm": s(cuerpo.get("fijacionCm"))[:6] if via == "TOT" else "",
+            "tqtCal": s(cuerpo.get("calibre"))[:6] if via == "TQT" else "", "firmaKine": firma or "KAPTUS",
+            "codHospital": js.recortar(s(cuerpo.get("codHospital")))[:20],
+            "residente": js.recortar(s(cuerpo.get("residente")))[:6],
+        }, {"firma": firma, "email": ""}, ahora=ahora)
+        if not r or r.get("ok") is False:
+            return {"ok": False, "error": "NO_SE_INGRESO", "detalle": s((r or {}).get("error"))[:200]}
+        pulse_auditar("KAPTUS", "KAPTUS_INGRESO", f"cama {n} ingresada desde el celular" + ("" if nombre else " (sin nombre)"),
+                      ahora=ahora)
+        return {"ok": True, "estado": "ingresado", "pid": s((r.get("data") or {}).get("patientId")),
+                "paciente": {"nombre": provisorio, "edad": None if edad == "" else edad,
+                             "rut": camas.rut_normal(rut) if rut else ""}, "avisos": []}
+
+    pid_c = s(cuerpo.get("pid"))
+    ts_k = s(cuerpo.get("ts"))
+    ing_rce = s(cama["TS_INGRESO"])[:16]
+    lejos = False
+    if RE_TS.fullmatch(ts_k) and RE_TS.fullmatch(ing_rce):
+        a, b = _momento(ts_k), _momento(ing_rce)
+        lejos = a is not None and b is not None and abs((a - b).total_seconds()) > 36 * 3600
+    rut_cama = js.recortar(s(cama["RUT"]))
+    por_rut = ("mismo" if camas.rut_normal(rut) == camas.rut_normal(rut_cama) else "otro") if rut and rut_cama else ""
+    if por_rut == "otro" or (por_rut == "" and (pid_c != s(cama["PATIENT_ID"]) if pid_c else lejos)):
+        return {"ok": False, "error": "OTRO_PACIENTE_EN_CAMA", "ingreso": ing_rce}
+    avisos = []
+    datos = {"idCama": str(n), "nombre": s(cama["NOMBRE"]), "rut": s(cama["RUT"]), "edad": cama["EDAD"],
+             "sexo": s(cama["SEXO"]), "diagnostico": s(cama["DIAGNOSTICO"])}
+    cod_k = js.recortar(s(cuerpo.get("codHospital")))[:20]
+    res_k = js.recortar(s(cuerpo.get("residente"))).upper()[:6]
+    cambia = False
+    if nombre:
+        if _nombre_provisorio(cama["NOMBRE"]):
+            datos["nombre"], cambia = nombre, True
+        elif equipos.eq_clave(nombre) != equipos.eq_clave(cama["NOMBRE"]):
+            avisos.append(f"El RCE ya tiene otro nombre en la cama {n}: si es un error, corrígelo en el RCE.")
+    if rut:
+        if not js.recortar(s(cama["RUT"])):
+            datos["rut"], cambia = rut, True
+        elif camas.rut_normal(rut) != camas.rut_normal(cama["RUT"]):
+            avisos.append(f"El RCE ya tiene otro RUT en la cama {n}: si es un error, corrígelo en el RCE.")
+    if edad != "" and not js.recortar(s(cama["EDAD"])):
+        datos["edad"], cambia = edad, True
+    if sexo and not js.recortar(s(cama["SEXO"])):
+        datos["sexo"], cambia = sexo, True
+    if diag and not js.recortar(s(cama["DIAGNOSTICO"])):
+        datos["diagnostico"], cambia = diag, True
+    if cod_k and not js.recortar(s(cama["COD_HOSPITAL"])):
+        datos["codHospital"], cambia = cod_k, True
+    if res_k and not js.recortar(s(cama["RESIDENTE"])):
+        datos["residente"], cambia = res_k, True
+    if not cambia:
+        return {"ok": True, "estado": "sin_cambios", "pid": s(cama["PATIENT_ID"]),
+                "paciente": {"nombre": s(cama["NOMBRE"]), "edad": js.o(cama["EDAD"], None), "rut": s(cama["RUT"])},
+                "avisos": avisos}
+    g = camas.guardar_identificacion(datos, {"firma": firma, "email": ""}, ahora=ahora)
+    if not g or g.get("ok") is False:
+        return {"ok": False, "error": "NO_SE_GUARDO", "detalle": s((g or {}).get("error"))[:200]}
+    pulse_auditar("KAPTUS", "KAPTUS_IDENTIFICACION", f"cama {n} completada desde el celular", ahora=ahora)
+    return {"ok": True, "estado": "completado", "pid": s(cama["PATIENT_ID"]),
+            "paciente": {"nombre": datos["nombre"], "edad": js.o(datos["edad"], None),
+                         "rut": camas.rut_normal(datos["rut"]) if datos["rut"] else ""}, "avisos": avisos}
+
+
+def egreso(cuerpo, *, ahora) -> dict:
+    """kaptusEgreso: da el alta en el RCE solo si la cama tiene EL MISMO episodio (pid) que conoce el celular."""
+    cuerpo = cuerpo if isinstance(cuerpo, dict) else {}
+    e = _num(cuerpo.get("cama"))
+    n = "NaN" if e is None else str(e)
+    pid = s(cuerpo.get("pid"))
+    if not pid:
+        return {"ok": False, "error": "SIN_VINCULO"}
+    c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", n)
+    if not c:
+        return {"ok": False, "error": "CAMA_INVALIDA"}
+    if not config.es_verdadero(c.get("OCUPADA")) or s(c.get("PATIENT_ID")) != pid:
+        en_otra = next((x for x in leer_todos("CAMAS_ESTADO")
+                        if config.es_verdadero(x["OCUPADA"]) and s(x["PATIENT_ID"]) == pid), None)
+        if en_otra:
+            num = _num(en_otra["ID_CAMA"]) if re.fullmatch(r"\s*[0-9]+\s*", js.texto(en_otra["ID_CAMA"])) else None
+            return {"ok": False, "error": "EN_OTRA_CAMA", "cama": num}
+        return {"ok": True, "estado": "ya_estaba"}
+    destino = js.recortar(s(cuerpo.get("destino")))
+    dest_rce = "Anatomía patológica" if destino == "Fallecimiento (anatomía patológica)" else destino
+    motivo = _KAPTUS_DEST_MOTIVO.get(destino, "Traslado a sala")
+    firma = firma_de({"autor": cuerpo.get("autor"), "firma": cuerpo.get("firma")}, firmas_por_correo())
+    turno = fechas.turno_logico(fechas.hoy(ahora), fechas.hora(ahora))["TURNO"]
+    r = camas.dar_alta_paciente({"idCama": n, "motivoEgreso": motivo, "destinoEgreso": dest_rce, "firmaKine": firma,
+                                 "observaciones": "Alta registrada desde Kaptus", "turno": turno},
+                                {"firma": firma, "email": ""}, ahora=ahora)
+    if not r or r.get("ok") is False:
+        return {"ok": False, "error": "NO_SE_EGRESO", "detalle": s((r or {}).get("error"))[:200]}
+    pulse_auditar("KAPTUS", "KAPTUS_EGRESO", f"cama {n} egresada desde el celular · {dest_rce}", ahora=ahora)
+    return {"ok": True, "estado": "egresado"}
+
+
+# ---------------------------------------------------------------------------
+# Mis camas, historia y correcciones
+# ---------------------------------------------------------------------------
+
+def mis_camas(cuerpo, *, ahora) -> dict:
+    """kaptusMisCamas: pinta esas camas a la firma en ASIG_TURNO_<turno en curso>; manda la última elección."""
+    cuerpo = cuerpo if isinstance(cuerpo, dict) else {}
+    firma = firma_de({"autor": cuerpo.get("autor"), "firma": cuerpo.get("firma")}, firmas_por_correo())
+    if not firma or firma == "KAPTUS":
+        return {"ok": False, "error": "FIRMA_DESCONOCIDA"}
+    tope = (_num(config.valor("NUM_CAMAS", "18")) or 18) + 2
+    elegidas = []
+    for c in (cuerpo.get("camas") if isinstance(cuerpo.get("camas"), list) else []):
+        n = _num(c)
+        if n is not None and 0 < n <= tope and n not in elegidas:
+            elegidas.append(n)
+    clave = turnos.ASIG_PREFIX + fechas.turno_logico(fechas.hoy(ahora), fechas.hora(ahora))["TURNO_KEY"]
+
+    def hacer():
+        data = {"team": [], "assign": {}}
+        try:
+            leido = js.parse(js.o(config.propiedad(clave), "{}"))
+            data = leido if js.verdad(leido) else data
+        except ValueError:
+            pass
+        data = data if isinstance(data, dict) else {}
+        team = [js.texto(x) for x in data["team"]] if isinstance(data.get("team"), list) else []
+        assign = dict(data["assign"]) if isinstance(data.get("assign"), dict) else {}
+        if firma not in team:
+            if len(team) >= 6:
+                return {"ok": False, "error": "TURNO_LLENO"}
+            team.append(firma)
+        for k in [k for k, x in assign.items() if x == firma]:
+            del assign[k]
+        quitadas = 0
+        for n in elegidas:
+            if js.verdad(assign.get(str(n))) and assign[str(n)] != firma:
+                quitadas += 1
+            assign[str(n)] = firma
+        config.fijar_propiedad(clave, js.stringify({"team": team, "assign": assign}), ahora)
+        turnos.asig_podar_viejas()
+        tk = clave[len(turnos.ASIG_PREFIX):]
+        pulse_auditar("KAPTUS", "KAPTUS_MIS_CAMAS", f"{firma} · {tk} · camas " + (",".join(map(str, elegidas)) or "ninguna")
+                      + (f" · {quitadas} cambiaron de firma" if quitadas else ""), ahora=ahora)
+        return {"ok": True, "firma": firma, "turno": tk, "camas": elegidas}
+
+    return con_candado("kaptusMisCamas", hacer)
+
+
+def guardar_historia(cuerpo, *, ahora) -> dict:
+    """kaptusGuardarHistoria: la historia dictada en el celular, por el mismo guardado del PC. Vacía no borra."""
+    cuerpo = cuerpo if isinstance(cuerpo, dict) else {}
+    n = _num(cuerpo.get("cama"))
+    if n is None or not n > 0:
+        return {"ok": False, "error": "CAMA_INVALIDA"}
+    texto = js.recortar(s(cuerpo.get("texto")))
+    if not texto:
+        return {"ok": False, "error": "HISTORIA_VACIA"}
+    if len(texto) > camas.HISTORIA_MAX:
+        return {"ok": False, "error": "HISTORIA_LARGA"}
+    firma = firma_de({"autor": cuerpo.get("autor"), "firma": cuerpo.get("firma")}, firmas_por_correo())
+    r = camas.guardar_historia_entrega({"idCama": str(n), "firma": firma, "texto": texto}, {}, ahora=ahora)
+    if not r or r.get("ok") is False:
+        return {"ok": False, "error": "CAMA_VACIA" if re.search("no tiene paciente", s((r or {}).get("error")),
+                                                                 re.IGNORECASE) else "NO_SE_GUARDO"}
+    d = r["data"]
+    pulse_auditar("KAPTUS", "KAPTUS_HISTORIA", f"cama {n} · {firma} · {len(d['texto'])} letras", ahora=ahora)
+    return {"ok": True, "cama": n, "texto": d["texto"], "firma": d["firma"], "fecha": d["fecha"]}
+
+
+def correcciones_eventos(cuerpo, *, ahora) -> dict:
+    """kaptusCorreccionesEventos: las correcciones hechas en el RCE desde `desde` (RECIBIDO_EN), ≤100, ascendentes."""
+    desde = s(_campo(cuerpo, "desde"))
+    out = []
+    for f in leer_donde("KAPTUS_EVENTOS", "CODIGO", "CORRECCION"):
+        try:
+            d = js.parse(js.o(s(f["DATOS_JSON"]), "{}")) or {}
+        except ValueError:
+            d = {}
+        d = d if isinstance(d, dict) else {}
+        rec = s(f["RECIBIDO_EN"])
+        if d.get("origen") != "RCE" or (desde and js.menor(rec, desde)):
+            continue
+        out.append({"id": js.texto(f["ID_EVENTO"]), "corrige": s(d.get("corrige")), "en": s(d.get("en")),
+                    "anula": d.get("anula") is True, "motivo": s(d.get("motivo")), "firma": s(f["FIRMA"]),
+                    "recibido": rec})
+    out.sort(key=lambda x: x["recibido"])
+    return {"ok": True, "correcciones": out[:100]}

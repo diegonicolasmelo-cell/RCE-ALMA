@@ -1,0 +1,9 @@
+{
+  "por_que": "La guardia supone que el servidor cuenta 2 reintubaciones del episodio p1 (GET_REINTUB_N → {p1: 2}); sus pacientes de la hoja viven en su DB del cliente. Se siembran 2 filas de REINTUBACIONES del episodio p1 (inventadas, sin nombre ni RUT).",
+  "filas": {
+    "REINTUBACIONES": [
+      { "ID_REINTUB": "ri-hr-1", "PATIENT_ID": "p1", "TIMESTAMP": "${HOY-4} 10:00", "FECHA": "${HOY-4}", "TURNO": "Dia", "ID_CAMA": "4", "TIPO_DESVINCULACION": "Extubación", "MOTIVO": "Fatiga muscular", "HORA_REINTUBACION": "10:00" },
+      { "ID_REINTUB": "ri-hr-2", "PATIENT_ID": "p1", "TIMESTAMP": "${HOY-2} 15:30", "FECHA": "${HOY-2}", "TURNO": "Dia", "ID_CAMA": "4", "TIPO_DESVINCULACION": "Extubación", "MOTIVO": "Hipoxemia", "HORA_REINTUBACION": "15:30" }
+    ]
+  }
+}

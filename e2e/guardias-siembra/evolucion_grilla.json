@@ -1,0 +1,16 @@
+{
+  "por_que": "La guardia inventa la cama 4 ocupada (p4, TOT/VM), la evolución previa del turno anterior (EX_MP y EX_RUIDOS, que no deben arrastrarse) y un control del celular de las 10:40 con PEEP 6. Se siembra eso mismo: la cama, EVOLUCIONES de ayer-Noche y un KAPTUS_CONTROLES vigente del turno de hoy-Dia.",
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "4", "OCUPADA": true, "PATIENT_ID": "p4", "NOMBRE": "Prueba Inventada", "FECHA_INGRESO": "${HOY-5}", "VIA_AEREA": "TOT", "SOPORTE": "VM", "MODO": "ACVC" }
+    ],
+    "EVOLUCIONES": [
+      { "ID_EVOLUCION": "CAMA_4_${HOY-1}-Noche", "ID_CAMA": "4", "PATIENT_ID": "p4", "TURNO_KEY": "${HOY-1}-Noche", "FECHA": "${HOY-1}", "TURNO": "Noche",
+        "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "VENT_MODO": "ACVC", "VENT_PEEP": 10, "EX_MP": "Disminuido", "EX_RUIDOS": "Crépitos" }
+    ],
+    "KAPTUS_CONTROLES": [
+      { "ID_CONTROL": "KC-grilla-1", "ID_CAMA": "4", "PATIENT_ID": "p4", "FECHA": "${HOY}", "TURNO": "Dia", "TURNO_KEY": "${HOY}-Dia", "HORA_TOMA": "${HOY} 10:40", "FIRMA": "KIN", "ESTADO": "vigente",
+        "DATOS_JSON": { "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "VENT_PEEP": 6 } }
+    ]
+  }
+}

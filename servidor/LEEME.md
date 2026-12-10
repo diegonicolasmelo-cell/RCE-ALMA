@@ -1764,13 +1764,17 @@ un id se filtra igual que ese id como valor, así que siguen calzando.
   servidor solo restringe los identificadores, no el texto libre.
 - Ingreso m1: se puede saber qué correos existen. Un correo inexistente no calcula hash (responde más rápido) y
   nunca se bloquea; uno existente responde USUARIO_BLOQUEADO a los 5 fallos. Arreglo: hash de relleno y mensaje de
-  bloqueo genérico.
+  bloqueo genérico. **Arreglado el tiempo** (`fix/pantalla-escrituras-ingreso-e2e`): un correo inexistente, sin PIN o
+  bloqueado verifica el PIN contra un hash de relleno (`movil/ingreso.py`, `_gastar_hash_de_relleno`). El mensaje y
+  el código de USUARIO_BLOQUEADO no se tocaron: el mensaje genérico queda para decisión de Manuel.
 - Ingreso m2: el bloqueo por correo sirve para dejar fuera a alguien: 5 intentos cada 15 minutos sacan a un kine
   conocido. Considerar PIN mínimo de 6 dígitos.
 - Ingreso m3: dos pestañas en el mismo equipo. La pestaña A (persona X) sigue abierta con la cookie ya reemplazada
   por la de Y. Una escritura sin `PLAN_FIRMA_KINE` sale firmada por Y mientras A muestra X. **Arreglado** con la
   cabecera `X-RCE-Persona` (ver «Escrituras de la pantalla: pestaña vieja, dos pestañas y solo lectura», A4).
 - Ingreso m4: `ingreso_rce` abre la sesión como `pantalla=False` y después la marca. Hacerlo en una sola escritura.
+  **Arreglado** (`fix/pantalla-escrituras-ingreso-e2e`): `login(pantalla=True, admitir=…)` exige la firma ACTIVA
+  antes de abrir la sesión y la crea ya con `pantalla=True` y `ultimo_uso` (un solo INSERT; sin firma no se crea).
 - Ingreso m5: el límite de tamaño se mide por Content-Length. Un cuerpo chunked llega a `_leer_cuerpo`; Django ya
   corta a 2,5 MB.
 - Ingreso m6: no hay tope de sesiones simultáneas por correo (se purgan al vencer).
@@ -1802,7 +1806,13 @@ cd servidor && .venv/bin/python manage.py rce_pantalla_traer
 cd servidor && .venv/bin/pytest -q rce/pantalla rce/api/pruebas/test_solo_lectura.py movil/pruebas/test_solo_lectura.py rce/api/pruebas/test_ids_seguros.py
 node --test servidor/rce/pantalla/pruebas/filtro_prueba.cjs
 NODE_PATH=<carpeta con playwright> node e2e/rce-pantalla.cjs
+NODE_PATH=<carpeta con playwright> node e2e/rce-pantalla-escrituras.cjs
 ```
+
+`e2e/rce-pantalla-escrituras.cjs` (A8 de las escrituras): DAR_ALTA, GUARDAR_IDENTIFICACION, GUARDAR_METAS,
+MOVER_A_CAMA_VACIA, INTERCAMBIAR_CAMAS, LIMPIAR_CAMA y GSA_PEGAR desde la página servida, con datos inventados: la
+pestaña vieja se rechaza sin escribir, tras 🔄 se guarda con el paciente correcto y los textos con < > " ' ` \ & y
+«javascript:» vuelven exactos a la base sin ejecutarse. Con `E2E_CONTROL=sin-filtro` debe fallar (control negativo).
 
 Queda para el bloque 4b: la batería de 102 guardias de navegador contra la página servida por Django.
 
@@ -1944,7 +1954,16 @@ huella de `HUELLA`).
      pasa, faltaban los datos o el espía de ese servidor simulado. Si no, la diferencia está en la página servida.
 - Línea de base: `--modo file` (como Diego, `file://`, sin Django) da **102 de 102**.
 
-**Resultado (modo django, corrida final):** 60 pasan, 41 no pasan, 1 no aplica. De las 41, 38 pasan en espejo. Las 3 restantes son
+**Arnés con siembra y espía (rama `feature/guardias-arnes-siembra`, 10-dic-2026): 85 pasan, 16 no pasan, 1 no aplica.**
+Lo que se agregó, sin tocar las guardias:
+- Siembra por guardia con datos inventados: `e2e/guardias-siembra/<guardia>.json`, cuyo formato está en `e2e/guardias-sembrar.py`.
+- Espía en paralelo: cada `POST /rce/api` también se anota en el `google.script.run` simulado de la guardia.
+- Traza del espía: `--traza` o el campo `espia` del `--json`. Muestra acción, nombres de campos y forma de la respuesta, nunca valores.
+- `--servir --guardia G`.
+
+La clasificación vigente, con evidencia, está en `scripts/guardias-django-clasificacion.md`. Hay 1 defecto compartido con Apps Script: `PAC_NOMBRE` queda en la copia del historial que se guarda en el navegador. La tabla de abajo es la de antes del arnés.
+
+**Resultado (modo django, corrida final, antes del arnés):** 60 pasan, 41 no pasan, 1 no aplica. De las 41, 38 pasan en espejo. Las 3 restantes son
 el filtro XSS, el `patientId` del adaptador y la sesión de coordinación simulada. **Ningún defecto de la página
 servida detectado** (en la vuelta espejo el servidor no participa: el gancho reemplaza `fetch` por el
 `google.script.run` simulado; lo que respalda al servidor es `rce-oraculo`, no este puente; revisión del PR #66).

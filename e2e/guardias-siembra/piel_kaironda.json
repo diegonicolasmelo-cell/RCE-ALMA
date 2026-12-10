@@ -1,0 +1,16 @@
+{
+  "por_que": "Su servidor simulado trae 12 camas con las 8 primeras ocupadas (VM en TOT, CNAF en Natural, una de cada tres); la guardia mide el color de las tarjetas ocupadas. Se siembran las camas 1 a 8 con pacientes inventados.",
+  "camas": 12,
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "1", "OCUPADA": true, "PATIENT_ID": "p1", "NOMBRE": "Ñandú Inventado", "EDAD": 61, "SEXO": "M", "DIAGNOSTICO": "Dx 1", "VIA_AEREA": "TOT", "SOPORTE": "VM", "MODO": "ACVC", "FECHA_INGRESO": "${HOY-5}", "FECHA_INICIO_SOPORTE": "${HOY-5}" },
+      { "ID_CAMA": "2", "OCUPADA": true, "PATIENT_ID": "p2", "NOMBRE": "Zoraida Ficticio", "EDAD": 62, "SEXO": "M", "DIAGNOSTICO": "Dx 2", "VIA_AEREA": "TOT", "SOPORTE": "VM", "MODO": "ACVC", "FECHA_INGRESO": "${HOY-5}", "FECHA_INICIO_SOPORTE": "${HOY-5}" },
+      { "ID_CAMA": "3", "OCUPADA": true, "PATIENT_ID": "p3", "NOMBRE": "Eustaquio Supuesto", "EDAD": 63, "SEXO": "M", "DIAGNOSTICO": "Dx 3", "VIA_AEREA": "Natural", "SOPORTE": "CNAF", "FECHA_INGRESO": "${HOY-5}", "FECHA_INICIO_SOPORTE": "${HOY-5}" },
+      { "ID_CAMA": "4", "OCUPADA": true, "PATIENT_ID": "p4", "NOMBRE": "Brígida Imaginario", "EDAD": 64, "SEXO": "M", "DIAGNOSTICO": "Dx 4", "VIA_AEREA": "TOT", "SOPORTE": "VM", "MODO": "ACVC", "FECHA_INGRESO": "${HOY-5}", "FECHA_INICIO_SOPORTE": "${HOY-5}" },
+      { "ID_CAMA": "5", "OCUPADA": true, "PATIENT_ID": "p5", "NOMBRE": "Anacleto De Mentira", "EDAD": 65, "SEXO": "M", "DIAGNOSTICO": "Dx 5", "VIA_AEREA": "TOT", "SOPORTE": "VM", "MODO": "ACVC", "FECHA_INGRESO": "${HOY-5}", "FECHA_INICIO_SOPORTE": "${HOY-5}" },
+      { "ID_CAMA": "6", "OCUPADA": true, "PATIENT_ID": "p6", "NOMBRE": "Úrsula Fantasía", "EDAD": 66, "SEXO": "M", "DIAGNOSTICO": "Dx 6", "VIA_AEREA": "Natural", "SOPORTE": "CNAF", "FECHA_INGRESO": "${HOY-5}", "FECHA_INICIO_SOPORTE": "${HOY-5}" },
+      { "ID_CAMA": "7", "OCUPADA": true, "PATIENT_ID": "p7", "NOMBRE": "Pánfilo Inventado", "EDAD": 67, "SEXO": "M", "DIAGNOSTICO": "Dx 7", "VIA_AEREA": "TOT", "SOPORTE": "VM", "MODO": "ACVC", "FECHA_INGRESO": "${HOY-5}", "FECHA_INICIO_SOPORTE": "${HOY-5}" },
+      { "ID_CAMA": "8", "OCUPADA": true, "PATIENT_ID": "p8", "NOMBRE": "Remedios Ficticio", "EDAD": 68, "SEXO": "M", "DIAGNOSTICO": "Dx 8", "VIA_AEREA": "TOT", "SOPORTE": "VM", "MODO": "ACVC", "FECHA_INGRESO": "${HOY-5}", "FECHA_INICIO_SOPORTE": "${HOY-5}" }
+    ]
+  }
+}

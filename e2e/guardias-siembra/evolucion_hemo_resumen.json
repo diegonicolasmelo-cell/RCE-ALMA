@@ -1,0 +1,86 @@
+{
+  "por_que": "La guardia inventa la cama 4 (p4), la previa y un control del celular de las 10:40 con FC/PA/PAM y DVA alta (noradrenalina y vasopresina) y una serie de 3 controles (PAM 60, 62, 73). Se siembran los tres controles vigentes del turno de hoy-Dia.",
+  "filas": {
+    "CAMAS_ESTADO": [
+      {
+        "ID_CAMA": "4",
+        "OCUPADA": true,
+        "PATIENT_ID": "p4",
+        "NOMBRE": "Prueba Inventada",
+        "FECHA_INGRESO": "${HOY-5}",
+        "VIA_AEREA": "TOT",
+        "SOPORTE": "VM",
+        "MODO": "ACVC"
+      }
+    ],
+    "EVOLUCIONES": [
+      {
+        "ID_EVOLUCION": "CAMA_4_${HOY-1}-Noche",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "TURNO_KEY": "${HOY-1}-Noche",
+        "FECHA": "${HOY-1}",
+        "TURNO": "Noche",
+        "VENT_VIA_AEREA": "TOT",
+        "VENT_SOPORTE": "VM",
+        "VENT_MODO": "ACVC",
+        "VENT_PEEP": 10
+      }
+    ],
+    "KAPTUS_CONTROLES": [
+      {
+        "ID_CONTROL": "KC-h1",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "FECHA": "${HOY}",
+        "TURNO": "Dia",
+        "TURNO_KEY": "${HOY}-Dia",
+        "HORA_TOMA": "${HOY} 06:00",
+        "FIRMA": "KIN",
+        "ESTADO": "vigente",
+        "DATOS_JSON": {
+          "KAP_PAM": 60,
+          "KAP_DVA_NIVEL": "ALTA"
+        }
+      },
+      {
+        "ID_CONTROL": "KC-h2",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "FECHA": "${HOY}",
+        "TURNO": "Dia",
+        "TURNO_KEY": "${HOY}-Dia",
+        "HORA_TOMA": "${HOY} 08:00",
+        "FIRMA": "KIN",
+        "ESTADO": "vigente",
+        "DATOS_JSON": {
+          "KAP_PAM": 62,
+          "KAP_DVA_NIVEL": "ALTA"
+        }
+      },
+      {
+        "ID_CONTROL": "KC-h3",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "FECHA": "${HOY}",
+        "TURNO": "Dia",
+        "TURNO_KEY": "${HOY}-Dia",
+        "HORA_TOMA": "${HOY} 10:40",
+        "FIRMA": "KIN",
+        "ESTADO": "vigente",
+        "DATOS_JSON": {
+          "VENT_VIA_AEREA": "TOT",
+          "VENT_SOPORTE": "VM",
+          "KAP_FC": "104",
+          "KAP_PAS": "104",
+          "KAP_PAD": "58",
+          "KAP_PAM": "73",
+          "HEMO_DVA": "Sí",
+          "HEMO_NUM_DVA": 2,
+          "KAP_DVA_NIVEL": "ALTA",
+          "KAP_DVA_DETALLE": "Noradrenalina 0,35 mcg/kg/min · Vasopresina 0,03 UI/min"
+        }
+      }
+    ]
+  }
+}

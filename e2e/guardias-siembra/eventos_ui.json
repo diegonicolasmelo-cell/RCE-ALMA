@@ -1,0 +1,9 @@
+{
+  "por_que": "La guardia anexa un evento y confirma dispositivos en la cama 3 firmando DMV: se siembra la firma DMV (que ya está en el roster fijo de 15, así el select queda en 15+1) y la cama 3 ocupada por un paciente inventado ingresado antes del turno, con vía aérea de VM invasiva.",
+  "firma": "DMV",
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "3", "OCUPADA": true, "PATIENT_ID": "p3", "NOMBRE": "Ñandú Inventado", "SEXO": "M", "EDAD": 60, "DIAGNOSTICO": "NAC", "FECHA_INGRESO": "${HOY-5}", "VIA_AEREA": "TOT", "SOPORTE": "VM" }
+    ]
+  }
+}

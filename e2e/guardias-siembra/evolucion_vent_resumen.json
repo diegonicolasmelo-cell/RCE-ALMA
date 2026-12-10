@@ -1,0 +1,83 @@
+{
+  "por_que": "La guardia inventa la cama 4 (p4), la previa y, en su primer escenario, un control del celular de las 10:40 en ACVC (VT 380, FR 24, PEEP 6, ΔP 13, Cest 29) con una GSA de las 04:00 (pH 7.32, PaFi 195). Se siembran el control y el evento EVALUACION/GSA.",
+  "filas": {
+    "CAMAS_ESTADO": [
+      {
+        "ID_CAMA": "4",
+        "OCUPADA": true,
+        "PATIENT_ID": "p4",
+        "NOMBRE": "Prueba Inventada",
+        "FECHA_INGRESO": "${HOY-5}",
+        "VIA_AEREA": "TOT",
+        "SOPORTE": "VM",
+        "MODO": "ACVC"
+      }
+    ],
+    "EVOLUCIONES": [
+      {
+        "ID_EVOLUCION": "CAMA_4_${HOY-1}-Noche",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "TURNO_KEY": "${HOY-1}-Noche",
+        "FECHA": "${HOY-1}",
+        "TURNO": "Noche",
+        "VENT_VIA_AEREA": "TOT",
+        "VENT_SOPORTE": "VM",
+        "VENT_MODO": "ACVC",
+        "VENT_PEEP": 10
+      }
+    ],
+    "KAPTUS_CONTROLES": [
+      {
+        "ID_CONTROL": "KC-v1",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "FECHA": "${HOY}",
+        "TURNO": "Dia",
+        "TURNO_KEY": "${HOY}-Dia",
+        "HORA_TOMA": "${HOY} 10:40",
+        "FIRMA": "KIN",
+        "ESTADO": "vigente",
+        "DATOS_JSON": {
+          "VENT_VIA_AEREA": "TOT",
+          "VENT_SOPORTE": "VM",
+          "VENT_MODO": "ACVC",
+          "VENT_VT": 380,
+          "VENT_FR": 24,
+          "VENT_PEEP": 6,
+          "VENT_FIO2": 40,
+          "VENT_SPO2": 92,
+          "VENT_PMAX": 30,
+          "VENT_PPL": 25,
+          "CALC_DP": 13,
+          "CALC_CESR": 29,
+          "CALC_VOL_MIN": 10.6,
+          "CALC_ML_KG": 5.2
+        }
+      }
+    ],
+    "KAPTUS_EVENTOS": [
+      {
+        "ID_EVENTO": "KE-v1",
+        "ID_CAMA": "4",
+        "PATIENT_ID": "p4",
+        "FECHA": "${HOY}",
+        "TURNO": "Dia",
+        "TURNO_KEY": "${HOY}-Dia",
+        "HORA": "${HOY} 04:00",
+        "CODIGO": "EVALUACION",
+        "FIRMA": "KIN",
+        "ESTADO": "vigente",
+        "DATOS_JSON": {
+          "escala": "GSA",
+          "total": 195,
+          "gsa_ph": 7.32,
+          "gsa_pao2": 78,
+          "gsa_paco2": 48,
+          "gsa_pafi": 195,
+          "texto": "GSA"
+        }
+      }
+    ]
+  }
+}

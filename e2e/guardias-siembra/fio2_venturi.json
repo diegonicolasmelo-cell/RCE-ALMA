@@ -1,0 +1,9 @@
+{
+  "por_que": "La guardia guarda en la cama 3 (su DB del cliente la inventa ocupada) con vía aérea Natural y firma Klgo. Test: en Django la cama 3 la ocupa un paciente inventado ingresado antes del turno y la sesión firma Klgo. Test.",
+  "firma": "Klgo. Test",
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "3", "OCUPADA": true, "PATIENT_ID": "p3", "NOMBRE": "Ñandú Inventado", "FECHA_INGRESO": "${HOY-5}", "VIA_AEREA": "Natural", "SOPORTE": "Ambiente" }
+    ]
+  }
+}

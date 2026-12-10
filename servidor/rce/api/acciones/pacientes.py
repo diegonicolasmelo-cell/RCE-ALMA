@@ -7,32 +7,41 @@ portado en el bloque 1 y en 2a) y `rce/logica/pacientes.py` (lo nuevo de 2c).
 Además de Diego (decisiones 2c, en servidor/LEEME.md):
 - Las que entregan nombre, RUT o el código del paciente (que lleva iniciales y apellido) van con `identidad=True` y
   dejan el episodio en el registro de accesos (6.3).
-- Todo texto de entrada tiene largo máximo (`_TOPES`; 2000 unidades UTF-16 si el campo no tiene uno propio): más
-  largo es VALIDACION, antes de leer o escribir nada."""
+- Todo texto de entrada tiene largo máximo (`_TOPES`; 2000 unidades UTF-16 si el campo no tiene uno propio), también
+  en los alias (`NOMBRE`, `PAC_NOMBRE`, `ID_CAMA`…) y en lo anidado (`metas`); un campo de texto que llega con otro
+  tipo (número, booleano, objeto) y un id de cama que llega como objeto o booleano son VALIDACION, antes de leer o
+  escribir nada (`rce.api.topes`, revisión de seguridad del PR #48)."""
 from rce.logica import camas, js, pacientes
 
-from tens.formato import largo_utf16
-
+from .. import topes
 from ..registro import accion
 
 ok, err = camas.ok, camas.err
-TOPE_GENERAL = 2000
+TOPE_GENERAL = topes.TOPE_GENERAL
 _TOPES = {
-    "nombre": 150, "rut": 20, "q": 200, "diagnostico": 500, "diagRem": 200, "motivo": 500, "motivoEgreso": 300,
-    "destinoEgreso": 300, "texto": 25000, "firma": 20, "firmaKine": 20, "idCama": 20, "idArchivo": 80, "id": 80,
-    "patientId": 80, "idA": 20, "idB": 20, "idCamaA": 20, "idCamaB": 20, "idOrigen": 20, "idDestino": 20,
+    "nombre": 150, "NOMBRE": 150, "PAC_NOMBRE": 150, "rut": 20, "RUT": 20, "q": 200,
+    "diagnostico": 500, "DIAGNOSTICO": 500, "diagRem": 200, "DIAG_REM": 200, "motivo": 500,
+    "motivoEgreso": 300, "MOTIVO_EGRESO": 300, "destinoEgreso": 300, "DESTINO_EGRESO": 300, "texto": 25000,
+    "firma": 20, "firmaKine": 20, "PLAN_FIRMA_KINE": 20, "FIRMA_KINE": 20, "codHospital": 40, "COD_HOSPITAL": 40,
+    "residente": 20, "RESIDENTE": 20, "sexo": 20, "SEXO": 20,
+    "idCama": 20, "ID_CAMA": 20, "idArchivo": 80, "id": 80, "patientId": 80, "idA": 20, "idB": 20, "idCamaA": 20,
+    "idCamaB": 20, "idOrigen": 20, "idDestino": 20,
     "desde": 30, "hasta": 30, "fecha": 30, "fechaIngreso": 30, "horaIngreso": 10,
 }
+# Campos que solo pueden ser texto (o venir vacíos / null).
+_SOLO_TEXTO = frozenset((
+    "nombre", "NOMBRE", "PAC_NOMBRE", "rut", "RUT", "q", "diagnostico", "DIAGNOSTICO", "diagRem", "DIAG_REM",
+    "motivo", "motivoEgreso", "MOTIVO_EGRESO", "destinoEgreso", "DESTINO_EGRESO", "observaciones", "OBSERVACIONES",
+    "texto", "firma", "firmaKine", "PLAN_FIRMA_KINE", "FIRMA_KINE", "codHospital", "COD_HOSPITAL", "residente",
+    "RESIDENTE", "aislMicro", "AISL_MICRO", "idArchivo", "patientId", "desde", "hasta", "fecha", "fechaIngreso",
+    "horaIngreso"))
+# Identificadores de cama: texto o número.
+_IDS = frozenset(("idCama", "ID_CAMA", "id", "idA", "idB", "idCamaA", "idCamaB", "idOrigen", "idDestino"))
 
 
 def _largo_excedido(datos: dict) -> "dict | None":
-    """El rechazo del primer texto de primer nivel que pasa su tope (VALIDACION), o None."""
-    for clave in js.claves(datos):
-        valor = datos[clave]
-        tope = _TOPES.get(clave, TOPE_GENERAL)
-        if isinstance(valor, str) and largo_utf16(valor) > tope:
-            return err(f"El campo «{clave}» pasa de {tope} caracteres.", camas.VALIDACION)
-    return None
+    """El rechazo (VALIDACION) del primer campo que pasa su tope o no es del tipo esperado, o None."""
+    return topes.revisar(datos, _TOPES, _SOLO_TEXTO, _IDS)
 
 
 def _con_topes(fn):

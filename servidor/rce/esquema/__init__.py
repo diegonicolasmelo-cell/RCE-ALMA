@@ -15,9 +15,14 @@ TIPOS_NUMERICOS = ("entero", "decimal")
 
 # Nombre, RUT y lo que identifica a la persona: se guardan cifrados (6.3). Se nombran hoja por hoja porque
 # `NOMBRE` en KINESIOLOGOS o en VENTILADORES no es de un paciente.
+# AUDIT_LOG.RESUMEN y ARCHIVO_PACIENTES.DESEGRESO_JSON se cifran enteras (revisión de seguridad del PR #48): Diego
+# deja ahí el nombre (LIMPIAR_CAMA_ARCHIVA, COORD_CORRIGE_FICHA), el RUT (COORD_CORRIGE_FICHA), COD_PACIENTE,
+# diagnóstico y observaciones (DESEGRESO_RESPALDO) y COD_HOSPITAL (la foto de desegreso). Nadie las busca ni las
+# cuenta en la base: se leen enteras por `repo`, que las descifra, así ninguna respuesta cambia.
 IDENTIDAD = {
     "CAMAS_ESTADO": ("NOMBRE", "RUT", "COD_HOSPITAL"),
-    "ARCHIVO_PACIENTES": ("NOMBRE", "RUT"),
+    "ARCHIVO_PACIENTES": ("NOMBRE", "RUT", "DESEGRESO_JSON"),
+    "AUDIT_LOG": ("RESUMEN",),
     "EVOLUCIONES": ("PAC_NOMBRE",),
     "EVOLUCIONES_ARCHIVO": ("PAC_NOMBRE",),
     "REINTUBACIONES": ("NOMBRE",),

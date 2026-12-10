@@ -54,6 +54,38 @@ def columna(hoja: str, nombre: str) -> list:
             for fila, valor, crudo, desborde in filas]
 
 
+def leer_columnas(hoja: str, nombres, *, filtro=None, filas=None) -> list:
+    """[(número de fila, {columna: celda})] con solo esas columnas (las de identidad, descifradas), en el orden de la
+    planilla. `filtro` es un Q de Django sobre los campos del modelo (la base filtra); `filas`, números de fila.
+    Sirve para recorrer una tabla grande sin bajar ni descifrar las filas enteras."""
+    definicion = esquema.hoja(hoja)
+    cols = [definicion.columna(n) for n in nombres]
+    if any(c.excluida for c in cols):
+        raise KeyError(f"{hoja}: hay columnas que no se copian a la base")
+    consulta = _tabla(hoja).order_by("fila")
+    if filtro is not None:
+        consulta = consulta.filter(filtro)
+    if filas is not None:
+        consulta = consulta.filter(fila__in=list(set(filas)))
+    salida = []
+    for fila, *valores, crudo, desborde in consulta.values_list("fila", *[c.atributo for c in cols], "x_crudo",
+                                                                 "x_desborde"):
+        salida.append((fila, {c.nombre: desborde[c.nombre] if c.nombre in desborde else a_celda(c, valor, crudo)
+                              for c, valor in zip(cols, valores)}))
+    return salida
+
+
+def leer_filas(hoja: str, filas) -> dict:
+    """{número de fila: celdas} de esas filas (enteras), de a 500 por consulta (SQLite limita los parámetros)."""
+    definicion = esquema.hoja(hoja)
+    numeros = sorted(set(filas))
+    salida = {}
+    for i in range(0, len(numeros), 500):
+        for objeto in _tabla(hoja).filter(fila__in=numeros[i:i + 500]):
+            salida[objeto.fila] = celdas_de(definicion, objeto)
+    return salida
+
+
 def buscar_fila(hoja: str, columna_id: str, valor) -> "int | None":
     """repoBuscarFila: número de la primera fila cuya celda, como texto y sin espacios, es igual a `valor`."""
     buscado = _clave(valor)

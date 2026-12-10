@@ -726,7 +726,7 @@ lecturas de cama, ingreso, alta, traslado a cama vacía, identificación e histo
 `rce/logica/pacientes.py` (lo nuevo: `desegresarPaciente`, `intercambiarCamas`, `limpiarCama`, `obtenerArchivados`,
 `buscarPacientes`, `episodiosPorRut` de svc_camas.gs; `guardarMetasCama` de svc_kaptus.gs; `confirmarDispositivos`
 de svc_eventos.gs). Las escrituras pasan por `_auditar`, como en Diego. Paridad: `servidor/paridad/rce/2c/`
-(4 escenarios, 78 pasos). Pruebas propias: `rce/api/pruebas/test_pacientes.py`.
+(5 escenarios, 90 pasos). Pruebas propias: `rce/api/pruebas/test_pacientes.py` y `test_pacientes_revision.py`.
 
 Decisiones tomadas sin preguntar (2c):
 
@@ -743,7 +743,7 @@ Decisiones tomadas sin preguntar (2c):
 3. **Candado:** las escrituras que en Diego usan `conLock` (INGRESAR_PACIENTE, DAR_ALTA, DESEGRESAR,
    INTERCAMBIAR_CAMAS, MOVER_A_CAMA_VACIA, LIMPIAR_CAMA, GUARDAR_IDENTIFICACION, GUARDAR_HISTORIA_ENTREGA,
    CONFIRMAR_DISPOSITIVOS) corren bajo el candado de escritura del RCE (transacción; ocupado → LOCK_TIMEOUT sin
-   escribir nada). GUARDAR_METAS sigue sin candado, como Diego (una sola fila).
+   escribir nada). GUARDAR_METAS también, aunque Diego no lo usa (ver «Revisión de seguridad del PR #48»).
 4. **Auditoría con el kine:** la fila de `_auditar` lleva el correo y la firma de la sesión de persona (`ctx`), como
    Diego; DESEGRESO_RESPALDO y DESEGRESO también.
 5. Oráculo: `scripts/rce-oraculo.cjs` expone `COL` (los derivados de esquema.gs que el simulador no carga y que
@@ -757,8 +757,8 @@ escenario 02 trae en Django la columna CORRECCIONES_JSON vacía, como en Apps Sc
 
 Comportamientos de Diego portados tal cual (2c, para que él decida):
 
-- LIMPIAR_CAMA audita `LIMPIAR_CAMA_ARCHIVA` sin correo ni firma y con el **nombre del paciente** en el resumen; y
-  responde ok con una cama que no existe.
+- LIMPIAR_CAMA audita `LIMPIAR_CAMA_ARCHIVA` sin correo ni firma y con el **nombre del paciente** en el resumen
+  (desde el PR #48 el resumen se guarda cifrado); y responde ok con una cama que no existe.
 - INTERCAMBIAR_CAMAS no revisa que las camas estén ocupadas: con una libre mueve al paciente y deja la otra
   desocupada con STATUS_CAMA vacío (no «Libre»), y el hito de esa cama queda sin PATIENT_ID (escenario 03, paso 12).
 - GUARDAR_IDENTIFICACION borra el RUT y el diagnóstico si no vienen en `datos` (escenario 04, paso 6).
@@ -768,10 +768,46 @@ Comportamientos de Diego portados tal cual (2c, para que él decida):
 - GET_CAMA sin `idCama` responde `Cama "undefined" no encontrada.`; GET_ARCHIVADOS busca `q` sin quitar acentos (el
   buscador global sí los quita).
 - DESEGRESO_RESPALDO guarda en AUDIT_LOG la fila de archivo sin nombre ni RUT, pero con COD_PACIENTE (iniciales y
-  apellido).
+  apellido), diagnóstico y observaciones (desde el PR #48, cifrado).
+- INGRESAR_PACIENTE guarda `fechaIngreso` tal cual aunque no sea una fecha (y arma el código del paciente con ella);
+  una `horaIngreso` inválida se ignora y vale la hora actual (escenario 05, paso 10; no se valida, para no cambiar
+  qué acepta la pantalla).
 - El orden de GET_ARCHIVADOS, GET_BUSCAR_PACIENTE y GET_RUT_PREVIO usa `localeCompare`; Django lo aproxima (signos <
   dígitos < letras, sin acentos ni mayúsculas). Con fechas AAAA-MM-DD da lo mismo; con identificadores raros podría
   diferir en el desempate.
+
+### Revisión de seguridad del PR #48 (arreglos sobre 2c)
+
+Pruebas: `rce/api/pruebas/test_pacientes_revision.py` (una o más por punto); escenario de paridad
+`paridad/rce/2c/escenarios/05_revision.json` (12 pasos, grabado con el código de Diego).
+
+1. **Identidad cifrada en reposo al auditar y archivar:** `AUDIT_LOG.RESUMEN` y `ARCHIVO_PACIENTES.DESEGRESO_JSON`
+   entran a `rce.esquema.IDENTIDAD` y se cifran enteras (Fernet, como NOMBRE y RUT): cubre el nombre de
+   LIMPIAR_CAMA_ARCHIVA, COD_PACIENTE/diagnóstico/observaciones de DESEGRESO_RESPALDO, nombre y RUT de
+   COORD_CORRIGE_FICHA y el COD_HOSPITAL de la foto de desegreso. `repo` las descifra al leer: ninguna respuesta ni
+   paso de paridad cambia. Migración `rce/0005`: DESEGRESO_JSON pasa de JSON a texto y lo que ya estaba en claro se
+   cifra (repetible). Las firmas de esas dos hojas cambian, así el próximo traslado reescribe sus filas cifradas;
+   `rce_ensayo_traslado --inventados` sigue LIMPIO (9 comprobaciones). Costo: nadie busca ni cuenta por esas
+   columnas; GET_AUDITORIA (2i) tendrá que descifrar lo que muestre (filtrar por ACCION, fecha o PATIENT_ID en la
+   base, que siguen en claro).
+2. **GUARDAR_METAS bajo `con_candado`** (diferencia deliberada con Diego, que no lo usa): `repo.actualizar` reescribe
+   la fila entera de la cama y sin candado podía pisar un alta o un traslado simultáneo. Con el candado ocupado
+   responde LOCK_TIMEOUT; un error interno sale como `guardarMetasCama: <tipo>`.
+3. **Topes y tipos** (`rce/api/topes.py`, común a las familias): los topes valen también para los alias (`NOMBRE`,
+   `PAC_NOMBRE`, `RUT`, `ID_CAMA`, `DIAGNOSTICO`, `FIRMA_KINE`…) y para todo texto anidado (`metas`: tope de su clave
+   o el del campo; profundidad máxima 20). Los campos de texto (nombre, RUT, diagnósticos, motivos, firma, fechas,
+   `q`…) que llegan como número, booleano, objeto o lista son VALIDACION «El campo «x» debe ser texto.»; los ids de
+   cama aceptan texto o número. Diego aceptaría todo eso con `String()`. `fechaIngreso`/`horaIngreso` NO se validan
+   como fecha y hora: Diego acepta basura (comprobado en el oráculo, escenario 05) y se porta.
+4. **GET_ARCHIVADOS sin cargar la tabla entera:** la base filtra por FECHA_EGRESO cuando `desde`/`hasta` empiezan con
+   una fecha real (superconjunto exacto: luego se aplica la comparación de textos de Diego); el orden y `limite` se
+   deciden con ID_ARCHIVO y FECHA_EGRESO (sin descifrar); `q` descifra solo nombre, código y diagnósticos de lo que está
+   en rango; las filas enteras se bajan solo para lo que se responde. Costo anotado: **sin `limite`** Diego responde
+   todo el archivo, así que se bajan y descifran todas las filas en rango (contrato sin cambios).
+
+Decisiones de Manuel/Diego que se dejan tal cual (solo se listan): LIMPIAR_CAMA, DESEGRESAR, INTERCAMBIAR_CAMAS y
+MOVER_A_CAMA_VACIA no exigen sesión de coordinación; la firma de GUARDAR_HISTORIA_ENTREGA se toma del cliente;
+INGRESAR_PACIENTE no revisa si el RUT ya está activo en otra cama.
 
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).

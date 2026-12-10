@@ -131,6 +131,22 @@ def _texto_de_la_tabla(tabla: str) -> str:
         return json.dumps(cursor.fetchall(), default=str, ensure_ascii=False)
 
 
+def _valores_de_la_columna(tabla: str, columna: str) -> set:
+    """Los valores de una columna tal como están en la base (SQL directo), más lo que haya en x_crudo/x_desborde."""
+    conexion = connections[ALIAS]
+    with conexion.cursor() as cursor:
+        cursor.execute(f"SELECT {conexion.ops.quote_name(columna)}, x_crudo, x_desborde FROM {conexion.ops.quote_name(tabla)}")
+        filas = cursor.fetchall()
+    valores = set()
+    for valor, crudo, desborde in filas:
+        valores.add(str(valor))
+        for extra in (crudo, desborde):
+            extra = json.loads(extra) if isinstance(extra, str) else (extra or {})
+            if columna in extra:
+                valores.add(str(extra[columna]))
+    return valores
+
+
 def test_nombre_rut_y_ficha_quedan_cifrados_en_la_base(cargada, exportacion):
     for nombre, columnas in esquema.IDENTIDAD.items():
         if nombre not in exportacion.nombres():
@@ -138,8 +154,14 @@ def test_nombre_rut_y_ficha_quedan_cifrados_en_la_base(cargada, exportacion):
         guardado = _texto_de_la_tabla(esquema.hoja(nombre).tabla)
         for _, celdas in exportacion.hoja(nombre).filas:
             for columna in columnas:
-                if columna in celdas:
-                    assert str(celdas[columna]) not in guardado, f"{nombre}.{columna} en claro"
+                if columna not in celdas:
+                    continue
+                valor = str(celdas[columna])
+                if len(valor) >= 12:
+                    assert valor not in guardado, f"{nombre}.{columna} en claro"
+                else:   # un valor corto («ok», «estable») puede estar en otra columna o dentro de un cifrado
+                    assert valor not in _valores_de_la_columna(esquema.hoja(nombre).tabla, columna), \
+                        f"{nombre}.{columna} en claro"
     todo = "".join(_texto_de_la_tabla(h.tabla) for h in esquema.hojas().values())
     for en_claro in ("Ñandú", "Güemes", "99.990.", "9999001", "FICHA-INV", "Sin nombre", "cifrado-inventado"):
         assert en_claro not in todo, en_claro

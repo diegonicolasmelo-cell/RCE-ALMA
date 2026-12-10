@@ -59,7 +59,7 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 04_supervisiones_eventos | COORD_SUPERVISIONES (meses, anuladas, RUT de cama y archivo), COORD_CORREGIR_EVENTO (validaciones, madrugada, segunda corrección, anular) |
 | 05_pin | COORD_PIN_RESTABLECER (PIN del celular: diferencia deliberada) |
 
-## Cobertura de la familia 2c (4 escenarios, 78 pasos)
+## Cobertura de la familia 2c (5 escenarios, 90 pasos)
 
 | Escenario | Acciones |
 |---|---|
@@ -67,3 +67,4 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 02_ingreso_alta | INGRESAR_PACIENTE (validación, ocupada, edad, firma ajena, ingreso completo), DAR_ALTA (libre, con evoluciones y ventilador), DESEGRESAR (motivo, sin id, otro día, sin instantánea, desegreso, doble clic, cama ocupada por otro, activo en otra cama, al día siguiente) |
 | 03_traslados | INTERCAMBIAR_CAMAS (inexistente, dos ocupadas, con una libre), MOVER_A_CAMA_VACIA (origen libre, destino ocupado, inexistente, traslado), LIMPIAR_CAMA (con evoluciones, sin ellas, inexistente) |
 | 04_identificacion | GUARDAR_IDENTIFICACION (validaciones y guardado), GUARDAR_HISTORIA_ENTREGA (nombre y RUT en el texto, borrar), GUARDAR_METAS, CONFIRMAR_DISPOSITIVOS |
+| 05_revision | GET_ARCHIVADOS con los filtros que la base adelanta (fechas reales, prefijos, fechas fuera de tipo, empates, límite con q, límite negativo); INGRESAR_PACIENTE con fechaIngreso y horaIngreso basura (revisión del PR #48) |

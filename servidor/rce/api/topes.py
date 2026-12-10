@@ -1,0 +1,64 @@
+"""Revisión de la entrada de una acción antes de leer o escribir nada (reglas de la casa, revisiones de los PR #46 y
+#48): todo texto tiene largo máximo y un campo que espera texto no acepta otra cosa.
+
+- `topes`: {campo: largo máximo en unidades UTF-16}; un campo que no está usa `TOPE_GENERAL`. Se aplica a los alias
+  (`NOMBRE`, `PAC_NOMBRE`, `ID_CAMA`…) si se declaran, y a todo texto anidado (objetos y listas, a cualquier
+  profundidad), con el tope de su propia clave o, si no tiene, el del campo de primer nivel.
+- `solo_texto`: campos que tienen que ser texto si vienen (o null): un número, un booleano, un objeto o una lista
+  ahí es VALIDACION. Diego los pasaría por `String()`; es una diferencia deliberada.
+- `ids`: campos de identificador (cama, archivo…) que aceptan texto o número, pero no booleano, objeto ni lista.
+
+El mensaje nombra solo el campo de primer nivel (cortado a 40), nunca el valor."""
+from tens.formato import cortar_utf16, largo_utf16
+
+TOPE_GENERAL = 2000
+TOPE_CLAVE = 200        # el nombre de una clave anidada
+PROFUNDIDAD_MAX = 20
+VALIDACION = "VALIDACION"
+
+
+def _err(msg: str) -> dict:
+    return {"ok": False, "error": msg, "codigo": VALIDACION}
+
+
+def _excede(valor, tope: int, topes: dict, profundidad: int = 0) -> "str | None":
+    """'largo' si algún texto pasa su tope, 'profundo' si el anidamiento pasa PROFUNDIDAD_MAX; None si está bien."""
+    if isinstance(valor, str):
+        return "largo" if largo_utf16(valor) > tope else None
+    if isinstance(valor, (dict, list)) and profundidad >= PROFUNDIDAD_MAX:
+        return "profundo"
+    if isinstance(valor, dict):
+        for k, v in valor.items():
+            if largo_utf16(str(k)) > TOPE_CLAVE:
+                return "largo"
+            motivo = _excede(v, topes.get(k, tope), topes, profundidad + 1)
+            if motivo:
+                return motivo
+    elif isinstance(valor, list):
+        for v in valor:
+            motivo = _excede(v, tope, topes, profundidad + 1)
+            if motivo:
+                return motivo
+    return None
+
+
+def revisar(datos: dict, topes: dict, solo_texto=frozenset(), ids=frozenset()) -> "dict | None":
+    """El rechazo VALIDACION del primer campo que no pasa la revisión, o None si todo está bien."""
+    if not isinstance(datos, dict):
+        return None
+    for clave, valor in datos.items():
+        nombre = cortar_utf16(str(clave), 40)
+        if clave in solo_texto and valor is not None and not isinstance(valor, str):
+            return _err(f"El campo «{nombre}» debe ser texto.")
+        if clave in ids and valor is not None and (isinstance(valor, (bool, dict, list))
+                                                   or not isinstance(valor, (str, int, float))):
+            return _err(f"El campo «{nombre}» debe ser texto o número.")
+        tope = topes.get(clave, TOPE_GENERAL)
+        motivo = _excede(valor, tope, topes)
+        if motivo == "largo":
+            if isinstance(valor, str):
+                return _err(f"El campo «{nombre}» pasa de {tope} caracteres.")
+            return _err(f"El campo «{nombre}» trae un texto demasiado largo.")
+        if motivo == "profundo":
+            return _err(f"El campo «{nombre}» está anidado demasiado hondo.")
+    return None

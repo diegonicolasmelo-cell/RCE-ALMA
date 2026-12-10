@@ -37,7 +37,7 @@ registro_log = logging.getLogger("rce")
 
 KAPTUS_SERVIDOR_MAX = 200
 KAPTUS_CAMAS_PRUEBA = 2
-CANDADO = "rce"          # conLock de Diego: un solo candado para todo el script
+CANDADO = "movil"        # conLock de Diego: un solo candado para todo el script (el mismo de camas y equipos)
 ESPERA_CANDADO_S = 10    # tryLock(10000)
 
 # Lista cerrada de datos que puede traer un control (svc_kaptus.gs:36-57).

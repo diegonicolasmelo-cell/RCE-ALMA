@@ -1,0 +1,239 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2f",
+  "escenario": "02_buzon_aviso",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "notifs": [
+            {
+              "ID_NOTIF": "ntf-3",
+              "TS": "2026-12-09 20:00:00",
+              "FECHA": "2026-12-09",
+              "TIPO": "coord",
+              "TITULO": "📣 Aviso de coordinación",
+              "DETALLE": "Aviso inventado anterior",
+              "REF_CAMA": "",
+              "AUTOR": "MCC",
+              "ORIGEN_ID": ""
+            },
+            {
+              "ID_NOTIF": "ntf-2",
+              "TS": "2026-12-09 11:00:00",
+              "FECHA": "2026-12-09",
+              "TIPO": "nota",
+              "TITULO": "📌 Nota del turno — cama 1",
+              "DETALLE": "Nota clínica inventada",
+              "REF_CAMA": "1",
+              "AUTOR": "KU1",
+              "ORIGEN_ID": "CAMA_1_2026-12-09-Dia"
+            },
+            {
+              "ID_NOTIF": "ntf-1",
+              "TS": "2026-12-08 10:00:00",
+              "FECHA": "2026-12-08",
+              "TIPO": "version",
+              "TITULO": "🚀 Se publicó la versión inventada",
+              "DETALLE": "",
+              "REF_CAMA": "",
+              "AUTOR": "",
+              "ORIGEN_ID": "v:inventada"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "notifs": [
+            {
+              "ID_NOTIF": "ntf-3",
+              "TS": "2026-12-09 20:00:00",
+              "FECHA": "2026-12-09",
+              "TIPO": "coord",
+              "TITULO": "📣 Aviso de coordinación",
+              "DETALLE": "Aviso inventado anterior",
+              "REF_CAMA": "",
+              "AUTOR": "MCC",
+              "ORIGEN_ID": ""
+            },
+            {
+              "ID_NOTIF": "ntf-2",
+              "TS": "2026-12-09 11:00:00",
+              "FECHA": "2026-12-09",
+              "TIPO": "nota",
+              "TITULO": "📌 Nota del turno — cama 1",
+              "DETALLE": "Nota clínica inventada",
+              "REF_CAMA": "1",
+              "AUTOR": "KU1",
+              "ORIGEN_ID": "CAMA_1_2026-12-09-Dia"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "notifs": [
+            {
+              "ID_NOTIF": "ntf-3",
+              "TS": "2026-12-09 20:00:00",
+              "FECHA": "2026-12-09",
+              "TIPO": "coord",
+              "TITULO": "📣 Aviso de coordinación",
+              "DETALLE": "Aviso inventado anterior",
+              "REF_CAMA": "",
+              "AUTOR": "MCC",
+              "ORIGEN_ID": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "notifs": [
+            {
+              "ID_NOTIF": "ntf-3",
+              "TS": "2026-12-09 20:00:00",
+              "FECHA": "2026-12-09",
+              "TIPO": "coord",
+              "TITULO": "📣 Aviso de coordinación",
+              "DETALLE": "Aviso inventado anterior",
+              "REF_CAMA": "",
+              "AUTOR": "MCC",
+              "ORIGEN_ID": ""
+            },
+            {
+              "ID_NOTIF": "ntf-2",
+              "TS": "2026-12-09 11:00:00",
+              "FECHA": "2026-12-09",
+              "TIPO": "nota",
+              "TITULO": "📌 Nota del turno — cama 1",
+              "DETALLE": "Nota clínica inventada",
+              "REF_CAMA": "1",
+              "AUTOR": "KU1",
+              "ORIGEN_ID": "CAMA_1_2026-12-09-Dia"
+            },
+            {
+              "ID_NOTIF": "ntf-1",
+              "TS": "2026-12-08 10:00:00",
+              "FECHA": "2026-12-08",
+              "TIPO": "version",
+              "TITULO": "🚀 Se publicó la versión inventada",
+              "DETALLE": "",
+              "REF_CAMA": "",
+              "AUTOR": "",
+              "ORIGEN_ID": "v:inventada"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave.",
+        "codigo": "NO_AUTORIZADO"
+      }
+    },
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave.",
+        "codigo": "NO_AUTORIZADO"
+      }
+    },
+    {"respuesta":{"ok":true,"data":{"token":"«id»","firma":"MCC","minutos":30,"debeCambiarClave":false}}},
+    {"respuesta":{"ok":false,"error":"Escribe el aviso antes de publicarlo.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"El aviso es muy largo (máximo 500 caracteres).","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":true,"data":{"id":"ntf_«id»"}}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "notifs": [
+            {
+              "ID_NOTIF": "ntf_«id»",
+              "TS": "2026-12-10 12:05:00",
+              "FECHA": "2026-12-10",
+              "TIPO": "coord",
+              "TITULO": "📣 Aviso de coordinación",
+              "DETALLE": "Reunión de equipo inventada el viernes a las 14:00",
+              "REF_CAMA": "",
+              "AUTOR": "MCC",
+              "ORIGEN_ID": ""
+            },
+            {
+              "ID_NOTIF": "ntf-3",
+              "TS": "2026-12-09 20:00:00",
+              "FECHA": "2026-12-09",
+              "TIPO": "coord",
+              "TITULO": "📣 Aviso de coordinación",
+              "DETALLE": "Aviso inventado anterior",
+              "REF_CAMA": "",
+              "AUTOR": "MCC",
+              "ORIGEN_ID": ""
+            },
+            {
+              "ID_NOTIF": "ntf-2",
+              "TS": "2026-12-09 11:00:00",
+              "FECHA": "2026-12-09",
+              "TIPO": "nota",
+              "TITULO": "📌 Nota del turno — cama 1",
+              "DETALLE": "Nota clínica inventada",
+              "REF_CAMA": "1",
+              "AUTOR": "KU1",
+              "ORIGEN_ID": "CAMA_1_2026-12-09-Dia"
+            },
+            {
+              "ID_NOTIF": "ntf-1",
+              "TS": "2026-12-08 10:00:00",
+              "FECHA": "2026-12-08",
+              "TIPO": "version",
+              "TITULO": "🚀 Se publicó la versión inventada",
+              "DETALLE": "",
+              "REF_CAMA": "",
+              "AUTOR": "",
+              "ORIGEN_ID": "v:inventada"
+            }
+          ]
+        }
+      }
+    },
+    {"respuesta":{"ok":true,"data":{"id":"ntf_«id»"}},"nota":"RUT: Django rechaza"},
+    {"respuesta":{"ok":true,"data":{"id":"ntf_«id»"}},"nota":"nombre completo de un internado: Django rechaza"},
+    {"respuesta":{"ok":true,"data":{"id":"ntf_«id»"}},"nota":"código: Django rechaza"}
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_ENTRADA","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord1","PATIENT_ID":"","RESUMEN":"entró al modo coordinación"}
+      ],
+      "NOTIFICACIONES": [
+        {"ID_NOTIF":"ntf-1","TS":"2026-12-08 10:00:00","FECHA":"2026-12-08","TIPO":"version","TITULO":"🚀 Se publicó la versión inventada","DETALLE":"","REF_CAMA":"","AUTOR":"","ORIGEN_ID":"v:inventada"},
+        {"ID_NOTIF":"ntf-2","TS":"2026-12-09 11:00:00","FECHA":"2026-12-09","TIPO":"nota","TITULO":"📌 Nota del turno — cama 1","DETALLE":"Nota clínica inventada","REF_CAMA":"1","AUTOR":"KU1","ORIGEN_ID":"CAMA_1_2026-12-09-Dia"},
+        {"ID_NOTIF":"ntf-3","TS":"2026-12-09 20:00:00","FECHA":"2026-12-09","TIPO":"coord","TITULO":"📣 Aviso de coordinación","DETALLE":"Aviso inventado anterior","REF_CAMA":"","AUTOR":"MCC","ORIGEN_ID":""},
+        {"ID_NOTIF":"ntf_«id»","TS":"2026-12-10 12:05:00","FECHA":"2026-12-10","TIPO":"coord","TITULO":"📣 Aviso de coordinación","DETALLE":"Reunión de equipo inventada el viernes a las 14:00","REF_CAMA":"","AUTOR":"MCC","ORIGEN_ID":""},
+        {"ID_NOTIF":"ntf_«id»","TS":"2026-12-10 12:06:00","FECHA":"2026-12-10","TIPO":"coord","TITULO":"📣 Aviso de coordinación","DETALLE":"Revisar al paciente 12.345.678-5 inventado","REF_CAMA":"","AUTOR":"MCC","ORIGEN_ID":""},
+        {"ID_NOTIF":"ntf_«id»","TS":"2026-12-10 12:07:00","FECHA":"2026-12-10","TIPO":"coord","TITULO":"📣 Aviso de coordinación","DETALLE":"Ojo con paciente inventado uno en la cama 1","REF_CAMA":"","AUTOR":"MCC","ORIGEN_ID":""},
+        {"ID_NOTIF":"ntf_«id»","TS":"2026-12-10 12:08:00","FECHA":"2026-12-10","TIPO":"coord","TITULO":"📣 Aviso de coordinación","DETALLE":"Revisar PIU-01 hoy","REF_CAMA":"","AUTOR":"MCC","ORIGEN_ID":""}
+      ]
+    },
+    "propiedades": {}
+  }
+}

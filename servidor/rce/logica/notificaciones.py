@@ -15,9 +15,9 @@ from .dispositivos import dias_js, estado_dispositivos, sumar_dias_iso, vent_nom
 NOVEDADES = json.loads((Path(__file__).with_name("novedades.json")).read_text(encoding="utf-8"))["novedades"]
 
 
-def notif_registrar(n: dict, ahora) -> "str | None":
+def notif_registrar(n: dict, ahora, *, estricto: bool = False) -> "str | None":
     """notifRegistrar: agrega una fila y devuelve su ID, o None si faltan tipo/título o si ya hay una idéntica con
-    el mismo origen."""
+    el mismo origen. Con `estricto` (COORD_AVISO, familia 2f) un fallo de escritura se propaga en vez de tragarse."""
     try:
         tipo = js.recortar(s(n.get("tipo")))
         titulo = js.recortar(s(n.get("titulo")))
@@ -36,6 +36,8 @@ def notif_registrar(n: dict, ahora) -> "str | None":
         repo.insertar("NOTIFICACIONES", fila)
         return fila["ID_NOTIF"]
     except Exception:  # noqa: BLE001 — como Diego: el buzón nunca rompe a quien lo llama
+        if estricto:
+            raise
         return None
 
 
@@ -193,3 +195,33 @@ def alertas_unidad(fecha, ahora) -> list:
     except Exception:  # noqa: BLE001 — una campana rota no puede tumbar el arranque
         pass
     return alertas
+
+
+# --- COORD_AVISO (familia 2f) --------------------------------------------------------------------------------------
+
+def coord_aviso(datos: dict, ahora) -> dict:
+    """coordAviso: aviso de coordinación al buzón del equipo (exige la sesión de coordinación dentro de la acción).
+
+    Además de Diego: corre bajo `con_candado` con la escritura sin tragar el error (Diego no toma candado y su
+    notifRegistrar se traga el fallo), y rechaza un aviso que parezca traer la identidad de un paciente
+    (`identidad_texto`, filtro de mejor esfuerzo): NOTIFICACIONES.DETALLE va en claro."""
+    from . import coordinacion, identidad_texto
+    from .camas import VALIDACION, con_candado, err, ok
+    ses = coordinacion.exigir_sesion(s(datos.get("token")), ahora)
+    if not ses.get("ok"):
+        return err(js.o(ses.get("error"), "Publicar un aviso requiere sesión de coordinación: entra en la pestaña 🔐 y "
+                                          "vuelve a intentarlo."), coordinacion.NO_AUTORIZADO)
+    texto = js.recortar(s(datos.get("texto")))
+    if not texto:
+        return err("Escribe el aviso antes de publicarlo.", VALIDACION)
+    if largo_utf16(texto) > 500:
+        return err("El aviso es muy largo (máximo 500 caracteres).", VALIDACION)
+
+    def escribir():
+        if identidad_texto.tiene_identidad(texto, ahora):
+            return err("El aviso no puede llevar el nombre, el RUT ni el código de un paciente: el buzón se lee en "
+                       "claro. Nombra la cama.", VALIDACION)
+        id_ = notif_registrar({"tipo": "coord", "titulo": "📣 Aviso de coordinación", "detalle": texto,
+                               "autor": s(ses.get("firma"))}, ahora, estricto=True)
+        return ok({"id": id_}) if id_ else err("No se pudo registrar el aviso.", "INTERNO")
+    return con_candado("coordAviso", escribir)

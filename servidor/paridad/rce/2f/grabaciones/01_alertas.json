@@ -1,0 +1,548 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2f",
+  "escenario": "01_alertas",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "alertas": [
+            {"nivel":"rojo","icono":"🌫️","cama":"1","ir":"cama","titulo":"HME vencido (06-12)","detalle":"rótulo 05-12"},
+            {
+              "nivel": "rojo",
+              "icono": "🫁",
+              "cama": "1",
+              "ir": "tablero",
+              "titulo": "Paciente en VM sin ventilador asignado",
+              "detalle": "el tablero de equipos no tiene ninguno en esta cama"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "🛡️",
+              "cama": "2",
+              "ir": "cama",
+              "titulo": "Filtro HEPA vencido (07-12)",
+              "detalle": "rótulo 05-12"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "➿",
+              "cama": "2",
+              "ir": "cama",
+              "titulo": "Sonda de aspiración vencido (03-12)",
+              "detalle": "rótulo 01-12"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "🛠️",
+              "cama": "",
+              "ir": "tablero",
+              "titulo": "Mantención vencida — PB 1",
+              "detalle": "programada para el 01-12 (hace 9 días)"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "📋",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "MRC-ss pendiente",
+              "detalle": "paciente cooperador sin medición en el episodio — evaluable desde ya"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "📋",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "FSS-ICU sin re-evaluar (hace 9 días)",
+              "detalle": "última 30 el 01-12"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "🫁",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "Pendiente medir pimometría (soporte 10 cmH2O)",
+              "detalle": "destete prolongado: 3 PVE fracasadas — orienta por qué no baja el soporte y si requiere rehabilitación pulmonar"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "🛏️",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "Evoluciones de un paciente anterior sin archivar (1)",
+              "detalle": "la cama rotó sin dar el alta — dar el alta pendiente o correr repararEvolucionesAjenas"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "🛠️",
+              "cama": "",
+              "ir": "tablero",
+              "titulo": "Mantención por vencer — Vela 2",
+              "detalle": "programada para el 14-12 (en 4 días)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "alertas": [
+            {"nivel":"rojo","icono":"🌫️","cama":"1","ir":"cama","titulo":"HME vencido (06-12)","detalle":"rótulo 05-12"},
+            {
+              "nivel": "rojo",
+              "icono": "🫁",
+              "cama": "1",
+              "ir": "tablero",
+              "titulo": "Paciente en VM sin ventilador asignado",
+              "detalle": "el tablero de equipos no tiene ninguno en esta cama"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "🛡️",
+              "cama": "2",
+              "ir": "cama",
+              "titulo": "Filtro HEPA vencido (07-12)",
+              "detalle": "rótulo 05-12"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "➿",
+              "cama": "2",
+              "ir": "cama",
+              "titulo": "Sonda de aspiración vencido (03-12)",
+              "detalle": "rótulo 01-12"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "🛠️",
+              "cama": "",
+              "ir": "tablero",
+              "titulo": "Mantención vencida — PB 1",
+              "detalle": "programada para el 01-12 (hace 9 días)"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "📋",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "MRC-ss pendiente",
+              "detalle": "paciente cooperador sin medición en el episodio — evaluable desde ya"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "📋",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "FSS-ICU sin re-evaluar (hace 9 días)",
+              "detalle": "última 30 el 01-12"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "🫁",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "Pendiente medir pimometría (soporte 10 cmH2O)",
+              "detalle": "destete prolongado: 3 PVE fracasadas — orienta por qué no baja el soporte y si requiere rehabilitación pulmonar"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "🛏️",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "Evoluciones de un paciente anterior sin archivar (1)",
+              "detalle": "la cama rotó sin dar el alta — dar el alta pendiente o correr repararEvolucionesAjenas"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "🛠️",
+              "cama": "",
+              "ir": "tablero",
+              "titulo": "Mantención por vencer — Vela 2",
+              "detalle": "programada para el 14-12 (en 4 días)"
+            }
+          ]
+        }
+      },
+      "nota": "sin fecha: hoy"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "alertas": [
+            {"nivel":"rojo","icono":"🌫️","cama":"1","ir":"cama","titulo":"HME vencido (06-12)","detalle":"rótulo 05-12"},
+            {
+              "nivel": "rojo",
+              "icono": "➿",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "Sonda de aspiración vencido (11-12)",
+              "detalle": "rótulo 09-12"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "🫁",
+              "cama": "1",
+              "ir": "tablero",
+              "titulo": "Paciente en VM sin ventilador asignado",
+              "detalle": "el tablero de equipos no tiene ninguno en esta cama"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "🛡️",
+              "cama": "2",
+              "ir": "cama",
+              "titulo": "Filtro HEPA vencido (07-12)",
+              "detalle": "rótulo 05-12"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "➿",
+              "cama": "2",
+              "ir": "cama",
+              "titulo": "Sonda de aspiración vencido (03-12)",
+              "detalle": "rótulo 01-12"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "🛠️",
+              "cama": "",
+              "ir": "tablero",
+              "titulo": "Mantención vencida — Vela 2",
+              "detalle": "programada para el 14-12 (hace 6 días)"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "🛠️",
+              "cama": "",
+              "ir": "tablero",
+              "titulo": "Mantención vencida — PB 1",
+              "detalle": "programada para el 01-12 (hace 19 días)"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "📋",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "MRC-ss pendiente",
+              "detalle": "paciente cooperador sin medición en el episodio — evaluable desde ya"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "📋",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "FSS-ICU sin re-evaluar (hace 19 días)",
+              "detalle": "última 30 el 01-12"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "🫁",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "Pendiente medir pimometría (soporte 10 cmH2O)",
+              "detalle": "destete prolongado: 3 PVE fracasadas — orienta por qué no baja el soporte y si requiere rehabilitación pulmonar"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "🛏️",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "Evoluciones de un paciente anterior sin archivar (1)",
+              "detalle": "la cama rotó sin dar el alta — dar el alta pendiente o correr repararEvolucionesAjenas"
+            }
+          ]
+        }
+      },
+      "nota": "otro día"
+    },
+    {"respuesta":{"_config":{"FREC_HME_DIAS":"9","PIMO_PS_MAX":"8"}}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "alertas": [
+            {
+              "nivel": "rojo",
+              "icono": "🫁",
+              "cama": "1",
+              "ir": "tablero",
+              "titulo": "Paciente en VM sin ventilador asignado",
+              "detalle": "el tablero de equipos no tiene ninguno en esta cama"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "🛡️",
+              "cama": "2",
+              "ir": "cama",
+              "titulo": "Filtro HEPA vencido (07-12)",
+              "detalle": "rótulo 05-12"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "➿",
+              "cama": "2",
+              "ir": "cama",
+              "titulo": "Sonda de aspiración vencido (03-12)",
+              "detalle": "rótulo 01-12"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "🛠️",
+              "cama": "",
+              "ir": "tablero",
+              "titulo": "Mantención vencida — PB 1",
+              "detalle": "programada para el 01-12 (hace 9 días)"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "📋",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "MRC-ss pendiente",
+              "detalle": "paciente cooperador sin medición en el episodio — evaluable desde ya"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "📋",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "FSS-ICU sin re-evaluar (hace 9 días)",
+              "detalle": "última 30 el 01-12"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "🛏️",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "Evoluciones de un paciente anterior sin archivar (1)",
+              "detalle": "la cama rotó sin dar el alta — dar el alta pendiente o correr repararEvolucionesAjenas"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "🛠️",
+              "cama": "",
+              "ir": "tablero",
+              "titulo": "Mantención por vencer — Vela 2",
+              "detalle": "programada para el 14-12 (en 4 días)"
+            }
+          ]
+        }
+      },
+      "nota": "otra CONFIG"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "alertas": [
+            {
+              "nivel": "rojo",
+              "icono": "🫁",
+              "cama": "1",
+              "ir": "tablero",
+              "titulo": "Paciente en VM sin ventilador asignado",
+              "detalle": "el tablero de equipos no tiene ninguno en esta cama"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "🛡️",
+              "cama": "2",
+              "ir": "cama",
+              "titulo": "Filtro HEPA vencido (07-12)",
+              "detalle": "rótulo 05-12"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "➿",
+              "cama": "2",
+              "ir": "cama",
+              "titulo": "Sonda de aspiración vencido (03-12)",
+              "detalle": "rótulo 01-12"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "🛠️",
+              "cama": "",
+              "ir": "tablero",
+              "titulo": "Mantención vencida — PB 1",
+              "detalle": "programada para el 01-12 (hace 9 días)"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "📋",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "MRC-ss pendiente",
+              "detalle": "paciente cooperador sin medición en el episodio — evaluable desde ya"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "📋",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "FSS-ICU sin re-evaluar (hace 9 días)",
+              "detalle": "última 30 el 01-12"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "🛏️",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "Evoluciones de un paciente anterior sin archivar (1)",
+              "detalle": "la cama rotó sin dar el alta — dar el alta pendiente o correr repararEvolucionesAjenas"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "🛠️",
+              "cama": "",
+              "ir": "tablero",
+              "titulo": "Mantención por vencer — Vela 2",
+              "detalle": "programada para el 14-12 (en 4 días)"
+            }
+          ]
+        }
+      },
+      "nota": "Diego corta a 10; Django rechaza"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "alertas": [
+            {"nivel":"rojo","icono":"🌫️","cama":"1","ir":"cama","titulo":"HME vencido (13-12)","detalle":"rótulo 05-12"},
+            {
+              "nivel": "rojo",
+              "icono": "➿",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "Sonda de aspiración vencido (11-12)",
+              "detalle": "rótulo 09-12"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "🫁",
+              "cama": "1",
+              "ir": "tablero",
+              "titulo": "Paciente en VM sin ventilador asignado",
+              "detalle": "el tablero de equipos no tiene ninguno en esta cama"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "🛡️",
+              "cama": "2",
+              "ir": "cama",
+              "titulo": "Filtro HEPA vencido (07-12)",
+              "detalle": "rótulo 05-12"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "➿",
+              "cama": "2",
+              "ir": "cama",
+              "titulo": "Sonda de aspiración vencido (03-12)",
+              "detalle": "rótulo 01-12"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "🛠️",
+              "cama": "",
+              "ir": "tablero",
+              "titulo": "Mantención vencida — Vela 2",
+              "detalle": "programada para el 14-12 (hace 26316 días)"
+            },
+            {
+              "nivel": "rojo",
+              "icono": "🛠️",
+              "cama": "",
+              "ir": "tablero",
+              "titulo": "Mantención vencida — PB 1",
+              "detalle": "programada para el 01-12 (hace 26329 días)"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "📋",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "MRC-ss pendiente",
+              "detalle": "paciente cooperador sin medición en el episodio — evaluable desde ya"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "📋",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "FSS-ICU sin re-evaluar (hace 26329 días)",
+              "detalle": "última 30 el 01-12"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "🛏️",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "Evoluciones de un paciente anterior sin archivar (1)",
+              "detalle": "la cama rotó sin dar el alta — dar el alta pendiente o correr repararEvolucionesAjenas"
+            }
+          ]
+        }
+      },
+      "nota": "futuro absurdo"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "alertas": [
+            {
+              "nivel": "rojo",
+              "icono": "🫁",
+              "cama": "1",
+              "ir": "tablero",
+              "titulo": "Paciente en VM sin ventilador asignado",
+              "detalle": "el tablero de equipos no tiene ninguno en esta cama"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "📋",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "MRC-ss pendiente",
+              "detalle": "paciente cooperador sin medición en el episodio — evaluable desde ya"
+            },
+            {
+              "nivel": "ambar",
+              "icono": "🛏️",
+              "cama": "1",
+              "ir": "cama",
+              "titulo": "Evoluciones de un paciente anterior sin archivar (1)",
+              "detalle": "la cama rotó sin dar el alta — dar el alta pendiente o correr repararEvolucionesAjenas"
+            }
+          ]
+        }
+      },
+      "nota": "no es texto"
+    },
+    {
+      "respuesta": {"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"},
+      "nota": "sin token"
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"},
+        {"CLAVE":"FREC_HME_DIAS","VALOR":"9"},
+        {"CLAVE":"PIMO_PS_MAX","VALOR":"8"}
+      ],
+      "AUDIT_LOG": [],
+      "NOTIFICACIONES": []
+    },
+    "propiedades": {}
+  }
+}

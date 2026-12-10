@@ -209,38 +209,13 @@ def ingreso_escrito(d) -> bool:
     return re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", s(d.get("PAC_FECHA_INGRESO") if d else "")) is not None
 
 
-# --- Evolución previa (obtenerEvolucionPrevia) ---------------------------------------------------------------------
+# --- Evolución previa: la de la parte 1 (evoluciones_lectura.obtener_evolucion_previa) -------------------------------
 
 def evolucion_previa(turno_key, evos: list):
-    """La evolución inmediatamente anterior de la cama (con `_PREVIA_DIA` y `_VFON_HORAS`, como Diego), o None."""
-    objetivo = js.texto(turno_key)
-    mejor = mejor_dia = None
-    mejor_k = mejor_dia_k = ""
-    for e in evos:
-        k = s(e.get("TURNO_KEY"))
-        if not k or not js.menor(k, objetivo):
-            continue
-        if js.menor(mejor_k, k):
-            mejor, mejor_k = e, k
-        if k.endswith("-Dia") and js.menor(mejor_dia_k, k):
-            mejor_dia, mejor_dia_k = e, k
-    if mejor is not None and mejor_dia is not None and mejor_dia_k != mejor_k:
-        mejor["_PREVIA_DIA"] = mejor_dia
-    if mejor is not None:
-        orden = sorted((s(e.get("TURNO_KEY")) for e in evos if s(e.get("TURNO_KEY")) and js.menor(s(e.get("TURNO_KEY")), objetivo)),
-                       reverse=True)
-        por_key = {s(e.get("TURNO_KEY")): e for e in evos}
-        racha = 0
-        for k in orden:
-            e2 = por_key.get(k)
-            if e2 is not None and (js.texto(e2.get("VENT_MODO")) == "Válvula de fonación"
-                                   or js.texto(e2.get("VENT_MODO_FINAL")) == "Válvula de fonación"
-                                   or es_verdadero(e2.get("VFON_USADA"))):
-                racha += 1
-            else:
-                break
-        mejor["_VFON_HORAS"] = racha * 12
-    return mejor
+    """El objeto de obtenerEvolucionPrevia (con `_PREVIA_DIA` y `_VFON_HORAS`), o None."""
+    from .evoluciones_lectura import obtener_evolucion_previa
+    r = obtener_evolucion_previa(None, turno_key, evos)
+    return r["data"] if r.get("ok") else None
 
 
 # --- Dispositivos (fechas editadas en la tarjeta) ------------------------------------------------------------------

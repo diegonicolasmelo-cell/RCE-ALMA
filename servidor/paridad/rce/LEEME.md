@@ -68,3 +68,11 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 03_traslados | INTERCAMBIAR_CAMAS (inexistente, dos ocupadas, con una libre), MOVER_A_CAMA_VACIA (origen libre, destino ocupado, inexistente, traslado), LIMPIAR_CAMA (con evoluciones, sin ellas, inexistente) |
 | 04_identificacion | GUARDAR_IDENTIFICACION (validaciones y guardado), GUARDAR_HISTORIA_ENTREGA (nombre y RUT en el texto, borrar), GUARDAR_METAS, CONFIRMAR_DISPOSITIVOS |
 | 05_revision | GET_ARCHIVADOS con los filtros que la base adelanta (fechas reales, prefijos, fechas fuera de tipo, empates, límite con q, límite negativo); INGRESAR_PACIENTE con fechaIngreso y horaIngreso basura (revisión del PR #48) |
+
+## Cobertura de la familia 2d, parte 1 (3 escenarios `1_*`, 62 pasos; base `_comun_1.json`)
+
+| Escenario | Acciones |
+|---|---|
+| 1_lecturas | GET_EVOLUCION (sin turno, por clave, por episodio con espacios e id numérico, archivada, ambigua, inexistente, sin sesión), GET_EVOLUCION_PREVIA (previa de Día, racha de válvula de fonación, sin turno), GET_EVOLUCIONES_RECIENTES (límites 2, sin límite, «abc», -1, «3», 0), GET_EVOS_DEL_DIA, GET_REINTUB_N |
+| 1_evo_turno | GET_EVO_TURNO: cama rotada, previa, pronación abierta y su cierre con supino, controles y eventos del celular del turno, cama sin evoluciones, episodio solo con eventos, sin turno, token desconocido |
+| 1_plantillas | GET_PLANTILLAS, PLANTILLA_GUARDAR (validaciones, comodines, crear, editar, ajena, inexistente, de la unidad sin y con sesión de coordinación), PLANTILLA_RETIRAR (inexistente, ajena, propia, de la unidad sin y con sesión) |

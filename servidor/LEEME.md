@@ -809,6 +809,57 @@ Decisiones de Manuel/Diego que se dejan tal cual (solo se listan): LIMPIAR_CAMA,
 MOVER_A_CAMA_VACIA no exigen sesión de coordinación; la firma de GUARDAR_HISTORIA_ENTREGA se toma del cliente;
 INGRESAR_PACIENTE no revisa si el RUT ya está activo en otra cama.
 
+### Familia 2d, parte 1: lecturas de evoluciones y plantillas (9 de 11 acciones)
+
+`rce/api/acciones/evoluciones_lectura.py` (registro) sobre `rce/logica/evoluciones_lectura.py` (lo nuevo:
+`_ubicarEvolucionDeTurno`, `obtenerEvolucion`, `obtenerEvolucionPrevia`, `obtenerEvoTurno`,
+`obtenerEvolucionesRecientes`, `_pronoAbiertoTS`, `contarReintubaciones` de svc_evoluciones.gs),
+`rce/logica/plantillas.py` (`plantillaGuardar`, `plantillaDesactivar`, `_plantComodinesMalos` de svc_plantillas.gs) y
+`rce/logica/evoluciones.py` (GET_EVOS_DEL_DIA y GET_PLANTILLAS, portados en 2a para GET_BOOT). Acciones: GET_EVOLUCION,
+GET_EVO_TURNO, GET_EVOLUCION_PREVIA, GET_EVOLUCIONES_RECIENTES, GET_EVOS_DEL_DIA, GET_REINTUB_N, GET_PLANTILLAS,
+PLANTILLA_GUARDAR, PLANTILLA_RETIRAR. GUARDAR_EVOLUCION y ANULAR_EVENTO son la parte 2 (otro PR); la parte 2 puede
+reutilizar `obtener_evolucion_previa`, `prono_abierto_ts` y `ubicar_evolucion_de_turno`. Paridad:
+`servidor/paridad/rce/2d/` escenarios `1_*` (3 escenarios, 62 pasos; base `_comun_1.json`). Pruebas propias:
+`rce/api/pruebas/test_evoluciones_lectura.py`.
+
+Decisiones tomadas sin preguntar (2d-1):
+
+1. **Registro de accesos (6.3):** GET_EVOLUCION, GET_EVO_TURNO, GET_EVOLUCION_PREVIA, GET_EVOLUCIONES_RECIENTES y
+   GET_EVOS_DEL_DIA van con `identidad`: entregan evoluciones con PAC_NOMBRE y COD_PACIENTE (también la `_PREVIA_DIA`
+   anidada). Sin PATIENT_ID, `sin-pid:evo:<cama>`. GET_REINTUB_N (solo cuentas por PATIENT_ID) y las plantillas, no.
+2. **Topes y tipos** (`rce/api/topes.py`): `turnoKey` 30, `patientId` 80, `fecha` 30, `limite` 20, `dueno` 100,
+   `caso` 100, `nombre` 200, `cuerpo` 10 000 (los topes de Diego, 15/40/4000 después de recortar, siguen debajo con sus
+   mensajes), `token` 200; textos que llegan con otro tipo son VALIDACION; `idCama`, `id` y `limite` aceptan texto o
+   número. `pids` tiene que ser una lista (o faltar / null) de textos o números, a lo más 1000 (Diego: un texto cae en
+   «pids.map is not a function», INTERNO). Ningún escenario de paridad cambia.
+3. **Candado:** PLANTILLA_GUARDAR y PLANTILLA_RETIRAR bajo el candado de escritura del RCE (Diego usa `conLock`);
+   ocupado → LOCK_TIMEOUT sin escribir ni auditar. Las lecturas no lo toman, como Diego.
+4. **Filtro en la base:** Diego baja una columna (o la hoja entera en `_ubicarEvolucionDeTurno`) y filtra en memoria;
+   aquí la base adelanta un superconjunto exacto (la celda contiene el valor buscado, o la columna quedó vacía porque
+   la celda vive en `x_crudo`/`x_desborde`, p. ej. un ID_CAMA numérico) y luego se aplica la comparación de Diego
+   (`String(celda).trim() === valor`); solo se bajan enteras las filas que calzan. Los controles y eventos del celular
+   de GET_EVO_TURNO se leen así (una sola vez: Diego lee los controles dos veces sin escrituras de por medio) en vez de
+   con `kaptus_lote.controles_de_episodio`, que baja la hoja entera. GET_REINTUB_N filtra por PATIENT_ID en la base de
+   a 500. El orden `localeCompare` de TURNO_KEY (recientes, pronación) se aproxima con el orden de textos: con claves
+   AAAA-MM-DD-Dia|Noche da lo mismo. Pendiente que no es de esta parte: GET_EVOS_DEL_DIA (2a) sigue bajando la
+   columna TURNO_KEY entera y PROCEDIMIENTOS entera.
+5. Paridad: la única diferencia declarada (`paridad/rce/2d/diferencias.json`) es la de 2b: la fila COORD_ENTRADA del
+   paso 0 de `1_plantillas` lleva el correo del kine en USUARIO_EMAIL. El oráculo no necesitó cambios.
+
+Comportamientos de Diego portados tal cual (2d-1, para que él decida):
+
+- PLANTILLA_GUARDAR y PLANTILLA_RETIRAR toman la firma dueña del cliente (`dueno`), no de la sesión: cualquier kine
+  con sesión puede crear, editar o retirar plantillas a nombre de otra firma (Diego: «la firma es la misma confianza
+  con la que se firma la evolución»). Retirar una de la UNIDAD guarda ACTUALIZADO_POR = `dueno` o «coordinacion»,
+  no la firma de la sesión de coordinación.
+- `{}` cuenta como comodín desconocido («Comodín desconocido: {}»); `{ plan }` y `{Dia}` valen (se recortan y pasan a
+  minúsculas).
+- GET_EVOLUCION_PREVIA sin `turnoKey` compara contra el texto «undefined» y devuelve la última evolución de la cama;
+  GET_EVOLUCIONES_RECIENTES con `limite` 0 vale 14 (`|| 14`), con `"abc"` devuelve `[]` y con -1 todas menos la
+  última (`slice`).
+- GET_EVO_TURNO sin `patientId` toma la primera fila del turno aunque sea de otro episodio (cama rotada) y entonces no
+  trae lo del celular; la previa y la pronación se leen por cama, no por episodio (decisión de Diego del 6-ago-2026).
+
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).
 2. **Dos horas por registro:** `recibido_en` (primera recepción, viaja en `recibidoEn`) y `cursor_en` (cuándo lo guardó este servidor; ordena la bajada y sale en `hasta`). En esta etapa valen lo mismo.

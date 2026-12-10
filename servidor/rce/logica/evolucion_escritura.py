@@ -1,5 +1,6 @@
 """Escritura de la evolución del turno: porte de `guardarEvolucion` y `anularEvento` (v2/svc_evoluciones.gs, commit de
-Diego 499358a), con `_ubicarFilaGuardado`, `_ubicarEvolucionDeTurno`, `_pronoSellarCiclo` y `_pronoAbiertoTS`.
+Diego 499358a), con `_ubicarFilaGuardado` y `_pronoSellarCiclo`. `_ubicarEvolucionDeTurno`, `_pronoAbiertoTS` y
+`obtenerEvolucionPrevia` son las de la parte 1 (`evoluciones_lectura.py`).
 
 Todo corre bajo `con_candado`: la evolución, la cama, los procedimientos, el timeline, las evaluaciones, la
 reintubación y la notificación se guardan todas o ninguna (en Apps Script lo que alcanzó a escribirse antes de un
@@ -22,6 +23,7 @@ from .evolucion_comun import (EVO, cama_completa, calcular_respiratorio, disp_ap
                               evolucion_previa, ingreso_escrito, ktm_cantidad, s, sync_cama_desde_evolucion,
                               ts_evento_turno, ts_fecha, ts_hora, validar_payload_evolucion, validar_transicion_va,
                               vm_por_horas)
+from .evoluciones_lectura import prono_abierto_ts, ubicar_evolucion_de_turno
 from .evolucion_efectos import eval_desde_evolucion, guardar_procedimientos, registrar_reintubacion, timeline_del_guardado
 from .kaptus_lote import controles_del_turno
 from .notificaciones import notif_registrar
@@ -75,26 +77,13 @@ def _ubicar_fila_guardado(id_cama: str, turno_key: str, pid_cama: str) -> dict:
     return {"fila": por_clave["fila"], "id": por_clave["id"]}
 
 
-def _prono_abierto_ts(turno_key, evos) -> str:
-    objetivo = s(turno_key)
-    previas = sorted((e for e in evos if s(e.get("TURNO_KEY")) and (not objetivo or s(e.get("TURNO_KEY")) < objetivo)),
-                     key=lambda e: js.texto(e.get("TURNO_KEY")))
-    abierto = ""
-    for e in previas:
-        if es_verdadero(e.get("RESP_PRONO_EVENTO")) and js.verdad(e.get("PRONO_INICIO_TS")):
-            abierto = js.texto(e["PRONO_INICIO_TS"])
-        if es_verdadero(e.get("RESP_SUPINO_EVENTO")):
-            abierto = ""
-    return abierto
-
-
 def _prono_sellar_ciclo(turno_key, fecha, turno, datos, evos) -> None:
     if es_verdadero(datos.get("RESP_PRONO_EVENTO")):
         datos["PRONO_INICIO_TS"] = ts_evento_turno(fecha, turno, datos.get("RESP_PRONO_HORA"))
     if es_verdadero(datos.get("RESP_SUPINO_EVENTO")):
         t = ts_evento_turno(fecha, turno, datos.get("RESP_SUPINO_HORA"))
         datos["SUPINO_TS"] = t
-        ini = js.o(datos.get("PRONO_INICIO_TS"), _prono_abierto_ts(turno_key, evos))
+        ini = js.o(datos.get("PRONO_INICIO_TS"), prono_abierto_ts(None, turno_key, evos))
         datos["PRONO_HORAS"] = fechas.horas_entre_ts(ini, t) if js.verdad(ini) else ""
 
 
@@ -440,36 +429,13 @@ _PROCS_QUITAR = {
 }
 
 
-def _ubicar_evolucion_de_turno(patient_id, turno_key, id_cama):
-    """_ubicarEvolucionDeTurno: (fila, objeto) de la evolución viva o archivada; {'ambigua'}; o None."""
-    pid = js.recortar("" if patient_id is None else js.texto(patient_id))
-    tk = js.recortar("" if turno_key is None else js.texto(turno_key))
-    if not tk:
-        return None
-    if pid:
-        for hoja in (EVO, "EVOLUCIONES_ARCHIVO"):
-            hit = [(f, c) for f, c in repo.leer_con_fila(hoja)
-                   if js.recortar(js.texto(c.get("TURNO_KEY", ""))) == tk and js.recortar(js.texto(c.get("PATIENT_ID", ""))) == pid]
-            if len(hit) > 1:
-                return {"ambigua": True}
-            if hit:
-                return {"hoja": hoja, "fila": hit[0][0], "obj": completa(hoja, hit[0][1])}
-        return None
-    clave = f"CAMA_{js.texto(id_cama)}_{tk}"
-    halladas = [{"hoja": h, "fila": f, "obj": completa(h, c)} for h in (EVO, "EVOLUCIONES_ARCHIVO")
-                for f, c in repo.leer_con_fila(h) if js.recortar(js.texto(c.get("ID_EVOLUCION", ""))) == clave]
-    if not halladas:
-        return None
-    return {"ambigua": True} if len(halladas) > 1 else halladas[0]
-
-
 def anular_evento(datos: dict, ctx: "dict | None", *, ahora) -> dict:
     id_cama = js.texto(js.o(datos.get("idCama"), datos.get("ID_CAMA"), ""))
     turno_key = js.texto(js.o(datos.get("turnoKey"), datos.get("TURNO_KEY"), ""))
     tipo = js.texto(js.o(datos.get("tipo"), ""))
     if not id_cama or not turno_key or not tipo:
         return err("Faltan idCama/turnoKey/tipo.", VALIDACION)
-    ubic = _ubicar_evolucion_de_turno(js.texto(js.o(datos.get("patientId"), "")), turno_key, id_cama)
+    ubic = ubicar_evolucion_de_turno(js.texto(js.o(datos.get("patientId"), "")), turno_key, id_cama)
     if ubic and ubic.get("ambigua"):
         return err(f"La cama {id_cama} tuvo dos pacientes en ese turno: hay que indicar de cuál se está hablando.", VALIDACION)
     if not ubic:

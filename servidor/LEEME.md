@@ -1854,6 +1854,98 @@ abierta 6). No se porta `v2/svc_pulse.gs` (login, definirPin, lectura de 55 camp
   ningún código las lee.
 - Prueba: `cd servidor && .venv/bin/pytest -q pulse`.
 
+## Guardias de Diego contra Django (bloque 4b de la etapa 4)
+
+Las 102 guardias **de navegador** de Diego (las de `build/checks/*.js` que lanzan Chromium; las otras 65 son de Node y
+no abren la pantalla) se corren contra la pantalla que sirve Django, **sin editar sus archivos**, con
+`scripts/guardias-django.cjs` y su gancho `scripts/guardias-django-gancho.cjs` (`node -r`). Datos inventados
+(`e2e/guardias-sembrar.py`). Corrida del 10-dic-2026 sobre el repo de Diego en `499358a` (su `v2/index.html` tiene la
+huella de `HUELLA`).
+
+**Cómo funciona el puente:**
+- El gancho intercepta `require('playwright-core')` y devuelve el Playwright de `NODE_PATH`; descarta la ruta de
+  Chromium del contenedor de Diego (`/opt/pw-browsers/chromium`) si no existe.
+- **`http://` en vez de `file://`:** `page.goto('file://…/v2/index.html')` va a `http://127.0.0.1:<puerto>/rce/`, la
+  copia congelada con adaptador, filtro y CSP. Cada contexto nace con la sesión de pantalla de una kinesióloga de
+  ensayo (cookie `rce_sesion` abierta con `POST /rce/ingreso`). El `api()` de la página va a `/rce/api`; el
+  `google.script.run` simulado que instala la guardia ya no se llama.
+- **Sembrar la base en vez de `DB`:** cada guardia parte de una copia propia de una base SQLite sembrada con la
+  kinesióloga y tantas camas libres como dice su `GET_CONFIG_UI` simulado (`NUM_CAMAS`), con su propio `runserver`.
+- **Reloj:** ninguna guardia de navegador fija la hora de la página con `SIM`. `SIM` vive en `build/sim/sim_srv.js`, que
+  usan tres guardias (episodio_turno, pve_no_toca_los_dias, vm_por_horas) solo en su mitad de Node. Por eso no hizo falta
+  fijar el reloj de Django.
+- **Tres vueltas:**
+  1. Django tal cual.
+  2. Si Django rechazó «No puedes firmar como X», se repite con la sesión de firma X. Ninguna guardia pasó solo con
+     eso: también les faltaban datos.
+  3. **Espejo**, para lo que sigue sin pasar: la página sigue siendo la de Django (adaptador, filtro, CSP, sesión), pero
+     cada `POST /rce/api` lo contesta el servidor simulado de la guardia, con el sobre que armó el adaptador. Si así
+     pasa, faltaban los datos o el espía de ese servidor simulado. Si no, la diferencia está en la página servida.
+- Línea de base: `--modo file` (como Diego, `file://`, sin Django) da **102 de 102**.
+
+**Resultado (modo django, corrida final):** 60 pasan, 41 no pasan, 1 no aplica. De las 41, 38 pasan en espejo. Las 3 restantes son
+el filtro XSS, el `patientId` del adaptador y la sesión de coordinación simulada. **Ningún defecto de la página
+servida detectado** (en la vuelta espejo el servidor no participa: el gancho reemplaza `fetch` por el
+`google.script.run` simulado; lo que respalda al servidor es `rce-oraculo`, no este puente; revisión del PR #66).
+`panel_no_pisa_datos`: la guardia usa ventanas de 140 ms contra un simulado de 5 ms; con la latencia real (Apps Script o
+Django) el caso «respuesta tardía que repuebla el formulario» podría darse en la lógica de Diego: avisarle. Un defecto chico de la página servida, ya arreglado: el adaptador envolvía `abrirPanel`, `escalaDesdeTarjeta`
+y `medirDesdeTarjeta` con una función sin parámetros, así que `abrirPanel.length` pasaba de 3 a 0 (guardia
+ficha_y_antes). Ahora conserva la aridad. Prueba: `e2e/rce-pantalla.cjs`, que falla con el adaptador anterior.
+
+| Resultado | N | Guardias | Causa |
+|---|---|---|---|
+| pasa | 60 | afinado, anotaciones_turno, arranque, asincronia, auscultacion_ruidos, aviso_error_al_centro, aviso_fin_turno, aviso_fin_turno_altas_fallo, aviso_fin_turno_modal, aviso_fin_turno_privacidad, beforeunload_sin_stack, borrador_local, candado_mas_front, catalogo_procedimientos, cero_clinico, cierre_tres_acciones, confirma_guardado, coordinacion_contraste, coordinacion_ui, dia_cero, dia_de_egresado_ui, disp_fecha, dotacion_hoja, entrega_datos, entrega_impresion, evento_paciente_ui, fallo_guardado_visible, ficha_y_antes, fss_ne, gsa_importada, hemodinamia_se_pide, hepa_fijo_y_orden_texto, hoja_apk, hoja_uci, hojas_dia, interaccion_no_se_arrastra, ktm_contra_observacion, lista_y_filtros, movil, movil_panel, panel_no_pisa_datos, piel, prono, prono_horas_a_la_vista, pve_horas, pve_otra_pantalla, regresion_ui, sello_al_tiro, sesion_cabecera, sin_guardar, sin_minimizar, smartevo_rescates, tabla_soporte, tablero_equipos, texto_bloques, texto_conciso, texto_vivo, transicion_hora_retroactiva, traslado_equipos, vm_por_horas | — |
+| no aplica | 1 | desvinculacion | no abre `v2/index.html` (arma su página con setContent): no hay nada que servir desde Django |
+| no pasa | 4 | v42, ktm_otro_pantalla, reporte_colega, pve_superada_sin_extubar | limitación del puente (datos): la guardia supone CONFIG vacía; Django (y Apps Script sembrado) trae TEXTO_CONCISO=TRUE. Pasa con `--config TEXTO_CONCISO=FALSE` |
+| no pasa | 16 | apache, fio2_venturi, neuro_dve_pic, via_aerea_previo, texto_manual, texto_congelado, ktm_suspension_motivo, panel_ux, transicion_ofrece_evento, vm_lote, fallas_vm, rendimiento, buzon_campana, ayuda, eventos_ui, hoja_registro_dia | limitación del puente (espía): mira lo que viaja a su google.script.run simulado; con Django eso va a /rce/api. Pasa en espejo |
+| no pasa | 18 | evolucion_desde_kaptus, evolucion_eventos_mas, evolucion_grilla, evolucion_hemo_resumen, evolucion_neuro_resumen, evolucion_tr_resumen, evolucion_vent_resumen, historial_cache, mover_camas, nota_synapse_cumple, piel_kaironda, pivot, retro_camas, sabana, sabana_media_pantalla, stock, plantillas_evolucion, pve_no_toca_los_dias | limitación del puente (datos): camas, celular, catálogos o historia viven en su servidor simulado y no en la base sembrada. Pasa en espejo |
+| no pasa | 1 | docs | filtro XSS (deliberada): el nombre `<borrador>` y las comillas llegan como ‹ y ＂; además GET_DOCUMENTOS responde NO_ENCONTRADO (deliberada, 2a) |
+| no pasa | 1 | episodio_turno | diferencia deliberada (4b): el adaptador agrega `patientId` a EPISODIO_ESCALA; la guardia compara el sobre exacto |
+| no pasa | 1 | coord_f5 | limitación del puente: la sesión de coordinación TK1 existe solo en el `gs` simulado; tras el F5 Django contesta (bien) que no existe y la pantalla bota el bolsillo como diseñó Diego |
+
+Comprobación de las causas:
+- **TEXTO_CONCISO (4):** con `--config TEXTO_CONCISO=FALSE` pasan las cuatro contra Django, sin espejo.
+- **Espía y datos (34):** pasan en espejo con la misma página de Django. Lo que miraban era el `google.script.run` de la
+  guardia (el sobre que «viaja», qué acción se pidió) o datos que solo existen ahí: camas ocupadas en su `DB` del cliente,
+  lo que trae el celular, stock, pivot y plantillas. El servidor de Django lo cubre la paridad (`scripts/rce-oraculo.cjs`),
+  no estas guardias.
+- En muchas también aparece el rechazo «No puedes firmar como X: tu firma es KIN». Es la regla de la firma de la
+  sesión (diferencia deliberada, ver familia 2e punto 3 y `rce/api/autorizacion.py`).
+- **panel_no_pisa_datos es intermitente con carga:** pasa sola (3 de 3) y en la corrida final, pero falló en 2 de 3 corridas
+  completas con 5 guardias a la vez. Hace 101 POST /rce/api para su cama inventada 17 (que no está en la base). Con la
+  máquina cargada, alguna respuesta de Django cae dentro de su ventana de 140 ms y vuelve a llenar el formulario. Con
+  la respuesta simulada de 5 ms eso no pasa. Es una carrera de la guardia con la red real, no un dato que la pantalla
+  pise.
+
+**Hallazgos para Diego (no son del porte):**
+- `index.html:21230` pide `GET_ULT_CULTIVOS`, que no existe en su `api.gs`. Django responde igual que Apps Script
+  («Acción desconocida») y la pantalla lo atrapa (`RK_CULT={}`).
+- Las mitades de Node de 34 guardias (sus `eval` de `.gs` y `sim/sim_srv.js`) siguen probando el código de Diego: el
+  puente no las redirige a Django.
+
+**Cómo se corre** (necesita el repo de Diego y la copia congelada; por eso el CI solo prueba el gancho):
+
+```bash
+cd servidor && .venv/bin/python manage.py rce_pantalla_traer
+cd .. && NODE_PATH=<carpeta con playwright> node scripts/guardias-django.cjs --json /tmp/guardias.json
+NODE_PATH=<carpeta con playwright> node scripts/guardias-django.cjs --modo file          # línea de base, 102/102
+NODE_PATH=<carpeta con playwright> node scripts/guardias-django.cjs --solo v42 --config TEXTO_CONCISO=FALSE
+node --test scripts/guardias-django-gancho.prueba.cjs                                   # el gancho, también en el CI
+```
+
+Tarda unos 6 minutos con `--paralelo 5`. Sale con código 1 mientras haya guardias que no pasan: es un informe, no una
+compuerta.
+
+**Decisiones tomadas sin preguntar (bloque 4b):**
+1. Una guardia «no aplica» si nunca abre el `v2/index.html` de Diego. Solo desvinculacion, que arma su página con
+   `setContent`.
+2. Las guardias corren con la CSP puesta, igual que en producción. `--sin-csp` queda solo para diagnóstico; ninguna
+   falla por la CSP.
+3. Se sembró por guardia solo el número de camas. Traducir cada servidor simulado a filas de Django serían 40
+   siembras hechas a mano: lo reemplaza la vuelta espejo, que separa «faltan datos» de «la página se porta distinto».
+4. No hay job de CI para el puente entero porque el repo de Diego no está en el CI. Corre solo la prueba del gancho
+   (paso en `verificar.yml`).
+
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).
 2. **Dos horas por registro:** `recibido_en` (primera recepción, viaja en `recibidoEn`) y `cursor_en` (cuándo lo guardó este servidor; ordena la bajada y sale en `hasta`). En esta etapa valen lo mismo.

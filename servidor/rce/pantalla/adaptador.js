@@ -43,8 +43,11 @@
     try {
       var original = window[nombre];
       if (typeof original !== 'function') return;
-      window[nombre] = function () { try { antes.apply(this, arguments); } catch (e) { /* nunca rompe a Diego */ }
+      var envuelta = function () { try { antes.apply(this, arguments); } catch (e) { /* nunca rompe a Diego */ }
         return original.apply(this, arguments); };
+      // Misma aridad que la de Diego (su guardia ficha_y_antes mira abrirPanel.length === 3; bloque 4b).
+      try { Object.defineProperty(envuelta, 'length', { value: original.length }); } catch (e) { /* sigue igual */ }
+      window[nombre] = envuelta;
     } catch (e) { /* sin la función, sin captura: queda el estado al guardar */ }
   }
   envolver('abrirPanel', function (id, esIng) { visto.panel = { cama: String(id), pid: esIng ? '' : pidEnPantalla(id) }; });

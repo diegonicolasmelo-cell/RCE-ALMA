@@ -137,7 +137,9 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
     ok(!(await pagina.isVisible("#rceIng.on")), "entra con correo + PIN y se cierra el ingreso");
     await esperar(pagina, () => /Paciente/.test(document.querySelector("#bedGrid").innerText));
     ok(true, "ve las camas (cama 1 con su paciente en la grilla)");
-    ok(/KE2E/.test(await pagina.innerText("#rceCambiar")), "botón «Cambiar de persona» con la firma");
+    ok(await pagina.evaluate(() => abrirPanel.length === 3 && medirDesdeTarjeta.length === 2),
+      "el adaptador envuelve abrirPanel y medirDesdeTarjeta sin cambiar su aridad (guardia ficha_y_antes de Diego)");
+    ok(/KE2E/.test(await pagina.innerText("#rceCambiar")),"botón «Cambiar de persona» con la firma");
     const cookies = await pagina.context().cookies();
     const galleta = cookies.find((c) => c.name === "rce_sesion");
     ok(galleta && galleta.httpOnly && galleta.sameSite === "Strict", "cookie de sesión HttpOnly + SameSite=Strict");

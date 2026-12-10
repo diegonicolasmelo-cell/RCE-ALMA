@@ -1,0 +1,265 @@
+{
+ "nombre": "05_revision",
+ "hereda": "_comun",
+ "descripcion": "Revisión de seguridad del PR #52 (diferencias deliberadas): EVAL_REGISTRAR con firma ajena (también en mayúsculas), patientId de una pestaña vieja, anulaId inexistente, de otro paciente, de otra escala o ya anulado, fechas inválidas, futuras y de mañana (aceptada); EPISODIO_ESCALA con firma ajena; AGREGAR_HITO sin cama, cama inexistente, cama vacía, paciente ajeno, tipos del sistema, autor ajeno y fecha futura; GET_TIMELINE y GET_EVALUACIONES al final. Todo inventado.",
+ "siembra": {
+  "EVALUACIONES": [
+   {
+    "ID_EVAL": "eval-inv-1",
+    "PATIENT_ID": "pid-inventado-a",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-08",
+    "TURNO": "Dia",
+    "ESCALA": "MRC",
+    "TOTAL": "40",
+    "ITEMS_JSON": "",
+    "FIRMA": "KU1",
+    "ORIGEN": "tarjeta",
+    "ID_EVOLUCION": "",
+    "ANULADA": false,
+    "TIMESTAMP": "2026-12-08 10:00:00"
+   },
+   {
+    "ID_EVAL": "eval-inv-3",
+    "PATIENT_ID": "pid-inventado-b",
+    "ID_CAMA": "2",
+    "FECHA": "2026-12-08",
+    "TURNO": "Dia",
+    "ESCALA": "MRC",
+    "TOTAL": "30",
+    "ITEMS_JSON": "",
+    "FIRMA": "KU1",
+    "ORIGEN": "tarjeta",
+    "ID_EVOLUCION": "",
+    "ANULADA": false,
+    "TIMESTAMP": "2026-12-08 10:00:00"
+   },
+   {
+    "ID_EVAL": "eval-inv-4",
+    "PATIENT_ID": "pid-inventado-a",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-07",
+    "TURNO": "Dia",
+    "ESCALA": "MRC",
+    "TOTAL": "35",
+    "ITEMS_JSON": "",
+    "FIRMA": "KU1",
+    "ORIGEN": "tarjeta",
+    "ID_EVOLUCION": "",
+    "ANULADA": true,
+    "TIMESTAMP": "2026-12-07 10:00:00"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "MRC",
+    "total": 50,
+    "firma": "KU9",
+    "origen": "tarjeta"
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "ID_CAMA": "1",
+    "ESCALA": "MRC",
+    "TOTAL": "50",
+    "FIRMA": "OTRA"
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "MRC",
+    "total": 41,
+    "patientId": "pid-inventado-viejo",
+    "firma": "KU1",
+    "origen": "tarjeta"
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "MRC",
+    "total": 42,
+    "anulaId": "eval-no-existe"
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "MRC",
+    "total": 42,
+    "anulaId": "eval-inv-3"
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "FSS",
+    "total": 20,
+    "anulaId": "eval-inv-1"
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "MRC",
+    "total": 42,
+    "anulaId": "eval-inv-4"
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "MRC",
+    "total": 43,
+    "fecha": "2026-13-01"
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "MRC",
+    "total": 43,
+    "fecha": "2026-12-20"
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "MRC",
+    "total": 43,
+    "fecha": "10/12/2026"
+   }
+  },
+  {
+   "api": "EVAL_REGISTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "escala": "FSS",
+    "total": 21,
+    "fecha": "2026-12-11",
+    "turno": "Noche"
+   }
+  },
+  {
+   "api": "EPISODIO_ESCALA",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "escala": "ECF",
+    "valor": 4,
+    "firma": "KU9"
+   }
+  },
+  {
+   "api": "AGREGAR_HITO",
+   "token": "tok-kine1",
+   "datos": {
+    "tipo": "general",
+    "texto": "Hito sin cama"
+   }
+  },
+  {
+   "api": "AGREGAR_HITO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "99",
+    "texto": "Hito en cama inexistente"
+   }
+  },
+  {
+   "api": "AGREGAR_HITO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "3",
+    "texto": "Hito en cama vacía"
+   }
+  },
+  {
+   "api": "AGREGAR_HITO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "patientId": "pid-inventado-viejo",
+    "texto": "Hito de pestaña vieja"
+   }
+  },
+  {
+   "api": "AGREGAR_HITO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "tipo": "anexo",
+    "texto": "🔧 IMT (anexo)"
+   }
+  },
+  {
+   "api": "AGREGAR_HITO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "tipo": "evaluacion",
+    "texto": "📐 MRC-ss 60 (KU1)"
+   }
+  },
+  {
+   "api": "AGREGAR_HITO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "tipo": "nota",
+    "texto": "Nota con autor ajeno",
+    "autor": "OTRA",
+    "autorEmail": "otra@inventado.test"
+   }
+  },
+  {
+   "api": "AGREGAR_HITO",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1",
+    "texto": "Hito del futuro",
+    "fecha": "2027-01-01"
+   }
+  },
+  {
+   "api": "GET_TIMELINE",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1"
+   }
+  },
+  {
+   "api": "GET_EVALUACIONES",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "1"
+   }
+  }
+ ]
+}

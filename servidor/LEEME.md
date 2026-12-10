@@ -49,6 +49,9 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `HOST`, `PUERTO` | dónde escucha `tens_ensayo` (por defecto `127.0.0.1:8791`) |
 | `TZ` | zona del proceso; la e2e fija `America/Santiago` |
 | `KAPTUS_URL_PUBLICA` | dirección pública con `https://` (sin barra final) para el enlace de invitación de coordinación; sin ella `kaptus_coordinacion_crear --invitar` falla |
+| `MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH` | SHA-256 (hex) de la llave de la app del celular de kinesiología y de la de estación; vacías = `/movil/exec` responde `PUERTA_CERRADA` |
+| `MOVIL_PIMIENTA` | pimienta del PIN del celular (propia, no la de TENS); obligatoria si hay llave y `DEBUG` está apagado |
+| `MOVIL_EXIGIR_SESION` | `1` = toda acción del celular exige la sesión de `login`; apagado por defecto (la app de hoy no la manda) |
 
 ## Cuentas de coordinación (etapa 2, Tarea 4)
 Administrar se hace solo en `/coordinacion/` (diferencia 8), con una cuenta de Django que tenga el permiso
@@ -294,6 +297,50 @@ llave nueva). Hoy, con otra llave, el traslado se detiene con error en vez de me
   de fecha y hora.
 - Revisar `TURNOS`, `IMPORTAR` y las «Histórico <año>»; vaciar `MOVIL_PENDIENTES_RCE`.
 - Comparar indicadores y REM contra el simulador de Diego.
+
+## Puerta del celular de kinesiología (`movil/`)
+
+Mudanza etapa 4, bloque 1 (tareas 1.2 y 1.3; las 1.4 y 1.5 la completan). `GET|POST /movil/exec` atiende el contrato
+de `v2/svc_movil.gs` + `webapp.gs` de Diego (inventario: `docs/superpowers/specs/2026-12-10-inventario-acciones-rce/A-celular.md`)
+sobre la base clínica: `login`, `definirPin`, `sincronizar` (hojas `MOVIL_EPISODIOS/CONTROLES/EVENTOS/APK`),
+lectura incremental (`?token&desde`), dotación (`?recurso=dotacion`), canal de identidad con la llave de estación
+(`guardarReferencia`, `purgarReferencia`, `?recurso=referencia`) y el lado `svc_movil` de las acciones que pasan al
+RCE (`historias`, `inventario`, `ubicarEquipos`, `ingresoRce`, `egresoRce`, `altaEquipo`, `fichaEquipo`, `misCamas`,
+`guardarHistoria`). El lado del RCE (`movil/enlace.py`, porte de `svc_kaptus.gs`) todavía responde «enlace apagado».
+Sin el alias `rce` (producción de hoy, sin `DATABASE_RCE_URL`) responde `SIN_BASE_CLINICA` y nada más.
+
+- Lógica reutilizable en `rce/logica/`: `repo` (filas en celdas de la planilla, con la conversión del traslado),
+  `fechas` (porte de `infra_fechas.gs`), `config` (CONFIG con los valores de `_sembrar`; propiedades protegidas),
+  `candado`, `auditoria` (`AUDIT_LOG`), `ids` (azar inyectable) y `js` (`String`, `parseInt`, `JSON.stringify` de JS).
+- Variables nuevas: `MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`.
+- Pruebas: `movil/pruebas/` y `rce/pruebas/test_logica_*.py`.
+
+### Decisiones tomadas sin preguntar (puerta del celular)
+1. Las propiedades protegidas (6.2) son la tabla `PropiedadScript` que ya llena el traslado (con un campo
+   `actualizado` nuevo), no un modelo aparte: otra tabla dejaría sin ver las propiedades trasladadas. Solo admite
+   claves de datos (`esquema.propiedad_se_traslada`); una llave o secreto se rechaza.
+2. Los candados (`LockService`) son filas de una tabla propia `rce_x_candado` tomadas con `SELECT … FOR UPDATE` dentro
+   de la transacción. En SQLite la espera es la de la conexión (10 s), no la pedida.
+3. Pimienta propia `MOVIL_PIMIENTA` (no la de TENS): cada cliente con sus secretos (6.6).
+4. Con `MOVIL_EXIGIR_SESION` encendido, las acciones con la llave de estación (identidad, desde un PC) no exigen
+   sesión; las de la llave de la app, todas salvo `login` y `definirPin`.
+5. Bloqueo de 15 min al 5.º fallo seguido también en `definirPin` (un PIN actual errado cuenta como fallo). El límite
+   por origen y por correo usa `tens.limite` con claves propias (`mf:o:`, `mf:c:#`) y los mismos topes que TENS.
+6. `MOVIL_AUDITORIA` gana tres acciones nuevas: `login_bloqueado`, `pin_bloqueado` y `pin_fallido`.
+
+### Diferencias deliberadas con `svc_movil.gs` (lista viva en `movil/puerta.py`, `DIFERENCIAS`)
+1. Una excepción responde `ERROR_INTERNO` sin `detalle`; al log va solo el tipo y la acción.
+2. POST sin llave válida o con JSON ilegible: `PUERTA_CERRADA` directo (Pulse es el bloque 3).
+3. GET sin `token` ni `recurso`: `PUERTA_CERRADA` (Django no sirve aquí la página).
+4. `registrarLlaves` y `registrarEstacion`: siempre `REGISTRO_CERRADO` (las llaves van al `.env`).
+5. Llaves comparadas por huella en tiempo constante; sin `MOVIL_LLAVE_HASH`, puerta cerrada.
+6. `login`: bloqueo, límite de intentos y `sesion`/`vence` en la respuesta; `definirPin` cierra las sesiones.
+7. El PIN vive en `movil.Credencial` (hasher de Django + pimienta); el de la planilla no se muda.
+8. `sincronizar`, `guardarReferencia` y `purgarReferencia` van en UNA transacción: un lote > 200, un registro sin id
+   o un `DATO_NO_CIFRADO` a mitad del lote no dejan nada escrito (hoy queda lo anterior).
+9. `purgarReferencia` con un episodio repetido borra una sola fila.
+10. Si el reenvío al RCE lanza, `rce` es `{estado:"error"}` sin `detalle`; `RCE_SIN_RESPUESTA` no lleva `http`.
+11. Desaparece `KAPTUS_SERVIDOR_TOKEN`: el enlace es interno y lo gobierna solo CONFIG `KAPTUS_ENLACE_ACTIVO`.
 
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).

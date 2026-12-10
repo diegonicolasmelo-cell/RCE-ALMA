@@ -60,6 +60,8 @@ REGLAS = {
     "json_ralo_del_simulador": "en las hojas del RCE, una columna *_JSON se compara leída y sin sus valores vacíos: "
                                "el simulador de Diego guarda las filas ralas (solo las claves escritas) y la planilla "
                                "real y Django tienen todas las columnas (p. ej. la foto de la cama en DESEGRESO_JSON).",
+    "primer_pin_libre": "el oráculo deja definir el primer PIN a quien tenga la llave de la app: la corrida usa "
+                        "MOVIL_PRIMER_PIN=libre (en Django el valor por defecto es `temporal`, revisión G2).",
     "reloj_fijo": "dentro de un paso la hora es fija (tens.reloj.ahora devuelve la hora del escenario), como el SIM.",
 }
 
@@ -156,6 +158,7 @@ class Ctx:
 def corrida(esc: dict, ajustes):
     """Reloj fijo, ids del simulador y candado con fallas inyectables durante la corrida."""
     ctx = Ctx(esc, ajustes)
+    ajustes.MOVIL_PRIMER_PIN = "libre"  # regla primer_pin_libre
     ahora_real, tomar_real = reloj.ahora, candado._tomar
 
     def tomar(nombre, espera_s):

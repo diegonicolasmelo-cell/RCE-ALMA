@@ -28,6 +28,29 @@ from .models import Credencial, Sesion
 MAX_FALLOS = 5
 MINUTOS_BLOQUEO = 15
 HORAS_PURGA = 24
+HORAS_TEMPORAL = 24
+
+
+def _primer_pin() -> str:
+    return "libre" if getattr(settings, "MOVIL_PRIMER_PIN", "temporal") == "libre" else "temporal"
+
+
+def emitir_pin_temporal(correo_pedido: str, ahora: datetime) -> "str | None":
+    """PIN temporal de 6 dígitos para definir el primer PIN (o uno olvidado), válido 24 h. Guarda solo su hash con la
+    pimienta, cierra las sesiones del correo y audita sin el PIN. None si el correo no está en la dotación."""
+    correo = dotacion.fila_usuario(dotacion.correo_normal(correo_pedido))
+    if correo is None:
+        return None
+    pin = f"{secrets.randbelow(10 ** 6):06d}"
+    codificado = make_password(pin + _pimienta())
+    with transaction.atomic():
+        cred, _ = Credencial.objects.select_for_update().get_or_create(correo=correo)
+        cred.pin_hash, cred.temporal = codificado, True
+        cred.temporal_vence, cred.actualizado = ahora + timedelta(hours=HORAS_TEMPORAL), ahora
+        cred.save()
+        cerrar_sesiones(correo)
+    auditoria.registrar(ahora, correo, "pin_temporal", "")
+    return pin
 
 
 def _pimienta() -> str:
@@ -159,7 +182,7 @@ def login(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
     if espera:
         auditoria.registrar(ahora, correo, "login_bloqueado", "")
         return _bloqueado(espera)
-    if cred is None or not cred.pin_hash:
+    if cred is None or not cred.pin_hash or cred.temporal:  # un PIN temporal no sirve para entrar (G2)
         return {"ok": False, "error": "PIN_NO_DEFINIDO"}
     if not _pin_correcto(cuerpo.get("pin"), cred.pin_hash):
         _contar_fallo(origen, correo, ahora)
@@ -193,14 +216,21 @@ def definir_pin(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
     with bajo_candado("movil", 20), transaction.atomic():
         cred, _ = Credencial.objects.select_for_update().get_or_create(correo=correo)
         espera = _bloqueo_restante(cred, ahora)
-        actual_errado = bool(cred.pin_hash) and not _pin_correcto(cuerpo.get("pinActual"), cred.pin_hash)
-        if not espera and not actual_errado:
+        vigente = not cred.temporal or (cred.temporal_vence is not None and cred.temporal_vence > ahora)
+        actual_errado = bool(cred.pin_hash) and not (vigente and _pin_correcto(cuerpo.get("pinActual"), cred.pin_hash))
+        # Revisión G2: sin PIN, con MOVIL_PRIMER_PIN=temporal, el primero exige un temporal (no hay nada que adivinar:
+        # no cuenta como fallo).
+        sin_temporal = not cred.pin_hash and _primer_pin() == "temporal"
+        if not espera and not actual_errado and not sin_temporal:
             cred.pin_hash, cred.fallos, cred.bloqueado_hasta, cred.actualizado = nuevo_hash, 0, None, ahora
+            cred.temporal, cred.temporal_vence = False, None
             cred.save()
             cerrar_sesiones(correo)
     if espera:
         auditoria.registrar(ahora, correo, "pin_bloqueado", "")
         return _bloqueado(espera)
+    if sin_temporal:
+        return {"ok": False, "error": "PIN_ACTUAL_INCORRECTO"}
     if actual_errado:
         _contar_fallo(origen, correo, ahora)
         if _sumar_fallo(correo, ahora):

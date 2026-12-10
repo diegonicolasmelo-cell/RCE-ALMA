@@ -52,6 +52,7 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH` | SHA-256 (hex) de la llave de la app del celular de kinesiología y de la de estación; vacías = `/movil/exec` responde `PUERTA_CERRADA` |
 | `MOVIL_PIMIENTA` | pimienta del PIN del celular (propia, no la de TENS); obligatoria si hay llave y `DEBUG` está apagado |
 | `MOVIL_EXIGIR_SESION` | `1` = toda acción del celular exige la sesión de `login`; apagado por defecto (la app de hoy no la manda) |
+| `MOVIL_PRIMER_PIN` | `temporal` (por defecto: el primer PIN exige el PIN temporal de `manage.py movil_pin_temporal`) o `libre` (como hoy) |
 
 ## Cuentas de coordinación (etapa 2, Tarea 4)
 Administrar se hace solo en `/coordinacion/` (diferencia 8), con una cuenta de Django que tenga el permiso
@@ -341,7 +342,7 @@ cd servidor
 
 ### Variables nuevas
 Solo los nombres (los valores los carga quien despliega; ver la tabla de variables y `.env.example`):
-`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`. Usa además las que ya
+`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`. Usa además las que ya
 existían: `DATABASE_RCE_URL`, `KAPTUS_ORIGENES`, `KAPTUS_IP_CABECERA`. `RCE_KINE_DIR` es solo del oráculo.
 
 ### Registro de accesos (diseño 6.3)
@@ -367,8 +368,8 @@ Las nueve de la sección 6 del plan (todas se pueden revertir):
    `MOVIL_EXIGIR_SESION` encendido se exige. Apagado hasta que la app la mande (bloque 5). El bloqueo a los 5 fallos
    y el límite de intentos rigen desde ya.
 2. **Plan 2.** El PIN no se muda: vive en `movil.Credencial` (hasher de Django más `MOVIL_PIMIENTA`). En el corte
-   cada persona define su PIN de nuevo. Mientras una cuenta no tiene PIN, lo define quien tenga la llave de la app
-   (como hoy); cerrar ese hueco queda para el bloque 4.
+   cada persona define su PIN de nuevo. El hueco del primer PIN ya no queda para el bloque 4: lo cierra la
+   decisión 22 (PIN temporal de coordinación).
 3. **Plan 3.** `registrarLlaves` y `registrarEstacion` responden `REGISTRO_CERRADO`: las llaves van al `.env`.
 4. **Plan 4.** D5 (rol que el sistema no reconoce) no se aplica: el servidor solo trata distinto al médico, como hoy.
 5. **Plan 5.** Los interruptores `KAPTUS_NOMBRES_CELULAR` y `KAPTUS_RUT_CELULAR` valen apagado si falta su fila.
@@ -410,6 +411,16 @@ Las que tomaron los agentes al construir:
     interruptores que `historias`: nombre y edad con `KAPTUS_NOMBRES_CELULAR`, RUT con `KAPTUS_RUT_CELULAR`; sin la
     fila, apagado. A diferencia de `historias`, el RUT no exige además `SYNAPSE_URL`/`LIS_URL` (así la paridad,
     que no los siembra, no cambia). El nombre provisorio sale siempre. Con ambos apagados no hay fila de accesos.
+22. **Revisión G2: primer PIN con PIN temporal.** Ajuste `MOVIL_PRIMER_PIN`: `temporal` (por defecto) o `libre`
+    (como hoy). Con `temporal`, una cuenta sin PIN define el primero solo si `pinActual` es un PIN temporal vigente.
+    Lo emite coordinación con `manage.py movil_pin_temporal <correo>`: 6 dígitos al azar, se muestra UNA vez por la
+    salida, vale 24 h, en la base queda solo su hash con la pimienta, cierra las sesiones del correo y deja
+    `pin_temporal` en `MOVIL_AUDITORIA` (sin el PIN). Sirve también para un PIN olvidado. El temporal no sirve para
+    `login` (`PIN_NO_DEFINIDO`); los fallos contra él cuentan para el bloqueo. Sin temporal vigente, `definirPin`
+    responde `PIN_ACTUAL_INCORRECTO` (sin contar fallo: no hay nada que adivinar). La paridad usa `libre` (regla
+    `primer_pin_libre`). **Pendiente para el bloque 5:** comprobar que la app de hoy deja escribir el PIN temporal
+    como «PIN actual» al definir el primero. Si no lo deja, el corte usa `libre` solo durante la ventana de
+    enrolamiento: lo deciden Manuel y Diego.
 
 ### Diferencias deliberadas con `svc_movil.gs`
 Lista única: es `movil/puerta.py::DIFERENCIAS`, en el mismo orden y con el mismo texto. Las diferencias por escenario
@@ -442,6 +453,9 @@ de `paridad/movil/diferencias.json` citan estos números.
 18. Los recortes de texto cuentan unidades UTF-16 como `slice` de JS, pero sin dejar medio carácter suelto.
 19. ingresoRce, en sus tres ramas, entrega nombre y edad solo con KAPTUS_NOMBRES_CELULAR encendido y RUT solo con
     KAPTUS_RUT_CELULAR encendido (hoy los entrega siempre).
+20. Con MOVIL_PRIMER_PIN=temporal (por defecto) el primer PIN exige como pinActual un PIN temporal vigente de
+    coordinación (`manage.py movil_pin_temporal`); sin él, PIN_ACTUAL_INCORRECTO. El temporal no sirve para login
+    (PIN_NO_DEFINIDO). Hoy el primer PIN lo define cualquiera con la llave de la app (MOVIL_PRIMER_PIN=libre).
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
@@ -470,6 +484,8 @@ Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equi
 - `json_ralo_del_simulador`: en las hojas del RCE, una columna *_JSON se compara leída y sin sus valores vacíos: el
   simulador de Diego guarda las filas ralas (solo las claves escritas) y la planilla real y Django tienen todas las
   columnas (p. ej. la foto de la cama en DESEGRESO_JSON).
+- `primer_pin_libre`: el oráculo deja definir el primer PIN a quien tenga la llave de la app: la corrida usa
+  MOVIL_PRIMER_PIN=libre (en Django el valor por defecto es `temporal`, revisión G2).
 - `reloj_fijo`: dentro de un paso la hora es fija (tens.reloj.ahora devuelve la hora del escenario), como el SIM.
 
 ### Comportamientos de Diego portados tal cual (para que él decida)

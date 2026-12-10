@@ -194,6 +194,9 @@ if not MOVIL_PIMIENTA:
     MOVIL_PIMIENTA = "ensayo-no-secreto-movil_pimienta" if DEBUG else ""
 # Sesión del teléfono: se emite siempre; se EXIGE solo con MOVIL_EXIGIR_SESION=1 (decisión 1 del plan, bloque 5).
 MOVIL_EXIGIR_SESION = _bool("MOVIL_EXIGIR_SESION", False)
+# Primer PIN del celular (revisión G2): `temporal` (por defecto) exige el PIN temporal que emite coordinación con
+# `manage.py movil_pin_temporal <correo>`; `libre` lo deja definir a quien tenga la llave de la app (como hoy).
+MOVIL_PRIMER_PIN = "libre" if os.environ.get("MOVIL_PRIMER_PIN", "").strip().lower() == "libre" else "temporal"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 USE_TZ = True

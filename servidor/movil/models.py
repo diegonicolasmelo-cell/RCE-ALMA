@@ -12,6 +12,10 @@ class Credencial(models.Model):
     fallos = models.PositiveIntegerField(default=0)
     bloqueado_hasta = models.DateTimeField(null=True, blank=True)
     actualizado = models.DateTimeField(null=True, blank=True)
+    # PIN temporal emitido por coordinación (`movil_pin_temporal`, revisión G2): `pin_hash` es el del temporal, no
+    # sirve para entrar y solo vale como `pinActual` de definirPin hasta `temporal_vence`.
+    temporal = models.BooleanField(default=False)
+    temporal_vence = models.DateTimeField(null=True, blank=True)
 
 
 class Sesion(models.Model):

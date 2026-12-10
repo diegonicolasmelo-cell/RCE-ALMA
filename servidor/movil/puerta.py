@@ -38,6 +38,9 @@ DIFERENCIAS = (
     "Los recortes de texto cuentan unidades UTF-16 como `slice` de JS, pero sin dejar medio carácter suelto.",
     "ingresoRce, en sus tres ramas, entrega nombre y edad solo con KAPTUS_NOMBRES_CELULAR encendido y RUT solo con "
     "KAPTUS_RUT_CELULAR encendido (hoy los entrega siempre).",
+    "Con MOVIL_PRIMER_PIN=temporal (por defecto) el primer PIN exige como pinActual un PIN temporal vigente de "
+    "coordinación (`manage.py movil_pin_temporal`); sin él, PIN_ACTUAL_INCORRECTO. El temporal no sirve para login "
+    "(PIN_NO_DEFINIDO). Hoy el primer PIN lo define cualquiera con la llave de la app (MOVIL_PRIMER_PIN=libre).",
 )
 
 _IDENTIDAD = ("guardarReferencia", "purgarReferencia")

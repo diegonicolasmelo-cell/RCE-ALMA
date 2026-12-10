@@ -31,6 +31,7 @@ def llaves(settings):
     settings.KAPTUS_LLAVE_HASH = _sha(LLAVE_TENS)
     settings.MOVIL_PIMIENTA = "pimienta-inventada"
     settings.MOVIL_EXIGIR_SESION = False
+    settings.MOVIL_PRIMER_PIN = "libre"  # como hoy; las pruebas del PIN temporal lo cambian (revisión G2)
 
 
 @pytest.fixture

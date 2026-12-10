@@ -878,8 +878,9 @@ rechazos; ingreso desde la evolución, KTM callada/declarada, controles de Kaptu
 
 Decisiones tomadas sin preguntar:
 - **Todo o nada.** Evolución, cama, procedimientos, timeline, evaluaciones, reintubación y notificación se escriben bajo
-  `con_candado` en una transacción; los `try/catch` de Diego que siguen de largo (`_evalDesdeEvolucion`,
-  `_registrarReintubacion`) corren en su propio punto de guardado. En Apps Script lo escrito antes de un error quedaba.
+  `con_candado` en una transacción. Desde la revisión del PR #51 también evaluaciones y reintubación: los `try/catch`
+  de Diego que siguen de largo (`_evalDesdeEvolucion`, `_registrarReintubacion`) ya no tragan el error (si fallan, se
+  revierte todo y responde INTERNO). En Apps Script lo escrito antes de un error quedaba.
 - **A EVOLUCIONES solo van columnas de la hoja** (como `esquemaObjetoAFila`): las llaves del payload que no son
   columnas (`PAC_FECHA_INGRESO`, `TRANS_MOTIVO`, `_VFON_HORAS`…) no se guardan en `x_extras`.
 - **Topes de entrada** que no rechazan lo que manda la pantalla (~400 llaves sin `maxlength`): 5.000 unidades por
@@ -896,19 +897,69 @@ Decisiones tomadas sin preguntar:
   `test_evoluciones_escritura.py`.
 
 Diferencias de la paridad (en `2d/diferencias.json`): `CAMAS_ESTADO.VA_PREV_DIAS` vale 0 y no '' tras un re-guardado o
-una anulación (regla `filas_ralas_del_simulador`: Apps Script lee la fila entera, VA_EXTERNO incluida).
+una anulación (regla `filas_ralas_del_simulador`: Apps Script lee la fila entera, VA_EXTERNO incluida); desde la
+revisión del PR #51, las 3 filas `ANULAR_EVENTO_COPIA` de AUDIT_LOG en `2_04_eventos_anular` y ACTUALIZADO_POR de la
+plantilla de la UNIDAD retirada en `1_plantillas` (ver abajo).
 
 Defectos de Diego portados tal cual (para que él decida):
-- Sin diagnóstico, el hito de ingreso del timeline lleva el **nombre del paciente** («Ingreso UCI. Dx: <nombre>»).
 - `AISLAMIENTO` de la cama se reescribe en cada guardado con `PAC_AISLAMIENTO` del payload (si no viene, queda en falso).
 - `val(a, b)` usa `b || ''`: un 0 o un falso de la cama se pierde si el payload no trae el campo.
 - La KTM declarada de noche no se rechaza (`validarKTM` existe pero `validarPayloadEvolucion` no la llama).
-- ANULAR_EVENTO de una evolución que solo está en EVOLUCIONES_ARCHIVO la vuelve a crear en EVOLUCIONES.
 - El servidor genera el texto solo si la pantalla no lo manda; la pantalla siempre lo manda (vista previa), así que
   el generador del servidor corre de verdad en ANULAR_EVENTO y en llamadas sin navegador.
 
 Qué no cubre: los JSON del payload con formas raras (un `null` dentro de EX_RUIDOS_JSON lanza como en JS, pero el
 mensaje difiere); `METAS_JSON` o `WEAN_PVE_JSON` de la cama que no sean objetos; el reloj `VM_POR_HORAS=FALSE`.
+
+### Revisión de seguridad del PR #51 (arreglos sobre 2d)
+
+Pruebas: `rce/api/pruebas/test_evoluciones_revision_pr51.py` (una por hallazgo, con los escenarios del comentario).
+Antes de cambiar nada se miró qué manda la pantalla de Diego (`v2/index.html` de RCE-KINE 499358a): GUARDAR_EVOLUCION
+**nunca manda PATIENT_ID** (lo toma el servidor de la cama); el ingreso es el botón «+ Ingresar Paciente» de una cama
+libre (`abrirPanel(id, true)` → `ES_INGRESO: true` con nombre); la vista retrospectiva («✏️ Ver / editar» un día pasado,
+`sabEditar`) permite re-guardar turnos pasados; ANULAR_EVENTO manda solo `{idCama, turnoKey, tipo}`; las plantillas
+mandan como dueño `_plantFirma()` (la firma del formulario) o UNIDAD. Los escenarios de paridad «ingreso» y «cama que
+rotó sin alta» (`2_05`) siguen idénticos a Diego.
+
+Diferencias deliberadas con Diego (todas rechazan con VALIDACION **antes de escribir nada**, salvo donde se dice):
+- **GUARDAR_EVOLUCION, la cama:** no existe → rechazo (Diego guardaba la evolución huérfana). Un `PATIENT_ID` del
+  cliente (solo texto) distinto del de la cama → rechazo (Diego pisaba la identidad del paciente nuevo). Cama libre
+  (`OCUPADA` falso) → rechazo, **salvo el ingreso** (`ES_INGRESO` verdadero, con nombre, sin PATIENT_ID): es el único
+  camino legítimo de la pantalla, y entonces un PATIENT_ID que hubiera quedado en la fila no se hereda. Un turno de
+  más de un día antes de `FECHA_INGRESO` del paciente actual → rechazo (la vista retrospectiva sobre una cama que ese
+  día tenía otro paciente). En un turno pasado, si la fila de ese turno es de otro paciente → rechazo (Diego creaba
+  una fila «ajena» con el paciente de hoy).
+- **TURNO_KEY** tiene que ser `AAAA-MM-DD-Dia|Noche` con una fecha que existe (Diego armaba `undefined-…`).
+- **Turno anterior al `ULTIMO_TURNO_KEY` de la cama** (Diego deja corregir turnos pasados y la cama retrocedía a ese
+  estado): la evolución, los procedimientos y el timeline se guardan; la cama no se toca salvo `TIMELINE_JSON`.
+- **Ningún `repo.actualizar` se ignora:** si no encuentra su fila lanza `EscrituraFallida` y se revierte todo (INTERNO).
+- **Efectos:** reintubación y evaluaciones en la misma transacción, sin tragar el error. Re-guardar con `EXT_REINTUB`
+  desmarcado (falso en el payload; si calla, se hereda) borra la fila `<ID_EVOLUCION>_REINTUB` de REINTUBACIONES. Una
+  evaluación corregida en el mismo turno (otra cifra de la misma escala en la misma evolución) deja la anterior ANULADA
+  (no se borra), saca su hito del timeline y registra la nueva (Diego sumaba una segunda). Ningún escenario de paridad
+  re-guarda con estos cambios, así que la paridad no se mueve.
+- **Hito de ingreso sin diagnóstico:** «Ingreso UCI. Dx: Sin especificar», nunca el nombre (TIMELINE.TEXTO y
+  CAMAS_ESTADO.TIMELINE_JSON van en claro). No se cifraron esas columnas: el timeline se lee y se filtra en muchos
+  lugares (lecturas, sábana, entrega, coordinación) y el texto neutro cierra la fuga con menos superficie.
+- **ANULAR_EVENTO:** todas las lecturas y validaciones dentro del candado (Diego las hacía antes de tomarlo); exige la
+  evolución **viva** (en EVOLUCIONES: una archivada se rechaza y no se revive ni reocupa la cama, Diego la recreaba en
+  EVOLUCIONES) y la cama existente y ocupada; deja en AUDIT_LOG una fila `ANULAR_EVENTO_COPIA` (antes de la fila
+  ANULAR_EVENTO) con la copia de lo borrado en RESUMEN, que se guarda cifrado; va en la misma transacción: sin copia
+  no hay anulación. Paridad: `2_04_eventos_anular`, ruta `hojas.AUDIT_LOG` declarada con lo que da Django.
+- **Plantillas (PR #50):** una plantilla personal solo se guarda o retira si `dueno` es la firma de la sesión
+  (NO_AUTORIZADO, después de los rechazos de Diego, que conservan su mensaje); ACTUALIZADO_POR sale de la sesión (la de
+  coordinación al retirar una de la UNIDAD: Diego escribía «coordinacion»; declarado en `1_plantillas`). No hay caso
+  legítimo de la pantalla con otro dueño: el selector ofrece solo la firma propia o UNIDAD.
+- **Entrada:** un número no finito (Infinity, 1e400) en cualquier campo de cualquier acción del RCE (`topes`); en
+  GUARDAR_EVOLUCION y ANULAR_EVENTO además un número de más de 1e15 en valor absoluto o con dígitos no ASCII en un
+  campo numérico, y un JSON en texto (`*_JSON`, TEXTO_BLOQUES) de más de 20 niveles → VALIDACION (antes: INTERNO por
+  RecursionError, OverflowError o el desborde de una columna BIGINT). `parseFloat`/`parseInt` (`camas.flotante`,
+  `js.entero`) y `ToNumber` ya solo leen dígitos ASCII, como JS (`float('٣')` de Python da 3).
+
+Decisiones de Manuel y Diego que **no** se cambiaron (quedan listadas en el PR): un kine puede re-guardar la evolución
+de otro (sin control de versión); ANULAR_EVENTO no pide motivo ni coordinación; la nota del turno va a
+NOTIFICACIONES.DETALLE en claro. Queda pendiente (la revisión lo nombró, no se pidió arreglarlo aquí): ANULAR_EVENTO
+no saca del timeline los hitos del evento anulado (como Diego).
 
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).

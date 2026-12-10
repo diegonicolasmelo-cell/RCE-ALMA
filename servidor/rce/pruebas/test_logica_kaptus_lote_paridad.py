@@ -4,12 +4,11 @@
 compara con la grabación: conteos y motivos de rechazo de cada paso, `KAPTUS_CONTROLES`, `KAPTUS_EVENTOS`, la
 auditoría del enlace, las columnas de cama que escribe el lote y `final.vistaRce`.
 
-Mientras `rce.logica.camas` y `rce.logica.equipos` no existan, sus funciones se reemplazan con los dobles de
-`test_logica_kaptus_lote` (mueven y egresan lo mínimo); con los módulos reales se comparan además las hojas que ellos
-escriben (cama entera, ventiladores, movimientos, rondas, archivo).
+Corre siempre con `rce.logica.camas` y `rce.logica.equipos` reales (importación directa: si falta uno, la prueba
+falla al importar, nunca cae a dobles) y compara además las hojas que ellos escriben (cama entera, ventiladores,
+movimientos, rondas, archivo).
 
 No se reproduce `11_cola_pendientes`: la cola `MOVIL_PENDIENTES_RCE` es de la puerta del celular (`movil/`)."""
-import importlib.util
 import json
 import re
 import unicodedata
@@ -19,23 +18,14 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from rce.logica import kaptus_lote as kl, repo
+from rce.logica import camas, equipos, kaptus_lote as kl, repo
 from rce.pruebas.conftest import con_base
-from rce.pruebas.test_logica_kaptus_lote import Dobles
 
 SCL = ZoneInfo("America/Santiago")
 PARIDAD = Path(__file__).resolve().parents[2] / "paridad" / "movil"
 ESCENARIOS = ["05_sincronizar_enlace", "06_efectos_via_metas_filtros", "07_efectos_equipos", "08_efectos_traslado",
               "09_efectos_egreso", "10_efectos_anulacion_correccion"]
-# Columnas de CAMAS_ESTADO que escribe el propio lote (modo, metas, vía aérea).
-COLUMNAS_DEL_LOTE = ["ID_CAMA", "PATIENT_ID", "OCUPADA", "VIA_AEREA", "SOPORTE", "MODO", "FECHA_INICIO_VA",
-                     "TS_INICIO_VA", "FECHA_INICIO_SOPORTE", "TS_INICIO_SOPORTE", "TOT_NUMERO", "TOT_CM_LABIO",
-                     "TQT_CALIBRE", "METAS_JSON", "TS_METAS", "FASE_JSON", "VA_KAPTUS_JSON"]
 HOJAS_DE_OTROS = ["CAMAS_ESTADO", "VENTILADORES", "MOVIMIENTOS_VM", "CHECK_EQUIPOS", "ARCHIVO_PACIENTES"]
-
-
-def _modulos_reales() -> bool:
-    return all(importlib.util.find_spec(f"rce.logica.{m}") is not None for m in ("camas", "equipos"))
 
 
 def _leer(nombre):
@@ -159,27 +149,15 @@ def comparar_filas(hoja, grabadas, obtenidas, columnas=None) -> list:
     return errores
 
 
-class DoblesParidad(Dobles):
-    def mover_a_cama_vacia(self, desde, hasta, ctx, *, ahora):
-        if repo.buscar_fila("CAMAS_ESTADO", "ID_CAMA", hasta) is None:
-            return {"ok": False, "error": "No existe la cama", "codigo": "NO_ENCONTRADO"}
-        return super().mover_a_cama_vacia(desde, hasta, ctx, ahora=ahora)
-
-
-@pytest.fixture
-def modulos(monkeypatch):
-    """Los módulos reales si ya existen; si no, los dobles."""
-    if _modulos_reales():
-        return True
-    d = DoblesParidad()
-    monkeypatch.setattr(kl, "_camas", lambda: d.camas)
-    monkeypatch.setattr(kl, "_equipos", lambda: d.equipos)
-    return False
+def test_usa_los_modulos_reales():
+    """Sin dobles: el lote llama a los módulos de verdad."""
+    assert kl._camas() is camas and kl._equipos() is equipos
+    assert not any(n.startswith("Dobles") or n == "_modulos_reales" for n in globals())
 
 
 @con_base
 @pytest.mark.parametrize("nombre", ESCENARIOS)
-def test_escenario_grabado(nombre, modulos):
+def test_escenario_grabado(nombre):
     e = escenario(nombre)
     grabacion = json.loads((PARIDAD / "grabaciones" / f"{nombre}.json").read_text(encoding="utf-8"))
     iniciales = sembrar(e)
@@ -219,12 +197,8 @@ def test_escenario_grabado(nombre, modulos):
         errores.append(f"AUDIT_LOG: grabado {auditoria(hojas['AUDIT_LOG'])}, "
                        f"obtenido {auditoria(repo.leer('AUDIT_LOG'))}")
 
-    if modulos:
-        for hoja in HOJAS_DE_OTROS:
-            errores += comparar_filas(hoja, hojas.get(hoja) or [], repo.leer(hoja))
-    elif nombre not in ("08_efectos_traslado", "09_efectos_egreso"):
-        errores += comparar_filas("CAMAS_ESTADO", hojas["CAMAS_ESTADO"], repo.leer("CAMAS_ESTADO"),
-                                  COLUMNAS_DEL_LOTE)
+    for hoja in HOJAS_DE_OTROS:
+        errores += comparar_filas(hoja, hojas.get(hoja) or [], repo.leer(hoja))
 
     for ep in final["vistaRce"]["porEpisodio"]:
         pid = ep["pid"]

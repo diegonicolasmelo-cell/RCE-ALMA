@@ -8,7 +8,10 @@ marca `window.__xssEsc*` por si alguno se ejecutara.
 E2E_PASO:
 - (vacío): siembra;
 - cambiar:<cama>: otra pestaña dio de alta e ingresó a otro paciente en esa cama (PATIENT_ID → <pid>b);
-- leer: imprime en JSON el estado de las camas, los archivados, los gases y la auditoría (para comprobar)."""
+- evo:<cama>: una evolución del turno 2026-12-10-Dia para el paciente que la cama tiene ahora, con un cambio de tubo
+  registrado (para anular el evento desde la pantalla, ANULAR_EVENTO con motivo);
+- totp: el código vigente del segundo factor de la cuenta de coordinación inventada (COORD_ENTRAR lo exige);
+- leer: imprime en JSON el estado de las camas, los archivados, los gases, las evoluciones y la auditoría."""
 import json
 import os
 
@@ -19,6 +22,9 @@ from movil.models import Credencial
 from rce.logica import repo
 
 KINE, PIN = "kine.esc@inventado.test", os.environ.get("E2E_PIN", "1357")
+# Cuenta de coordinación inventada (GENERAR_REM exige su sesión, Diego 7.27): clave y semilla TOTP de ensayo.
+COORD, COORD_CLAVE = "coord.esc@inventado.test", "clave-inventada-coord-esc"
+COORD_SEMILLA = "3132333435363738393031323334353637383930"
 NOMBRES = {
     "1": "Alta O'Ryan \"Uno\" <img src=x onerror=window.__xssEsc1=1> & `b`",
     "2": "Ident D'Angelo \"Dos\" R&B",
@@ -37,6 +43,19 @@ if paso.startswith("cambiar:"):
     actual = repo.buscar("CAMAS_ESTADO", "ID_CAMA", cama)
     repo.actualizar("CAMAS_ESTADO", "ID_CAMA", cama, {"PATIENT_ID": actual["PATIENT_ID"] + "b"})
     print(json.dumps({"cama": cama, "pid": actual["PATIENT_ID"] + "b"}))
+elif paso.startswith("evo:"):
+    cama = paso.split(":", 1)[1]
+    pid = repo.buscar("CAMAS_ESTADO", "ID_CAMA", cama)["PATIENT_ID"]
+    repo.insertar("EVOLUCIONES", {"ID_EVOLUCION": f"CAMA_{cama}_2026-12-10-Dia", "ID_CAMA": cama, "PATIENT_ID": pid,
+                                  "TURNO_KEY": "2026-12-10-Dia", "FECHA": "2026-12-10", "TURNO": "Dia",
+                                  "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "TOT_CAMBIO": True,
+                                  "TOT_CAMBIO_MOTIVO": "Inventado", "PROC_JSON": '["CAMBIO TOT"]'})
+    print(json.dumps({"cama": cama, "pid": pid}))
+elif paso == "totp":
+    from django_otp.oath import totp
+    from django_otp.plugins.otp_totp.models import TOTPDevice
+    d = TOTPDevice.objects.get(name="e2e-escrituras")
+    print(json.dumps({"codigo": str(totp(d.bin_key, d.step, d.t0, d.digits, d.drift)).zfill(d.digits)}))
 elif paso == "leer":
     camas = {}
     for i in CAMAS:
@@ -49,7 +68,9 @@ elif paso == "leer":
     gases = [{"pid": g.get("PATIENT_ID"), "cama": str(g.get("ID_CAMA")), "ph": g.get("PH")} for g in repo.leer("GSA_IMPORTADAS")]
     audit = [{"accion": a.get("ACCION"), "pid": a.get("PATIENT_ID"), "email": a.get("USUARIO_EMAIL"), "firma": a.get("FIRMA")}
              for a in repo.leer("AUDIT_LOG")]
-    print(json.dumps({"camas": camas, "archivo": archivo, "gases": gases, "audit": audit}, default=str))
+    evos = [{"id": e.get("ID_EVOLUCION"), "pid": e.get("PATIENT_ID"), "totCambio": e.get("TOT_CAMBIO"),
+             "proc": e.get("PROC_JSON")} for e in repo.leer("EVOLUCIONES")]
+    print(json.dumps({"camas": camas, "archivo": archivo, "gases": gases, "evos": evos, "audit": audit}, default=str))
 else:
     repo.insertar("KINESIOLOGOS", {"FIRMA": "KESC", "NOMBRE": "Kine Escrituras Inventada", "EMAIL": KINE, "ACTIVO": True})
     repo.insertar("MOVIL_USUARIOS", {"correo": KINE, "nombre": "Kine Escrituras Inventada", "rol": "KINE_CLINICO"})
@@ -61,4 +82,12 @@ else:
             "ID_CAMA": cama, "OCUPADA": True, "PATIENT_ID": "pid-esc-" + cama, "NOMBRE": nombre,
             "DIAGNOSTICO": "Dx inventado " + cama, "FECHA_INGRESO": "2026-12-01", "SOPORTE": "Ambiente",
             "VIA_AEREA": "Natural"})
+    from django.contrib.auth import get_user_model
+    from django_otp.plugins.otp_totp.models import TOTPDevice
+
+    from coordinacion.cuentas import permiso_administrar
+    repo.insertar("KINESIOLOGOS", {"FIRMA": "CESC", "NOMBRE": "Coord Escrituras Inventada", "EMAIL": COORD, "ACTIVO": True})
+    u = get_user_model().objects.create_user(username=COORD, email=COORD, password=COORD_CLAVE)
+    u.user_permissions.add(permiso_administrar())
+    TOTPDevice.objects.create(user=u, name="e2e-escrituras", key=COORD_SEMILLA, confirmed=True)
     print("sembrado")

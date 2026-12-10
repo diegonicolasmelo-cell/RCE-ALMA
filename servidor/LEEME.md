@@ -1221,8 +1221,9 @@ informe y el emparejamiento por RUT. Las cuatro acciones están en `registro.RET
 `solo_lectura` y de `pid_pantalla`). Las filas que ya se importaron siguen en GSA_IMPORTADAS y GET_GSA_DIA las lee
 igual (escenario 2j/01).
 
-**Diferencia declarada (2j/02, hasta que se suba la pantalla).** La pantalla congelada (499358a) todavía llama a las
-cuatro (botón 🧪, bandeja; el adaptador sigue poniéndole el paciente a GSA_ASIGNAR, sin efecto). Diego responde
+**Diferencia declarada (2j/02).** La pantalla congelada en 499358a llamaba a las cuatro (botón 🧪, bandeja); la
+0b22283 (PR D1) ya no las tiene y el adaptador dejó de envolver `gsaBandejaAsignar`. El mensaje propio sigue para
+quien las llame igual (pantalla vieja en caché, un cliente cualquiera); volver a «Acción desconocida» es del PR C. Diego responde
 «Acción desconocida: "…"» (VALIDACION); Django responde el mismo VALIDACION, después de autorizar y sin escribir nada
 (ni la fila `_RECHAZADO` de AUDIT_LOG), con un mensaje que dice qué hacer: «La importación de gases por PDF se retiró
 (RCE 7.29): … Pega el informe del laboratorio desde la tarjeta de la cama. No se guardó nada.». Con
@@ -1573,11 +1574,12 @@ la paridad `paridad/rce/2i-2/` (3 escenarios, 15 pasos).
 
 ## Pantalla del RCE servida por Django (bloque 4a de la etapa 4)
 
-`GET /rce/` sirve el `index.html` **plano** de Diego (commit `499358a`, `v2/index.html`, sin «cohete») con un
-adaptador inyectado justo antes del último `</body>`. El archivo de Diego no se versiona aquí ni se edita: lo traen
-`manage.py rce_pantalla_traer` (desarrollo; `git show 499358a:v2/index.html` de `RCE_KINE_DIR`) o
+`GET /rce/` sirve el `index.html` **plano** de Diego (commit `0b22283`, versión 7.31, `v2/index.html`, sin «cohete»;
+hasta el PR D1 era `499358a`) con un adaptador inyectado justo antes del último `</body>`. El archivo de Diego no se
+versiona aquí ni se edita: lo traen `manage.py rce_pantalla_traer [--desde <repo de Diego>]` (desarrollo;
+`git show 0b22283:v2/index.html` del repo de `--desde`, o de `RCE_KINE_DIR`, o de `~/Developer/RCE-KINE`) o
 `RCE_KINE_DIR=… bash servidor/despliegue/empaquetar.sh <commit>` (despliegue). Se sirve solo si su sha256 es el de
-`rce/pantalla/diego/HUELLA` (`85c454a6…cc87`); si falta o no calza, responde 503. Para actualizar la pantalla se
+`rce/pantalla/diego/HUELLA` (`db3ac489…9c73`); si falta o no calza, responde 503. Para actualizar la pantalla se
 cambia HUELLA a la versión nueva y se vuelve a traer.
 
 **Adaptador** (`rce/pantalla/adaptador.js`):
@@ -2049,7 +2051,7 @@ candado de cada acción. El mensaje no nombra a ningún paciente.
 | Acción | Campo | Qué paciente es |
 |---|---|---|
 | DAR_ALTA, GUARDAR_IDENTIFICACION, GUARDAR_METAS, CONFIRMAR_DISPOSITIVOS, GUARDAR_HISTORIA_ENTREGA, LIMPIAR_CAMA, EQUIPO_FILTRO_FECHA | `patientId` | el de `idCama` |
-| GSA_PEGAR, GSA_ASIGNAR (revisión del PR #68) | `patientId` | el de `idCama` (la de la tarjeta o la elegida en la bandeja) |
+| GSA_PEGAR (revisión del PR #68) | `patientId` | el de `idCama` (la de la tarjeta). GSA_ASIGNAR salió con la bandeja (Diego 7.29) |
 | ASIGNAR_STOCK (solo con `delta > 0`) | `patientId` | el de `idCama`. Devolver (`delta < 0`) no lo lleva: sirve para vaciar la cama de un paciente que ya se fue |
 | MOVER_A_CAMA_VACIA | `patientId` | el de la cama de **origen**. El destino no lleva paciente: el servidor ya exige, bajo el candado, que siga libre («La cama destino no está libre») |
 | INTERCAMBIAR_CAMAS | `patientIdA`, `patientIdB` | el de cada cama; basta uno distinto para rechazar |

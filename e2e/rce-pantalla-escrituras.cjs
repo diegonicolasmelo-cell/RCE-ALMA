@@ -17,6 +17,10 @@
  * (metasAbrir/metasGuardar), MOVER_A_CAMA_VACIA e INTERCAMBIAR_CAMAS (mover + confirmación), LIMPIAR_CAMA (sin botón
  * en la pantalla de Diego: api() directo, que igual pasa por el adaptador y el filtro) y GSA_PEGAR (labPegarAbrir +
  * api(), como el e2e de la pantalla).
+ * Pantalla 0b22283 (Diego 7.31): ANULAR_EVENTO desde `anularEvento` de Diego (sin motivo no sale nada; el servidor
+ * rechaza un motivo vacío; con un motivo de la lista anula) y GENERAR_REM desde `generarREMui` (sin sesión de
+ * coordinación no sale nada y el servidor rechaza sin coordToken; con la sesión, que se abre con COORD_ENTRAR por el
+ * adaptador con su segundo factor, genera). Las 4 acciones de gases por PDF que Diego retiró ya no están en la pantalla.
  * Puerto propio (libre, lo da el sistema) y bases SQLite temporales: no choca con e2e/rce-pantalla.cjs ni con el
  * arnés de guardias. Control negativo: con E2E_CONTROL=sin-filtro la página se sirve sin el filtro y la prueba debe
  * FALLAR en (b) (las cargas se ejecutan). Necesita la copia congelada: `cd servidor && .venv/bin/python manage.py rce_pantalla_traer`.
@@ -53,7 +57,8 @@ function ok(cond, texto) { console.log((cond ? "  ✓ " : "  ✗ ") + texto); if
 function manage(args, extra) { return execFileSync(PY, ["manage.py", ...args], { cwd: SRV, env: { ...ENV, ...extra }, encoding: "utf8" }); }
 const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__dirname, "rce-pantalla-escrituras-sembrar.py"), "utf8")], extra);
 const leer = () => JSON.parse(sembrar({ E2E_PASO: "leer" }).split("\n").find((l) => l.startsWith("{")));
-const cambiar = (cama) => JSON.parse(sembrar({ E2E_PASO: "cambiar:" + cama }).split("\n").find((l) => l.startsWith("{"))).pid;
+const paso = (p) => JSON.parse(sembrar({ E2E_PASO: p }).split("\n").find((l) => l.startsWith("{")));
+const cambiar = (cama) => paso("cambiar:" + cama).pid;
 const auditDe = (est, accion) => est.audit.filter((a) => a.accion === accion);
 function puertoLibre() {
   return new Promise((res, rej) => {
@@ -115,6 +120,8 @@ async function marcasXss(pag) {
     for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + "/salud")).ok) break; } catch (_) {} await new Promise((r) => setTimeout(r, 200)); }
     const pag = await (await navegador.newContext()).newPage();
     const errores = []; pag.on("pageerror", (e) => errores.push(String(e)));
+    const pedidas = [];   // las acciones que la pantalla manda a /rce/api, en orden
+    pag.on("request", (r) => { if (r.url() === BASE + "/rce/api") try { pedidas.push(JSON.parse(r.postData()).accion); } catch (e) { /* sigue */ } });
     if (process.env.E2E_CONTROL === "sin-filtro") {   // control negativo: sin el filtro esta prueba DEBE fallar en (b)
       await pag.route(BASE + "/rce/", async (ruta) => {
         const resp = await ruta.fetch();
@@ -286,20 +293,77 @@ async function marcasXss(pag) {
        && Number(est.gases[0].ph) === 7.31,
       "(a) GSA_PEGAR inserta el gas con el paciente correcto (" + (est.gases[0] || {}).pid + ", pH " + (est.gases[0] || {}).ph + ")");
 
-    // ── Gases por PDF (retirados por Diego en la 7.29): la pantalla congelada todavía los llama ──────────────────
+    // ── Gases por PDF (retirados por Diego en la 7.29): la pantalla 0b22283 ya no los tiene ──────────────────────
     const retiradas = await pag.evaluate(() => Promise.all(["GSA_IMPORTAR", "GET_GSA_PENDIENTES", "GSA_ASIGNAR", "GSA_DESCARTAR"]
       .map((a) => api(a, { idGsa: "gsa-inventado", idCama: "9" }).then(() => a + ": respondió ok", (e) => e.message))));
-    await pag.evaluate(() => gsaBandejaAbrir());   // la bandeja de Diego: pide GET_GSA_PENDIENTES y pinta el error
-    let bandeja = "";   // sin waitForFunction: la política de la página no deja evaluar texto como código
-    for (let i = 0; i < 50 && !/❌/.test(bandeja); i++) {
-      await pag.waitForTimeout(100);
-      bandeja = await pag.textContent("#gsaBandeja");
-    }
-    await pag.evaluate(() => gsaBandejaCerrar());
+    const sinBandeja = await pag.evaluate(() => ["gsaImportar", "gsaBandejaAbrir", "gsaBandejaAsignar", "gsaBandejaDescartar"]
+      .filter((f) => typeof window[f] === "function"));
     est = leer();
-    ok(retiradas.every((m) => /se retiró/.test(m)) && /se retiró/.test(bandeja) && est.gases.length === 1
+    ok(retiradas.every((m) => /se retiró/.test(m)) && sinBandeja.length === 0 && est.gases.length === 1
        && est.audit.every((a) => !/^GSA_(IMPORTAR|ASIGNAR|DESCARTAR)/.test(a.accion)),
-      "las 4 acciones de gases por PDF responden el retiro sin escribir; la bandeja lo muestra («" + bandeja.trim().slice(0, 50) + "…»)");
+      "las 4 acciones de gases por PDF responden el retiro sin escribir y la pantalla ya no tiene la bandeja"
+      + (sinBandeja.length ? " (quedan: " + sinBandeja.join(", ") + ")" : ""));
+
+    // ── ANULAR_EVENTO (cama 2): anularEvento de Diego pide un motivo de la lista (7.26) ───────────────────────────
+    await cerrarModales(pag);
+    const evo2 = paso("evo:2");
+    const prepararAnular = () => pag.evaluate(() => {
+      document.getElementById("cBed").value = "2"; document.getElementById("gDate").value = "2026-12-10"; SHIFT = "Dia";
+      anularEvento("cambio_tot", "Cambio de tubo");
+    });
+    const tieneCambio = () => { const e = leer().evos.find((x) => x.id === "CAMA_2_2026-12-10-Dia");
+      return !!e && (e.totCambio === true || e.totCambio === "TRUE" || e.totCambio === 1 || e.totCambio === "1"); };
+    // (1) Sin elegir motivo: la pantalla avisa y no manda nada.
+    await prepararAnular();
+    await pag.waitForSelector("#ucOvl.on");
+    await limpiarToasts(pag);
+    let antesPedidas = pedidas.length;
+    await pag.click("#ucOk");
+    const tSinMotivo = await esperarToast(pag, /motivo/);
+    ok(!pedidas.slice(antesPedidas).includes("ANULAR_EVENTO") && tieneCambio(),
+      "ANULAR_EVENTO sin motivo: la pantalla no lo manda y el evento sigue («" + tSinMotivo + "»)");
+    // (2) Motivo vacío directo al servidor (una pantalla vieja o un cliente cualquiera): rechazo sin escribir.
+    const anularVacio = await pag.evaluate(() => api("ANULAR_EVENTO", { idCama: "2", turnoKey: "2026-12-10-Dia", tipo: "cambio_tot", motivo: "  " })
+      .then(() => "anuló", (e) => e.message));
+    ok(/motivo/.test(anularVacio) && tieneCambio() && !leer().audit.some((a) => a.accion === "ANULAR_EVENTO_COPIA"),
+      "ANULAR_EVENTO con motivo vacío: el servidor lo rechaza sin anular («" + anularVacio + "»)");
+    // (3) Con un motivo de la lista: anula, con la copia de lo anulado en la auditoría.
+    await prepararAnular();
+    await pag.waitForSelector("#ucOvl.on");
+    await pag.selectOption("#anuMot", "Duplicado");
+    await limpiarToasts(pag);
+    antesPedidas = pedidas.length;
+    await pag.click("#ucOk");
+    const tAnulado = await esperarToast(pag, /anulado|motivo|❌|Error/i);
+    est = leer();
+    ok(pedidas.slice(antesPedidas).includes("ANULAR_EVENTO") && !tieneCambio()
+       && est.audit.some((a) => a.accion === "ANULAR_EVENTO_COPIA" && a.pid === evo2.pid)
+       && est.audit.some((a) => a.accion === "ANULAR_EVENTO" && a.email === CORREO),
+      "ANULAR_EVENTO con el motivo de la lista anula el cambio de tubo de " + evo2.pid + " («" + tAnulado + "»)");
+    await cerrarModales(pag);
+
+    // ── GENERAR_REM: generarREMui de Diego (solo coordinación, con su coordToken; Diego 7.27) ─────────────────────
+    await pag.evaluate(() => { COORD_TK = null; document.getElementById("remMes").value = "2026-11"; });
+    antesPedidas = pedidas.length;
+    await pag.evaluate(() => generarREMui());
+    const remSin = (await pag.textContent("#remOut")).trim();
+    ok(/coordinadores/.test(remSin) && !pedidas.slice(antesPedidas).includes("GENERAR_REM"),
+      "GENERAR_REM sin sesión de coordinación: la pantalla no lo manda («" + remSin.slice(0, 60) + "…»)");
+    const remDirecto = await pag.evaluate(() => api("GENERAR_REM", { anio: "2026", mes: "11" }).then(() => "generó", (e) => e.message));
+    ok(remDirecto !== "generó" && !leer().audit.some((a) => a.accion === "GENERAR_REM"),
+      "GENERAR_REM sin coordToken directo al servidor: rechazo sin auditar ni generar («" + remDirecto.slice(0, 60) + "»)");
+    const codigo = paso("totp").codigo;
+    const entrada = await pag.evaluate((c) => api("COORD_ENTRAR", { usuario: "coord.esc@inventado.test",
+      clave: "clave-inventada-coord-esc", codigo: c }).then((r) => { COORD_TK = r.token; return "ok " + r.firma; }, (e) => e.message), codigo);
+    ok(/^ok CESC$/.test(entrada), "COORD_ENTRAR (con su segundo factor) abre la sesión de coordinación («" + entrada + "»)");
+    antesPedidas = pedidas.length;
+    await pag.evaluate(() => generarREMui());
+    let remCon = "";
+    for (let k = 0; k < 100 && /^⏳|^$/.test(remCon); k++) { await pag.waitForTimeout(100); remCon = (await pag.textContent("#remOut")).trim(); }
+    est = leer();
+    ok(pedidas.slice(antesPedidas).includes("GENERAR_REM") && !/^❌|^🔐/.test(remCon) && remCon.length > 0
+       && est.audit.some((a) => a.accion === "GENERAR_REM" && a.email === CORREO),
+      "GENERAR_REM con la sesión de coordinación genera el informe («" + remCon.replace(/\s+/g, " ").slice(0, 60) + "…»)");
 
     // ── Ninguna carga se ejecutó: grilla, ficha y metas vueltas a pintar con los textos guardados ──────────────
     await pag.evaluate(() => { renderGrid(); identAbrir("2"); });

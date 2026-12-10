@@ -1,0 +1,27 @@
+{
+  "nombre": "corte",
+  "descripcion": "Ensayo del corte y de la vuelta atrás (diseño 7.1) sobre una copia INVENTADA: la planilla es la del turno de la meta 7 hasta la historia de la 4 (pasos 0 a 9), corrida en el Apps Script de Diego. Lo que pasa después lo hace scripts/ensayo-corte.cjs paso a paso. Todo inventado.",
+  "pasosDelTurno": 10,
+  "sesionRce": "ana.prueba@inventado.test",
+  "soloLecturaRce": {
+    "reloj": { "fecha": "2026-07-01", "hora": "10:35" },
+    "telefono": { "accion": "sincronizar", "token": "@app",
+      "paraRce": [ { "id": "ctl-corte-0001", "tipo": "CONTROL", "cama": 3, "pid": "pid-inventado-0003", "horaToma": "2026-07-01 10:34", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 101 } } ] },
+    "lectura": { "api": "GET_TODAS_CAMAS", "token": "tok-ana", "datos": {} }
+  },
+  "trasCorte": {
+    "reloj": { "fecha": "2026-07-01", "hora": "10:45" },
+    "pinAnterior": { "accion": "login", "token": "@app", "correo": "ana.prueba@inventado.test", "pin": "1234" },
+    "nuevo": { "accion": "sincronizar", "token": "@app",
+      "paraRce": [ { "id": "ctl-corte-0002", "tipo": "CONTROL", "cama": 4, "pid": "@pidCama:4", "horaToma": "2026-07-01 10:44", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 108, "VENT_FIO2": 50 } } ] },
+    "tomarCamas": { "accion": "misCamas", "token": "@app", "correo": "ana.prueba@inventado.test", "camas": [3, 4] },
+    "sabana": { "api": "GET_HISTORIAL_PACIENTE", "datos": { "idCama": "4", "patientId": "@pidCama:4" } }
+  },
+  "soloLecturaDjango": {
+    "reloj": { "fecha": "2026-07-01", "hora": "10:55" },
+    "telefono": { "accion": "sincronizar", "token": "@app",
+      "paraRce": [ { "id": "ctl-corte-0003", "tipo": "CONTROL", "cama": 3, "pid": "pid-inventado-0003", "horaToma": "2026-07-01 10:54", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 96 } } ] },
+    "pantalla": { "api": "GUARDAR_HISTORIA_ENTREGA", "datos": { "idCama": "3", "texto": "Texto inventado durante la vuelta atrás." } }
+  },
+  "vueltaAtras": { "reloj": { "fecha": "2026-07-01", "hora": "11:05" } }
+}

@@ -18,7 +18,8 @@ DIFERENCIAS = (
     "Las llaves se comparan por su huella en tiempo constante; sin MOVIL_LLAVE_HASH la puerta está cerrada.",
     "login bloquea 15 min al 5.º fallo seguido (USUARIO_BLOQUEADO + minutos), tiene límite por origen y por correo "
     "(OCUPADO_REINTENTAR) y devuelve además `sesion` y `vence` (decisiones 1 y 2).",
-    "definirPin respeta el bloqueo y un PIN actual errado cuenta como fallo; cerrar las sesiones del correo.",
+    "definirPin respeta el bloqueo, un PIN actual errado cuenta como fallo y cambiar el PIN cierra las sesiones del "
+    "correo.",
     "El PIN vive en movil.Credencial con el hasher de Django más MOVIL_PIMIENTA; no se muda el de la planilla.",
     "sincronizar, guardarReferencia y purgarReferencia escriben en UNA transacción: un lote > 200, un registro sin "
     "id o un DATO_NO_CIFRADO a mitad del lote no dejan nada escrito (hoy queda escrito lo anterior).",
@@ -27,6 +28,14 @@ DIFERENCIAS = (
     "El enlace con el RCE es una llamada interna: desaparece KAPTUS_SERVIDOR_TOKEN y RCE_SIN_RESPUESTA no lleva `http`.",
     "Con MOVIL_EXIGIR_SESION=1 toda acción con la llave de la app (salvo login y definirPin) exige `sesion` y que "
     "los autores declarados sean el de la sesión (SESION_INVALIDA). Apagado por defecto: igual que hoy.",
+    "Sin la base clínica (alias `rce`) toda petición responde SIN_BASE_CLINICA y nada más.",
+    "historias e ingresoRce dejan una fila en el registro de accesos (diseño 6.3) cuando entregan nombre o RUT; si "
+    "la fila no se puede escribir, responden ERROR_INTERNO y la identidad no sale.",
+    "KAPTUS_NOMBRES_CELULAR y KAPTUS_RUT_CELULAR valen apagado si falta su fila en CONFIG (decisión 5; hoy, "
+    "encendido).",
+    "Del lado del RCE, la parte del lote de desdeKaptus que va bajo candado y cada función de camas y equipos "
+    "corren en una transacción: un error a mitad no deja nada escrito, y el mensaje lleva solo el tipo de error (hoy queda lo escrito y el mensaje).",
+    "Los recortes de texto cuentan unidades UTF-16 como `slice` de JS, pero sin dejar medio carácter suelto.",
 )
 
 _IDENTIDAD = ("guardarReferencia", "purgarReferencia")

@@ -300,20 +300,49 @@ llave nueva). Hoy, con otra llave, el traslado se detiene con error en vez de me
 
 ## Puerta del celular de kinesiología (`movil/`)
 
-Mudanza etapa 4, bloque 1 (tareas 1.2 y 1.3; las 1.4 y 1.5 la completan). `GET|POST /movil/exec` atiende el contrato
-de `v2/svc_movil.gs` + `webapp.gs` de Diego (inventario: `docs/superpowers/specs/2026-12-10-inventario-acciones-rce/A-celular.md`)
-sobre la base clínica: `login`, `definirPin`, `sincronizar` (hojas `MOVIL_EPISODIOS/CONTROLES/EVENTOS/APK`),
-lectura incremental (`?token&desde`), dotación (`?recurso=dotacion`), canal de identidad con la llave de estación
-(`guardarReferencia`, `purgarReferencia`, `?recurso=referencia`) y el lado `svc_movil` de las acciones que pasan al
-RCE (`historias`, `inventario`, `ubicarEquipos`, `ingresoRce`, `egresoRce`, `altaEquipo`, `fichaEquipo`, `misCamas`,
-`guardarHistoria`). El lado del RCE (`movil/enlace.py`, porte de `svc_kaptus.gs`) todavía responde «enlace apagado».
-Sin el alias `rce` (producción de hoy, sin `DATABASE_RCE_URL`) responde `SIN_BASE_CLINICA` y nada más.
+Mudanza etapa 4, bloque 1. Plan: `docs/superpowers/plans/2026-12-10-mudanza-etapa-4-contrato.md`. Inventario del
+contrato: `docs/superpowers/specs/2026-12-10-inventario-acciones-rce/A-celular.md`.
 
-- Lógica reutilizable en `rce/logica/`: `repo` (filas en celdas de la planilla, con la conversión del traslado),
-  `fechas` (porte de `infra_fechas.gs`), `config` (CONFIG con los valores de `_sembrar`; propiedades protegidas),
-  `candado`, `auditoria` (`AUDIT_LOG`), `ids` (azar inyectable) y `js` (`String`, `parseInt`, `JSON.stringify` de JS).
-- Variables nuevas: `MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`.
-- Pruebas: `movil/pruebas/` y `rce/pruebas/test_logica_*.py`.
+### Qué atiende
+- Una sola dirección: `GET|POST /movil/exec`. Atiende el contrato de `v2/svc_movil.gs` + `webapp.gs` de Diego, sobre
+  la base clínica (alias `rce`).
+- Sin el alias `rce` (producción de hoy, sin `DATABASE_RCE_URL`) responde `SIN_BASE_CLINICA` y nada más.
+- Con la llave de la app: `login`, `definirPin`, `sincronizar` (hojas `MOVIL_EPISODIOS/CONTROLES/EVENTOS/APK` y
+  `paraRce`), lectura incremental (`GET ?token&desde`), dotación (`GET ?recurso=dotacion`) y las acciones que pasan
+  al RCE: `historias`, `inventario`, `ubicarEquipos`, `ingresoRce`, `egresoRce`, `altaEquipo`, `fichaEquipo`,
+  `misCamas`, `guardarHistoria`.
+- Con la llave de estación (el PC): `guardarReferencia`, `purgarReferencia` y `GET ?recurso=referencia`.
+- `registrarLlaves` y `registrarEstacion` responden siempre `REGISTRO_CERRADO`.
+- El enlace con el RCE es interno (no hay HTTP entre los dos). Lo enciende la fila de CONFIG `KAPTUS_ENLACE_ACTIVO`.
+  `sincronizar` pasa `paraRce` a `rce/logica/kaptus_lote.py` (`desdeKaptus`); las acciones sueltas van a
+  `rce/logica/kaptus_acciones.py`. Lo que no entra queda en la cola `MOVIL_PENDIENTES_RCE`.
+- Código: `movil/` (puerta, ingreso, registros, acciones, enlace, accesos, dotación) y `rce/logica/` (`repo`,
+  `fechas`, `config`, `candado`, `auditoria`, `ids`, `js`, `camas`, `equipos`, `turnos`, `kaptus_lote`,
+  `kaptus_acciones`).
+
+### Cómo se prueba
+```bash
+cd servidor
+.venv/bin/pytest -q movil/ rce/pruebas/test_logica_*.py   # la puerta y la lógica del RCE
+.venv/bin/pytest -q movil/pruebas/test_paridad.py          # los 17 escenarios contra las grabaciones
+```
+- La paridad repite cada escenario de `paridad/movil/escenarios/` contra `/movil/exec` y lo compara con lo que grabó
+  el oráculo (el código real de Diego en Node). Detalle en `paridad/movil/LEEME.md`.
+- Comprobar que el oráculo sigue dando lo mismo (desde la raíz del repo; necesita el clon de RCE-KINE en
+  `RCE_KINE_DIR`, por defecto `~/Developer/RCE-KINE`):
+  ```bash
+  npm run movil:oraculo -- comprobar
+  ```
+  Sale con código 1 si alguna grabación cambió (por ejemplo, porque Diego cambió su código).
+- Regrabar, solo si el cambio de Diego es aceptado: `npm run movil:oraculo -- grabar` y volver a correr la paridad.
+- Las pruebas `solo_mariadb` corren con `KAPTUS_PRUEBAS_DB=mysql://…` (como el trabajo de CI).
+- Los cinco puntos de «En qué fijarse al revisar» del plan tienen su prueba en `movil/pruebas/test_revision.py`.
+- `movil/pruebas/test_leeme.py` falla si esta sección deja de nombrar una diferencia o una regla.
+
+### Variables nuevas
+Solo los nombres (los valores los carga quien despliega; ver la tabla de variables y `.env.example`):
+`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`. Usa además las que ya
+existían: `DATABASE_RCE_URL`, `KAPTUS_ORIGENES`, `KAPTUS_IP_CABECERA`. `RCE_KINE_DIR` es solo del oráculo.
 
 ### Registro de accesos (diseño 6.3)
 Cada petición cuya respuesta entrega nombre o RUT de un paciente deja **una** fila en `rce.RegistroAcceso`
@@ -332,48 +361,140 @@ Cada petición cuya respuesta entrega nombre o RUT de un paciente deja **una** f
 - La paridad no lo ve: el volcado final solo trae hojas del RCE y del celular.
 
 ### Decisiones tomadas sin preguntar (puerta del celular)
-1. Las propiedades protegidas (6.2) son la tabla `PropiedadScript` que ya llena el traslado (con un campo
-   `actualizado` nuevo), no un modelo aparte: otra tabla dejaría sin ver las propiedades trasladadas. Solo admite
-   claves de datos (`esquema.propiedad_se_traslada`); una llave o secreto se rechaza.
-2. Los candados (`LockService`) son filas de una tabla propia `rce_x_candado` tomadas con `SELECT … FOR UPDATE` dentro
-   de la transacción. En SQLite la espera es la de la conexión (10 s), no la pedida.
-3. Pimienta propia `MOVIL_PIMIENTA` (no la de TENS): cada cliente con sus secretos (6.6).
-4. Con `MOVIL_EXIGIR_SESION` encendido, las acciones con la llave de estación (identidad, desde un PC) no exigen
-   sesión; las de la llave de la app, todas salvo `login` y `definirPin`.
-5. Bloqueo de 15 min al 5.º fallo seguido también en `definirPin` (un PIN actual errado cuenta como fallo). El límite
-   por origen y por correo usa `tens.limite` con claves propias (`mf:o:`, `mf:c:#`) y los mismos topes que TENS.
-6. `MOVIL_AUDITORIA` gana tres acciones nuevas: `login_bloqueado`, `pin_bloqueado` y `pin_fallido`.
-7. **Desviación declarada del plan (sección 5, punto 3).** El plan dice que dos teléfonos a la vez no duplican filas
-   porque «la base lo impide con una restricción». Lo construido no usa una restricción de unicidad: usa el candado
-   «movil» (una fila de `rce_x_candado` tomada con `SELECT … FOR UPDATE`) y, bajo él, revisa si el `id` ya está. Las
-   tablas espejo de las hojas (`MOVIL_*`, `KAPTUS_*`) no pueden llevar una restricción única: el traslado de los datos
-   reales de la planilla, que sí traen duplicados, fallaría. Lo fijan `movil/pruebas/test_revision.py` (candado
-   simulado en SQLite y candado real en MariaDB, `solo_mariadb`) y la paridad.
+Las nueve de la sección 6 del plan (todas se pueden revertir):
 
-### Diferencias deliberadas con `svc_movil.gs` (lista viva en `movil/puerta.py`, `DIFERENCIAS`)
-1. Una excepción responde `ERROR_INTERNO` sin `detalle`; al log va solo el tipo y la acción.
-2. POST sin llave válida o con JSON ilegible: `PUERTA_CERRADA` directo (Pulse es el bloque 3).
-3. GET sin `token` ni `recurso`: `PUERTA_CERRADA` (Django no sirve aquí la página).
-4. `registrarLlaves` y `registrarEstacion`: siempre `REGISTRO_CERRADO` (las llaves van al `.env`).
-5. Llaves comparadas por huella en tiempo constante; sin `MOVIL_LLAVE_HASH`, puerta cerrada.
-6. `login`: bloqueo, límite de intentos y `sesion`/`vence` en la respuesta; `definirPin` cierra las sesiones.
-7. El PIN vive en `movil.Credencial` (hasher de Django + pimienta); el de la planilla no se muda.
-8. `sincronizar`, `guardarReferencia` y `purgarReferencia` van en UNA transacción: un lote > 200, un registro sin id
-   o un `DATO_NO_CIFRADO` a mitad del lote no dejan nada escrito (hoy queda lo anterior).
-9. `purgarReferencia` con un episodio repetido borra una sola fila.
-10. Si el reenvío al RCE lanza, `rce` es `{estado:"error"}` sin `detalle`; `RCE_SIN_RESPUESTA` no lleva `http`.
-11. Desaparece `KAPTUS_SERVIDOR_TOKEN`: el enlace es interno y lo gobierna solo CONFIG `KAPTUS_ENLACE_ACTIVO`.
+1. **Plan 1.** La sesión del teléfono se emite pero no se exige: `login` devuelve `sesion` y `vence`; con
+   `MOVIL_EXIGIR_SESION` encendido se exige. Apagado hasta que la app la mande (bloque 5). El bloqueo a los 5 fallos
+   y el límite de intentos rigen desde ya.
+2. **Plan 2.** El PIN no se muda: vive en `movil.Credencial` (hasher de Django más `MOVIL_PIMIENTA`). En el corte
+   cada persona define su PIN de nuevo. Mientras una cuenta no tiene PIN, lo define quien tenga la llave de la app
+   (como hoy); cerrar ese hueco queda para el bloque 4.
+3. **Plan 3.** `registrarLlaves` y `registrarEstacion` responden `REGISTRO_CERRADO`: las llaves van al `.env`.
+4. **Plan 4.** D5 (rol que el sistema no reconoce) no se aplica: el servidor solo trata distinto al médico, como hoy.
+5. **Plan 5.** Los interruptores `KAPTUS_NOMBRES_CELULAR` y `KAPTUS_RUT_CELULAR` valen apagado si falta su fila.
+6. **Plan 6.** Una sola dirección para el celular: `/movil/exec`.
+7. **Plan 7.** El oráculo es `svc_movil.gs` de Diego, no `backend/apps-script/Codigo.gs` de este repo.
+8. **Plan 8.** Los defectos de hoy se portan tal cual y se listan abajo; arreglarlos lo decide Diego.
+9. **Plan 9.** Las utilidades de editor de `svc_movil.gs` no se portan, salvo `limpiarTodo` (`movil/editor.py`), que
+   la paridad necesita; no tiene puerta HTTP.
 
-### Paridad con el oráculo (`movil/pruebas/test_paridad.py`)
-Repite los escenarios de `paridad/movil/` contra Django (ver `paridad/movil/LEEME.md`). Reglas de equivalencia
-(`movil/pruebas/paridad.py`, `REGLAS`): `llaves_en_el_env`, `registro_de_llaves_es_cargar_el_env`, `enlace_sin_llave`,
-`secretos_no_son_propiedades`, `pin_en_credencial`, `login_con_sesion`, `error_interno_sin_detalle`,
-`editor_sin_equivalente`, `hoja_movil_ausente`, `ids_al_azar`, `config_sembrada`, `json_ralo_del_simulador`,
-`reloj_fijo`. Diferencias por escenario en `paridad/movil/diferencias.json`; lo que no pueda pasar todavía va en
-`PENDIENTES_DEL_ENLACE` (xfail estricto; hoy vacío: los 17 escenarios en paridad, pasos y final, con `vistaRce`).
-La cola `MOVIL_PENDIENTES_RCE` es la tabla `rce_x_pendiente_rce` (modelo `rce.PendienteRce`, base clínica, misma
-transacción que el resto; no se traslada y debe llegar vacía al corte). La marca de 60 s de las correcciones del RCE
-va en la caché de Django (no es dato clínico) y se mide con el reloj del servidor.
+Las que tomaron los agentes al construir:
+
+10. Las propiedades protegidas (6.2) son la tabla `PropiedadScript` que ya llena el traslado (con un campo
+    `actualizado` nuevo), no un modelo aparte: otra tabla dejaría sin ver las propiedades trasladadas. Solo admite
+    claves de datos (`esquema.propiedad_se_traslada`); una llave o secreto se rechaza.
+11. Los candados (`LockService`) son filas de una tabla propia `rce_x_candado` tomadas con `SELECT … FOR UPDATE`
+    dentro de la transacción. En SQLite la espera es la de la conexión (10 s), no la pedida.
+12. Un solo candado, «movil», para todo: el celular, el lote del enlace y las funciones de camas y equipos. En Apps
+    Script `conLock`, `_pulseConLock` y los `tryLock` de `svc_movil` son el mismo candado del script.
+13. Pimienta propia `MOVIL_PIMIENTA` (no la de TENS): cada cliente con sus secretos (6.6).
+14. Con `MOVIL_EXIGIR_SESION` encendido, las acciones con la llave de estación (identidad, desde un PC) no exigen
+    sesión; las de la llave de la app, todas salvo `login` y `definirPin`.
+15. Bloqueo de 15 min al 5.º fallo seguido también en `definirPin` (un PIN actual errado cuenta como fallo). El
+    límite por origen y por correo usa `tens.limite` con claves propias (`mf:o:`, `mf:c:#`) y los mismos topes que TENS.
+16. `MOVIL_AUDITORIA` gana tres acciones nuevas: `login_bloqueado`, `pin_bloqueado` y `pin_fallido`.
+17. La cola `MOVIL_PENDIENTES_RCE` es la tabla `rce_x_pendiente_rce` (modelo `rce.PendienteRce`, base clínica,
+    misma transacción que el resto). No se traslada y debe llegar vacía al corte.
+18. La marca de 60 s de las correcciones del RCE va en la caché de Django (no es dato clínico) y se mide con el reloj
+    del servidor.
+19. Registro de accesos: se escribe después de la acción, sin una transacción que la envuelva, para no cambiar cómo
+    responde el RCE cuando la base está ocupada. Una cama sin episodio en el censo queda como `cama:N`.
+20. **Desviación declarada del plan (sección 5, punto 3).** El plan dice que dos teléfonos a la vez no duplican
+    filas porque «la base lo impide con una restricción». Lo construido no usa una restricción de unicidad: usa el
+    candado «movil» (una fila de `rce_x_candado` tomada con `SELECT … FOR UPDATE`) y, bajo él, revisa si el `id` ya
+    está. Las tablas espejo de las hojas (`MOVIL_*`, `KAPTUS_*`) no pueden llevar una restricción única: el traslado
+    de los datos reales de la planilla, que sí traen duplicados, fallaría. Lo fijan `movil/pruebas/test_revision.py`
+    (candado simulado en SQLite y candado real en MariaDB, `solo_mariadb`) y la paridad.
+
+### Diferencias deliberadas con `svc_movil.gs`
+Lista única: es `movil/puerta.py::DIFERENCIAS`, en el mismo orden y con el mismo texto. Las diferencias por escenario
+de `paridad/movil/diferencias.json` citan estos números.
+
+1. Una excepción responde {ok:false,error:'ERROR_INTERNO'} sin `detalle`: los errores no devuelven datos.
+2. POST sin llave válida (o con JSON ilegible) responde PUERTA_CERRADA directo: Pulse es otra puerta (bloque 3).
+3. GET sin token ni recurso responde PUERTA_CERRADA: Django no sirve aquí la página de Apps Script.
+4. registrarLlaves y registrarEstacion responden siempre REGISTRO_CERRADO: las llaves van al .env (decisión 3).
+5. Las llaves se comparan por su huella en tiempo constante; sin MOVIL_LLAVE_HASH la puerta está cerrada.
+6. login bloquea 15 min al 5.º fallo seguido (USUARIO_BLOQUEADO + minutos), tiene límite por origen y por correo
+   (OCUPADO_REINTENTAR) y devuelve además `sesion` y `vence` (decisiones 1 y 2).
+7. definirPin respeta el bloqueo, un PIN actual errado cuenta como fallo y cambiar el PIN cierra las sesiones del
+   correo.
+8. El PIN vive en movil.Credencial con el hasher de Django más MOVIL_PIMIENTA; no se muda el de la planilla.
+9. sincronizar, guardarReferencia y purgarReferencia escriben en UNA transacción: un lote > 200, un registro sin id o
+   un DATO_NO_CIFRADO a mitad del lote no dejan nada escrito (hoy queda escrito lo anterior).
+10. purgarReferencia con un episodio repetido borra una sola fila (hoy borraría también la fila que sube a su lugar).
+11. Si el reenvío al RCE lanza, `rce` es {estado:'error'} sin `detalle`.
+12. El enlace con el RCE es una llamada interna: desaparece KAPTUS_SERVIDOR_TOKEN y RCE_SIN_RESPUESTA no lleva `http`.
+13. Con MOVIL_EXIGIR_SESION=1 toda acción con la llave de la app (salvo login y definirPin) exige `sesion` y que los
+    autores declarados sean el de la sesión (SESION_INVALIDA). Apagado por defecto: igual que hoy.
+14. Sin la base clínica (alias `rce`) toda petición responde SIN_BASE_CLINICA y nada más.
+15. historias e ingresoRce dejan una fila en el registro de accesos (diseño 6.3) cuando entregan nombre o RUT; si la
+    fila no se puede escribir, responden ERROR_INTERNO y la identidad no sale.
+16. KAPTUS_NOMBRES_CELULAR y KAPTUS_RUT_CELULAR valen apagado si falta su fila en CONFIG (decisión 5; hoy, encendido).
+17. Del lado del RCE, la parte del lote de desdeKaptus que va bajo candado y cada función de camas y equipos corren en
+    una transacción: un error a mitad no deja nada escrito, y el mensaje lleva solo el tipo de error (hoy queda lo
+    escrito y el mensaje).
+18. Los recortes de texto cuentan unidades UTF-16 como `slice` de JS, pero sin dejar medio carácter suelto.
+
+### Reglas de equivalencia de la paridad
+Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
+- `llaves_en_el_env`: MOVIL_APP_TOKEN_HASH / MOVIL_STATION_TOKEN_HASH (o las legadas en claro, por su SHA-256) son
+  MOVIL_LLAVE_HASH / MOVIL_LLAVE_ESTACION_HASH del .env; MOVIL_PIN_PEPPER es MOVIL_PIMIENTA.
+- `registro_de_llaves_es_cargar_el_env`: un registrarLlaves/registrarEstacion que el oráculo acepta equivale a que
+  Manuel cargue esa huella en el .env: el corredor la aplica tras el paso (Django responde REGISTRO_CERRADO,
+  diferencia declarada).
+- `enlace_sin_llave`: sin KAPTUS_SERVIDOR_TOKEN el enlace está apagado: en Django, CONFIG KAPTUS_ENLACE_ACTIVO vale
+  TRUE solo si el escenario lo enciende Y tiene esa propiedad.
+- `secretos_no_son_propiedades`: en `final.propiedades` solo se comparan las propiedades de datos
+  (esquema.propiedad_se_traslada); llaves, pimientas, Pulse y el registro de llaves no.
+- `pin_en_credencial`: sal/hashPin de MOVIL_USUARIOS se comparan como «tiene PIN y cuál de los del escenario»: en
+  Django salen de movil.Credencial.
+- `login_con_sesion`: un login correcto de Django trae además `sesion` y `vence`: se quitan antes de comparar.
+- `error_interno_sin_detalle`: el `detalle` de ERROR_INTERNO del oráculo no se compara (Django no lo devuelve).
+- `editor_sin_equivalente`: mov_abrirRegistroLlaves no existe en Django (el registro está cerrado): el paso responde
+  igual que el oráculo y no hace nada.
+- `hoja_movil_ausente`: una hoja MOVIL_* que el escenario no crea (sinHojasMovil) existe siempre en Django: no se
+  compara su volcado.
+- `ids_al_azar`: uuid y uid de Django salen de un generador IDSIMnnnnZ y se enmascaran como «id», igual que el
+  oráculo.
+- `config_sembrada`: la hoja CONFIG real trae las filas que siembra Diego (_sembrar): KAPTUS_NOMBRES_CELULAR y
+  KAPTUS_RUT_CELULAR en TRUE salvo que el escenario las cambie. El simulador no las tiene y usa el mismo TRUE por
+  defecto; Django sin la fila las da por apagadas (decisión 5).
+- `json_ralo_del_simulador`: en las hojas del RCE, una columna *_JSON se compara leída y sin sus valores vacíos: el
+  simulador de Diego guarda las filas ralas (solo las claves escritas) y la planilla real y Django tienen todas las
+  columnas (p. ej. la foto de la cama en DESEGRESO_JSON).
+- `reloj_fijo`: dentro de un paso la hora es fija (tens.reloj.ahora devuelve la hora del escenario), como el SIM.
+
+### Comportamientos de Diego portados tal cual (para que él decida)
+Parecen defectos, pero se portaron igual (decisión 8 del plan). La lista larga, con su escenario, está en
+`paridad/movil/LEEME.md` («Sorpresas del código de Diego»).
+- `guardarHistoria`, `fichaEquipo`, `misCamas` y `ubicarEquipos` no frenan al médico.
+- La historia tiene tope de 1000 caracteres en el celular y de 20000 en el RCE.
+- El celular acepta camas 1 a 40; el RCE, 1 a `NUM_CAMAS` + 2.
+- `historias` descarta campos que el RCE manda: `diagnostico`, `ingreso`, `dias`, `turnoPlan`, `tqtTipo`, `metas`.
+- El reenvío de un `EGRESO` vuelve a procesarse y se rechaza con `PACIENTE_YA_NO_ESTA` (no se guarda como evento).
+- `TRASLADO` sin `pid`: la cama se mueve, pero el evento queda en la cama de origen y se rechaza `CAMA_VACIA`.
+- `avisosEquipos` no llega al teléfono; dos VM a una cama rechazan el lote de equipos en silencio.
+- Los ítems rechazados por el RCE no se reintentan; `rce_sin_candado` deja en la cola ítems ya entregados.
+- `desde` compara texto contra el `registradoEn` que manda el teléfono.
+- `purgarReferencia` puede borrar la fila `_verificacion`.
+- `ingresoRce`: el RUT manda sobre el `pid`; un RUT con dígito malo pasa el celular y lo frena el RCE.
+
+### Qué no cubre el oráculo
+No se alcanzan sin tocar el código de Diego; los cubren pruebas propias o quedan sin cubrir:
+- `rce.estado: "error"` (excepción en el reenvío) y `RCE_SIN_RESPUESTA`: pruebas propias en `movil/pruebas/`.
+- `DEMASIADOS` de `desdeKaptus` (el celular topa en 200) y `OCUPADO` de las acciones sueltas del RCE.
+- `NO_SE_INGRESO`, `NO_SE_EGRESO`, `NO_SE_GUARDO`, `NO_SE_CREO`, `SIN_INVENTARIO` (fallas internas del RCE).
+- La coerción de tipos de Sheets, la concurrencia real y las cuotas de Apps Script.
+- La puerta Pulse (bloque 3) y las funciones de editor de limpieza por paciente, antiguos y migración.
+- Los escenarios corren siempre con los interruptores encendidos (regla `config_sembrada`) y sin exigir sesión:
+  los casos apagados y con sesión están en las pruebas propias.
+
+### Qué depende de datos reales o de Diego
+- De datos reales: los valores vivos de CONFIG (`KAPTUS_NOMBRES_CELULAR`, `KAPTUS_RUT_CELULAR`, `NUM_CAMAS`,
+  `KAPTUS_ENLACE_ACTIVO`), la dotación real, la prueba de la meta 7 con un teléfono real y la medición del hosting.
+- De Diego: el visto bueno del diseño (etapa 0), D1 a D5, si Pulse sigue en uso, qué defectos de la lista de arriba
+  se arreglan, el congelamiento de su versión (6.9) y el interruptor de solo lectura del Apps Script.
 
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).

@@ -18,6 +18,28 @@ NOMBRE1 = "Paciente Inventado Uno"
 ULTIMA_DIEGO = "✅ Hoja «REM_28» actualizada en la planilla con el detalle por sexo, edad y diagnóstico."
 
 
+@pytest.fixture
+def coord(db):
+    """Una sesión de coordinación viva (la de las COORD_*): GENERAR_REM la exige (Diego 7.27, 10-dic-2026)."""
+    from django.contrib.auth import get_user_model
+
+    from coordinacion.cuentas import permiso_administrar
+    from rce.api.pruebas.test_despachador import AHORA
+    from rce.logica import coordinacion
+    u = get_user_model().objects.create_user(username="mcc@inventado.test", email="mcc@inventado.test",
+                                             password="clave-inventada-coord")
+    u.user_permissions.add(permiso_administrar())
+    return coordinacion.abrir_sesion(u, "MCC", AHORA)
+
+
+@pytest.fixture
+def pedir_rem(pedir, coord):
+    def _pedir_rem(datos, token=None, **k):
+        return pedir("GENERAR_REM", {**datos, "coordToken": coord} if isinstance(datos, dict) else datos, token=token,
+                     **k)
+    return _pedir_rem
+
+
 def _accesos():
     return list(RegistroAcceso.objects.using(ALIAS).values_list("quien", "accion", "episodios"))
 
@@ -77,7 +99,7 @@ def test_texto_rem_solo_cambia_la_ultima_linea(client, nombre):
     vistos = 0
     for paso, o in zip(grab["pasos"], obtenidas):
         g = paso["respuesta"]
-        if g.get("ok") and o.get("ok"):
+        if g.get("ok") and o.get("ok") and "textoREM" in g["data"]:
             a, b = g["data"]["textoREM"].split("\n"), o["data"]["textoREM"].split("\n")
             assert a[:-1] == b[:-1] and a[-1] == ULTIMA_DIEGO and "no se genera" in b[-1]
             vistos += 1
@@ -99,11 +121,11 @@ def test_celdas_rem28_cubren_todas_las_casillas_de_diego():
 # --- Escritura: firma de la sesión, idempotencia, candado, topes -------------------------------------------------------
 
 @con_bases
-def test_generar_rem_firma_de_la_sesion_y_misma_fila(pedir, sesion, unidad):
+def test_generar_rem_firma_de_la_sesion_y_misma_fila(pedir, pedir_rem, sesion, unidad):
     datos = {"anio": "2026", "mes": "11", "email": "otro@inventado.test", "firmaKine": "KU1",
              "GENERADO_POR": "otro@inventado.test"}
-    r1 = pedir("GENERAR_REM", datos, token=sesion)
-    r2 = pedir("GENERAR_REM", datos, token=sesion)
+    r1 = pedir_rem(datos, token=sesion)
+    r2 = pedir_rem(datos, token=sesion)
     assert r1["ok"] and r2["ok"] and r1["data"]["ingresos"] == 1 and r1["data"]["evalIntermedia"] == 1
     filas = repo.leer("ESTADISTICAS_REM")
     assert len(filas) == 1 and filas[0]["MES"] == "2026-11" and filas[0]["GENERADO_POR"] == KINE
@@ -112,10 +134,46 @@ def test_generar_rem_firma_de_la_sesion_y_misma_fila(pedir, sesion, unidad):
     assert auditoria == [("GENERAR_REM", KINE)] * 2
 
 
+# --- Diego 7.27 (10-dic-2026): el REM lo generan solo los coordinadores, con su sesión ------------------------------
+
+@con_bases
+@pytest.mark.parametrize("extra", [{}, {"coordToken": ""}, {"coordToken": "token-que-no-existe"},
+                                   {"coordToken": {"x": 1}}, {"coordToken": "a" * 5000}, {"token": "«coord»"}])
+def test_sin_sesion_de_coordinacion_no_genera_ni_audita(pedir, sesion, unidad, coord, extra):
+    r = pedir("GENERAR_REM", {"anio": "2026", "mes": "11", **extra}, token=sesion)
+    assert r == {"ok": False, "codigo": "NO_AUTORIZADO",
+                 "error": "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave."}
+    assert repo.leer("ESTADISTICAS_REM") == [] and repo.leer("AUDIT_LOG") == [] and _accesos() == []
+
+
+@con_bases
+def test_la_sesion_se_revisa_antes_que_anio_y_mes(pedir, sesion, unidad, coord):
+    """Sin sesión de coordinación, ni siquiera un rechazo de año/mes deja su fila GENERAR_REM_RECHAZADO."""
+    r = pedir("GENERAR_REM", {"anio": "abc", "mes": "13"}, token=sesion)
+    assert r["codigo"] == "NO_AUTORIZADO" and repo.leer("AUDIT_LOG") == []
+
+
+@con_bases
+def test_clave_temporal_no_genera_rem(pedir, sesion, unidad, coord):
+    from coordinacion.models import FallosCoordRce, SesionRce
+    FallosCoordRce.objects.create(usuario=SesionRce.objects.get().usuario, temporal=True)
+    r = pedir("GENERAR_REM", {"anio": "2026", "mes": "11", "coordToken": coord}, token=sesion)
+    assert r["ok"] is False and r["codigo"] == "NO_AUTORIZADO" and "temporal" in r["error"]
+    assert repo.leer("ESTADISTICAS_REM") == [] and repo.leer("AUDIT_LOG") == []
+
+
+@con_bases
+def test_con_sesion_de_coordinacion_audita_con_la_firma_de_la_persona(pedir_rem, sesion, unidad):
+    r = pedir_rem({"anio": "2026", "mes": "11"}, token=sesion)
+    assert r["ok"] and r["data"]["fuente"] == "EVOLUCION" and r["data"]["paralelo"] is None
+    assert [(f["ACCION"], f["USUARIO_EMAIL"], f["FIRMA"]) for f in repo.leer("AUDIT_LOG")] == [
+        ("GENERAR_REM", KINE, "KU1")]
+
+
 @con_bases
 @pytest.mark.parametrize("mes", ["0", "00", "13", "99"])
-def test_mes_fuera_de_1_a_12_se_rechaza_sin_escribir(pedir, sesion, unidad, mes):
-    r = pedir("GENERAR_REM", {"anio": "2026", "mes": mes}, token=sesion)
+def test_mes_fuera_de_1_a_12_se_rechaza_sin_escribir(pedir, pedir_rem, sesion, unidad, mes):
+    r = pedir_rem({"anio": "2026", "mes": mes}, token=sesion)
     assert r == {"ok": False, "codigo": "VALIDACION", "error": "Indica año y mes válidos."}
     assert repo.leer("ESTADISTICAS_REM") == []
     assert [f["ACCION"] for f in repo.leer("AUDIT_LOG")] == ["GENERAR_REM_RECHAZADO"]
@@ -128,28 +186,28 @@ def test_mes_fuera_de_1_a_12_se_rechaza_sin_escribir(pedir, sesion, unidad, mes)
     ({"anio": "2026", "mes": True}, "El campo «mes» debe ser texto o número."),
     ({"anio": "2" * 11, "mes": "11"}, "El campo «anio» pasa de 10 caracteres."),
 ])
-def test_topes_y_tipos(pedir, sesion, unidad, datos, error):
-    assert pedir("GENERAR_REM", datos, token=sesion) == {"ok": False, "codigo": "VALIDACION", "error": error}
+def test_topes_y_tipos(pedir, pedir_rem, sesion, unidad, datos, error):
+    assert pedir_rem(datos, token=sesion) == {"ok": False, "codigo": "VALIDACION", "error": error}
     assert repo.leer("ESTADISTICAS_REM") == [] and _accesos() == []
 
 
 @con_bases
-def test_candado_ocupado_no_escribe(pedir, sesion, unidad, monkeypatch):
+def test_candado_ocupado_no_escribe(pedir, pedir_rem, sesion, unidad, monkeypatch):
     @contextmanager
     def ocupado(nombre, espera_s=30):
         raise candado.Ocupado(nombre)
         yield
 
     monkeypatch.setattr(candado, "bajo_candado", ocupado)
-    r = pedir("GENERAR_REM", {"anio": "2026", "mes": "11"}, token=sesion)
+    r = pedir_rem({"anio": "2026", "mes": "11"}, token=sesion)
     assert r["ok"] is False and r["codigo"] == "LOCK_TIMEOUT"
     assert repo.leer("ESTADISTICAS_REM") == [] and _accesos() == []
 
 
 @con_bases
 @pytest.mark.parametrize("anio", ["0000", "1999", "2019", "2101", "9999"])
-def test_anio_fuera_de_2020_a_2100_se_rechaza_sin_escribir(pedir, sesion, unidad, anio):
-    r = pedir("GENERAR_REM", {"anio": anio, "mes": "11"}, token=sesion)
+def test_anio_fuera_de_2020_a_2100_se_rechaza_sin_escribir(pedir, pedir_rem, sesion, unidad, anio):
+    r = pedir_rem({"anio": anio, "mes": "11"}, token=sesion)
     assert r == {"ok": False, "codigo": "VALIDACION", "error": "Indica año y mes válidos."}
     assert repo.leer("ESTADISTICAS_REM") == [] and _accesos() == []
     assert [f["ACCION"] for f in repo.leer("AUDIT_LOG")] == ["GENERAR_REM_RECHAZADO"]
@@ -161,7 +219,7 @@ def test_bordes_del_anio(anio, ok_):
 
 
 @con_bases
-def test_el_calculo_corre_fuera_del_candado_y_el_upsert_dentro(pedir, sesion, unidad, monkeypatch):
+def test_el_calculo_corre_fuera_del_candado_y_el_upsert_dentro(pedir, pedir_rem, sesion, unidad, monkeypatch):
     original_candado, original_calcular, original_upsert = candado.bajo_candado, rem._calcular, repo.upsert
     dentro, visto = [False], []
 
@@ -185,13 +243,13 @@ def test_el_calculo_corre_fuera_del_candado_y_el_upsert_dentro(pedir, sesion, un
     monkeypatch.setattr(candado, "bajo_candado", espia)
     monkeypatch.setattr(rem, "_calcular", calcular)
     monkeypatch.setattr(repo, "upsert", upsert)
-    r = pedir("GENERAR_REM", {"anio": "2026", "mes": "11"}, token=sesion)
+    r = pedir_rem({"anio": "2026", "mes": "11"}, token=sesion)
     assert r["ok"] and r["data"]["ingresos"] == 1
     assert visto == [("calcular", False), ("upsert", True)]
 
 
 @con_bases
-def test_un_fallo_del_calculo_no_toma_candado_ni_escribe(pedir, sesion, unidad, monkeypatch, caplog):
+def test_un_fallo_del_calculo_no_toma_candado_ni_escribe(pedir, pedir_rem, sesion, unidad, monkeypatch, caplog):
     def falla(*a, **k):
         raise RuntimeError(NOMBRE1)
 
@@ -201,19 +259,19 @@ def test_un_fallo_del_calculo_no_toma_candado_ni_escribe(pedir, sesion, unidad, 
     monkeypatch.setattr(rem, "_calcular", falla)
     monkeypatch.setattr(candado, "bajo_candado", sin_candado)
     with caplog.at_level(logging.DEBUG):
-        r = pedir("GENERAR_REM", {"anio": "2026", "mes": "11"}, token=sesion)
+        r = pedir_rem({"anio": "2026", "mes": "11"}, token=sesion)
     assert r == {"ok": False, "codigo": "INTERNO", "error": "generarREM: RuntimeError"}
     assert NOMBRE1 not in caplog.text and repo.leer("ESTADISTICAS_REM") == [] and _accesos() == []
 
 
 @con_bases
-def test_un_fallo_al_escribir_no_se_traga_ni_deja_nombres_en_el_log(pedir, sesion, unidad, monkeypatch, caplog):
+def test_un_fallo_al_escribir_no_se_traga_ni_deja_nombres_en_el_log(pedir, pedir_rem, sesion, unidad, monkeypatch, caplog):
     def falla(*a, **k):
         raise RuntimeError(NOMBRE1)
 
     monkeypatch.setattr(repo, "upsert", falla)
     with caplog.at_level(logging.DEBUG):
-        r = pedir("GENERAR_REM", {"anio": "2026", "mes": "11"}, token=sesion)
+        r = pedir_rem({"anio": "2026", "mes": "11"}, token=sesion)
     assert r == {"ok": False, "codigo": "INTERNO", "error": "generarREM: RuntimeError"}
     assert NOMBRE1 not in caplog.text and repo.leer("ESTADISTICAS_REM") == []
 
@@ -221,18 +279,18 @@ def test_un_fallo_al_escribir_no_se_traga_ni_deja_nombres_en_el_log(pedir, sesio
 # --- Registro de accesos y nada de identidad fuera de la respuesta -----------------------------------------------------
 
 @con_bases
-def test_generar_rem_con_nombres_deja_registro_de_acceso(pedir, sesion, unidad):
-    r = pedir("GENERAR_REM", {"anio": "2026", "mes": "11"}, token=sesion)
+def test_generar_rem_con_nombres_deja_registro_de_acceso(pedir, pedir_rem, sesion, unidad):
+    r = pedir_rem({"anio": "2026", "mes": "11"}, token=sesion)
     assert r["data"]["detalle"]["ingresos"]["filas"][0]["nombre"] == NOMBRE1
     assert _accesos() == [(KINE, "rce:GENERAR_REM", [P1])]
-    pedir("GENERAR_REM", {"anio": "2026", "mes": "05"}, token=sesion)       # mes sin filas: sin nombres, sin fila
+    pedir_rem({"anio": "2026", "mes": "05"}, token=sesion)       # mes sin filas: sin nombres, sin fila
     assert len(_accesos()) == 1
     for hoja in ("AUDIT_LOG", "ESTADISTICAS_REM"):
         assert NOMBRE1 not in str(repo.leer(hoja))
 
 
 @con_bases
-def test_auditoria_deja_registro_de_las_camas_con_hallazgos(pedir, sesion, unidad):
+def test_auditoria_deja_registro_de_las_camas_con_hallazgos(pedir, pedir_rem, sesion, unidad):
     repo.escribir_fila("CAMAS_ESTADO", repo.buscar_fila("CAMAS_ESTADO", "ID_CAMA", "2"), {
         "ID_CAMA": "2", "OCUPADA": True, "PATIENT_ID": P2, "FECHA_INGRESO": "2026-12-10"})   # sin hallazgos
     r = pedir("GET_AUDITORIA", {}, token=sesion)

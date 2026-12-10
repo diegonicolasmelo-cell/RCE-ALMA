@@ -12,7 +12,7 @@ from django.views.decorators.csrf import csrf_exempt
 from tens import reloj
 from tens.vistas import _con_cors, _leer_cuerpo, origen_de
 
-from . import puerta
+from . import llaves, puerta
 
 registro_log = logging.getLogger("movil")
 
@@ -32,7 +32,14 @@ def exec_(request):
     if request.method not in ("GET", "POST"):
         return _con_cors(request, HttpResponse(status=405, headers={"Allow": "GET, POST, OPTIONS"}))
     if not puerta.hay_base_clinica():
-        return _json(request, {"ok": False, "error": "SIN_BASE_CLINICA"})
+        # Revisión m3: solo quien trae una llave válida sabe que falta la base clínica.
+        if request.method == "GET":
+            token = request.GET.get("token")
+        else:
+            cuerpo = _leer_cuerpo(request)
+            token = cuerpo.get("token") if isinstance(cuerpo, dict) else None
+        con_llave = llaves.de_app(token) or llaves.de_estacion(token)
+        return _json(request, {"ok": False, "error": "SIN_BASE_CLINICA" if con_llave else "PUERTA_CERRADA"})
     accion = "GET"
     try:
         ahora = reloj.ahora()

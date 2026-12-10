@@ -30,7 +30,8 @@ DIFERENCIAS = (
     "los autores declarados sean el de la sesión (SESION_INVALIDA); además todo ítem de paraRce trae `autor`, todo "
     "registro algún autor y las acciones que firman su `correo`, y la `firma` del cliente se descarta (la pone el "
     "servidor). Apagado por defecto: igual que hoy.",
-    "Sin la base clínica (alias `rce`) toda petición responde SIN_BASE_CLINICA y nada más.",
+    "Sin la base clínica (alias `rce`) toda petición con una llave válida responde SIN_BASE_CLINICA y nada más; sin "
+    "llave válida, PUERTA_CERRADA.",
     "historias e ingresoRce dejan una fila en el registro de accesos (diseño 6.3) cuando entregan nombre o RUT; si "
     "la fila no se puede escribir, responden ERROR_INTERNO y la identidad no sale.",
     "KAPTUS_NOMBRES_CELULAR y KAPTUS_RUT_CELULAR valen apagado si falta su fila en CONFIG (decisión 5; hoy, "

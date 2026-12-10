@@ -13,7 +13,13 @@ from movil.pruebas.conftest import LLAVE_APP, LLAVE_ESTACION, LLAVE_TENS, con_ba
 def test_sin_base_clinica_no_atiende(client, llaves, settings, monkeypatch):
     from types import SimpleNamespace
     monkeypatch.setattr(puerta, "settings", SimpleNamespace(DATABASES={"default": settings.DATABASES["default"]}))
+    # Revisión m3: sin una llave válida no revela si hay base clínica.
     for r in (client.post("/movil/exec", data="{}", content_type="text/plain"), client.get("/movil/exec?token=x")):
+        assert r.status_code == 200 and r.json() == {"ok": False, "error": "PUERTA_CERRADA"}
+    con_llave = (client.post("/movil/exec", data=json.dumps({"accion": "inventario", "token": LLAVE_APP}),
+                             content_type="text/plain"),
+                 client.get("/movil/exec", {"token": LLAVE_ESTACION, "recurso": "referencia"}))
+    for r in con_llave:
         assert r.status_code == 200 and r.json() == {"ok": False, "error": "SIN_BASE_CLINICA"}
 
 

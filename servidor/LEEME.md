@@ -307,7 +307,8 @@ contrato: `docs/superpowers/specs/2026-12-10-inventario-acciones-rce/A-celular.m
 ### Qué atiende
 - Una sola dirección: `GET|POST /movil/exec`. Atiende el contrato de `v2/svc_movil.gs` + `webapp.gs` de Diego, sobre
   la base clínica (alias `rce`).
-- Sin el alias `rce` (producción de hoy, sin `DATABASE_RCE_URL`) responde `SIN_BASE_CLINICA` y nada más.
+- Sin el alias `rce` (producción de hoy, sin `DATABASE_RCE_URL`) responde `SIN_BASE_CLINICA` y nada más a quien trae
+  una llave válida; sin llave válida, `PUERTA_CERRADA`.
 - Con la llave de la app: `login`, `definirPin`, `sincronizar` (hojas `MOVIL_EPISODIOS/CONTROLES/EVENTOS/APK` y
   `paraRce`), lectura incremental (`GET ?token&desde`), dotación (`GET ?recurso=dotacion`) y las acciones que pasan
   al RCE: `historias`, `inventario`, `ubicarEquipos`, `ingresoRce`, `egresoRce`, `altaEquipo`, `fichaEquipo`,
@@ -461,7 +462,8 @@ de `paridad/movil/diferencias.json` citan estos números.
     autores declarados sean el de la sesión (SESION_INVALIDA); además todo ítem de paraRce trae `autor`, todo registro
     algún autor y las acciones que firman su `correo`, y la `firma` del cliente se descarta (la pone el servidor).
     Apagado por defecto: igual que hoy.
-14. Sin la base clínica (alias `rce`) toda petición responde SIN_BASE_CLINICA y nada más.
+14. Sin la base clínica (alias `rce`) toda petición con una llave válida responde SIN_BASE_CLINICA y nada más; sin
+    llave válida, PUERTA_CERRADA.
 15. historias e ingresoRce dejan una fila en el registro de accesos (diseño 6.3) cuando entregan nombre o RUT; si la
     fila no se puede escribir, responden ERROR_INTERNO y la identidad no sale.
 16. KAPTUS_NOMBRES_CELULAR y KAPTUS_RUT_CELULAR valen apagado si falta su fila en CONFIG (decisión 5; hoy, encendido).

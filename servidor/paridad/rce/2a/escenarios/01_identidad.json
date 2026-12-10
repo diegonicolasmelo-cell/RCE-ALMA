@@ -1,0 +1,22 @@
+{
+  "nombre": "01_identidad",
+  "hereda": "_comun",
+  "descripcion": "Puerta y autorizar: GET_LOGIN_INFO pública; token ausente, de otra app, sin verificar, de un correo no registrado o inactivo; firma declarada distinta e igual; acción desconocida; una escritura sin token no audita.",
+  "pasos": [
+    {"api": "GET_LOGIN_INFO", "nota": "pública, sin token"},
+    {"api": "WHOAMI", "nota": "sin token"},
+    {"api": "WHOAMI", "token": "tok-kine1"},
+    {"api": "WHOAMI", "token": "tok-otra-app", "nota": "aud de otra app"},
+    {"api": "WHOAMI", "token": "tok-sin-verificar"},
+    {"api": "WHOAMI", "token": "tok-desconocido", "nota": "correo que no está en KINESIOLOGOS"},
+    {"api": "WHOAMI", "token": "tok-inactivo"},
+    {"api": "WHOAMI", "token": "tok-kine1", "datos": {"firmaKine": "kd2"}, "nota": "firma ajena"},
+    {"api": "WHOAMI", "token": "tok-kine1", "datos": {"PLAN_FIRMA_KINE": "KU1", "firmaKine": "otra"}, "nota": "PLAN_FIRMA_KINE manda"},
+    {"api": "WHOAMI", "token": "tok-que-nadie-emitio"},
+    {"api": "NO_EXISTE", "token": "tok-kine1"},
+    {"api": "SET_BANNER", "datos": {"tab": "G", "valor": "sin token"}, "nota": "no escribe ni audita"},
+    {"api": "WHOAMI", "token": "tok-kine2", "datos": {"firmaKine": "kd2"}},
+    {"api": "GET_LOGIN_INFO", "token": "tok-que-nadie-emitio", "datos": {"firmaKine": "XX"}, "nota": "pública aunque el token no sirva"},
+    {"api": "WHOAMI", "token": "tok-kine1", "datos": "texto suelto", "nota": "datos que no son objeto"}
+  ]
+}

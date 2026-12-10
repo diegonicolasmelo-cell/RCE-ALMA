@@ -1,0 +1,22 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2a",
+  "escenario": "08_documentos",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {"respuesta":{"ok":false,"error":"obtenerDocumentos: f.createFolder is not a function","codigo":"INTERNO"}},
+    {"respuesta":{"ok":false,"error":"obtenerDocumentos: f.createFolder is not a function","codigo":"INTERNO"}}
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [],
+      "NOTIFICACIONES": []
+    },
+    "propiedades": {}
+  }
+}

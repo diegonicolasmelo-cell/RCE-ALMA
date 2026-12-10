@@ -1,0 +1,154 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2a",
+  "escenario": "04_escrituras",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {"respuesta":{"ok":true,"data":{"entidad":"CONFIG","accion":"portada P","valor":"Aviso inventado"}}},
+    {"respuesta":{"ok":false,"error":"Pestaña inválida.","codigo":"VALIDACION"},"nota":"pestaña inválida"},
+    {"respuesta":{"ok":true,"data":{"entidad":"CONFIG","accion":"portada P","valor":""}}},
+    {"respuesta":{"ok":true,"data":{"entidad":"CONFIG","accion":"portada G","valor":""}},"nota":"sin valor"},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "CPAX_ACTIVO": true,
+          "NUM_CAMAS": 12,
+          "TURNO_DIA_INICIO": 9,
+          "TURNO_NOCHE_INICIO": 21,
+          "SALIDA_TURNO_DIA": "20:00",
+          "SALIDA_TURNO_NOCHE": "08:00",
+          "AVISO_FIN_TURNO_MIN": 30,
+          "AVISO_FIN_TURNO_REPETIR": false,
+          "EDITOR_TEXTO_DEMO": false,
+          "PLANTILLAS_ACTIVAS": false,
+          "EVOLUCION_GRILLA": true,
+          "TEXTO_CONCISO": true,
+          "EVAL_DIAS_ALERTA": 5,
+          "VM_POR_HORAS": true,
+          "CUFF_MIN": 20,
+          "CUFF_MAX": 30,
+          "SYNAPSE_URL": "",
+          "LIS_URL": "",
+          "FIESTAS_PATRIAS": "16-20",
+          "PTT_OK": 10,
+          "PTT_ALERTA": 12,
+          "BANNERS": {"G":"","P":"","D":"","E":"","A":"","V":""},
+          "CAT_DEF": null
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "fases": [
+            "Reanimación inicial",
+            "Protección pulmonar",
+            "Neuroprotección",
+            "Postoperatorio inmediato",
+            "Espera de second look",
+            "Weaning",
+            "Consolidación de weaning",
+            "Rehabilitación",
+            "Cuidados postparo",
+            "Fase inventada"
+          ],
+          "entidad": "CATALOGOS",
+          "accion": "agregar fase: Fase inventada"
+        }
+      }
+    },
+    {
+      "respuesta": {"ok":false,"error":"La fase \"fase INVENTADA\" ya existe.","codigo":"VALIDACION"},
+      "nota": "duplicada"
+    },
+    {
+      "respuesta": {"ok":false,"error":"El nombre de la fase no puede estar vacío.","codigo":"VALIDACION"},
+      "nota": "vacía"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "fases": [
+            "Reanimación inicial",
+            "Protección pulmonar",
+            "Neuroprotección",
+            "Postoperatorio inmediato",
+            "Espera de second look",
+            "Weaning",
+            "Consolidación de weaning",
+            "Rehabilitación",
+            "Cuidados postparo",
+            "Fase inventada",
+            "Otra fase inventada"
+          ],
+          "entidad": "CATALOGOS",
+          "accion": "agregar fase: Otra fase inventada"
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": [
+          "Reanimación inicial",
+          "Protección pulmonar",
+          "Neuroprotección",
+          "Postoperatorio inmediato",
+          "Espera de second look",
+          "Weaning",
+          "Consolidación de weaning",
+          "Rehabilitación",
+          "Cuidados postparo",
+          "Fase inventada",
+          "Otra fase inventada"
+        ]
+      }
+    },
+    {"respuesta":{"ok":true,"data":{"entidad":"CONFIG","accion":"portada V","valor":"Ventiladores inventados"}}},
+    {
+      "respuesta": {"ok":false,"error":"No puedes firmar como KU1: tu firma es kd2.","codigo":"NO_AUTORIZADO"},
+      "nota": "firma ajena: no llega a escribir"
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"},
+        {"CLAVE":"BANNER_P","VALOR":""},
+        {"CLAVE":"BANNER_G","VALOR":""},
+        {"CLAVE":"BANNER_V","VALOR":"Ventiladores inventados"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"SET_BANNER","ENTIDAD":"CONFIG","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"portada P"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"SET_BANNER_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"4","PATIENT_ID":"","RESUMEN":"Pestaña inválida."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:05:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"SET_BANNER","ENTIDAD":"CONFIG","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"portada P"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:05:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"SET_BANNER","ENTIDAD":"CONFIG","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"portada G"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:10:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"AGREGAR_FASE","ENTIDAD":"CATALOGOS","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"agregar fase: Fase inventada"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:10:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"AGREGAR_FASE_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"3","PATIENT_ID":"pid-inventado-3","RESUMEN":"La fase \"fase INVENTADA\" ya existe."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:10:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"AGREGAR_FASE_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"El nombre de la fase no puede estar vacío."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:10:00","USUARIO_EMAIL":"kine.dos@inventado.test","FIRMA":"kd2","ACCION":"AGREGAR_FASE","ENTIDAD":"CATALOGOS","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"agregar fase: Otra fase inventada"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:20:00","USUARIO_EMAIL":"kine.dos@inventado.test","FIRMA":"kd2","ACCION":"SET_BANNER","ENTIDAD":"CONFIG","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"portada V"}
+      ],
+      "NOTIFICACIONES": [],
+      "CATALOGOS": [
+        {"TIPO":"FASE_CLINICA","VALOR":"Reanimación inicial","ORDEN":1,"ACTIVO":true},
+        {"TIPO":"FASE_CLINICA","VALOR":"Protección pulmonar","ORDEN":2,"ACTIVO":true},
+        {"TIPO":"FASE_CLINICA","VALOR":"Neuroprotección","ORDEN":3,"ACTIVO":true},
+        {"TIPO":"FASE_CLINICA","VALOR":"Postoperatorio inmediato","ORDEN":4,"ACTIVO":true},
+        {"TIPO":"FASE_CLINICA","VALOR":"Espera de second look","ORDEN":5,"ACTIVO":true},
+        {"TIPO":"FASE_CLINICA","VALOR":"Weaning","ORDEN":6,"ACTIVO":true},
+        {"TIPO":"FASE_CLINICA","VALOR":"Consolidación de weaning","ORDEN":7,"ACTIVO":true},
+        {"TIPO":"FASE_CLINICA","VALOR":"Rehabilitación","ORDEN":8,"ACTIVO":true},
+        {"TIPO":"FASE_CLINICA","VALOR":"Cuidados postparo","ORDEN":9,"ACTIVO":true},
+        {"TIPO":"FASE_CLINICA","VALOR":"Fase inventada","ORDEN":10,"ACTIVO":true},
+        {"TIPO":"FASE_CLINICA","VALOR":"Otra fase inventada","ORDEN":11,"ACTIVO":true}
+      ]
+    },
+    "propiedades": {}
+  }
+}

@@ -1,0 +1,1813 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2a",
+  "escenario": "05_boot_basico",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "yo": {"email":"kine.uno@inventado.test","firma":"KU1","dev":false},
+          "config": {
+            "CPAX_ACTIVO": true,
+            "NUM_CAMAS": 12,
+            "TURNO_DIA_INICIO": 9,
+            "TURNO_NOCHE_INICIO": 21,
+            "SALIDA_TURNO_DIA": "20:00",
+            "SALIDA_TURNO_NOCHE": "08:00",
+            "AVISO_FIN_TURNO_MIN": 30,
+            "AVISO_FIN_TURNO_REPETIR": false,
+            "EDITOR_TEXTO_DEMO": false,
+            "PLANTILLAS_ACTIVAS": false,
+            "EVOLUCION_GRILLA": true,
+            "TEXTO_CONCISO": true,
+            "EVAL_DIAS_ALERTA": 5,
+            "VM_POR_HORAS": true,
+            "CUFF_MIN": 20,
+            "CUFF_MAX": 30,
+            "SYNAPSE_URL": "",
+            "LIS_URL": "",
+            "FIESTAS_PATRIAS": "16-20",
+            "PTT_OK": 10,
+            "PTT_ALERTA": 12,
+            "BANNERS": {"G":"","P":"","D":"","E":"","A":"","V":""},
+            "CAT_DEF": null
+          },
+          "fases": [
+            "Reanimación inicial",
+            "Protección pulmonar",
+            "Neuroprotección",
+            "Postoperatorio inmediato",
+            "Espera de second look",
+            "Weaning",
+            "Consolidación de weaning",
+            "Rehabilitación",
+            "Cuidados postparo"
+          ],
+          "plantillas": [
+            {
+              "id": "plu_ingreso",
+              "dueno": "UNIDAD",
+              "caso": "general",
+              "nombre": "Ingreso inventado",
+              "cuerpo": "otro texto",
+              "activo": true,
+              "actualizado": "",
+              "por": ""
+            },
+            {
+              "id": "plu_general",
+              "dueno": "UNIDAD",
+              "caso": "general",
+              "nombre": "General inventada",
+              "cuerpo": "{encabezado} texto inventado",
+              "activo": true,
+              "actualizado": "2026-12-01 10:00:00",
+              "por": "sistema"
+            }
+          ],
+          "cumples": [{"firma":"KU1","nombre":"Kine Uno Inventada"}],
+          "equipo": [
+            {"f":"KU1","n":"Kine Uno Inventada","t":"Klga.","aux":false,"activo":true},
+            {"f":"KD2","n":"Kine Dos Inventado","t":"Klgo.","aux":true,"activo":true},
+            {"f":"KI3","n":"Kine Inactivo Inventado","t":"","aux":false,"activo":false}
+          ],
+          "camas": [
+            {
+              "ID_CAMA": "1",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "2",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "3",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "4",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "5",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "6",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "7",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "8",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "9",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "10",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "11",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "12",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            }
+          ],
+          "evos": [],
+          "asignacion": {"team":["KU1","kd2"],"assign":{"1":"KU1","2":"kd2"}},
+          "ahora": "2026-12-10 12:00:00",
+          "cierre": null,
+          "alertas": [],
+          "notifs": [
+            {
+              "ID_NOTIF": "ntf_«id»",
+              "TS": "2026-12-10 12:00:00",
+              "FECHA": "2026-12-10",
+              "TIPO": "version",
+              "TITULO": "🚀 Novedades de la versión 7.09",
+              "DETALLE": "🎨 La app estrena aspecto: botones y barras más claros y legibles. La hoja impresa sale igual que siempre.\n🔧 Ventiladores abre en una LISTA por cama (VM en uso · equipo · filtros · check por turno) y tiene «Ronda» para recorrer la unidad con el teléfono.\n📅 Las fechas de Trachcare, HEPA y HME se escriben desde la lista o desde la evolución: es el mismo dato y manda la última edición.\n📝 Arriba de vía aérea: «¿Qué pasó hoy con la vía aérea?». Se declara el evento primero; las escalas ECF, Barthel y Charlson se miden desde la tarjeta de la cama.\n✍️ Cada MRC, FSS y Pimáx queda con fecha e iniciales de quien lo midió; los días de VM se cuentan por bloques de 24 horas.\n↩️ Un egreso hecho por error HOY se puede deshacer desde el archivo con «Deshacer egreso».\n0️⃣ Un 0 anotado (AutoPEEP, PEEP, PS, EB…) ya se guarda como 0 y no como vacío.",
+              "REF_CAMA": "",
+              "AUTOR": "",
+              "ORIGEN_ID": "v:7.09-ventiladores-y-piel"
+            },
+            {
+              "ID_NOTIF": "ntf_inventada_1",
+              "TS": "2026-12-09 20:00:00",
+              "FECHA": "2026-12-09",
+              "TIPO": "nota",
+              "TITULO": "Nota inventada",
+              "DETALLE": "detalle inventado",
+              "REF_CAMA": "3",
+              "AUTOR": "KU1",
+              "ORIGEN_ID": "n:1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "yo": {"email":"kine.uno@inventado.test","firma":"KU1","dev":false},
+          "config": {
+            "CPAX_ACTIVO": true,
+            "NUM_CAMAS": 12,
+            "TURNO_DIA_INICIO": 9,
+            "TURNO_NOCHE_INICIO": 21,
+            "SALIDA_TURNO_DIA": "20:00",
+            "SALIDA_TURNO_NOCHE": "08:00",
+            "AVISO_FIN_TURNO_MIN": 30,
+            "AVISO_FIN_TURNO_REPETIR": false,
+            "EDITOR_TEXTO_DEMO": false,
+            "PLANTILLAS_ACTIVAS": false,
+            "EVOLUCION_GRILLA": true,
+            "TEXTO_CONCISO": true,
+            "EVAL_DIAS_ALERTA": 5,
+            "VM_POR_HORAS": true,
+            "CUFF_MIN": 20,
+            "CUFF_MAX": 30,
+            "SYNAPSE_URL": "",
+            "LIS_URL": "",
+            "FIESTAS_PATRIAS": "16-20",
+            "PTT_OK": 10,
+            "PTT_ALERTA": 12,
+            "BANNERS": {"G":"","P":"","D":"","E":"","A":"","V":""},
+            "CAT_DEF": null
+          },
+          "fases": [
+            "Reanimación inicial",
+            "Protección pulmonar",
+            "Neuroprotección",
+            "Postoperatorio inmediato",
+            "Espera de second look",
+            "Weaning",
+            "Consolidación de weaning",
+            "Rehabilitación",
+            "Cuidados postparo"
+          ],
+          "plantillas": [
+            {
+              "id": "plu_ingreso",
+              "dueno": "UNIDAD",
+              "caso": "general",
+              "nombre": "Ingreso inventado",
+              "cuerpo": "otro texto",
+              "activo": true,
+              "actualizado": "",
+              "por": ""
+            },
+            {
+              "id": "plu_general",
+              "dueno": "UNIDAD",
+              "caso": "general",
+              "nombre": "General inventada",
+              "cuerpo": "{encabezado} texto inventado",
+              "activo": true,
+              "actualizado": "2026-12-01 10:00:00",
+              "por": "sistema"
+            }
+          ],
+          "cumples": [{"firma":"KU1","nombre":"Kine Uno Inventada"}],
+          "equipo": [
+            {"f":"KU1","n":"Kine Uno Inventada","t":"Klga.","aux":false,"activo":true},
+            {"f":"KD2","n":"Kine Dos Inventado","t":"Klgo.","aux":true,"activo":true},
+            {"f":"KI3","n":"Kine Inactivo Inventado","t":"","aux":false,"activo":false}
+          ],
+          "camas": [
+            {
+              "ID_CAMA": "1",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "2",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "3",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "4",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "5",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "6",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "7",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "8",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "9",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "10",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "11",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "12",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            }
+          ],
+          "evos": [],
+          "asignacion": {"team":["KU1","kd2"],"assign":{"1":"KU1","2":"kd2"}},
+          "ahora": "2026-12-10 12:01:00",
+          "cierre": null,
+          "alertas": [],
+          "notifs": [
+            {
+              "ID_NOTIF": "ntf_«id»",
+              "TS": "2026-12-10 12:00:00",
+              "FECHA": "2026-12-10",
+              "TIPO": "version",
+              "TITULO": "🚀 Novedades de la versión 7.09",
+              "DETALLE": "🎨 La app estrena aspecto: botones y barras más claros y legibles. La hoja impresa sale igual que siempre.\n🔧 Ventiladores abre en una LISTA por cama (VM en uso · equipo · filtros · check por turno) y tiene «Ronda» para recorrer la unidad con el teléfono.\n📅 Las fechas de Trachcare, HEPA y HME se escriben desde la lista o desde la evolución: es el mismo dato y manda la última edición.\n📝 Arriba de vía aérea: «¿Qué pasó hoy con la vía aérea?». Se declara el evento primero; las escalas ECF, Barthel y Charlson se miden desde la tarjeta de la cama.\n✍️ Cada MRC, FSS y Pimáx queda con fecha e iniciales de quien lo midió; los días de VM se cuentan por bloques de 24 horas.\n↩️ Un egreso hecho por error HOY se puede deshacer desde el archivo con «Deshacer egreso».\n0️⃣ Un 0 anotado (AutoPEEP, PEEP, PS, EB…) ya se guarda como 0 y no como vacío.",
+              "REF_CAMA": "",
+              "AUTOR": "",
+              "ORIGEN_ID": "v:7.09-ventiladores-y-piel"
+            },
+            {
+              "ID_NOTIF": "ntf_inventada_1",
+              "TS": "2026-12-09 20:00:00",
+              "FECHA": "2026-12-09",
+              "TIPO": "nota",
+              "TITULO": "Nota inventada",
+              "DETALLE": "detalle inventado",
+              "REF_CAMA": "3",
+              "AUTOR": "KU1",
+              "ORIGEN_ID": "n:1"
+            }
+          ]
+        }
+      },
+      "nota": "misma versión: no se duplica"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "yo": {"email":"kine.dos@inventado.test","firma":"kd2","dev":false},
+          "config": {
+            "CPAX_ACTIVO": true,
+            "NUM_CAMAS": 12,
+            "TURNO_DIA_INICIO": 9,
+            "TURNO_NOCHE_INICIO": 21,
+            "SALIDA_TURNO_DIA": "20:00",
+            "SALIDA_TURNO_NOCHE": "08:00",
+            "AVISO_FIN_TURNO_MIN": 30,
+            "AVISO_FIN_TURNO_REPETIR": false,
+            "EDITOR_TEXTO_DEMO": false,
+            "PLANTILLAS_ACTIVAS": false,
+            "EVOLUCION_GRILLA": true,
+            "TEXTO_CONCISO": true,
+            "EVAL_DIAS_ALERTA": 5,
+            "VM_POR_HORAS": true,
+            "CUFF_MIN": 20,
+            "CUFF_MAX": 30,
+            "SYNAPSE_URL": "",
+            "LIS_URL": "",
+            "FIESTAS_PATRIAS": "16-20",
+            "PTT_OK": 10,
+            "PTT_ALERTA": 12,
+            "BANNERS": {"G":"","P":"","D":"","E":"","A":"","V":""},
+            "CAT_DEF": null
+          },
+          "fases": [
+            "Reanimación inicial",
+            "Protección pulmonar",
+            "Neuroprotección",
+            "Postoperatorio inmediato",
+            "Espera de second look",
+            "Weaning",
+            "Consolidación de weaning",
+            "Rehabilitación",
+            "Cuidados postparo"
+          ],
+          "plantillas": [
+            {
+              "id": "plu_ingreso",
+              "dueno": "UNIDAD",
+              "caso": "general",
+              "nombre": "Ingreso inventado",
+              "cuerpo": "otro texto",
+              "activo": true,
+              "actualizado": "",
+              "por": ""
+            },
+            {
+              "id": "plu_general",
+              "dueno": "UNIDAD",
+              "caso": "general",
+              "nombre": "General inventada",
+              "cuerpo": "{encabezado} texto inventado",
+              "activo": true,
+              "actualizado": "2026-12-01 10:00:00",
+              "por": "sistema"
+            }
+          ],
+          "cumples": [{"firma":"KU1","nombre":"Kine Uno Inventada"}],
+          "equipo": [
+            {"f":"KU1","n":"Kine Uno Inventada","t":"Klga.","aux":false,"activo":true},
+            {"f":"KD2","n":"Kine Dos Inventado","t":"Klgo.","aux":true,"activo":true},
+            {"f":"KI3","n":"Kine Inactivo Inventado","t":"","aux":false,"activo":false}
+          ],
+          "camas": [
+            {
+              "ID_CAMA": "1",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "2",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "3",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "4",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "5",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "6",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "7",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "8",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "9",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "10",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "11",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "12",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            }
+          ],
+          "evos": [],
+          "asignacion": null,
+          "ahora": "2026-12-10 12:02:00",
+          "cierre": null,
+          "alertas": [],
+          "notifs": [
+            {
+              "ID_NOTIF": "ntf_«id»",
+              "TS": "2026-12-10 12:02:00",
+              "FECHA": "2026-12-10",
+              "TIPO": "version",
+              "TITULO": "🚀 Se publicó la versión 9.99-inventada",
+              "DETALLE": "",
+              "REF_CAMA": "",
+              "AUTOR": "",
+              "ORIGEN_ID": "v:9.99-inventada"
+            },
+            {
+              "ID_NOTIF": "ntf_«id»",
+              "TS": "2026-12-10 12:00:00",
+              "FECHA": "2026-12-10",
+              "TIPO": "version",
+              "TITULO": "🚀 Novedades de la versión 7.09",
+              "DETALLE": "🎨 La app estrena aspecto: botones y barras más claros y legibles. La hoja impresa sale igual que siempre.\n🔧 Ventiladores abre en una LISTA por cama (VM en uso · equipo · filtros · check por turno) y tiene «Ronda» para recorrer la unidad con el teléfono.\n📅 Las fechas de Trachcare, HEPA y HME se escriben desde la lista o desde la evolución: es el mismo dato y manda la última edición.\n📝 Arriba de vía aérea: «¿Qué pasó hoy con la vía aérea?». Se declara el evento primero; las escalas ECF, Barthel y Charlson se miden desde la tarjeta de la cama.\n✍️ Cada MRC, FSS y Pimáx queda con fecha e iniciales de quien lo midió; los días de VM se cuentan por bloques de 24 horas.\n↩️ Un egreso hecho por error HOY se puede deshacer desde el archivo con «Deshacer egreso».\n0️⃣ Un 0 anotado (AutoPEEP, PEEP, PS, EB…) ya se guarda como 0 y no como vacío.",
+              "REF_CAMA": "",
+              "AUTOR": "",
+              "ORIGEN_ID": "v:7.09-ventiladores-y-piel"
+            },
+            {
+              "ID_NOTIF": "ntf_inventada_1",
+              "TS": "2026-12-09 20:00:00",
+              "FECHA": "2026-12-09",
+              "TIPO": "nota",
+              "TITULO": "Nota inventada",
+              "DETALLE": "detalle inventado",
+              "REF_CAMA": "3",
+              "AUTOR": "KU1",
+              "ORIGEN_ID": "n:1"
+            }
+          ]
+        }
+      },
+      "nota": "versión sin novedades, sin key"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "yo": {"email":"kine.uno@inventado.test","firma":"KU1","dev":false},
+          "config": {
+            "CPAX_ACTIVO": true,
+            "NUM_CAMAS": 12,
+            "TURNO_DIA_INICIO": 9,
+            "TURNO_NOCHE_INICIO": 21,
+            "SALIDA_TURNO_DIA": "20:00",
+            "SALIDA_TURNO_NOCHE": "08:00",
+            "AVISO_FIN_TURNO_MIN": 30,
+            "AVISO_FIN_TURNO_REPETIR": false,
+            "EDITOR_TEXTO_DEMO": false,
+            "PLANTILLAS_ACTIVAS": false,
+            "EVOLUCION_GRILLA": true,
+            "TEXTO_CONCISO": true,
+            "EVAL_DIAS_ALERTA": 5,
+            "VM_POR_HORAS": true,
+            "CUFF_MIN": 20,
+            "CUFF_MAX": 30,
+            "SYNAPSE_URL": "",
+            "LIS_URL": "",
+            "FIESTAS_PATRIAS": "16-20",
+            "PTT_OK": 10,
+            "PTT_ALERTA": 12,
+            "BANNERS": {"G":"","P":"","D":"","E":"","A":"","V":""},
+            "CAT_DEF": null
+          },
+          "fases": [
+            "Reanimación inicial",
+            "Protección pulmonar",
+            "Neuroprotección",
+            "Postoperatorio inmediato",
+            "Espera de second look",
+            "Weaning",
+            "Consolidación de weaning",
+            "Rehabilitación",
+            "Cuidados postparo"
+          ],
+          "plantillas": [
+            {
+              "id": "plu_ingreso",
+              "dueno": "UNIDAD",
+              "caso": "general",
+              "nombre": "Ingreso inventado",
+              "cuerpo": "otro texto",
+              "activo": true,
+              "actualizado": "",
+              "por": ""
+            },
+            {
+              "id": "plu_general",
+              "dueno": "UNIDAD",
+              "caso": "general",
+              "nombre": "General inventada",
+              "cuerpo": "{encabezado} texto inventado",
+              "activo": true,
+              "actualizado": "2026-12-01 10:00:00",
+              "por": "sistema"
+            }
+          ],
+          "cumples": [{"firma":"KU1","nombre":"Kine Uno Inventada"}],
+          "equipo": [
+            {"f":"KU1","n":"Kine Uno Inventada","t":"Klga.","aux":false,"activo":true},
+            {"f":"KD2","n":"Kine Dos Inventado","t":"Klgo.","aux":true,"activo":true},
+            {"f":"KI3","n":"Kine Inactivo Inventado","t":"","aux":false,"activo":false}
+          ],
+          "camas": [
+            {
+              "ID_CAMA": "1",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "2",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "3",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "4",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "5",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "6",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "7",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "8",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "9",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "10",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "11",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "12",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            }
+          ],
+          "evos": [],
+          "asignacion": null,
+          "ahora": "2026-12-10 12:03:00",
+          "cierre": null,
+          "alertas": [],
+          "notifs": [
+            {
+              "ID_NOTIF": "ntf_«id»",
+              "TS": "2026-12-10 12:02:00",
+              "FECHA": "2026-12-10",
+              "TIPO": "version",
+              "TITULO": "🚀 Se publicó la versión 9.99-inventada",
+              "DETALLE": "",
+              "REF_CAMA": "",
+              "AUTOR": "",
+              "ORIGEN_ID": "v:9.99-inventada"
+            },
+            {
+              "ID_NOTIF": "ntf_«id»",
+              "TS": "2026-12-10 12:00:00",
+              "FECHA": "2026-12-10",
+              "TIPO": "version",
+              "TITULO": "🚀 Novedades de la versión 7.09",
+              "DETALLE": "🎨 La app estrena aspecto: botones y barras más claros y legibles. La hoja impresa sale igual que siempre.\n🔧 Ventiladores abre en una LISTA por cama (VM en uso · equipo · filtros · check por turno) y tiene «Ronda» para recorrer la unidad con el teléfono.\n📅 Las fechas de Trachcare, HEPA y HME se escriben desde la lista o desde la evolución: es el mismo dato y manda la última edición.\n📝 Arriba de vía aérea: «¿Qué pasó hoy con la vía aérea?». Se declara el evento primero; las escalas ECF, Barthel y Charlson se miden desde la tarjeta de la cama.\n✍️ Cada MRC, FSS y Pimáx queda con fecha e iniciales de quien lo midió; los días de VM se cuentan por bloques de 24 horas.\n↩️ Un egreso hecho por error HOY se puede deshacer desde el archivo con «Deshacer egreso».\n0️⃣ Un 0 anotado (AutoPEEP, PEEP, PS, EB…) ya se guarda como 0 y no como vacío.",
+              "REF_CAMA": "",
+              "AUTOR": "",
+              "ORIGEN_ID": "v:7.09-ventiladores-y-piel"
+            },
+            {
+              "ID_NOTIF": "ntf_inventada_1",
+              "TS": "2026-12-09 20:00:00",
+              "FECHA": "2026-12-09",
+              "TIPO": "nota",
+              "TITULO": "Nota inventada",
+              "DETALLE": "detalle inventado",
+              "REF_CAMA": "3",
+              "AUTOR": "KU1",
+              "ORIGEN_ID": "n:1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "yo": {"email":"kine.uno@inventado.test","firma":"KU1","dev":false},
+          "config": {
+            "CPAX_ACTIVO": true,
+            "NUM_CAMAS": 12,
+            "TURNO_DIA_INICIO": 9,
+            "TURNO_NOCHE_INICIO": 21,
+            "SALIDA_TURNO_DIA": "20:00",
+            "SALIDA_TURNO_NOCHE": "08:00",
+            "AVISO_FIN_TURNO_MIN": 30,
+            "AVISO_FIN_TURNO_REPETIR": false,
+            "EDITOR_TEXTO_DEMO": false,
+            "PLANTILLAS_ACTIVAS": false,
+            "EVOLUCION_GRILLA": true,
+            "TEXTO_CONCISO": true,
+            "EVAL_DIAS_ALERTA": 5,
+            "VM_POR_HORAS": true,
+            "CUFF_MIN": 20,
+            "CUFF_MAX": 30,
+            "SYNAPSE_URL": "",
+            "LIS_URL": "",
+            "FIESTAS_PATRIAS": "16-20",
+            "PTT_OK": 10,
+            "PTT_ALERTA": 12,
+            "BANNERS": {"G":"","P":"","D":"","E":"","A":"","V":""},
+            "CAT_DEF": null
+          },
+          "fases": [
+            "Reanimación inicial",
+            "Protección pulmonar",
+            "Neuroprotección",
+            "Postoperatorio inmediato",
+            "Espera de second look",
+            "Weaning",
+            "Consolidación de weaning",
+            "Rehabilitación",
+            "Cuidados postparo"
+          ],
+          "plantillas": [
+            {
+              "id": "plu_ingreso",
+              "dueno": "UNIDAD",
+              "caso": "general",
+              "nombre": "Ingreso inventado",
+              "cuerpo": "otro texto",
+              "activo": true,
+              "actualizado": "",
+              "por": ""
+            },
+            {
+              "id": "plu_general",
+              "dueno": "UNIDAD",
+              "caso": "general",
+              "nombre": "General inventada",
+              "cuerpo": "{encabezado} texto inventado",
+              "activo": true,
+              "actualizado": "2026-12-01 10:00:00",
+              "por": "sistema"
+            }
+          ],
+          "cumples": [{"firma":"KU1","nombre":"Kine Uno Inventada"}],
+          "equipo": [
+            {"f":"KU1","n":"Kine Uno Inventada","t":"Klga.","aux":false,"activo":true},
+            {"f":"KD2","n":"Kine Dos Inventado","t":"Klgo.","aux":true,"activo":true},
+            {"f":"KI3","n":"Kine Inactivo Inventado","t":"","aux":false,"activo":false}
+          ],
+          "camas": [
+            {
+              "ID_CAMA": "1",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "2",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "3",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "4",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "5",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "6",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "7",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "8",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "9",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "10",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "11",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "12",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            }
+          ],
+          "evos": [],
+          "asignacion": {"team":[],"assign":{}},
+          "ahora": "2026-12-10 12:04:00",
+          "cierre": null,
+          "alertas": [],
+          "notifs": [
+            {
+              "ID_NOTIF": "ntf_«id»",
+              "TS": "2026-12-10 12:02:00",
+              "FECHA": "2026-12-10",
+              "TIPO": "version",
+              "TITULO": "🚀 Se publicó la versión 9.99-inventada",
+              "DETALLE": "",
+              "REF_CAMA": "",
+              "AUTOR": "",
+              "ORIGEN_ID": "v:9.99-inventada"
+            },
+            {
+              "ID_NOTIF": "ntf_«id»",
+              "TS": "2026-12-10 12:00:00",
+              "FECHA": "2026-12-10",
+              "TIPO": "version",
+              "TITULO": "🚀 Novedades de la versión 7.09",
+              "DETALLE": "🎨 La app estrena aspecto: botones y barras más claros y legibles. La hoja impresa sale igual que siempre.\n🔧 Ventiladores abre en una LISTA por cama (VM en uso · equipo · filtros · check por turno) y tiene «Ronda» para recorrer la unidad con el teléfono.\n📅 Las fechas de Trachcare, HEPA y HME se escriben desde la lista o desde la evolución: es el mismo dato y manda la última edición.\n📝 Arriba de vía aérea: «¿Qué pasó hoy con la vía aérea?». Se declara el evento primero; las escalas ECF, Barthel y Charlson se miden desde la tarjeta de la cama.\n✍️ Cada MRC, FSS y Pimáx queda con fecha e iniciales de quien lo midió; los días de VM se cuentan por bloques de 24 horas.\n↩️ Un egreso hecho por error HOY se puede deshacer desde el archivo con «Deshacer egreso».\n0️⃣ Un 0 anotado (AutoPEEP, PEEP, PS, EB…) ya se guarda como 0 y no como vacío.",
+              "REF_CAMA": "",
+              "AUTOR": "",
+              "ORIGEN_ID": "v:7.09-ventiladores-y-piel"
+            },
+            {
+              "ID_NOTIF": "ntf_inventada_1",
+              "TS": "2026-12-09 20:00:00",
+              "FECHA": "2026-12-09",
+              "TIPO": "nota",
+              "TITULO": "Nota inventada",
+              "DETALLE": "detalle inventado",
+              "REF_CAMA": "3",
+              "AUTOR": "KU1",
+              "ORIGEN_ID": "n:1"
+            }
+          ]
+        }
+      },
+      "nota": "turno sin asignación"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "yo": {"email":"kine.uno@inventado.test","firma":"KU1","dev":false},
+          "config": {
+            "CPAX_ACTIVO": true,
+            "NUM_CAMAS": 12,
+            "TURNO_DIA_INICIO": 9,
+            "TURNO_NOCHE_INICIO": 21,
+            "SALIDA_TURNO_DIA": "20:00",
+            "SALIDA_TURNO_NOCHE": "08:00",
+            "AVISO_FIN_TURNO_MIN": 30,
+            "AVISO_FIN_TURNO_REPETIR": false,
+            "EDITOR_TEXTO_DEMO": false,
+            "PLANTILLAS_ACTIVAS": false,
+            "EVOLUCION_GRILLA": true,
+            "TEXTO_CONCISO": true,
+            "EVAL_DIAS_ALERTA": 5,
+            "VM_POR_HORAS": true,
+            "CUFF_MIN": 20,
+            "CUFF_MAX": 30,
+            "SYNAPSE_URL": "",
+            "LIS_URL": "",
+            "FIESTAS_PATRIAS": "16-20",
+            "PTT_OK": 10,
+            "PTT_ALERTA": 12,
+            "BANNERS": {"G":"","P":"","D":"","E":"","A":"","V":""},
+            "CAT_DEF": null
+          },
+          "fases": [
+            "Reanimación inicial",
+            "Protección pulmonar",
+            "Neuroprotección",
+            "Postoperatorio inmediato",
+            "Espera de second look",
+            "Weaning",
+            "Consolidación de weaning",
+            "Rehabilitación",
+            "Cuidados postparo"
+          ],
+          "plantillas": [
+            {
+              "id": "plu_ingreso",
+              "dueno": "UNIDAD",
+              "caso": "general",
+              "nombre": "Ingreso inventado",
+              "cuerpo": "otro texto",
+              "activo": true,
+              "actualizado": "",
+              "por": ""
+            },
+            {
+              "id": "plu_general",
+              "dueno": "UNIDAD",
+              "caso": "general",
+              "nombre": "General inventada",
+              "cuerpo": "{encabezado} texto inventado",
+              "activo": true,
+              "actualizado": "2026-12-01 10:00:00",
+              "por": "sistema"
+            }
+          ],
+          "cumples": [{"firma":"kd2","nombre":"Kine Dos Inventado"}],
+          "equipo": [
+            {"f":"KU1","n":"Kine Uno Inventada","t":"Klga.","aux":false,"activo":true},
+            {"f":"KD2","n":"Kine Dos Inventado","t":"Klgo.","aux":true,"activo":true},
+            {"f":"KI3","n":"Kine Inactivo Inventado","t":"","aux":false,"activo":false}
+          ],
+          "camas": [
+            {
+              "ID_CAMA": "1",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "2",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "3",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "4",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "5",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "6",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "7",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "8",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "9",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "10",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "11",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "12",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            }
+          ],
+          "evos": [],
+          "asignacion": null,
+          "ahora": "2026-12-11 10:00:00",
+          "cierre": null,
+          "alertas": [],
+          "notifs": [
+            {
+              "ID_NOTIF": "ntf_«id»",
+              "TS": "2026-12-10 12:02:00",
+              "FECHA": "2026-12-10",
+              "TIPO": "version",
+              "TITULO": "🚀 Se publicó la versión 9.99-inventada",
+              "DETALLE": "",
+              "REF_CAMA": "",
+              "AUTOR": "",
+              "ORIGEN_ID": "v:9.99-inventada"
+            },
+            {
+              "ID_NOTIF": "ntf_«id»",
+              "TS": "2026-12-10 12:00:00",
+              "FECHA": "2026-12-10",
+              "TIPO": "version",
+              "TITULO": "🚀 Novedades de la versión 7.09",
+              "DETALLE": "🎨 La app estrena aspecto: botones y barras más claros y legibles. La hoja impresa sale igual que siempre.\n🔧 Ventiladores abre en una LISTA por cama (VM en uso · equipo · filtros · check por turno) y tiene «Ronda» para recorrer la unidad con el teléfono.\n📅 Las fechas de Trachcare, HEPA y HME se escriben desde la lista o desde la evolución: es el mismo dato y manda la última edición.\n📝 Arriba de vía aérea: «¿Qué pasó hoy con la vía aérea?». Se declara el evento primero; las escalas ECF, Barthel y Charlson se miden desde la tarjeta de la cama.\n✍️ Cada MRC, FSS y Pimáx queda con fecha e iniciales de quien lo midió; los días de VM se cuentan por bloques de 24 horas.\n↩️ Un egreso hecho por error HOY se puede deshacer desde el archivo con «Deshacer egreso».\n0️⃣ Un 0 anotado (AutoPEEP, PEEP, PS, EB…) ya se guarda como 0 y no como vacío.",
+              "REF_CAMA": "",
+              "AUTOR": "",
+              "ORIGEN_ID": "v:7.09-ventiladores-y-piel"
+            },
+            {
+              "ID_NOTIF": "ntf_inventada_1",
+              "TS": "2026-12-09 20:00:00",
+              "FECHA": "2026-12-09",
+              "TIPO": "nota",
+              "TITULO": "Nota inventada",
+              "DETALLE": "detalle inventado",
+              "REF_CAMA": "3",
+              "AUTOR": "KU1",
+              "ORIGEN_ID": "n:1"
+            }
+          ]
+        }
+      },
+      "nota": "otro día: otro cumpleaños"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "yo": {"email":"kine.uno@inventado.test","firma":"KU1","dev":false},
+          "config": {
+            "CPAX_ACTIVO": true,
+            "NUM_CAMAS": 12,
+            "TURNO_DIA_INICIO": 9,
+            "TURNO_NOCHE_INICIO": 21,
+            "SALIDA_TURNO_DIA": "20:00",
+            "SALIDA_TURNO_NOCHE": "08:00",
+            "AVISO_FIN_TURNO_MIN": 30,
+            "AVISO_FIN_TURNO_REPETIR": false,
+            "EDITOR_TEXTO_DEMO": false,
+            "PLANTILLAS_ACTIVAS": false,
+            "EVOLUCION_GRILLA": true,
+            "TEXTO_CONCISO": true,
+            "EVAL_DIAS_ALERTA": 5,
+            "VM_POR_HORAS": true,
+            "CUFF_MIN": 20,
+            "CUFF_MAX": 30,
+            "SYNAPSE_URL": "",
+            "LIS_URL": "",
+            "FIESTAS_PATRIAS": "16-20",
+            "PTT_OK": 10,
+            "PTT_ALERTA": 12,
+            "BANNERS": {"G":"","P":"","D":"","E":"","A":"","V":""},
+            "CAT_DEF": null
+          },
+          "fases": [
+            "Reanimación inicial",
+            "Protección pulmonar",
+            "Neuroprotección",
+            "Postoperatorio inmediato",
+            "Espera de second look",
+            "Weaning",
+            "Consolidación de weaning",
+            "Rehabilitación",
+            "Cuidados postparo"
+          ],
+          "plantillas": [
+            {
+              "id": "plu_ingreso",
+              "dueno": "UNIDAD",
+              "caso": "general",
+              "nombre": "Ingreso inventado",
+              "cuerpo": "otro texto",
+              "activo": true,
+              "actualizado": "",
+              "por": ""
+            },
+            {
+              "id": "plu_general",
+              "dueno": "UNIDAD",
+              "caso": "general",
+              "nombre": "General inventada",
+              "cuerpo": "{encabezado} texto inventado",
+              "activo": true,
+              "actualizado": "2026-12-01 10:00:00",
+              "por": "sistema"
+            }
+          ],
+          "cumples": [{"firma":"kd2","nombre":"Kine Dos Inventado"}],
+          "equipo": [
+            {"f":"KU1","n":"Kine Uno Inventada","t":"Klga.","aux":false,"activo":true},
+            {"f":"KD2","n":"Kine Dos Inventado","t":"Klgo.","aux":true,"activo":true},
+            {"f":"KI3","n":"Kine Inactivo Inventado","t":"","aux":false,"activo":false}
+          ],
+          "camas": [
+            {
+              "ID_CAMA": "1",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "2",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "3",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "4",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "5",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "6",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "7",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "8",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "9",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "10",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "11",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            },
+            {
+              "ID_CAMA": "12",
+              "OCUPADA": false,
+              "DIA_ESTADIA": 0,
+              "DIAS_VM": 0,
+              "DIAS_VA": 0,
+              "TIMELINE": [],
+              "VM_TAG": "",
+              "VM_TAG_ESTADO": "",
+              "VM_TAG_ID": "",
+              "EQUIPOS_PACIENTE": []
+            }
+          ],
+          "evos": [],
+          "asignacion": null,
+          "ahora": "2026-12-11 10:00:00",
+          "cierre": null,
+          "alertas": [],
+          "notifs": [
+            {
+              "ID_NOTIF": "ntf_«id»",
+              "TS": "2026-12-10 12:02:00",
+              "FECHA": "2026-12-10",
+              "TIPO": "version",
+              "TITULO": "🚀 Se publicó la versión 9.99-inventada",
+              "DETALLE": "",
+              "REF_CAMA": "",
+              "AUTOR": "",
+              "ORIGEN_ID": "v:9.99-inventada"
+            },
+            {
+              "ID_NOTIF": "ntf_«id»",
+              "TS": "2026-12-10 12:00:00",
+              "FECHA": "2026-12-10",
+              "TIPO": "version",
+              "TITULO": "🚀 Novedades de la versión 7.09",
+              "DETALLE": "🎨 La app estrena aspecto: botones y barras más claros y legibles. La hoja impresa sale igual que siempre.\n🔧 Ventiladores abre en una LISTA por cama (VM en uso · equipo · filtros · check por turno) y tiene «Ronda» para recorrer la unidad con el teléfono.\n📅 Las fechas de Trachcare, HEPA y HME se escriben desde la lista o desde la evolución: es el mismo dato y manda la última edición.\n📝 Arriba de vía aérea: «¿Qué pasó hoy con la vía aérea?». Se declara el evento primero; las escalas ECF, Barthel y Charlson se miden desde la tarjeta de la cama.\n✍️ Cada MRC, FSS y Pimáx queda con fecha e iniciales de quien lo midió; los días de VM se cuentan por bloques de 24 horas.\n↩️ Un egreso hecho por error HOY se puede deshacer desde el archivo con «Deshacer egreso».\n0️⃣ Un 0 anotado (AutoPEEP, PEEP, PS, EB…) ya se guarda como 0 y no como vacío.",
+              "REF_CAMA": "",
+              "AUTOR": "",
+              "ORIGEN_ID": "v:7.09-ventiladores-y-piel"
+            },
+            {
+              "ID_NOTIF": "ntf_inventada_1",
+              "TS": "2026-12-09 20:00:00",
+              "FECHA": "2026-12-09",
+              "TIPO": "nota",
+              "TITULO": "Nota inventada",
+              "DETALLE": "detalle inventado",
+              "REF_CAMA": "3",
+              "AUTOR": "KU1",
+              "ORIGEN_ID": "n:1"
+            }
+          ]
+        }
+      },
+      "nota": "versión de más de 60 caracteres: no se registra"
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [],
+      "NOTIFICACIONES": [
+        {"ID_NOTIF":"ntf_inventada_1","TS":"2026-12-09 20:00:00","FECHA":"2026-12-09","TIPO":"nota","TITULO":"Nota inventada","DETALLE":"detalle inventado","REF_CAMA":"3","AUTOR":"KU1","ORIGEN_ID":"n:1"},
+        {"ID_NOTIF":"ntf_«id»","TS":"2026-12-10 12:00:00","FECHA":"2026-12-10","TIPO":"version","TITULO":"🚀 Novedades de la versión 7.09","DETALLE":"🎨 La app estrena aspecto: botones y barras más claros y legibles. La hoja impresa sale igual que siempre.\n🔧 Ventiladores abre en una LISTA por cama (VM en uso · equipo · filtros · check por turno) y tiene «Ronda» para recorrer la unidad con el teléfono.\n📅 Las fechas de Trachcare, HEPA y HME se escriben desde la lista o desde la evolución: es el mismo dato y manda la última edición.\n📝 Arriba de vía aérea: «¿Qué pasó hoy con la vía aérea?». Se declara el evento primero; las escalas ECF, Barthel y Charlson se miden desde la tarjeta de la cama.\n✍️ Cada MRC, FSS y Pimáx queda con fecha e iniciales de quien lo midió; los días de VM se cuentan por bloques de 24 horas.\n↩️ Un egreso hecho por error HOY se puede deshacer desde el archivo con «Deshacer egreso».\n0️⃣ Un 0 anotado (AutoPEEP, PEEP, PS, EB…) ya se guarda como 0 y no como vacío.","REF_CAMA":"","AUTOR":"","ORIGEN_ID":"v:7.09-ventiladores-y-piel"},
+        {"ID_NOTIF":"ntf_«id»","TS":"2026-12-10 12:02:00","FECHA":"2026-12-10","TIPO":"version","TITULO":"🚀 Se publicó la versión 9.99-inventada","DETALLE":"","REF_CAMA":"","AUTOR":"","ORIGEN_ID":"v:9.99-inventada"}
+      ]
+    },
+    "propiedades": {}
+  }
+}

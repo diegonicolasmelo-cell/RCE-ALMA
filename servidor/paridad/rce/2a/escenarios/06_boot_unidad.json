@@ -1,0 +1,55 @@
+{
+  "nombre": "06_boot_unidad",
+  "hereda": "_comun",
+  "descripcion": "GET_BOOT con la unidad ocupada (pacientes inventados): días de estadía, VM por bloques y por calendario, ventiladores de cama y de apoyo, metas con el último control del celular, evoluciones del día (vivas, archivadas y repetidas), anexos, y la campana (HME vencido, MRC pendiente, pimometría, VM sin ventilador, mantención, evoluciones ajenas).",
+  "siembra": {
+    "CAMAS_ESTADO": [
+      {"ID_CAMA": "1", "OCUPADA": true, "PATIENT_ID": "pid-inventado-1", "NOMBRE": "Paciente Inventado Uno", "COD_PACIENTE": "PIU-01",
+       "FECHA_INGRESO": "2026-12-01", "SOPORTE": "VM", "MODO": "CPAP/PS", "TS_INICIO_SOPORTE": "2026-12-01 10:30",
+       "FECHA_INICIO_SOPORTE": "2026-12-01", "VIA_AEREA": "TOT", "FECHA_INICIO_VA": "2026-12-01",
+       "TIMELINE_JSON": [{"f": "2026-12-01", "t": "Ingreso inventado"}], "METAS_JSON": "{\"pam\":[65,90]}",
+       "ULT_COOP": "Cooperador", "ULT_FSS": 30, "ULT_FSS_FECHA": "2026-12-01", "ULT_PS": 10,
+       "WEAN_PVE_JSON": {"2026-12-02": "frustra", "2026-12-03": "frustra", "2026-12-04": "frustra"},
+       "DISP_HME_FECHA": "2026-12-05", "DISP_TC_FECHA": "2026-12-09"},
+      {"ID_CAMA": "2", "OCUPADA": true, "PATIENT_ID": "pid-inventado-2", "NOMBRE": "Paciente Inventado Dos",
+       "FECHA_INGRESO": "2026-11-20", "SOPORTE": "VM", "MODO": "ACVC", "FECHA_INICIO_SOPORTE": "2026-11-20",
+       "VIA_AEREA": "TQT", "FECHA_INICIO_VA": "2026-11-25", "DISP_HEPA_FECHA": "2026-12-05", "DISP_TC_FECHA": "2026-12-01"},
+      {"ID_CAMA": "3", "OCUPADA": "TRUE", "PATIENT_ID": "pid-inventado-3", "FECHA_INGRESO": "2026-12-09",
+       "SOPORTE": "VMNI", "VIA_AEREA": "Natural", "ULT_COOP": "no cooperador"},
+      {"ID_CAMA": "5", "OCUPADA": false, "PATIENT_ID": "pid-viejo-5"}
+    ],
+    "VENTILADORES": [
+      {"ID_VM": "vm-a", "NOMBRE": "Vela 2", "MARCA": "Inventada", "ESTADO": "Operativo", "ACTIVO": true, "UBIC_TIPO": "CAMA", "UBIC_DETALLE": "2", "FECHA_MANT_PROX": "2026-12-14"},
+      {"ID_VM": "vm-b", "NOMBRE": "Airvo inventado", "ESTADO": "Operativo", "ACTIVO": true, "UBIC_TIPO": "CAMA", "UBIC_DETALLE": "1"},
+      {"ID_VM": "vm-c", "NOMBRE": "PB 1", "ESTADO": "Operativo", "ACTIVO": true, "UBIC_TIPO": "BODEGA", "UBIC_DETALLE": "", "FECHA_MANT_PROX": "2026-12-01"},
+      {"ID_VM": "vm-d", "NOMBRE": "Vela 9", "ESTADO": "Baja", "ACTIVO": false, "UBIC_TIPO": "CAMA", "UBIC_DETALLE": "3", "FECHA_MANT_PROX": "2026-11-01"}
+    ],
+    "KAPTUS_CONTROLES": [
+      {"ID_CONTROL": "ctl-1", "ID_CAMA": "1", "PATIENT_ID": "pid-inventado-1", "TURNO_KEY": "2026-12-10-Dia", "HORA_TOMA": "2026-12-10 10:00", "ESTADO": "", "DATOS_JSON": {"KAP_PAM": 72, "VENT_SPO2": 95}},
+      {"ID_CONTROL": "ctl-2", "ID_CAMA": "1", "PATIENT_ID": "pid-inventado-1", "TURNO_KEY": "2026-12-10-Dia", "HORA_TOMA": "2026-12-10 11:00", "ESTADO": "anulado", "DATOS_JSON": {"KAP_PAM": 40}}
+    ],
+    "EVOLUCIONES": [
+      {"ID_EVOLUCION": "evo-1", "ID_CAMA": "1", "TURNO_KEY": "2026-12-10-Dia", "PATIENT_ID": "pid-inventado-1", "COD_PACIENTE": "PIU-01",
+       "PAC_NOMBRE": "Paciente Inventado Uno", "PAC_EDAD": 70, "VENT_SOPORTE": "VM", "DIA_ESTADIA": 9, "KTM_REALIZADA": true,
+       "VENT_VIA_AEREA": "TOT", "VENT_MODO": "CPAP/PS", "VENT_MODO_FINAL": "PSV", "PLAN_FIRMA_KINE": "KU1", "FASE_JSON": "[\"Weaning\"]"},
+      {"ID_EVOLUCION": "evo-2", "ID_CAMA": "1", "TURNO_KEY": "2026-12-09-Noche", "PATIENT_ID": "pid-inventado-1", "PLAN_FIRMA_KINE": "kd2"},
+      {"ID_EVOLUCION": "evo-3", "ID_CAMA": "1", "TURNO_KEY": "2026-12-08-Dia", "PATIENT_ID": "pid-anterior-1"},
+      {"ID_EVOLUCION": "evo-4", "ID_CAMA": "2", "TURNO_KEY": "2026-12-10-Dia", "PATIENT_ID": "pid-inventado-2", "KTM_SUSPENDIDA": true}
+    ],
+    "EVOLUCIONES_ARCHIVO": [
+      {"ID_EVOLUCION": "evo-1", "ID_CAMA": "1", "TURNO_KEY": "2026-12-10-Dia", "PATIENT_ID": "pid-inventado-1", "PAC_EDAD": 99},
+      {"ID_EVOLUCION": "evo-9", "ID_CAMA": "5", "TURNO_KEY": "2026-12-10-Dia", "PATIENT_ID": "pid-egresado-5", "VENT_SOPORTE": "O2"}
+    ],
+    "PROCEDIMIENTOS": [
+      {"ID_PROC": "proc-1", "ID_CAMA": "1", "PATIENT_ID": "pid-inventado-1", "FECHA": "2026-12-10", "TURNO": "Dia", "TIPO_PROC": "anexo", "NOMBRE_PROC": "Aspiración inventada", "TIMESTAMP": "2026-12-10 11:30:00"},
+      {"ID_PROC": "proc-2", "ID_CAMA": "1", "PATIENT_ID": "pid-inventado-1", "FECHA": "2026-12-10", "TURNO": "Dia", "TIPO_PROC": "guardado", "NOMBRE_PROC": "No viaja"},
+      {"ID_PROC": "proc-3", "ID_CAMA": "2", "PATIENT_ID": "", "FECHA": "2026-12-10", "TURNO": "Dia", "TIPO_PROC": "anexo", "NOMBRE_PROC": "Sin pid"}
+    ]
+  },
+  "pasos": [
+    {"api": "GET_BOOT", "token": "tok-kine1", "datos": {"fecha": "2026-12-10", "key": "2026-12-10-Dia"}},
+    {"api": "GET_BOOT", "token": "tok-kine1", "datos": {"fecha": "2026-12-09"}, "nota": "registro de ayer y campana con referencia de ayer"},
+    {"config": {"VM_POR_HORAS": "FALSE", "FREC_HME_DIAS": "9", "PIMO_PS_MAX": "8", "HEPA_FIJO_EQUIPOS": "Vela"}},
+    {"reloj": {"fecha": "2026-12-12", "hora": "08:30"}, "api": "GET_BOOT", "token": "tok-kine2"}
+  ]
+}

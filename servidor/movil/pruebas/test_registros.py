@@ -196,3 +196,14 @@ def test_referencia_sin_cifrar_no_deja_nada(pedir, leer, dotacion):
         "ok": False, "error": "ERROR_INTERNO"}
     assert pedir({"accion": "purgarReferencia", "episodioIds": []}, token=LLAVE_ESTACION) == {"ok": True,
                                                                                             "purgadas": 0}
+
+
+@con_bases
+def test_purgar_borra_todas_las_filas_del_episodio(pedir, dotacion):
+    """Revisión m6: si la planilla traía dos filas del mismo episodio, el alta no deja el bloque cifrado de la otra."""
+    for _ in range(2):
+        repo.insertar("MOVIL_REFERENCIA", {"id": "ep-dup", "episodioId": "ep-dup", "dato": BLOQUE})
+    repo.insertar("MOVIL_REFERENCIA", {"id": "ep-otro", "episodioId": "ep-otro", "dato": BLOQUE})
+    r = pedir({"accion": "purgarReferencia", "episodioIds": ["ep-dup"]}, token=LLAVE_ESTACION)
+    assert r == {"ok": True, "purgadas": 2}
+    assert [f["id"] for f in filas("MOVIL_REFERENCIA")] == ["ep-otro"]

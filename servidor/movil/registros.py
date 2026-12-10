@@ -222,14 +222,15 @@ def guardar_referencia(referencias, ahora: datetime) -> dict:
 
 
 def purgar_referencia(episodio_ids, ahora: datetime) -> dict:
-    """mov_purgarReferencia: borra la referencia de esos episodios (al alta). Un id repetido borra una sola fila."""
+    """mov_purgarReferencia: borra la referencia de esos episodios (al alta): todas sus filas, aunque la planilla
+    trajera duplicadas (revisión m6), y ninguna otra (un id repetido en el pedido no borra de más)."""
     if not js.verdad(episodio_ids) or (isinstance(episodio_ids, list) and len(episodio_ids) == 0):
         return {"ok": True, "purgadas": 0}
     lista = episodio_ids if isinstance(episodio_ids, list) else []
     try:
         with bajo_candado("movil", ESPERA_CANDADO_S):
-            filas = _filas_por_episodio()
-            a_borrar = {filas[js.texto(e)] for e in lista if js.texto(e) in filas}
+            ids = {js.texto(e) for e in lista}
+            a_borrar = {fila for fila, celda in repo.columna(REFERENCIA, "id") if js.texto(celda) in ids}
             repo.borrar_filas(REFERENCIA, a_borrar)
             auditoria.registrar(ahora, "", "referencia_purgada", js.texto(len(a_borrar)))
     except Ocupado:

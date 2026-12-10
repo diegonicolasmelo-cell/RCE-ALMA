@@ -455,7 +455,8 @@ de `paridad/movil/diferencias.json` citan estos números.
 8. El PIN vive en movil.Credencial con el hasher de Django más MOVIL_PIMIENTA; no se muda el de la planilla.
 9. sincronizar, guardarReferencia y purgarReferencia escriben en UNA transacción: un lote > 200, un registro sin id o
    un DATO_NO_CIFRADO a mitad del lote no dejan nada escrito (hoy queda escrito lo anterior).
-10. purgarReferencia con un episodio repetido borra una sola fila (hoy borraría también la fila que sube a su lugar).
+10. purgarReferencia borra todas las filas del episodio y ninguna otra (hoy borra solo la última si la planilla trae
+    duplicadas, y con un id repetido en el pedido borraría también la fila que sube a su lugar).
 11. Si el reenvío al RCE lanza, `rce` es {estado:'error'} sin `detalle`.
 12. El enlace con el RCE es una llamada interna: desaparece KAPTUS_SERVIDOR_TOKEN y RCE_SIN_RESPUESTA no lleva `http`.
 13. Con MOVIL_EXIGIR_SESION=1 toda acción con la llave de la app (salvo login y definirPin) exige `sesion` y que los

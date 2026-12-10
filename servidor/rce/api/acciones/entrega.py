@@ -13,7 +13,9 @@ Además de Diego (decisiones 2h, en servidor/LEEME.md):
   `ASIGNACION_MAX` caracteres y `PROFUNDIDAD_ASIGNACION` niveles (su contenido lo revisa `turnos.asignacion_limpia`);
   el snapshot de la entrega, a lo más `SNAPSHOT_TOPE` (Diego lo corta a 45 000, y aquí también).
 - GUARDAR_ENTREGA_TURNO: quien entrega (KINE_ENTREGA) y el correo salen de la sesión; `kineEntrega` del cliente no
-  se usa."""
+  se usa. FECHA tiene que ser 'aaaa-mm-dd' real y TURNO Dia/Noche (rechazo sin escribir).
+- GET_ENTREGAS_TURNO devuelve NOTAS (texto libre): va con `identidad=True` y anota `entrega:<ID>` por fila devuelta.
+- SNAPSHOT_JSON y NOTAS se guardan cifrados (rce.esquema.IDENTIDAD, migración 0006_2h_cifrar_entregas_turno)."""
 from rce.logica import entrega, js, turnos
 
 from .. import topes
@@ -81,10 +83,10 @@ def get_entrega_turno(datos, ctx, ahora, entregados):
                                          entregados=entregados)
 
 
-@accion("GET_ENTREGAS_TURNO")
+@accion("GET_ENTREGAS_TURNO", identidad=True)
 @_con_topes
-def get_entregas_turno(datos, ctx, ahora):
-    return entrega.obtener_entregas_turno(js.o(datos.get("limite"), 30))
+def get_entregas_turno(datos, ctx, ahora, entregados):
+    return entrega.obtener_entregas_turno(js.o(datos.get("limite"), 30), entregados)
 
 
 @accion("GUARDAR_ENTREGA_TURNO", auditada=True)

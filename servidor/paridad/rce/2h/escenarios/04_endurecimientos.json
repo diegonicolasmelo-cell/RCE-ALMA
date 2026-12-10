@@ -1,7 +1,7 @@
 {
  "nombre": "04_endurecimientos",
  "hereda": "_comun",
- "descripcion": "Diferencias deliberadas de la familia 2h: idCamas que no es lista, fecha vacía con turno Noche, turno inventado, asignación null / con lista en assign / con objeto en el equipo, quien entrega sale de la sesión y resumen que no es objeto.",
+ "descripcion": "Diferencias deliberadas de la familia 2h: idCamas que no es lista, fecha vacía con turno Noche, turno inventado, asignación null / con lista en assign / con objeto en el equipo, quien entrega sale de la sesión y resumen que no es objeto. GUARDAR_ENTREGA_TURNO sin fecha, con 2026-02-30, con hora, con turno «Tarde» y sin turno (revisión del PR #58).",
  "siembra": {
   "CAMAS_ESTADO": [
    {
@@ -90,6 +90,64 @@
    "token": "tok-kine1",
    "reloj": {
     "hora": "12:01"
+   }
+  },
+  {
+   "api": "GUARDAR_ENTREGA_TURNO",
+   "token": "tok-kine1",
+   "datos": {
+    "turno": "Dia",
+    "idCamas": [
+     "3"
+    ],
+    "notas": "{}"
+   }
+  },
+  {
+   "api": "GUARDAR_ENTREGA_TURNO",
+   "token": "tok-kine1",
+   "datos": {
+    "fecha": "2026-02-30",
+    "turno": "Dia",
+    "idCamas": [
+     "3"
+    ],
+    "notas": "{}"
+   }
+  },
+  {
+   "api": "GUARDAR_ENTREGA_TURNO",
+   "token": "tok-kine1",
+   "datos": {
+    "fecha": "2026-12-10T08:00",
+    "turno": "Dia",
+    "idCamas": [
+     "3"
+    ],
+    "notas": "{}"
+   }
+  },
+  {
+   "api": "GUARDAR_ENTREGA_TURNO",
+   "token": "tok-kine1",
+   "datos": {
+    "fecha": "2026-12-10",
+    "turno": "Tarde",
+    "idCamas": [
+     "3"
+    ],
+    "notas": "{}"
+   }
+  },
+  {
+   "api": "GUARDAR_ENTREGA_TURNO",
+   "token": "tok-kine1",
+   "datos": {
+    "fecha": "2026-12-10",
+    "idCamas": [
+     "3"
+    ],
+    "notas": "{}"
    }
   }
  ]

@@ -691,6 +691,9 @@ def guardar_entrega_turno(payload: dict, ctx: dict, *, ahora) -> dict:
     from tens.formato import cortar_utf16
 
     def hacer():
+        motivo = fecha_y_turno_guardado(payload.get("fecha"), payload.get("turno"))
+        if motivo:
+            return err(motivo, VALIDACION)
         r = payload.get("resumen") if isinstance(payload.get("resumen"), dict) else {}
         ids_camas = payload.get("idCamas") if isinstance(payload.get("idCamas"), list) else []
         fila = {
@@ -714,8 +717,19 @@ def guardar_entrega_turno(payload: dict, ctx: dict, *, ahora) -> dict:
     return con_candado("guardarEntregaTurno", hacer)
 
 
-def obtener_entregas_turno(limite) -> dict:
-    """obtenerEntregasTurno(limite): cabeceras del historial, de la más nueva a la más vieja, sin el snapshot."""
+def fecha_y_turno_guardado(fecha, turno) -> "str | None":
+    """El motivo del rechazo de GUARDAR_ENTREGA_TURNO (endurecimiento 2h, revisión del PR #58): FECHA tiene que ser un
+    texto 'aaaa-mm-dd' que exista en el calendario (nada de horas ni de fechas como 2026-02-30) y TURNO Dia o Noche.
+    Diego guarda lo que llegue (o vacío)."""
+    if not isinstance(fecha, str) or not _FECHA.fullmatch(fecha):
+        return "Fecha inválida (se espera aaaa-mm-dd)."
+    return fecha_y_turno_validos(fecha, turno)
+
+
+def obtener_entregas_turno(limite, entregados: "list | None" = None) -> dict:
+    """obtenerEntregasTurno(limite): cabeceras del historial, de la más nueva a la más vieja, sin el snapshot.
+    `entregados` recibe `entrega:<ID>` por cada fila devuelta (registro de accesos: NOTAS es texto libre del kine y
+    puede traer lo que sea de los pacientes)."""
     try:
         cols = ("ID", "TIMESTAMP", "FECHA", "TURNO", "KINE_ENTREGA", "KINE_RECIBE", "CAMAS_N", "OCUPADAS", "EN_VM",
                 "CAMAS_IDS", "NOTAS")
@@ -727,6 +741,8 @@ def obtener_entregas_turno(limite) -> dict:
         rows.reverse()
         if js.verdad(limite):
             rows = rows[:_corte(limite, len(rows))]
+        if entregados is not None:
+            entregados.extend("entrega:" + js.texto(v["id"]) for v in rows)
         return ok(rows)
     except Exception as e:  # noqa: BLE001
         return err(f"obtenerEntregasTurno: {type(e).__name__}", INTERNO)

@@ -46,6 +46,8 @@
     "hora": "12:05"
    },
    "datos": {
+    "fecha": "2026-12-10",
+    "turno": "Noche",
     "kineEntrega": "KU1",
     "resumen": {
      "ocupadas": 0,

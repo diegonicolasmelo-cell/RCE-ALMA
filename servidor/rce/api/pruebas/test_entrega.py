@@ -1,16 +1,21 @@
 """Pruebas propias de la familia 2h (entrega de turno y asignación) que la paridad no cubre: registro de accesos,
 el paciente sale de la cama, topes y tipos, candado, firma de la sesión, el snapshot que no se devuelve y la
 asignación compartida con el celular. Todo inventado (@inventado.test)."""
+import importlib
 import json
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import pytest
+from django.apps import apps as apps_vivas
+from django.db import connections
 
 from rce.api.pruebas.test_despachador import AHORA, KINE, con_bases, pedir, sesion  # noqa: F401 — fixtures
+from rce import esquema
 from rce.enrutador import ALIAS
 from rce.logica import candado, config, kaptus_acciones, repo, turnos
-from rce.models import RegistroAcceso
+from rce.models import RegistroAcceso, modelo
 
 P1 = "pid-inventado-1"
 TK = "2026-12-10-Dia"
@@ -42,8 +47,8 @@ def test_familia_2h_registrada():
     from rce.api import registro
     p = registro.portadas()
     assert p["GET_ENTREGA_TURNO"].identidad and not p["GET_ENTREGA_TURNO"].auditada
-    for n in ("GET_ENTREGAS_TURNO", "GET_ASIGNACION_TURNO"):
-        assert not p[n].identidad and not p[n].auditada
+    assert p["GET_ENTREGAS_TURNO"].identidad and not p["GET_ENTREGAS_TURNO"].auditada
+    assert not p["GET_ASIGNACION_TURNO"].identidad and not p["GET_ASIGNACION_TURNO"].auditada
     for n in ("GUARDAR_ENTREGA_TURNO", "SET_ASIGNACION_TURNO"):
         assert p[n].auditada and not p[n].identidad
     assert "2h" not in registro.pendientes()
@@ -117,14 +122,16 @@ def test_guardar_entrega_firma_de_la_sesion_y_snapshot_que_no_vuelve(pedir, sesi
     assert lista["ok"] and len(lista["data"]) == 1
     assert "snapshot" not in json.dumps(lista, ensure_ascii=False).lower()
     assert "Paciente" not in json.dumps(lista, ensure_ascii=False)
-    assert _accesos() == []
+    assert _accesos() == [(KINE, "rce:GET_ENTREGAS_TURNO", ["entrega:" + r["data"]["id"]])]
 
 
 @con_bases
 def test_guardar_entrega_corta_el_snapshot_y_acota(pedir, sesion, unidad):
-    largo = "x" * 46000
-    assert pedir("GUARDAR_ENTREGA_TURNO", {"snapshotJson": largo}, token=sesion)["ok"]
-    assert len(repo.leer("ENTREGAS_TURNO")[0]["SNAPSHOT_JSON"]) == 45000
+    largo = '{"fichas":"' + "x" * 46000 + '"}'
+    assert pedir("GUARDAR_ENTREGA_TURNO", {"fecha": "2026-12-10", "turno": "Dia", "snapshotJson": largo},
+                 token=sesion)["ok"]
+    # Cortado a 45 000 es texto (no un JSON inválido en un JSONField): vuelve tal cual se cortó.
+    assert repo.leer("ENTREGAS_TURNO")[0]["SNAPSHOT_JSON"] == largo[:45000]
     for datos in ({"snapshotJson": "x" * 50001}, {"notas": "x" * 50001}, {"idCamas": "1"}, {"resumen": [1]},
                   {"resumen": {"ocupadas": "3"}}, {"resumen": {"enVM": -1}}, {"kineRecibe": {"a": 1}},
                   {"snapshotJson": {"a": 1}}):
@@ -157,10 +164,86 @@ def test_guardar_entrega_que_falla_al_escribir_no_deja_nada(pedir, sesion, unida
         raise RuntimeError("disco lleno inventado")
 
     monkeypatch.setattr(repo, "insertar", falla)
-    r = pedir("GUARDAR_ENTREGA_TURNO", {"fecha": "2026-12-10"}, token=sesion)
+    r = pedir("GUARDAR_ENTREGA_TURNO", {"fecha": "2026-12-10", "turno": "Dia"}, token=sesion)
     assert r == {"ok": False, "error": "guardarEntregaTurno: RuntimeError", "codigo": "INTERNO"}
     monkeypatch.undo()
     assert repo.leer("ENTREGAS_TURNO") == []
+
+
+
+# --- Revisión de seguridad del PR #58 ------------------------------------------------------------------------------
+
+def _crudo_entregas() -> str:
+    """ENTREGAS_TURNO tal como está en la base (SQL directo, sin descifrar)."""
+    conexion = connections[ALIAS]
+    with conexion.cursor() as c:
+        c.execute(f"SELECT * FROM {conexion.ops.quote_name(esquema.hoja('ENTREGAS_TURNO').tabla)}")
+        return json.dumps(c.fetchall(), default=str, ensure_ascii=False)
+
+
+@con_bases
+def test_snapshot_y_notas_quedan_cifrados_y_la_respuesta_no_cambia(pedir, sesion, unidad):
+    snap = json.dumps({"fichas": [{"idCama": "1", "nombre": "Paciente Uno Inventado", "dg": "Neumonía inventada"}]})
+    notas = json.dumps({"1": "Plan de Paciente Uno Inventado"})
+    r = pedir("GUARDAR_ENTREGA_TURNO", {"fecha": "2026-12-10", "turno": "Dia", "idCamas": ["1"], "notas": notas,
+                                        "snapshotJson": snap}, token=sesion)
+    assert r["ok"]
+    crudo = _crudo_entregas()
+    for secreto in ("Paciente Uno", "Neumon", "Plan de"):
+        assert secreto not in crudo, secreto
+    fila = repo.leer("ENTREGAS_TURNO")[0]
+    assert fila["SNAPSHOT_JSON"] == snap and fila["NOTAS"] == notas
+    lista = pedir("GET_ENTREGAS_TURNO", {}, token=sesion)
+    assert lista["ok"] and lista["data"][0]["notas"] == notas and lista["data"][0]["camasIds"] == "1"
+
+
+@con_bases
+def test_entregas_turno_deja_registro_de_acceso_por_fila_devuelta(pedir, sesion, unidad):
+    for fecha in ("2026-12-10", "2026-12-11"):
+        assert pedir("GUARDAR_ENTREGA_TURNO", {"fecha": fecha, "turno": "Noche", "notas": "{}"}, token=sesion)["ok"]
+    repo.actualizar("ENTREGAS_TURNO", "FECHA", "2026-12-10", {"ID": "ENT_1"})
+    repo.actualizar("ENTREGAS_TURNO", "FECHA", "2026-12-11", {"ID": "ENT_2"})
+    assert pedir("GET_ENTREGAS_TURNO", {"limite": 1}, token=sesion)["ok"]
+    assert pedir("GET_ENTREGAS_TURNO", {}, token=sesion)["ok"]
+    assert _accesos() == [(KINE, "rce:GET_ENTREGAS_TURNO", ["entrega:ENT_2"]),
+                          (KINE, "rce:GET_ENTREGAS_TURNO", ["entrega:ENT_2", "entrega:ENT_1"])]
+
+
+@pytest.mark.parametrize("datos, motivo", [
+    ({}, "Fecha inválida"),
+    ({"turno": "Dia"}, "Fecha inválida"),
+    ({"fecha": "2026-02-30", "turno": "Dia"}, "Fecha inválida"),
+    ({"fecha": "2026-12-10T08:00", "turno": "Dia"}, "Fecha inválida"),
+    ({"fecha": "10-12-2026", "turno": "Dia"}, "Fecha inválida"),
+    ({"fecha": "2026-12-10"}, "Turno inválido"),
+    ({"fecha": "2026-12-10", "turno": "Tarde"}, "Turno inválido"),
+    ({"fecha": "2026-12-10", "turno": "dia"}, "Turno inválido"),
+])
+@con_bases
+def test_guardar_entrega_valida_fecha_y_turno_sin_escribir(pedir, sesion, unidad, datos, motivo):
+    r = pedir("GUARDAR_ENTREGA_TURNO", {**datos, "snapshotJson": "{}"}, token=sesion)
+    assert r["codigo"] == "VALIDACION" and r["error"].startswith(motivo)
+    assert repo.leer("ENTREGAS_TURNO") == []
+    assert [a["ACCION"] for a in repo.leer("AUDIT_LOG")] == ["GUARDAR_ENTREGA_TURNO_RECHAZADO"]
+
+
+@con_bases
+def test_migracion_2h_cifra_lo_que_estaba_en_claro_y_es_repetible(unidad):
+    migracion = importlib.import_module("rce.migrations.0006_2h_cifrar_entregas_turno")
+    repo.insertar("ENTREGAS_TURNO", {"ID": "ENT_1", "NOTAS": "x", "SNAPSHOT_JSON": "x"})
+    repo.insertar("ENTREGAS_TURNO", {"ID": "ENT_2"})
+    # Como quedaban antes de la 0006: NOTAS en claro y SNAPSHOT_JSON como lo escribía un JSONField (con espacios).
+    modelo("ENTREGAS_TURNO").objects.using(ALIAS).filter(ID="ENT_1").update(
+        NOTAS="Plan de Paciente Uno Inventado", SNAPSHOT_JSON=json.dumps({"nombre": "Paciente Uno Inventado"}))
+    editor = SimpleNamespace(connection=connections[ALIAS])
+    for _ in range(2):   # repetible: lo ya cifrado no se vuelve a cifrar
+        migracion.cifrar(apps_vivas, editor)
+        assert "Paciente" not in _crudo_entregas()
+        fila = repo.buscar("ENTREGAS_TURNO", "ID", "ENT_1")
+        assert fila["NOTAS"] == "Plan de Paciente Uno Inventado"
+        assert fila["SNAPSHOT_JSON"] == '{"nombre":"Paciente Uno Inventado"}'
+        vacia = repo.buscar("ENTREGAS_TURNO", "ID", "ENT_2")
+        assert "NOTAS" not in vacia and "SNAPSHOT_JSON" not in vacia
 
 
 # --- Asignación ----------------------------------------------------------------------------------------------------

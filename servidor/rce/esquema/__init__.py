@@ -19,6 +19,9 @@ TIPOS_NUMERICOS = ("entero", "decimal")
 # deja ahí el nombre (LIMPIAR_CAMA_ARCHIVA, COORD_CORRIGE_FICHA), el RUT (COORD_CORRIGE_FICHA), COD_PACIENTE,
 # diagnóstico y observaciones (DESEGRESO_RESPALDO) y COD_HOSPITAL (la foto de desegreso). Nadie las busca ni las
 # cuenta en la base: se leen enteras por `repo`, que las descifra, así ninguna respuesta cambia.
+# ENTREGAS_TURNO.SNAPSHOT_JSON (la entrega emitida, con nombre, edad y diagnóstico de cada ficha) y NOTAS (texto libre
+# del kine) se cifran enteras por lo mismo (revisión de seguridad del PR #58); el snapshot queda como texto, así uno
+# cortado a 45 000 no es un JSON inválido en la base.
 IDENTIDAD = {
     "CAMAS_ESTADO": ("NOMBRE", "RUT", "COD_HOSPITAL"),
     "ARCHIVO_PACIENTES": ("NOMBRE", "RUT", "DESEGRESO_JSON"),
@@ -28,6 +31,7 @@ IDENTIDAD = {
     "REINTUBACIONES": ("NOMBRE",),
     "IMPORTAR": ("NOMBRE",),
     "MOVIL_REFERENCIA": ("dato",),
+    "ENTREGAS_TURNO": ("NOTAS", "SNAPSHOT_JSON"),
 }
 # Columnas de RUT: además del cifrado llevan una huella con llave para buscar reingresos sin abrir el RUT.
 RUT = {"CAMAS_ESTADO": "RUT", "ARCHIVO_PACIENTES": "RUT"}

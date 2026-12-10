@@ -4,16 +4,20 @@ bloque 1 (`desegresarPaciente`, `intercambiarCamas`, `limpiarCama`, `obtenerArch
 499358a. Las convenciones son las de `camas.py` (de donde salen ingreso, alta, traslado a cama vacía, identificación,
 historia de entrega y las lecturas de cama, ya portadas en el bloque 1 y en 2a).
 
-Nombre y RUT viven cifrados en la base; aquí no van a logs ni a mensajes de error. Lo que sí escribe Diego en
-AUDIT_LOG (el nombre en LIMPIAR_CAMA_ARCHIVA) se porta tal cual y queda en la lista de defectos de servidor/LEEME.md."""
+Nombre y RUT viven cifrados en la base; aquí no van a logs ni a mensajes de error. Lo que Diego escribe en
+AUDIT_LOG (el nombre en LIMPIAR_CAMA_ARCHIVA; COD_PACIENTE, diagnóstico y observaciones en DESEGRESO_RESPALDO) se
+porta tal cual, pero AUDIT_LOG.RESUMEN y DESEGRESO_JSON se guardan cifrados (rce.esquema.IDENTIDAD, PR #48)."""
 import re
 import unicodedata
+from datetime import date
+
+from django.db.models import Q
 
 from rce import esquema
 
 from . import auditoria, config, fechas, js, repo
 from .camas import (NO_ENCONTRADO, VALIDACION, _archivar_evoluciones_de_cama, _reetiquetar_episodio_a_cama,
-                    _sincronizar_timeline_cama, agregar_hito_interno, buscar_completa, con_candado, err,
+                    _sincronizar_timeline_cama, agregar_hito_interno, buscar_completa, completa, con_candado, err,
                     leer_todos, limpiar_cama_interno, ok, rut_normal, s, sin_acentos)
 
 _ISO = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -68,13 +72,61 @@ def _slice(lista: list, fin) -> list:
 # Lecturas: archivados, buscador y RUT previo
 # ---------------------------------------------------------------------------
 
+def _fecha_tope(v) -> "date | None":
+    """La fecha de los 10 primeros caracteres de `desde`/`hasta`, si son una fecha real (si no, la base no filtra)."""
+    t = js.texto(v)[:10]
+    if not _FECHA.match(t):
+        return None
+    try:
+        return date.fromisoformat(t)
+    except ValueError:
+        return None
+
+
+def _filtro_archivados(params: dict):
+    """Lo que la base puede descartar sin cambiar la respuesta: con `desde`/`hasta` que empiezan con una fecha real, los
+    egresos fuera del rango. Es un superconjunto (las celdas fuera de tipo, sin fecha en la columna, siempre pasan) y
+    después se aplica la comparación de textos de Diego tal cual: un egreso cuya fecha ISO es menor que los 10 primeros
+    caracteres de `desde` también es menor que `desde` entero (y al revés con `hasta`)."""
+    filtro = Q()
+    for clave, op in (("desde", "gte"), ("hasta", "lte")):
+        d = _fecha_tope(params.get(clave)) if js.verdad(params.get(clave)) else None
+        if d is not None:
+            filtro &= Q(**{f"FECHA_EGRESO__{op}": d}) | Q(FECHA_EGRESO__isnull=True)
+    return filtro
+
+
 def obtener_archivados(params, *, ahora) -> dict:
-    """obtenerArchivados: los egresos del más reciente al más antiguo, con filtros desde/hasta/q/limite."""
+    """obtenerArchivados: los egresos del más reciente al más antiguo, con filtros desde/hasta/q/limite.
+
+    Misma respuesta que Diego, sin cargar la tabla entera (revisión de seguridad del PR #48): la base filtra por
+    fechas (`_filtro_archivados`); el orden y `limite` se deciden con dos columnas (ID_ARCHIVO y FECHA_EGRESO, sin
+    descifrar nada); `q` lee y descifra solo nombre, código y diagnósticos de los egresos en rango; y las filas
+    enteras se bajan solo para lo que se responde. Costo que queda: sin `limite`, Diego responde TODO el archivo, así
+    que se bajan y descifran todas las filas (en rango); la pantalla debería mandar siempre `limite`."""
     try:
         params = params if isinstance(params, dict) else {}
         hoy = fechas.hoy(ahora)
+        filtro = _filtro_archivados(params)
+        cand = [(fila, _iso(c["FECHA_EGRESO"]), c["ID_ARCHIVO"])
+                for fila, c in repo.leer_columnas("ARCHIVO_PACIENTES", ("ID_ARCHIVO", "FECHA_EGRESO"), filtro=filtro)]
+        if js.verdad(params.get("desde")):
+            cand = [x for x in cand if not js.menor(js.texto(x[1]), js.texto(params["desde"]))]
+        if js.verdad(params.get("hasta")):
+            cand = [x for x in cand if not js.menor(js.texto(params["hasta"]), js.texto(x[1]))]
+        if js.verdad(params.get("q")):
+            q = js.texto(params["q"]).lower()
+            textos = dict(repo.leer_columnas("ARCHIVO_PACIENTES", ("NOMBRE", "COD_PACIENTE", "DIAGNOSTICO", "DIAG_REM"),
+                                             filtro=filtro))
+            cand = [x for x in cand if q in " ".join(_txt(textos[x[0]][k]) for k in
+                                                     ("NOMBRE", "COD_PACIENTE", "DIAGNOSTICO", "DIAG_REM")).lower()]
+        cand.sort(key=lambda x: (_clave_locale(x[1]), _clave_locale(x[2])), reverse=True)
+        if js.verdad(params.get("limite")):
+            cand = _slice(cand, params["limite"])
+        enteras = repo.leer_filas("ARCHIVO_PACIENTES", [x[0] for x in cand])
         filas = []
-        for a in leer_todos("ARCHIVO_PACIENTES"):
+        for fila, _, _ in cand:
+            a = completa("ARCHIVO_PACIENTES", enteras[fila])
             filas.append({
                 "id": a["ID_ARCHIVO"], "patientId": a["PATIENT_ID"], "cama": s(a["CAMA_ORIGEN"]),
                 "cod": a["COD_PACIENTE"], "nombre": a["NOMBRE"], "edad": a["EDAD"], "sexo": a["SEXO"],
@@ -91,16 +143,7 @@ def obtener_archivados(params, *, ahora) -> dict:
                 "firma": a["FIRMA_RESPONSABLE"], "obs": a["OBSERVACIONES"],
                 "deshacible": _iso(a["FECHA_EGRESO"]) == hoy and s(a.get("DESEGRESO_JSON")) != "",
             })
-        if js.verdad(params.get("desde")):
-            filas = [r for r in filas if not js.menor(js.texto(r["fEgreso"]), js.texto(params["desde"]))]
-        if js.verdad(params.get("hasta")):
-            filas = [r for r in filas if not js.menor(js.texto(params["hasta"]), js.texto(r["fEgreso"]))]
-        if js.verdad(params.get("q")):
-            q = js.texto(params["q"]).lower()
-            filas = [r for r in filas
-                     if q in " ".join(_txt(r[k]) for k in ("nombre", "cod", "diagnostico", "diagRem")).lower()]
-        filas.sort(key=lambda r: (_clave_locale(r["fEgreso"]), _clave_locale(r["id"])), reverse=True)
-        return ok(_slice(filas, params["limite"]) if js.verdad(params.get("limite")) else filas)
+        return ok(filas)
     except Exception as e:  # noqa: BLE001
         return err(f"obtenerArchivados: {type(e).__name__}")
 
@@ -348,7 +391,7 @@ def limpiar_cama(id_cama, *, ahora) -> dict:
         nombre = s(c["NOMBRE"]) if c else ""
         archivadas = _archivar_evoluciones_de_cama(id_)
         limpiar_cama_interno(id_)
-        if archivadas:   # Diego: sin email ni firma, y con el nombre del paciente en el resumen (defecto portado)
+        if archivadas:   # Diego: sin email ni firma, y con el nombre en el resumen (portado; RESUMEN va cifrado)
             auditoria.auditar(ahora, accion="LIMPIAR_CAMA_ARCHIVA", entidad="EVOLUCIONES_ARCHIVO", id_entidad=id_,
                               patient_id=pid, resumen=f"{archivadas} evolucion(es) de {nombre or pid} archivadas al "
                                                       f"liberar la cama {id_} sin alta formal")
@@ -362,20 +405,29 @@ def limpiar_cama(id_cama, *, ahora) -> dict:
 # ---------------------------------------------------------------------------
 
 def guardar_metas_cama(datos: dict, *, ahora) -> dict:
-    """guardarMetasCama (engranaje de la tarjeta): sin candado, como Diego (una sola fila)."""
+    """guardarMetasCama (engranaje de la tarjeta).
+
+    Diferencia deliberada (revisión de seguridad del PR #48): Diego la corre SIN candado; aquí va bajo `con_candado`
+    como toda escritura clínica, porque `repo.actualizar` reescribe la fila entera de la cama y, sin candado, podía
+    pisar un alta o un traslado que corrieran a la vez. Lo que se ve: con el candado ocupado responde LOCK_TIMEOUT
+    (Diego nunca lo hace) y un error interno sale como `guardarMetasCama: <tipo>` en vez de `Error en GUARDAR_METAS`."""
     from .kaptus_lote import metas_limpias
     datos = datos if isinstance(datos, dict) else {}
-    id_ = s(datos.get("idCama"))
-    c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_)
-    if not c or not config.es_verdadero(c.get("OCUPADA")):
-        return err("La cama no está ocupada.", VALIDACION)
-    m = metas_limpias(js.o(datos.get("metas"), {}))
-    ts = fechas.ahora_ts(ahora)[:16]
-    cambios = {"METAS_JSON": js.stringify(m), "TS_METAS": ts}
-    if js.verdad(m.get("fase")):
-        cambios["FASE_JSON"] = js.stringify([m["fase"]])
-    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_, cambios)
-    return ok({"entidad": "CAMAS_ESTADO", "accion": "metas cama " + id_, "metas": m, "ts": ts})
+
+    def hacer():
+        id_ = s(datos.get("idCama"))
+        c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_)
+        if not c or not config.es_verdadero(c.get("OCUPADA")):
+            return err("La cama no está ocupada.", VALIDACION)
+        m = metas_limpias(js.o(datos.get("metas"), {}))
+        ts = fechas.ahora_ts(ahora)[:16]
+        cambios = {"METAS_JSON": js.stringify(m), "TS_METAS": ts}
+        if js.verdad(m.get("fase")):
+            cambios["FASE_JSON"] = js.stringify([m["fase"]])
+        repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_, cambios)
+        return ok({"entidad": "CAMAS_ESTADO", "accion": "metas cama " + id_, "metas": m, "ts": ts})
+
+    return con_candado("guardarMetasCama", hacer)
 
 
 def confirmar_dispositivos(datos: dict, ctx: "dict | None" = None, *, ahora) -> dict:

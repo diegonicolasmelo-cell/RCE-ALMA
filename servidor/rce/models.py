@@ -137,3 +137,16 @@ class RegistroAcceso(models.Model):
     class Meta:
         db_table = "rce_x_registro_acceso"
         indexes = [models.Index(fields=["en"], name="rce_acceso_en")]
+
+
+class PendienteRce(models.Model):
+    """La cola MOVIL_PENDIENTES_RCE de svc_movil.gs (`id | creado | json`): ítems del celular que el RCE todavía no
+    confirmó. Vive en la base clínica porque guarda registros clínicos y se escribe en la misma transacción que el resto.
+    No se traslada: al corte tiene que llegar vacía (esquema.HOJAS_QUE_DEBEN_ESTAR_VACIAS). La usa movil/enlace.py."""
+    id_item = models.CharField(max_length=200, unique=True)
+    creado = models.CharField(max_length=40)
+    json = models.TextField()
+
+    class Meta:
+        db_table = "rce_x_pendiente_rce"
+        ordering = ["id"]

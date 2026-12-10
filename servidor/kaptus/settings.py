@@ -167,16 +167,19 @@ DATABASE_ROUTERS = ["rce.enrutador.EnrutadorRce"]
 # Manuel en el .env; si se pierde la de identidad, los nombres no se recuperan. Obligatorias en cuanto hay base clínica.
 RCE_LLAVE_IDENTIDAD = os.environ.get("RCE_LLAVE_IDENTIDAD", "")
 RCE_LLAVE_HUELLA_RUT = os.environ.get("RCE_LLAVE_HUELLA_RUT", "")
-if DEBUG:
-    RCE_LLAVE_IDENTIDAD = RCE_LLAVE_IDENTIDAD or "ensayo-no-secreto-rce_llave_identidad"
-    RCE_LLAVE_HUELLA_RUT = RCE_LLAVE_HUELLA_RUT or "ensayo-no-secreto-rce_llave_huella_rut"
-elif "rce" in DATABASES:
+if os.environ.get("DATABASE_RCE_URL"):
+    # Con una base clínica de verdad las llaves se exigen siempre, también con DEBUG=true: las de relleno de abajo
+    # están en el repo y cifrar con ellas un dato real sería no cifrarlo.
     if not RCE_LLAVE_IDENTIDAD or not RCE_LLAVE_HUELLA_RUT:
         raise ImproperlyConfigured(
             "Con DATABASE_RCE_URL hacen falta RCE_LLAVE_IDENTIDAD y RCE_LLAVE_HUELLA_RUT."
         )
     if RCE_LLAVE_IDENTIDAD == RCE_LLAVE_HUELLA_RUT:
         raise ImproperlyConfigured("RCE_LLAVE_IDENTIDAD y RCE_LLAVE_HUELLA_RUT deben ser distintas.")
+elif DEBUG:
+    # Solo sin DATABASE_RCE_URL (desarrollo y pruebas con datos inventados, en el SQLite propio).
+    RCE_LLAVE_IDENTIDAD = RCE_LLAVE_IDENTIDAD or "ensayo-no-secreto-rce_llave_identidad"
+    RCE_LLAVE_HUELLA_RUT = RCE_LLAVE_HUELLA_RUT or "ensayo-no-secreto-rce_llave_huella_rut"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 USE_TZ = True

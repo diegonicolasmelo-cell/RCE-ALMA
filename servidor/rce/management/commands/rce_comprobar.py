@@ -5,7 +5,7 @@
 Sale con error si hay una diferencia no declarada. No muestra valores de celdas."""
 from django.core.management.base import BaseCommand, CommandError
 
-from rce.traslado import comprobaciones
+from rce.traslado import carga, comprobaciones
 from rce.traslado.lector import ErrorDeExportacion, Exportacion
 
 from ._base import alias_clinico
@@ -24,7 +24,7 @@ class Command(BaseCommand):
         alias = alias_clinico()
         try:
             informe = comprobaciones.comprobar(Exportacion(carpeta), alias, ignorar_hoja, muestra, semilla)
-        except ErrorDeExportacion as error:
+        except (ErrorDeExportacion, carga.ErrorDeTraslado) as error:
             raise CommandError(str(error)) from None
         self.stdout.write("\n".join(informe.lineas()))
         if not informe.limpio:

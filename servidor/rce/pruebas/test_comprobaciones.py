@@ -145,6 +145,19 @@ def test_detecta_hojas_desconocidas_y_faltantes(cargada, copia):
     assert "Filas por hoja" in _fallan(informe)  # la base todavía tiene TIMELINE
 
 
+def test_detecta_la_cola_de_pendientes_con_filas(cargada, copia):
+    copia.guardar("MOVIL_PENDIENTES_RCE", [["id", "creado", "json"], ["p1", "2026-12-01T00:00:00.000Z", "{}"]])
+    informe = comprobaciones.comprobar(copia.exportacion(), ALIAS)
+    assert _por_nombre(informe)["Hojas"].diferencias == ["la hoja MOVIL_PENDIENTES_RCE trae filas y tiene que llegar vacía"]
+
+
+def test_comprobar_tampoco_deja_ignorar_una_hoja_del_esquema(cargada, exportacion, carpeta_inventada):
+    with pytest.raises(carga.ErrorDeTraslado):
+        comprobaciones.comprobar(exportacion, ALIAS, ignorar=["EVOLUCIONES"])
+    with pytest.raises(CommandError, match="No se puede ignorar"):
+        call_command("rce_comprobar", str(carpeta_inventada), ignorar_hoja=["EVOLUCIONES"])
+
+
 def test_detecta_que_la_planilla_cambio_despues_del_traslado(cargada, copia):
     copia.poner("EVOLUCIONES", 4, "TURNO", "X")
     informe = comprobaciones.comprobar(copia.exportacion(), ALIAS)

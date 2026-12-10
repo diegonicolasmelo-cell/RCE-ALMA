@@ -41,7 +41,8 @@ def test_celda_del_tipo_declarado_entra_a_la_columna(tipo, celda, valor):
     ("bool", "SI"), ("bool", "TRUE"), ("bool", 1), ("bool", 0),
     ("fecha", "01/08/2026"), ("fecha", "2026-02-30"), ("fecha", 46235),
     ("ts", "2026-08-05 10:00"), ("ts", "ayer"), ("ts", 46235.5),
-    ("json", "{mal cerrado"), ("json", "null"), ("json", 7),
+    ("json", "{mal cerrado"), ("json", "null"), ("json", 7), ("json", '""'), ("json", "NaN"),
+    ("json", '{"a":NaN}'), ("json", "[Infinity]"), ("json", "-Infinity"),
 ])
 def test_celda_fuera_de_tipo_deja_la_columna_vacia_y_se_guarda_tal_cual(tipo, celda):
     valor, crudo = a_base(col(tipo), celda)

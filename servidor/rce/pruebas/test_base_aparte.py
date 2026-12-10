@@ -72,6 +72,17 @@ def test_con_la_variable_hay_base_clinica_y_exige_las_dos_llaves_distintas():
     assert bien.returncode == 0 and bien.stdout.strip() == "['default', 'rce']"
 
 
+def test_con_base_clinica_las_llaves_se_exigen_tambien_con_debug():
+    """Las llaves de relleno están en el repo: con una base clínica de verdad nunca se usan (revisión del PR #41)."""
+    url = {"DATABASE_RCE_URL": "sqlite:///tmp/no-se-abre.sqlite3", "DEBUG": "true"}
+    sin_llaves = _ajustes(url)
+    assert sin_llaves.returncode != 0 and "RCE_LLAVE_IDENTIDAD" in sin_llaves.stderr
+    una_sola = _ajustes({**url, "RCE_LLAVE_IDENTIDAD": "a"})
+    assert una_sola.returncode != 0
+    bien = _ajustes({**url, "RCE_LLAVE_IDENTIDAD": "a", "RCE_LLAVE_HUELLA_RUT": "b"})
+    assert bien.returncode == 0
+
+
 def test_con_debug_la_base_clinica_es_un_sqlite_propio():
     resultado = _ajustes({"DEBUG": "true"})
     assert resultado.returncode == 0 and resultado.stdout.strip() == "['default', 'rce']"

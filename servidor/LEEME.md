@@ -276,6 +276,15 @@ encabezado. El lector con la cuenta de servicio de Google llega en la etapa 3.
     `x_desborde` y el informe los cuenta. Es un argumento a favor de aprobar D2 (columnas de uso frecuente
     propias y el resto en JSON).
 
+11. `COD_PACIENTE` y `PAC_COD` quedan **sin cifrar**: el mapa de datos los marca como identificables, pero el
+    diseño cifra nombre y RUT. Cifrarlos impide buscar por ellos. **Lo decide Manuel.**
+12. El traslado **se niega** si falta una hoja del esquema o si la planilla trae una hoja desconocida (hay que
+    declararla con `--ignorar-hoja`), y no deja ignorar una hoja del esquema: así ninguna tabla queda vacía por
+    un descuido con las comprobaciones en limpio.
+
+Pendiente conocido: no hay todavía un comando para **cambiar la llave de identidad** (volver a cifrar con una
+llave nueva). Hoy, con otra llave, el traslado se detiene con error en vez de mezclar cifrados.
+
 ### Qué falta y solo se puede hacer con datos reales (después de la etapa 0)
 
 - Crear en el panel las bases `ficli_rce` y `ficli_rce_ensayo`, y cargar `DATABASE_RCE_URL`,

@@ -112,7 +112,8 @@ def test_con_diferencias_no_queda_limpio_y_igual_borra_la_base(copia, base_sqlit
     limpio, lineas = ensayo.ensayar(copia.carpeta)
     texto = "\n".join(lineas)
     assert not limpio
-    assert "hoja desconocida en la exportación: HOJA_DE_BORRADOR" in texto
+    assert "EL ENSAYO NO SE PUDO COMPLETAR: La exportación trae hojas que el esquema no conoce" in texto
+    assert "HOJA_DE_BORRADOR" in texto
     assert "7. Base de ensayo borrada: sí (0 tablas quedan)" in texto and "RESULTADO DEL ENSAYO: NO LIMPIO" in texto
     assert _tablas(base_sqlite) == []
     # Declarada como hoja que no se traslada, el mismo ensayo queda limpio.
@@ -167,6 +168,14 @@ def test_el_informe_del_ensayo_no_trae_valores(carpeta_inventada, settings):
     texto = "\n".join(ensayo.ensayar(carpeta_inventada)[1])
     for en_claro in ("Ñandú", "99.990", "FICHA-INV", "@inventado", "Sin nombre ·", "token-inventado"):
         assert en_claro not in texto
+
+
+def test_el_ensayo_no_deja_ignorar_una_hoja_clinica(carpeta_inventada, base_sqlite):
+    """Con EVOLUCIONES ignorada el ensayo daba LIMPIO con la tabla vacía (revisión del PR #41)."""
+    limpio, lineas = ensayo.ensayar(carpeta_inventada, ignorar=["EVOLUCIONES", "ARCHIVO_PACIENTES"])
+    texto = "\n".join(lineas)
+    assert not limpio and "No se puede ignorar una hoja del esquema: ARCHIVO_PACIENTES, EVOLUCIONES" in texto
+    assert _tablas(base_sqlite) == []
 
 
 # ── el comando ──

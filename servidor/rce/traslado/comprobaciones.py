@@ -63,9 +63,11 @@ def _n(numero: int) -> str:
     return f"{numero:,}".replace(",", ".")
 
 
-def _hojas(clases: dict) -> Resultado:
+def _hojas(exportacion: Exportacion, clases: dict) -> Resultado:
     diferencias = [f"hoja desconocida en la exportación: {h}" for h in clases["desconocidas"]]
     diferencias += [f"hoja del esquema que falta en la exportación: {h}" for h in clases["faltantes"]]
+    diferencias += [f"la hoja {h} trae filas y tiene que llegar vacía" for h in clases["deben_estar_vacias"]
+                    if exportacion.tiene_datos(h)]
     return Resultado("Hojas", f"{len(clases['a_trasladar'])} hojas a trasladar", diferencias)
 
 
@@ -259,7 +261,7 @@ def comprobar(exportacion: Exportacion, alias: str, ignorar=(), muestra=None, se
     origen = {nombre: exportacion.hoja(nombre).filas for nombre in clases["a_trasladar"]}
     base = filas_de_la_base(alias, esquema.hojas())
     resultados = [
-        _hojas(clases),
+        _hojas(exportacion, clases),
         _filas_por_hoja(origen, alias),
         _filas_por_episodio(origen, alias),
         _huella_por_episodio(origen, base),

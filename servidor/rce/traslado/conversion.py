@@ -59,6 +59,11 @@ def ts_canonico(momento: datetime) -> str:
     return utc.strftime("%Y-%m-%dT%H:%M:%S.") + f"{utc.microsecond // 1000:03d}Z"
 
 
+def _no_es_json(constante):
+    """`NaN` e `Infinity` no son JSON (Python los aceptaría y la base no podría guardarlos)."""
+    raise ValueError(constante)
+
+
 def _tipado(tipo: str, celda):
     """(valor para la columna, ¿la celda es canónica?). Si no es canónica, la original va a `x_crudo`."""
     if tipo in ("texto", "uuid", "email"):
@@ -94,10 +99,10 @@ def _tipado(tipo: str, celda):
     if tipo == "json":
         if isinstance(celda, str):
             try:
-                valor = json.loads(celda)
+                valor = json.loads(celda, parse_constant=_no_es_json)
             except ValueError:
                 return None, False
-            if valor is None:  # el texto «null»: en la base sería indistinguible de vacío
+            if valor is None or valor == "":  # los textos «null» y «""»: en la base serían indistinguibles de vacío
                 return None, False
             try:
                 canonico = json_canonico(valor) == celda
@@ -139,7 +144,9 @@ def a_celda(columna, valor, crudo: dict):
     return valor
 
 
-def huella_de_fila(celdas: dict) -> str:
-    """Huella con llave de una fila ({columna: celda}, sin las vacías): dos filas iguales dan la misma."""
+def huella_de_fila(celdas: dict, firma: str = "") -> str:
+    """Huella con llave de una fila ({columna: celda}, sin las vacías): dos filas iguales dan la misma. `firma` es
+    la del esquema de la hoja: si cambian sus columnas, sus tipos o qué se cifra, todas las filas se reescriben."""
     presentes = {nombre: canonica(celda) for nombre, celda in celdas.items() if not es_vacia(celda)}
-    return identidad.huella("fila:" + json.dumps(presentes, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+    return identidad.huella(f"fila:{firma}:" + json.dumps(presentes, ensure_ascii=False, sort_keys=True,
+                                                          separators=(",", ":")))

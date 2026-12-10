@@ -4,6 +4,7 @@
 edita a mano. `esquema_extra.json` declara las hojas que Diego crea fuera de `esquema.gs` (`MOVIL_*` y
 `PAUTAS_APLICADAS`). Lo que este módulo agrega encima son las decisiones de la mudanza: qué columnas llevan
 identidad, cuáles no se copian y qué hojas no se trasladan (diseño de la mudanza, 6.2, 6.3 y 9)."""
+import hashlib
 import json
 from dataclasses import dataclass
 from functools import lru_cache
@@ -86,6 +87,12 @@ class Hoja:
 
     def tiene(self, nombre: str) -> bool:
         return any(c.nombre == nombre for c in self.columnas)
+
+    @property
+    def firma(self) -> str:
+        """Cambia si cambia cualquier columna de la hoja, su tipo, o si pasa a cifrarse o a no copiarse."""
+        texto = json.dumps([(c.nombre, c.tipo, c.identidad, c.excluida) for c in self.columnas])
+        return hashlib.sha256(texto.encode("utf-8")).hexdigest()[:16]
 
     @property
     def columna_rut(self):

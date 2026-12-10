@@ -70,7 +70,7 @@ def campos_de(hoja: esquema.Hoja, celdas: dict) -> dict:
     extras = {nombre: celda for nombre, celda in celdas.items() if not hoja.tiene(nombre)}
     campos["x_crudo"] = crudo
     campos["x_extras"] = identidad.cifrar(extras) if extras else ""
-    campos["x_huella"] = huella_de_fila(celdas)
+    campos["x_huella"] = huella_de_fila(celdas, hoja.firma)
     if hoja.columna_rut:
         campos["x_huella_rut"] = identidad.huella_rut(celdas.get(hoja.columna_rut, ""))
     return campos

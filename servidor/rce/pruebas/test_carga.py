@@ -88,13 +88,37 @@ def test_la_cola_de_pendientes_con_filas_frena_el_traslado(db, copia):
     assert not models.Evoluciones.objects.exists()
 
 
-def test_hojas_desconocidas_y_faltantes_se_informan_y_no_se_cargan(db, copia):
+def test_una_hoja_desconocida_frena_el_traslado_hasta_que_se_declara(cargada, copia):
     copia.guardar("HOJA_DE_BORRADOR", [["a"], ["b"]])
-    copia.quitar_hoja("TIMELINE")
-    resumen = carga.trasladar(copia.exportacion(), ALIAS)
-    assert resumen["hojas_desconocidas"] == ["HOJA_DE_BORRADOR"] and resumen["hojas_faltantes"] == ["TIMELINE"]
+    with pytest.raises(carga.ErrorDeTraslado, match="HOJA_DE_BORRADOR"):
+        carga.trasladar(copia.exportacion(), ALIAS)
     resumen = carga.trasladar(copia.exportacion(), ALIAS, ignorar=["HOJA_DE_BORRADOR"])
     assert resumen["hojas_desconocidas"] == [] and "HOJA_DE_BORRADOR" in resumen["hojas_ignoradas"]
+    assert carga.sin_cambios(resumen)
+
+
+def test_una_hoja_del_esquema_que_falta_frena_el_traslado_y_no_vacia_su_tabla(cargada, copia):
+    antes = models.Timeline.objects.count()
+    copia.quitar_hoja("TIMELINE")
+    with pytest.raises(carga.ErrorDeTraslado, match="Faltan hojas del esquema.*TIMELINE"):
+        carga.trasladar(copia.exportacion(), ALIAS)
+    assert models.Timeline.objects.count() == antes > 0
+
+
+@pytest.mark.parametrize("hoja", ["EVOLUCIONES", "ARCHIVO_PACIENTES", "MOVIL_CONTROLES", "MOVIL_PENDIENTES_RCE"])
+def test_no_se_puede_ignorar_una_hoja_del_esquema(cargada, exportacion, hoja):
+    """Ignorar una hoja clínica vaciaría su tabla y las comprobaciones darían limpio (revisión del PR #41)."""
+    antes = models.Evoluciones.objects.count()
+    with pytest.raises(carga.ErrorDeTraslado, match="No se puede ignorar una hoja del esquema"):
+        carga.trasladar(exportacion, ALIAS, ignorar=[hoja])
+    assert models.Evoluciones.objects.count() == antes > 0
+
+
+def test_si_cambia_el_esquema_de_una_hoja_sus_filas_se_reescriben(cargada, exportacion, monkeypatch):
+    """La huella de la fila lleva la firma del esquema: una columna que pasa a conocida no se queda en x_extras."""
+    monkeypatch.setattr(esquema.Hoja, "firma", property(lambda self: "otra-firma"))
+    resumen = carga.trasladar(exportacion, ALIAS)
+    assert all(h["cambiadas"] == h["filas"] and h["creadas"] == 0 for h in resumen["hojas"].values())
 
 
 # ── identidad ──

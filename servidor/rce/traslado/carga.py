@@ -24,6 +24,10 @@ def clasificar_hojas(exportacion: Exportacion, ignorar=()) -> dict:
     """Qué hacer con cada hoja de la exportación y cuáles del esquema faltan."""
     presentes = exportacion.nombres()
     conocidas = esquema.hojas()
+    del_esquema = [h for h in ignorar if h in conocidas or h in esquema.HOJAS_QUE_DEBEN_ESTAR_VACIAS]
+    if del_esquema:
+        # Ignorar una hoja clínica vaciaría su tabla y las comprobaciones darían limpio: no se permite.
+        raise ErrorDeTraslado("No se puede ignorar una hoja del esquema: " + ", ".join(sorted(del_esquema)) + ".")
     ignoradas = [h for h in presentes if h in esquema.HOJAS_IGNORADAS or h in ignorar]
     vaciables = [h for h in presentes if h in esquema.HOJAS_QUE_DEBEN_ESTAR_VACIAS]
     return {
@@ -106,6 +110,13 @@ def trasladar(exportacion: Exportacion, alias: str, ignorar=()) -> dict:
     for nombre in clases["deben_estar_vacias"]:
         if exportacion.tiene_datos(nombre):
             raise ErrorDeTraslado(f"La hoja {nombre} trae filas: hay que vaciarla antes de trasladar.")
+    # La base queda como espejo de la exportación: una hoja que falta dejaría su tabla vacía, y una desconocida se
+    # perdería sin aviso. Ninguna de las dos pasa sola: o se corrige la exportación o se declara con --ignorar-hoja.
+    if clases["faltantes"]:
+        raise ErrorDeTraslado("Faltan hojas del esquema en la exportación: " + ", ".join(clases["faltantes"]) + ".")
+    if clases["desconocidas"]:
+        raise ErrorDeTraslado("La exportación trae hojas que el esquema no conoce (decláralas con --ignorar-hoja): "
+                              + ", ".join(clases["desconocidas"]) + ".")
     inicio = timezone.now()
     with transaction.atomic(using=alias):
         resumen = {

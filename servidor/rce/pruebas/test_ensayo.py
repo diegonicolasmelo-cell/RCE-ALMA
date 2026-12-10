@@ -48,7 +48,7 @@ def test_ensayo_limpio_sobre_los_datos_inventados(carpeta_inventada, settings):
     limpio, lineas = ensayo.ensayar(carpeta_inventada)
     texto = "\n".join(lineas)
     assert limpio, texto
-    for esperado in ("Base de ensayo: SQLite temporal", "1. Base de ensayo vacía al empezar: sí", "2. Tablas creadas: 43",
+    for esperado in ("Base de ensayo: SQLite temporal", "1. Base de ensayo vacía al empezar: sí", "2. Tablas creadas: 44",
                      "creadas 574, cambiadas 0, borradas 0, sin cambio 0", "[OK] Celda por celda",
                      "creadas 0, cambiadas 0, borradas 0, sin cambio 574) → sin cambios: sí",
                      "6. Comprobaciones tras la segunda carga: LIMPIO",

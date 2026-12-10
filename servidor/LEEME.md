@@ -1008,19 +1008,34 @@ Portado (con la paridad del oráculo de 0b22283):
   LIMPIAR_CAMA (`limpiar_cama_interno`, con CORRECCIONES_JSON) y el ingreso los barre de una cama libre sucia.
   Escenario `2c/06_restos_episodio`.
 - **Hora exacta del ingreso:** con `fechaIngreso` AAAA-MM-DD y `horaIngreso` válida, TS_INGRESO/TS_INICIO_VA/
-  TS_INICIO_SOPORTE son esa fecha y hora (antes la hora iba a «hoy o ayer»); como Diego, la fecha solo se mira por
-  forma. El ingreso del celular (`kaptus_acciones`, con `ts`) deja además la marca CORRECCIONES_JSON
+  TS_INICIO_SOPORTE son esa fecha y hora (antes la hora iba a «hoy o ayer»). **Diferencia deliberada** (revisión
+  del PR #72, M2): Diego mira la fecha solo por forma («1900-01-01», «2099-01-01» y «2026-99-99» le pasan e inflan o
+  anulan los días de VM y VA); aquí una `fechaIngreso` AAAA-MM-DD que no existe, es posterior a hoy, con hora pasa de
+  ahora + 10 min, o queda a más de `camas.INGRESO_DIAS_ATRAS` = 60 días atrás se **rechaza sin escribir**
+  (`camas.fecha_ingreso_invalida`, VALIDACION «… No se ingresó al paciente»). No se cae en «ahora»: eso dejaría una
+  hora falsa, y en el celular con la marca CELULAR, que manda sobre la evolución. Vale para el celular (`ts` con la
+  forma de RE_TS fuera de rango → `NO_SE_INGRESO` con el motivo en `detalle`). No se usa «hoy o ayer» porque la
+  pantalla de Diego invita a corregir la fecha si el paciente llegó antes; 60 días es el tope que sugirió la revisión
+  (Diego no tiene tope). Lo que no tiene forma AAAA-MM-DD sigue como en Diego (escenario `2c/05_revision`). El
+  ingreso del celular (`kaptus_acciones`, con `ts`) deja además la marca CORRECCIONES_JSON
   `[{c:'FECHA_INGRESO', f:'CELULAR', …}]`. **Diferencia deliberada:** por /rce/api el `origen` del cliente se ignora
   (Diego lo toma de `datos.origen`; su pantalla nunca lo manda): la marca congela FECHA_INGRESO frente a la evolución,
   así que solo la pone el enlace (`camas.ingresar_paciente(…, origen_celular=True)`).
 - **Identidad cruzada** (`_identidadDeOtraCama`, 7.24): GUARDAR_EVOLUCION rechaza un PAC_NOMBRE (sin tildes,
   mayúsculas ni espacios de más) o PAC_RUT que no son los de la cama y sí los de otra cama ocupada; no aplica a un
-  ingreso (ES_INGRESO, homónimos) ni a una cama libre. Va antes del chequeo de PATIENT_ID, como Diego.
+  ingreso real (cama libre: homónimos). Va antes del chequeo de PATIENT_ID, como Diego. **Diferencia deliberada**
+  (revisión del PR #72, M1): Diego tampoco frena si el cliente manda `ES_INGRESO`, aunque la cama esté OCUPADA; así un
+  formulario mezclado con `ES_INGRESO: true` guarda en la cama 3 el nombre del paciente de la cama 4 (escenario
+  `2d/2_06_diego_731` paso 6, declarado en `2d/diferencias.json`). Django no confía en ese flag (con la cama ocupada
+  ES_INGRESO no cuenta) y rechaza sin escribir. **Pregunta para Diego:** ¿lo arreglas primero en Apps Script (quitar
+  `|| esVerdadero(datos.ES_INGRESO)` de `_identidadDeOtraCama`)? Si sí, la diferencia se borra al regrabar.
 - **Pestaña vieja en GUARDAR_EVOLUCION** (falla 1): Django ya rechazaba; ahora con el mensaje de Diego.
 - **ANULAR_EVENTO exige motivo** (7.26): «Elige el motivo de la anulación.» si `motivo` recortado tiene menos de 4
   unidades UTF-16; se revisa, como en Diego, antes que el tipo y fuera del candado. El servidor de Diego solo mira el
   largo: la lista (Error de digitación, Paciente equivocado, Duplicado, No ocurrió, Otro: …) vive en su pantalla
   (`ED_MOTIVOS`); no se inventó una lista en el servidor. Aquí el motivo (a lo más 200) queda en la copia cifrada.
+  **Diferencia deliberada** (revisión del PR #72, m1): el motivo tiene que ser texto; `true`, números, listas u
+  objetos (que Diego convierte con `String(x)`) reciben el mismo rechazo, sin escribir.
 - **`_evalYaDelCelular`** (7.31, `evolucion_efectos.eval_ya_del_celular`): al guardar la evolución, una escala con el
   mismo valor que un evento EVALUACION vigente del celular de ese día y episodio no se repite en EVALUACIONES.
   Escenario `2d/2_06_diego_731` (con la identidad cruzada).
@@ -1031,7 +1046,9 @@ vieja y los cuatro `anulaId` que no calzan: Diego ahora rechaza con el mismo men
 entrada final de AUDIT_LOG se rehízo con esos mensajes); `2d/2_04_eventos_anular` CAMAS_ESTADO[0].VA_PREV_DIAS (ya no
 difería: Django y el oráculo dan ''). ANULAR_EVENTO «dentro del candado» deja de ser diferencia (texto arriba). Nuevas:
 `2c/06_restos_episodio` (la misma regla filas_ralas de `02_ingreso_alta`) y `2d/2_06_diego_731` (ES_INGRESO sobre cama
-ocupada, residuo ya declarado del PR #51, y filas ralas). La copia de ANULAR_EVENTO trae el motivo.
+ocupada: desde la revisión del PR #72 (M1) el paso 6 se rechaza; y filas ralas). Limpieza de esa revisión (m5): el
+RUT con DV válido de `2c/02_ingreso_alta` pasó a 12.345.678-5 (regrabado contra 0b22283) y el de la siembra
+`e2e/guardias-siembra/nota_synapse_cumple.json` y `scripts/guardias-django-gancho.prueba.cjs`, a 11.111.111-1. La copia de ANULAR_EVENTO trae el motivo.
 
 Escenarios tocados: `2d/2_04_eventos_anular` (los pasos que anulan traen motivo; 4 pasos nuevos sin motivo o corto) y
 `2d/2_05_ingreso_rotacion` (los dos controles de Kaptus tienen hora distinta: 0b22283 cuenta una vez las copias

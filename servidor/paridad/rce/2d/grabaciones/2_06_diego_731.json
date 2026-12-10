@@ -79,7 +79,7 @@
           "TEXTO_GENERADO": "KINESIOLOGÍA TURNO DÍA — INGRESO\nPaciente ingresa a UCI.\nSin sedoanalgesia. GCS ?/15 (O:?, V:?, M:?).\nVentila espontáneo sin O2 adicional."
         }
       },
-      "nota": "con ES_INGRESO no se frena (homónimos)"
+      "nota": "cama OCUPADA con ES_INGRESO del cliente: Diego no frena y guarda el nombre de la cama 4; Django rechaza (diferencia deliberada, revisión del PR #72 M1)"
     },
     {
       "respuesta": {

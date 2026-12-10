@@ -12,7 +12,7 @@ Siembra POR GUARDIA (PUENTE_SIEMBRA=<ruta de e2e/guardias-siembra/<guardia>.json
   en las demás hojas se agrega. Un valor objeto o lista se guarda como JSON (columnas *_JSON).
 - Marcadores de fecha (la guardia usa el reloj real): ${HOY}, ${HOY-N}, ${HOY+N} (yyyy-MM-dd de Santiago), ${MMDD}
   (MM-dd de hoy), ${DDMM} (dd-MM, como CUMPLE), ${TURNO_KEY}/${TURNO}/${FECHA_TURNO} (el turno en curso) y ${AHORA_TS} (yyyy-MM-dd HH:mm).
-Todo es INVENTADO: nombres de fantasía, RUT del rango 99.990.xxx (no asignado a personas), correos @inventado.test."""
+Todo es INVENTADO: nombres de fantasía, RUT de la lista permitida (11.111.111-1), correos @inventado.test."""
 import json
 import os
 import re

@@ -213,7 +213,7 @@
         "ES_INGRESO": true,
         "PAC_NOMBRE": "Darío Delta Inventado"
       },
-      "nota": "con ES_INGRESO no se frena (homónimos)"
+      "nota": "cama OCUPADA con ES_INGRESO del cliente: Diego no frena y guarda el nombre de la cama 4; Django rechaza (diferencia deliberada, revisión del PR #72 M1)"
     },
     {
       "api": "GUARDAR_EVOLUCION",

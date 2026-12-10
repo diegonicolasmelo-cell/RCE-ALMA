@@ -55,8 +55,8 @@ test("espía (traza): nombres de campos y forma de la respuesta, nunca valores",
   assert.strictEqual(camposDe({ PAC_APACHE2: "25", ID_CAMA: "3" }), "ID_CAMA,PAC_APACHE2");
   assert.strictEqual(camposDe(["a", "b"]), "lista(2)");
   assert.strictEqual(camposDe(undefined), "");
-  const f = forma({ actual: null, previa: { NOMBRE: "Ñandú Inventado", RUT: "99.990.004-6" }, kaptus: [1, 2], ok: true });
+  const f = forma({ actual: null, previa: { NOMBRE: "Ñandú Inventado", RUT: "11.111.111-1" }, kaptus: [1, 2], ok: true });
   assert.strictEqual(f, "{actual:nulo,previa:{2 claves},kaptus:lista(2),ok:true}");
-  assert.ok(!/Ñandú|99\.990/.test(f), "ningún valor se escapa");
+  assert.ok(!/Ñandú|11\.111/.test(f), "ningún valor se escapa");
   assert.strictEqual(forma("texto clínico"), "valor");
 });

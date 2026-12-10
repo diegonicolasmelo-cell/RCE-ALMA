@@ -13,6 +13,11 @@
  * reales de Diego, NO se ejecutan con el filtro; con el filtro anterior (solo «<») SÍ las de comillas y entidades, y
  * sin filtro todas. También la ida y vuelta: la ficha de identificación con O'Ryan y comillas se vuelve a guardar y
  * queda igual en la base.
+ * Escrituras de la pantalla (arreglos A2, A4 y A5): una pestaña vieja que da de alta o guarda metas después de que la
+ * cama cambió de paciente se rechaza sin escribir (las funciones reales de Diego: egreso/_ejecutarEgreso y
+ * metasAbrir/metasGuardar); dos pestañas en el mismo equipo (en la B entra otra persona: la A pide el PIN y no
+ * escribe hasta que vuelve a entrar quien la tenía); y con RCE_SOLO_LECTURA encendido (un segundo servidor sobre las
+ * mismas bases) el aviso amarillo y el mensaje claro al intentar guardar.
  * Necesita la copia congelada: `cd servidor && .venv/bin/python manage.py rce_pantalla_traer`.
  */
 const { spawn, execFileSync } = require("node:child_process");
@@ -33,7 +38,7 @@ const ENV = {
   RCE_LLAVE_IDENTIDAD: "e2e-no-secreto-identidad", RCE_LLAVE_HUELLA_RUT: "e2e-no-secreto-huella",
   MOVIL_PIMIENTA: "e2e-no-secreto-pimienta", RCE_API_TOKEN_CUERPO: "false",
 };
-const CORREO = "kine.e2e@inventado.test", PIN = "2468";
+const CORREO = "kine.e2e@inventado.test", CORREO2 = "kine.dos.e2e@inventado.test", PIN = "2468";
 let fallas = 0;
 function ok(cond, texto) { console.log((cond ? "  ✓ " : "  ✗ ") + texto); if (!cond) fallas++; }
 function manage(args, extra) { return execFileSync(PY, ["manage.py", ...args], { cwd: SRV, env: { ...ENV, ...extra }, encoding: "utf8" }); }
@@ -107,6 +112,11 @@ async function abrirConFiltro(navegador, modo) {
   await pag.waitForTimeout(1000);
   return { pag, cambiado };
 }
+const leerJson = (paso) => JSON.parse(sembrar({ E2E_PASO: paso }).split("\n").find((l) => l.startsWith("{")));
+const toasts = (pag) => pag.evaluate(() => Array.from(document.querySelectorAll("#tc .toast")).map((t) => t.textContent).join(" | "));
+async function entrarComo(pag, correo) {
+  await pag.fill("#rceCorreo", correo); await pag.fill("#rcePin", PIN); await pag.click("#rceEntrar");
+}
 const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__dirname, "rce-pantalla-sembrar.py"), "utf8")], extra);
 
 (async () => {
@@ -115,10 +125,12 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
   sembrar({});
   const srv = spawn(PY, ["manage.py", "runserver", `127.0.0.1:${PUERTO}`, "--noreload"], { cwd: SRV, env: ENV, stdio: ["ignore", "ignore", "pipe"] });
   let log = ""; srv.stderr.on("data", (d) => { log += d; });
+  let srvSL = null;
   const navegador = await chromium.launch();
   try {
     for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + "/salud")).ok) break; } catch (_) {} await new Promise((r) => setTimeout(r, 200)); }
-    const pagina = await navegador.newPage();
+    const contexto = await navegador.newContext();   // un mismo equipo: la pestaña B (A4) comparte sus cookies
+    const pagina = await contexto.newPage();
     const errores = []; pagina.on("pageerror", (e) => errores.push(String(e)));
     const r = await pagina.goto(BASE + "/rce/");
     ok(r.status() === 200, "GET /rce/ responde 200");
@@ -183,6 +195,8 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
 
     // 4b: una pestaña vieja (la cama cambió de paciente después de abrir el formulario) se rechaza
     await pagina.evaluate(() => abrirPanel("1", false));
+    // A2: el egreso y las metas de la cama 1 se abren con el paciente de antes
+    await pagina.evaluate(() => { metasAbrir("1"); egreso("1"); });
     sembrar({ E2E_PASO: "cambiar_paciente" });
     const vieja = await pagina.evaluate((tk) => api("GUARDAR_EVOLUCION", { ID_CAMA: "1", TURNO_KEY: tk, PLAN_FIRMA_KINE: "KE2E" })
       .then(() => "guardó", (e) => e.message), `${hoy}-${turno}`);
@@ -190,6 +204,37 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
     const escala = await pagina.evaluate(() => api("EPISODIO_ESCALA", { idCama: "1", escala: "ECF", valor: "3", items: "" })
       .then(() => "guardó", (e) => e.message));
     ok(/otro paciente/.test(escala), "4b: EPISODIO_ESCALA con el paciente de la pantalla vieja se rechaza");
+    await pagina.evaluate(() => { document.getElementById("tc").innerHTML = ""; _ejecutarEgreso("Domicilio", "Alta"); });
+    await esperar(pagina, () => /otro paciente/.test(document.getElementById("tc").innerText));
+    ok(true, "A2: DAR_ALTA de una pestaña vieja (egreso de Diego) se rechaza: «" + (await toasts(pagina)).slice(0, 70) + "…»");
+    await pagina.evaluate(() => { document.getElementById("tc").innerHTML = ""; document.getElementById("mt_protPulm").checked = true; metasGuardar("1"); });
+    await esperar(pagina, () => /otro paciente/.test(document.getElementById("tc").innerText));
+    ok(true, "A2: GUARDAR_METAS de una pestaña vieja (metas de Diego) se rechaza: «" + (await toasts(pagina)).slice(0, 70) + "…»");
+    const cama1 = leerJson("leer_cama1");
+    ok(cama1.OCUPADA === true && cama1.PATIENT_ID === "pid-e2e-otro" && !cama1.METAS_JSON && cama1.archivados === 0,
+      "A2: la cama 1 sigue con el paciente nuevo, sin metas y sin egreso " + JSON.stringify(cama1));
+    await pagina.evaluate(() => { for (const id of ["egMod", "ovl"]) { const m = document.getElementById(id); if (m) m.classList.remove("on"); }
+      const d = document.getElementById("metasDlg"); if (d) d.classList.add("hidden"); });
+
+    // A4: dos pestañas en el mismo equipo. En la B entra otra persona; la A (que sigue mostrando a KE2E) no escribe.
+    const pestanaB = await contexto.newPage();
+    await pestanaB.goto(BASE + "/rce/");
+    await esperar(pestanaB, () => typeof DB !== "undefined" && DB.length === 4);
+    await pestanaB.click("#rceCambiar"); await pestanaB.waitForSelector("#rceIng.on");
+    await entrarComo(pestanaB, CORREO2);
+    await esperar(pestanaB, () => typeof DB !== "undefined" && DB.length === 4 && /KE2B/.test(document.getElementById("rceCambiar").textContent));
+    const metasAntes = leerJson("leer_metas2");
+    await pagina.evaluate(() => { window.__metas2 = api("GUARDAR_METAS", { idCama: "2", metas: { protPulm: true } }).then(() => "guardó", (e) => e.message); });
+    await pagina.waitForSelector("#rceIng.on", { timeout: 10000 });
+    const tituloA = await pagina.innerText("#rceIng h2");
+    ok(/Otra persona entró/.test(tituloA), "A4: la pestaña A pide el PIN («" + tituloA + "») en vez de escribir como la otra persona");
+    ok(JSON.stringify(leerJson("leer_metas2")) === JSON.stringify(metasAntes), "A4: mientras tanto no se escribió nada en la cama 2");
+    await pagina.fill("#rcePin", PIN); await pagina.click("#rceEntrar");
+    const reintento = await pagina.evaluate(() => window.__metas2);
+    const metasDespues = leerJson("leer_metas2");
+    ok(reintento === "guardó" && /protPulm/.test(metasDespues.METAS_JSON) && metasDespues.email === CORREO,
+      "A4: al volver a entrar quien tenía la pestaña, se reintenta y sale a su nombre " + JSON.stringify(metasDespues));
+    await pestanaB.close();
 
     // Cambiar de persona
     await pagina.click("#rceCambiar");
@@ -210,10 +255,31 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
     const nada = await abrirConFiltro(navegador, "ninguno");
     const sinFiltro = await sondear(nada.pag);
     ok(nada.cambiado && MARCAS.every((k) => sinFiltro[k] > 0), "4c: SIN filtro se ejecutan TODAS (y el href javascript: queda activo) " + JSON.stringify(sinFiltro));
+    // A5: con RCE_SOLO_LECTURA encendido (otro servidor sobre las mismas bases), aviso visible y mensaje claro
+    const PUERTO_SL = PUERTO + 1000;
+    srvSL = spawn(PY, ["manage.py", "runserver", `127.0.0.1:${PUERTO_SL}`, "--noreload"], { cwd: SRV, env: { ...ENV, RCE_SOLO_LECTURA: "true" }, stdio: ["ignore", "ignore", "pipe"] });
+    for (let i = 0; i < 50; i++) { try { if ((await fetch(`http://127.0.0.1:${PUERTO_SL}/salud`)).ok) break; } catch (_) {} await new Promise((r) => setTimeout(r, 200)); }
+    const sl = await navegador.newPage();
+    await sl.goto(`http://127.0.0.1:${PUERTO_SL}/rce/`);
+    await sl.waitForSelector("#rceIng.on");
+    await entrarComo(sl, CORREO);
+    await esperar(sl, () => typeof DB !== "undefined" && DB.length === 4);
+    ok(await sl.isVisible("#rceSoloLectura.on") && /solo lectura/i.test(await sl.innerText("#rceSoloLectura")),
+      "A5: con RCE_SOLO_LECTURA se ve el aviso «" + (await sl.innerText("#rceSoloLectura")).slice(0, 40) + "…»");
+    const metasSL = leerJson("leer_metas2");
+    await sl.evaluate(() => { document.getElementById("tc").innerHTML = ""; metasAbrir("2"); document.getElementById("mt_protPulm").checked = false; metasGuardar("2"); });
+    await esperar(sl, () => /solo lectura/.test(document.getElementById("tc").innerText));
+    ok(true, "A5: guardar responde el mensaje claro de solo lectura: «" + (await toasts(sl)).slice(0, 80) + "…»");
+    ok(JSON.stringify(leerJson("leer_metas2")) === JSON.stringify(metasSL), "A5: y no escribió nada");
+    const normal = await navegador.newPage();
+    await normal.goto(BASE + "/rce/"); await normal.waitForSelector("#rceIng.on");
+    ok(!(await normal.isVisible("#rceSoloLectura.on")), "A5: con el interruptor apagado no hay aviso");
+
     ok(errores.length === 0, "sin errores de JS en la página" + (errores.length ? ": " + errores.slice(0, 2).join(" | ") : ""));
   } finally {
     await navegador.close();
     srv.kill();
+    if (srvSL) srvSL.kill();
     fs.rmSync(TMP, { recursive: true, force: true });
   }
   if (fallas) { console.log(`\n${fallas} comprobación(es) fallaron.\n` + log.split("\n").filter((l) => /Error|Traceback/.test(l)).slice(0, 10).join("\n")); process.exit(1); }

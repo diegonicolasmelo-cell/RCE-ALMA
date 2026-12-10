@@ -61,8 +61,10 @@ def _entrar(c, correo=KINE, pin=PIN):
     return _post(c, "/rce/ingreso", {"correo": correo, "pin": pin})
 
 
-def _api(c, accion, datos=None, token="", uso=True):
+def _api(c, accion, datos=None, token="", uso=True, persona=None):
     extra = {"HTTP_X_RCE_USO": "1"} if uso else {}
+    if persona is not None:   # quien la pestaña cree tener (arreglo A4); sin ella solo pasan las lecturas
+        extra["HTTP_X_RCE_PERSONA"] = persona
     return _post(c, "/rce/api", {"accion": accion, "datos": datos or {}, "token": token}, **extra)
 
 
@@ -227,7 +229,8 @@ def test_entrar_encima_cierra_la_sesion_anterior_del_equipo(client, equipo, relo
 @con_bases
 def test_firma_declarada_de_otra_persona_se_rechaza(client, equipo, reloj_fijo):
     _entrar(client, correo=OTRA)
-    r = _api(client, "GUARDAR_EVOLUCION", {"ID_CAMA": "1", "TURNO_KEY": "2026-12-10-Dia", "PLAN_FIRMA_KINE": "KU1"})
+    r = _api(client, "GUARDAR_EVOLUCION", {"ID_CAMA": "1", "TURNO_KEY": "2026-12-10-Dia", "PLAN_FIRMA_KINE": "KU1"},
+             persona=OTRA)
     assert r["codigo"] == "NO_AUTORIZADO" and "No puedes firmar como KU1" in r["error"]
 
 

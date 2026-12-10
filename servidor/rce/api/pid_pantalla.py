@@ -1,0 +1,50 @@
+"""Pestaña vieja en las acciones de cama (arreglo A2 de las escrituras de la pantalla; ver servidor/LEEME.md,
+«Escrituras de la pantalla: pestaña vieja, dos pestañas y solo lectura»).
+
+Estas acciones operan por `idCama`. La regla de la casa (el paciente sale de la cama leída bajo el candado; si el que
+manda la pantalla no coincide, se rechaza) la aplica cada acción con `rce.logica.camas.otro_paciente`. Aquí se decide
+qué pasa si el paciente NO viene:
+- desde la pantalla servida por Django (cookie de sesión): rechazo VALIDACION antes de tocar nada. El adaptador
+  (`rce/pantalla/adaptador.js`, `completar`) lo agrega siempre; si no pudo (la grilla no tenía a nadie en esa cama),
+  lo más seguro es no adivinar y pedir recargar;
+- por el `token` del cuerpo (ensayos, paridad con Diego): opcional, como en Diego.
+
+`CAMPOS`: acción → los campos de paciente que debe traer. ASIGNAR_STOCK solo al asignar (delta > 0): devolver unidades
+de una cama cuyo paciente ya se fue no lleva paciente. EQUIPO_CHECK (equipos revisados de la cama en el turno) y
+EQUIPO_EN_USO (un ventilador) no son del paciente y no están."""
+from rce.logica import js
+
+VALIDACION = "VALIDACION"
+
+CAMPOS = {
+    "DAR_ALTA": ("patientId",),
+    "GUARDAR_IDENTIFICACION": ("patientId",),
+    "GUARDAR_METAS": ("patientId",),
+    "CONFIRMAR_DISPOSITIVOS": ("patientId",),
+    "GUARDAR_HISTORIA_ENTREGA": ("patientId",),
+    "LIMPIAR_CAMA": ("patientId",),
+    "DESEGRESAR": ("patientId",),            # el paciente del egreso que se deshace (fila de ARCHIVO_PACIENTES)
+    "MOVER_A_CAMA_VACIA": ("patientId",),    # el de la cama de origen; el destino se exige libre bajo el candado
+    "INTERCAMBIAR_CAMAS": ("patientIdA", "patientIdB"),
+    "EQUIPO_FILTRO_FECHA": ("patientId",),
+    "ASIGNAR_STOCK": ("patientId",),
+}
+
+
+def _exige(accion: str, datos: dict) -> bool:
+    if accion == "ASIGNAR_STOCK":
+        return (js.entero(datos.get("delta")) or 0) > 0
+    return accion in CAMPOS
+
+
+def falta_paciente(accion, datos: dict) -> "dict | None":
+    """El rechazo de una acción de cama que llega desde la pantalla sin el paciente que tenía a la vista, o None."""
+    if not isinstance(accion, str) or not _exige(accion, datos):
+        return None
+    for campo in CAMPOS[accion]:
+        v = datos.get(campo)
+        if not js.verdad(v) or not js.recortar(js.texto(v)):
+            return {"ok": False, "codigo": VALIDACION,
+                    "error": "La pantalla no sabe qué paciente tiene esta cama: recarga con 🔄 y vuelve a intentarlo. "
+                             "No se guardó nada."}
+    return None

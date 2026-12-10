@@ -1647,7 +1647,7 @@ cada carácter que rompe alguno de los cuatro contextos de la pantalla por otro 
   algo cambió: puede volver a la base sin los espacios que traía (mismo contenido).
 - **Defensa en profundidad en el servidor (`rce/api/topes.py`, `ids_seguros`):** antes de toda acción de `/rce/api`,
   los campos de identificador (`idCama`, `ID_CAMA`, `patientId`, `PATIENT_ID`, `id`, `idEvolucion`, `idVm`,
-  `TURNO_KEY`, `idArchivo`, `idCamas`, `pids`… 23 en total) solo aceptan letras con tildes, dígitos, espacio,
+  `TURNO_KEY`, `idArchivo`, `idCamas`, `pids`, `patientIdA`, `patientIdB`… 25 en total) solo aceptan letras con tildes, dígitos, espacio,
   tabulación y `_ . : / # @ + ~ -` (`~` va en ID_EVOLUCION, `CAMA_3_<turno>~<pid>`). Si no, VALIDACION nombrando el campo y nunca el valor. El texto libre (nombre,
   diagnóstico, notas) no se restringe en el servidor: lleva apóstrofos y comillas legítimos, y lo cubre el filtro.
 - **Pruebas:**
@@ -1707,8 +1707,8 @@ un id se filtra igual que ese id como valor, así que siguen calzando.
 - Ingreso m2: el bloqueo por correo sirve para dejar fuera a alguien: 5 intentos cada 15 minutos sacan a un kine
   conocido. Considerar PIN mínimo de 6 dígitos.
 - Ingreso m3: dos pestañas en el mismo equipo. La pestaña A (persona X) sigue abierta con la cookie ya reemplazada
-  por la de Y. Una escritura sin `PLAN_FIRMA_KINE` sale firmada por Y mientras A muestra X. Arreglo: cabecera
-  `X-RCE-Persona`, comparada en el servidor.
+  por la de Y. Una escritura sin `PLAN_FIRMA_KINE` sale firmada por Y mientras A muestra X. **Arreglado** con la
+  cabecera `X-RCE-Persona` (ver «Escrituras de la pantalla: pestaña vieja, dos pestañas y solo lectura», A4).
 - Ingreso m4: `ingreso_rce` abre la sesión como `pantalla=False` y después la marca. Hacerlo en una sola escritura.
 - Ingreso m5: el límite de tamaño se mide por Content-Length. Un cuerpo chunked llega a `_leer_cuerpo`; Django ya
   corta a 2,5 MB.
@@ -1945,6 +1945,107 @@ compuerta.
    siembras hechas a mano: lo reemplaza la vuelta espejo, que separa «faltan datos» de «la página se porta distinto».
 4. No hay job de CI para el puente entero porque el repo de Diego no está en el CI. Corre solo la prueba del gancho
    (paso en `verificar.yml`).
+
+## Escrituras de la pantalla: pestaña vieja, dos pestañas y solo lectura (arreglos A2, A4 y A5)
+
+Rama `fix/pantalla-escrituras-pid`. Cierra tres hallazgos del inventario de escrituras de la pantalla servida por
+Django: acciones de cama sin cruce de paciente (A2), dos pestañas en el mismo equipo (A4, Ingreso m3 de la revisión del
+PR #64) y el aviso de solo lectura (A5).
+
+### A2. Pestaña vieja en las acciones de cama
+
+Antes, DAR_ALTA, GUARDAR_IDENTIFICACION, GUARDAR_METAS, CONFIRMAR_DISPOSITIVOS, GUARDAR_HISTORIA_ENTREGA,
+DESEGRESAR, LIMPIAR_CAMA, INTERCAMBIAR_CAMAS y MOVER_A_CAMA_VACIA operaban solo por `idCama`. Una pestaña abierta antes
+de un alta + ingreso en la misma cama actuaba sobre el paciente NUEVO (p. ej. le daba el alta).
+
+**Regla** (la misma de GUARDAR_EVOLUCION, EVAL_REGISTRAR, EPISODIO_ESCALA, AGREGAR_HITO y ANEXAR_EVENTO): el
+paciente sale de la cama leída bajo el candado; si el que manda la pantalla no coincide, VALIDACION «La cama X tiene
+ahora otro paciente: recarga la pantalla con 🔄. No se guardó nada.», sin escribir nada y con la fila
+`<ACCION>_RECHAZADO` en AUDIT_LOG. La comparación vive en `rce.logica.camas.otro_paciente` y corre dentro del
+candado de cada acción. El mensaje no nombra a ningún paciente.
+
+**Qué campo manda la pantalla, por acción:**
+
+| Acción | Campo | Qué paciente es |
+|---|---|---|
+| DAR_ALTA, GUARDAR_IDENTIFICACION, GUARDAR_METAS, CONFIRMAR_DISPOSITIVOS, GUARDAR_HISTORIA_ENTREGA, LIMPIAR_CAMA, EQUIPO_FILTRO_FECHA | `patientId` | el de `idCama` |
+| ASIGNAR_STOCK (solo con `delta > 0`) | `patientId` | el de `idCama`. Devolver (`delta < 0`) no lo lleva: sirve para vaciar la cama de un paciente que ya se fue |
+| MOVER_A_CAMA_VACIA | `patientId` | el de la cama de **origen**. El destino no lleva paciente: el servidor ya exige, bajo el candado, que siga libre («La cama destino no está libre») |
+| INTERCAMBIAR_CAMAS | `patientIdA`, `patientIdB` | el de cada cama; basta uno distinto para rechazar |
+| DESEGRESAR | `patientId` | el del **egreso** que se deshace (fila de ARCHIVO_PACIENTES, que Diego ya manda desde Archivados). Distinto: «Ese egreso es de otro paciente». Si la cama ya tiene a otro, sigue el rechazo de Diego |
+
+Fuera de la lista: EQUIPO_CHECK (equipos revisados de la cama en el turno: es de la cama, no del paciente) y
+EQUIPO_EN_USO (un ventilador). EQUIPO_FILTRO_FECHA y ASIGNAR_STOCK ya comparaban si venía `patientId` (familia 2g);
+ahora la pantalla lo manda.
+
+**Sin `patientId` (decisión tomada sin preguntar):**
+- **Desde la pantalla servida por Django** (la petición llega con la cookie de sesión): **se rechaza**, VALIDACION
+  «La pantalla no sabe qué paciente tiene esta cama: recarga con 🔄 y vuelve a intentarlo. No se guardó nada.», antes
+  de tocar nada (`rce/api/pid_pantalla.py`, llamado desde el despachador con `pantalla=True`). Es lo más conservador:
+  si la pantalla no sabe a quién le habla, no se adivina.
+- **Por el `token` del cuerpo** (ensayos y paridad, `RCE_API_TOKEN_CUERPO`): opcional, como en Diego. Así
+  `scripts/rce-oraculo.cjs comprobar` sigue igual (58 escenarios, 756 pasos, todos «igual»): **ningún escenario de
+  la paridad cambió** y no hay diferencia nueva con Diego en lo que la paridad mide.
+
+**El adaptador** (`completar` en `rce/pantalla/adaptador.js`) agrega el campo cuando la pantalla no lo manda. Toma el
+paciente que la cama tenía **al abrirse el formulario**: envuelve `egreso` (DAR_ALTA), `identAbrir`, `historiaAbrir`,
+`metasAbrir`, `abrirPanel` (CONFIRMAR_DISPOSITIVOS) y `mover` (primer clic = origen, segundo = destino). Si no se abrió
+por ahí, usa el de la grilla (`DB`). La grilla de Equipos no trae el paciente, así que EQUIPO_FILTRO_FECHA y
+ASIGNAR_STOCK usan `DB`: si está desactualizada, el servidor pide recargar.
+
+**Diferencia con Diego (deliberada):** su pantalla no manda el paciente en estas acciones y su servidor no lo
+compara. Para la pantalla de Diego servida por Django no cambia nada visible mientras la grilla esté al día. Un clic en
+una pestaña vieja ya no actúa sobre el paciente que llegó después: dice que hay que recargar.
+
+### A4. Dos pestañas en el mismo equipo
+
+La cookie de sesión es una por navegador. Si en la pestaña B entra Y, la pestaña A (que sigue mostrando a X) firmaba
+como Y todo lo que guardaba sin `PLAN_FIRMA_KINE`.
+- El adaptador manda en cada petición `X-RCE-Persona` con el correo de quien la pestaña cree tener
+  (`encodeURIComponent`).
+- `rce/api/vistas.py` (`persona_distinta`), con la cookie y la sesión viva, la compara con la de la sesión, sin
+  mayúsculas. Distinta → `{ok:false, codigo:'PERSONA_DISTINTA'}` antes de despachar: nada se lee ni se escribe.
+- **Sin la cabecera** solo pasan las lecturas (las `LECTURAS` del interruptor de solo lectura); una escritura sin
+  ella se rechaza. Las acciones públicas (GET_LOGIN_INFO) no la miran.
+- La pantalla, ante PERSONA_DISTINTA, abre el ingreso: «Otra persona entró en este equipo… ingresa tu PIN para seguir
+  aquí». Si vuelve a entrar X, la acción se reintenta y sale a su nombre (comprobado en el e2e con la auditoría). Si
+  entra otra persona, la página se recarga, como en el cierre por inactividad.
+- El mensaje no nombra a ninguna de las dos personas.
+
+### A5. Aviso de solo lectura
+
+Con `RCE_SOLO_LECTURA` encendido, `CFG.soloLectura` llega a la pantalla y el adaptador pone un aviso amarillo fijo
+arriba (`#rceSoloLectura`, `role="status"`). Ante el error `SOLO_LECTURA` (también si el interruptor se encendió con la
+página ya abierta), muestra el aviso y lanza un mensaje fijo y claro en vez del texto genérico. Diego lo muestra en
+su `toast` («⚠️ No se pudieron guardar las metas: El RCE está en modo solo lectura…»). Ambos textos son constantes del
+adaptador y van por `textContent`; no llevan datos.
+
+### Pruebas
+
+- `rce/api/pruebas/test_pestana_vieja.py` (50 pruebas), para cada acción: paciente igual → pasa; distinto (cada
+  campo por separado) → VALIDACION sin cambiar CAMAS_ESTADO, ARCHIVO_PACIENTES, EVOLUCIONES, EVOLUCIONES_ARCHIVO,
+  TIMELINE ni stock, con fila `_RECHAZADO`; sin paciente por el token del cuerpo → pasa como Diego; sin paciente desde
+  la pantalla → rechazo sin escribir. Además DESEGRESAR, MOVER_A_CAMA_VACIA con el destino ocupado, devolver stock sin
+  paciente, EQUIPO_CHECK sin paciente, y `X-RCE-Persona` (distinta, ausente, mayúsculas y codificada, pública).
+- `e2e/rce-pantalla.cjs`, con las funciones reales de Diego:
+  - pestaña vieja: `egreso` + `_ejecutarEgreso` y `metasAbrir` + `metasGuardar` después de que la cama 1 cambió de
+    paciente; la cama sigue con el paciente nuevo, sin metas y sin egreso;
+  - dos pestañas en el mismo contexto: en la B entra otra kine; la A pide el PIN, no escribe y, al volver a entrar,
+    reintenta a su nombre;
+  - solo lectura: un segundo servidor con `RCE_SOLO_LECTURA=true` sobre las mismas bases muestra el aviso y el
+    mensaje, sin escribir; con el interruptor apagado no hay aviso.
+
+### Decisiones tomadas sin preguntar
+
+1. Sin paciente desde la pantalla → rechazo (no se adivina con la cama). Por el token del cuerpo sigue opcional para no
+   romper la paridad.
+2. DESEGRESAR: el paciente es el del egreso, no el de la cama (que está libre).
+3. MOVER_A_CAMA_VACIA: solo el paciente de origen; el destino «libre» ya lo comprueba el servidor bajo el candado.
+4. EQUIPO_CHECK y EQUIPO_EN_USO no llevan paciente; ASIGNAR_STOCK solo al asignar.
+5. `X-RCE-Persona` también corta las lecturas cuando viene y no coincide (la pestaña muestra a otra persona). Sin la
+   cabecera solo pasan lecturas: así un cliente viejo sigue leyendo pero no escribe.
+6. GUARDAR_EVOLUCION, EVAL_REGISTRAR, EPISODIO_ESCALA y ANEXAR_EVENTO siguen con el paciente opcional (el adaptador ya
+   lo manda; GUARDAR_EVOLUCION de un ingreso no lo lleva). Exigirlo desde la pantalla queda para decidir.
 
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).

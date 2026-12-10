@@ -18,7 +18,7 @@ from rce import esquema
 from . import auditoria, config, fechas, js, repo
 from .camas import (NO_ENCONTRADO, VALIDACION, _archivar_evoluciones_de_cama, _reetiquetar_episodio_a_cama,
                     _sincronizar_timeline_cama, agregar_hito_interno, buscar_completa, completa, con_candado, err,
-                    leer_todos, limpiar_cama_interno, ok, rut_normal, s, sin_acentos)
+                    leer_todos, limpiar_cama_interno, ok, otro_paciente, rut_normal, s, sin_acentos)
 
 _ISO = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _FECHA = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
@@ -251,6 +251,9 @@ def desegresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora) -> dic
             return err("Ese egreso ya no está en el archivo.", NO_ENCONTRADO)
 
         id_cama, pid = s(arch["CAMA_ORIGEN"]), s(arch["PATIENT_ID"])
+        # A2: el paciente que la pantalla tenía en Archivados debe ser el del egreso que se deshace.
+        if js.verdad(datos.get("patientId")) and js.recortar(js.texto(datos["patientId"])) != pid:
+            return err("Ese egreso es de otro paciente: recarga Archivados con 🔄. No se guardó nada.", VALIDACION)
         f_egr = _iso_crudo(arch["FECHA_EGRESO"])[:10]
         if f_egr != fechas.hoy(ahora):
             dm = (f_egr[8:10] + "/" + f_egr[5:7]) if _FECHA.match(f_egr) else (f_egr or "sin fecha")
@@ -356,8 +359,9 @@ def _json_fila(objeto: dict) -> str:
 # Traslado: intercambio y limpieza de cama
 # ---------------------------------------------------------------------------
 
-def intercambiar_camas(id_a, id_b, ctx: "dict | None" = None, *, ahora) -> dict:
-    """intercambiarCamas(idA, idB, ctx): los dos episodios completos cambian de cama (no revisa que estén ocupadas)."""
+def intercambiar_camas(id_a, id_b, ctx: "dict | None" = None, *, ahora, pid_a=None, pid_b=None) -> dict:
+    """intercambiarCamas(idA, idB, ctx): los dos episodios completos cambian de cama (no revisa que estén ocupadas).
+    `pid_a`/`pid_b` (A2): los pacientes que la pantalla vio en cada cama; si alguno ya no está, se rechaza."""
     ctx = ctx or {}
 
     def hacer():
@@ -365,14 +369,17 @@ def intercambiar_camas(id_a, id_b, ctx: "dict | None" = None, *, ahora) -> dict:
         b = buscar_completa("CAMAS_ESTADO", "ID_CAMA", js.texto(id_b))
         if not a or not b:
             return err("Cama origen o destino no encontrada.", NO_ENCONTRADO)
-        pid_a, pid_b = s(a["PATIENT_ID"]), s(b["PATIENT_ID"])
+        distinto = otro_paciente(pid_a, a, id_a) or otro_paciente(pid_b, b, id_b)
+        if distinto:
+            return distinto
+        pid_a_, pid_b_ = s(a["PATIENT_ID"]), s(b["PATIENT_ID"])
         camp_a, camp_b = {**b, "ID_CAMA": js.texto(id_a)}, {**a, "ID_CAMA": js.texto(id_b)}
         repo.actualizar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_a), camp_a)
         repo.actualizar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_b), camp_b)
-        _reetiquetar_episodio_a_cama(pid_a, id_b)
-        _reetiquetar_episodio_a_cama(pid_b, id_a)
+        _reetiquetar_episodio_a_cama(pid_a_, id_b)
+        _reetiquetar_episodio_a_cama(pid_b_, id_a)
         fecha = fechas.hoy(ahora)
-        for cama, pid, desde in ((id_a, pid_b, id_b), (id_b, pid_a, id_a)):
+        for cama, pid, desde in ((id_a, pid_b_, id_b), (id_b, pid_a_, id_a)):
             agregar_hito_interno({"idCama": cama, "patientId": pid, "fecha": fecha, "turno": "Dia", "tipo": "general",
                                   "texto": f"Traslado a Cama {js.texto(cama)} (desde {js.texto(desde)})",
                                   "autor": js.o(ctx.get("firma"), ""), "autorEmail": js.o(ctx.get("email"), "")},
@@ -382,11 +389,17 @@ def intercambiar_camas(id_a, id_b, ctx: "dict | None" = None, *, ahora) -> dict:
     return con_candado("intercambiarCamas", hacer)
 
 
-def limpiar_cama(id_cama, *, ahora) -> dict:
-    """limpiarCama(idCama): libera la cama y archiva TODAS sus evoluciones (sin fila en ARCHIVO_PACIENTES)."""
+def limpiar_cama(id_cama, *, ahora, pid=None) -> dict:
+    """limpiarCama(idCama): libera la cama y archiva TODAS sus evoluciones (sin fila en ARCHIVO_PACIENTES). `pid` (A2):
+    el paciente que la pantalla vio en la cama."""
+    pid_cliente = pid
+
     def hacer():
         id_ = js.texto(id_cama)
         c = buscar_completa("CAMAS_ESTADO", "ID_CAMA", id_)
+        distinto = otro_paciente(pid_cliente, c, id_)
+        if distinto:
+            return distinto
         pid = s(c["PATIENT_ID"]) if c else ""
         nombre = s(c["NOMBRE"]) if c else ""
         archivadas = _archivar_evoluciones_de_cama(id_)
@@ -419,6 +432,9 @@ def guardar_metas_cama(datos: dict, *, ahora) -> dict:
         c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_)
         if not c or not config.es_verdadero(c.get("OCUPADA")):
             return err("La cama no está ocupada.", VALIDACION)
+        distinto = otro_paciente(datos.get("patientId"), c, id_)
+        if distinto:
+            return distinto
         m = metas_limpias(js.o(datos.get("metas"), {}))
         ts = fechas.ahora_ts(ahora)[:16]
         cambios = {"METAS_JSON": js.stringify(m), "TS_METAS": ts}
@@ -439,6 +455,9 @@ def confirmar_dispositivos(datos: dict, ctx: "dict | None" = None, *, ahora) -> 
         cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_cama)
         if not cama or not config.es_verdadero(cama.get("OCUPADA")):
             return err(f"La cama {id_cama} no está ocupada.", VALIDACION)
+        distinto = otro_paciente(datos.get("patientId"), cama, id_cama)
+        if distinto:
+            return distinto
         campos = {"DISP_CONFIRMADO": True}
         fecha = s(datos.get("fecha"))[:10]
         if _FECHA.match(fecha):

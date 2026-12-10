@@ -50,6 +50,19 @@ def err(msg: str, codigo: str = INTERNO) -> dict:
     return {"ok": False, "error": msg, "codigo": codigo or INTERNO}
 
 
+def otro_paciente(pid_cliente, cama: "dict | None", id_cama) -> "dict | None":
+    """Pestaña vieja (arreglo A2 de las escrituras de la pantalla): si el cliente manda el paciente que tenía a la vista y
+    no es el de la cama leída bajo el candado, la cama cambió de paciente (alta + ingreso, traslado) y la acción se
+    rechaza sin escribir. Sin paciente del cliente no compara (como Diego): desde la pantalla, `rce.api.pid_pantalla`
+    ya exigió que venga. Nunca nombra a ninguno de los dos pacientes."""
+    if not js.verdad(pid_cliente):
+        return None
+    if js.recortar(js.texto(pid_cliente)) == js.recortar(s((cama or {}).get("PATIENT_ID"))):
+        return None
+    return err(f"La cama {js.texto(id_cama)} tiene ahora otro paciente: recarga la pantalla con 🔄. No se guardó nada.",
+               VALIDACION)
+
+
 def con_candado(nombre_funcion: str, hacer):
     """conLock(fn) + el try/catch de la función de Diego."""
     try:
@@ -608,6 +621,9 @@ def dar_alta_paciente(datos: dict, ctx: "dict | None" = None, *, ahora) -> dict:
         cama = rc["data"]
         if not config.es_verdadero(cama["OCUPADA"]):
             return err(f"La cama {id_cama} ya está libre.", VALIDACION)
+        distinto = otro_paciente(datos.get("patientId"), cama, id_cama)
+        if distinto:
+            return distinto
 
         pid = cama["PATIENT_ID"]
         fecha_egreso = fechas.hoy(ahora)
@@ -738,8 +754,9 @@ def _reetiquetar_episodio_a_cama(patient_id, id_cama_nueva) -> None:
             repo.escribir_fila(hoja, fila, celdas)
 
 
-def mover_a_cama_vacia(id_origen, id_destino, ctx: "dict | None" = None, *, ahora) -> dict:
-    """moverACamaVacia(idOrigen, idDestino, ctx): el paciente y su episodio pasan a una cama libre."""
+def mover_a_cama_vacia(id_origen, id_destino, ctx: "dict | None" = None, *, ahora, pid_origen=None) -> dict:
+    """moverACamaVacia(idOrigen, idDestino, ctx): el paciente y su episodio pasan a una cama libre. `pid_origen` (A2):
+    el paciente que la pantalla vio en el origen; el destino se exige libre bajo el candado."""
     ctx = ctx or {}
 
     def hacer():
@@ -751,6 +768,9 @@ def mover_a_cama_vacia(id_origen, id_destino, ctx: "dict | None" = None, *, ahor
             return err("La cama origen está libre.", VALIDACION)
         if config.es_verdadero(d_["OCUPADA"]):
             return err("La cama destino no está libre.", VALIDACION)
+        distinto = otro_paciente(pid_origen, o_, id_origen)
+        if distinto:
+            return distinto
         pid_o = s(o_["PATIENT_ID"])
         camp = dict(o_)
         camp["ID_CAMA"] = js.texto(id_destino)
@@ -803,6 +823,9 @@ def guardar_historia_entrega(datos: dict, ctx: "dict | None" = None, *, ahora) -
         cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_cama)
         if not cama or not config.es_verdadero(cama.get("OCUPADA")):
             return err("La cama no tiene paciente.", VALIDACION)
+        distinto = otro_paciente(datos.get("patientId"), cama, id_cama)
+        if distinto:
+            return distinto
         firma = js.recortar(s(datos.get("firma"))).upper()[:8]
         texto = historia_anonima(datos.get("texto"), cama)
         if len(texto) > HISTORIA_MAX:
@@ -825,6 +848,9 @@ def guardar_identificacion(datos: dict, ctx: "dict | None" = None, *, ahora) -> 
         cama = buscar_completa("CAMAS_ESTADO", "ID_CAMA", id_cama)
         if not cama or not config.es_verdadero(cama["OCUPADA"]):
             return err("La cama no tiene paciente.", VALIDACION)
+        distinto = otro_paciente(datos.get("patientId"), cama, id_cama)
+        if distinto:
+            return distinto
         nombre = js.recortar(s(datos.get("nombre")))[:80]
         rut = js.recortar(s(datos.get("rut")))
         edad = js.recortar(js.texto(datos["edad"]) if datos.get("edad") is not None else "")

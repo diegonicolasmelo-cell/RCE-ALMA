@@ -7,13 +7,23 @@
  *    persona»; a los 15 minutos sin uso la sesión se cierra y se pide el PIN de nuevo. Si lo que se cortó era un
  *    guardado (p. ej. una evolución), se reintenta solo si vuelve a entrar LA MISMA persona; si entra otra, la
  *    página se recarga y nada sale firmado por quien dejó el equipo.
- * 3. Agrega el paciente que la pantalla tiene a la vista (patientId / PATIENT_ID) en EVAL_REGISTRAR,
- *    EPISODIO_ESCALA, ANEXAR_EVENTO y GUARDAR_EVOLUCION cuando la pantalla no lo manda: así el servidor rechaza
- *    una pestaña vieja (la cama ya tiene otro paciente).
+ * 3. Agrega el paciente que la pantalla tiene a la vista (patientId / PATIENT_ID) cuando la pantalla no lo manda:
+ *    EVAL_REGISTRAR, EPISODIO_ESCALA, ANEXAR_EVENTO y GUARDAR_EVOLUCION, y las acciones de cama (arreglo A2):
+ *    DAR_ALTA, GUARDAR_IDENTIFICACION, GUARDAR_METAS, CONFIRMAR_DISPOSITIVOS, GUARDAR_HISTORIA_ENTREGA,
+ *    LIMPIAR_CAMA, EQUIPO_FILTRO_FECHA, ASIGNAR_STOCK (al asignar), MOVER_A_CAMA_VACIA (patientId del origen) e
+ *    INTERCAMBIAR_CAMAS (patientIdA y patientIdB). Se toma el que la cama tenía cuando se abrió el formulario (egreso,
+ *    identificación, historia, metas, panel, primer clic de «mover»); si no se abrió por ahí, el de la grilla (DB).
+ *    Así el servidor rechaza una pestaña vieja (la cama ya tiene otro paciente). Desde esta pantalla el servidor
+ *    exige el paciente en esas acciones: si la grilla no tiene a nadie en la cama, pide recargar.
  * 4. Filtra lo que llega y lo que sale (filtro.js, revisión del PR #64): en cada texto de una respuesta cambia los
  *    caracteres que rompen HTML o JS (< " ' ` \ & y «javascript:») por otros de aspecto parecido, y en lo que la
  *    pantalla manda los devuelve a su original. La pantalla de Diego pinta varios campos con innerHTML y dentro de
  *    onclick="…('…')" sin escapar (XSS almacenado); así ninguno se ejecuta y el dato vuelve a la base sin cambios.
+ * 5. Dos pestañas en el mismo equipo (arreglo A4): cada petición lleva X-RCE-Persona con el correo de quien esta
+ *    pestaña cree tener. Si en otra pestaña entró otra persona, el servidor responde PERSONA_DISTINTA sin hacer nada
+ *    y aquí se pide el PIN: si vuelve a entrar la misma persona se reintenta; si entra otra, la página se recarga.
+ * 6. Solo lectura (arreglo A5): con RCE_SOLO_LECTURA encendido (CFG.soloLectura) o ante el error SOLO_LECTURA, un
+ *    aviso fijo arriba y un mensaje claro en vez del error genérico. El texto es fijo y va por textContent.
  * Nada de esto escribe datos en el navegador ni guarda el PIN. */
 (function () {
   'use strict';
@@ -53,6 +63,25 @@
   envolver('abrirPanel', function (id, esIng) { visto.panel = { cama: String(id), pid: esIng ? '' : pidEnPantalla(id) }; });
   envolver('escalaDesdeTarjeta', function (id) { visto['escala:' + id] = pidEnPantalla(id); });
   envolver('medirDesdeTarjeta', function (kind, id) { visto['eval:' + id] = pidEnPantalla(id); });
+  // A2: los formularios de cama recuerdan el paciente que tenía la cama al abrirse.
+  function recordar(clave) { return function (id) { visto[clave] = { cama: String(id), pid: pidEnPantalla(id) }; }; }
+  envolver('egreso', recordar('alta'));
+  envolver('identAbrir', recordar('ident'));
+  envolver('historiaAbrir', recordar('historia'));
+  envolver('metasAbrir', recordar('metas'));
+  envolver('mover', function (id) {   // primer clic: el origen; segundo clic: el destino
+    var origen = null;
+    try { origen = MOVECAMA; } catch (e) { /* sin MOVECAMA, sin captura */ }
+    if (origen === null || origen === undefined) visto.moverOrigen = { cama: String(id), pid: pidEnPantalla(id) };
+    else visto.moverDestino = { cama: String(id), pid: pidEnPantalla(id) };
+  });
+  function pidVisto(clave, cama) {
+    var x = visto[clave];
+    return x && typeof x === 'object' && x.cama === String(cama) ? x.pid : pidEnPantalla(cama);
+  }
+  var DE_CAMA = { DAR_ALTA: 'alta', GUARDAR_IDENTIFICACION: 'ident', GUARDAR_HISTORIA_ENTREGA: 'historia',
+                  GUARDAR_METAS: 'metas', CONFIRMAR_DISPOSITIVOS: 'panel', LIMPIAR_CAMA: '', EQUIPO_FILTRO_FECHA: '',
+                  ASIGNAR_STOCK: '' };
   function vacio(v) { return v === undefined || v === null || String(v).trim() === ''; }
   function completar(accion, datos) {
     var d = datos || {};
@@ -64,6 +93,21 @@
       } else if (accion === 'GUARDAR_EVOLUCION' && vacio(d.PATIENT_ID)) {
         var p = visto.panel && visto.panel.cama === String(d.ID_CAMA) ? visto.panel.pid : pidEnPantalla(d.ID_CAMA);
         if (p) d = Object.assign({}, d, { PATIENT_ID: p });
+      } else if (Object.prototype.hasOwnProperty.call(DE_CAMA, accion) && vacio(d.patientId)
+                 && !(accion === 'ASIGNAR_STOCK' && !(Number(d.delta) > 0))) {
+        var cama = vacio(d.idCama) ? d.ID_CAMA : d.idCama;
+        var pc = DE_CAMA[accion] ? pidVisto(DE_CAMA[accion], cama) : pidEnPantalla(cama);
+        if (pc) d = Object.assign({}, d, { patientId: pc });
+      } else if (accion === 'MOVER_A_CAMA_VACIA' && vacio(d.patientId)) {
+        var po = pidVisto('moverOrigen', d.idOrigen);
+        if (po) d = Object.assign({}, d, { patientId: po });
+      } else if (accion === 'INTERCAMBIAR_CAMAS') {
+        var extra = {};
+        if (vacio(d.patientIdA)) extra.patientIdA = pidVisto('moverOrigen', vacio(d.idCamaA) ? d.idA : d.idCamaA);
+        if (vacio(d.patientIdB)) extra.patientIdB = pidVisto('moverDestino', vacio(d.idCamaB) ? d.idB : d.idCamaB);
+        if (extra.patientIdA === '') delete extra.patientIdA;
+        if (extra.patientIdB === '') delete extra.patientIdB;
+        d = Object.assign({}, d, extra);
       }
     } catch (e) { /* si no se puede, va como lo armó la pantalla */ }
     return d;
@@ -74,6 +118,7 @@
   function cabeceras(conUso) {
     var h = { 'Content-Type': 'text/plain;charset=utf-8', 'X-CSRFToken': CFG.csrf || '' };
     if (conUso) h['X-RCE-Uso'] = (Date.now() - ultimoUso < PING_MS) ? '1' : '0';
+    if (yo && yo.correo) h['X-RCE-Persona'] = encodeURIComponent(yo.correo);   // 5. quien esta pestaña cree tener
     return h;
   }
   function postJson(url, cuerpo, conUso) {
@@ -92,10 +137,28 @@
       if (sinSesion(r) && accion !== 'GET_LOGIN_INFO') {
         return pedirIngreso(r.codigo === 'SESION_INACTIVA' ? 'inactiva' : 'vencida').then(function () { return apiDjango(accion, datos); });
       }
+      if (r && r.codigo === 'PERSONA_DISTINTA') {   // 5. en otra pestaña entró otra persona: nada se hizo
+        return pedirIngreso('otra').then(function () { return apiDjango(accion, datos); });
+      }
+      if (r && r.codigo === 'SOLO_LECTURA') { avisoSoloLectura(); throw new Error(MSG_SOLO_LECTURA); }
       throw new Error((r && r.error) || 'Error desconocido');
     });
   }
   window.api = apiDjango;
+
+  // ── 6. Aviso de solo lectura ─────────────────────────────────────────────────────────────────────────────
+  var MSG_SOLO_LECTURA = 'El RCE está en modo solo lectura (cambio de servidor en curso): no se guardó nada. ' +
+    'Anota lo que ibas a registrar y vuelve a intentarlo cuando desaparezca el aviso amarillo.';
+  var aviso = document.createElement('div');
+  aviso.id = 'rceSoloLectura';
+  aviso.setAttribute('role', 'status');
+  aviso.textContent = '🔒 Modo solo lectura: puedes consultar todo, pero por ahora no se guardan cambios ' +
+    '(cambio de servidor en curso).';
+  function avisoSoloLectura() {
+    if (!aviso.parentNode && document.body) document.body.appendChild(aviso);
+    aviso.classList.add('on');
+  }
+  window.__rceAvisoSoloLectura = avisoSoloLectura;
   try { api = apiDjango; } catch (e) { /* api ya quedó en window */ }
 
   // ── 2. Ingreso con correo + PIN ──────────────────────────────────────────────────────────────────────────
@@ -132,9 +195,11 @@
     ovl.classList.remove('temporal');
     msg.textContent = '';
     fPin.value = fTmp.value = fNuevo.value = fNuevo2.value = '';
-    var mismo = modo === 'inactiva' && yo;
-    titulo.textContent = mismo ? 'Sesión en pausa' : 'RCE KINE UCIA';
-    sub.textContent = mismo ? 'Pasaron ' + (CFG.minutosSinUso || 15) + ' minutos sin uso. ' + (yo.firma || '') + ': ingresa tu PIN para seguir.'
+    var mismo = (modo === 'inactiva' || modo === 'otra') && yo;
+    titulo.textContent = !mismo ? 'RCE KINE UCIA' : modo === 'otra' ? 'Otra persona entró en este equipo' : 'Sesión en pausa';
+    sub.textContent = mismo && modo === 'otra'
+      ? 'En otra pestaña entró otra persona, así que esta pestaña ya no tiene tu sesión. No se guardó nada. ' + (yo.firma || '') + ': ingresa tu PIN para seguir aquí.'
+      : mismo ? 'Pasaron ' + (CFG.minutosSinUso || 15) + ' minutos sin uso. ' + (yo.firma || '') + ': ingresa tu PIN para seguir.'
       : modo === 'vencida' ? 'Tu sesión terminó (fin de turno o cierre). Entra con tu correo y tu PIN.'
       : 'Entra con tu correo y tu PIN.';
     fCorreo.value = mismo ? yo.correo : '';
@@ -242,6 +307,7 @@
   window.addEventListener('load', function () {
     document.body.appendChild(ovl);
     document.body.appendChild(bCambiar);
+    if (CFG.soloLectura) avisoSoloLectura();
     pintarBoton();
     if (yo) arrancar(); else pedirIngreso('inicio').then(arrancar);
   });

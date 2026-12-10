@@ -1618,6 +1618,25 @@ cambia HUELLA a la versión nueva y se vuelve a traer.
 - No usa `eval` ni `new Function`, así que no hace falta `'unsafe-eval'`.
 - El login de Google (GIS) queda bloqueado; en esta versión `LOGIN_UI_ACTIVO=false`.
 
+### Pantalla 0b22283 (PR D1)
+
+La pantalla congelada pasó de 499358a a 0b22283 (Diego 7.31). La HUELLA es `0b22283…` con sha256 `db3ac489…9c73`.
+Para traerla: `manage.py rce_pantalla_traer --desde <repo de Diego con ese commit>` (o `RCE_KINE_DIR`).
+- **Adaptador:** todas las funciones que envuelve siguen en 0b22283 con la misma firma (`__rceSinEnvolver` vacío).
+  Se quitó el envoltorio de `gsaBandejaAsignar` (Diego retiró la bandeja de gases por PDF) y `GSA_ASIGNAR` de `DE_CAMA`.
+  La prueba `test_el_adaptador_envuelve_funciones_que_existen_en_la_copia_de_diego` ahora fija la lista exacta.
+- **ANULAR_EVENTO y GENERAR_REM ya funcionan desde la pantalla.** No hubo que tocar el adaptador: `anularEvento` manda
+  el `motivo` de la lista y `generarREMui` manda `coordToken: COORD_TK`.
+- **Acciones que la pantalla 0b22283 llama y Django no tiene:**
+  - las 7 COORD_* del modo edición y de los duplicados del celular (`COORD_ANULADOS`, `COORD_ANULAR_CONTROL`,
+    `COORD_ANULAR_GSA`, `COORD_CORREGIR_VALOR`, `COORD_RESTAURAR_EVENTO`, `COORD_MOVIL_DUPLICADOS`,
+    `COORD_MOVIL_UNIR`), que se portan en el PR C;
+  - `GET_ULT_CULTIVOS`, que ya faltaba con 499358a.
+- **Abierto (no es de este PR): COORD_ENTRAR desde la pantalla.** `_coordEntrarCon` manda solo
+  `{usuario, clave}`, y Django exige además `codigo` (el TOTP del segundo factor). Sin eso, la pestaña 🔐 no abre
+  sesión de coordinación, y GENERAR_REM, las COORD_* y el modo edición quedan sin token desde la pantalla servida.
+  Falta que el adaptador pida el código. El e2e abre la sesión con `api('COORD_ENTRAR', {…, codigo})`.
+
 ### Variables nuevas
 
 - `RCE_SOLO_LECTURA` (por defecto apagado): interruptor de solo lectura del corte (7.1, paso 2).

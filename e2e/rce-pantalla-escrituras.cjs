@@ -286,6 +286,21 @@ async function marcasXss(pag) {
        && Number(est.gases[0].ph) === 7.31,
       "(a) GSA_PEGAR inserta el gas con el paciente correcto (" + (est.gases[0] || {}).pid + ", pH " + (est.gases[0] || {}).ph + ")");
 
+    // ── Gases por PDF (retirados por Diego en la 7.29): la pantalla congelada todavía los llama ──────────────────
+    const retiradas = await pag.evaluate(() => Promise.all(["GSA_IMPORTAR", "GET_GSA_PENDIENTES", "GSA_ASIGNAR", "GSA_DESCARTAR"]
+      .map((a) => api(a, { idGsa: "gsa-inventado", idCama: "9" }).then(() => a + ": respondió ok", (e) => e.message))));
+    await pag.evaluate(() => gsaBandejaAbrir());   // la bandeja de Diego: pide GET_GSA_PENDIENTES y pinta el error
+    let bandeja = "";   // sin waitForFunction: la política de la página no deja evaluar texto como código
+    for (let i = 0; i < 50 && !/❌/.test(bandeja); i++) {
+      await pag.waitForTimeout(100);
+      bandeja = await pag.textContent("#gsaBandeja");
+    }
+    await pag.evaluate(() => gsaBandejaCerrar());
+    est = leer();
+    ok(retiradas.every((m) => /se retiró/.test(m)) && /se retiró/.test(bandeja) && est.gases.length === 1
+       && est.audit.every((a) => !/^GSA_(IMPORTAR|ASIGNAR|DESCARTAR)/.test(a.accion)),
+      "las 4 acciones de gases por PDF responden el retiro sin escribir; la bandeja lo muestra («" + bandeja.trim().slice(0, 50) + "…»)");
+
     // ── Ninguna carga se ejecutó: grilla, ficha y metas vueltas a pintar con los textos guardados ──────────────
     await pag.evaluate(() => { renderGrid(); identAbrir("2"); });
     await pag.waitForTimeout(300);

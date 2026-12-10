@@ -60,7 +60,6 @@ CASOS = [
     ("MOVER_A_CAMA_VACIA", {"idOrigen": "1", "idDestino": "3"}, {"patientId": A}),
     ("INTERCAMBIAR_CAMAS", {"idCamaA": "1", "idCamaB": "2"}, {"patientIdA": A, "patientIdB": B}),
     ("GSA_PEGAR", {"idCama": "1", "fecha": "2026-12-10", "hora": "10:00", "valores": {"PH": 7.31}}, {"patientId": A}),
-    ("GSA_ASIGNAR", {"idGsa": "gsa_inventado_1", "idCama": "1"}, {"patientId": A}),
 ]
 IDS = [c[0] for c in CASOS]
 
@@ -181,6 +180,19 @@ def test_desde_la_pantalla_desegresar_sin_paciente_se_rechaza(pantalla):
 def test_desde_la_pantalla_devolver_stock_sin_paciente_pasa(pantalla):
     assert pantalla.api("ASIGNAR_STOCK", {"id": "STK-1", "idCama": "1", "delta": 1, "patientId": A})["ok"]
     assert pantalla.api("ASIGNAR_STOCK", {"id": "STK-1", "idCama": "1", "delta": -1})["ok"]
+
+
+@con_bases
+@pytest.mark.parametrize("pids", [{}, {"patientId": A}, {"patientId": "pid-de-una-pestana-vieja"}])
+def test_desde_la_pantalla_gsa_asignar_retirada_no_escribe(pantalla, pids):
+    """La pantalla congelada (499358a) todavía tiene la bandeja de gases y el adaptador le pone el paciente a
+    GSA_ASIGNAR. Diego la retiró (7.29): con o sin paciente responde el VALIDACION del retiro y no escribe nada (ni
+    la fila <ACCION>_RECHAZADO)."""
+    from rce.api import registro
+    antes = _foto()
+    r = pantalla.api("GSA_ASIGNAR", {"idGsa": "gsa_inventado_1", "idCama": "1", **pids})
+    assert r == {"ok": False, "codigo": "VALIDACION", "error": registro.RETIRADAS["GSA_ASIGNAR"]}, r
+    assert _foto() == antes and repo.leer("AUDIT_LOG") == []
 
 
 @con_bases

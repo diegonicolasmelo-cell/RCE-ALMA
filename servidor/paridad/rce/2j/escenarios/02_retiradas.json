@@ -1,7 +1,7 @@
 {
- "nombre": "02_bandeja",
+ "nombre": "02_retiradas",
  "hereda": "_comun",
- "descripcion": "La bandeja: GET_GSA_PENDIENTES (cama sugerida por el nombre, ocupada o no; PDF vacío), GSA_ASIGNAR (validaciones, sin fecha u hora del informe, petición ya cargada, madrugada → Noche del día anterior, dos veces, id de cama numérico), GSA_DESCARTAR (motivo largo, sin motivo, ya descartado), sin sesión.",
+ "descripcion": "Las cuatro acciones de la bandeja de gases que Diego retiró en la 7.29 (GSA_IMPORTAR, GET_GSA_PENDIENTES, GSA_ASIGNAR, GSA_DESCARTAR) con datos que antes escribían, con y sin sesión: no escriben nada y GET_GSA_DIA lee lo mismo antes y después. La pantalla congelada (499358a) todavía las llama: Django responde el VALIDACION del retiro (diferencia declarada del mensaje).",
  "siembra": {
   "GSA_IMPORTADAS": [
    {
@@ -115,112 +115,82 @@
     "TS_IMPORT": "2026-12-10 06:37:00",
     "ESTADO": "sin_emparejar",
     "DETALLE": "sin RUT legible"
+   },
+   {
+    "ID_GSA": "gsa_inventado_8",
+    "PATIENT_ID": "pid-inventado-2",
+    "ID_CAMA": "2",
+    "FECHA": "2026-12-10",
+    "HORA": "02:10",
+    "TURNO_KEY": "2026-12-09-Noche",
+    "PH": 7.41,
+    "PACO2": 38,
+    "PAO2": 92,
+    "PAFI": 230,
+    "ARCHIVO": "gsa2.pdf",
+    "ARCHIVO_ID": "drv-inventado-8",
+    "PETICION": "800008",
+    "TS_IMPORT": "2026-12-10 06:30:05",
+    "ESTADO": "ok",
+    "DETALLE": ""
+   },
+   {
+    "ID_GSA": "gsa_inventado_9",
+    "PATIENT_ID": "pid-inventado-1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-08",
+    "HORA": "22:40",
+    "TURNO_KEY": "2026-12-08-Noche",
+    "PH": 7.28,
+    "PACO2": 52,
+    "LACTATO": 2.1,
+    "ARCHIVO": "gsa1b.pdf",
+    "ARCHIVO_ID": "drv-inventado-9",
+    "PETICION": "800009",
+    "TS_IMPORT": "2026-12-09 06:30:05",
+    "ESTADO": "ok",
+    "DETALLE": ""
+   },
+   {
+    "ID_GSA": "gsa_inventado_10",
+    "PATIENT_ID": "",
+    "ID_CAMA": "",
+    "FECHA": "2026-12-10",
+    "HORA": "03:00",
+    "TURNO_KEY": "",
+    "PH": 7.2,
+    "ARCHIVO": "otro2.pdf",
+    "ARCHIVO_ID": "drv-inventado-10",
+    "PETICION": "800010",
+    "TS_IMPORT": "2026-12-10 06:38:00",
+    "ESTADO": "descartado",
+    "DETALLE": "descartado por KU1: no es de la unidad"
    }
   ]
  },
  "pasos": [
+  {
+   "api": "GET_GSA_DIA",
+   "datos": {
+    "fecha": "2026-12-10"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GSA_IMPORTAR",
+   "datos": {},
+   "token": "tok-kine1",
+   "nota": "el botón de la pantalla congelada"
+  },
   {
    "api": "GET_GSA_PENDIENTES",
    "token": "tok-kine1"
   },
   {
    "api": "GSA_ASIGNAR",
-   "datos": {},
-   "token": "tok-kine1"
-  },
-  {
-   "api": "GSA_ASIGNAR",
-   "datos": {
-    "idGsa": "no-existe",
-    "idCama": "1"
-   },
-   "token": "tok-kine1"
-  },
-  {
-   "api": "GSA_ASIGNAR",
-   "datos": {
-    "idGsa": "gsa_inventado_6",
-    "idCama": "1"
-   },
-   "token": "tok-kine1"
-  },
-  {
-   "api": "GSA_ASIGNAR",
-   "datos": {
-    "idGsa": "gsa_inventado_1",
-    "idCama": "9"
-   },
-   "token": "tok-kine1"
-  },
-  {
-   "api": "GSA_ASIGNAR",
-   "datos": {
-    "idGsa": "gsa_inventado_1",
-    "idCama": "99"
-   },
-   "token": "tok-kine1"
-  },
-  {
-   "api": "GSA_ASIGNAR",
-   "datos": {
-    "idGsa": "gsa_inventado_1",
-    "idCama": "5"
-   },
-   "token": "tok-kine1"
-  },
-  {
-   "api": "GSA_ASIGNAR",
-   "datos": {
-    "idGsa": "gsa_inventado_1"
-   },
-   "token": "tok-kine1"
-  },
-  {
-   "api": "GSA_ASIGNAR",
-   "datos": {
-    "idGsa": "gsa_inventado_2",
-    "idCama": "2"
-   },
-   "token": "tok-kine1"
-  },
-  {
-   "api": "GSA_ASIGNAR",
-   "datos": {
-    "idGsa": "gsa_inventado_2",
-    "idCama": "2",
-    "fecha": "2026-12-10"
-   },
-   "token": "tok-kine1"
-  },
-  {
-   "api": "GSA_ASIGNAR",
-   "datos": {
-    "idGsa": "gsa_inventado_3",
-    "idCama": "2"
-   },
-   "token": "tok-kine1"
-  },
-  {
-   "api": "GSA_ASIGNAR",
-   "datos": {
-    "idGsa": "gsa_inventado_7",
-    "idCama": "2"
-   },
-   "token": "tok-kine1"
-  },
-  {
-   "api": "GSA_ASIGNAR",
    "datos": {
     "idGsa": "gsa_inventado_1",
     "idCama": "1"
-   },
-   "token": "tok-kine1"
-  },
-  {
-   "api": "GSA_ASIGNAR",
-   "datos": {
-    "idGsa": "gsa_inventado_1",
-    "idCama": "2"
    },
    "token": "tok-kine1"
   },
@@ -230,25 +200,18 @@
     "idGsa": "gsa_inventado_2",
     "idCama": "3",
     "fecha": "2026-12-10",
-    "hora": "09:15"
+    "hora": "09:15",
+    "patientId": "pid-inventado-3"
    },
    "token": "tok-kine1"
   },
   {
-   "api": "GSA_ASIGNAR",
-   "datos": {
-    "idGsa": "gsa_inventado_3",
-    "idCama": 2,
-    "hora": "21:00"
-   },
-   "token": "tok-kine1"
-  },
-  {
-   "api": "GSA_ASIGNAR",
+   "api": "GSA_DESCARTAR",
    "datos": {
     "idGsa": "gsa_inventado_4",
-    "idCama": "3"
-   }
+    "motivo": "no es de la unidad"
+   },
+   "token": "tok-kine1"
   },
   {
    "api": "GSA_DESCARTAR",
@@ -256,38 +219,24 @@
    "token": "tok-kine1"
   },
   {
-   "api": "GSA_DESCARTAR",
+   "api": "GSA_IMPORTAR",
+   "datos": {}
+  },
+  {
+   "api": "GET_GSA_PENDIENTES"
+  },
+  {
+   "api": "GSA_ASIGNAR",
    "datos": {
-    "idGsa": "gsa_inventado_1"
-   },
-   "token": "tok-kine1"
+    "idGsa": "gsa_inventado_1",
+    "idCama": "1"
+   }
   },
   {
    "api": "GSA_DESCARTAR",
    "datos": {
-    "idGsa": "gsa_inventado_4",
-    "motivo": "Duplicado en papel de otro servicio: informe inventado que no es de la unidad y que trae un motivo larguísimo para ver el corte a ciento veinte"
-   },
-   "token": "tok-kine1"
-  },
-  {
-   "api": "GSA_DESCARTAR",
-   "datos": {
-    "idGsa": "gsa_inventado_5"
-   },
-   "token": "tok-kine1"
-  },
-  {
-   "api": "GSA_DESCARTAR",
-   "datos": {
-    "idGsa": "gsa_inventado_5",
-    "motivo": "otra vez"
-   },
-   "token": "tok-kine1"
-  },
-  {
-   "api": "GET_GSA_PENDIENTES",
-   "token": "tok-kine1"
+    "idGsa": "gsa_inventado_4"
+   }
   },
   {
    "api": "GET_GSA_DIA",

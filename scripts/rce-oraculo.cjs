@@ -34,7 +34,7 @@ const ZONA = "America/Santiago";
 // .gs que el simulador no carga. infra_lock.gs, infra_log.gs e infra_auth.gs reemplazan los dobles del simulador
 // (conLock sin candado, auditar con columnas inventadas, autorizar que deja pasar a cualquiera) por los reales.
 const EXTRA_GS = ["infra_lock.gs", "infra_log.gs", "infra_auth.gs", "svc_plantillas.gs", "svc_notificaciones.gs",
-  "svc_docs.gs"];
+  "svc_docs.gs", "svc_gsa.gs"];
 // Funciones sueltas de archivos que no se cargan enteros (mantenimiento.gs trae utilidades de editor).
 const EXTRA_FUNCIONES = { "mantenimiento.gs": ["_cierreDatosAnio", "avisoCierreAnio"] };
 // Hojas que siempre se vuelcan al final (además, cualquier otra que haya cambiado).
@@ -130,6 +130,66 @@ function tokeninfo(url) {
   return { getResponseCode: () => 200, getContentText: () => JSON.stringify(cuerpo) };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Drive de mentira para los gases (familia 2j): los PDF del laboratorio son {archivo, archivoId, texto | error} del
+// escenario. La conversión PDF→texto de _gsaTextoDePdf (copia como Documento + exportar) devuelve ese texto; un
+// archivo con `error` hace que la copia falle con ese mensaje. moveTo cambia la carpeta. Persiste entre pasos.
+// ─────────────────────────────────────────────────────────────────────────────
+let DRIVE = { archivos: [] };
+function carpetaDrive(nombre) {
+  return {
+    nombre, getId: () => "carpeta-" + nombre, getUrl: () => "https://drive.inventado.test/" + nombre,
+    getFilesByType: () => iterador(DRIVE.archivos.filter((a) => a.carpeta === nombre).map(archivoDrive)),
+    getFoldersByName: (n) => iterador([carpetaDrive(n)]),
+    createFolder: (n) => carpetaDrive(n),
+  };
+}
+function archivoDrive(a) {
+  return { getId: () => a.archivoId, getName: () => a.archivo, moveTo: (c) => { a.carpeta = c.nombre; },
+    setTrashed: () => {} };
+}
+function iterador(lista) { let i = 0; return { hasNext: () => i < lista.length, next: () => lista[i++] }; }
+function driveFetch(url) {
+  const m = /\/drive\/v3\/files\/([^/?]+)\/(copy|export)/.exec(String(url));
+  if (!m) return null;
+  const id = decodeURIComponent(m[1]);
+  if (m[2] === "copy") {
+    const a = DRIVE.archivos.find((x) => x.archivoId === id);
+    if (!a) return { getResponseCode: () => 404, getContentText: () => "no existe" };
+    if (a.error) { a.ultimoError = true; throw new Error(a.error); }
+    return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ id: "doc:" + id }) };
+  }
+  const a = DRIVE.archivos.find((x) => "doc:" + x.archivoId === id);
+  return { getResponseCode: () => 200, getContentText: () => (a ? a.texto : "") };
+}
+function instalarDrive() {
+  DRIVE = { archivos: [] };
+  global.MimeType = { PDF: "application/pdf" };
+  global.ScriptApp = { getOAuthToken: () => "token-drive-inventado" };
+  global.DriveApp = {
+    getFolderById: () => carpetaDrive("entrada"),
+    getRootFolder: () => ({ getFoldersByName: () => iterador([carpetaDrive("entrada")]) }),
+    createFolder: () => carpetaDrive("entrada"),
+    getFileById: (id) => {
+      const a = DRIVE.archivos.find((x) => x.archivoId === String(id));
+      return a ? archivoDrive(a) : { setTrashed: () => {}, moveTo: () => {} };
+    },
+  };
+}
+// Paso {"importador": {"nuevos": [...]}}: deja los PDF nuevos en la carpeta de entrada y corre la rutina de las 06:30
+// (gsaImportarDesdeTrigger) tal cual. A la respuesta se le suma `archivos`: la carpeta en que quedó cada PDF de la
+// cola ('' si dio error y no se movió), que es lo que el importador de Django devuelve como `destino`.
+function pasoImportador(p) {
+  (p.nuevos || []).forEach((n) => DRIVE.archivos.push(Object.assign({}, n, { carpeta: "entrada" })));
+  const cola = DRIVE.archivos.filter((a) => a.carpeta === "entrada").slice(0, 40);
+  DRIVE.archivos.filter((a) => a.carpeta === "sin emparejar").forEach((a) => { if (cola.length < 40) cola.push(a); });
+  cola.forEach((a) => { a.ultimoError = false; });
+  if (typeof global._memoReset === "function") global._memoReset();
+  const r = JSON.parse(JSON.stringify(global.gsaImportarDesdeTrigger()));
+  if (r && r.ok && r.data) r.data.archivos = cola.map((a) => ({ archivoId: a.archivoId, destino: a.ultimoError ? "" : a.carpeta }));
+  return r;
+}
+
 function cargar() {
   delete require.cache[require.resolve(SIM_PATH)];
   const S = require(SIM_PATH);
@@ -146,7 +206,7 @@ function cargar() {
     waitLock: () => { if (!intentoCandado()) throw new Error("Lock timeout: another process was holding the lock for too long."); },
     releaseLock: () => {}, hasLock: () => true,
   }) };
-  global.UrlFetchApp = { fetch: (url) => tokeninfo(url) };
+  global.UrlFetchApp = { fetch: (url) => driveFetch(url) || tokeninfo(url) };
   global.Logger = { log: () => {} };
   // `const ERR` vive en el eval del simulador y no se ve desde este: se expone el mismo objeto de infra_respuesta.gs.
   global.ERR = vm.runInNewContext(fs.readFileSync(path.join(V2, "infra_respuesta.gs"), "utf8") + "\n;ERR", {});
@@ -242,6 +302,10 @@ function ejecutarPaso(paso, S, anteriores) {
       }
       return { _propiedades: Object.keys(paso.propiedades) };
     }
+    if (paso.importador) {
+      S.DB.CONFIG = Object.keys(S.CONFIG).map((k) => ({ CLAVE: k, VALOR: S.CONFIG[k] }));
+      return pasoImportador(paso.importador);
+    }
     if (paso.api !== undefined) {
       // En Apps Script cada petición es un proceso nuevo: los memos de módulo no sobreviven de una a otra (api()
       // solo olvida el de CONFIG y catálogos; el de ventiladores por cama de svc_eventos.gs, no).
@@ -290,6 +354,8 @@ function volcarHoja(DB, hoja, avisos) {
 function ejecutar(familia, nombre) {
   const esc = leerEscenario(familia, nombre);
   const S = cargar();
+  // El Drive de mentira de los gases solo en la familia 2j: las demás siguen con el doble del simulador (2a/08).
+  if (familia === "2j") instalarDrive(); else DRIVE = { archivos: [] };
   TOKENS = esc.tokens || {};
   fijarReloj(esc.reloj);
   // Base: hojas vacías salvo las fases clínicas que siembra el simulador; camas libres; CONFIG del escenario.
@@ -417,7 +483,8 @@ function ver(familia, nombre) {
   g.pasos.forEach((p, i) => {
     const e = esc.pasos[i] || {};
     const que = e.api !== undefined ? "api " + e.api + (e.token ? " (" + e.token + ")" : " (sin token)")
-      : e.sembrar ? "SIEMBRA" : e.config ? "CONFIG" : e.propiedades ? "PROPIEDADES" : "?";
+      : e.sembrar ? "SIEMBRA" : e.config ? "CONFIG" : e.propiedades ? "PROPIEDADES"
+      : e.importador ? "IMPORTADOR DE GASES" : "?";
     escribir(String(i).padStart(2) + ". " + (e.reloj ? "[" + (e.reloj.fecha || "") + " " + (e.reloj.hora || "") + "] " : "") + que + (p.nota ? " — " + p.nota : ""));
     escribir("      → " + resumenRespuesta(p.respuesta));
   });

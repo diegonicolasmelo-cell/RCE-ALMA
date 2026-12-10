@@ -1,0 +1,299 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2j",
+  "escenario": "02_bandeja",
+  "reloj": {"fecha":"2026-12-10","hora":"06:30"},
+  "pasos": [
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "pendientes": [
+            {
+              "ID_GSA": "gsa_inventado_7",
+              "FECHA": "2026-12-10",
+              "HORA": "04:00",
+              "ARCHIVO": "gsa7.pdf",
+              "PETICION": "800006",
+              "DETALLE": "sin RUT legible",
+              "TS_IMPORT": "2026-12-10 06:37:00",
+              "valores": {"PH":7.3,"PACO2":45},
+              "vacio": false,
+              "camaSugerida": ""
+            },
+            {
+              "ID_GSA": "gsa_inventado_5",
+              "FECHA": "2026-12-10",
+              "HORA": "04:00",
+              "ARCHIVO": "gsa9.pdf",
+              "PETICION": "",
+              "DETALLE": "sin RUT legible",
+              "TS_IMPORT": "2026-12-10 06:35:00",
+              "valores": {},
+              "vacio": true,
+              "camaSugerida": ""
+            },
+            {
+              "ID_GSA": "gsa_inventado_4",
+              "FECHA": "2026-12-10",
+              "HORA": "04:00",
+              "ARCHIVO": "gsa_3.pdf",
+              "PETICION": "800001",
+              "DETALLE": "sin RUT legible",
+              "TS_IMPORT": "2026-12-10 06:34:00",
+              "valores": {"PH":7.3,"PACO2":45},
+              "vacio": false,
+              "camaSugerida": "3"
+            },
+            {
+              "ID_GSA": "gsa_inventado_3",
+              "FECHA": "2026-12-10",
+              "HORA": "",
+              "ARCHIVO": "otro.pdf",
+              "PETICION": "800003",
+              "DETALLE": "sin RUT legible",
+              "TS_IMPORT": "2026-12-10 06:33:00",
+              "valores": {"PH":7.3,"PACO2":45},
+              "vacio": false,
+              "camaSugerida": ""
+            },
+            {
+              "ID_GSA": "gsa_inventado_2",
+              "FECHA": "",
+              "HORA": "",
+              "ARCHIVO": "gsa 12.pdf",
+              "PETICION": "800002",
+              "DETALLE": "sin RUT legible",
+              "TS_IMPORT": "2026-12-10 06:32:00",
+              "valores": {"PH":7.3,"PACO2":45},
+              "vacio": false,
+              "camaSugerida": ""
+            },
+            {
+              "ID_GSA": "gsa_inventado_1",
+              "FECHA": "2026-12-10",
+              "HORA": "04:00",
+              "ARCHIVO": "gsa1.pdf",
+              "PETICION": "800001",
+              "DETALLE": "sin RUT legible",
+              "TS_IMPORT": "2026-12-10 06:31:00",
+              "valores": {"PH":7.3,"PACO2":45},
+              "vacio": false,
+              "camaSugerida": "1"
+            }
+          ]
+        }
+      }
+    },
+    {"respuesta":{"ok":false,"error":"Falta el gas que se quiere asignar.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Ese gas ya no está en la bandeja.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Ese gas ya no está sin emparejar (quedó «ok»).","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"La cama 9 no tiene un paciente hospitalizado.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"La cama 99 no tiene un paciente hospitalizado.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"La cama 5 no tiene un paciente hospitalizado.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"La cama — no tiene un paciente hospitalizado.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Falta la fecha de la toma (el informe no la traía).","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Falta la hora de la toma (el informe no la traía).","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Falta la hora de la toma (el informe no la traía).","codigo":"VALIDACION"}},
+    {
+      "respuesta": {"ok":false,"error":"Ese examen (petición 800006) ya está cargado en un paciente.","codigo":"VALIDACION"}
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "idGsa": "gsa_inventado_1",
+          "idCama": "1",
+          "patientId": "pid-inventado-1",
+          "fecha": "2026-12-10",
+          "hora": "04:00",
+          "turnoKey": "2026-12-09-Noche",
+          "accion": "gsa_asignar",
+          "entidad": "GSA_IMPORTADAS"
+        }
+      }
+    },
+    {"respuesta":{"ok":false,"error":"Ese gas ya no está sin emparejar (quedó «ok»).","codigo":"VALIDACION"}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "idGsa": "gsa_inventado_2",
+          "idCama": "3",
+          "patientId": "pid-inventado-3",
+          "fecha": "2026-12-10",
+          "hora": "09:15",
+          "turnoKey": "2026-12-10-Dia",
+          "accion": "gsa_asignar",
+          "entidad": "GSA_IMPORTADAS"
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "idGsa": "gsa_inventado_3",
+          "idCama": "2",
+          "patientId": "pid-inventado-2",
+          "fecha": "2026-12-10",
+          "hora": "21:00",
+          "turnoKey": "2026-12-10-Noche",
+          "accion": "gsa_asignar",
+          "entidad": "GSA_IMPORTADAS"
+        }
+      }
+    },
+    {"respuesta":{"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"}},
+    {"respuesta":{"ok":false,"error":"Ese gas ya no está en la bandeja.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Ese gas ya no está sin emparejar.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {"ok":true,"data":{"idGsa":"gsa_inventado_4","accion":"gsa_descartar","entidad":"GSA_IMPORTADAS"}}
+    },
+    {
+      "respuesta": {"ok":true,"data":{"idGsa":"gsa_inventado_5","accion":"gsa_descartar","entidad":"GSA_IMPORTADAS"}}
+    },
+    {"respuesta":{"ok":false,"error":"Ese gas ya no está sin emparejar.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "pendientes": [
+            {
+              "ID_GSA": "gsa_inventado_7",
+              "FECHA": "2026-12-10",
+              "HORA": "04:00",
+              "ARCHIVO": "gsa7.pdf",
+              "PETICION": "800006",
+              "DETALLE": "sin RUT legible",
+              "TS_IMPORT": "2026-12-10 06:37:00",
+              "valores": {"PH":7.3,"PACO2":45},
+              "vacio": false,
+              "camaSugerida": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "pid-inventado-1": [
+            {
+              "ID_GSA": "gsa_inventado_1",
+              "PATIENT_ID": "pid-inventado-1",
+              "ID_CAMA": "1",
+              "FECHA": "2026-12-10",
+              "HORA": "04:00",
+              "TURNO_KEY": "2026-12-09-Noche",
+              "PH": 7.3,
+              "PACO2": 45,
+              "ARCHIVO": "gsa1.pdf",
+              "ARCHIVO_ID": "drv-inventado-1",
+              "PETICION": "800001",
+              "TS_IMPORT": "2026-12-10 06:31:00",
+              "ESTADO": "ok",
+              "DETALLE": "asignado a mano por KU1"
+            },
+            {
+              "ID_GSA": "gsa_inventado_6",
+              "PATIENT_ID": "pid-inventado-1",
+              "ID_CAMA": "1",
+              "FECHA": "2026-12-10",
+              "HORA": "04:00",
+              "TURNO_KEY": "2026-12-09-Noche",
+              "PH": 7.3,
+              "PACO2": 45,
+              "ARCHIVO": "gsa6.pdf",
+              "ARCHIVO_ID": "drv-inventado-6",
+              "PETICION": "800006",
+              "TS_IMPORT": "2026-12-10 06:36:00",
+              "ESTADO": "ok",
+              "DETALLE": ""
+            }
+          ],
+          "pid-inventado-3": [
+            {
+              "ID_GSA": "gsa_inventado_2",
+              "PATIENT_ID": "pid-inventado-3",
+              "ID_CAMA": "3",
+              "FECHA": "2026-12-10",
+              "HORA": "09:15",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "PH": 7.3,
+              "PACO2": 45,
+              "ARCHIVO": "gsa 12.pdf",
+              "ARCHIVO_ID": "drv-inventado-2",
+              "PETICION": "800002",
+              "TS_IMPORT": "2026-12-10 06:32:00",
+              "ESTADO": "ok",
+              "DETALLE": "asignado a mano por KU1"
+            }
+          ],
+          "pid-inventado-2": [
+            {
+              "ID_GSA": "gsa_inventado_3",
+              "PATIENT_ID": "pid-inventado-2",
+              "ID_CAMA": "2",
+              "FECHA": "2026-12-10",
+              "HORA": "21:00",
+              "TURNO_KEY": "2026-12-10-Noche",
+              "PH": 7.3,
+              "PACO2": 45,
+              "ARCHIVO": "otro.pdf",
+              "ARCHIVO_ID": "drv-inventado-3",
+              "PETICION": "800003",
+              "TS_IMPORT": "2026-12-10 06:33:00",
+              "ESTADO": "ok",
+              "DETALLE": "asignado a mano por KU1"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"},
+        {"CLAVE":"GSA_CARPETA_ID","VALOR":"carpeta-gases-inventada"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_ASIGNAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Falta el gas que se quiere asignar."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_ASIGNAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"1","PATIENT_ID":"","RESUMEN":"Ese gas ya no está en la bandeja."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_ASIGNAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"1","PATIENT_ID":"","RESUMEN":"Ese gas ya no está sin emparejar (quedó «ok»)."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_ASIGNAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"9","PATIENT_ID":"","RESUMEN":"La cama 9 no tiene un paciente hospitalizado."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_ASIGNAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"99","PATIENT_ID":"","RESUMEN":"La cama 99 no tiene un paciente hospitalizado."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_ASIGNAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"5","PATIENT_ID":"","RESUMEN":"La cama 5 no tiene un paciente hospitalizado."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_ASIGNAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"La cama — no tiene un paciente hospitalizado."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_ASIGNAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"2","PATIENT_ID":"","RESUMEN":"Falta la fecha de la toma (el informe no la traía)."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_ASIGNAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"2","PATIENT_ID":"","RESUMEN":"Falta la hora de la toma (el informe no la traía)."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_ASIGNAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"2","PATIENT_ID":"","RESUMEN":"Falta la hora de la toma (el informe no la traía)."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_ASIGNAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"2","PATIENT_ID":"","RESUMEN":"Ese examen (petición 800006) ya está cargado en un paciente."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_ASIGNAR","ENTIDAD":"GSA_IMPORTADAS","ID_ENTIDAD":"1","PATIENT_ID":"pid-inventado-1","RESUMEN":"gsa_asignar"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_ASIGNAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"2","PATIENT_ID":"","RESUMEN":"Ese gas ya no está sin emparejar (quedó «ok»)."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_ASIGNAR","ENTIDAD":"GSA_IMPORTADAS","ID_ENTIDAD":"3","PATIENT_ID":"pid-inventado-3","RESUMEN":"gsa_asignar"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_ASIGNAR","ENTIDAD":"GSA_IMPORTADAS","ID_ENTIDAD":"2","PATIENT_ID":"pid-inventado-2","RESUMEN":"gsa_asignar"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_DESCARTAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Ese gas ya no está en la bandeja."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_DESCARTAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Ese gas ya no está sin emparejar."},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_DESCARTAR","ENTIDAD":"GSA_IMPORTADAS","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"gsa_descartar"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_DESCARTAR","ENTIDAD":"GSA_IMPORTADAS","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"gsa_descartar"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GSA_DESCARTAR_RECHAZADO","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"Ese gas ya no está sin emparejar."}
+      ],
+      "NOTIFICACIONES": [],
+      "GSA_IMPORTADAS": [
+        {"ID_GSA":"gsa_inventado_1","PATIENT_ID":"pid-inventado-1","ID_CAMA":"1","FECHA":"2026-12-10","HORA":"04:00","TURNO_KEY":"2026-12-09-Noche","PH":7.3,"PACO2":45,"PAO2":"","HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":"","LACTATO":"","HB":"","HTO":"","PLAQUETAS":"","INR":"","K":"","NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa1.pdf","ARCHIVO_ID":"drv-inventado-1","PETICION":"800001","TS_IMPORT":"2026-12-10 06:31:00","ESTADO":"ok","DETALLE":"asignado a mano por KU1","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_inventado_2","PATIENT_ID":"pid-inventado-3","ID_CAMA":"3","FECHA":"2026-12-10","HORA":"09:15","TURNO_KEY":"2026-12-10-Dia","PH":7.3,"PACO2":45,"PAO2":"","HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":"","LACTATO":"","HB":"","HTO":"","PLAQUETAS":"","INR":"","K":"","NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa 12.pdf","ARCHIVO_ID":"drv-inventado-2","PETICION":"800002","TS_IMPORT":"2026-12-10 06:32:00","ESTADO":"ok","DETALLE":"asignado a mano por KU1","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_inventado_3","PATIENT_ID":"pid-inventado-2","ID_CAMA":"2","FECHA":"2026-12-10","HORA":"21:00","TURNO_KEY":"2026-12-10-Noche","PH":7.3,"PACO2":45,"PAO2":"","HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":"","LACTATO":"","HB":"","HTO":"","PLAQUETAS":"","INR":"","K":"","NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"otro.pdf","ARCHIVO_ID":"drv-inventado-3","PETICION":"800003","TS_IMPORT":"2026-12-10 06:33:00","ESTADO":"ok","DETALLE":"asignado a mano por KU1","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_inventado_4","PATIENT_ID":"","ID_CAMA":"","FECHA":"2026-12-10","HORA":"04:00","TURNO_KEY":"","PH":7.3,"PACO2":45,"PAO2":"","HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":"","LACTATO":"","HB":"","HTO":"","PLAQUETAS":"","INR":"","K":"","NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa_3.pdf","ARCHIVO_ID":"drv-inventado-4","PETICION":"800001","TS_IMPORT":"2026-12-10 06:34:00","ESTADO":"descartado","DETALLE":"descartado por KU1: Duplicado en papel de otro servicio: informe inventado que no es de la unidad y que trae un motivo larguísimo para ver e","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_inventado_5","PATIENT_ID":"","ID_CAMA":"","FECHA":"2026-12-10","HORA":"04:00","TURNO_KEY":"","PH":"","PACO2":"","PAO2":"","HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":"","LACTATO":"","HB":"","HTO":"","PLAQUETAS":"","INR":"","K":"","NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa9.pdf","ARCHIVO_ID":"drv-inventado-5","PETICION":"","TS_IMPORT":"2026-12-10 06:35:00","ESTADO":"descartado","DETALLE":"descartado por KU1","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_inventado_6","PATIENT_ID":"pid-inventado-1","ID_CAMA":"1","FECHA":"2026-12-10","HORA":"04:00","TURNO_KEY":"2026-12-09-Noche","PH":7.3,"PACO2":45,"PAO2":"","HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":"","LACTATO":"","HB":"","HTO":"","PLAQUETAS":"","INR":"","K":"","NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa6.pdf","ARCHIVO_ID":"drv-inventado-6","PETICION":"800006","TS_IMPORT":"2026-12-10 06:36:00","ESTADO":"ok","DETALLE":"","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_inventado_7","PATIENT_ID":"","ID_CAMA":"","FECHA":"2026-12-10","HORA":"04:00","TURNO_KEY":"","PH":7.3,"PACO2":45,"PAO2":"","HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":"","LACTATO":"","HB":"","HTO":"","PLAQUETAS":"","INR":"","K":"","NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa7.pdf","ARCHIVO_ID":"drv-inventado-7","PETICION":"800006","TS_IMPORT":"2026-12-10 06:37:00","ESTADO":"sin_emparejar","DETALLE":"sin RUT legible","LEUCOCITOS":""}
+      ]
+    },
+    "propiedades": {}
+  }
+}

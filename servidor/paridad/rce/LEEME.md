@@ -76,3 +76,18 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 1_lecturas | GET_EVOLUCION (sin turno, por clave, por episodio con espacios e id numérico, archivada, ambigua, inexistente, sin sesión), GET_EVOLUCION_PREVIA (previa de Día, racha de válvula de fonación, sin turno), GET_EVOLUCIONES_RECIENTES (límites 2, sin límite, «abc», -1, «3», 0), GET_EVOS_DEL_DIA, GET_REINTUB_N |
 | 1_evo_turno | GET_EVO_TURNO: cama rotada, previa, pronación abierta y su cierre con supino, controles y eventos del celular del turno, cama sin evoluciones, episodio solo con eventos, sin turno, token desconocido |
 | 1_plantillas | GET_PLANTILLAS, PLANTILLA_GUARDAR (validaciones, comodines, crear, editar, ajena, inexistente, de la unidad sin y con sesión de coordinación), PLANTILLA_RETIRAR (inexistente, ajena, propia, de la unidad sin y con sesión) |
+
+## Cobertura de la familia 2j (4 escenarios, 51 pasos)
+
+Paso propio: `{"importador": {"nuevos": [{archivo, archivoId, texto | error}]}}`. El oráculo deja esos PDF en la
+carpeta de entrada de un Drive de mentira (solo en 2j; persiste entre pasos) y corre `gsaImportarDesdeTrigger` tal
+cual, con la conversión PDF→texto devolviendo el `texto` del escenario (o fallando con `error`); a la respuesta le
+suma `archivos` (la carpeta en que quedó cada PDF). La corrida de Django hace lo del Apps Script chico del importador:
+manda a `POST /rce/gases` los de entrada y después los de «sin emparejar» y mueve cada uno a su `destino`.
+
+| Escenario | Acciones |
+|---|---|
+| 01_importar | Importador: cama, egresado, dos egresos, dos camas con el mismo RUT, ceros a la izquierda, cama sin PATIENT_ID, petición repetida, error de lectura, sin RUT / RUT malo / sin fecha / sin hora / texto vacío, madrugada y noche, venoso, PaFi derivada y en mmHg/%, negritas duplicadas, etiquetas en otro renglón, hora del informe; aviso del buzón; reintento de la bandeja; GET_GSA_PENDIENTES, GET_GSA_DIA |
+| 02_bandeja | GET_GSA_PENDIENTES (cama sugerida, PDF vacío), GSA_ASIGNAR (validaciones, fecha u hora faltantes, petición ya cargada, madrugada, dos veces), GSA_DESCARTAR (motivo largo, sin motivo, ya descartado), sin sesión |
+| 03_pegar | GSA_PEGAR (cama libre, inexistente o sin id, sin valores, textos y no numéricos, fecha y hora del informe o las de ahora, repetido, mismo minuto con otro valor, LEUCOCITOS), GET_GSA_DIA |
+| 04_importar_pantalla | GSA_IMPORTAR desde la pantalla (diferencia deliberada: ya no lee Drive) |

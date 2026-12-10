@@ -1,0 +1,732 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "familia": "2j",
+  "escenario": "01_importar",
+  "reloj": {"fecha":"2026-12-10","hora":"06:30"},
+  "pasos": [
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "importados": [
+            {"cama":"1","hora":"04:12","fecha":"2026-12-10"},
+            {"cama":"2","hora":"03:41","fecha":"2026-12-10"},
+            {"cama":"6","hora":"05:10","fecha":"2026-12-08"},
+            {"cama":"1","hora":"21:30","fecha":"2026-12-10"}
+          ],
+          "sinEmparejar": [
+            "gsa3.pdf — RUT válido, pero ninguna cama ocupada ni egreso lo tiene registrado en esa fecha (revisar el RUT en la ficha de la cama)",
+            "gsa sin rut.pdf — sin RUT legible",
+            "gsa rut malo.pdf — RUT no valida (dígito verificador)",
+            "gsa sin fecha.pdf — sin fecha de toma",
+            "gsa sin hora.pdf — sin hora de toma",
+            "gsa5.pdf — RUT válido, pero ninguna cama ocupada ni egreso lo tiene registrado en esa fecha (revisar el RUT en la ficha de la cama)",
+            "gsa vacio.pdf — sin RUT legible",
+            "gsa sin peticion.pdf — RUT válido, pero ninguna cama ocupada ni egreso lo tiene registrado en esa fecha (revisar el RUT en la ficha de la cama)"
+          ],
+          "repetidos": 1,
+          "errores": ["roto.pdf: Drive no pudo convertir el PDF (500): falla inventada"],
+          "reintentados": 0,
+          "accion": "gsa_importar",
+          "entidad": "GSA_IMPORTADAS",
+          "archivos": [
+            {"archivoId":"drv-1","destino":"copiados"},
+            {"archivoId":"drv-2","destino":"copiados"},
+            {"archivoId":"drv-3","destino":"copiados"},
+            {"archivoId":"drv-4","destino":"sin emparejar"},
+            {"archivoId":"drv-5","destino":"copiados"},
+            {"archivoId":"drv-6","destino":""},
+            {"archivoId":"drv-7","destino":"sin emparejar"},
+            {"archivoId":"drv-8","destino":"sin emparejar"},
+            {"archivoId":"drv-9","destino":"sin emparejar"},
+            {"archivoId":"drv-10","destino":"sin emparejar"},
+            {"archivoId":"drv-11","destino":"sin emparejar"},
+            {"archivoId":"drv-12","destino":"sin emparejar"},
+            {"archivoId":"drv-13","destino":"sin emparejar"},
+            {"archivoId":"drv-14","destino":"copiados"}
+          ]
+        }
+      },
+      "nota": "primera corrida (06:30)"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "pendientes": [
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "04:20",
+              "ARCHIVO": "gsa3.pdf",
+              "PETICION": "900004",
+              "DETALLE": "RUT válido, pero ninguna cama ocupada ni egreso lo tiene registrado en esa fecha (revisar el RUT en la ficha de la cama)",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "valores": {"PH":7.29,"PACO2":61,"PAO2":70,"PAFI":345,"HB":9.1,"K":2.9},
+              "vacio": false,
+              "camaSugerida": "3"
+            },
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "04:00",
+              "ARCHIVO": "gsa sin rut.pdf",
+              "PETICION": "900007",
+              "DETALLE": "sin RUT legible",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "valores": {"PH":7.29,"PACO2":61,"PAO2":70,"PAFI":345,"HB":9.1,"K":2.9},
+              "vacio": false,
+              "camaSugerida": ""
+            },
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "04:00",
+              "ARCHIVO": "gsa rut malo.pdf",
+              "PETICION": "900008",
+              "DETALLE": "RUT no valida (dígito verificador)",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "valores": {"PH":7.29,"PACO2":61,"PAO2":70,"PAFI":345,"HB":9.1,"K":2.9},
+              "vacio": false,
+              "camaSugerida": ""
+            },
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "",
+              "HORA": "",
+              "ARCHIVO": "gsa sin fecha.pdf",
+              "PETICION": "900009",
+              "DETALLE": "sin fecha de toma",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "valores": {"PH":7.29,"PACO2":61,"PAO2":70,"PAFI":345,"HB":9.1,"K":2.9},
+              "vacio": false,
+              "camaSugerida": ""
+            },
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "",
+              "ARCHIVO": "gsa sin hora.pdf",
+              "PETICION": "900010",
+              "DETALLE": "sin hora de toma",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "valores": {"PH":7.29,"PACO2":61,"PAO2":70,"PAFI":345,"HB":9.1,"K":2.9},
+              "vacio": false,
+              "camaSugerida": ""
+            },
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "05:00",
+              "ARCHIVO": "gsa5.pdf",
+              "PETICION": "900011",
+              "DETALLE": "RUT válido, pero ninguna cama ocupada ni egreso lo tiene registrado en esa fecha (revisar el RUT en la ficha de la cama)",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "valores": {"PH":7.29,"PACO2":61,"PAO2":70,"PAFI":345,"HB":9.1,"K":2.9},
+              "vacio": false,
+              "camaSugerida": ""
+            },
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "",
+              "HORA": "",
+              "ARCHIVO": "gsa vacio.pdf",
+              "PETICION": "",
+              "DETALLE": "sin RUT legible",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "valores": {},
+              "vacio": true,
+              "camaSugerida": ""
+            },
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "21:30",
+              "ARCHIVO": "gsa sin peticion.pdf",
+              "PETICION": "",
+              "DETALLE": "RUT válido, pero ninguna cama ocupada ni egreso lo tiene registrado en esa fecha (revisar el RUT en la ficha de la cama)",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "valores": {"PH":7.29,"PACO2":61,"PAO2":70,"PAFI":345,"HB":9.1,"K":2.9},
+              "vacio": false,
+              "camaSugerida": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "pid-inventado-1": [
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "04:12",
+              "PH": 7.35,
+              "PACO2": 52,
+              "PAO2": 88,
+              "HCO3": 24.1,
+              "EB": -1.2,
+              "SATO2": 96,
+              "FIO2": 40,
+              "PAFI": 220,
+              "LACTATO": 1.8,
+              "HB": 7.9,
+              "HTO": 24,
+              "PLAQUETAS": 55,
+              "INR": 1.2,
+              "K": 4.1,
+              "NA": 138,
+              "GLICEMIA": 140,
+              "PCR": 12.5,
+              "ARCHIVO": "gsa1.pdf",
+              "ARCHIVO_ID": "drv-1",
+              "PETICION": "900001",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "PATIENT_ID": "pid-inventado-1",
+              "ID_CAMA": "1",
+              "TURNO_KEY": "2026-12-09-Noche",
+              "ESTADO": "ok",
+              "DETALLE": ""
+            },
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "21:30",
+              "PH": 7.29,
+              "PACO2": 61,
+              "PAO2": 70,
+              "HCO3": "",
+              "EB": "",
+              "SATO2": "",
+              "FIO2": "",
+              "PAFI": 345,
+              "LACTATO": "",
+              "HB": 9.1,
+              "HTO": "",
+              "PLAQUETAS": "",
+              "INR": "",
+              "K": 2.9,
+              "NA": "",
+              "GLICEMIA": "",
+              "PCR": "",
+              "ARCHIVO": "gsa uno bis.pdf",
+              "ARCHIVO_ID": "drv-14",
+              "PETICION": "",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "PATIENT_ID": "pid-inventado-1",
+              "ID_CAMA": "1",
+              "TURNO_KEY": "2026-12-10-Noche",
+              "ESTADO": "ok",
+              "DETALLE": ""
+            }
+          ],
+          "pid-inventado-2": [
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "03:41",
+              "PH": 7.41,
+              "PACO2": 40,
+              "PAO2": 64,
+              "HCO3": "",
+              "EB": "",
+              "SATO2": "",
+              "FIO2": 32,
+              "PAFI": 200,
+              "LACTATO": "",
+              "HB": 10.2,
+              "HTO": 31,
+              "PLAQUETAS": "",
+              "INR": "",
+              "K": "",
+              "NA": "",
+              "GLICEMIA": "",
+              "PCR": "",
+              "ARCHIVO": "gsa2.pdf",
+              "ARCHIVO_ID": "drv-2",
+              "PETICION": "900002",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "PATIENT_ID": "pid-inventado-2",
+              "ID_CAMA": "2",
+              "TURNO_KEY": "2026-12-09-Noche",
+              "ESTADO": "ok",
+              "DETALLE": "venoso"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "pid-inventado-2": [
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "03:41",
+              "PH": 7.41,
+              "PACO2": 40,
+              "PAO2": 64,
+              "HCO3": "",
+              "EB": "",
+              "SATO2": "",
+              "FIO2": 32,
+              "PAFI": 200,
+              "LACTATO": "",
+              "HB": 10.2,
+              "HTO": 31,
+              "PLAQUETAS": "",
+              "INR": "",
+              "K": "",
+              "NA": "",
+              "GLICEMIA": "",
+              "PCR": "",
+              "ARCHIVO": "gsa2.pdf",
+              "ARCHIVO_ID": "drv-2",
+              "PETICION": "900002",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "PATIENT_ID": "pid-inventado-2",
+              "ID_CAMA": "2",
+              "TURNO_KEY": "2026-12-09-Noche",
+              "ESTADO": "ok",
+              "DETALLE": "venoso"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "pid-inventado-6": [
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-08",
+              "HORA": "05:10",
+              "PH": 7.29,
+              "PACO2": 61,
+              "PAO2": 70,
+              "HCO3": "",
+              "EB": "",
+              "SATO2": "",
+              "FIO2": "",
+              "PAFI": 345,
+              "LACTATO": "",
+              "HB": 9.1,
+              "HTO": "",
+              "PLAQUETAS": "",
+              "INR": "",
+              "K": 2.9,
+              "NA": "",
+              "GLICEMIA": "",
+              "PCR": "",
+              "ARCHIVO": "gsa6.pdf",
+              "ARCHIVO_ID": "drv-5",
+              "PETICION": "900005",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "PATIENT_ID": "pid-inventado-6",
+              "ID_CAMA": "6",
+              "TURNO_KEY": "2026-12-07-Noche",
+              "ESTADO": "ok",
+              "DETALLE": "episodio egresado · hora tomada del informe"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "pid-inventado-1": [
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "04:12",
+              "PH": 7.35,
+              "PACO2": 52,
+              "PAO2": 88,
+              "HCO3": 24.1,
+              "EB": -1.2,
+              "SATO2": 96,
+              "FIO2": 40,
+              "PAFI": 220,
+              "LACTATO": 1.8,
+              "HB": 7.9,
+              "HTO": 24,
+              "PLAQUETAS": 55,
+              "INR": 1.2,
+              "K": 4.1,
+              "NA": 138,
+              "GLICEMIA": 140,
+              "PCR": 12.5,
+              "ARCHIVO": "gsa1.pdf",
+              "ARCHIVO_ID": "drv-1",
+              "PETICION": "900001",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "PATIENT_ID": "pid-inventado-1",
+              "ID_CAMA": "1",
+              "TURNO_KEY": "2026-12-09-Noche",
+              "ESTADO": "ok",
+              "DETALLE": ""
+            },
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "21:30",
+              "PH": 7.29,
+              "PACO2": 61,
+              "PAO2": 70,
+              "HCO3": "",
+              "EB": "",
+              "SATO2": "",
+              "FIO2": "",
+              "PAFI": 345,
+              "LACTATO": "",
+              "HB": 9.1,
+              "HTO": "",
+              "PLAQUETAS": "",
+              "INR": "",
+              "K": 2.9,
+              "NA": "",
+              "GLICEMIA": "",
+              "PCR": "",
+              "ARCHIVO": "gsa uno bis.pdf",
+              "ARCHIVO_ID": "drv-14",
+              "PETICION": "",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "PATIENT_ID": "pid-inventado-1",
+              "ID_CAMA": "1",
+              "TURNO_KEY": "2026-12-10-Noche",
+              "ESTADO": "ok",
+              "DETALLE": ""
+            }
+          ]
+        }
+      }
+    },
+    {"respuesta":{"ok":false,"error":"Sesión no válida. Inicia sesión con Google.","codigo":"NO_AUTORIZADO"}},
+    {"respuesta":{"_sembrado":["CAMAS_ESTADO"]},"nota":"la cama 5 recibe su PATIENT_ID"},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "importados": [{"cama":"1","hora":"04:05","fecha":"2026-12-11"},{"cama":"5","hora":"05:00","fecha":"2026-12-10"}],
+          "sinEmparejar": [
+            "gsa8.pdf — RUT válido, pero ninguna cama ocupada ni egreso lo tiene registrado en esa fecha (revisar el RUT en la ficha de la cama)"
+          ],
+          "repetidos": 0,
+          "errores": ["roto.pdf: Drive no pudo convertir el PDF (500): falla inventada"],
+          "reintentados": 1,
+          "accion": "gsa_importar",
+          "entidad": "GSA_IMPORTADAS",
+          "archivos": [
+            {"archivoId":"drv-6","destino":""},
+            {"archivoId":"drv-20","destino":"copiados"},
+            {"archivoId":"drv-21","destino":"sin emparejar"},
+            {"archivoId":"drv-4","destino":"sin emparejar"},
+            {"archivoId":"drv-7","destino":"sin emparejar"},
+            {"archivoId":"drv-8","destino":"sin emparejar"},
+            {"archivoId":"drv-9","destino":"sin emparejar"},
+            {"archivoId":"drv-10","destino":"sin emparejar"},
+            {"archivoId":"drv-11","destino":"copiados"},
+            {"archivoId":"drv-12","destino":"sin emparejar"},
+            {"archivoId":"drv-13","destino":"sin emparejar"}
+          ]
+        }
+      },
+      "nota": "segunda corrida: un PDF nuevo, uno de dos egresos y el reintento de la bandeja"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "importados": [],
+          "sinEmparejar": [],
+          "repetidos": 0,
+          "errores": ["roto.pdf: Drive no pudo convertir el PDF (500): falla inventada"],
+          "reintentados": 0,
+          "accion": "gsa_importar",
+          "entidad": "GSA_IMPORTADAS",
+          "archivos": [
+            {"archivoId":"drv-6","destino":""},
+            {"archivoId":"drv-4","destino":"sin emparejar"},
+            {"archivoId":"drv-7","destino":"sin emparejar"},
+            {"archivoId":"drv-8","destino":"sin emparejar"},
+            {"archivoId":"drv-9","destino":"sin emparejar"},
+            {"archivoId":"drv-10","destino":"sin emparejar"},
+            {"archivoId":"drv-12","destino":"sin emparejar"},
+            {"archivoId":"drv-13","destino":"sin emparejar"},
+            {"archivoId":"drv-21","destino":"sin emparejar"}
+          ]
+        }
+      },
+      "nota": "tercera corrida: nada nuevo, solo la bandeja"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "pendientes": [
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-09",
+              "HORA": "10:00",
+              "ARCHIVO": "gsa8.pdf",
+              "PETICION": "900021",
+              "DETALLE": "RUT válido, pero ninguna cama ocupada ni egreso lo tiene registrado en esa fecha (revisar el RUT en la ficha de la cama)",
+              "TS_IMPORT": "2026-12-11 06:31:00",
+              "valores": {"PH":7.29,"PACO2":61,"PAO2":70,"PAFI":345,"HB":9.1,"K":2.9},
+              "vacio": false,
+              "camaSugerida": ""
+            },
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "04:20",
+              "ARCHIVO": "gsa3.pdf",
+              "PETICION": "900004",
+              "DETALLE": "RUT válido, pero ninguna cama ocupada ni egreso lo tiene registrado en esa fecha (revisar el RUT en la ficha de la cama)",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "valores": {"PH":7.29,"PACO2":61,"PAO2":70,"PAFI":345,"HB":9.1,"K":2.9},
+              "vacio": false,
+              "camaSugerida": "3"
+            },
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "04:00",
+              "ARCHIVO": "gsa sin rut.pdf",
+              "PETICION": "900007",
+              "DETALLE": "sin RUT legible",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "valores": {"PH":7.29,"PACO2":61,"PAO2":70,"PAFI":345,"HB":9.1,"K":2.9},
+              "vacio": false,
+              "camaSugerida": ""
+            },
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "04:00",
+              "ARCHIVO": "gsa rut malo.pdf",
+              "PETICION": "900008",
+              "DETALLE": "RUT no valida (dígito verificador)",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "valores": {"PH":7.29,"PACO2":61,"PAO2":70,"PAFI":345,"HB":9.1,"K":2.9},
+              "vacio": false,
+              "camaSugerida": ""
+            },
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "",
+              "HORA": "",
+              "ARCHIVO": "gsa sin fecha.pdf",
+              "PETICION": "900009",
+              "DETALLE": "sin fecha de toma",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "valores": {"PH":7.29,"PACO2":61,"PAO2":70,"PAFI":345,"HB":9.1,"K":2.9},
+              "vacio": false,
+              "camaSugerida": ""
+            },
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "",
+              "ARCHIVO": "gsa sin hora.pdf",
+              "PETICION": "900010",
+              "DETALLE": "sin hora de toma",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "valores": {"PH":7.29,"PACO2":61,"PAO2":70,"PAFI":345,"HB":9.1,"K":2.9},
+              "vacio": false,
+              "camaSugerida": ""
+            },
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "",
+              "HORA": "",
+              "ARCHIVO": "gsa vacio.pdf",
+              "PETICION": "",
+              "DETALLE": "sin RUT legible",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "valores": {},
+              "vacio": true,
+              "camaSugerida": ""
+            },
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "21:30",
+              "ARCHIVO": "gsa sin peticion.pdf",
+              "PETICION": "",
+              "DETALLE": "RUT válido, pero ninguna cama ocupada ni egreso lo tiene registrado en esa fecha (revisar el RUT en la ficha de la cama)",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "valores": {"PH":7.29,"PACO2":61,"PAO2":70,"PAFI":345,"HB":9.1,"K":2.9},
+              "vacio": false,
+              "camaSugerida": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "pid-inventado-1": [
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "04:12",
+              "PH": 7.35,
+              "PACO2": 52,
+              "PAO2": 88,
+              "HCO3": 24.1,
+              "EB": -1.2,
+              "SATO2": 96,
+              "FIO2": 40,
+              "PAFI": 220,
+              "LACTATO": 1.8,
+              "HB": 7.9,
+              "HTO": 24,
+              "PLAQUETAS": 55,
+              "INR": 1.2,
+              "K": 4.1,
+              "NA": 138,
+              "GLICEMIA": 140,
+              "PCR": 12.5,
+              "ARCHIVO": "gsa1.pdf",
+              "ARCHIVO_ID": "drv-1",
+              "PETICION": "900001",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "PATIENT_ID": "pid-inventado-1",
+              "ID_CAMA": "1",
+              "TURNO_KEY": "2026-12-09-Noche",
+              "ESTADO": "ok",
+              "DETALLE": ""
+            },
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "21:30",
+              "PH": 7.29,
+              "PACO2": 61,
+              "PAO2": 70,
+              "HCO3": "",
+              "EB": "",
+              "SATO2": "",
+              "FIO2": "",
+              "PAFI": 345,
+              "LACTATO": "",
+              "HB": 9.1,
+              "HTO": "",
+              "PLAQUETAS": "",
+              "INR": "",
+              "K": 2.9,
+              "NA": "",
+              "GLICEMIA": "",
+              "PCR": "",
+              "ARCHIVO": "gsa uno bis.pdf",
+              "ARCHIVO_ID": "drv-14",
+              "PETICION": "",
+              "TS_IMPORT": "2026-12-10 06:30:00",
+              "PATIENT_ID": "pid-inventado-1",
+              "ID_CAMA": "1",
+              "TURNO_KEY": "2026-12-10-Noche",
+              "ESTADO": "ok",
+              "DETALLE": ""
+            }
+          ],
+          "pid-inventado-5": [
+            {
+              "ID_GSA": "gsa_«id»",
+              "FECHA": "2026-12-10",
+              "HORA": "05:00",
+              "PH": 7.29,
+              "PACO2": 61,
+              "PAO2": 70,
+              "HCO3": "",
+              "EB": "",
+              "SATO2": "",
+              "FIO2": "",
+              "PAFI": 345,
+              "LACTATO": "",
+              "HB": 9.1,
+              "HTO": "",
+              "PLAQUETAS": "",
+              "INR": "",
+              "K": 2.9,
+              "NA": "",
+              "GLICEMIA": "",
+              "PCR": "",
+              "ARCHIVO": "gsa5.pdf",
+              "ARCHIVO_ID": "drv-11",
+              "PETICION": "900011",
+              "TS_IMPORT": "2026-12-11 06:31:00",
+              "PATIENT_ID": "pid-inventado-5",
+              "ID_CAMA": "5",
+              "TURNO_KEY": "2026-12-09-Noche",
+              "ESTADO": "ok",
+              "DETALLE": "reintento"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"},
+        {"CLAVE":"GSA_CARPETA_ID","VALOR":"carpeta-gases-inventada"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 06:30:00","USUARIO_EMAIL":"trigger","FIRMA":"","ACCION":"GSA_IMPORTAR","ENTIDAD":"GSA_IMPORTADAS","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"4 importados, 8 sin emparejar"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 06:31:00","USUARIO_EMAIL":"trigger","FIRMA":"","ACCION":"GSA_IMPORTAR","ENTIDAD":"GSA_IMPORTADAS","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"2 importados, 1 sin emparejar"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-11 06:31:00","USUARIO_EMAIL":"trigger","FIRMA":"","ACCION":"GSA_IMPORTAR","ENTIDAD":"GSA_IMPORTADAS","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"0 importados, 0 sin emparejar"}
+      ],
+      "NOTIFICACIONES": [
+        {"ID_NOTIF":"ntf_«id»","TS":"2026-12-10 06:30:00","FECHA":"2026-12-10","TIPO":"gsa","TITULO":"🧪 Gases importados: 4 · sin emparejar: 8 · con error: 1","DETALLE":"camas 1, 1, 2, 6 · revisar la carpeta «sin emparejar»","REF_CAMA":"","AUTOR":"","ORIGEN_ID":"gsa:2026-12-10 06:30:00"},
+        {"ID_NOTIF":"ntf_«id»","TS":"2026-12-11 06:31:00","FECHA":"2026-12-11","TIPO":"gsa","TITULO":"🧪 Gases importados: 2 · sin emparejar: 1 · con error: 1","DETALLE":"camas 1, 5 · revisar la carpeta «sin emparejar»","REF_CAMA":"","AUTOR":"","ORIGEN_ID":"gsa:2026-12-11 06:31:00"},
+        {"ID_NOTIF":"ntf_«id»","TS":"2026-12-11 06:31:00","FECHA":"2026-12-11","TIPO":"gsa","TITULO":"🧪 Gases importados: 0 · con error: 1","DETALLE":"","REF_CAMA":"","AUTOR":"","ORIGEN_ID":"gsa:2026-12-11 06:31:00"}
+      ],
+      "CAMAS_ESTADO": [
+        {"ID_CAMA":"1","OCUPADA":true,"STATUS_CAMA":"","PATIENT_ID":"pid-inventado-1","COD_PACIENTE":"","NOMBRE":"Paciente Uno Inventado","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"2026-12-01","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"11.111.111-1","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"2","OCUPADA":true,"STATUS_CAMA":"","PATIENT_ID":"pid-inventado-2","COD_PACIENTE":"","NOMBRE":"Paciente Dos Inventado","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"2026-12-05","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"22222222-2","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"3","OCUPADA":true,"STATUS_CAMA":"","PATIENT_ID":"pid-inventado-3","COD_PACIENTE":"","NOMBRE":"Paciente Tres Inventado","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"2026-12-06","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"33.333.333-3","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"4","OCUPADA":true,"STATUS_CAMA":"","PATIENT_ID":"pid-inventado-4","COD_PACIENTE":"","NOMBRE":"Paciente Cuatro Inventado","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"2026-12-07","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"33333333-3","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"5","OCUPADA":true,"STATUS_CAMA":"","PATIENT_ID":"pid-inventado-5","COD_PACIENTE":"","NOMBRE":"Paciente Cinco Inventado","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"2026-12-09","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"55.555.555-5","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"6","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"7","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"8","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"9","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"10","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"11","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""},
+        {"ID_CAMA":"12","OCUPADA":false,"STATUS_CAMA":"","PATIENT_ID":"","COD_PACIENTE":"","NOMBRE":"","EDAD":"","SEXO":"","TALLA_CM":"","PESO_IDEAL_KG":"","BARTHEL":"","ECF":"","DIAGNOSTICO":"","DIAG_REM":"","AISLAMIENTO":"","AISL_MICRO":"","VIA_AEREA":"","TOT_NUMERO":"","TOT_CM_LABIO":"","TQT_TIPO":"","SOPORTE":"","MODO":"","FECHA_INGRESO":"","FECHA_INICIO_VA":"","FECHA_INICIO_SOPORTE":"","FASE_JSON":"","KTM_NIVEL":"","KTM_SUSP":"","FIRMA_KINE":"","AUTOR_EMAIL":"","TEXTO_EVO_DIA":"","TEXTO_EVO_NOCHE":"","ULTIMO_TURNO_KEY":"","TIMELINE_JSON":"","KTR_DIA":"","KTM_DIA":"","PROC_DIA":"","FIRMA_DIA":"","KEY_DIA":"","KTR_NOCHE":"","PROC_NOCHE":"","FIRMA_NOCHE":"","KEY_NOCHE":"","CHARLSON":"","INGRESO_TIPO":"","CAT_KINE":"","CAT_RESP_PJE":"","CAT_MOTOR_PJE":"","CAT_RESP_NIVEL":"","CAT_MOTOR_NIVEL":"","ULT_COOP":"","ULT_MRC":"","ULT_MRC_FECHA":"","ULT_FSS":"","ULT_FSS_FECHA":"","ULT_DINAMO":"","DISP_HME_FECHA":"","DISP_HEPA_FECHA":"","DISP_TC_FECHA":"","DISP_HUMID_FECHA":"","WEAN_PVE_JSON":"","WEAN_CAND_PVE":"","RUT":"","DISP_CONFIRMADO":"","APACHE2":"","TQT_CALIBRE":"","TS_INGRESO":"","TS_INICIO_VA":"","TS_INICIO_SOPORTE":"","CORRECCIONES_JSON":"","ULT_PS":"","ULT_PIM":"","ULT_PIM_FECHA":"","ULT_MRC_FIRMA":"","ULT_FSS_FIRMA":"","ULT_PIM_FIRMA":"","AET_ACTIVA":"","AET_NIVEL":"","AET_FECHA":"","UPOT_ACTIVO":"","UPOT_MEDIDAS":"","UPOT_FECHA":"","DISP_EDIT_JSON":"","HISTORIA_ENTREGA":"","HISTORIA_FIRMA":"","HISTORIA_FECHA":"","VA_PREV_DIAS":"","TS_DATOS_VA":"","METAS_JSON":"","TS_METAS":"","VA_KAPTUS_JSON":"","COD_HOSPITAL":"","RESIDENTE":""}
+      ],
+      "GSA_IMPORTADAS": [
+        {"ID_GSA":"gsa_«id»","PATIENT_ID":"pid-inventado-1","ID_CAMA":"1","FECHA":"2026-12-10","HORA":"04:12","TURNO_KEY":"2026-12-09-Noche","PH":7.35,"PACO2":52,"PAO2":88,"HCO3":24.1,"EB":-1.2,"SATO2":96,"FIO2":40,"PAFI":220,"LACTATO":1.8,"HB":7.9,"HTO":24,"PLAQUETAS":55,"INR":1.2,"K":4.1,"NA":138,"GLICEMIA":140,"PCR":12.5,"ARCHIVO":"gsa1.pdf","ARCHIVO_ID":"drv-1","PETICION":"900001","TS_IMPORT":"2026-12-10 06:30:00","ESTADO":"ok","DETALLE":"","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_«id»","PATIENT_ID":"pid-inventado-2","ID_CAMA":"2","FECHA":"2026-12-10","HORA":"03:41","TURNO_KEY":"2026-12-09-Noche","PH":7.41,"PACO2":40,"PAO2":64,"HCO3":"","EB":"","SATO2":"","FIO2":32,"PAFI":200,"LACTATO":"","HB":10.2,"HTO":31,"PLAQUETAS":"","INR":"","K":"","NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa2.pdf","ARCHIVO_ID":"drv-2","PETICION":"900002","TS_IMPORT":"2026-12-10 06:30:00","ESTADO":"ok","DETALLE":"venoso","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_«id»","PATIENT_ID":"","ID_CAMA":"","FECHA":"2026-12-10","HORA":"04:20","TURNO_KEY":"","PH":7.29,"PACO2":61,"PAO2":70,"HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":345,"LACTATO":"","HB":9.1,"HTO":"","PLAQUETAS":"","INR":"","K":2.9,"NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa3.pdf","ARCHIVO_ID":"drv-4","PETICION":"900004","TS_IMPORT":"2026-12-10 06:30:00","ESTADO":"sin_emparejar","DETALLE":"RUT válido, pero ninguna cama ocupada ni egreso lo tiene registrado en esa fecha (revisar el RUT en la ficha de la cama)","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_«id»","PATIENT_ID":"pid-inventado-6","ID_CAMA":"6","FECHA":"2026-12-08","HORA":"05:10","TURNO_KEY":"2026-12-07-Noche","PH":7.29,"PACO2":61,"PAO2":70,"HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":345,"LACTATO":"","HB":9.1,"HTO":"","PLAQUETAS":"","INR":"","K":2.9,"NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa6.pdf","ARCHIVO_ID":"drv-5","PETICION":"900005","TS_IMPORT":"2026-12-10 06:30:00","ESTADO":"ok","DETALLE":"episodio egresado · hora tomada del informe","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_«id»","PATIENT_ID":"","ID_CAMA":"","FECHA":"2026-12-10","HORA":"04:00","TURNO_KEY":"","PH":7.29,"PACO2":61,"PAO2":70,"HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":345,"LACTATO":"","HB":9.1,"HTO":"","PLAQUETAS":"","INR":"","K":2.9,"NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa sin rut.pdf","ARCHIVO_ID":"drv-7","PETICION":"900007","TS_IMPORT":"2026-12-10 06:30:00","ESTADO":"sin_emparejar","DETALLE":"sin RUT legible","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_«id»","PATIENT_ID":"","ID_CAMA":"","FECHA":"2026-12-10","HORA":"04:00","TURNO_KEY":"","PH":7.29,"PACO2":61,"PAO2":70,"HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":345,"LACTATO":"","HB":9.1,"HTO":"","PLAQUETAS":"","INR":"","K":2.9,"NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa rut malo.pdf","ARCHIVO_ID":"drv-8","PETICION":"900008","TS_IMPORT":"2026-12-10 06:30:00","ESTADO":"sin_emparejar","DETALLE":"RUT no valida (dígito verificador)","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_«id»","PATIENT_ID":"","ID_CAMA":"","FECHA":"","HORA":"","TURNO_KEY":"","PH":7.29,"PACO2":61,"PAO2":70,"HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":345,"LACTATO":"","HB":9.1,"HTO":"","PLAQUETAS":"","INR":"","K":2.9,"NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa sin fecha.pdf","ARCHIVO_ID":"drv-9","PETICION":"900009","TS_IMPORT":"2026-12-10 06:30:00","ESTADO":"sin_emparejar","DETALLE":"sin fecha de toma","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_«id»","PATIENT_ID":"","ID_CAMA":"","FECHA":"2026-12-10","HORA":"","TURNO_KEY":"","PH":7.29,"PACO2":61,"PAO2":70,"HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":345,"LACTATO":"","HB":9.1,"HTO":"","PLAQUETAS":"","INR":"","K":2.9,"NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa sin hora.pdf","ARCHIVO_ID":"drv-10","PETICION":"900010","TS_IMPORT":"2026-12-10 06:30:00","ESTADO":"sin_emparejar","DETALLE":"sin hora de toma","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_«id»","PATIENT_ID":"","ID_CAMA":"","FECHA":"2026-12-10","HORA":"05:00","TURNO_KEY":"","PH":7.29,"PACO2":61,"PAO2":70,"HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":345,"LACTATO":"","HB":9.1,"HTO":"","PLAQUETAS":"","INR":"","K":2.9,"NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa5.pdf","ARCHIVO_ID":"drv-11","PETICION":"900011","TS_IMPORT":"2026-12-10 06:30:00","ESTADO":"reintentado","DETALLE":"emparejado en un reintento posterior","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_«id»","PATIENT_ID":"","ID_CAMA":"","FECHA":"","HORA":"","TURNO_KEY":"","PH":"","PACO2":"","PAO2":"","HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":"","LACTATO":"","HB":"","HTO":"","PLAQUETAS":"","INR":"","K":"","NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa vacio.pdf","ARCHIVO_ID":"drv-12","PETICION":"","TS_IMPORT":"2026-12-10 06:30:00","ESTADO":"sin_emparejar","DETALLE":"sin RUT legible","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_«id»","PATIENT_ID":"","ID_CAMA":"","FECHA":"2026-12-10","HORA":"21:30","TURNO_KEY":"","PH":7.29,"PACO2":61,"PAO2":70,"HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":345,"LACTATO":"","HB":9.1,"HTO":"","PLAQUETAS":"","INR":"","K":2.9,"NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa sin peticion.pdf","ARCHIVO_ID":"drv-13","PETICION":"","TS_IMPORT":"2026-12-10 06:30:00","ESTADO":"sin_emparejar","DETALLE":"RUT válido, pero ninguna cama ocupada ni egreso lo tiene registrado en esa fecha (revisar el RUT en la ficha de la cama)","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_«id»","PATIENT_ID":"pid-inventado-1","ID_CAMA":"1","FECHA":"2026-12-10","HORA":"21:30","TURNO_KEY":"2026-12-10-Noche","PH":7.29,"PACO2":61,"PAO2":70,"HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":345,"LACTATO":"","HB":9.1,"HTO":"","PLAQUETAS":"","INR":"","K":2.9,"NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa uno bis.pdf","ARCHIVO_ID":"drv-14","PETICION":"","TS_IMPORT":"2026-12-10 06:30:00","ESTADO":"ok","DETALLE":"","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_«id»","PATIENT_ID":"pid-inventado-1","ID_CAMA":"1","FECHA":"2026-12-11","HORA":"04:05","TURNO_KEY":"2026-12-10-Noche","PH":7.29,"PACO2":61,"PAO2":70,"HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":345,"LACTATO":"","HB":9.1,"HTO":"","PLAQUETAS":"","INR":"","K":2.9,"NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa1.pdf","ARCHIVO_ID":"drv-20","PETICION":"900020","TS_IMPORT":"2026-12-11 06:31:00","ESTADO":"ok","DETALLE":"","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_«id»","PATIENT_ID":"","ID_CAMA":"","FECHA":"2026-12-09","HORA":"10:00","TURNO_KEY":"","PH":7.29,"PACO2":61,"PAO2":70,"HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":345,"LACTATO":"","HB":9.1,"HTO":"","PLAQUETAS":"","INR":"","K":2.9,"NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa8.pdf","ARCHIVO_ID":"drv-21","PETICION":"900021","TS_IMPORT":"2026-12-11 06:31:00","ESTADO":"sin_emparejar","DETALLE":"RUT válido, pero ninguna cama ocupada ni egreso lo tiene registrado en esa fecha (revisar el RUT en la ficha de la cama)","LEUCOCITOS":""},
+        {"ID_GSA":"gsa_«id»","PATIENT_ID":"pid-inventado-5","ID_CAMA":"5","FECHA":"2026-12-10","HORA":"05:00","TURNO_KEY":"2026-12-09-Noche","PH":7.29,"PACO2":61,"PAO2":70,"HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":345,"LACTATO":"","HB":9.1,"HTO":"","PLAQUETAS":"","INR":"","K":2.9,"NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"gsa5.pdf","ARCHIVO_ID":"drv-11","PETICION":"900011","TS_IMPORT":"2026-12-11 06:31:00","ESTADO":"ok","DETALLE":"reintento","LEUCOCITOS":""}
+      ]
+    },
+    "propiedades": {}
+  }
+}

@@ -53,6 +53,7 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `MOVIL_PIMIENTA` | pimienta del PIN del celular (propia, no la de TENS); obligatoria si hay llave y `DEBUG` está apagado |
 | `MOVIL_EXIGIR_SESION` | `1` = toda acción del celular exige la sesión de `login`; apagado por defecto (la app de hoy no la manda) |
 | `MOVIL_PRIMER_PIN` | `temporal` (por defecto: el primer PIN exige el PIN temporal de `manage.py movil_pin_temporal`) o `libre` (como hoy) |
+| `RCE_GASES_LLAVE_HASH` | SHA-256 (hex) de la llave del importador de gases del laboratorio (`POST /rce/gases`, familia 2j); vacía = `PUERTA_CERRADA`; distinta de las demás llaves |
 
 ## Cuentas de coordinación (etapa 2, Tarea 4)
 Administrar se hace solo en `/coordinacion/` (diferencia 8), con una cuenta de Django que tenga el permiso
@@ -960,6 +961,70 @@ Decisiones de Manuel y Diego que **no** se cambiaron (quedan listadas en el PR):
 de otro (sin control de versión); ANULAR_EVENTO no pide motivo ni coordinación; la nota del turno va a
 NOTIFICACIONES.DETALLE en claro. Queda pendiente (la revisión lo nombró, no se pidió arreglarlo aquí): ANULAR_EVENTO
 no saca del timeline los hitos del evento anulado (como Diego).
+
+### Familia 2j: Gases (6 acciones)
+
+`rce/api/acciones/gases.py` (las 6 de `api.gs`), `rce/logica/gases.py` (porte de `svc_gsa.gs`, commit de Diego 499358a)
+y la puerta nueva del importador, `POST /rce/gases` (`rce/api/importador.py`). Paridad: `servidor/paridad/rce/2j/`
+(4 escenarios, 51 pasos; el oráculo corre el `gsaImportarDesdeTrigger` real con un Drive de mentira).
+
+**El importador reemplaza a Drive (diseño 6.6 y 6.8).** Lo determinista se portó 1:1 y está en paridad: leer los
+valores del TEXTO del informe (`gsaParsear`, con los valores en negrita duplicados y las etiquetas en otro renglón),
+emparejar por RUT (cama ocupada; si no, el egreso que contiene la fecha; con duda, «sin emparejar»), el turno
+(`turnoLogicoServidor`), no cargar dos veces la misma petición, el reintento de la bandeja y el aviso del buzón. Lo que
+NO se portó: leer la carpeta, convertir el PDF a texto y mover el PDF. Eso lo hace un Apps Script chico de la cuenta
+de Diego (todavía no escrito; no vive en este repo): a las 06:30 junta los PDF de la entrada y después los de «sin
+emparejar» (a lo más 40), les saca el texto como hoy y manda `{llave, informes: [{archivo, archivoId, texto | error}]}`
+a `POST /rce/gases`; la respuesta es la de Diego más `archivos: [{archivoId, destino}]` (`copiados`, `sin emparejar` o
+'' = no moverlo), que el Apps Script aplica. La corrida de paridad hace justo eso (regla `importador_de_gases`).
+
+**Llave:** `RCE_GASES_LLAVE_HASH` (SHA-256 en hex de la llave del importador; la carga Manuel en el `.env`). Sin ella la
+puerta responde `PUERTA_CERRADA`; llave equivocada, `NO_AUTORIZADO` sin escribir nada. Solo sirve para esta puerta y
+esta puerta solo escribe GSA_IMPORTADAS, su aviso en NOTIFICACIONES y su fila de AUDIT_LOG (`importador-gases`). El
+arranque se niega si es igual a la del celular, la de estación o la de TENS. Comparte el límite por origen y el tope
+de cuerpo de `/rce/api`.
+
+**RUT.** El RUT del informe nunca se guarda ni se escribe en logs, TIMELINE, NOTIFICACIONES ni AUDIT_LOG (prueba
+dedicada). Para emparejar se buscan las filas por `x_huella_rut` (la huella con llave de la etapa 2) y entre esas se
+compara el RUT descifrado con `_rutNormal` de Diego, así que el resultado es exactamente el suyo (un «011.111.111-1»
+no calza con «11.111.111-1», como en Apps Script, aunque la huella sí los junte).
+
+**Diferencias deliberadas y endurecimientos (también en el PR):**
+1. GSA_IMPORTAR desde el botón 🧪 responde NO_ENCONTRADO con la explicación (como GET_DOCUMENTOS): la pantalla ya no lee
+   Drive (escenario 2j/04).
+2. La fila de AUDIT_LOG de cada corrida dice `importador-gases` en vez de `trigger` (escenario 2j/01).
+3. Toda la corrida va bajo el candado y es todo o nada: si una escritura falla, no queda ninguna fila ni aviso, el
+   importador no mueve ningún PDF y AUDIT_LOG anota `ERROR …`. Diego atrapaba el error archivo por archivo y seguía.
+   Un PDF que el Apps Script no pudo convertir llega como `error` y queda en `errores`, sin moverse, como en Diego.
+4. Si es reintento lo decide la base, no la carpeta: un `archivoId` con fila «sin_emparejar» es reintento (no se anota
+   otra fila); uno cuyas filas ya no están sin emparejar (asignado o descartado en la bandeja, o emparejado en una
+   corrida cuya respuesta se perdió) va a «copiados» sin escribir nada y cuenta en `repetidos`. En Diego
+   ASIGNAR/DESCARTAR movían el PDF en Drive; aquí no hay Drive, así que el importador lo saca de la bandeja la próxima
+   vez.
+5. GSA_PEGAR y GSA_ASIGNAR: la cama y su paciente se leen bajo el candado; si la pantalla manda `patientId` y no es el
+   de la cama, rechazo VALIDACION sin escribir. Fecha imposible («2026-02-30») u hora imposible («25:10», «24:00») son
+   VALIDACION (Diego solo miraba la forma y guardaba el turno mal calculado). En GSA_PEGAR un valor booleano, lista u
+   objeto es VALIDACION (en Diego `Number(true)` es 1 y `Number([7])` es 7).
+6. Topes (`rce.api.topes`): `idCama` ≤ 20, `idGsa` ≤ 80, `patientId` ≤ 80, `fecha` ≤ 30, `hora` ≤ 10, `motivo` ≤ 500
+   (se guarda cortado a 120, como Diego), cada valor pegado ≤ 40; `patientId`, `fecha`, `hora` y `motivo` solo texto.
+   GET_GSA_DIA: `pids` tiene que ser lista (de a lo más 200, sin objetos ni booleanos): en Diego otra cosa era INTERNO.
+   Importador: a lo más 40 informes, `texto` ≤ 200 000, `archivo`, `archivoId` y `error` ≤ 300; `archivoId` obligatorio.
+7. GET_GSA_DIA entrega valores de laboratorio por paciente: deja los episodios en el registro de accesos (6.3).
+   GET_GSA_PENDIENTES no (sus filas no están unidas a ningún paciente).
+
+**Comportamientos de Diego portados tal cual (para que él decida):**
+- Un reintento cuyo informe trae una petición que ya quedó «ok» por otro camino cuenta como repetido y va a «copiados»,
+  pero su fila vieja «sin_emparejar» se queda en la bandeja.
+- GSA_ASIGNAR guarda `ID_CAMA` tal como lo manda la pantalla; GSA_PEGAR no valida rangos clínicos (un pH de 70 entra).
+- El nombre del archivo PDF se guarda en ARCHIVO (Diego los nombra por cama, «gsa7.pdf»); si el laboratorio los nombrara
+  con el nombre del paciente, quedaría ahí.
+- Las expresiones del lector usan `\s` y `\b` de JavaScript (definidos a mano en Python); dos diferencias que no se
+  portaron por ínfimas: `^` con bandera m de JS también parte tras U+2028/U+2029, y la ventana de 60 caracteres tras una
+  fecha se cuenta en puntos de código (la de 160 tras una etiqueta sí va en unidades UTF-16, como JS).
+
+**Qué no se verificó:** el Apps Script chico (no existe todavía) ni el texto real que devuelve Drive con un PDF real
+del laboratorio (los informes de la paridad son inventados, armados con los formatos que describen los comentarios de
+Diego); MariaDB local (corre en CI).
 
 ## Diferencias deliberadas con Logica.gs
 1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).

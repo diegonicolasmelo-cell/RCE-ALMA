@@ -1,0 +1,468 @@
+"""Corredor de paridad del bloque 1: repite contra Django cada escenario de `servidor/paridad/movil/escenarios/` y
+compara con lo que grabó el oráculo (el código de Diego en Node, `scripts/movil-oraculo.cjs`).
+
+Uso: `esc, grab = cargar(nombre)`; `with corrida(esc, ajustes) as ctx:` `sembrar(ctx)`, `ejecutar(ctx, cliente)`,
+`volcar_final(ctx, cliente)`, y `comparar(grabado, obtenido, diferencias)`.
+
+Las reglas con que una cosa de Apps Script equivale a otra de Django están en `REGLAS` (nombre → motivo) y se
+aplican aquí, a la vista; las diferencias de un escenario puntual, en `servidor/paridad/movil/diferencias.json`."""
+import copy
+import hashlib
+import json
+import re
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from django.contrib.auth.hashers import check_password, make_password
+from django.db import OperationalError
+
+from movil import editor
+from movil.models import Credencial
+from rce import esquema
+from rce.logica import candado, ids, js, repo
+from rce.traslado.conversion import es_vacia
+from tens import reloj
+
+CARPETA = Path(__file__).resolve().parents[2] / "paridad" / "movil"
+ZONA = ZoneInfo("America/Santiago")
+HOJAS_MOVIL = ("MOVIL_EPISODIOS", "MOVIL_CONTROLES", "MOVIL_EVENTOS", "MOVIL_APK", "MOVIL_REFERENCIA",
+               "MOVIL_USUARIOS", "MOVIL_AUDITORIA", "MOVIL_PENDIENTES_RCE")
+HOJAS_RCE = ("KAPTUS_CONTROLES", "KAPTUS_EVENTOS", "CAMAS_ESTADO", "ARCHIVO_PACIENTES", "VENTILADORES",
+             "MOVIMIENTOS_VM", "CHECK_EQUIPOS", "AUDIT_LOG")
+# Propiedades del script que en Django son ajustes del .env (o no existen): no se comparan como propiedades.
+PROPIEDADES_LLAVE = {"MOVIL_APP_TOKEN_HASH": "MOVIL_LLAVE_HASH", "MOVIL_STATION_TOKEN_HASH": "MOVIL_LLAVE_ESTACION_HASH"}
+PROPIEDADES_LEGADAS = {"MOVIL_APP_TOKEN": "MOVIL_LLAVE_HASH", "MOVIL_STATION_TOKEN": "MOVIL_LLAVE_ESTACION_HASH"}
+
+REGLAS = {
+    "llaves_en_el_env": "MOVIL_APP_TOKEN_HASH / MOVIL_STATION_TOKEN_HASH (o las legadas en claro, por su SHA-256) son "
+                        "MOVIL_LLAVE_HASH / MOVIL_LLAVE_ESTACION_HASH del .env; MOVIL_PIN_PEPPER es MOVIL_PIMIENTA.",
+    "registro_de_llaves_es_cargar_el_env": "un registrarLlaves/registrarEstacion que el oráculo acepta equivale a que "
+                                           "Manuel cargue esa huella en el .env: el corredor la aplica tras el paso "
+                                           "(Django responde REGISTRO_CERRADO, diferencia declarada).",
+    "enlace_sin_llave": "sin KAPTUS_SERVIDOR_TOKEN el enlace está apagado: en Django, CONFIG KAPTUS_ENLACE_ACTIVO "
+                        "vale TRUE solo si el escenario lo enciende Y tiene esa propiedad.",
+    "secretos_no_son_propiedades": "en `final.propiedades` solo se comparan las propiedades de datos "
+                                   "(esquema.propiedad_se_traslada); llaves, pimientas, Pulse y el registro de llaves no.",
+    "pin_en_credencial": "sal/hashPin de MOVIL_USUARIOS se comparan como «tiene PIN y cuál de los del escenario»: en "
+                         "Django salen de movil.Credencial.",
+    "login_con_sesion": "un login correcto de Django trae además `sesion` y `vence`: se quitan antes de comparar.",
+    "error_interno_sin_detalle": "el `detalle` de ERROR_INTERNO del oráculo no se compara (Django no lo devuelve).",
+    "editor_sin_equivalente": "mov_abrirRegistroLlaves no existe en Django (el registro está cerrado): el paso responde "
+                              "igual que el oráculo y no hace nada.",
+    "hoja_movil_ausente": "una hoja MOVIL_* que el escenario no crea (sinHojasMovil) existe siempre en Django: no se "
+                          "compara su volcado.",
+    "ids_al_azar": "uuid y uid de Django salen de un generador IDSIMnnnnZ y se enmascaran como «id», igual que el oráculo.",
+    "reloj_fijo": "dentro de un paso la hora es fija (tens.reloj.ahora devuelve la hora del escenario), como el SIM.",
+}
+
+_ID = re.compile(r"IDSIM\d{4,}Z")
+_AUD = re.compile(r"\bAUD_\d{10,}_[0-9A-Z]*")
+
+
+class IdsSim(ids.Azar):
+    """Ids como los del simulador de Diego (IDSIM0001Z…), para enmascararlos con la misma regla."""
+
+    def __init__(self):
+        self.n = 0
+
+    def _sig(self):
+        self.n += 1
+        return f"IDSIM{self.n:04d}Z"
+
+    def uuid(self):
+        return self._sig()
+
+    def letras(self, n):
+        return self._sig()
+
+
+# ---------------------------------------------------------------------------
+# Escenarios
+# ---------------------------------------------------------------------------
+
+def _leer(carpeta: str, nombre: str) -> dict:
+    return json.loads((CARPETA / carpeta / f"{nombre}.json").read_text(encoding="utf-8"))
+
+
+def _fusionar(base: dict, hijo: dict) -> dict:
+    """Herencia como el grabador: config/propiedades/llaves por clave; siembra concatenando por hoja; pasos de la
+    base primero; el resto, el del hijo."""
+    out = copy.deepcopy(base)
+    for k, v in hijo.items():
+        if k in ("config", "propiedades", "llaves", "llavesBajada"):
+            out[k] = {**out.get(k, {}), **v}
+        elif k == "siembra":
+            s = out.setdefault("siembra", {})
+            for hoja, filas in v.items():
+                s[hoja] = s.get(hoja, []) + filas
+        elif k == "pasos":
+            out["pasos"] = out.get("pasos", []) + v
+        else:
+            out[k] = v
+    return out
+
+
+def cargar(nombre: str) -> tuple:
+    esc = _leer("escenarios", nombre)
+    while esc.get("hereda"):
+        base = _leer("escenarios", esc.pop("hereda"))
+        esc = _fusionar(base, esc)
+    return esc, _leer("grabaciones", nombre)
+
+
+def nombres() -> list:
+    return sorted(p.stem for p in (CARPETA / "escenarios").glob("[0-9]*.json"))
+
+
+def grabaciones() -> list:
+    return sorted(p.stem for p in (CARPETA / "grabaciones").glob("*.json"))
+
+
+def diferencias(nombre: str) -> list:
+    archivo = CARPETA / "diferencias.json"
+    return json.loads(archivo.read_text(encoding="utf-8")).get(nombre, []) if archivo.exists() else []
+
+
+# ---------------------------------------------------------------------------
+# Corrida
+# ---------------------------------------------------------------------------
+
+class Ctx:
+    def __init__(self, esc, ajustes):
+        self.esc, self.ajustes = esc, ajustes
+        self.llaves = dict(esc.get("llaves", {}))
+        self.reloj = {"fecha": "2026-07-01", "hora": "10:00", **(esc.get("reloj") or {})}
+        self.config = {"NUM_CAMAS": "12", **esc.get("config", {})}
+        self.token_enlace = False
+        self.fallas, self.intentos = set(), 0
+        self.props_llave = {}
+        self.acepto_registro = False
+
+    def ahora(self) -> datetime:
+        hora = self.reloj["hora"] + (":00" if len(self.reloj["hora"]) == 5 else "")
+        return datetime.fromisoformat(f"{self.reloj['fecha']}T{hora}").replace(tzinfo=ZONA)
+
+
+@contextmanager
+def corrida(esc: dict, ajustes):
+    """Reloj fijo, ids del simulador y candado con fallas inyectables durante la corrida."""
+    ctx = Ctx(esc, ajustes)
+    ahora_real, tomar_real = reloj.ahora, candado._tomar
+
+    def tomar(nombre, espera_s):
+        ctx.intentos += 1
+        if ctx.intentos in ctx.fallas:
+            raise OperationalError("database is locked")
+        return tomar_real(nombre, espera_s)
+
+    reloj.ahora = lambda: ctx.ahora()
+    candado._tomar = tomar
+    ids.fijar(IdsSim())
+    try:
+        yield ctx
+    finally:
+        reloj.ahora, candado._tomar = ahora_real, tomar_real
+        ids.fijar(None)
+
+
+def sustituir(v, ctx: Ctx):
+    if isinstance(v, list):
+        return [sustituir(x, ctx) for x in v]
+    if isinstance(v, dict):
+        if "@repetir" in v:
+            plantilla = json.dumps(v["plantilla"], ensure_ascii=False)
+            return [sustituir(json.loads(plantilla.replace("{n}", f"{i:04d}")), ctx) for i in range(1, v["@repetir"] + 1)]
+        return {k: sustituir(x, ctx) for k, x in v.items()}
+    if not isinstance(v, str) or not v.startswith("@"):
+        return v
+    if m := re.fullmatch(r"@huella:([A-Za-z0-9_]+)", v):
+        return hashlib.sha256(ctx.llaves.get(m[1], "").encode()).hexdigest()
+    if m := re.fullmatch(r"@pidCama:(\d+)", v):
+        cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", m[1]) or {}
+        return js.texto(cama.get("PATIENT_ID", ""))
+    if m := re.fullmatch(r"@largo:(\d+)", v):
+        return "x" * int(m[1])
+    if (m := re.fullmatch(r"@([A-Za-z0-9_]+)", v)) and m[1] in ctx.llaves:
+        return ctx.llaves[m[1]]
+    return v
+
+
+def _escribir_config(ctx: Ctx) -> None:
+    """La hoja CONFIG de Django = la del oráculo, con la regla `enlace_sin_llave`."""
+    repo.borrar_filas("CONFIG", [f for f, _ in repo.leer_con_fila("CONFIG")])
+    valores = dict(ctx.config)
+    if js.recortar(valores.get("KAPTUS_ENLACE_ACTIVO", "FALSE")).upper() == "TRUE" and not ctx.token_enlace:
+        valores["KAPTUS_ENLACE_ACTIVO"] = "FALSE"
+    for clave, valor in valores.items():
+        repo.insertar("CONFIG", {"CLAVE": clave, "VALOR": valor})
+
+
+def _propiedades(props: dict, ctx: Ctx) -> None:
+    from rce.logica import config
+    for clave, valor in props.items():
+        valor = None if valor is None else sustituir(valor, ctx)
+        if clave in PROPIEDADES_LLAVE or clave in PROPIEDADES_LEGADAS:
+            ctx.props_llave[clave] = valor
+        elif clave == "MOVIL_PIN_PEPPER":
+            ctx.ajustes.MOVIL_PIMIENTA = valor or ""
+        elif clave == "KAPTUS_SERVIDOR_TOKEN":
+            ctx.token_enlace = bool(valor)
+        elif esquema.propiedad_se_traslada(clave):
+            if valor is None:
+                config.borrar_propiedad(clave)
+            else:
+                config.fijar_propiedad(clave, valor, ctx.ahora())
+    _aplicar_llaves(ctx)
+    _escribir_config(ctx)
+
+
+def _aplicar_llaves(ctx: Ctx) -> None:
+    """Regla llaves_en_el_env: la huella; si no hay, la de la llave legada en claro (como mov_tokenValido)."""
+    for huella, legada in (("MOVIL_APP_TOKEN_HASH", "MOVIL_APP_TOKEN"), ("MOVIL_STATION_TOKEN_HASH", "MOVIL_STATION_TOKEN")):
+        valor = ctx.props_llave.get(huella)
+        if not valor and ctx.props_llave.get(legada):
+            valor = hashlib.sha256(ctx.props_llave[legada].encode()).hexdigest()
+        setattr(ctx.ajustes, PROPIEDADES_LLAVE[huella], (valor or "").lower())
+
+
+def _sembrar_filas(siembra: dict, ctx: Ctx) -> None:
+    for hoja, filas in (siembra or {}).items():
+        for f in filas:
+            f = dict(f)
+            if hoja == "MOVIL_USUARIOS" and "pin" in f:
+                pin = js.texto(f.pop("pin"))
+                Credencial.objects.update_or_create(
+                    correo=js.recortar(js.texto(f.get("correo", ""))).lower(),
+                    defaults={"pin_hash": make_password(pin + ctx.ajustes.MOVIL_PIMIENTA)})
+            if hoja.startswith("MOVIL_") and "registro" in f:
+                r = f["registro"]
+                f = {"id": r.get("id"), "episodioId": js.o(r.get("episodioId"), ""),
+                     "registradoEn": js.o(r.get("registradoEn"), ""), "json": js.stringify(r)}
+            for col in ("json", "dato"):
+                if isinstance(f.get(col), (dict, list)):
+                    f[col] = js.stringify(f[col])
+            if hoja == "CAMAS_ESTADO":
+                fila = repo.buscar_fila(hoja, "ID_CAMA", f.get("ID_CAMA"))
+                if fila is not None:
+                    repo.escribir_fila(hoja, fila, {**repo.leer_fila(hoja, fila), **f})
+                    continue
+            repo.insertar(hoja, {k: v for k, v in f.items() if not es_vacia(v)})
+
+
+def sembrar(ctx: Ctx) -> None:
+    esc = ctx.esc
+    ctx.ajustes.MOVIL_LLAVE_HASH = ""
+    ctx.ajustes.MOVIL_LLAVE_ESTACION_HASH = ""
+    ctx.ajustes.MOVIL_PIMIENTA = ""
+    ctx.ajustes.MOVIL_EXIGIR_SESION = False
+    for i in range(1, (esc.get("camas") or int(ctx.config["NUM_CAMAS"])) + 1):
+        repo.insertar("CAMAS_ESTADO", {"ID_CAMA": str(i), "OCUPADA": False})
+    _propiedades(esc.get("propiedades", {}), ctx)
+    _sembrar_filas(esc.get("siembra"), ctx)
+
+
+def _post(cliente, texto: str) -> dict:
+    return cliente.post("/movil/exec", data=texto, content_type="text/plain;charset=utf-8").json()
+
+
+def _get(cliente, parametros: dict) -> dict:
+    return cliente.get("/movil/exec", {k: js.texto(v) for k, v in parametros.items()}).json()
+
+
+def ejecutar_paso(paso: dict, ctx: Ctx, cliente):
+    if paso.get("reloj"):
+        ctx.reloj.update(paso["reloj"])
+    ctx.intentos, ctx.fallas = 0, set(paso.get("candadoFalla", []))
+    try:
+        if "sembrar" in paso:
+            _sembrar_filas(paso["sembrar"], ctx)
+            return {"_sembrado": list(paso["sembrar"])}
+        if "config" in paso:
+            ctx.config.update(paso["config"])
+            _escribir_config(ctx)
+            return {"_config": paso["config"]}
+        if "propiedades" in paso:
+            _propiedades(paso["propiedades"], ctx)
+            return {"_propiedades": list(paso["propiedades"])}
+        if "editor" in paso:
+            if paso["editor"] == "mov_limpiarTodoCONFIRMAR":
+                return {"_editor": paso["editor"], "devuelve": editor.limpiar_todo(ctx.ahora())}
+            if paso["editor"] == "mov_reenviarPendientesRce":
+                from movil import enlace
+                enlace.reenviar_al_rce([], ctx.ahora())  # mov_reenviarPendientesRce no devuelve nada
+                return {"_editor": paso["editor"], "devuelve": None}
+            return {"_editor": paso["editor"], "devuelve": None}  # regla editor_sin_equivalente
+        if "postCrudo" in paso:
+            return _post(cliente, js.texto(paso["postCrudo"]))
+        if "post" in paso:
+            cuerpo = sustituir(paso["post"], ctx)
+            r = _post(cliente, js.stringify(cuerpo))
+            _registro_es_env(cuerpo, ctx)
+            return r
+        if "get" in paso:
+            return _get(cliente, sustituir(paso["get"], ctx))
+        raise ValueError("paso sin acción")
+    finally:
+        ctx.fallas = set()
+
+
+def _registro_es_env(cuerpo, ctx: Ctx) -> None:
+    """Regla `registro_de_llaves_es_cargar_el_env`: si el paso grabado lo aceptó, se carga la huella en el .env."""
+    if not isinstance(cuerpo, dict) or not ctx.acepto_registro:
+        return
+    if cuerpo.get("accion") == "registrarLlaves":
+        app, est = cuerpo.get("huellaApp"), cuerpo.get("huellaEstacion")
+    elif cuerpo.get("accion") == "registrarEstacion":
+        app, est = None, cuerpo.get("huella")
+    else:
+        return
+    if app:
+        ctx.props_llave["MOVIL_APP_TOKEN_HASH"] = app
+    if est:
+        ctx.props_llave["MOVIL_STATION_TOKEN_HASH"] = est
+    _aplicar_llaves(ctx)
+
+
+def ejecutar(ctx: Ctx, cliente, grabados: "list | None" = None) -> list:
+    respuestas = []
+    for i, paso in enumerate(ctx.esc.get("pasos", [])):
+        ctx.acepto_registro = bool(grabados and grabados[i].get("respuesta", {}).get("ok") is True)
+        respuestas.append(ejecutar_paso(paso, ctx, cliente))
+    return respuestas
+
+
+# ---------------------------------------------------------------------------
+# Final
+# ---------------------------------------------------------------------------
+
+def _volcar_rce(hoja: str) -> list:
+    columnas = [c.nombre for c in esquema.hoja(hoja).columnas]
+    return [{c: celdas.get(c, "") for c in columnas} for celdas in repo.leer(hoja)]
+
+
+def _pines(esc: dict) -> list:
+    pines = [js.texto(u["pin"]) for u in esc.get("siembra", {}).get("MOVIL_USUARIOS", []) if "pin" in u]
+    for p in esc.get("pasos", []):
+        c = p.get("post") if isinstance(p.get("post"), dict) else {}
+        pines += [c[k] for k in ("pin", "pinNuevo", "pinActual") if isinstance(c.get(k), str)]
+    return list(dict.fromkeys(pines))
+
+
+def _volcar_movil(hoja: str, ctx: Ctx):
+    if hoja in ctx.esc.get("sinHojasMovil", []):
+        return None  # regla hoja_movil_ausente
+    if hoja not in esquema.hojas():
+        return []  # MOVIL_PENDIENTES_RCE: la cola llega con el enlace (tarea 1.4); hoy no tiene tabla
+    columnas = [c.nombre for c in esquema.hoja(hoja).columnas if c.nombre != "admin"]  # admin: no la crea Diego
+    filas = repo.leer(hoja)
+    if hoja != "MOVIL_USUARIOS":
+        return [{c: celdas.get(c, "") for c in columnas} for celdas in filas]
+    salida = []
+    for celdas in filas:
+        o = {c: celdas.get(c, "") for c in columnas}
+        cred = Credencial.objects.filter(correo=js.recortar(js.texto(celdas.get("correo", ""))).lower()).first()
+        if cred and cred.pin_hash:  # regla pin_en_credencial
+            pin = next((p for p in _pines(ctx.esc) if check_password(p + ctx.ajustes.MOVIL_PIMIENTA, cred.pin_hash)), None)
+            o["sal"], o["hashPin"] = "«sal»", (f"«hash:{pin}»" if pin is not None else "«hash»")
+        salida.append(o)
+    return salida
+
+
+def volcar_final(ctx: Ctx, cliente) -> dict:
+    from rce.models import PropiedadScript
+    esc = ctx.esc
+    lb = {"app": "app", "estacion": "estacion", **esc.get("llavesBajada", {})}
+    app, est = ctx.llaves.get(lb["app"], ""), ctx.llaves.get(lb["estacion"], "")
+    camas = [n for n in (js.entero(c) for _, c in repo.columna("CAMAS_ESTADO", "ID_CAMA")) if n and n > 0]
+    ctx.intentos, ctx.fallas = 0, set()
+    bajada = {
+        "leer": _get(cliente, {"token": app, "desde": ""}),
+        "dotacion": _get(cliente, {"token": app, "recurso": "dotacion"}),
+        "historias": _post(cliente, js.stringify({"accion": "historias", "token": app, "camas": camas})),
+        "inventario": _post(cliente, js.stringify({"accion": "inventario", "token": app})),
+        "referencia": _get(cliente, {"token": est, "recurso": "referencia"}),
+    }
+    hojas = {h: _volcar_movil(h, ctx) for h in HOJAS_MOVIL}
+    hojas.update({h: _volcar_rce(h) for h in HOJAS_RCE})
+    iniciales = {k: sustituir(v, ctx) for k, v in esc.get("propiedades", {}).items() if esquema.propiedad_se_traslada(k)}
+    actuales = dict(PropiedadScript.objects.using("rce").values_list("clave", "valor"))
+    propiedades = {k: actuales.get(k) for k in sorted(set(iniciales) | set(actuales)) if actuales.get(k) != iniciales.get(k)}
+    return {"hojas": hojas, "propiedades": propiedades, "vistaRce": None, "bajada": bajada}
+
+
+# ---------------------------------------------------------------------------
+# Comparación
+# ---------------------------------------------------------------------------
+
+def enmascarar(v):
+    return json.loads(_AUD.sub("«id»", _ID.sub("«id»", json.dumps(v, ensure_ascii=False))))
+
+
+def normalizar_respuesta(grabada, obtenida) -> tuple:
+    """Reglas login_con_sesion y error_interno_sin_detalle."""
+    g, o = copy.deepcopy(grabada), copy.deepcopy(obtenida)
+    if isinstance(g, dict) and g.get("error") == "ERROR_INTERNO":
+        g.pop("detalle", None)
+    if isinstance(o, dict) and isinstance(g, dict) and o.get("ok") is True and "sesion" in o and "sesion" not in g:
+        o.pop("sesion", None)
+        o.pop("vence", None)
+    return g, enmascarar(o)
+
+
+def _iguales(a, b) -> bool:
+    if isinstance(a, bool) or isinstance(b, bool):
+        return type(a) is type(b) and a == b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return a == b
+    return type(a) is type(b) and a == b
+
+
+def _dif(a, b, ruta: str, out: list) -> None:
+    if isinstance(a, dict) and isinstance(b, dict):
+        for k in list(a) + [k for k in b if k not in a]:
+            if k not in a or k not in b:
+                out.append((f"{ruta}.{k}" if ruta else k, a.get(k, "<falta>"), b.get(k, "<falta>")))
+            else:
+                _dif(a[k], b[k], f"{ruta}.{k}" if ruta else k, out)
+    elif isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            out.append((f"{ruta}.length", len(a), len(b)))
+        for i, (x, y) in enumerate(zip(a, b)):
+            _dif(x, y, f"{ruta}[{i}]", out)
+    elif not _iguales(a, b):
+        out.append((ruta, a, b))
+
+
+def _valor(v, ruta: str):
+    for parte in re.findall(r"[^.\[\]]+|\[\d+\]", ruta):
+        if parte.startswith("["):
+            v = v[int(parte[1:-1])] if isinstance(v, list) and int(parte[1:-1]) < len(v) else None
+        else:
+            v = v.get(parte) if isinstance(v, dict) else None
+    return v
+
+
+def comparar(grabado, obtenido, declaradas=(), paso=None) -> list:
+    """Diferencias no declaradas, como textos legibles. `declaradas`: [{paso, ruta, motivo, esperadoDjango?}]; una
+    declaración cubre su ruta y todo lo que cuelga de ella (`ruta: ""` = la respuesta entera)."""
+    crudas = []
+    _dif(grabado, obtenido, "", crudas)
+    vistas = [d for d in declaradas if d.get("paso") == paso]
+    salida = []
+    for ruta, a, b in crudas:
+        d = next((d for d in vistas if ruta == d["ruta"] or ruta.startswith(d["ruta"] + ".") or
+                  ruta.startswith(d["ruta"] + "[") or d["ruta"] == ""), None)
+        if d is not None and ("esperadoDjango" not in d or _iguales_prof(_valor(obtenido, d["ruta"]) if d["ruta"] else
+                                                                         obtenido, d["esperadoDjango"])):
+            continue
+        salida.append(f"paso {paso} · {ruta or '(raíz)'}: oráculo {json.dumps(a, ensure_ascii=False)[:160]} ≠ "
+                      f"Django {json.dumps(b, ensure_ascii=False)[:160]}")
+    return salida
+
+
+def _iguales_prof(a, b) -> bool:
+    out = []
+    _dif(a, b, "", out)
+    return not out

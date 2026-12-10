@@ -1,0 +1,152 @@
+{
+ "01_puerta_llaves": [
+  {
+   "paso": 10,
+   "ruta": "",
+   "motivo": "GET sin token ni recurso: Django no sirve la página de Apps Script, responde PUERTA_CERRADA (diferencia 3).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "PUERTA_CERRADA"
+   }
+  },
+  {
+   "paso": 15,
+   "ruta": "",
+   "motivo": "registrarLlaves/registrarEstacion siempre REGISTRO_CERRADO: las llaves van al .env (decisión 3, diferencia 4).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "REGISTRO_CERRADO"
+   }
+  },
+  {
+   "paso": 16,
+   "ruta": "",
+   "motivo": "registrarLlaves/registrarEstacion siempre REGISTRO_CERRADO: las llaves van al .env (decisión 3, diferencia 4).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "REGISTRO_CERRADO"
+   }
+  },
+  {
+   "paso": 17,
+   "ruta": "",
+   "motivo": "registrarLlaves/registrarEstacion siempre REGISTRO_CERRADO: las llaves van al .env (decisión 3, diferencia 4).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "REGISTRO_CERRADO"
+   }
+  },
+  {
+   "paso": 18,
+   "ruta": "",
+   "motivo": "registrarLlaves/registrarEstacion siempre REGISTRO_CERRADO: las llaves van al .env (decisión 3, diferencia 4).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "REGISTRO_CERRADO"
+   }
+  },
+  {
+   "paso": 23,
+   "ruta": "",
+   "motivo": "registrarLlaves/registrarEstacion siempre REGISTRO_CERRADO: las llaves van al .env (decisión 3, diferencia 4).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "REGISTRO_CERRADO"
+   }
+  },
+  {
+   "paso": 24,
+   "ruta": "",
+   "motivo": "registrarLlaves/registrarEstacion siempre REGISTRO_CERRADO: las llaves van al .env (decisión 3, diferencia 4).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "REGISTRO_CERRADO"
+   }
+  },
+  {
+   "paso": 31,
+   "ruta": "",
+   "motivo": "Pulse no existe en Django todavía (bloque 3): un POST que no es del celular responde PUERTA_CERRADA (diferencia 2).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "PUERTA_CERRADA"
+   }
+  },
+  {
+   "paso": 32,
+   "ruta": "",
+   "motivo": "Pulse no existe en Django todavía (bloque 3): un POST que no es del celular responde PUERTA_CERRADA (diferencia 2).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "PUERTA_CERRADA"
+   }
+  },
+  {
+   "paso": 33,
+   "ruta": "",
+   "motivo": "Pulse no existe en Django todavía (bloque 3): un POST que no es del celular responde PUERTA_CERRADA (diferencia 2).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "PUERTA_CERRADA"
+   }
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.MOVIL_AUDITORIA",
+   "motivo": "Sin registro de llaves no hay auditoría «llaves_registradas» (diferencia 4).",
+   "esperadoDjango": [
+    {
+     "registradoEn": "2026-07-01T14:05:00.000Z",
+     "usuario": "ana.prueba@inventado.test",
+     "accion": "login",
+     "detalle": ""
+    }
+   ]
+  }
+ ],
+ "02_puerta_llave_legada": [
+  {
+   "paso": 4,
+   "ruta": "",
+   "motivo": "registrarLlaves/registrarEstacion siempre REGISTRO_CERRADO: las llaves van al .env (decisión 3, diferencia 4).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "REGISTRO_CERRADO"
+   }
+  }
+ ],
+ "04_sincronizar_apagado": [
+  {
+   "paso": "final",
+   "ruta": "hojas.MOVIL_EPISODIOS",
+   "motivo": "Una sola transacción: un lote que falla a medias no deja nada escrito (diferencia 8). El lote de 201 controles no deja su episodio."
+  },
+  {
+   "paso": "final",
+   "ruta": "bajada.leer.episodios",
+   "motivo": "Una sola transacción: un lote que falla a medias no deja nada escrito (diferencia 8). El lote de 201 controles no deja su episodio."
+  }
+ ],
+ "16_referencia": [
+  {
+   "paso": 8,
+   "ruta": "referencias[2]",
+   "motivo": "Una sola transacción: un lote que falla a medias no deja nada escrito (diferencia 8). El DATO_NO_CIFRADO no deja la actualización de ep-ref-0002."
+  },
+  {
+   "paso": 13,
+   "ruta": "referencias[0]",
+   "motivo": "Una sola transacción: un lote que falla a medias no deja nada escrito (diferencia 8)."
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.MOVIL_REFERENCIA[0]",
+   "motivo": "Una sola transacción: un lote que falla a medias no deja nada escrito (diferencia 8)."
+  },
+  {
+   "paso": "final",
+   "ruta": "bajada.referencia.referencias[0]",
+   "motivo": "Una sola transacción: un lote que falla a medias no deja nada escrito (diferencia 8)."
+  }
+ ]
+}

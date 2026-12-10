@@ -18,6 +18,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.db import transaction
 
 from rce.logica import fechas, js
+from rce.logica.candado import bajo_candado
 from tens.formato import iso, largo_utf16
 from tens.servicio import acceso, limite
 
@@ -188,7 +189,8 @@ def definir_pin(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
     if texto_nuevo is None:
         return {"ok": False, "error": "PIN_DEMASIADO_CORTO"}
     nuevo_hash = make_password(texto_nuevo + _pimienta())  # lento a propósito: fuera de la transacción
-    with transaction.atomic():
+    # waitLock(20000) de hoy: sin candado lanza (→ ERROR_INTERNO), igual que en Apps Script.
+    with bajo_candado("movil", 20), transaction.atomic():
         cred, _ = Credencial.objects.select_for_update().get_or_create(correo=correo)
         espera = _bloqueo_restante(cred, ahora)
         actual_errado = bool(cred.pin_hash) and not _pin_correcto(cuerpo.get("pinActual"), cred.pin_hash)

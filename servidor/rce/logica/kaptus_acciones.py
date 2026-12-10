@@ -126,6 +126,16 @@ def _interruptor(clave: str, por_defecto: str) -> bool:
     return js.recortar(js.texto(js.o(config.valor(clave, por_defecto), por_defecto))).upper() != "FALSE"
 
 
+def _paciente_al_celular(nombre, edad, rut) -> dict:
+    """`paciente` de la respuesta de ingreso con los interruptores de historias (revisión G1, decisión tomada sin
+    preguntar): nombre y edad solo con KAPTUS_NOMBRES_CELULAR, RUT solo con KAPTUS_RUT_CELULAR (sin la fila,
+    apagado). El nombre provisorio «Sin nombre · cama N» no es identidad y sale siempre. Diego los devuelve siempre."""
+    con_nombres = _interruptor("KAPTUS_NOMBRES_CELULAR", NOMBRES_CELULAR_POR_DEFECTO)
+    con_rut = _interruptor("KAPTUS_RUT_CELULAR", RUT_CELULAR_POR_DEFECTO)
+    return {"nombre": nombre if con_nombres or js.texto(nombre).startswith(KAPTUS_SIN_NOMBRE) else "",
+            "edad": edad if con_nombres else None, "rut": rut if con_rut else ""}
+
+
 def historias_entrega(cuerpo, *, ahora) -> dict:
     """kaptusHistoriasEntrega: historia, pendientes y plan de la última evolución, nombres/RUT según CONFIG, censo."""
     pedidas = _campo(cuerpo, "camas")
@@ -427,8 +437,8 @@ def ingreso(cuerpo, *, ahora) -> dict:
         pulse_auditar("KAPTUS", "KAPTUS_INGRESO", f"cama {n} ingresada desde el celular" + ("" if nombre else " (sin nombre)"),
                       ahora=ahora)
         return {"ok": True, "estado": "ingresado", "pid": s((r.get("data") or {}).get("patientId")),
-                "paciente": {"nombre": provisorio, "edad": None if edad == "" else edad,
-                             "rut": camas.rut_normal(rut) if rut else ""}, "avisos": []}
+                "paciente": _paciente_al_celular(provisorio, None if edad == "" else edad,
+                                                 camas.rut_normal(rut) if rut else ""), "avisos": []}
 
     pid_c = s(cuerpo.get("pid"))
     ts_k = s(cuerpo.get("ts"))
@@ -469,15 +479,15 @@ def ingreso(cuerpo, *, ahora) -> dict:
         datos["residente"], cambia = res_k, True
     if not cambia:
         return {"ok": True, "estado": "sin_cambios", "pid": s(cama["PATIENT_ID"]),
-                "paciente": {"nombre": s(cama["NOMBRE"]), "edad": js.o(cama["EDAD"], None), "rut": s(cama["RUT"])},
+                "paciente": _paciente_al_celular(s(cama["NOMBRE"]), js.o(cama["EDAD"], None), s(cama["RUT"])),
                 "avisos": avisos}
     g = camas.guardar_identificacion(datos, {"firma": firma, "email": ""}, ahora=ahora)
     if not g or g.get("ok") is False:
         return {"ok": False, "error": "NO_SE_GUARDO", "detalle": s((g or {}).get("error"))[:200]}
     pulse_auditar("KAPTUS", "KAPTUS_IDENTIFICACION", f"cama {n} completada desde el celular", ahora=ahora)
     return {"ok": True, "estado": "completado", "pid": s(cama["PATIENT_ID"]),
-            "paciente": {"nombre": datos["nombre"], "edad": js.o(datos["edad"], None),
-                         "rut": camas.rut_normal(datos["rut"]) if datos["rut"] else ""}, "avisos": avisos}
+            "paciente": _paciente_al_celular(datos["nombre"], js.o(datos["edad"], None),
+                                             camas.rut_normal(datos["rut"]) if datos["rut"] else ""), "avisos": avisos}
 
 
 def egreso(cuerpo, *, ahora) -> dict:

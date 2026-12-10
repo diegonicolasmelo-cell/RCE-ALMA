@@ -4,6 +4,8 @@ Casos de las grabaciones 12 (historias), 13 (equipos), 14 (ingreso/egreso), 15 (
 (correcciones). Lo que el RCE responde se ve en la grabación después del filtro de svc_movil; aquí se prueba la
 respuesta del RCE antes de ese filtro. Datos inventados."""
 import json
+
+import pytest
 from datetime import datetime, timezone
 
 from rce.logica import config, kaptus_acciones as ka, repo
@@ -139,7 +141,7 @@ def test_alta_y_ficha_de_equipo():
 
 @con_base
 def test_ingreso_libre_completar_y_otro_paciente():
-    sembrar()
+    sembrar({"KAPTUS_NOMBRES_CELULAR": "TRUE", "KAPTUS_RUT_CELULAR": "TRUE"})
     r = ka.ingreso({"autor": ANA, "cama": 4, "ts": "2026-07-01 09:30", "via": "TOT", "soporte": "VM", "modo": "VC-AC",
                     "sexo": "F", "talla": 165, "edad": 58, "calibre": "7.5", "fijacionCm": "21",
                     "nombre": "Paciente Ficticia Cuatro", "rut": "21.555.666-2", "diagnostico": "Shock séptico (inventado)",
@@ -256,3 +258,24 @@ def test_firmas_sin_kinesiologos_no_lanza(monkeypatch):
         raise LookupError(hoja)
     monkeypatch.setattr(repo, "leer", falla)
     assert ka.firmas_por_correo() == {}
+
+
+@con_base
+@pytest.mark.parametrize("nombres, rut", [(None, None), ("FALSE", "FALSE"), ("TRUE", "FALSE"), ("FALSE", "TRUE")])
+def test_ingreso_respeta_los_interruptores_de_nombre_y_rut(nombres, rut):
+    """Revisión G1 (decisión tomada sin preguntar): la respuesta de ingreso, en sus tres ramas, entrega nombre y edad
+    solo con KAPTUS_NOMBRES_CELULAR encendido y RUT solo con KAPTUS_RUT_CELULAR encendido; sin la fila, apagado."""
+    sembrar({k: v for k, v in (("KAPTUS_NOMBRES_CELULAR", nombres), ("KAPTUS_RUT_CELULAR", rut)) if v})
+    con_n, con_r = nombres == "TRUE", rut == "TRUE"
+
+    def esperado(nombre, edad, rut_):
+        return {"nombre": nombre if con_n else "", "edad": edad if con_n else None, "rut": rut_ if con_r else ""}
+
+    r = ka.ingreso({"cama": 3}, ahora=AHORA)  # sin_cambios: lo que ya tiene la base
+    assert r["estado"] == "sin_cambios" and r["paciente"] == esperado("Paciente Ficticio Tres", 64, "20111222-2")
+    r = ka.ingreso({"cama": 4, "nombre": "Paciente Ficticia Cuatro", "rut": "21.555.666-2", "edad": 58}, ahora=AHORA)
+    assert r["estado"] == "ingresado" and r["paciente"] == esperado("Paciente Ficticia Cuatro", 58, "21555666-2")
+    r = ka.ingreso({"cama": 5, "ts": "2026-07-01 09:00", "codHospital": "HOSP-INV-0005"}, ahora=AHORA)
+    assert r["estado"] == "completado" and r["paciente"] == esperado("Paciente Ficticia Cinco", 47, "19333444-K")
+    # El nombre provisorio no es identidad: sale siempre.
+    assert ka.ingreso({"cama": 6}, ahora=AHORA)["paciente"]["nombre"] == "Sin nombre · cama 6"

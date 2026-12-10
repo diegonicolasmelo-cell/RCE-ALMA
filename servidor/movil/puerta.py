@@ -36,6 +36,8 @@ DIFERENCIAS = (
     "Del lado del RCE, la parte del lote de desdeKaptus que va bajo candado y cada función de camas y equipos "
     "corren en una transacción: un error a mitad no deja nada escrito, y el mensaje lleva solo el tipo de error (hoy queda lo escrito y el mensaje).",
     "Los recortes de texto cuentan unidades UTF-16 como `slice` de JS, pero sin dejar medio carácter suelto.",
+    "ingresoRce, en sus tres ramas, entrega nombre y edad solo con KAPTUS_NOMBRES_CELULAR encendido y RUT solo con "
+    "KAPTUS_RUT_CELULAR encendido (hoy los entrega siempre).",
 )
 
 _IDENTIDAD = ("guardarReferencia", "purgarReferencia")

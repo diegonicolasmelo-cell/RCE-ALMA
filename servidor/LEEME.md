@@ -350,7 +350,7 @@ Cada petición cuya respuesta entrega nombre o RUT de un paciente deja **una** f
 `correo` del cuerpo; si no, vacío), `desde` (el origen de `tens.vistas.origen_de`, nada más), `accion` y `episodios`
 (los `PATIENT_ID` que salieron). Código: `movil/accesos.py` y `puerta._con_registro`. Pruebas: `movil/pruebas/test_accesos.py`.
 - Entregan identidad: `historias` (`pacientes[]` con nombre o RUT) e `ingresoRce` (`paciente{nombre, rut}`, también
-  con `sin_cambios`). Si el censo del RCE no trae el episodio de una cama, se anota `cama:N`.
+  con `sin_cambios`), las dos solo con sus interruptores encendidos. Si el censo del RCE no trae el episodio de una cama, se anota `cama:N`.
 - No la entregan: `egresoRce`, `guardarHistoria` (el texto vuelve anonimizado), `inventario`, `ubicarEquipos`,
   `altaEquipo`, `fichaEquipo`, `misCamas`, `sincronizar`, la lectura, la dotación (nombres del personal, no de
   pacientes) y `login`. El nombre provisorio «Sin nombre · cama N» no cuenta como nombre.
@@ -405,6 +405,11 @@ Las que tomaron los agentes al construir:
     está. Las tablas espejo de las hojas (`MOVIL_*`, `KAPTUS_*`) no pueden llevar una restricción única: el traslado
     de los datos reales de la planilla, que sí traen duplicados, fallaría. Lo fijan `movil/pruebas/test_revision.py`
     (candado simulado en SQLite y candado real en MariaDB, `solo_mariadb`) y la paridad.
+21. **Revisión G1.** `ingresoRce` sobre una cama ocupada devolvía nombre y RUT de la base aunque los interruptores
+    estuvieran apagados. Ahora la respuesta (ramas `ingresado`, `completado` y `sin_cambios`) usa los mismos
+    interruptores que `historias`: nombre y edad con `KAPTUS_NOMBRES_CELULAR`, RUT con `KAPTUS_RUT_CELULAR`; sin la
+    fila, apagado. A diferencia de `historias`, el RUT no exige además `SYNAPSE_URL`/`LIS_URL` (así la paridad,
+    que no los siembra, no cambia). El nombre provisorio sale siempre. Con ambos apagados no hay fila de accesos.
 
 ### Diferencias deliberadas con `svc_movil.gs`
 Lista única: es `movil/puerta.py::DIFERENCIAS`, en el mismo orden y con el mismo texto. Las diferencias por escenario
@@ -435,6 +440,8 @@ de `paridad/movil/diferencias.json` citan estos números.
     una transacción: un error a mitad no deja nada escrito, y el mensaje lleva solo el tipo de error (hoy queda lo
     escrito y el mensaje).
 18. Los recortes de texto cuentan unidades UTF-16 como `slice` de JS, pero sin dejar medio carácter suelto.
+19. ingresoRce, en sus tres ramas, entrega nombre y edad solo con KAPTUS_NOMBRES_CELULAR encendido y RUT solo con
+    KAPTUS_RUT_CELULAR encendido (hoy los entrega siempre).
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.

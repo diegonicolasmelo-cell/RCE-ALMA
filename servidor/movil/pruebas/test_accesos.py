@@ -153,3 +153,13 @@ def test_el_registro_no_entra_al_volcado_de_paridad(client, settings):
     assert _filas(), "el escenario debía entregar nombres"
     assert all("ACCESO" not in h.upper() for h in final["hojas"])
     assert not any("rce_x_registro_acceso" in repr(v) for v in final.values())
+
+
+@con_bases
+def test_ingreso_rce_con_interruptores_apagados_no_entrega_identidad_ni_deja_fila(pedir, dotacion):
+    """Revisión G1: ingresoRce sobre una cama ocupada no baja nombre ni RUT si los interruptores están apagados."""
+    _rce_real(nombres="FALSE", rut="FALSE")
+    r = pedir({"accion": "ingresoRce", "correo": KINE, "datos": {"cama": 3}})
+    assert r["estado"] == "sin_cambios"
+    assert r["paciente"] == {"cama": 3, "nombre": "", "edad": None, "rut": ""}
+    assert _filas() == []

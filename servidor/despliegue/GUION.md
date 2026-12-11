@@ -11,7 +11,7 @@ de Kaptus. La cuenta vieja del mismo servidor (la de FICLI y Kaironda) **deja de
 `kaptus_kaptus` pasada a `utf8mb4_unicode_520_ci` (0.10), 26 tablas, `check --deploy` con solo W005/W021 y `/salud`
 con `"ok": true` (visto con `curl --resolve … -k`, antes del certificado). El registro DNS ya existe, pero **el
 certificado todavía no está emitido** (el servidor entrega el suyo, `CN=da006.servidoresph.com`), así que los pasos
-que usan `https://$D/…` sin `-k` (Paso 8 en adelante) fallan hasta que el 0.2 dé `ssl=0`; ese día se repiten sin
+que usan `https://$D/…` sin `-k` (Pasos 8 y 9 del despliegue y todo lo posterior) fallan hasta que el 0.2 dé `ssl=0`; ese día se repiten sin
 `-k`. Faltan `age`, `rclone` y el crontab (0.6 a 0.8). Lo que sigue sin verse (cómo instalar `age` y `rclone`, la
 API del panel, el certificado) va marcado **por comprobar**; no se inventa.
 
@@ -587,7 +587,9 @@ Salida esperada: **solo** estos dos avisos, que son deliberados (HSTS sin subdom
 `INCLUDE_SUBDOMAINS`, el HSTS de la app solo ata a `kaptus.kaironda.com`, no a hosts que cuelguen de él; a
 `kaironda.com` y a sus otros subdominios nunca los alcanza, porque HSTS no sube al dominio padre. **Riesgo del
 préstamo:** `SECURE_HSTS_SECONDS` es un año (`settings.py`); si el subdominio vuelve a Kaironda o su certificado
-falla, los navegadores que ya visitaron la app solo aceptan HTTPS en `kaptus.kaironda.com` por ese plazo. Cambiar el
+falla, los navegadores que ya visitaron la app solo aceptan HTTPS en `kaptus.kaironda.com` y no dejan saltar el aviso de
+certificado (el sitio queda inaccesible, no solo forzado a HTTPS), durante un año contado desde la última visita
+(el plazo se renueva en cada una). Cambiar el
 plazo es una decisión de Manuel, no de este guion:
 
 ```text

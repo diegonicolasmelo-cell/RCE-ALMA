@@ -1,5 +1,11 @@
 # Servidor propio para Kaptus (Django + API) — diseño
 
+> **Cambio de destino (11-dic-2026, decisión de Manuel):** el servidor Django (Kaptus y todo el RCE) se despliega en
+> la cuenta DirectAdmin nueva **`kaptus`** (dominio `kaptussystem.com`, alias SSH `kaptus-hosting`, `/home/kaptus`,
+> mismo servidor `da006.servidoresph.com`, Python 3.13). Lo que este documento cuenta como comprobado en la cuenta
+> FICLI (alias de SSH viejo, `kaptus.ficli.nexsecure.cl`) queda como registro de lo que se vio ese día; los pasos y
+> nombres que siguen vigentes están en `servidor/despliegue/GUION.md` («Valores del host nuevo»).
+
 Fecha: 8-dic-2026 · Estado: **borrador para aprobación de Manuel** · Autor: Claude con Manuel
 
 Marcas usadas en este documento: **(Manuel)** = lo dijo o lo decidió Manuel en la conversación.
@@ -107,7 +113,7 @@ son intercambiables, el orden se puede cambiar después sin rehacer nada.
 
 | Papel | Dónde | Cómo corre | Costo |
 |---|---|---|---|
-| Principal, al partir | DirectAdmin, cuenta FICLI | Python sin contenedor | Ya pagado |
+| Principal, al partir | DirectAdmin, cuenta `kaptus` (`kaptussystem.com`; hasta el 11-dic-2026, la cuenta FICLI) | Python sin contenedor | Ya pagado |
 | Copia viva | Computador de la UCI | Docker | $0 |
 | Segundo en internet | **Se decide en la etapa 3** entre las opciones de abajo | Docker | $0 a ~US$7/mes |
 

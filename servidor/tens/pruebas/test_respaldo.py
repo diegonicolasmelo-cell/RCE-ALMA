@@ -214,7 +214,7 @@ def programas_falsos(db, tmp_path, settings, monkeypatch):
     # Las pruebas corren en SQLite: el camino de MariaDB se fuerza. La contraseña también está en DATABASE_URL
     # (como en el .env del servidor) para comprobar que no pasa al entorno de los programas.
     monkeypatch.setattr(respaldo, "_motor", lambda: "mysql")
-    monkeypatch.setenv("DATABASE_URL", f"mysql://kaptus:{CLAVE}@localhost/ficli_kaptus")
+    monkeypatch.setenv("DATABASE_URL", f"mysql://kaptus:{CLAVE}@localhost/kaptus_kaptus")
     monkeypatch.setenv("MYSQL_PWD", CLAVE)
     reloj.fijar(iso(f(9, 3, 45)))
     yield p

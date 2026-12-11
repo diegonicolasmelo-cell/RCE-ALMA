@@ -281,6 +281,40 @@ def test_pestana_vieja_no_escribe(escenario, pantalla, pedir, sesion, accion, va
     assert despues == antes, f"{accion} ({variante}, {puerta}) escribió aunque rechazó: {_cambio(antes, despues)}"
 
 
+# --- GUARDAR_EVOLUCION en modo ingreso sobre una cama que ya está ocupada (M1 de la revisión del PR #79) ------------
+# El formulario de ingreso se abrió con la cama 1 libre (la pantalla manda ES_INGRESO verdadero y no tiene paciente);
+# mientras tanto P2 ingresó. Sin paciente, la pestaña vieja quedaba exenta del pid (pid_pantalla._exige) y, como sobre
+# una cama ocupada ES_INGRESO no cuenta, la evolución se escribía sobre P2. Variantes: sin PATIENT_ID (a), en blanco
+# (b) y de solo espacios (s).
+INGRESO_VIEJO = {"a": {}, "b": {"PATIENT_ID": ""}, "s": {"PATIENT_ID": "  \t"}}
+
+
+def _ingreso(cama="1"):
+    return {"ID_CAMA": cama, "TURNO_KEY": TK, "PLAN_FIRMA_KINE": "KU1", "ES_INGRESO": True,
+            "PAC_NOMBRE": "Paciente Cuatro Inventado", "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM",
+            "TEXTO_GENERADO": "Ingreso abierto con la cama libre"}
+
+
+@con_bases
+@pytest.mark.parametrize("variante", list(INGRESO_VIEJO))
+def test_ingreso_de_pestana_vieja_sobre_cama_ocupada_no_escribe(escenario, pantalla, variante):
+    antes = _foto()
+    r = pantalla("GUARDAR_EVOLUCION", {**_ingreso(), **INGRESO_VIEJO[variante]})
+    assert r["ok"] is False, f"el ingreso ({variante}) escribió sobre P2: {_cambio(antes, _foto())}"
+    assert "recarga" in r["error"], r
+    assert _foto() == antes, f"escribió aunque rechazó: {_cambio(antes, _foto())}"
+
+
+@con_bases
+def test_ingreso_real_sobre_cama_libre_sigue_escribiendo(escenario, pantalla):
+    """Control: el mismo formulario de ingreso sobre una cama LIBRE (la 4) registra al paciente nuevo."""
+    r = pantalla("GUARDAR_EVOLUCION", _ingreso("4"))
+    assert r["ok"] is True, r
+    cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "4")
+    pid = js.recortar(js.texto(cama.get("PATIENT_ID")))
+    assert js.verdad(cama.get("OCUPADA")) and pid and pid not in (escenario.p1, escenario.p2), cama
+
+
 CONTROL = [a for a, (_, campo, _d) in ACCIONES.items() if campo is not None and a != "DESEGRESAR"]
 
 
@@ -504,7 +538,7 @@ def test_celular_viejo_no_escribe(escenario, accion, variante):
 # --- Lecturas que precargan un formulario de escritura (pedido de la revisión del PR #77) ----------------------------
 # Quien mira a P2 (la cama 1 de hoy) abre el formulario: la pantalla precarga con estas lecturas. Si alguna devuelve
 # datos de P1, el formulario de P2 sale con lo de P1 y al guardar se escriben en P2: DEFECTO. Variantes: sin patientId
-# (a), en blanco (b) y con el patientId de P2 (p2, lo que manda una pantalla al día).
+# (a), en blanco (b), de solo espacios (s, M2 de la revisión del PR #79) y con el patientId de P2 (p2, lo que manda una pantalla al día).
 LECTURAS = {
     "GET_EVO_TURNO": {"idCama": "1", "turnoKey": TK},
     "GET_EVOLUCION": {"idCama": "1", "turnoKey": TK},
@@ -520,7 +554,7 @@ DEFECTOS_LECTURA: dict = {}
 def _casos_lectura():
     for esc in ESCENARIOS:
         for accion in LECTURAS:
-            for v in ("a", "b", "p2"):
+            for v in ("a", "b", "s", "p2"):
                 marca = DEFECTOS_LECTURA.get((accion, v))
                 marks = []
                 if marca and (marca[1] is None or esc in marca[1]):
@@ -532,7 +566,7 @@ def _casos_lectura():
 @pytest.mark.parametrize("escenario,accion,variante", list(_casos_lectura()), indirect=["escenario"])
 def test_lectura_para_p2_no_trae_datos_de_p1(escenario, pantalla, accion, variante):
     e = escenario
-    extra = {"a": {}, "b": {"patientId": ""}, "p2": {"patientId": e.p2}}[variante]
+    extra = {"a": {}, "b": {"patientId": ""}, "s": {"patientId": "  \t"}, "p2": {"patientId": e.p2}}[variante]
     r = pantalla(accion, {**LECTURAS[accion], **extra})
     assert r["ok"] is True, r
     texto = json.dumps(r["data"], default=str)

@@ -54,7 +54,7 @@ def api(accion, datos, token, ahora: datetime, origen: str = "", pantalla: bool 
     auth = autorizar(token, js.o(datos.get("PLAN_FIRMA_KINE"), datos.get("firmaKine"), ""), ahora)
     if not auth["ok"]:
         return auth
-    ctx = {"email": auth["email"], "firma": auth["firma"], "dev": auth["dev"]}
+    ctx = {"email": auth["email"], "firma": auth["firma"], "dev": auth["dev"], "pantalla": bool(pantalla)}
     id_malo = topes.ids_seguros(datos)   # ids sin comillas ni código (revisión del PR #64): antes de toda acción
     if id_malo:
         return id_malo

@@ -229,25 +229,10 @@ VARIANTES = {
 
 # (acción, variante, puerta) → (el defecto, escenarios donde aparece o None = todos). Puerta: "pantalla" (cookie) o
 # "token" (cuerpo). NO se arreglan aquí: cuando se arreglen, la prueba pasa y xfail(strict) obliga a quitar la marca.
-_SIN_PID = "sin el paciente desde la pantalla, la acción se aplica al paciente que la cama tiene ahora (P2)"
-DEFECTOS = {
-    ("GUARDAR_EVOLUCION", "a", "pantalla"): ("GUARDAR_EVOLUCION " + _SIN_PID + " (no está en pid_pantalla.CAMPOS)",
-                                              None),
-    ("GUARDAR_EVOLUCION", "b", "pantalla"): ("GUARDAR_EVOLUCION con PATIENT_ID en blanco escribe en P2", None),
-    ("AGREGAR_HITO", "a", "pantalla"): ("AGREGAR_HITO " + _SIN_PID + " (no está en pid_pantalla.CAMPOS)", None),
-    ("AGREGAR_HITO", "b", "pantalla"): ("AGREGAR_HITO con patientId en blanco escribe en P2", None),
-    ("EVAL_REGISTRAR", "a", "pantalla"): ("EVAL_REGISTRAR " + _SIN_PID + " (no está en pid_pantalla.CAMPOS)", None),
-    ("EVAL_REGISTRAR", "b", "pantalla"): ("EVAL_REGISTRAR con patientId en blanco escribe en P2", None),
-    ("EPISODIO_ESCALA", "a", "pantalla"): ("EPISODIO_ESCALA " + _SIN_PID + " (no está en pid_pantalla.CAMPOS)", None),
-    ("EPISODIO_ESCALA", "b", "pantalla"): ("EPISODIO_ESCALA con patientId en blanco escribe en P2", None),
-    ("ANEXAR_EVENTO", "a", "pantalla"): ("ANEXAR_EVENTO " + _SIN_PID + " cuando P1 no tenía evolución viva de la cama en ese turno",
-                                          {"p1-sin-evolucion-del-turno", "p1-trasladado"}),
-    ("ANEXAR_EVENTO", "b", "pantalla"): ("ANEXAR_EVENTO con patientId en blanco escribe en P2 (P1 sin evolución en "
-                                          "el turno o trasladado)", {"p1-sin-evolucion-del-turno", "p1-trasladado"}),
-    ("COORD_CORREGIR", "a", "pantalla"): ("COORD_CORREGIR sin patientId corrige la ficha de la cama (P2): "
-                                           "coordinacion.ubicar cae a idCama", None),
-    ("COORD_CORREGIR", "b", "pantalla"): ("COORD_CORREGIR con patientId en blanco corrige la ficha de P2", None),
-}
+# Los 12 defectos de la pantalla de este barrido (GUARDAR_EVOLUCION, AGREGAR_HITO, EVAL_REGISTRAR, EPISODIO_ESCALA,
+# ANEXAR_EVENTO y COORD_CORREGIR en (a) y (b)) se cerraron en fix/pestana-vieja-defectos: el paciente pasó a ser
+# obligatorio desde la pantalla (pid_pantalla.CAMPOS). Un defecto nuevo vuelve a anotarse aquí, en xfail(strict).
+DEFECTOS: dict = {}
 
 
 def _casos():
@@ -294,6 +279,40 @@ def test_pestana_vieja_no_escribe(escenario, pantalla, pedir, sesion, accion, va
                               f"{_cambio(antes, _foto())}")
     despues = _foto()
     assert despues == antes, f"{accion} ({variante}, {puerta}) escribió aunque rechazó: {_cambio(antes, despues)}"
+
+
+# --- GUARDAR_EVOLUCION en modo ingreso sobre una cama que ya está ocupada (M1 de la revisión del PR #79) ------------
+# El formulario de ingreso se abrió con la cama 1 libre (la pantalla manda ES_INGRESO verdadero y no tiene paciente);
+# mientras tanto P2 ingresó. Sin paciente, la pestaña vieja quedaba exenta del pid (pid_pantalla._exige) y, como sobre
+# una cama ocupada ES_INGRESO no cuenta, la evolución se escribía sobre P2. Variantes: sin PATIENT_ID (a), en blanco
+# (b) y de solo espacios (s).
+INGRESO_VIEJO = {"a": {}, "b": {"PATIENT_ID": ""}, "s": {"PATIENT_ID": "  \t"}}
+
+
+def _ingreso(cama="1"):
+    return {"ID_CAMA": cama, "TURNO_KEY": TK, "PLAN_FIRMA_KINE": "KU1", "ES_INGRESO": True,
+            "PAC_NOMBRE": "Paciente Cuatro Inventado", "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM",
+            "TEXTO_GENERADO": "Ingreso abierto con la cama libre"}
+
+
+@con_bases
+@pytest.mark.parametrize("variante", list(INGRESO_VIEJO))
+def test_ingreso_de_pestana_vieja_sobre_cama_ocupada_no_escribe(escenario, pantalla, variante):
+    antes = _foto()
+    r = pantalla("GUARDAR_EVOLUCION", {**_ingreso(), **INGRESO_VIEJO[variante]})
+    assert r["ok"] is False, f"el ingreso ({variante}) escribió sobre P2: {_cambio(antes, _foto())}"
+    assert "recarga" in r["error"], r
+    assert _foto() == antes, f"escribió aunque rechazó: {_cambio(antes, _foto())}"
+
+
+@con_bases
+def test_ingreso_real_sobre_cama_libre_sigue_escribiendo(escenario, pantalla):
+    """Control: el mismo formulario de ingreso sobre una cama LIBRE (la 4) registra al paciente nuevo."""
+    r = pantalla("GUARDAR_EVOLUCION", _ingreso("4"))
+    assert r["ok"] is True, r
+    cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "4")
+    pid = js.recortar(js.texto(cama.get("PATIENT_ID")))
+    assert js.verdad(cama.get("OCUPADA")) and pid and pid not in (escenario.p1, escenario.p2), cama
 
 
 CONTROL = [a for a, (_, campo, _d) in ACCIONES.items() if campo is not None and a != "DESEGRESAR"]
@@ -443,7 +462,9 @@ def test_el_barrido_cubre_todas_las_escrituras():
 # celular «viejo» todavía cree que en la cama 1 está P1: o no manda el pid (a), o lo manda en blanco (b), o manda P1
 # (c), o reenvía un registro de P1 que ya estaba guardado (d).
 def _pid(e, v):
-    return {"a": {}, "b": {"pid": ""}, "c": {"pid": e.p1}, "d": {"pid": e.p1}}[v]
+    # (e) solo para ingresoRce: sin pid pero con la hora de ingreso de P1 en el celular, que la app de hoy siempre
+    # manda (`ts` = ingresadoEn del episodio, src/celular/ingresoRce.tsx).
+    return {"a": {}, "b": {"pid": ""}, "c": {"pid": e.p1}, "d": {"pid": e.p1}, "e": {"ts": "2026-12-09 12:00"}}[v]
 
 
 def _control_tardio(e, v):
@@ -472,20 +493,27 @@ CELULAR = {
 # Las escrituras del celular que no tocan al paciente de una cama (ver PESTANA_VIEJA.md).
 CELULAR_CLASIFICADAS = {"ingresoRce", "egresoRce", "guardarHistoria", "sincronizar", "guardarReferencia",
                         "purgarReferencia", "ubicarEquipos", "altaEquipo", "fichaEquipo", "misCamas"}
+# Cerrados en fix/pestana-vieja-defectos: ingresoRce (a, b) — sin pid, sin hora y sin RUT que calce, el RCE rechaza
+# OTRO_PACIENTE_EN_CAMA si fuera a escribir; cerrado solo para clientes sin ts; la app de hoy siempre manda ts, el caso
+# real (e) sigue en xfail — y guardarHistoria (c) — con pid, el RCE lo compara bajo el candado.
+# Quedan, porque exigen cambiar la app del celular (pregunta para Manuel en el PR):
 DEFECTOS_CELULAR = {
-    ("ingresoRce", "a"): "kaptus_acciones.ingreso sin pid, con la cama ocupada por P2 sin RUT, le completa a P2 el "
-                         "RUT de P1",
-    ("ingresoRce", "b"): "kaptus_acciones.ingreso con pid en blanco completa a P2 con el RUT de P1",
-    ("guardarHistoria", "a"): "kaptus_acciones.guardar_historia va por número de cama: la historia de P1 queda en P2",
-    ("guardarHistoria", "b"): "kaptus_acciones.guardar_historia ignora el pid: la historia de P1 queda en P2",
-    ("guardarHistoria", "c"): "kaptus_acciones.guardar_historia ignora el pid de P1: la historia queda en P2",
+    ("ingresoRce", "e"): "kaptus_acciones.ingreso sin pid y con la hora de ingreso de P1 (a menos de 36 h del ingreso "
+                         "de P2: la regla de Diego) completa a P2 con el RUT de P1; distinguirlos exige que la app "
+                         "mande el pid del censo que tenía a la vista",
+    ("guardarHistoria", "a"): "la app de hoy manda solo {correo, cama, texto} (EntregaCel.tsx): sin pid ni nada del "
+                              "paciente, la historia de P1 queda en P2; arreglarlo exige que la app mande el pid del "
+                              "censo que descargó",
+    ("guardarHistoria", "b"): "con pid en blanco no hay paciente que comparar (igual que sin pid): la historia de P1 "
+                              "queda en P2; exige que la app mande el pid del censo",
 }
 
 
 def _casos_celular():
     for esc in ESCENARIOS:
         for accion in CELULAR:
-            for v in ("a", "b", "c") + (("d",) if accion.startswith("sincronizar") else ()):
+            for v in ("a", "b", "c") + (("d",) if accion.startswith("sincronizar") else ()) + (
+                    ("e",) if accion == "ingresoRce" else ()):
                 marca = DEFECTOS_CELULAR.get((accion, v))
                 marks = [pytest.mark.xfail(strict=True, reason="celular viejo: " + marca)] if marca else []
                 yield pytest.param(esc, accion, v, id=f"{esc}-{accion}-{v}", marks=marks)
@@ -511,7 +539,7 @@ def test_celular_viejo_no_escribe(escenario, accion, variante):
 # --- Lecturas que precargan un formulario de escritura (pedido de la revisión del PR #77) ----------------------------
 # Quien mira a P2 (la cama 1 de hoy) abre el formulario: la pantalla precarga con estas lecturas. Si alguna devuelve
 # datos de P1, el formulario de P2 sale con lo de P1 y al guardar se escriben en P2: DEFECTO. Variantes: sin patientId
-# (a), en blanco (b) y con el patientId de P2 (p2, lo que manda una pantalla al día).
+# (a), en blanco (b), de solo espacios (s, M2 de la revisión del PR #79) y con el patientId de P2 (p2, lo que manda una pantalla al día).
 LECTURAS = {
     "GET_EVO_TURNO": {"idCama": "1", "turnoKey": TK},
     "GET_EVOLUCION": {"idCama": "1", "turnoKey": TK},
@@ -519,19 +547,15 @@ LECTURAS = {
     "GET_EVALUACIONES": {"idCama": "1"},
     "GET_CAMA": {"idCama": "1"},
 }
-DEFECTOS_LECTURA = {
-    ("GET_EVOLUCION", "a"): ("GET_EVOLUCION sin patientId ubica CAMA_<cama>_<turno> también en EVOLUCIONES_ARCHIVO y "
-                             "devuelve la evolución de P1 (egresado) a quien mira a P2",
-                             {"p2-sin-evolucion", "p2-con-evolucion"}),
-    ("GET_EVOLUCION", "b"): ("GET_EVOLUCION con patientId en blanco devuelve la evolución archivada de P1",
-                             {"p2-sin-evolucion", "p2-con-evolucion"}),
-}
+# GET_EVOLUCION sin patientId (a, b) devolvía la evolución archivada de P1: cerrado en fix/pestana-vieja-defectos (desde
+# la pantalla, sin paciente solo vale la evolución viva del paciente de la cama).
+DEFECTOS_LECTURA: dict = {}
 
 
 def _casos_lectura():
     for esc in ESCENARIOS:
         for accion in LECTURAS:
-            for v in ("a", "b", "p2"):
+            for v in ("a", "b", "s", "p2"):
                 marca = DEFECTOS_LECTURA.get((accion, v))
                 marks = []
                 if marca and (marca[1] is None or esc in marca[1]):
@@ -543,7 +567,7 @@ def _casos_lectura():
 @pytest.mark.parametrize("escenario,accion,variante", list(_casos_lectura()), indirect=["escenario"])
 def test_lectura_para_p2_no_trae_datos_de_p1(escenario, pantalla, accion, variante):
     e = escenario
-    extra = {"a": {}, "b": {"patientId": ""}, "p2": {"patientId": e.p2}}[variante]
+    extra = {"a": {}, "b": {"patientId": ""}, "s": {"patientId": "  \t"}, "p2": {"patientId": e.p2}}[variante]
     r = pantalla(accion, {**LECTURAS[accion], **extra})
     assert r["ok"] is True, r
     texto = json.dumps(r["data"], default=str)

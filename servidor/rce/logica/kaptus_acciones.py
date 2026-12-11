@@ -440,6 +440,12 @@ def ingreso(cuerpo, *, ahora) -> dict:
     por_rut = ("mismo" if camas.rut_normal(rut) == camas.rut_normal(rut_cama) else "otro") if rut and rut_cama else ""
     if por_rut == "otro" or (por_rut == "" and (pid_c != s(cama["PATIENT_ID"]) if pid_c else lejos)):
         return {"ok": False, "error": "OTRO_PACIENTE_EN_CAMA", "ingreso": ing_rce}
+    # Barrido de la pestaña vieja (PR #78, defecto 2; diferencia con Diego): sin pid, sin hora de ingreso del celular
+    # y sin un RUT que calce con el de la cama, nada dice que el paciente del celular sea el de la cama (un celular
+    # viejo completaba al paciente nuevo con el RUT del anterior). Se rechaza si fuera a escribir. La app de hoy manda
+    # siempre `ts` (ingresadoEn del episodio) y el pid si el episodio está vinculado (src/celular/ingresoRce.tsx):
+    # esto cierra solo a los clientes sin ts; el caso real (sin pid, con ts) sigue abierto (xfail (e), PESTANA_VIEJA.md).
+    sin_identidad = not pid_c and not RE_TS.fullmatch(ts_k) and por_rut != "mismo"
     avisos = []
     datos = {"idCama": str(n), "nombre": s(cama["NOMBRE"]), "rut": s(cama["RUT"]), "edad": cama["EDAD"],
              "sexo": s(cama["SEXO"]), "diagnostico": s(cama["DIAGNOSTICO"])}
@@ -466,6 +472,8 @@ def ingreso(cuerpo, *, ahora) -> dict:
         datos["codHospital"], cambia = cod_k, True
     if res_k and not js.recortar(s(cama["RESIDENTE"])):
         datos["residente"], cambia = res_k, True
+    if cambia and sin_identidad:
+        return {"ok": False, "error": "OTRO_PACIENTE_EN_CAMA", "ingreso": ing_rce}
     if not cambia:
         return {"ok": True, "estado": "sin_cambios", "pid": s(cama["PATIENT_ID"]),
                 "paciente": _paciente_al_celular(s(cama["NOMBRE"]), js.o(cama["EDAD"], None), s(cama["RUT"])),
@@ -572,10 +580,20 @@ def guardar_historia(cuerpo, *, ahora) -> dict:
     if len(texto) > camas.HISTORIA_MAX:
         return {"ok": False, "error": "HISTORIA_LARGA"}
     firma = firma_de({"autor": cuerpo.get("autor"), "firma": cuerpo.get("firma")}, firmas_por_correo())
-    r = camas.guardar_historia_entrega({"idCama": str(n), "firma": firma, "texto": texto}, {}, ahora=ahora)
+    pedido = {"idCama": str(n), "firma": firma, "texto": texto}
+    # Barrido de la pestaña vieja (PR #78, defecto 3): si el celular manda el pid del paciente que tenía a la vista, se
+    # compara bajo el candado (camas.otro_paciente) y una cama que cambió de paciente se rechaza sin escribir. La app
+    # de hoy NO lo manda (EntregaCel.tsx: {correo, cama, texto}): sin pid sigue yendo por número de cama, como Diego.
+    pid_c = js.recortar(s(cuerpo.get("pid")))
+    if pid_c:
+        pedido["patientId"] = pid_c
+    r = camas.guardar_historia_entrega(pedido, {}, ahora=ahora)
     if not r or r.get("ok") is False:
-        return {"ok": False, "error": "CAMA_VACIA" if re.search("no tiene paciente", s((r or {}).get("error")),
-                                                                 re.IGNORECASE) else "NO_SE_GUARDO"}
+        e = s((r or {}).get("error"))
+        if pid_c and re.search("otro paciente", e, re.IGNORECASE):
+            return {"ok": False, "error": "OTRO_PACIENTE_EN_CAMA"}
+        return {"ok": False, "error": "CAMA_VACIA" if re.search("no tiene paciente", e, re.IGNORECASE)
+                else "NO_SE_GUARDO"}
     d = r["data"]
     pulse_auditar("KAPTUS", "KAPTUS_HISTORIA", f"cama {n} · {firma} · {len(d['texto'])} letras", ahora=ahora)
     return {"ok": True, "cama": n, "texto": d["texto"], "firma": d["firma"], "fecha": d["fecha"]}

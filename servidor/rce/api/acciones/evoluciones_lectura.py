@@ -10,7 +10,8 @@ Además de Diego (decisiones 2d-1, en servidor/LEEME.md):
   `identidad=True` y dejan el episodio en el registro de accesos (6.3); sin PATIENT_ID, `sin-pid:evo:<cama>`.
 - Todo texto de entrada tiene largo máximo y tipo (`rce.api.topes`); `pids` tiene que ser una lista de textos o
   números (a lo más `PIDS_MAX`), antes de leer o escribir nada."""
-from rce.logica import evoluciones, js, plantillas
+from rce.logica import config, evoluciones, js, plantillas, repo
+from rce.logica.camas import ok
 from rce.logica import evoluciones_lectura as lect
 
 from .. import topes
@@ -71,12 +72,39 @@ def anotar_evos(evos, entregados: list) -> None:
                           else f"sin-pid:evo:{js.texto(js.o(e.get('ID_CAMA'), '?'))}")
 
 
+def _del_paciente_de_la_cama(evo: dict, id_cama) -> bool:
+    """¿La evolución está viva (EVOLUCIONES) y es del paciente que la cama tiene ahora?"""
+    if not js.verdad(id_cama):
+        return False
+    cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama))
+    if not cama or not config.es_verdadero(cama.get("OCUPADA")):
+        return False
+    id_evo = js.recortar(js.texto(js.o(evo.get("ID_EVOLUCION"), "")))
+    viva = repo.buscar("EVOLUCIONES", "ID_EVOLUCION", id_evo) if id_evo else None
+    if not viva or js.recortar(js.texto(js.o(viva.get("PATIENT_ID"), ""))) != js.recortar(
+            js.texto(js.o(evo.get("PATIENT_ID"), ""))):
+        return False
+    return js.recortar(js.texto(js.o(evo.get("PATIENT_ID"), ""))) == js.recortar(js.texto(js.o(cama.get("PATIENT_ID"), "")))
+
+
 # --- Lecturas ------------------------------------------------------------------------------------------------------
 
 @accion("GET_EVOLUCION", identidad=True)
 @_con_topes
 def get_evolucion(datos, ctx, ahora, entregados):
     r = lect.obtener_evolucion(_d(datos, "idCama"), _d(datos, "turnoKey"), _d(datos, "patientId"))
+    pid = datos.get("patientId")
+    # M2 de la revisión del PR #79: un patientId de solo espacios es «verdadero» pero obtener_evolucion lo recorta a
+    # vacío y cae a `CAMA_<cama>_<turno>` (también en el archivo): vale como «sin paciente».
+    if (ctx or {}).get("pantalla") and not (js.verdad(pid) and js.recortar(js.texto(pid))) and (
+            (r.get("ok") and r["data"] and not _del_paciente_de_la_cama(r["data"], datos.get("idCama")))
+            or (not r.get("ok") and r.get("codigo") == "VALIDACION")):
+        # Barrido de la pestaña vieja (PR #78, defecto 4): sin patientId, `CAMA_<cama>_<turno>` también se busca en
+        # EVOLUCIONES_ARCHIVO y devolvía la evolución de un paciente egresado a quien mira al que la cama tiene ahora
+        # (o, si el nuevo ya guardó la suya, el rechazo «dos pacientes en ese turno»). Desde la pantalla, sin paciente
+        # solo vale la evolución viva del paciente de la cama; si no, «sin evolución» (diferencia con Diego, que
+        # devuelve la archivada; su pantalla 0b22283 no llama a GET_EVOLUCION).
+        return ok(None)
     if r.get("ok") and r["data"]:
         anotar_evos([r["data"]], entregados)
     return r

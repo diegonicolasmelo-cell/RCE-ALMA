@@ -363,8 +363,10 @@ def mis_camas(correo, camas, ahora: datetime) -> dict:
     return {"ok": True, "firma": js.texto(js.o(resp.get("firma"), "")), "turno": js.texto(js.o(resp.get("turno"), ""))}
 
 
-def guardar_historia(correo, cama, texto, ahora: datetime) -> dict:
-    """Como hoy: sin chequeo de médico y con el tope de 1000 (defectos que se portan tal cual, decisión 8)."""
+def guardar_historia(correo, cama, texto, ahora: datetime, pid=None) -> dict:
+    """Como hoy: sin chequeo de médico y con el tope de 1000 (defectos que se portan tal cual, decisión 8). `pid`
+    (opcional, la app de hoy no lo manda): el del censo que el celular tenía a la vista; el RCE lo compara con el de
+    la cama y rechaza OTRO_PACIENTE_EN_CAMA (barrido de la pestaña vieja, PR #78)."""
     if not enlace.activo():
         return dict(APAGADO)
     n = js.entero(cama)
@@ -375,8 +377,15 @@ def guardar_historia(correo, cama, texto, ahora: datetime) -> dict:
         return {"ok": False, "error": "HISTORIA_VACIA"}
     if largo_utf16(t) > 1000:
         return {"ok": False, "error": "HISTORIA_LARGA"}
-    resp = enlace.guardar_historia({"autor": dotacion.correo_normal(correo), "firma": dotacion.firma_de(correo),
-                                    "cama": n, "texto": t}, ahora)
+    cuerpo = {"autor": dotacion.correo_normal(correo), "firma": dotacion.firma_de(correo), "cama": n, "texto": t}
+    pid_t = js.recortar(js.texto(js.o(pid, "")))
+    if pid_t:
+        # MENOR de la revisión del PR #79: un pid que viene y no tiene forma de pid se rechaza; descartarlo guardaba la
+        # historia sin comparar (falla abierta). Sin pid (o en blanco) sigue como Diego: por número de cama.
+        if not _PID.match(pid_t):
+            return {"ok": False, "error": "SIN_VINCULO"}
+        cuerpo["pid"] = pid_t
+    resp = enlace.guardar_historia(cuerpo, ahora)
     error = _respuesta_rce(resp)
     if error:
         return error

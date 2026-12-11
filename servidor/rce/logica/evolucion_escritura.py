@@ -33,6 +33,7 @@ from tens.formato import cortar_utf16, largo_utf16
 from . import coordinacion, fechas, ids, js, repo
 from .camas import (INTERNO, VALIDACION, calcular_pi, cod_unico, completa, con_candado, dias_vm_reloj, err, flotante,
                     fecha_ingreso_invalida, generar_cod_paciente, leer_donde, ok, stat_iso)
+from .camas import pid_coincide
 from .config import es_verdadero
 from .evolucion_comun import (EVO, cama_completa, calcular_respiratorio, disp_aplicar_ultima_edicion, disp_orig_de,
                               evolucion_previa, exigir, ingreso_escrito, ktm_cantidad, s, sync_cama_desde_evolucion,
@@ -181,7 +182,7 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
     texto_bloques_cli = js.recortar(s(datos.get("TEXTO_BLOQUES")))
 
     fila_cama, cama = cama_completa(id_cama)
-    rechazo = _rechazo_por_cama(datos, fila_cama, cama, id_cama, fecha)
+    rechazo = _rechazo_por_cama(datos, fila_cama, cama, id_cama, fecha, ctx)
     if rechazo:
         return rechazo
     # ES_INGRESO solo vale con la cama LIBRE (revisión del PR #51): sobre una cama ocupada no es un ingreso, así que
@@ -393,7 +394,7 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
                "accion": accion, "entidad": EVO, "TEXTO_GENERADO": js.o(evo.get("TEXTO_GENERADO"), "")})
 
 
-def _rechazo_por_cama(datos, fila_cama, cama, id_cama, fecha) -> "dict | None":
+def _rechazo_por_cama(datos, fila_cama, cama, id_cama, fecha, ctx=None) -> "dict | None":
     """Lo que la revisión de seguridad del PR #51 exige antes de escribir: la cama existe, el PATIENT_ID que manda
     el cliente (la pantalla de Diego no lo manda) es el de la cama, una cama libre solo se escribe con un ingreso y el
     turno no es anterior al ingreso del paciente de la cama."""
@@ -409,13 +410,22 @@ def _rechazo_por_cama(datos, fila_cama, cama, id_cama, fecha) -> "dict | None":
             return err(f"La cama {id_cama} está libre: un ingreso no trae PATIENT_ID. No se guardó nada.", VALIDACION)
         cama["PATIENT_ID"] = ""   # un resto de un episodio anterior no se hereda
         return None
+    if (ctx or {}).get("pantalla") and es_verdadero(datos.get("ES_INGRESO")) and not pid_cli:
+        # M1 de la revisión del PR #79: un formulario de ingreso abierto con la cama libre (sin paciente, exento en
+        # pid_pantalla._exige) llega cuando otro kine ya ingresó a alguien. Sin este freno ES_INGRESO se bajaba a False
+        # y la evolución se escribía sobre ese paciente. Desde la pantalla se rechaza; por el `token` del cuerpo sigue la
+        # paridad con Diego (el paciente es opcional, ver PESTANA_VIEJA.md).
+        return err(f"La cama {id_cama} ya tiene un paciente: este formulario de ingreso se abrió cuando estaba libre "
+                   "(una pestaña antigua). No se guardó nada. Cierra el formulario, recarga con 🔄 y vuelve a abrir "
+                   f"la cama {id_cama}.", VALIDACION)
     otra = identidad_de_otra_cama(datos, cama, id_cama)
     if otra:
         return err(f"Los datos personales del formulario (nombre o RUT) son los del paciente de la cama {otra}, no los de "
                    f"la cama {id_cama}. No se guardó nada. Cierra el formulario y vuelve a abrir la cama {id_cama}.",
                    VALIDACION)
-    if pid_cli and pid_cli != pid_cama:
-        # Diego 0b22283 (falla 1) ya rechaza igual; el mensaje es el suyo.
+    if pid_cli and not pid_coincide(pid_cli, cama, id_cama):
+        # Diego 0b22283 (falla 1) ya rechaza igual; el mensaje es el suyo. Una cama ocupada sin PATIENT_ID se nombra
+        # con el marcador `sin-pid:<cama>` (camas.pid_coincide): desde la pantalla el paciente es obligatorio.
         return err(f"Este formulario es de un paciente que ya no está en la cama {id_cama} (una pestaña antigua). "
                    f"No se guardó nada. Cierra el formulario, toca 🔄 y vuelve a abrir la cama {id_cama}.", VALIDACION)
     fi = stat_iso(cama.get("FECHA_INGRESO"))

@@ -135,7 +135,8 @@
       } else if (accion === 'ANULAR_EVENTO' && vacio(d.patientId)) {
         // Revisión del PR #75: el paciente del panel abierto (la franja de eventos vive en él); si no, el de la grilla.
         // Solo un PATIENT_ID real: sin él el servidor pide recargar (una cama sin PATIENT_ID no se anula desde aquí).
-        var pa = visto.panel && visto.panel.cama === String(d.idCama) ? visto.panel.pid : pidEnPantalla(d.idCama);
+        // Revisión 2 del PR #75: sin respaldo leído de DB al enviar (hueco M3 del PR #68); sin panel abierto, va vacío.
+        var pa = visto.panel && visto.panel.cama === String(d.idCama) ? visto.panel.pid : '';
         if (pa) d = Object.assign({}, d, { patientId: pa });
       } else if (Object.prototype.hasOwnProperty.call(DE_CAMA, accion) && vacio(d.patientId)
                  && !(accion === 'ASIGNAR_STOCK' && !(Number(d.delta) > 0))) {

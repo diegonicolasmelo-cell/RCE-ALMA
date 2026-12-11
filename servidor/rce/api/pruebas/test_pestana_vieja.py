@@ -365,8 +365,10 @@ def _sin_copia_de_anulacion():
 
 @con_bases
 @pytest.mark.parametrize("pids", [{}, {"patientId": ""}, {"patientId": "   "}, {"patientId": B},
-                                  {"patientId": "pid-de-una-pestana-vieja"}],
-                         ids=["ausente", "vacio", "blancos", "el-de-otra-cama", "desconocido"])
+                                  {"patientId": "pid-de-una-pestana-vieja"}, {"patientId": 7},
+                                  {"patientId": [A]}, {"patientId": {"a": A}}, {"patientId": None}],
+                         ids=["ausente", "vacio", "blancos", "el-de-otra-cama", "desconocido", "numero", "lista",
+                              "objeto", "nulo"])
 def test_desde_la_pantalla_anular_evento_sin_el_paciente_de_la_cama_no_escribe(pantalla, pids):
     _evo_con_cambio_de_tubo("1", A)
     _evo_con_cambio_de_tubo("2", B)   # B también tiene evolución en ese turno (otra cama)
@@ -391,3 +393,15 @@ def test_desde_la_pantalla_anular_evento_de_una_pestana_vieja_no_toca_al_pacient
     assert r["ok"] is False and r["codigo"] == "VALIDACION", r
     assert _foto() == antes and _sin_copia_de_anulacion()
     assert pantalla.api("ANULAR_EVENTO", {**ANULAR, "patientId": B})["ok"] is True   # control
+
+
+@con_bases
+def test_desde_la_pantalla_anular_evento_de_un_paciente_egresado_no_escribe(pantalla):
+    """Revisión 2 del PR #75: A tenía la evolución con el evento y ya egresó (la evolución pasó al archivo); la pestaña
+    vieja manda A. No se anula nada, ni en el archivo ni en la cama."""
+    _evo_con_cambio_de_tubo("1", A)
+    assert pantalla.api("DAR_ALTA", {"idCama": "1", "patientId": A, "motivoEgreso": "Alta"})["ok"] is True
+    antes = _foto()
+    r = pantalla.api("ANULAR_EVENTO", {**ANULAR, "patientId": A})
+    assert r["ok"] is False, r
+    assert _foto() == antes and _sin_copia_de_anulacion()

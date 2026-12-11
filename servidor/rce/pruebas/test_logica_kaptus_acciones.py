@@ -279,3 +279,26 @@ def test_ingreso_respeta_los_interruptores_de_nombre_y_rut(nombres, rut):
     assert r["estado"] == "completado" and r["paciente"] == esperado("Paciente Ficticia Cinco", 47, "19333444-K")
     # El nombre provisorio no es identidad: sale siempre.
     assert ka.ingreso({"cama": 6}, ahora=AHORA)["paciente"]["nombre"] == "Sin nombre · cama 6"
+
+
+@con_base
+@pytest.mark.parametrize("ts", ["1900-01-01 08:00", "2026-04-01 08:00", "2099-01-01 08:00", "2026-07-02 08:00",
+                                "2026-07-01 11:00", "2026-99-99 08:00", "2026-02-30 08:00"])
+def test_ingreso_del_celular_con_ts_fuera_de_rango_no_ingresa(ts):
+    """Revisión del PR #72 (M2): RE_TS solo mira la forma; una hora inexistente, futura (más de 10 min) o de más de
+    INGRESO_DIAS_ATRAS días atrás no ingresa ni deja la marca CELULAR (Diego la toma tal cual)."""
+    sembrar()
+    r = ka.ingreso({"cama": 4, "ts": ts, "via": "TOT", "soporte": "VM"}, ahora=AHORA)
+    assert r["ok"] is False and r["error"] == "NO_SE_INGRESO" and "No se ingresó" in r["detalle"], r
+    c4 = cama(4)
+    assert not config.es_verdadero(c4.get("OCUPADA")) and c4.get("TS_INGRESO", "") == ""
+    assert "CORRECCIONES_JSON" not in c4
+    assert audit() == []
+
+
+@con_base
+def test_ingreso_del_celular_en_rango_sigue_mandando():
+    sembrar()
+    for n, ts in ((4, "2026-05-03 08:00"), (6, "2026-07-01 10:05")):
+        assert ka.ingreso({"cama": n, "ts": ts, "via": "TOT", "soporte": "VM"}, ahora=AHORA)["ok"]
+        assert cama(n)["TS_INGRESO"] == cama(n)["TS_INICIO_SOPORTE"] == ts

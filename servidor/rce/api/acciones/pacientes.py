@@ -25,7 +25,7 @@ _TOPES = {
     "firma": 20, "firmaKine": 20, "PLAN_FIRMA_KINE": 20, "FIRMA_KINE": 20, "codHospital": 40, "COD_HOSPITAL": 40,
     "residente": 20, "RESIDENTE": 20, "sexo": 20, "SEXO": 20,
     "idCama": 20, "ID_CAMA": 20, "idArchivo": 80, "id": 80, "patientId": 80, "idA": 20, "idB": 20, "idCamaA": 20,
-    "idCamaB": 20, "idOrigen": 20, "idDestino": 20,
+    "idCamaB": 20, "idOrigen": 20, "idDestino": 20, "patientIdA": 80, "patientIdB": 80,
     "desde": 30, "hasta": 30, "fecha": 30, "fechaIngreso": 30, "horaIngreso": 10,
 }
 # Campos que solo pueden ser texto (o venir vacíos / null).
@@ -33,7 +33,7 @@ _SOLO_TEXTO = frozenset((
     "nombre", "NOMBRE", "PAC_NOMBRE", "rut", "RUT", "q", "diagnostico", "DIAGNOSTICO", "diagRem", "DIAG_REM",
     "motivo", "motivoEgreso", "MOTIVO_EGRESO", "destinoEgreso", "DESTINO_EGRESO", "observaciones", "OBSERVACIONES",
     "texto", "firma", "firmaKine", "PLAN_FIRMA_KINE", "FIRMA_KINE", "codHospital", "COD_HOSPITAL", "residente",
-    "RESIDENTE", "aislMicro", "AISL_MICRO", "idArchivo", "patientId", "desde", "hasta", "fecha", "fechaIngreso",
+    "RESIDENTE", "aislMicro", "AISL_MICRO", "idArchivo", "patientId", "patientIdA", "patientIdB", "desde", "hasta", "fecha", "fechaIngreso",
     "horaIngreso"))
 # Identificadores de cama: texto o número.
 _IDS = frozenset(("idCama", "ID_CAMA", "id", "idA", "idB", "idCamaA", "idCamaB", "idOrigen", "idDestino"))
@@ -132,19 +132,21 @@ def desegresar(datos, ctx, ahora):
 @_con_topes
 def intercambiar_camas(datos, ctx, ahora):
     return pacientes.intercambiar_camas(js.o(datos.get("idCamaA"), datos.get("idA")),
-                                        js.o(datos.get("idCamaB"), datos.get("idB")), ctx, ahora=ahora)
+                                        js.o(datos.get("idCamaB"), datos.get("idB")), ctx, ahora=ahora,
+                                        pid_a=datos.get("patientIdA"), pid_b=datos.get("patientIdB"))
 
 
 @accion("MOVER_A_CAMA_VACIA", auditada=True)
 @_con_topes
 def mover_a_cama_vacia(datos, ctx, ahora):
-    return camas.mover_a_cama_vacia(datos.get("idOrigen"), datos.get("idDestino"), ctx, ahora=ahora)
+    return camas.mover_a_cama_vacia(datos.get("idOrigen"), datos.get("idDestino"), ctx, ahora=ahora,
+                                    pid_origen=datos.get("patientId"))
 
 
 @accion("LIMPIAR_CAMA", auditada=True)
 @_con_topes
 def limpiar_cama(datos, ctx, ahora):
-    return pacientes.limpiar_cama(datos.get("idCama"), ahora=ahora)
+    return pacientes.limpiar_cama(datos.get("idCama"), ahora=ahora, pid=datos.get("patientId"))
 
 
 @accion("GUARDAR_IDENTIFICACION", auditada=True, identidad=True)

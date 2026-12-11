@@ -23,7 +23,7 @@ from tens.vistas import _leer_cuerpo, origen_de
 
 from rce.pantalla import sesion
 
-from . import despachador, registro
+from . import despachador, registro, solo_lectura
 
 registro_log = logging.getLogger("rce")
 
@@ -72,6 +72,23 @@ def csrf_rechazado(request) -> bool:
     return CsrfViewMiddleware(lambda r: None).process_view(request, None, (), {}) is not None
 
 
+PERSONA_DISTINTA = {"ok": False, "codigo": "PERSONA_DISTINTA",
+                    "error": "Otra persona entró en este equipo desde otra pestaña: esta pestaña ya no es tuya. "
+                             "Vuelve a ingresar tu PIN para seguir. No se guardó nada."}
+
+
+def persona_distinta(request, correo: str, accion) -> bool:
+    """Dos pestañas en el mismo equipo (arreglo A4; Ingreso m3 de la revisión del PR #64): la cookie es una sola por
+    navegador, así que la pestaña A (de X) sigue abierta cuando en la pestaña B entra Y. La pantalla manda en
+    `X-RCE-Persona` el correo de quien cree tener (codificado con encodeURIComponent); si no es el de la sesión, nada
+    sale firmado por Y desde la pestaña de X. Sin la cabecera solo pasa una lectura (LECTURAS del interruptor)."""
+    from urllib.parse import unquote
+    cabecera = request.headers.get("X-RCE-Persona")
+    if cabecera is None:
+        return not solo_lectura.es_lectura(accion)
+    return unquote(cabecera).strip().lower() != (correo or "").lower()
+
+
 def token_de_la_peticion(request, cuerpo: dict, ahora) -> tuple:
     """(token, rechazo) de una petición a /rce/api (bloque 4a, «Pantalla del RCE servida por Django»):
     - con la cookie de pantalla: exige CSRF y que la sesión siga viva (15 minutos sin uso la cierran; la cabecera
@@ -82,10 +99,12 @@ def token_de_la_peticion(request, cuerpo: dict, ahora) -> tuple:
     if cookie:
         if csrf_rechazado(request):
             return None, {"ok": False, "error": "Falta la protección CSRF: recarga la página.", "codigo": "NO_AUTORIZADO"}
-        _, codigo = sesion.revisar(cookie, ahora, uso=request.headers.get("X-RCE-Uso") == "1")
-        if codigo is None:
-            return cookie, None
+        correo, codigo = sesion.revisar(cookie, ahora, uso=request.headers.get("X-RCE-Uso") == "1")
         hallada = registro.buscar(cuerpo.get("accion"))
+        if codigo is None:
+            if not (hallada is not None and hallada.publica) and persona_distinta(request, correo, cuerpo.get("accion")):
+                return None, PERSONA_DISTINTA
+            return cookie, None
         return None, (None if hallada is not None and hallada.publica else sesion.error(codigo))
     token = cuerpo.get("token")
     if not getattr(settings, "RCE_API_TOKEN_CUERPO", False) or sesion.es_de_pantalla(token):
@@ -111,8 +130,10 @@ def api(request):
     token, rechazo = token_de_la_peticion(request, cuerpo, ahora)
     if rechazo:
         return JsonResponse(rechazo)
+    de_pantalla = token is not None and token == request.COOKIES.get(sesion.COOKIE)
     try:
-        r = despachador.api(cuerpo.get("accion"), cuerpo.get("datos"), token, ahora, origen=origen_de(request) or "?")
+        r = despachador.api(cuerpo.get("accion"), cuerpo.get("datos"), token, ahora, origen=origen_de(request) or "?",
+                            pantalla=de_pantalla)
     except Exception as e:  # noqa: BLE001 — ni traza ni datos a la respuesta
         registro_log.error("rce.api: error interno (%s)", type(e).__name__)
         r = {"ok": False, "error": "Error interno del servidor.", "codigo": "INTERNO"}

@@ -1,36 +1,40 @@
 {
- "01_importar": [
+ "02_retiradas": [
   {
-   "paso": "final",
-   "ruta": "hojas.AUDIT_LOG[0].USUARIO_EMAIL",
-   "motivo": "La corrida de gases ya no la hace el disparador de Apps Script (que audita como 'trigger') sino el importador con su llave (POST /rce/gases, diseño 6.6 y 6.8): la fila de AUDIT_LOG dice quién escribió de verdad.",
-   "esperadoDjango": "importador-gases"
+   "paso": 1,
+   "ruta": "error",
+   "motivo": "Diego retiró GSA_IMPORTAR en la 7.29 y responde «Acción desconocida» (VALIDACION, sin escribir). La pantalla congelada (499358a) todavía la llama: Django responde el mismo VALIDACION sin escribir, con un mensaje que dice qué hacer en vez de «Acción desconocida». Se cierra al subir la pantalla (PR D).",
+   "esperadoDjango": "La importación de gases por PDF se retiró (RCE 7.29): ya no hay bandeja de gases sin emparejar. Pega el informe del laboratorio desde la tarjeta de la cama. No se guardó nada."
   },
   {
-   "paso": "final",
-   "ruta": "hojas.AUDIT_LOG[1].USUARIO_EMAIL",
-   "motivo": "Igual que AUDIT_LOG[0]: segunda corrida del importador.",
-   "esperadoDjango": "importador-gases"
+   "paso": 2,
+   "ruta": "error",
+   "motivo": "Diego retiró GET_GSA_PENDIENTES en la 7.29 y responde «Acción desconocida» (VALIDACION, sin escribir). La pantalla congelada (499358a) todavía la llama: Django responde el mismo VALIDACION sin escribir, con un mensaje que dice qué hacer en vez de «Acción desconocida». Se cierra al subir la pantalla (PR D).",
+   "esperadoDjango": "La importación de gases por PDF se retiró (RCE 7.29): ya no hay bandeja de gases sin emparejar. Pega el informe del laboratorio desde la tarjeta de la cama. No se guardó nada."
   },
   {
-   "paso": "final",
-   "ruta": "hojas.AUDIT_LOG[2].USUARIO_EMAIL",
-   "motivo": "Igual que AUDIT_LOG[0]: tercera corrida del importador.",
-   "esperadoDjango": "importador-gases"
-  }
- ],
- "04_importar_pantalla": [
-  {
-   "paso": 0,
-   "ruta": "",
-   "motivo": "El botón 🧪 ya no lee Drive: los PDF los convierte el Apps Script chico de la carpeta y los manda al importador con su llave (diseño 6.8). La pantalla recibe NO_ENCONTRADO con la explicación, como GET_DOCUMENTOS (2a).",
-   "esperadoDjango": {"ok": false, "error": "Los gases del laboratorio ya no se importan desde este botón: el importador de la carpeta de Drive los envía solo al servidor. Los que no se pudieron emparejar están en la bandeja.", "codigo": "NO_ENCONTRADO"}
+   "paso": 3,
+   "ruta": "error",
+   "motivo": "Diego retiró GSA_ASIGNAR en la 7.29 y responde «Acción desconocida» (VALIDACION, sin escribir). La pantalla congelada (499358a) todavía la llama: Django responde el mismo VALIDACION sin escribir, con un mensaje que dice qué hacer en vez de «Acción desconocida». Se cierra al subir la pantalla (PR D).",
+   "esperadoDjango": "La importación de gases por PDF se retiró (RCE 7.29): ya no hay bandeja de gases sin emparejar. Pega el informe del laboratorio desde la tarjeta de la cama. No se guardó nada."
   },
   {
-   "paso": "final",
-   "ruta": "hojas.AUDIT_LOG",
-   "motivo": "Con el paso 0 respondiendo NO_ENCONTRADO no hay corrida que auditar (_auditar solo anota éxitos y rechazos VALIDACION).",
-   "esperadoDjango": []
+   "paso": 4,
+   "ruta": "error",
+   "motivo": "Diego retiró GSA_ASIGNAR en la 7.29 y responde «Acción desconocida» (VALIDACION, sin escribir). La pantalla congelada (499358a) todavía la llama: Django responde el mismo VALIDACION sin escribir, con un mensaje que dice qué hacer en vez de «Acción desconocida». Se cierra al subir la pantalla (PR D).",
+   "esperadoDjango": "La importación de gases por PDF se retiró (RCE 7.29): ya no hay bandeja de gases sin emparejar. Pega el informe del laboratorio desde la tarjeta de la cama. No se guardó nada."
+  },
+  {
+   "paso": 5,
+   "ruta": "error",
+   "motivo": "Diego retiró GSA_DESCARTAR en la 7.29 y responde «Acción desconocida» (VALIDACION, sin escribir). La pantalla congelada (499358a) todavía la llama: Django responde el mismo VALIDACION sin escribir, con un mensaje que dice qué hacer en vez de «Acción desconocida». Se cierra al subir la pantalla (PR D).",
+   "esperadoDjango": "La importación de gases por PDF se retiró (RCE 7.29): ya no hay bandeja de gases sin emparejar. Pega el informe del laboratorio desde la tarjeta de la cama. No se guardó nada."
+  },
+  {
+   "paso": 6,
+   "ruta": "error",
+   "motivo": "Diego retiró GSA_DESCARTAR en la 7.29 y responde «Acción desconocida» (VALIDACION, sin escribir). La pantalla congelada (499358a) todavía la llama: Django responde el mismo VALIDACION sin escribir, con un mensaje que dice qué hacer en vez de «Acción desconocida». Se cierra al subir la pantalla (PR D).",
+   "esperadoDjango": "La importación de gases por PDF se retiró (RCE 7.29): ya no hay bandeja de gases sin emparejar. Pega el informe del laboratorio desde la tarjeta de la cama. No se guardó nada."
   }
  ]
 }

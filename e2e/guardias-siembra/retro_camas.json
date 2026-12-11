@@ -1,0 +1,13 @@
+{
+  "por_que": "La guardia supone 3 camas: la 1 y la 2 ocupadas hoy (Caamaño y Rosa Rojas, aquí inventados) y la 3 libre; y que el 28-jul-2026 la cama 1 la ocupaba otro paciente (evolución de ese día con día de estadía 6, SDRA, nombre de fantasía de la propia guardia). Se siembran 3 camas, las 2 ocupadas y la evolución del 28-jul.",
+  "camas": 3,
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "1", "OCUPADA": true, "PATIENT_ID": "p-rc-1", "NOMBRE": "Caamaño Inventado", "EDAD": 70, "SEXO": "M", "DIAGNOSTICO": "NAC", "VIA_AEREA": "TOT", "SOPORTE": "VM", "MODO": "ACVC", "FECHA_INGRESO": "2026-07-30" },
+      { "ID_CAMA": "2", "OCUPADA": true, "PATIENT_ID": "p-rc-2", "NOMBRE": "Rosa Inventada", "EDAD": 66, "SEXO": "F", "DIAGNOSTICO": "EPOC", "VIA_AEREA": "Natural", "SOPORTE": "CNAF", "FECHA_INGRESO": "2026-07-29" }
+    ],
+    "EVOLUCIONES": [
+      { "ID_EVOLUCION": "ev-rc-1", "ID_CAMA": "1", "PATIENT_ID": "p-rc-antiguo", "COD_PACIENTE": "LAS58", "TURNO_KEY": "2026-07-28-Dia", "FECHA": "2026-07-28", "TURNO": "Dia", "PAC_NOMBRE": "Luis Antiguo Soto", "PAC_EDAD": 58, "PAC_SEXO": "M", "PAC_DIAGNOSTICO": "SDRA", "VENT_SOPORTE": "VM", "VENT_VIA_AEREA": "TOT", "VENT_MODO": "ACVC", "DIA_ESTADIA": 6, "DIAS_VM": 6, "PLAN_FIRMA_KINE": "DMV" }
+    ]
+  }
+}

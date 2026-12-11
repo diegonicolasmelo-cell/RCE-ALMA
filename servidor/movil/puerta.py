@@ -92,7 +92,7 @@ def _acciones() -> dict:
                                                              c.get("confirmar"), a),
         "misCamas": lambda c, a, o: acciones.mis_camas(c.get("correo"), c.get("camas"), a),
         "guardarHistoria": lambda c, a, o: acciones.guardar_historia(c.get("correo"), c.get("cama"),
-                                                                     c.get("texto"), a),
+                                                                     c.get("texto"), a, pid=c.get("pid")),
     }
 
 

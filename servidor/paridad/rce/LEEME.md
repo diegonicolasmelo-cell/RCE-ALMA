@@ -59,7 +59,7 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 04_supervisiones_eventos | COORD_SUPERVISIONES (meses, anuladas, RUT de cama y archivo), COORD_CORREGIR_EVENTO (validaciones, madrugada, segunda corrección, anular) |
 | 05_pin | COORD_PIN_RESTABLECER (PIN del celular: diferencia deliberada) |
 
-## Cobertura de la familia 2c (5 escenarios, 90 pasos)
+## Cobertura de la familia 2c (6 escenarios, 99 pasos; grabada contra 0b22283)
 
 | Escenario | Acciones |
 |---|---|
@@ -68,6 +68,7 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 03_traslados | INTERCAMBIAR_CAMAS (inexistente, dos ocupadas, con una libre), MOVER_A_CAMA_VACIA (origen libre, destino ocupado, inexistente, traslado), LIMPIAR_CAMA (con evoluciones, sin ellas, inexistente) |
 | 04_identificacion | GUARDAR_IDENTIFICACION (validaciones y guardado), GUARDAR_HISTORIA_ENTREGA (nombre y RUT en el texto, borrar), GUARDAR_METAS, CONFIRMAR_DISPOSITIVOS |
 | 05_revision | GET_ARCHIVADOS con los filtros que la base adelanta (fechas reales, prefijos, fechas fuera de tipo, empates, límite con q, límite negativo); INGRESAR_PACIENTE con fechaIngreso y horaIngreso basura (revisión del PR #48) |
+| 06_restos_episodio | Diego 0b22283: DAR_ALTA y LIMPIAR_CAMA vacían los restos del episodio y CORRECCIONES_JSON, INGRESAR_PACIENTE los barre de una cama libre sucia y queda a la fecha y hora exactas (sin fecha u hora inválida, como antes), DESEGRESAR devuelve los restos del propio paciente |
 
 ## Cobertura de la familia 2d, parte 1 (3 escenarios `1_*`, 62 pasos; base `_comun_1.json`)
 
@@ -76,6 +77,21 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 1_lecturas | GET_EVOLUCION (sin turno, por clave, por episodio con espacios e id numérico, archivada, ambigua, inexistente, sin sesión), GET_EVOLUCION_PREVIA (previa de Día, racha de válvula de fonación, sin turno), GET_EVOLUCIONES_RECIENTES (límites 2, sin límite, «abc», -1, «3», 0), GET_EVOS_DEL_DIA, GET_REINTUB_N |
 | 1_evo_turno | GET_EVO_TURNO: cama rotada, previa, pronación abierta y su cierre con supino, controles y eventos del celular del turno, cama sin evoluciones, episodio solo con eventos, sin turno, token desconocido |
 | 1_plantillas | GET_PLANTILLAS, PLANTILLA_GUARDAR (validaciones, comodines, crear, editar, ajena, inexistente, de la unidad sin y con sesión de coordinación), PLANTILLA_RETIRAR (inexistente, ajena, propia, de la unidad sin y con sesión) |
+
+## Familia 2d, parte 2 (base `_comun_2.json`): lo nuevo de 0b22283
+
+Grabada contra 0b22283. `2_02_vm_texto` trae además, desde el port de 7.23, tres pasos con las dosis del celular en el
+texto (`KAP_SED_DETALLE`, `KAP_DVA_DETALLE`, `KAP_OTRAS_DETALLE`: vigil con SAS y meta, BNM sin SAS, «(esc. N)» y
+separadores vacíos, sin sedación o sin DVA declarada la dosis no se narra). Un detalle que no es texto, con
+`< > " ' ` \` o con RUT: Django lo rechaza en GUARDAR_EVOLUCION y lo descarta en el lote del celular (Diego lo narra
+tal cual); va en `rce/pruebas/test_logica_dosis_kaptus.py`, no en el oráculo.
+`2_04_eventos_anular`: los pasos que anulan traen `motivo`; los pasos 12-15 lo omiten, lo traen corto o con espacios,
+y con un tipo desconocido (el motivo se revisa antes). `2_05_ingreso_rotacion`: los dos controles de Kaptus tienen
+hora distinta (0b22283 cuenta una vez las copias idénticas).
+
+| Escenario | Acciones |
+|---|---|
+| 2_06_diego_731 | GUARDAR_EVOLUCION: identidad cruzada (nombre sin tildes ni mayúsculas, RUT con otro formato, propios, nombre de nadie, con PATIENT_ID ajeno, con ES_INGRESO), mensaje de la pestaña vieja; `_evalYaDelCelular` (MRC y FSS iguales al celular de hoy, PIM anulado en el celular, MRC igual al de ayer); GET_EVALUACIONES |
 
 ## Cobertura de la familia 2h (4 escenarios, 46 pasos; base `_comun.json`)
 
@@ -104,7 +120,7 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 03_sugerencias | GUARDAR_SUGERENCIA (bien, vacía, sin firma, firma ajena y texto numérico: diferencias deliberadas, más de 1000), GET_SUGERENCIAS, SET_SUGERENCIA_ESTADO (bien, con nota, estado desconocido, id que no existe) |
 | 04_identidad | Revisión del PR #54: RUT con espacios y sin DV, nombre en otro orden y egreso reciente en COORD_AVISO; RUT de ancho completo en GUARDAR_SUGERENCIA; nombre en la nota de SET_SUGERENCIA_ESTADO (diferencias deliberadas); aviso y sugerencia legítimos con camas, fechas, horas y dosis, y la nota cortada en 500 unidades UTF-16 (iguales a Diego) |
 
-## Cobertura de la familia 2e (6 escenarios, 120 pasos)
+## Cobertura de la familia 2e (6 escenarios, 120 pasos; grabada contra 0b22283)
 
 | Escenario | Acciones |
 |---|---|
@@ -127,7 +143,7 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 06_guardia_pve | GET_STATS, GET_PIVOT y GET_INDICADORES: `pve_otra_motivo.js` §4-8 |
 | 07_guardia_pivot | GET_PIVOT: `pivot.js` (lista blanca aunque la fila traiga nombre y RUT inventados, rango, al revés, sin sesión) |
 
-## Cobertura de la familia 2i, parte 2 (carpeta `2i-2/`, 3 escenarios, 15 pasos)
+## Cobertura de la familia 2i, parte 2 (carpeta `2i-2/`, 4 escenarios, 31 pasos)
 
 GENERAR_REM además escribe la hoja visual REM_28 con SpreadsheetApp: el oráculo carga `svc_rem_plantilla.gs` y, solo
 durante ese paso, pone un libro de mentira; las cifras que Diego escribe en la hoja se graban aparte (`hojaREM28` del
@@ -138,18 +154,16 @@ paso, filas de `_REM_POS`) y las compara `rce/api/pruebas/test_rem.py`, no el co
 | 01_rem_validacion | GENERAR_REM: sin sesión, año/mes faltantes o mal escritos, mes 13 (diferencia deliberada), números, espacios, mes vacío |
 | 02_rem_mes | GENERAR_REM con activos y egresados: ingresos y excluidos, egresos (fallecimiento, óbito, sin motivo, PCR), B.2/B.3/B.4/B.6, PTO, vía aérea, conciliación; el mismo mes dos veces y octubre |
 | 03_auditoria | GET_AUDITORIA: huecos, transiciones sin evento, evaluaciones, PVE, clones, textos a mano, cortes de CONFIG, orden de camas |
+| 04_rem_celular | GENERAR_REM de diciembre con KAPTUS_CONTROLES y KAPTUS_EVENTOS sembrados (Diego 7.27/7.30): FUENTE_REM por defecto (PARALELO: dos columnas, avisos y diferencias por casilla), CELULAR, «evolucion» en minúsculas, valor desconocido, FUENTE_REM_DESDE posterior y noviembre (siempre evolución); anulados, sin ficha, sin PATIENT_ID, DATOS_JSON en texto o roto, EMS una vez por turno, PTO del episodio, escalas formales (y «dinamometría» con tilde, que no cuenta), vía aérea e inicio de VNI |
 
-## Cobertura de la familia 2j (4 escenarios, 51 pasos)
+## Cobertura de la familia 2j (3 escenarios, 31 pasos; grabados contra 0b22283)
 
-Paso propio: `{"importador": {"nuevos": [{archivo, archivoId, texto | error}]}}`. El oráculo deja esos PDF en la
-carpeta de entrada de un Drive de mentira (solo en 2j; persiste entre pasos) y corre `gsaImportarDesdeTrigger` tal
-cual, con la conversión PDF→texto devolviendo el `texto` del escenario (o fallando con `error`); a la respuesta le
-suma `archivos` (la carpeta en que quedó cada PDF). La corrida de Django hace lo del Apps Script chico del importador:
-manda a `POST /rce/gases` los de entrada y después los de «sin emparejar» y mueve cada uno a su `destino`.
+Diego retiró en la 7.29 la importación de gases por PDF (GSA_IMPORTAR, GET_GSA_PENDIENTES, GSA_ASIGNAR,
+GSA_DESCARTAR y el disparador de las 06:30): el paso propio `importador` y el Drive de mentira del oráculo salieron con
+ella. Las filas que ya se importaron se siembran tal cual en GSA_IMPORTADAS.
 
 | Escenario | Acciones |
 |---|---|
-| 01_importar | Importador: cama, egresado, dos egresos, dos camas con el mismo RUT, ceros a la izquierda, cama sin PATIENT_ID, petición repetida, error de lectura, sin RUT / RUT malo / sin fecha / sin hora / texto vacío, madrugada y noche, venoso, PaFi derivada y en mmHg/%, negritas duplicadas, etiquetas en otro renglón, hora del informe; aviso del buzón; reintento de la bandeja; GET_GSA_PENDIENTES, GET_GSA_DIA |
-| 02_bandeja | GET_GSA_PENDIENTES (cama sugerida, PDF vacío), GSA_ASIGNAR (validaciones, fecha u hora faltantes, petición ya cargada, madrugada, dos veces), GSA_DESCARTAR (motivo largo, sin motivo, ya descartado), sin sesión |
+| 01_importadas | GET_GSA_DIA sobre filas «ok», «sin emparejar» y «descartado» que dejó la importación: todas, por pacientes, otra fecha, sin fecha, pid vacío, sin sesión |
+| 02_retiradas | Las 4 retiradas con datos que antes escribían, con y sin sesión: no escriben nada; GET_GSA_DIA igual antes y después (diferencia declarada: el mensaje del VALIDACION) |
 | 03_pegar | GSA_PEGAR (cama libre, inexistente o sin id, sin valores, textos y no numéricos, fecha y hora del informe o las de ahora, repetido, mismo minuto con otro valor, LEUCOCITOS), GET_GSA_DIA |
-| 04_importar_pantalla | GSA_IMPORTAR desde la pantalla (diferencia deliberada: ya no lee Drive) |

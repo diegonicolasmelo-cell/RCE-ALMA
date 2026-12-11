@@ -51,6 +51,7 @@ KAPTUS_CAMPOS = [
     "HEMO_NUM_DVA",
     "KAP_FC", "KAP_PAS", "KAP_PAD", "KAP_PAM", "KAP_PIC", "KAP_ETCO2",
     "KAP_DVA_DETALLE", "KAP_DVA_NIVEL", "KAP_SED_DETALLE",
+    "KAP_OTRAS_DETALLE",   # Diego 7.23: el resto de las bombas con su dosis (amiodarona, nitroglicerina, BNM)
     "KAP_VIGILIA",
     "KAP_TOT_N", "KAP_TOT_CM", "KAP_TQT_N", "KAP_TQT_TIPO",
     "RESP_SECR_REOL", "RESP_SECR_CAR", "RESP_SECR_QTY", "KTM_NIVEL_KTR",
@@ -120,6 +121,14 @@ _RE_NUMERO_JS = re.compile(r"[+-]?(Infinity|([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?
 _RE_NUMERO_BASE = re.compile(r"0([xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+)")
 # _PULSE_RE_RUT (svc_pulse.gs:527): un RUT con guion y dígito verificador.
 PULSE_RE_RUT = re.compile(r"(^|[^0-9])[0-9]{1,2}\.?[0-9]{3}\.?[0-9]{3}\s*-\s*[0-9kK](?![0-9A-Za-z])")
+
+
+def detalle_seguro(s) -> bool:
+    """El detalle de las bombas (KAP_*_DETALLE) termina en el texto de la evolución, que otra pantalla pinta (revisión
+    del PR #77): solo texto, sin RUT y con el criterio de `topes.texto_libre_seguro` (sin `< > " ' ` \\` ni caracteres
+    de control). Ninguna dosis los usa; Diego lo guarda tal cual y confía en que su pantalla lo escape."""
+    from rce.api import topes
+    return isinstance(s, str) and not topes.texto_libre_malo(s) and not PULSE_RE_RUT.search(s)
 
 
 # ---------------------------------------------------------------------------
@@ -240,6 +249,19 @@ def _antes_de(a, b) -> bool:
     return ma is not None and mb is not None and ma < mb
 
 
+def _hora_valida(ts: str) -> bool:
+    """La forma de _KAPTUS_RE_TS y además un día que existe. Diferencia deliberada (revisión del PR #72, M2 por otra
+    puerta): Diego solo mira la forma y `new Date` corre «2026-06-31» al 1 de julio; así una hora de toma inexistente
+    pasaba como del pasado y fijaba TS_INICIO_VA/TS_INICIO_SOPORTE. Aquí es HORA_INVALIDA."""
+    if not _RE_TS.fullmatch(ts):
+        return False
+    try:
+        date.fromisoformat(ts[:10])
+    except ValueError:
+        return False
+    return True
+
+
 def _futura(ahora_ts: str, ts: str) -> bool:
     """`_pulseAntesDe(_pulseTsMas(ahora, 10), ts)`: la hora de toma es más de 10 minutos posterior a ahora."""
     ma, mb = _ms(ahora_ts), _ms(ts)
@@ -295,7 +317,11 @@ def limpiar_datos(datos) -> dict:
         v = datos.get(k)
         if v is None or (isinstance(v, str) and v == ""):
             continue
-        if _es_numero(v):
+        if k.endswith("_DETALLE"):
+            s = _cortar(js.recortar(v), 200) if isinstance(v, str) else ""
+            if s and detalle_seguro(s):   # revisión del PR #77: un número, código o RUT no entra
+                out[k] = s
+        elif _es_numero(v):
             r = KAPTUS_RANGOS.get(k)
             if r and (v < r[0] or v > r[1]):
                 continue  # imposible: casi siempre la casilla equivocada
@@ -656,7 +682,7 @@ def desde_servidor(items, *, ahora: datetime) -> dict:
         if not js.verdad(it) or not _RE_ID.fullmatch(_t(_campo(it, "id"))):
             return False
         c, ts = js.entero(_campo(it, "cama")), _t(_campo(it, "horaToma"))
-        if not _en_rango(c, n_camas) or not _RE_TS.fullmatch(ts) or _futura(ahora_ts, ts):
+        if not _en_rango(c, n_camas) or not _hora_valida(ts) or _futura(ahora_ts, ts):
             return False
         tipo = _campo(it, "tipo")
         if tipo == "EVENTO" and _arriba(_t(_campo(it, "evento"))) not in KAPTUS_EVENTOS:
@@ -790,7 +816,7 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
     if not _en_rango(cama, n_camas):
         return no("CAMA_INVALIDA")
     ts = _t(_campo(it, "horaToma"))
-    if not _RE_TS.fullmatch(ts):
+    if not _hora_valida(ts):
         return no("HORA_INVALIDA")
     if _futura(ahora_ts, ts):
         return no("HORA_FUTURA")
@@ -907,14 +933,35 @@ def _parse_o(texto, defecto):
     return v if js.verdad(v) else defecto
 
 
-def controles_de_filas(filas: list) -> list:
-    """_kaptusControlesDeFilas (:228): lo que lee la sábana, ordenado por hora de toma."""
+def _sin_nada(x) -> str:
+    """`[x].join('')` de JS: null y undefined quedan vacíos; lo demás, String(x)."""
+    return "" if x is None else js.texto(x)
+
+
+def _llave_de_copia(f: dict) -> str:
+    """Misma cama, turno, hora, firma, estado y mismos datos y eventos: copia idéntica (toque doble a «Guardar»)."""
+    return "\u0001".join(_sin_nada(f.get(c)) for c in ("ID_CAMA", "TURNO_KEY", "HORA_TOMA", "FIRMA")) + "\u0001" + \
+        "\u0001".join(_celda(f, c) for c in ("ESTADO", "DATOS_JSON", "EVENTOS_JSON"))
+
+
+def controles_de_filas(filas: list, con_anulados: bool = False) -> list:
+    """_kaptusControlesDeFilas (0b22283 :236): lo que lee la sábana, ordenado por hora de toma. Sin lo anulado por
+    Coordinación (salvo `con_anulados`, la lista de anulados del modo edición) y las copias idénticas una sola vez."""
+    if not con_anulados:
+        filas = [f for f in filas if _celda(f, "ESTADO") != "anulado"]
+    vistos, unicas = set(), []
+    for f in filas:
+        k = _llave_de_copia(f)
+        if k in vistos:
+            continue
+        vistos.add(k)
+        unicas.append(f)
     out = [{
         "ID_CONTROL": js.texto(f.get("ID_CONTROL", "")), "ID_CAMA": js.texto(f.get("ID_CAMA", "")),
         "TURNO_KEY": js.texto(f.get("TURNO_KEY", "")), "HORA_TOMA": js.texto(f.get("HORA_TOMA", "")),
         "FIRMA": _celda(f, "FIRMA"), "ESTADO": _celda(f, "ESTADO"),
         "datos": _parse_o(f.get("DATOS_JSON"), {}), "eventos": _parse_o(f.get("EVENTOS_JSON"), []),
-    } for f in filas]
+    } for f in unicas]
     return sorted(out, key=lambda c: c["HORA_TOMA"])
 
 
@@ -956,8 +1003,9 @@ def eventos_de_episodio(patient_id) -> list:
 
 
 def controles_del_turno(patient_id, turno_key) -> int:
-    """kaptusControlesDelTurno (:908): cuántos controles no anulados tiene un episodio en un turno (cada uno, una KTR)."""
+    """kaptusControlesDelTurno (0b22283 :1208): los controles no anulados de un episodio en un turno (cada uno, una
+    KTR), con las copias idénticas del toque doble contadas una vez (la misma regla que la sábana)."""
     if not js.verdad(patient_id) or not js.verdad(turno_key):
         return 0
-    return sum(1 for f in _filas_donde("KAPTUS_CONTROLES", "PATIENT_ID", js.texto(patient_id))
-               if js.texto(f.get("TURNO_KEY", "")) == js.texto(turno_key) and _celda(f, "ESTADO") != "anulado")
+    return len(controles_de_filas([f for f in _filas_donde("KAPTUS_CONTROLES", "PATIENT_ID", js.texto(patient_id))
+                                   if js.texto(f.get("TURNO_KEY", "")) == js.texto(turno_key)]))

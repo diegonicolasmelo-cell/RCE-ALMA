@@ -133,17 +133,39 @@ def _calza_id(grabado, obtenido) -> bool:
     return grabado == obtenido
 
 
-def comparar_filas(hoja, grabadas, obtenidas, columnas=None) -> list:
-    """Diferencias fila por fila (celdas vacías = ausentes; «id» calza con cualquier id)."""
+def declaradas_finales(nombre) -> dict:
+    """Las diferencias declaradas de lo final de un escenario del celular (`paridad/movil/diferencias.json` y
+    `diferencias_0b22283.json`, las mismas que usa movil/pruebas/test_paridad.py) con ruta `hojas.HOJA[i].COLUMNA`:
+    {(hoja, i, columna): esperadoDjango}."""
+    salida = {}
+    lista = []
+    for archivo in (PARIDAD / "diferencias.json", PARIDAD / "diferencias_0b22283.json"):
+        if archivo.exists():
+            lista += json.loads(archivo.read_text(encoding="utf-8")).get(nombre, [])
+    for d in lista:
+        m = re.fullmatch(r"hojas\.([A-Z_]+)\[(\d+)\]\.([A-Z_0-9]+)", d.get("ruta", ""))
+        if d.get("paso") == "final" and m and "esperadoDjango" in d:
+            salida[(m.group(1), int(m.group(2)), m.group(3))] = d["esperadoDjango"]
+    return salida
+
+
+def comparar_filas(hoja, grabadas, obtenidas, columnas=None, declaradas=None) -> list:
+    """Diferencias fila por fila (celdas vacías = ausentes; «id» calza con cualquier id). Una celda declarada
+    (`declaradas_finales`) calza solo si Django da exactamente su `esperadoDjango`."""
     def limpia(f):
         return {k: v for k, v in f.items() if v != "" and v is not None and (columnas is None or k in columnas)}
 
+    declaradas = declaradas or {}
     errores = []
     if len(grabadas) != len(obtenidas):
         errores.append(f"{hoja}: {len(grabadas)} filas grabadas, {len(obtenidas)} obtenidas")
     for i, (g, o) in enumerate(zip(grabadas, obtenidas)):
         g, o = limpia(g), limpia(o)
         for k in sorted(set(g) | set(o)):
+            if (hoja, i, k) in declaradas:
+                if o.get(k) != declaradas[(hoja, i, k)]:
+                    errores.append(f"{hoja}[{i}].{k}: declarado {declaradas[(hoja, i, k)]!r}, obtenido {o.get(k)!r}")
+                continue
             if not _calza(g.get(k), o.get(k)):
                 errores.append(f"{hoja}[{i}].{k}: grabado {g.get(k)!r}, obtenido {o.get(k)!r}")
     return errores
@@ -197,8 +219,9 @@ def test_escenario_grabado(nombre):
         errores.append(f"AUDIT_LOG: grabado {auditoria(hojas['AUDIT_LOG'])}, "
                        f"obtenido {auditoria(repo.leer('AUDIT_LOG'))}")
 
+    declaradas = declaradas_finales(nombre)
     for hoja in HOJAS_DE_OTROS:
-        errores += comparar_filas(hoja, hojas.get(hoja) or [], repo.leer(hoja))
+        errores += comparar_filas(hoja, hojas.get(hoja) or [], repo.leer(hoja), declaradas=declaradas)
 
     for ep in final["vistaRce"]["porEpisodio"]:
         pid = ep["pid"]

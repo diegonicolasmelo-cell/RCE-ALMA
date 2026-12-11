@@ -20,6 +20,7 @@ from rce.api.pruebas.test_evoluciones_escritura import NOMBRE, _crudo, _evo, uni
 from rce.logica import evolucion_escritura, repo
 
 TK = "2026-12-10-Dia"
+MOTIVO = "Error de digitación"   # Diego 0b22283 (7.26): ANULAR_EVENTO exige motivo
 
 
 def _sin_escrituras(cama="1"):
@@ -47,7 +48,7 @@ def test_cama_inexistente(pedir, sesion, unidad):
 def test_cama_que_cambio_de_paciente(pedir, sesion, unidad):
     """Una pantalla vieja manda el PATIENT_ID del paciente anterior: no pisa la identidad del que está hoy."""
     r = pedir("GUARDAR_EVOLUCION", _evo(PATIENT_ID="pid-paciente-anterior", PAC_NOMBRE="Otro Inventado"), token=sesion)
-    _rechazo(r, "otro paciente")
+    _rechazo(r, "un paciente que ya no está en la cama")   # mensaje de Diego 0b22283
     _sin_escrituras()
     cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "1")
     assert cama["PATIENT_ID"] == "pid-inventado-1" and cama.get("NOMBRE", "") == ""
@@ -159,7 +160,7 @@ def _archivar(cama, pid, **extra):
 def test_anular_archivada_no_revive_ni_reocupa(pedir, sesion, unidad, con_pid):
     _archivar("2", "pid-egresado", DECAN_OCURRIO=True, DECAN_TIPO="protocolo", VENT_VIA_AEREA="TQT",
               VENT_VIA_AEREA_FINAL="Natural", PROC_JSON='["DECANULACIÓN"]')
-    datos = {"idCama": "2", "turnoKey": TK, "tipo": "decan", **({"patientId": "pid-egresado"} if con_pid else {})}
+    datos = {"idCama": "2", "turnoKey": TK, "tipo": "decan", "motivo": MOTIVO, **({"patientId": "pid-egresado"} if con_pid else {})}
     _rechazo(pedir("ANULAR_EVENTO", datos, token=sesion), "archivo")
     assert repo.leer("EVOLUCIONES") == []
     arch = repo.leer("EVOLUCIONES_ARCHIVO")[0]
@@ -172,7 +173,7 @@ def test_anular_archivada_no_revive_ni_reocupa(pedir, sesion, unidad, con_pid):
 def test_anular_en_cama_libre(pedir, sesion, unidad):
     repo.insertar("EVOLUCIONES", {"ID_EVOLUCION": f"CAMA_3_{TK}", "ID_CAMA": "3", "PATIENT_ID": "pid-suelto",
                                   "TURNO_KEY": TK, "FECHA": "2026-12-10", "TURNO": "Dia", "TOT_CAMBIO": True})
-    _rechazo(pedir("ANULAR_EVENTO", {"idCama": "3", "turnoKey": TK, "tipo": "cambio_tot"}, token=sesion), "libre")
+    _rechazo(pedir("ANULAR_EVENTO", {"idCama": "3", "turnoKey": TK, "tipo": "cambio_tot", "motivo": MOTIVO}, token=sesion), "libre")
     assert repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3")["OCUPADA"] is False
     assert repo.leer("EVOLUCIONES")[0]["TOT_CAMBIO"] is True
 
@@ -197,14 +198,14 @@ def test_anular_lee_todo_dentro_del_candado(pedir, sesion, unidad, monkeypatch):
         return real_ubicar(*a)
     monkeypatch.setattr(evolucion_escritura, "con_candado", candado)
     monkeypatch.setattr(evolucion_escritura, "ubicar_evolucion_de_turno", ubicar)
-    assert pedir("ANULAR_EVENTO", {"idCama": "1", "turnoKey": TK, "tipo": "cambio_tot"}, token=sesion)["ok"] is True
+    assert pedir("ANULAR_EVENTO", {"idCama": "1", "turnoKey": TK, "tipo": "cambio_tot", "motivo": MOTIVO}, token=sesion)["ok"] is True
 
 
 @con_bases
 def test_anular_deja_copia_cifrada_en_audit_log(pedir, sesion, unidad):
     motivo = "Fuga secreta inventada"
     assert pedir("GUARDAR_EVOLUCION", _evo(TOT_CAMBIO=True, TOT_CAMBIO_MOTIVO=motivo), token=sesion)["ok"]
-    r = pedir("ANULAR_EVENTO", {"idCama": "1", "turnoKey": TK, "tipo": "cambio_tot"}, token=sesion)
+    r = pedir("ANULAR_EVENTO", {"idCama": "1", "turnoKey": TK, "tipo": "cambio_tot", "motivo": MOTIVO}, token=sesion)
     assert r["ok"] is True
     assert repo.leer("EVOLUCIONES")[0].get("TOT_CAMBIO_MOTIVO", "") == ""
     copia = [a for a in repo.leer("AUDIT_LOG") if a["ACCION"] == "ANULAR_EVENTO_COPIA"]
@@ -212,6 +213,20 @@ def test_anular_deja_copia_cifrada_en_audit_log(pedir, sesion, unidad):
     resumen = json.loads(copia[0]["RESUMEN"])
     assert resumen["tipos"] == ["cambio_tot"] and resumen["antes"]["TOT_CAMBIO_MOTIVO"] == motivo
     assert motivo not in _crudo("AUDIT_LOG")
+    assert resumen["motivo"] == MOTIVO and MOTIVO not in _crudo("AUDIT_LOG")   # el motivo, también cifrado
+
+
+@con_bases
+@pytest.mark.parametrize("motivo", [None, "", "abc", "   ab   ", 12])
+def test_anular_sin_motivo_es_rechazo_sin_escribir(pedir, sesion, unidad, motivo):
+    """Diego 0b22283 (7.26): sin motivo (≥4 caracteres, recortado) no se anula; se revisa antes que el tipo."""
+    assert pedir("GUARDAR_EVOLUCION", _evo(TOT_CAMBIO=True, TOT_CAMBIO_MOTIVO="Fuga inventada"), token=sesion)["ok"]
+    antes = repo.leer("EVOLUCIONES")
+    for tipo in ("cambio_tot", "tipo-inventado"):
+        datos = {"idCama": "1", "turnoKey": TK, "tipo": tipo, **({} if motivo is None else {"motivo": motivo})}
+        _rechazo(pedir("ANULAR_EVENTO", datos, token=sesion), "Elige el motivo de la anulación.")
+    assert repo.leer("EVOLUCIONES") == antes
+    assert not [a for a in repo.leer("AUDIT_LOG") if a["ACCION"] in ("ANULAR_EVENTO", "ANULAR_EVENTO_COPIA")]
 
 
 # --- 3. Efectos en la misma transacción --------------------------------------------------------------------------

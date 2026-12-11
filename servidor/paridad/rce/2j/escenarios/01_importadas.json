@@ -1,0 +1,225 @@
+{
+ "nombre": "01_importadas",
+ "hereda": "_comun",
+ "descripcion": "Lo que dejó la importación de gases por PDF antes de que Diego la retirara (7.29): filas «ok», «sin emparejar» y «descartado» en GSA_IMPORTADAS. GET_GSA_DIA las sigue leyendo (todas, por pacientes, otra fecha, sin fecha, pid vacío) y sin sesión.",
+ "siembra": {
+  "GSA_IMPORTADAS": [
+   {
+    "ID_GSA": "gsa_inventado_1",
+    "PATIENT_ID": "",
+    "ID_CAMA": "",
+    "FECHA": "2026-12-10",
+    "HORA": "04:00",
+    "TURNO_KEY": "",
+    "PH": 7.3,
+    "PACO2": 45,
+    "ARCHIVO": "gsa1.pdf",
+    "ARCHIVO_ID": "drv-inventado-1",
+    "PETICION": "800001",
+    "TS_IMPORT": "2026-12-10 06:31:00",
+    "ESTADO": "sin_emparejar",
+    "DETALLE": "sin RUT legible"
+   },
+   {
+    "ID_GSA": "gsa_inventado_2",
+    "PATIENT_ID": "",
+    "ID_CAMA": "",
+    "FECHA": "",
+    "HORA": "",
+    "TURNO_KEY": "",
+    "PH": 7.3,
+    "PACO2": 45,
+    "ARCHIVO": "gsa 12.pdf",
+    "ARCHIVO_ID": "drv-inventado-2",
+    "PETICION": "800002",
+    "TS_IMPORT": "2026-12-10 06:32:00",
+    "ESTADO": "sin_emparejar",
+    "DETALLE": "sin RUT legible"
+   },
+   {
+    "ID_GSA": "gsa_inventado_3",
+    "PATIENT_ID": "",
+    "ID_CAMA": "",
+    "FECHA": "2026-12-10",
+    "HORA": "",
+    "TURNO_KEY": "",
+    "PH": 7.3,
+    "PACO2": 45,
+    "ARCHIVO": "otro.pdf",
+    "ARCHIVO_ID": "drv-inventado-3",
+    "PETICION": "800003",
+    "TS_IMPORT": "2026-12-10 06:33:00",
+    "ESTADO": "sin_emparejar",
+    "DETALLE": "sin RUT legible"
+   },
+   {
+    "ID_GSA": "gsa_inventado_4",
+    "PATIENT_ID": "",
+    "ID_CAMA": "",
+    "FECHA": "2026-12-10",
+    "HORA": "04:00",
+    "TURNO_KEY": "",
+    "PH": 7.3,
+    "PACO2": 45,
+    "ARCHIVO": "gsa_3.pdf",
+    "ARCHIVO_ID": "drv-inventado-4",
+    "PETICION": "800001",
+    "TS_IMPORT": "2026-12-10 06:34:00",
+    "ESTADO": "sin_emparejar",
+    "DETALLE": "sin RUT legible"
+   },
+   {
+    "ID_GSA": "gsa_inventado_5",
+    "PATIENT_ID": "",
+    "ID_CAMA": "",
+    "FECHA": "2026-12-10",
+    "HORA": "04:00",
+    "TURNO_KEY": "",
+    "PH": "",
+    "PACO2": "",
+    "ARCHIVO": "gsa9.pdf",
+    "ARCHIVO_ID": "drv-inventado-5",
+    "PETICION": "",
+    "TS_IMPORT": "2026-12-10 06:35:00",
+    "ESTADO": "sin_emparejar",
+    "DETALLE": "sin RUT legible"
+   },
+   {
+    "ID_GSA": "gsa_inventado_6",
+    "PATIENT_ID": "pid-inventado-1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-10",
+    "HORA": "04:00",
+    "TURNO_KEY": "2026-12-09-Noche",
+    "PH": 7.3,
+    "PACO2": 45,
+    "ARCHIVO": "gsa6.pdf",
+    "ARCHIVO_ID": "drv-inventado-6",
+    "PETICION": "800006",
+    "TS_IMPORT": "2026-12-10 06:36:00",
+    "ESTADO": "ok",
+    "DETALLE": ""
+   },
+   {
+    "ID_GSA": "gsa_inventado_7",
+    "PATIENT_ID": "",
+    "ID_CAMA": "",
+    "FECHA": "2026-12-10",
+    "HORA": "04:00",
+    "TURNO_KEY": "",
+    "PH": 7.3,
+    "PACO2": 45,
+    "ARCHIVO": "gsa7.pdf",
+    "ARCHIVO_ID": "drv-inventado-7",
+    "PETICION": "800006",
+    "TS_IMPORT": "2026-12-10 06:37:00",
+    "ESTADO": "sin_emparejar",
+    "DETALLE": "sin RUT legible"
+   },
+   {
+    "ID_GSA": "gsa_inventado_8",
+    "PATIENT_ID": "pid-inventado-2",
+    "ID_CAMA": "2",
+    "FECHA": "2026-12-10",
+    "HORA": "02:10",
+    "TURNO_KEY": "2026-12-09-Noche",
+    "PH": 7.41,
+    "PACO2": 38,
+    "PAO2": 92,
+    "PAFI": 230,
+    "ARCHIVO": "gsa2.pdf",
+    "ARCHIVO_ID": "drv-inventado-8",
+    "PETICION": "800008",
+    "TS_IMPORT": "2026-12-10 06:30:05",
+    "ESTADO": "ok",
+    "DETALLE": ""
+   },
+   {
+    "ID_GSA": "gsa_inventado_9",
+    "PATIENT_ID": "pid-inventado-1",
+    "ID_CAMA": "1",
+    "FECHA": "2026-12-08",
+    "HORA": "22:40",
+    "TURNO_KEY": "2026-12-08-Noche",
+    "PH": 7.28,
+    "PACO2": 52,
+    "LACTATO": 2.1,
+    "ARCHIVO": "gsa1b.pdf",
+    "ARCHIVO_ID": "drv-inventado-9",
+    "PETICION": "800009",
+    "TS_IMPORT": "2026-12-09 06:30:05",
+    "ESTADO": "ok",
+    "DETALLE": ""
+   },
+   {
+    "ID_GSA": "gsa_inventado_10",
+    "PATIENT_ID": "",
+    "ID_CAMA": "",
+    "FECHA": "2026-12-10",
+    "HORA": "03:00",
+    "TURNO_KEY": "",
+    "PH": 7.2,
+    "ARCHIVO": "otro2.pdf",
+    "ARCHIVO_ID": "drv-inventado-10",
+    "PETICION": "800010",
+    "TS_IMPORT": "2026-12-10 06:38:00",
+    "ESTADO": "descartado",
+    "DETALLE": "descartado por KU1: no es de la unidad"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "GET_GSA_DIA",
+   "datos": {
+    "fecha": "2026-12-10",
+    "pids": []
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GET_GSA_DIA",
+   "datos": {
+    "fecha": "2026-12-10",
+    "pids": [
+     "pid-inventado-2"
+    ]
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GET_GSA_DIA",
+   "datos": {
+    "fecha": "2026-12-08"
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GET_GSA_DIA",
+   "datos": {
+    "pids": [
+     "pid-inventado-1",
+     ""
+    ]
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GET_GSA_DIA",
+   "datos": {
+    "fecha": "2026-12-10",
+    "pids": [
+     "pid-inventado-5",
+     "pid-inventado-1"
+    ]
+   },
+   "token": "tok-kine1"
+  },
+  {
+   "api": "GET_GSA_DIA",
+   "datos": {
+    "fecha": "2026-12-10"
+   }
+  }
+ ]
+}

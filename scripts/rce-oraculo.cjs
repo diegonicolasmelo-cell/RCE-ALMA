@@ -34,10 +34,13 @@ const ZONA = "America/Santiago";
 // .gs que el simulador no carga. infra_lock.gs, infra_log.gs e infra_auth.gs reemplazan los dobles del simulador
 // (conLock sin candado, auditar con columnas inventadas, autorizar que deja pasar a cualquiera) por los reales.
 const EXTRA_GS = ["infra_lock.gs", "infra_log.gs", "infra_auth.gs", "svc_plantillas.gs", "svc_notificaciones.gs",
-  "svc_docs.gs", "svc_gsa.gs"];
+  "svc_docs.gs", "svc_gsa.gs", "svc_indicadores_celular.gs"];
+// svc_indicadores_celular.gs (7.28, familia 2i): _indFuente e _indicadoresDesdeCelular; sin él calcularIndicadores
+// responde siempre `fuente: "EVOLUCION"`. Los commits anteriores de RCE-KINE no lo traen: se carga solo si existe.
+const EXTRA_GS_SI_EXISTE = new Set(["svc_indicadores_celular.gs"]);
 // Funciones sueltas de archivos que no se cargan enteros (mantenimiento.gs trae utilidades de editor).
 // svc_gsa.gs: solo gsaDeEpisodio, que obtenerHistorialPaciente llama si existe (familia 2e; el resto de la hoja de
-// gases es la familia 2j y depende de Drive).
+// gases es la familia 2j; la importación por PDF desde Drive la retiró Diego en la 7.29).
 const EXTRA_FUNCIONES = { "mantenimiento.gs": ["_cierreDatosAnio", "avisoCierreAnio"], "svc_gsa.gs": ["gsaDeEpisodio"] };
 // svc_rem_plantilla.gs (familia 2i-2): solo constantes. Sus `const` se cargan como `var` para que queden globales y
 // generarREM (evaluado por el simulador en otro eval) las vea.
@@ -135,66 +138,6 @@ function tokeninfo(url) {
   return { getResponseCode: () => 200, getContentText: () => JSON.stringify(cuerpo) };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Drive de mentira para los gases (familia 2j): los PDF del laboratorio son {archivo, archivoId, texto | error} del
-// escenario. La conversión PDF→texto de _gsaTextoDePdf (copia como Documento + exportar) devuelve ese texto; un
-// archivo con `error` hace que la copia falle con ese mensaje. moveTo cambia la carpeta. Persiste entre pasos.
-// ─────────────────────────────────────────────────────────────────────────────
-let DRIVE = { archivos: [] };
-function carpetaDrive(nombre) {
-  return {
-    nombre, getId: () => "carpeta-" + nombre, getUrl: () => "https://drive.inventado.test/" + nombre,
-    getFilesByType: () => iterador(DRIVE.archivos.filter((a) => a.carpeta === nombre).map(archivoDrive)),
-    getFoldersByName: (n) => iterador([carpetaDrive(n)]),
-    createFolder: (n) => carpetaDrive(n),
-  };
-}
-function archivoDrive(a) {
-  return { getId: () => a.archivoId, getName: () => a.archivo, moveTo: (c) => { a.carpeta = c.nombre; },
-    setTrashed: () => {} };
-}
-function iterador(lista) { let i = 0; return { hasNext: () => i < lista.length, next: () => lista[i++] }; }
-function driveFetch(url) {
-  const m = /\/drive\/v3\/files\/([^/?]+)\/(copy|export)/.exec(String(url));
-  if (!m) return null;
-  const id = decodeURIComponent(m[1]);
-  if (m[2] === "copy") {
-    const a = DRIVE.archivos.find((x) => x.archivoId === id);
-    if (!a) return { getResponseCode: () => 404, getContentText: () => "no existe" };
-    if (a.error) { a.ultimoError = true; throw new Error(a.error); }
-    return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ id: "doc:" + id }) };
-  }
-  const a = DRIVE.archivos.find((x) => "doc:" + x.archivoId === id);
-  return { getResponseCode: () => 200, getContentText: () => (a ? a.texto : "") };
-}
-function instalarDrive() {
-  DRIVE = { archivos: [] };
-  global.MimeType = { PDF: "application/pdf" };
-  global.ScriptApp = { getOAuthToken: () => "token-drive-inventado" };
-  global.DriveApp = {
-    getFolderById: () => carpetaDrive("entrada"),
-    getRootFolder: () => ({ getFoldersByName: () => iterador([carpetaDrive("entrada")]) }),
-    createFolder: () => carpetaDrive("entrada"),
-    getFileById: (id) => {
-      const a = DRIVE.archivos.find((x) => x.archivoId === String(id));
-      return a ? archivoDrive(a) : { setTrashed: () => {}, moveTo: () => {} };
-    },
-  };
-}
-// Paso {"importador": {"nuevos": [...]}}: deja los PDF nuevos en la carpeta de entrada y corre la rutina de las 06:30
-// (gsaImportarDesdeTrigger) tal cual. A la respuesta se le suma `archivos`: la carpeta en que quedó cada PDF de la
-// cola ('' si dio error y no se movió), que es lo que el importador de Django devuelve como `destino`.
-function pasoImportador(p) {
-  (p.nuevos || []).forEach((n) => DRIVE.archivos.push(Object.assign({}, n, { carpeta: "entrada" })));
-  const cola = DRIVE.archivos.filter((a) => a.carpeta === "entrada").slice(0, 40);
-  DRIVE.archivos.filter((a) => a.carpeta === "sin emparejar").forEach((a) => { if (cola.length < 40) cola.push(a); });
-  cola.forEach((a) => { a.ultimoError = false; });
-  if (typeof global._memoReset === "function") global._memoReset();
-  const r = JSON.parse(JSON.stringify(global.gsaImportarDesdeTrigger()));
-  if (r && r.ok && r.data) r.data.archivos = cola.map((a) => ({ archivoId: a.archivoId, destino: a.ultimoError ? "" : a.carpeta }));
-  return r;
-}
-
 function cargar() {
   delete require.cache[require.resolve(SIM_PATH)];
   const S = require(SIM_PATH);
@@ -211,11 +154,12 @@ function cargar() {
     waitLock: () => { if (!intentoCandado()) throw new Error("Lock timeout: another process was holding the lock for too long."); },
     releaseLock: () => {}, hasLock: () => true,
   }) };
-  global.UrlFetchApp = { fetch: (url) => driveFetch(url) || tokeninfo(url) };
+  global.UrlFetchApp = { fetch: (url) => tokeninfo(url) };
   global.Logger = { log: () => {} };
   // `const ERR` vive en el eval del simulador y no se ve desde este: se expone el mismo objeto de infra_respuesta.gs.
   global.ERR = vm.runInNewContext(fs.readFileSync(path.join(V2, "infra_respuesta.gs"), "utf8") + "\n;ERR", {});
-  const codigo = EXTRA_GS.map((f) => fs.readFileSync(path.join(V2, f), "utf8"));
+  const codigo = EXTRA_GS.filter((f) => !EXTRA_GS_SI_EXISTE.has(f) || fs.existsSync(path.join(V2, f)))
+    .map((f) => fs.readFileSync(path.join(V2, f), "utf8"));
   for (const archivo of Object.keys(EXTRA_FUNCIONES)) {
     const fuente = fs.readFileSync(path.join(V2, archivo), "utf8");
     EXTRA_FUNCIONES[archivo].forEach((n) => codigo.push(extraerFuncion(fuente, n)));
@@ -233,6 +177,86 @@ function cargar() {
   global.repoLeerTodos = (...a) => leerTodos(...a).map((r) => Object.assign({}, r));
   global.repoLeerFiltrado = (...a) => leerFiltrado(...a).map((r) => Object.assign({}, r));
   return S;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Hojas del celular (escenarios con "movil": true; familia 2b, unir estadías de 0b22283)
+// ─────────────────────────────────────────────────────────────────────────────
+// COORD_MOVIL_DUPLICADOS / COORD_MOVIL_UNIR (svc_movil_unir.gs) leen y reescriben las hojas MOVIL_* con
+// SpreadsheetApp, que el simulador no tiene. Solo en esos escenarios se carga svc_movil_unir.gs entero, de
+// svc_movil.gs las piezas que usa (mov_HOJAS, mov_hojaPorNombre, mov_borrarFilas_, mov_registrarAuditoria) y un libro
+// en memoria con las 5 hojas y sus encabezados. Los demás escenarios no cambian.
+const HOJAS_MOVIL = { MOVIL_EPISODIOS: ["id", "episodioId", "registradoEn", "json"],
+  MOVIL_CONTROLES: ["id", "episodioId", "registradoEn", "json"], MOVIL_EVENTOS: ["id", "episodioId", "registradoEn", "json"],
+  MOVIL_APK: ["id", "episodioId", "registradoEn", "json"], MOVIL_AUDITORIA: ["registradoEn", "usuario", "accion", "detalle"] };
+class RangoMovil {
+  constructor(hoja, fila, col, nf, nc) { Object.assign(this, { hoja, fila, col, nf: nf || 1, nc: nc || 1 }); }
+  getValues() {
+    const out = [];
+    for (let i = 0; i < this.nf; i++) {
+      const f = this.hoja.filas[this.fila - 1 + i] || [];
+      const r = [];
+      for (let j = 0; j < this.nc; j++) { const v = f[this.col - 1 + j]; r.push(v === undefined || v === null ? "" : v); }
+      out.push(r);
+    }
+    return out;
+  }
+  setValues(m) {
+    if (!Array.isArray(m) || m.length !== this.nf || m.some((r) => !Array.isArray(r) || r.length !== this.nc)) {
+      throw new Error("The number of rows/columns in the data does not match the range (" + this.hoja.nombre + ")");
+    }
+    for (let i = 0; i < this.nf; i++) {
+      const idx = this.fila - 1 + i;
+      while (this.hoja.filas.length <= idx) this.hoja.filas.push([]);
+      const f = this.hoja.filas[idx];
+      for (let j = 0; j < this.nc; j++) {
+        while (f.length < this.col - 1 + j) f.push("");
+        f[this.col - 1 + j] = m[i][j] === undefined || m[i][j] === null ? "" : m[i][j];
+      }
+    }
+    return this;
+  }
+}
+class HojaMovil {
+  constructor(nombre, cab) { this.nombre = nombre; this.filas = [cab.slice()]; }
+  getName() { return this.nombre; }
+  getLastRow() {
+    let n = this.filas.length;
+    while (n > 0 && this.filas[n - 1].every((v) => v === "" || v === undefined || v === null)) n--;
+    return n;
+  }
+  getLastColumn() { return this.filas.reduce((a, f) => Math.max(a, f.length), 0); }
+  getRange(fila, col, nf, nc) { return new RangoMovil(this, fila, col, nf, nc); }
+  appendRow(v) { this.filas.length = this.getLastRow(); this.filas.push(v.map((x) => (x === undefined || x === null ? "" : x))); return this; }
+  deleteRows(i, n) { this.filas.splice(i - 1, n); }
+  deleteRow(i) { this.filas.splice(i - 1, 1); }
+}
+let LIBRO_MOVIL = null;
+function cargarMovil() {
+  const hojas = new Map();
+  Object.keys(HOJAS_MOVIL).forEach((n) => hojas.set(n, new HojaMovil(n, HOJAS_MOVIL[n])));
+  LIBRO_MOVIL = { hojas, getSheetByName: (n) => hojas.get(n) || null, flush: () => {} };
+  const fuente = fs.readFileSync(path.join(V2, "svc_movil.gs"), "utf8");
+  const m = /var mov_HOJAS = \{[^}]*\};/.exec(fuente);
+  if (!m) throw new Error("oráculo: no encuentro mov_HOJAS en svc_movil.gs");
+  const codigo = [m[0].replace(/^var /, "global.")].concat(["mov_hojaPorNombre", "mov_borrarFilas_", "mov_registrarAuditoria"]
+    .map((n) => extraerFuncion(fuente, n)), fs.readFileSync(path.join(V2, "svc_movil_unir.gs"), "utf8"));
+  (0, eval)(codigo.join("\n;\n"));
+  global.SpreadsheetApp = { getActiveSpreadsheet: () => LIBRO_MOVIL, getActive: () => LIBRO_MOVIL, flush: () => {} };
+}
+function sembrarMovil(hoja, f) {
+  const h = LIBRO_MOVIL && LIBRO_MOVIL.getSheetByName(hoja);
+  if (!h) throw new Error("siembra: " + hoja + " necesita \"movil\": true en el escenario");
+  h.appendRow(h.filas[0].map((c) => (f[c] === undefined ? "" : (f[c] && typeof f[c] === "object" ? JSON.stringify(f[c]) : f[c]))));
+}
+function volcarMovil() {
+  const out = {};
+  if (!LIBRO_MOVIL) return out;
+  LIBRO_MOVIL.hojas.forEach((h, n) => {
+    const cab = h.filas[0];
+    out[n] = h.filas.slice(1, h.getLastRow()).map((f) => { const o = {}; cab.forEach((c, i) => { o[c] = valorCelda(f[i]); }); return o; });
+  });
+  return out;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -262,6 +286,7 @@ function nombresEscenarios(familia) {
 function sembrar(siembra, S) {
   for (const hoja of Object.keys(siembra || {})) {
     siembra[hoja].forEach((f) => {
+      if (Object.prototype.hasOwnProperty.call(HOJAS_MOVIL, hoja)) return sembrarMovil(hoja, f);
       const fila = Object.assign({}, f);
       for (const k of Object.keys(fila)) if (fila[k] && typeof fila[k] === "object") fila[k] = JSON.stringify(fila[k]);
       if (hoja === "CAMAS_ESTADO") {
@@ -350,10 +375,6 @@ function ejecutarPaso(paso, S, anteriores) {
       }
       return { _propiedades: Object.keys(paso.propiedades) };
     }
-    if (paso.importador) {
-      S.DB.CONFIG = Object.keys(S.CONFIG).map((k) => ({ CLAVE: k, VALOR: S.CONFIG[k] }));
-      return pasoImportador(paso.importador);
-    }
     if (paso.api !== undefined) {
       // En Apps Script cada petición es un proceso nuevo: los memos de módulo no sobreviven de una a otra (api()
       // solo olvida el de CONFIG y catálogos; el de ventiladores por cama de svc_eventos.gs, no).
@@ -409,8 +430,8 @@ function volcarHoja(DB, hoja, avisos) {
 function ejecutar(familia, nombre) {
   const esc = leerEscenario(familia, nombre);
   const S = cargar();
-  // El Drive de mentira de los gases solo en la familia 2j: las demás siguen con el doble del simulador (2a/08).
-  if (familia === "2j") instalarDrive(); else DRIVE = { archivos: [] };
+  LIBRO_MOVIL = null;
+  if (esc.movil) cargarMovil();
   TOKENS = esc.tokens || {};
   fijarReloj(esc.reloj);
   // Base: hojas vacías salvo las fases clínicas que siembra el simulador; camas libres; CONFIG del escenario.
@@ -434,6 +455,7 @@ function ejecutar(familia, nombre) {
   }
   const dbIni = {};
   for (const h of Object.keys(S.DB)) dbIni[h] = JSON.stringify(S.DB[h]);
+  const movilIni = volcarMovil();
   const propsIni = {};
   P.getKeys().forEach((k) => { propsIni[k] = P.getProperty(k); });
 
@@ -459,6 +481,8 @@ function ejecutar(familia, nombre) {
       if (HOJAS_SIEMPRE.indexOf(h) !== -1) return;
       if (JSON.stringify(S.DB[h]) !== (dbIni[h] === undefined ? "[]" : dbIni[h])) hojas[h] = volcarHoja(S.DB, h, avisos);
     });
+    const movilFin = volcarMovil();
+    Object.keys(movilFin).forEach((h) => { if (JSON.stringify(movilFin[h]) !== JSON.stringify(movilIni[h])) hojas[h] = movilFin[h]; });
     const propiedades = {};
     const claves = new Set(Object.keys(propsIni).concat(P.getKeys()));
     Array.from(claves).sort().forEach((k) => { const v = P.getProperty(k); if (v !== propsIni[k]) propiedades[k] = v; });
@@ -540,8 +564,7 @@ function ver(familia, nombre) {
   g.pasos.forEach((p, i) => {
     const e = esc.pasos[i] || {};
     const que = e.api !== undefined ? "api " + e.api + (e.token ? " (" + e.token + ")" : " (sin token)")
-      : e.sembrar ? "SIEMBRA" : e.config ? "CONFIG" : e.propiedades ? "PROPIEDADES"
-      : e.importador ? "IMPORTADOR DE GASES" : "?";
+      : e.sembrar ? "SIEMBRA" : e.config ? "CONFIG" : e.propiedades ? "PROPIEDADES" : "?";
     escribir(String(i).padStart(2) + ". " + (e.reloj ? "[" + (e.reloj.fecha || "") + " " + (e.reloj.hora || "") + "] " : "") + que + (p.nota ? " — " + p.nota : ""));
     escribir("      → " + resumenRespuesta(p.respuesta));
   });

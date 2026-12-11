@@ -1,9 +1,13 @@
 {
-  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "oraculo": {"repo":"RCE-KINE","commit":"0b2228307c32ce6fdcab704e7c22e72f74394005"},
   "familia": "2i-2",
   "escenario": "02_rem_mes",
   "reloj": {"fecha":"2026-12-10","hora":"12:00"},
   "pasos": [
+    {
+      "respuesta": {"ok":true,"data":{"token":"«id»","firma":"MCC","minutos":30,"debeCambiarClave":false}},
+      "nota": "el REM lo generan solo los coordinadores (Diego 7.27)"
+    },
     {
       "respuesta": {
         "ok": true,
@@ -11,6 +15,7 @@
           "mesKey": "2026-11",
           "textoREM": "REM 28 · NOVIEMBRE DE 2026\n════════════════════════════════════════\nIngresos (todos con PTI):        5  (H 2 · M 2)\nEgresos por alta:                4   · fallecimiento: 1\nB.2 Eval. inicial (kine):        5\nB.3 Eval. intermedia (días):     3\nB.4 Sesiones (KTR+KTM):          26  (KTR 8 + KTM 18)\nB.6 Fisioterapia (EMS):          2\nB.6 Ejercicios terapéuticos:     18\nB.6 Educación usuario/cuidador:  1\nB.6 Terapia respiratoria:        10  (KTR 8 + IMT 2)\n102501 Reeducación tos (IMT):    2\n1010922 PTO (1ª bipedestación):  2\n601171 Asistencias vía aérea:    10  (2 IOT · 1 reintub · 5 VNI · 2 cánula)\n\n✅ Hoja «REM_28» actualizada en la planilla con el detalle por sexo, edad y diagnóstico.",
           "hoja": "REM_28",
+          "fuente": "EVOLUCION",
           "detalle": {
             "ingresos": {
               "n": 5,
@@ -170,6 +175,7 @@
               "recortada": false
             }
           },
+          "paralelo": null,
           "ingresos": 5,
           "egresosAlta": 4,
           "egresosFallecimiento": 1,
@@ -766,6 +772,7 @@
           "mesKey": "2026-11",
           "textoREM": "REM 28 · NOVIEMBRE DE 2026\n════════════════════════════════════════\nIngresos (todos con PTI):        5  (H 2 · M 2)\nEgresos por alta:                4   · fallecimiento: 1\nB.2 Eval. inicial (kine):        5\nB.3 Eval. intermedia (días):     3\nB.4 Sesiones (KTR+KTM):          26  (KTR 8 + KTM 18)\nB.6 Fisioterapia (EMS):          2\nB.6 Ejercicios terapéuticos:     18\nB.6 Educación usuario/cuidador:  1\nB.6 Terapia respiratoria:        10  (KTR 8 + IMT 2)\n102501 Reeducación tos (IMT):    2\n1010922 PTO (1ª bipedestación):  2\n601171 Asistencias vía aérea:    10  (2 IOT · 1 reintub · 5 VNI · 2 cánula)\n\n✅ Hoja «REM_28» actualizada en la planilla con el detalle por sexo, edad y diagnóstico.",
           "hoja": "REM_28",
+          "fuente": "EVOLUCION",
           "detalle": {
             "ingresos": {
               "n": 5,
@@ -925,6 +932,7 @@
               "recortada": false
             }
           },
+          "paralelo": null,
           "ingresos": 5,
           "egresosAlta": 4,
           "egresosFallecimiento": 1,
@@ -1522,6 +1530,7 @@
           "mesKey": "2026-10",
           "textoREM": "REM 28 · OCTUBRE DE 2026\n════════════════════════════════════════\nIngresos (todos con PTI):        0  (H 0 · M 0)\nEgresos por alta:                0   · fallecimiento: 1\nB.2 Eval. inicial (kine):        0\nB.3 Eval. intermedia (días):     0\nB.4 Sesiones (KTR+KTM):          1  (KTR 0 + KTM 1)\nB.6 Fisioterapia (EMS):          0\nB.6 Ejercicios terapéuticos:     1\nB.6 Educación usuario/cuidador:  0\nB.6 Terapia respiratoria:        0  (KTR 0 + IMT 0)\n102501 Reeducación tos (IMT):    0\n1010922 PTO (1ª bipedestación):  1\n601171 Asistencias vía aérea:    2  (0 IOT · 1 reintub · 1 VNI · 0 cánula)\n\n✅ Hoja «REM_28» actualizada en la planilla con el detalle por sexo, edad y diagnóstico.",
           "hoja": "REM_28",
+          "fuente": "EVOLUCION",
           "detalle": {
             "egresosFallecimiento": {
               "n": 1,
@@ -1539,6 +1548,7 @@
               "recortada": false
             }
           },
+          "paralelo": null,
           "ingresos": 0,
           "egresosAlta": 0,
           "egresosFallecimiento": 1,
@@ -2137,14 +2147,15 @@
         {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
       ],
       "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_ENTRADA","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord1","PATIENT_ID":"","RESUMEN":"entró al modo coordinación"},
         {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GENERAR_REM","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"GENERAR_REM"},
-        {"ID":"«id»","TIMESTAMP":"2026-12-10 15:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GENERAR_REM","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"GENERAR_REM"},
-        {"ID":"«id»","TIMESTAMP":"2026-12-10 15:30:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GENERAR_REM","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"GENERAR_REM"}
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:20:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GENERAR_REM","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"GENERAR_REM"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:20:00","USUARIO_EMAIL":"kine.uno@inventado.test","FIRMA":"KU1","ACCION":"GENERAR_REM","ENTIDAD":"","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"GENERAR_REM"}
       ],
       "NOTIFICACIONES": [],
       "ESTADISTICAS_REM": [
-        {"MES":"2026-11","INGRESOS":5,"DIAS_CAMA":16,"TURNOS_VM":4,"TURNOS_KTM":7,"TURNOS_KTMC":1,"SUM_KTR":8,"KTR_PROM":0.5,"DIAG_JSON":"{\"ACV\":1,\"Oncológicos\":1,\"Quemados\":1,\"Otros\":2}","TEXTO_REM":"REM 28 · NOVIEMBRE DE 2026\n════════════════════════════════════════\nIngresos (todos con PTI):        5  (H 2 · M 2)\nEgresos por alta:                4   · fallecimiento: 1\nB.2 Eval. inicial (kine):        5\nB.3 Eval. intermedia (días):     3\nB.4 Sesiones (KTR+KTM):          26  (KTR 8 + KTM 18)\nB.6 Fisioterapia (EMS):          2\nB.6 Ejercicios terapéuticos:     18\nB.6 Educación usuario/cuidador:  1\nB.6 Terapia respiratoria:        10  (KTR 8 + IMT 2)\n102501 Reeducación tos (IMT):    2\n1010922 PTO (1ª bipedestación):  2\n601171 Asistencias vía aérea:    10  (2 IOT · 1 reintub · 5 VNI · 2 cánula)\n\n✅ Hoja «REM_28» actualizada en la planilla con el detalle por sexo, edad y diagnóstico.","GENERADO_TS":"2026-12-10 15:30:00","GENERADO_POR":"kine.uno@inventado.test"},
-        {"MES":"2026-10","INGRESOS":0,"DIAS_CAMA":1,"TURNOS_VM":0,"TURNOS_KTM":1,"TURNOS_KTMC":0,"SUM_KTR":0,"KTR_PROM":0,"DIAG_JSON":"{}","TEXTO_REM":"REM 28 · OCTUBRE DE 2026\n════════════════════════════════════════\nIngresos (todos con PTI):        0  (H 0 · M 0)\nEgresos por alta:                0   · fallecimiento: 1\nB.2 Eval. inicial (kine):        0\nB.3 Eval. intermedia (días):     0\nB.4 Sesiones (KTR+KTM):          1  (KTR 0 + KTM 1)\nB.6 Fisioterapia (EMS):          0\nB.6 Ejercicios terapéuticos:     1\nB.6 Educación usuario/cuidador:  0\nB.6 Terapia respiratoria:        0  (KTR 0 + IMT 0)\n102501 Reeducación tos (IMT):    0\n1010922 PTO (1ª bipedestación):  1\n601171 Asistencias vía aérea:    2  (0 IOT · 1 reintub · 1 VNI · 0 cánula)\n\n✅ Hoja «REM_28» actualizada en la planilla con el detalle por sexo, edad y diagnóstico.","GENERADO_TS":"2026-12-10 15:30:00","GENERADO_POR":"kine.uno@inventado.test"}
+        {"MES":"2026-11","INGRESOS":5,"DIAS_CAMA":16,"TURNOS_VM":4,"TURNOS_KTM":7,"TURNOS_KTMC":1,"SUM_KTR":8,"KTR_PROM":0.5,"DIAG_JSON":"{\"ACV\":1,\"Oncológicos\":1,\"Quemados\":1,\"Otros\":2}","TEXTO_REM":"REM 28 · NOVIEMBRE DE 2026\n════════════════════════════════════════\nIngresos (todos con PTI):        5  (H 2 · M 2)\nEgresos por alta:                4   · fallecimiento: 1\nB.2 Eval. inicial (kine):        5\nB.3 Eval. intermedia (días):     3\nB.4 Sesiones (KTR+KTM):          26  (KTR 8 + KTM 18)\nB.6 Fisioterapia (EMS):          2\nB.6 Ejercicios terapéuticos:     18\nB.6 Educación usuario/cuidador:  1\nB.6 Terapia respiratoria:        10  (KTR 8 + IMT 2)\n102501 Reeducación tos (IMT):    2\n1010922 PTO (1ª bipedestación):  2\n601171 Asistencias vía aérea:    10  (2 IOT · 1 reintub · 5 VNI · 2 cánula)\n\n✅ Hoja «REM_28» actualizada en la planilla con el detalle por sexo, edad y diagnóstico.","GENERADO_TS":"2026-12-10 12:20:00","GENERADO_POR":"kine.uno@inventado.test"},
+        {"MES":"2026-10","INGRESOS":0,"DIAS_CAMA":1,"TURNOS_VM":0,"TURNOS_KTM":1,"TURNOS_KTMC":0,"SUM_KTR":0,"KTR_PROM":0,"DIAG_JSON":"{}","TEXTO_REM":"REM 28 · OCTUBRE DE 2026\n════════════════════════════════════════\nIngresos (todos con PTI):        0  (H 0 · M 0)\nEgresos por alta:                0   · fallecimiento: 1\nB.2 Eval. inicial (kine):        0\nB.3 Eval. intermedia (días):     0\nB.4 Sesiones (KTR+KTM):          1  (KTR 0 + KTM 1)\nB.6 Fisioterapia (EMS):          0\nB.6 Ejercicios terapéuticos:     1\nB.6 Educación usuario/cuidador:  0\nB.6 Terapia respiratoria:        0  (KTR 0 + IMT 0)\n102501 Reeducación tos (IMT):    0\n1010922 PTO (1ª bipedestación):  1\n601171 Asistencias vía aérea:    2  (0 IOT · 1 reintub · 1 VNI · 0 cánula)\n\n✅ Hoja «REM_28» actualizada en la planilla con el detalle por sexo, edad y diagnóstico.","GENERADO_TS":"2026-12-10 12:20:00","GENERADO_POR":"kine.uno@inventado.test"}
       ]
     },
     "propiedades": {}

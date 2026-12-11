@@ -1,0 +1,9 @@
+{
+  "por_que": "La guardia guarda en la cama 3 (vía Natural) firmando DMV con la alerta de KTM suspendida y su motivo: cama 3 ocupada por un paciente inventado ingresado antes del turno y sesión firmada DMV.",
+  "firma": "DMV",
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "3", "OCUPADA": true, "PATIENT_ID": "p3", "NOMBRE": "Ñandú Inventado", "FECHA_INGRESO": "${HOY-5}", "VIA_AEREA": "Natural", "SOPORTE": "Ambiente" }
+    ]
+  }
+}

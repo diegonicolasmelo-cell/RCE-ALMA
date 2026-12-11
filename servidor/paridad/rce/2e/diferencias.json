@@ -159,56 +159,6 @@
    }
   },
   {
-   "paso": 2,
-   "ruta": "",
-   "motivo": "Revisión de seguridad del PR #52. GRAVE de la revisión: patientId de una pestaña vieja (otro paciente que el de la cama). Diego guarda la medición a ese paciente y copia ULT_MRC a la cama del paciente nuevo; aquí rechazo sin escribir nada.",
-   "esperadoDjango": {
-    "ok": false,
-    "error": "La cama 1 ya tiene a otro paciente: actualiza con 🔄 y vuelve a intentarlo. No se guardó nada.",
-    "codigo": "VALIDACION"
-   }
-  },
-  {
-   "paso": 3,
-   "ruta": "",
-   "motivo": "Revisión de seguridad del PR #52. anulaId que no existe: Diego guarda igual y no anula nada (try/catch vacío); aquí rechazo.",
-   "esperadoDjango": {
-    "ok": false,
-    "error": "La medición que se corrige no es de este paciente y esta escala (o ya no existe): no se guardó nada.",
-    "codigo": "VALIDACION"
-   }
-  },
-  {
-   "paso": 4,
-   "ruta": "",
-   "motivo": "Revisión de seguridad del PR #52. anulaId de otro paciente: Diego lo anula igual; aquí rechazo.",
-   "esperadoDjango": {
-    "ok": false,
-    "error": "La medición que se corrige no es de este paciente y esta escala (o ya no existe): no se guardó nada.",
-    "codigo": "VALIDACION"
-   }
-  },
-  {
-   "paso": 5,
-   "ruta": "",
-   "motivo": "Revisión de seguridad del PR #52. anulaId de otra escala: Diego lo anula igual; aquí rechazo.",
-   "esperadoDjango": {
-    "ok": false,
-    "error": "La medición que se corrige no es de este paciente y esta escala (o ya no existe): no se guardó nada.",
-    "codigo": "VALIDACION"
-   }
-  },
-  {
-   "paso": 6,
-   "ruta": "",
-   "motivo": "Revisión de seguridad del PR #52. anulaId ya anulado (otro colega corrigió antes): aquí rechazo para no dejar dos correcciones vigentes.",
-   "esperadoDjango": {
-    "ok": false,
-    "error": "La medición que se corrige ya estaba anulada (otro colega pudo haberla corregido): actualiza con 🔄. No se guardó nada.",
-    "codigo": "VALIDACION"
-   }
-  },
-  {
    "paso": 7,
    "ruta": "",
    "motivo": "Revisión de seguridad del PR #52. fecha que no existe (mes 13): Diego la guarda y la espeja en ULT_MRC_FECHA; aquí rechazo.",
@@ -321,7 +271,7 @@
   {
    "paso": 20,
    "ruta": "",
-   "motivo": "Revisión de seguridad del PR #52. GET_TIMELINE de la cama 1 sin los hitos que Diego aceptó en los pasos 0-19 y con la nota del paso 18 firmada por la sesión (KU1), no por el autor ajeno que mandó el cliente.",
+   "motivo": "Revisión de seguridad del PR #52. GET_TIMELINE de la cama 1 sin los hitos que Diego aceptó en los pasos 0-1, 7-9 y 11-19 y con la nota del paso 18 firmada por la sesión (KU1), no por el autor ajeno que mandó el cliente.",
    "esperadoDjango": {
     "ok": true,
     "data": [
@@ -357,7 +307,7 @@
   {
    "paso": 21,
    "ruta": "",
-   "motivo": "Revisión de seguridad del PR #52. GET_EVALUACIONES sin las mediciones que Diego aceptó en los pasos 0-9 y con eval-inv-1 vigente (Diego la anuló en el paso 5 desde otra escala).",
+   "motivo": "Revisión de seguridad del PR #52. GET_EVALUACIONES sin las mediciones que Diego aceptó en los pasos 0-1 y 7-9.",
    "esperadoDjango": {
     "ok": true,
     "data": {
@@ -392,7 +342,7 @@
   {
    "paso": "final",
    "ruta": "hojas.AUDIT_LOG",
-   "motivo": "Revisión de seguridad del PR #52. Los pasos que Django rechaza quedan como <ACCION>_RECHAZADO con el motivo; los aceptados (10 y 18) llevan cama y paciente (ver 04_escalas_hitos).",
+   "motivo": "Revisión de seguridad del PR #52. Los pasos que Django rechaza quedan como <ACCION>_RECHAZADO con el motivo; los aceptados (10 y 18) llevan cama y paciente (ver 04_escalas_hitos). Desde 0b22283 Diego también rechaza los pasos 2-6 (pestaña vieja y anulaId que no calza) con el mismo mensaje y la misma fila _RECHAZADO.",
    "esperadoDjango": [
     {
      "ID": "«id»",
@@ -425,7 +375,7 @@
      "ENTIDAD": "",
      "ID_ENTIDAD": "1",
      "PATIENT_ID": "pid-inventado-viejo",
-     "RESUMEN": "La cama 1 ya tiene a otro paciente: actualiza con 🔄 y vuelve a intentarlo. No se guardó nada."
+     "RESUMEN": "Esa medición es de un paciente que ya no está en la cama 1. No se guardó. Toca 🔄 y vuelve a abrir la cama."
     },
     {
      "ID": "«id»",
@@ -436,7 +386,7 @@
      "ENTIDAD": "",
      "ID_ENTIDAD": "1",
      "PATIENT_ID": "",
-     "RESUMEN": "La medición que se corrige no es de este paciente y esta escala (o ya no existe): no se guardó nada."
+     "RESUMEN": "La medición que se quería corregir no es de este paciente ni de esta escala (o ya estaba corregida). No se guardó nada."
     },
     {
      "ID": "«id»",
@@ -447,7 +397,7 @@
      "ENTIDAD": "",
      "ID_ENTIDAD": "1",
      "PATIENT_ID": "",
-     "RESUMEN": "La medición que se corrige no es de este paciente y esta escala (o ya no existe): no se guardó nada."
+     "RESUMEN": "La medición que se quería corregir no es de este paciente ni de esta escala (o ya estaba corregida). No se guardó nada."
     },
     {
      "ID": "«id»",
@@ -458,7 +408,7 @@
      "ENTIDAD": "",
      "ID_ENTIDAD": "1",
      "PATIENT_ID": "",
-     "RESUMEN": "La medición que se corrige no es de este paciente y esta escala (o ya no existe): no se guardó nada."
+     "RESUMEN": "La medición que se quería corregir no es de este paciente ni de esta escala (o ya estaba corregida). No se guardó nada."
     },
     {
      "ID": "«id»",
@@ -469,7 +419,7 @@
      "ENTIDAD": "",
      "ID_ENTIDAD": "1",
      "PATIENT_ID": "",
-     "RESUMEN": "La medición que se corrige ya estaba anulada (otro colega pudo haberla corregido): actualiza con 🔄. No se guardó nada."
+     "RESUMEN": "La medición que se quería corregir no es de este paciente ni de esta escala (o ya estaba corregida). No se guardó nada."
     },
     {
      "ID": "«id»",

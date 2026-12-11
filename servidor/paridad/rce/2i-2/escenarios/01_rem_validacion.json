@@ -4,16 +4,47 @@
  "descripcion": "GENERAR_REM: sin sesión, año y mes faltantes o mal escritos (rechazos auditados), mes 13 (diferencia deliberada), número en vez de texto y un mes vacío (fila en ESTADISTICAS_REM con ceros).",
  "pasos": [
   {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "clave-inventada-uno"
+   },
+   "nota": "el REM lo generan solo los coordinadores (Diego 7.27)"
+  },
+  {
    "api": "GENERAR_REM",
    "datos": {
     "anio": "2026",
     "mes": "11"
    },
+   "token": "tok-kine1",
+   "nota": "kine sin sesión de coordinación: no genera ni audita"
+  },
+  {
+   "api": "GENERAR_REM",
+   "datos": {
+    "anio": "abc",
+    "mes": "13",
+    "coordToken": "token-que-no-existe"
+   },
+   "token": "tok-kine1",
+   "nota": "sesión de coordinación inválida: ni el rechazo de año/mes se audita"
+  },
+  {
+   "api": "GENERAR_REM",
+   "datos": {
+    "anio": "2026",
+    "mes": "11",
+    "coordToken": "«coord:0»"
+   },
    "nota": "sin token"
   },
   {
    "api": "GENERAR_REM",
-   "datos": {},
+   "datos": {
+    "coordToken": "«coord:0»"
+   },
    "token": "tok-kine1",
    "nota": "sin año ni mes"
   },
@@ -21,7 +52,8 @@
    "api": "GENERAR_REM",
    "datos": {
     "anio": "2026",
-    "mes": "abc"
+    "mes": "abc",
+    "coordToken": "«coord:0»"
    },
    "token": "tok-kine1"
   },
@@ -29,7 +61,8 @@
    "api": "GENERAR_REM",
    "datos": {
     "anio": "26",
-    "mes": "7"
+    "mes": "7",
+    "coordToken": "«coord:0»"
    },
    "token": "tok-kine1"
   },
@@ -37,7 +70,8 @@
    "api": "GENERAR_REM",
    "datos": {
     "anio": "2026",
-    "mes": "123"
+    "mes": "123",
+    "coordToken": "«coord:0»"
    },
    "token": "tok-kine1"
   },
@@ -45,7 +79,8 @@
    "api": "GENERAR_REM",
    "datos": {
     "anio": "2026",
-    "mes": "13"
+    "mes": "13",
+    "coordToken": "«coord:0»"
    },
    "token": "tok-kine1",
    "nota": "Diego lo acepta; Django lo rechaza"
@@ -54,7 +89,8 @@
    "api": "GENERAR_REM",
    "datos": {
     "anio": 2026,
-    "mes": 7
+    "mes": 7,
+    "coordToken": "«coord:0»"
    },
    "token": "tok-kine1",
    "nota": "números: String() como en Diego; mes vacío"
@@ -63,7 +99,8 @@
    "api": "GENERAR_REM",
    "datos": {
     "anio": " 2026 ",
-    "mes": " 8 "
+    "mes": " 8 ",
+    "coordToken": "«coord:0»"
    },
    "token": "tok-kine1",
    "nota": "con espacios"

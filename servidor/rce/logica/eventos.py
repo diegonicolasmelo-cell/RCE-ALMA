@@ -209,7 +209,14 @@ def anexar_evento_rapido(datos: dict, ctx: dict, *, ahora) -> dict:
 
         cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_cama)
         pid_cama = s(cama.get("PATIENT_ID") if cama else "")
-        ubic = ubicar_evolucion_de_turno(s(datos.get("patientId")), turno_key, id_cama)
+        pid_cli = js.recortar(s(datos.get("patientId")))
+        # Una cama ocupada sin PATIENT_ID se nombra con el marcador `sin-pid:<cama>` (camas.pid_coincide): vale solo si
+        # la cama sigue así bajo el candado, y entonces la evolución se ubica por la cama, como sin paciente.
+        marca = pid_cli.startswith(camas.MARCA_SIN_PID)
+        if marca and not camas.pid_coincide(pid_cli, cama, id_cama):
+            return err("La cama " + id_cama + " ya tiene a otro paciente: actualiza con 🔄 y vuelve a intentarlo. "
+                       "No se guardó nada.", VALIDACION)
+        ubic = ubicar_evolucion_de_turno("" if marca else s(datos.get("patientId")), turno_key, id_cama)
         if ubic and ubic.get("ambigua"):
             return err("La cama " + id_cama + " tuvo dos pacientes en ese turno. Abre el turno desde el "
                        "Registro Diario, sobre la fila del paciente que quieres corregir.", VALIDACION)
@@ -231,8 +238,7 @@ def anexar_evento_rapido(datos: dict, ctx: dict, *, ahora) -> dict:
         if not (pid or (en_cama and pid_cama)):
             return err("La cama " + id_cama + " no tiene paciente en ese turno: no hay a quién anexarle el evento.",
                        VALIDACION)
-        pid_cli = js.recortar(s(datos.get("patientId")))
-        if not ubic and pid_cli and pid_cli != pid_cama:
+        if not ubic and pid_cli and not marca and pid_cli != pid_cama:
             return err("La cama " + id_cama + " ya tiene a otro paciente: actualiza con 🔄 y vuelve a intentarlo. "
                        "No se guardó nada.", VALIDACION)
         firma = cortar_utf16(js.texto(js.o(ctx.get("firma"), "")), 60)   # solo la sesión, nunca datos.firma

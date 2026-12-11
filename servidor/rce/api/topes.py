@@ -111,7 +111,10 @@ def profundidad_json(texto: str) -> int:
 CAMPOS_ID = frozenset((
     "idCama", "ID_CAMA", "idCamaA", "idCamaB", "idCamas", "patientId", "PATIENT_ID", "pids", "id", "idEvolucion",
     "ID_EVOLUCION", "idVm", "turnoKey", "TURNO_KEY", "idGsa", "anulaId", "idProc", "idOrigen", "idEvento", "idDestino",
-    "idA", "idB", "idArchivo",
+    "idA", "idB", "idArchivo", "patientIdA", "patientIdB",
+    # Coordinación 0b22283 (revisión del PR #76): el control a anular o corregir, el paciente de COORD_ANULADOS y las
+    # dos estadías del celular a unir (episodioId), que la respuesta devuelve y la pantalla mete en onclick.
+    "idControl", "pid", "origen", "destino",
 ))
 _ID_PERMITIDO = re.compile(r"[\w \t.:/#@+~\-]*")   # tabulación: un pid «en blanco» que la acción recorta (PR #53)
 
@@ -132,4 +135,32 @@ def ids_seguros(datos) -> "dict | None":
     for clave in sorted(CAMPOS_ID):
         if clave in datos and _id_malo(datos[clave]):
             return _err(f"El campo «{clave}» trae caracteres que un identificador no lleva.")
+    return None
+
+
+# --- Texto libre que el servidor guarda y otra pantalla pinta (revisión de seguridad del PR #76, MEDIO 2) -------------
+# El motivo de Coordinación (anular o restaurar un control, un evento o un gas) se guarda en KAPTUS_EVENTOS.DATOS_JSON y
+# en GSA_IMPORTADAS.DETALLE, y GET_GSA_DIA lo devuelve. No se confía en que el front lo escape: un texto libre así no
+# lleva `< > " ' ` \` ni caracteres de control (C0, DEL ni C1). Ningún motivo tipificado los usa.
+_TEXTO_LIBRE_PROHIBIDO = re.compile(r"[<>\"'`\\\x00-\x1f\x7f-\x9f]")
+
+
+def texto_libre_malo(valor) -> bool:
+    """True si `valor` es texto con algún carácter de `_TEXTO_LIBRE_PROHIBIDO`."""
+    return isinstance(valor, str) and _TEXTO_LIBRE_PROHIBIDO.search(valor) is not None
+
+
+def texto_libre_seguro(datos, campos) -> "dict | None":
+    """VALIDACION del primer campo de texto libre que no es texto o trae caracteres prohibidos, o None. Nombra el campo,
+    nunca el valor. Ausente o null es «sin texto». Lo que no es str (lista, objeto, número, booleano) se rechaza: la
+    lógica lo pasa por `js.texto` (String() de JS), que convierte ["<img…>"] en «<img…>» y se saltaba el filtro
+    (2ª revisión del PR #76)."""
+    if not isinstance(datos, dict):
+        return None
+    for clave in campos:
+        valor = datos.get(clave)
+        if valor is not None and not isinstance(valor, str):
+            return _err(f"El campo «{clave}» debe ser texto.")
+        if texto_libre_malo(valor):
+            return _err(f"El campo «{clave}» no acepta < > comillas, acento grave, barra invertida ni saltos de línea.")
     return None

@@ -452,6 +452,21 @@ def test_filtros_y_ronda_van_por_hora_a_la_cama_del_episodio(base):
 
 
 @con_base
+@pytest.mark.parametrize("hora", ["2026-06-31 08:00", "2026-06-31 09:50", "2026-07-00 09:00"])
+def test_hora_de_toma_que_no_existe_es_hora_invalida(base, hora):
+    """Revisión del PR #72 (M2 por otra puerta): RE_TS solo mira la forma y `_futura` no ve una fecha que no existe
+    (la corre al día siguiente), así que «2026-06-31 08:00» pasaba como 1 de julio y su vía aérea fijaba
+    TS_INICIO_VA/TS_INICIO_SOPORTE (Diego igual: `new Date` la corre al mes siguiente)."""
+    antes = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3")
+    r = correr(ctl("ctl-inx-0001", hora=hora),
+               ev("ev-inx-0002", "INTUBACION", hora=hora, datos={"vaFin": "TOT", "sopFin": "VM", "modoFin": "VC-AC"}))
+    assert r["recibidos"] == []
+    assert r["rechazados"] == [{"id": "ctl-inx-0001", "motivo": "HORA_INVALIDA"},
+                               {"id": "ev-inx-0002", "motivo": "HORA_INVALIDA"}]
+    assert controles() == {} and eventos() == {} and repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3") == antes
+
+
+@con_base
 def test_error_de_ronda_no_tumba_el_lote(base):
     base.falla_check = True
     r = correr(ev("ev-ron-0001", "RONDA"), ctl("ctl-ron-0002"))
@@ -768,11 +783,13 @@ def test_lecturas_de_la_sabana(base):
     repo.insertar("KAPTUS_CONTROLES", {"ID_CONTROL": "ctl-lec-0003", "PATIENT_ID": f" {PID3} ", "TURNO_KEY":
                                        "2026-07-01-Dia", "HORA_TOMA": "2026-07-01 09:30", "ESTADO": "anulado",
                                        "DATOS_JSON": "no es json", "EVENTOS_JSON": "0"})
+    # 0b22283 (modo edición): lo anulado ya no sale en la sábana; solo la lista de anulados de Coordinación lo pide.
+    anulado = {"ID_CONTROL": "ctl-lec-0003", "ID_CAMA": "", "TURNO_KEY": "2026-07-01-Dia",
+               "HORA_TOMA": "2026-07-01 09:30", "FIRMA": "", "ESTADO": "anulado", "datos": {}, "eventos": []}
+    assert kl.controles_de_filas(kl._filas_donde("KAPTUS_CONTROLES", "PATIENT_ID", PID3), con_anulados=True)[1] == anulado
     assert kl.controles_de_episodio(PID3) == [
         {"ID_CONTROL": "ctl-lec-0001", "ID_CAMA": "3", "TURNO_KEY": "2026-07-01-Dia", "HORA_TOMA": "2026-07-01 09:00",
          "FIRMA": "APF", "ESTADO": "vigente", "datos": {}, "eventos": []},
-        {"ID_CONTROL": "ctl-lec-0003", "ID_CAMA": "", "TURNO_KEY": "2026-07-01-Dia", "HORA_TOMA": "2026-07-01 09:30",
-         "FIRMA": "", "ESTADO": "anulado", "datos": {}, "eventos": []},
         {"ID_CONTROL": "ctl-lec-0002", "ID_CAMA": "3", "TURNO_KEY": "2026-07-01-Dia", "HORA_TOMA": "2026-07-01 09:50",
          "FIRMA": "APF", "ESTADO": "vigente", "datos": {"KAP_FC": 90}, "eventos": [{"tipo": "KTM", "hora": ""}]}]
     assert [(e["ID_EVENTO"], e["NOMBRE"]) for e in kl.eventos_de_episodio(PID3)] == [

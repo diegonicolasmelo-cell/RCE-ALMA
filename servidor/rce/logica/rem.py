@@ -1,4 +1,5 @@
-"""REM 28 mensual de Kinesiología UCI: porte de `generarREM` (v2/svc_rem.gs, commit de Diego 499358a).
+"""REM 28 mensual de Kinesiología UCI: porte de `generarREM` (v2/svc_rem.gs, commit de Diego 499358a; al día con
+0b22283, versión 7.31: REM desde el celular de 7.27 y 7.30).
 
 Cuenta EVOLUCIONES + EVOLUCIONES_ARCHIVO + ARCHIVO_PACIENTES + CAMAS_ESTADO + REINTUBACIONES del mes con las reglas
 acordadas con la coordinación (ver el encabezado de svc_rem.gs) y deja la fila del mes en ESTADISTICAS_REM (upsert por
@@ -19,10 +20,19 @@ Los `Object.keys` de Diego se recorren en el orden de JS (`js.claves`) y las com
 (`js.menor`); `localeCompare` sobre fechas ISO y TURNO_KEY se porta como orden de texto (iguales para esos formatos).
 La conciliación (`detalle`) trae el nombre del paciente (nunca el RUT), como Diego: la acción deja registro de acceso.
 
-`_statISO` (svc_stats.gs) es `camas.stat_iso`. Nada de svc_stats.gs se duplica aquí."""
+`_statISO` (svc_stats.gs) es `camas.stat_iso`. Nada de svc_stats.gs se duplica aquí.
+
+REM desde el celular (Diego 7.27, 10-dic-2026; PRD_REM_DESDE_EL_CELULAR): CONFIG.FUENTE_REM = EVOLUCION | PARALELO |
+CELULAR (nace PARALELO) y CONFIG.FUENTE_REM_DESDE = '2026-12' (los meses anteriores salen SIEMPRE de la evolución).
+En PARALELO el REM oficial sigue saliendo de la evolución y la respuesta trae `paralelo` = {evolucion, celular,
+avisos, diferencias} (fila por fila, con nombre y sin RUT: va al registro de accesos); en CELULAR lo oficial (cifras,
+texto, ESTADISTICAS_REM y `rem28`) sale de KAPTUS_CONTROLES / KAPTUS_EVENTOS (`_desde_celular` = `_remDesdeCelular`).
+Desde 7.30, B.3 desde el celular cuenta solo las escalas formales del celular. Los `localeCompare` de Diego se portan
+con `pacientes._clave_locale`."""
 import re
 
 from . import config, fechas, js, repo
+from .pacientes import _clave_locale
 from .camas import (INTERNO, VALIDACION, con_candado, err, leer_todos, numero_js, ok, redondear, registro_log, s,
                     stat_iso, v)
 
@@ -116,6 +126,290 @@ class _Detalle:
         return out
 
 
+class _Claves:
+    """_remClaves: «casilla → llave → cuántas», con paciente, cama, fecha y turno (gana el primero no vacío) y por qué."""
+
+    def __init__(self):
+        self.d = {}
+
+    def add(self, casilla: str, llave: str, n, info: "dict | None" = None) -> None:
+        if not n > 0:
+            return
+        x = self.d.setdefault(casilla, {}).setdefault(llave, {"n": 0, "pid": "", "cama": "", "fecha": "", "turno": "",
+                                                               "porque": []})
+        x["n"] += n
+        if info:
+            for k in ("pid", "cama", "fecha", "turno"):
+                if js.verdad(info.get(k)) and not x[k]:
+                    x[k] = js.texto(info[k])
+            p = info.get("porque")
+            if js.verdad(p) and p not in x["porque"]:
+                x["porque"].append(p)
+
+
+# _REM_PARALELO_CASILLAS: las casillas que se comparan, con su nombre de pantalla.
+CASILLAS_PARALELO = (
+    ("ingresos", "Ingresos"), ("evalIntermedia", "B.3 Evaluación intermedia"), ("ktr", "KTR (terapia respiratoria)"),
+    ("ktm", "KTM (ejercicios terapéuticos)"), ("ems", "EMS (fisioterapia)"), ("imt", "IMT (102501)"),
+    ("educacion", "Educación"), ("pto", "PTO (1010922)"), ("asistenciasVA", "Asistencias vía aérea (601171)"),
+)
+_ESCALAS_FORMALES = frozenset(("MRC", "MRCSS", "FSS", "FSSICU", "CPAX", "DINAMO", "DINAMOMETRIA"))
+_NO_A_Z = re.compile("[^A-Z]")
+_VNI = ("VNI", "VMNI")
+
+
+def escala_formal(x) -> bool:
+    """_remEscalaFormal: solo las escalas formales cuentan como evaluación intermedia (Diego, 10-dic)."""
+    return _NO_A_Z.sub("", s(x).upper()) in _ESCALAS_FORMALES
+
+
+def datos_json(x) -> dict:
+    """`parse` de _remDesdeCelular: un objeto tal cual; un texto JSON; lo demás (o lo que no es objeto), {}."""
+    if isinstance(x, dict):
+        return x
+    try:
+        d = js.parse(s(x))
+    except ValueError:
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def leer_o_nada(hoja: str) -> list:
+    """`leer` de Diego: una hoja que no se puede leer cuenta como vacía."""
+    try:
+        return leer_todos(hoja)
+    except Exception:  # noqa: BLE001 — como el try/catch de Diego
+        return []
+
+
+def _interruptor() -> tuple:
+    """El `cfg` de _remFuente y de _indFuente: (CONFIG.FUENTE_REM en mayúsculas, CONFIG.FUENTE_REM_DESDE cortado a 7)."""
+    f = js.recortar(js.texto(js.o(config.valor("FUENTE_REM", "PARALELO"), "PARALELO"))).upper()
+    desde = js.recortar(js.texto(js.o(config.valor("FUENTE_REM_DESDE", "2026-12"), "2026-12")))[:7]
+    return f, desde
+
+
+def fuente(prefijo: str) -> str:
+    """_remFuente: qué fuente manda en ese mes."""
+    f, desde = _interruptor()
+    if js.menor(prefijo, desde):
+        return "EVOLUCION"
+    return f if f in ("CELULAR", "EVOLUCION") else "PARALELO"
+
+
+def fuente_rango(desde: str, hasta: str) -> str:
+    """_indFuente (svc_indicadores_celular.gs, 7.28): qué fuente manda para un rango del tablero de indicadores. Mismo
+    interruptor que el REM; un rango que termina antes del corte sale de la evolución y el tablero pasa al celular solo
+    si el rango ENTERO cae desde el corte (si no, PARALELO)."""
+    f, mes_desde = _interruptor()
+    if js.menor(js.texto(hasta)[:7], mes_desde) or f == "EVOLUCION":
+        return "EVOLUCION"
+    if f == "CELULAR" and not js.menor(js.texto(desde)[:7], mes_desde):
+        return "CELULAR"
+    return "PARALELO"
+
+
+def _desde_celular(en_mes, f_ingreso: dict, pac: dict) -> dict:
+    """_remDesdeCelular: las cifras del REM leídas de KAPTUS_CONTROLES / KAPTUS_EVENTOS y del episodio.
+    Devuelve {of, K, avisos}; `of` tiene el mismo forro que las cifras de la evolución."""
+    k_, avisos = _Claves(), []
+
+    def sumar(o, pid, n):
+        p = pac.get(pid) or {}
+        _sumar(o, rango(p.get("edad")), p.get("sexo") or "", n)
+
+    conocido = set(f_ingreso) | {pid for pid in pac if pid}
+    sin_ficha = [0]
+
+    def vale(f) -> bool:
+        if s(f.get("ESTADO")) == "anulado":
+            return False
+        pid = s(f.get("PATIENT_ID"))
+        if not pid:
+            return False
+        if pid not in conocido:
+            if en_mes(f.get("FECHA")):
+                sin_ficha[0] += 1
+            return False
+        return True
+
+    controles = [f for f in leer_o_nada("KAPTUS_CONTROLES") if vale(f)]
+    eventos = [f for f in leer_o_nada("KAPTUS_EVENTOS") if vale(f)]
+
+    def pid_de(f) -> str:
+        return js.texto(f["PATIENT_ID"])
+
+    def inf(f, porque):
+        return {"pid": pid_de(f), "cama": s(f.get("ID_CAMA")), "fecha": stat_iso(f.get("FECHA")),
+                "turno": s(f.get("TURNO")), "porque": porque}
+
+    def llave_t(f):
+        return pid_de(f) + "|" + s(f.get("TURNO_KEY"))
+
+    def llave_d(f):
+        return pid_de(f) + "|" + stat_iso(f.get("FECHA"))
+
+    # Ingresos = episodios con fecha de ingreso en el mes (1 por paciente) · evaluación inicial = ingresos.
+    ing_total, ing_diag, eval_ini, dia_ingreso = _cero(), {d: _cero() for d in DIAGS}, _cero(), set()
+    for pid in js.claves(f_ingreso):
+        f = stat_iso(f_ingreso[pid])
+        if not en_mes(f):
+            continue
+        p = pac.get(pid) or {}
+        dg = p.get("diag") if isinstance(p.get("diag"), str) and p.get("diag") in DIAGS else "Otros"
+        for o in (ing_total, ing_diag[dg], eval_ini):
+            sumar(o, pid, 1)
+        dia_ingreso.add(pid + "|" + f)
+        k_.add("ingresos", pid, 1, {"pid": pid, "fecha": f, "porque": "fecha de ingreso del episodio"})
+
+    # Sesiones: cada control vigente = 1 KTR.
+    sesiones, pac_imt = _cero(), {}
+    sum_ktr = sum_ktm = t_imt = t_ems = t_edu = 0
+    for f in controles:
+        if not en_mes(f.get("FECHA")):
+            continue
+        sum_ktr += 1
+        sumar(sesiones, pid_de(f), 1)
+        k_.add("ktr", llave_t(f), 1, inf(f, "control " + s(f.get("HORA_TOMA"))[11:16]))
+
+    # Eventos del mes: KTM realizada = 1 sesión; EMS, IMT y educación, 1 por turno.
+    ya_imt, ya_ems, ya_edu = set(), set(), set()
+    ev_mes = [f for f in eventos if en_mes(f.get("FECHA"))]
+    for f in ev_mes:
+        cod, d, pid, lt = s(f.get("CODIGO")), datos_json(f.get("DATOS_JSON")), pid_de(f), llave_t(f)
+        hora = s(f.get("HORA"))[11:16]
+        if cod == "KTM":
+            if d.get("realizada") is False:
+                continue
+            sum_ktm += 1
+            sumar(sesiones, pid, 1)
+            nivel = d.get("nivel")
+            k_.add("ktm", lt, 1, inf(f, "terapia física " + hora + (" nivel " + js.texto(nivel) if js.verdad(nivel)
+                                                                     else "")))
+            if d.get("ems") is True and lt not in ya_ems:
+                ya_ems.add(lt)
+                t_ems += 1
+                k_.add("ems", lt, 1, inf(f, "terapia física con EMS " + hora))
+        elif cod == "IMT":
+            if d.get("realizada") is False or lt in ya_imt:
+                continue
+            ya_imt.add(lt)
+            t_imt += 1
+            pac_imt[pid] = True
+            k_.add("imt", lt, 1, inf(f, "IMT " + hora))
+        elif cod == "EDUCACION":
+            if d.get("realizada") is False or lt in ya_edu:
+                continue
+            ya_edu.add(lt)
+            t_edu += 1
+            k_.add("educacion", lt, 1, inf(f, "educación " + hora))
+
+    # B.3: solo escalas formales medidas en el celular, 1 por paciente y día, sin el día del ingreso (7.30).
+    eval_int, dias_eval = _cero(), set()
+    for f in ev_mes:
+        if s(f.get("CODIGO")) != "EVALUACION":
+            continue
+        d = datos_json(f.get("DATOS_JSON"))
+        if not escala_formal(d.get("escala")):
+            continue
+        pid, dia = pid_de(f), stat_iso(f.get("FECHA"))
+        key = pid + "|" + dia
+        if key in dia_ingreso or key in dias_eval:
+            continue
+        dias_eval.add(key)
+        sumar(eval_int, pid, 1)
+        k_.add("evalIntermedia", key, 1, {"pid": pid, "cama": s(f.get("ID_CAMA")), "fecha": dia,
+                                          "porque": "escala " + js.texto(d.get("escala"))})
+
+    # PTO: primera terapia física nivel ≥ 4 del episodio (todos los meses), si cae en este.
+    primera = {}
+    for f in eventos:
+        if s(f.get("CODIGO")) != "KTM":
+            continue
+        d = datos_json(f.get("DATOS_JSON"))
+        nivel = js.entero(d.get("nivel")) if d.get("nivel") is not None else None
+        if d.get("realizada") is False or nivel is None or not nivel >= 4:
+            continue
+        pid, h = pid_de(f), s(f.get("HORA"))
+        if pid not in primera or js.menor(h, js.texto(primera[pid].get("HORA"))):
+            primera[pid] = f
+    n_pto = 0
+    for pid in js.claves(primera):
+        f = primera[pid]
+        if not en_mes(f.get("FECHA")):
+            continue
+        n_pto += 1
+        nivel = js.texto(datos_json(f.get("DATOS_JSON")).get("nivel"))
+        k_.add("pto", pid, 1, inf(f, "primera terapia física nivel " + nivel))
+
+    # 601171: intubación + reintubación + cambio de cánula + inicio de VNI (desvinculación y reconexión no cuentan).
+    va = {"intub": 0, "reintub": 0, "vni": 0, "canula": 0}
+    nombre_va = {"INTUBACION": ("intub", "intubación"), "REINTUBACION": ("reintub", "reintubación"),
+                 "CAMBIO_CANULA": ("canula", "cambio de cánula")}
+    for f in ev_mes:
+        x = nombre_va.get(s(f.get("CODIGO")))
+        if x:
+            va[x[0]] += 1
+            k_.add("asistenciasVA", llave_d(f), 1, inf(f, x[1] + " " + s(f.get("HORA"))[11:16]))
+    # Inicio de VNI: control en VNI cuyo control anterior del episodio no lo estaba; sin soporte anotado no corta.
+    por_pac = {}
+    for f in controles:
+        por_pac.setdefault(pid_de(f), []).append(f)
+    for pid in js.claves(por_pac):
+        previo = ""
+        for f in sorted(por_pac[pid], key=lambda c: _clave_locale(js.texto(c.get("HORA_TOMA")))):
+            sop = s(datos_json(f.get("DATOS_JSON")).get("VENT_SOPORTE"))
+            if not sop:
+                continue
+            if sop in _VNI and previo not in _VNI and en_mes(f.get("FECHA")):
+                va["vni"] += 1
+                k_.add("asistenciasVA", llave_d(f), 1, inf(f, "inicio de VNI " + s(f.get("HORA_TOMA"))[11:16]))
+            previo = sop
+
+    if sin_ficha[0]:
+        avisos.append(f"{sin_ficha[0]} registro(s) del celular sin ficha en el RCE (camas de prueba u otro episodio): "
+                      "no cuentan.")
+    return {"of": {"ingTotal": ing_total, "ingPorDiag": ing_diag, "evalIni": eval_ini, "evalInt": eval_int,
+                   "sesiones": sesiones, "sumKTR": sum_ktr, "sumKTM": sum_ktm, "turnosIMT": t_imt, "turnosEMS": t_ems,
+                   "turnosEdu": t_edu, "nPTO": n_pto, "nAsistVA": va["intub"] + va["reintub"] + va["vni"] + va["canula"],
+                   "nIngresos": ing_total["T"], "benefIMT": len(pac_imt), "va": va},
+            "K": k_, "avisos": avisos}
+
+
+def diferencias(pc: dict, cel: dict, nom, tope: int, entregados: list, *, casillas=CASILLAS_PARALELO,
+                 con_turno: bool = True) -> dict:
+    """_remDiferencias: fila por fila, dónde la evolución y el celular no cuentan lo mismo. Sin RUT; el PATIENT_ID de
+    cada fila que sale con nombre va a `entregados` (registro de accesos).
+
+    Con `con_turno=False` y las casillas del tablero es _indDiferencias (svc_indicadores_celular.gs): la fila no lleva
+    `turno` y se ordena solo por fecha (el sort de JS es estable: a igual fecha queda el orden de llegada)."""
+    out = {}
+    for cas, titulo in casillas:
+        a, b = pc.get(cas) or {}, cel.get(cas) or {}
+        filas = []
+        for k in js.claves(dict.fromkeys(list(a) + list(b))):
+            x, y = a.get(k) or {"n": 0}, b.get(k) or {"n": 0}
+            if x["n"] == y["n"]:
+                continue
+            ref = y if y["n"] else x
+            pid = js.o(ref.get("pid"), x.get("pid"), "")
+            fila = {"cama": js.o(ref.get("cama"), x.get("cama"), ""), "nombre": nom(pid),
+                    "fecha": js.o(ref.get("fecha"), x.get("fecha"), "")}
+            if con_turno:
+                fila["turno"] = js.o(ref.get("turno"), x.get("turno"), "")
+            fila.update({"evolucion": x["n"], "celular": y["n"],
+                         "porque": " · ".join(y.get("porque") or []) or "nada en el celular"})
+            filas.append((fila, pid))
+        if con_turno:
+            filas.sort(key=lambda fp: (_clave_locale(fp[0]["fecha"]), _clave_locale(fp[0]["cama"])))
+        else:
+            filas.sort(key=lambda fp: _clave_locale(fp[0]["fecha"]))
+        visibles = filas[:tope]
+        entregados += [js.texto(pid) for fila, pid in visibles if fila["nombre"] != "(sin nombre)"]
+        out[cas] = {"titulo": titulo, "n": len(filas), "filas": [f for f, _ in visibles], "recortada": len(filas) > tope}
+    return out
+
+
 def nombre_mes(anio: str, mm: str) -> str:
     """`new Date(anio, mm - 1, 1).toLocaleString('es-CL', {month: 'long', year: 'numeric'})`."""
     a = int(anio)
@@ -179,6 +473,9 @@ def _calcular(anio: str, mm: str, prefijo: str) -> dict:
         return js.texto(js.o(nombres.get(js.texto(pid)), "(sin nombre)"))
 
     det = _Detalle()
+    # Lo mismo, casilla por casilla y con su llave (paciente|turno o paciente|día), para la lista de diferencias del
+    # REM en paralelo (7.27). No cambia ninguna cifra.
+    pck = _Claves()
 
     # ── Sección A: ingresos del mes (el episodio tiene que empezar dentro del mes; sin fecha conocida cuenta) ──
     ingresos, fuera = {}, {}
@@ -200,6 +497,8 @@ def _calcular(anio: str, mm: str, prefijo: str) -> dict:
         det.add("ingresosExcluidos", {"cama": "", "nombre": nom(pid), "fecha": fuera[pid],
                                       "porque": "marcado como ingreso, pero su episodio empezó antes del mes"}, pid)
     n_ingresos = len(ingresos)
+    for pid in js.claves(ingresos):
+        pck.add("ingresos", pid, 1, {"pid": pid, "fecha": stat_iso(js.o(f_ingreso.get(pid), ""))})
 
     ing_diag = {d: _cero() for d in DIAGS}
     ing_total = _cero()
@@ -255,6 +554,7 @@ def _calcular(anio: str, mm: str, prefijo: str) -> dict:
         if not cs:
             continue
         evaluados.add(clave)
+        pck.add("evalIntermedia", clave, 1, {"pid": pid, "cama": s(e["ID_CAMA"]), "fecha": dia})
         rg, sx = attrs(pid)
         _sumar(eval_int, rg, sx)
         det.add("evalIntermedia", {"cama": s(e["ID_CAMA"]), "nombre": nom(pid), "fecha": dia,
@@ -291,6 +591,12 @@ def _calcular(anio: str, mm: str, prefijo: str) -> dict:
             t_edu += 1
         sum_ktr += ktr
         sum_ktm += ktm
+        k = pid + "|" + s(e["TURNO_KEY"])
+        info = {"pid": pid, "cama": s(e["ID_CAMA"]), "fecha": stat_iso(e["FECHA"]), "turno": s(e["TURNO"])}
+        pck.add("ktr", k, ktr, info)
+        pck.add("ktm", k, ktm, info)
+        for casilla, campo in (("imt", "KTM_IMT"), ("ems", "KTM_EMS"), ("educacion", "EDU_REALIZADA")):
+            pck.add(casilla, k, 1 if config.es_verdadero(e[campo]) else 0, info)
         if ktr + ktm > 0:
             rg, sx = attrs(pid)
             _sumar(sesiones, rg, sx, ktr + ktm)
@@ -305,6 +611,9 @@ def _calcular(anio: str, mm: str, prefijo: str) -> dict:
         if not js.verdad(primera.get(pid)) or js.menor(f, primera[pid]):
             primera[pid] = f
     n_pto = sum(1 for pid in primera if primera[pid].startswith(prefijo))
+    for pid in js.claves(primera):
+        if primera[pid].startswith(prefijo):
+            pck.add("pto", pid, 1, {"pid": pid, "fecha": primera[pid]})
 
     # ── Códigos: 601171 asistencias de vía aérea (intubaciones + reintubaciones + inicios de VNI + cánulas) ──
     n_intub = sum(1 for e in evo_mes if config.es_verdadero(e["INTUB_OCURRIO"]))
@@ -312,6 +621,10 @@ def _calcular(anio: str, mm: str, prefijo: str) -> dict:
     n_canula = sum(1 for e in evo_mes if config.es_verdadero(e["TQT_CAMBIO"]))
     for e in evo_mes:
         pid = s(e["PATIENT_ID"])
+        info = {"pid": pid, "cama": s(e["ID_CAMA"]), "fecha": stat_iso(e["FECHA"])}
+        for campo in ("INTUB_OCURRIO", "TQT_CAMBIO"):
+            if config.es_verdadero(e[campo]):
+                pck.add("asistenciasVA", pid + "|" + info["fecha"], 1, info)
         if config.es_verdadero(e["INTUB_OCURRIO"]):
             hora = v(e, "INTUB_HORA")
             det.add("asistenciasVA", {"cama": s(e["ID_CAMA"]), "nombre": nom(pid), "fecha": stat_iso(e["FECHA"]),
@@ -319,6 +632,9 @@ def _calcular(anio: str, mm: str, prefijo: str) -> dict:
         if config.es_verdadero(e["TQT_CAMBIO"]):
             det.add("asistenciasVA", {"cama": s(e["ID_CAMA"]), "nombre": nom(pid), "fecha": stat_iso(e["FECHA"]),
                                       "porque": "cambio de cánula de TQT"}, pid)
+    for r in reintub:
+        pid_r, f_r = s(v(r, "PATIENT_ID")), stat_iso(r["FECHA"])
+        pck.add("asistenciasVA", pid_r + "|" + f_r, 1, {"pid": pid_r, "cama": s(v(r, "ID_CAMA")), "fecha": f_r})
     for r in reintub:
         hora = v(r, "HORA")
         det.add("asistenciasVA", {"cama": s(v(r, "ID_CAMA")), "nombre": nom(v(r, "PATIENT_ID")),
@@ -336,6 +652,8 @@ def _calcular(anio: str, mm: str, prefijo: str) -> dict:
             sop = s(e["VENT_SOPORTE"])
             if sop in ("VNI", "VMNI") and previo not in ("VNI", "VMNI") and en_mes(e["FECHA"]):
                 n_vni += 1
+                pck.add("asistenciasVA", pid + "|" + stat_iso(e["FECHA"]), 1,
+                        {"pid": pid, "cama": s(e["ID_CAMA"]), "fecha": stat_iso(e["FECHA"])})
                 det.add("asistenciasVA", {"cama": s(e["ID_CAMA"]), "nombre": nom(pid),
                                           "fecha": stat_iso(e["FECHA"]), "porque": "inicio de VNI"}, pid)
             previo = sop
@@ -360,49 +678,79 @@ def _calcular(anio: str, mm: str, prefijo: str) -> dict:
             det.add("pve", {"cama": cama, "nombre": nom(pid), "fecha": f,
                             "porque": "PVE realizada" + (" · " + js.texto(res) if js.verdad(res) else "")}, pid)
 
-    b6 = {"fisioterapia": t_ems, "ejercicios": sum_ktm, "educacion": t_edu, "respiratoria": sum_ktr + t_imt,
-          "total": t_ems + sum_ktm + t_edu + sum_ktr + t_imt}
-    codigos = {c: {"actividades": n_ingresos, "beneficiarios": n_ingresos} for c in ("601101", "601104", "601024",
-                                                                                     "601030")}
-    codigos["102501"] = {"actividades": t_imt, "beneficiarios": len(pac_imt)}
-    codigos["1010922"] = {"actividades": n_pto, "beneficiarios": n_pto}
-    codigos["601171"] = {"actividades": n_asist, "beneficiarios": n_asist}
-    diag_count = {d: ing_diag[d]["T"] for d in DIAGS if ing_diag[d]["T"]}
+    evo = {"ingTotal": ing_total, "ingPorDiag": ing_diag, "evalIni": eval_ini, "evalInt": eval_int,
+           "sesiones": sesiones, "sumKTR": sum_ktr, "sumKTM": sum_ktm, "turnosIMT": t_imt, "turnosEMS": t_ems,
+           "turnosEdu": t_edu, "nPTO": n_pto, "nAsistVA": n_asist, "nIngresos": n_ingresos,
+           "benefIMT": len(pac_imt), "va": {"intub": n_intub, "reintub": len(reintub), "vni": n_vni,
+                                            "canula": n_canula}}
     return {
-        "det": det, "n_ingresos": n_ingresos, "ing_total": ing_total, "eg_alta": eg_alta, "eg_fallece": eg_fallece,
-        "eval_ini": eval_ini, "eval_int": eval_int, "sesiones": sesiones, "sum_ktr": sum_ktr, "sum_ktm": sum_ktm,
-        "t_imt": t_imt, "t_ems": t_ems, "t_edu": t_edu, "n_pto": n_pto, "n_intub": n_intub,
-        "n_reintub": len(reintub), "n_vni": n_vni, "n_canula": n_canula, "n_asist": n_asist, "dias_cama": len(evo_mes),
-        "t_vm": t_vm, "t_ktm": t_ktm, "t_ktmc": t_ktmc, "diag_count": diag_count,
-        "rem28": {"A": {"ingresos": ing_total, "pti": ing_total, "porDiagnostico": ing_diag, "egresosAlta": eg_alta,
-                        "egresosFallecimiento": eg_fallece},
-                  "B2": eval_ini, "B3": eval_int, "B4": sesiones, "B6": b6, "codigos": codigos},
+        "det": det, "pck": pck, "evo": evo, "eg_alta": eg_alta, "eg_fallece": eg_fallece, "dias_cama": len(evo_mes),
+        "t_vm": t_vm, "t_ktm": t_ktm, "t_ktmc": t_ktmc, "en_mes": en_mes, "f_ingreso": f_ingreso, "pac": pac,
+        "nom": nom,
     }
 
 
-def _texto(c: dict, mes_largo: str) -> str:
-    lineas = [
-        "REM 28 · " + mes_largo.upper(),
-        "════════════════════════════════════════",
-        f"Ingresos (todos con PTI):        {c['n_ingresos']}  (H {c['ing_total']['H']} · M {c['ing_total']['M']})",
-        f"Egresos por alta:                {c['eg_alta']['T']}   · fallecimiento: {c['eg_fallece']['T']}",
-        f"B.2 Eval. inicial (kine):        {c['eval_ini']['T']}",
-        f"B.3 Eval. intermedia (días):     {c['eval_int']['T']}",
-        f"B.4 Sesiones (KTR+KTM):          {c['sesiones']['T']}  (KTR {c['sum_ktr']} + KTM {c['sum_ktm']})",
-        f"B.6 Fisioterapia (EMS):          {c['t_ems']}",
-        f"B.6 Ejercicios terapéuticos:     {c['sum_ktm']}",
-        f"B.6 Educación usuario/cuidador:  {c['t_edu']}",
-        f"B.6 Terapia respiratoria:        {c['sum_ktr'] + c['t_imt']}  (KTR {c['sum_ktr']} + IMT {c['t_imt']})",
-        f"102501 Reeducación tos (IMT):    {c['t_imt']}",
-        f"1010922 PTO (1ª bipedestación):  {c['n_pto']}",
-        f"601171 Asistencias vía aérea:    {c['n_asist']}  ({c['n_intub']} IOT · {c['n_reintub']} reintub · "
-        f"{c['n_vni']} VNI · {c['n_canula']} cánula)",
+def _rem28(o: dict, eg_alta: dict, eg_fallece: dict) -> dict:
+    """Lo que generarREM escribe en la hoja REM_28 (desde `OF`, la fuente oficial; los egresos, del archivo)."""
+    b6 = {"fisioterapia": o["turnosEMS"], "ejercicios": o["sumKTM"], "educacion": o["turnosEdu"],
+          "respiratoria": o["sumKTR"] + o["turnosIMT"],
+          "total": o["turnosEMS"] + o["sumKTM"] + o["turnosEdu"] + o["sumKTR"] + o["turnosIMT"]}
+    n = o["nIngresos"]
+    codigos = {c: {"actividades": n, "beneficiarios": n} for c in ("601101", "601104", "601024", "601030")}
+    codigos["102501"] = {"actividades": o["turnosIMT"], "beneficiarios": o["benefIMT"]}
+    codigos["1010922"] = {"actividades": o["nPTO"], "beneficiarios": o["nPTO"]}
+    codigos["601171"] = {"actividades": o["nAsistVA"], "beneficiarios": o["nAsistVA"]}
+    return {"A": {"ingresos": o["ingTotal"], "pti": o["ingTotal"], "porDiagnostico": o["ingPorDiag"],
+                  "egresosAlta": eg_alta, "egresosFallecimiento": eg_fallece},
+            "B2": o["evalIni"], "B3": o["evalInt"], "B4": o["sesiones"], "B6": b6, "codigos": codigos}
+
+
+def _lineas(o: dict, eg_alta: dict, eg_fallece: dict) -> list:
+    """`lineas(O)` del resumen de pantalla de generarREM."""
+    va = o["va"]
+    return [
+        f"Ingresos (todos con PTI):        {o['nIngresos']}  (H {o['ingTotal']['H']} · M {o['ingTotal']['M']})",
+        f"Egresos por alta:                {eg_alta['T']}   · fallecimiento: {eg_fallece['T']}",
+        f"B.2 Eval. inicial (kine):        {o['evalIni']['T']}",
+        f"B.3 Eval. intermedia (días):     {o['evalInt']['T']}",
+        f"B.4 Sesiones (KTR+KTM):          {o['sesiones']['T']}  (KTR {o['sumKTR']} + KTM {o['sumKTM']})",
+        f"B.6 Fisioterapia (EMS):          {o['turnosEMS']}",
+        f"B.6 Ejercicios terapéuticos:     {o['sumKTM']}",
+        f"B.6 Educación usuario/cuidador:  {o['turnosEdu']}",
+        f"B.6 Terapia respiratoria:        {o['sumKTR'] + o['turnosIMT']}  (KTR {o['sumKTR']} + IMT {o['turnosIMT']})",
+        f"102501 Reeducación tos (IMT):    {o['turnosIMT']}",
+        f"1010922 PTO (1ª bipedestación):  {o['nPTO']}",
+        f"601171 Asistencias vía aérea:    {o['nAsistVA']}  ({va['intub']} IOT · {va['reintub']} reintub · "
+        f"{va['vni']} VNI · {va['canula']} cánula)",
+    ]
+
+
+def _texto(c: dict, mes_largo: str, fuente_: str, of: dict, cel: "dict | None") -> str:
+    eg = (c["eg_alta"], c["eg_fallece"])
+    lineas = ["REM 28 · " + mes_largo.upper() + (" · desde el celular 📱" if fuente_ == "CELULAR" else ""),
+              "════════════════════════════════════════", *_lineas(of, *eg)]
+    if fuente_ == "PARALELO":
+        lineas += ["", "📱 EN PARALELO · lo mismo contado desde el CELULAR", "────────────────────────────────────────",
+                   *_lineas(cel["of"], *eg),
+                   "(El REM oficial de este mes sigue saliendo de la evolución; abajo, fila por fila, dónde no "
+                   "cuadran.)"]
+    if cel:
+        lineas += ["⚠️ " + a for a in cel["avisos"]]
+    lineas += [
         "",
         # Diferencia deliberada: Diego escribe «✅ Hoja «REM_28» actualizada en la planilla…»; aquí no hay hoja.
         "ℹ️ La hoja «REM_28» (formato del formulario) no se genera en este servidor: el detalle por sexo, edad y "
         "diagnóstico va en los datos del informe.",
     ]
     return "\n".join(lineas)
+
+
+def _cifras(o: dict, eg_alta: dict, eg_fallece: dict) -> dict:
+    """`cifras(O)` de la respuesta de generarREM."""
+    return {"ingresos": o["nIngresos"], "egresosAlta": eg_alta["T"], "egresosFallecimiento": eg_fallece["T"],
+            "evalInicial": o["evalIni"]["T"], "evalIntermedia": o["evalInt"]["T"], "sesiones": o["sesiones"]["T"],
+            "sumKTR": o["sumKTR"], "sumKTM": o["sumKTM"], "turnosIMT": o["turnosIMT"], "turnosEMS": o["turnosEMS"],
+            "turnosEdu": o["turnosEdu"], "pto": o["nPTO"], "asistenciasVA": o["nAsistVA"]}
 
 
 def validar(anio, mes):
@@ -429,30 +777,38 @@ def generar_rem(anio, mes, *, email: str, ahora, entregados: list) -> dict:
     prefijo = a + "-" + mm
     try:
         c = _calcular(a, mm, prefijo)
-        texto_rem = _texto(c, nombre_mes(a, mm))
+        fuente_ = fuente(prefijo)
+        cel = None if fuente_ == "EVOLUCION" else _desde_celular(c["en_mes"], c["f_ingreso"], c["pac"])
+        of = cel["of"] if fuente_ == "CELULAR" else c["evo"]   # OF: lo que va a la hoja, al texto y a ESTADISTICAS_REM
+        texto_rem = _texto(c, nombre_mes(a, mm), fuente_, of, cel)
     except Exception as e:  # noqa: BLE001 — como con_candado: la función responde err(), no lanza
         registro_log.warning("generarREM: %s", type(e).__name__)
         return err(f"generarREM: {type(e).__name__}", INTERNO)
+    eg = (c["eg_alta"], c["eg_fallece"])
 
     def hacer():
         if validar(anio, mes) != am:   # las validaciones, también dentro del candado
             return err("Indica año y mes válidos.", VALIDACION)
         n = c["dias_cama"]
+        diag_count = {d: of["ingPorDiag"][d]["T"] for d in DIAGS if of["ingPorDiag"][d]["T"]}
         repo.upsert("ESTADISTICAS_REM", "MES", {
-            "MES": prefijo, "INGRESOS": c["n_ingresos"], "DIAS_CAMA": n, "TURNOS_VM": c["t_vm"],
-            "TURNOS_KTM": c["t_ktm"], "TURNOS_KTMC": c["t_ktmc"], "SUM_KTR": c["sum_ktr"],
-            "KTR_PROM": numero_js(redondear((c["sum_ktr"] / n) * 100) / 100) if n else 0,
-            "DIAG_JSON": js.stringify(c["diag_count"]), "TEXTO_REM": texto_rem,
+            "MES": prefijo, "INGRESOS": of["nIngresos"], "DIAS_CAMA": n, "TURNOS_VM": c["t_vm"],
+            "TURNOS_KTM": c["t_ktm"], "TURNOS_KTMC": c["t_ktmc"], "SUM_KTR": of["sumKTR"],
+            "KTR_PROM": numero_js(redondear((of["sumKTR"] / n) * 100) / 100) if n else 0,
+            "DIAG_JSON": js.stringify(diag_count), "TEXTO_REM": texto_rem,
             "GENERADO_TS": fechas.ahora_ts(ahora), "GENERADO_POR": email or "",
         })
+        paralelo = None
+        if cel is not None:
+            paralelo = {"evolucion": _cifras(c["evo"], *eg), "celular": _cifras(cel["of"], *eg),
+                        "avisos": cel["avisos"],
+                        "diferencias": diferencias(c["pck"].d, cel["K"].d, c["nom"], TOPE_DETALLE, entregados)}
         return ok({
-            "mesKey": prefijo, "textoREM": texto_rem, "hoja": "",
+            "mesKey": prefijo, "textoREM": texto_rem, "hoja": "", "fuente": fuente_,
             "detalle": c["det"].cerrar(TOPE_DETALLE, entregados),
-            "ingresos": c["n_ingresos"], "egresosAlta": c["eg_alta"]["T"], "egresosFallecimiento": c["eg_fallece"]["T"],
-            "evalInicial": c["eval_ini"]["T"], "evalIntermedia": c["eval_int"]["T"], "sesiones": c["sesiones"]["T"],
-            "sumKTR": c["sum_ktr"], "sumKTM": c["sum_ktm"], "turnosIMT": c["t_imt"], "turnosEMS": c["t_ems"],
-            "turnosEdu": c["t_edu"], "pto": c["n_pto"], "asistenciasVA": c["n_asist"],
-            "rem28": c["rem28"],
+            "paralelo": paralelo,
+            **_cifras(of, *eg),
+            "rem28": _rem28(of, *eg),
         })
     return con_candado("generarREM", hacer)
 

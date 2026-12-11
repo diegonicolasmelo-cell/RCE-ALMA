@@ -37,7 +37,7 @@ def test_bombas_kaptus_como_diego():
     assert tc.bombas_kaptus("  ·  · Cisatracurio 2 mcg/kg/min  ") == ["cisatracurio 2 mcg/kg/min"]
     assert tc.bombas_kaptus("Insulina (esc. 1)\n") == ["insulina"]
     assert tc.bombas_kaptus(None) == [] and tc.bombas_kaptus(0) == [] and tc.bombas_kaptus("") == []
-    assert tc.bombas_kaptus(7) == ["7"]
+    assert tc.bombas_kaptus(7) == []   # revisión del PR #77: lo que no es texto no se narra (Diego: «7»)
     assert tc.y_lista([]) == "" and tc.y_lista(["a"]) == "a" and tc.y_lista(["a", "b", "c"]) == "a, b y c"
 
 
@@ -53,3 +53,34 @@ def test_texto_con_dosis_y_sin_dosis_baja_media_alta():
     d.pop("KAP_DVA_DETALLE")
     t = tc.generar_texto_evolucion(d)
     assert "HDN estable c/DVA." in t and "dosis media" not in t
+
+
+# --- Revisión del PR #77 ----------------------------------------------------------------------------------------------
+
+def test_bombas_kaptus_descarta_lo_que_no_es_texto():
+    """Un entero > 1e308 daba OverflowError en js.texto; ahora lo que no es str no se narra (Diego: String(x))."""
+    for raro in (10 ** 400, 7, 1.5, True, ["a"], {"a": 1}, float("inf")):
+        assert tc.bombas_kaptus(raro) == []
+    d = {"TURNO": "Dia", "HEMO_ESTADO": "Estable", "HEMO_DVA": "DVA dosis alta", "KAP_DVA_DETALLE": 10 ** 400,
+         "KAP_OTRAS_DETALLE": 10 ** 400, "SED_TIPO": "Escalón 1", "KAP_SED_DETALLE": 10 ** 400}
+    t = tc.generar_texto_evolucion(d)
+    assert "HDN estable c/DVA." in t and "BIC" not in t
+
+
+def test_detalle_con_codigo_o_rut_no_entra_al_lote_del_celular():
+    for k in ("KAP_SED_DETALLE", "KAP_DVA_DETALLE", "KAP_OTRAS_DETALLE"):
+        for malo in ("<b>Amiodarona 1 mg/h</b>", 'Nitro "0,5"', "Nitro '0,5'", "Nitro `x`", "Nitro \\ 1",
+                     "Nitro\n1 mg/h", "Nitro\x7f", "Amiodarona 12.345.678-5"):
+            assert kl.limpiar_datos({k: malo}) == {}, (k, malo)
+        assert kl.limpiar_datos({k: "Nitroglicerina 0,5 mcg/kg/min · Amiodarona 900 mg/24h"}) == \
+            {k: "Nitroglicerina 0,5 mcg/kg/min · Amiodarona 900 mg/24h"}
+
+
+def test_detalle_con_codigo_o_rut_no_llega_al_texto_por_guardar_evolucion():
+    """Por GUARDAR_EVOLUCION el KAP_*_DETALLE lo manda el cliente sin pasar por el lote: el texto aplica el mismo filtro."""
+    base = {"TURNO": "Dia", "HEMO_ESTADO": "Estable", "HEMO_DVA": "DVA dosis baja", "SED_TIPO": "Escalón 2"}
+    for malo in ("<b>Amiodarona 1 mg/h</b>", "Noradrenalina 12345678-5", "Nitro\" onmouseover=x"):
+        t = tc.generar_texto_evolucion({**base, "KAP_SED_DETALLE": malo, "KAP_DVA_DETALLE": malo,
+                                        "KAP_OTRAS_DETALLE": malo})
+        assert "<" not in t and "12345678" not in t and '"' not in t and "BIC" not in t
+        assert "HDN estable c/DVA." in t

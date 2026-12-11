@@ -51,6 +51,7 @@ KAPTUS_CAMPOS = [
     "HEMO_NUM_DVA",
     "KAP_FC", "KAP_PAS", "KAP_PAD", "KAP_PAM", "KAP_PIC", "KAP_ETCO2",
     "KAP_DVA_DETALLE", "KAP_DVA_NIVEL", "KAP_SED_DETALLE",
+    "KAP_OTRAS_DETALLE",   # Diego 7.23: el resto de las bombas con su dosis (amiodarona, nitroglicerina, BNM)
     "KAP_VIGILIA",
     "KAP_TOT_N", "KAP_TOT_CM", "KAP_TQT_N", "KAP_TQT_TIPO",
     "RESP_SECR_REOL", "RESP_SECR_CAR", "RESP_SECR_QTY", "KTM_NIVEL_KTR",
@@ -120,6 +121,14 @@ _RE_NUMERO_JS = re.compile(r"[+-]?(Infinity|([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?
 _RE_NUMERO_BASE = re.compile(r"0([xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+)")
 # _PULSE_RE_RUT (svc_pulse.gs:527): un RUT con guion y dígito verificador.
 PULSE_RE_RUT = re.compile(r"(^|[^0-9])[0-9]{1,2}\.?[0-9]{3}\.?[0-9]{3}\s*-\s*[0-9kK](?![0-9A-Za-z])")
+
+
+def detalle_seguro(s) -> bool:
+    """El detalle de las bombas (KAP_*_DETALLE) termina en el texto de la evolución, que otra pantalla pinta (revisión
+    del PR #77): solo texto, sin RUT y con el criterio de `topes.texto_libre_seguro` (sin `< > " ' ` \\` ni caracteres
+    de control). Ninguna dosis los usa; Diego lo guarda tal cual y confía en que su pantalla lo escape."""
+    from rce.api import topes
+    return isinstance(s, str) and not topes.texto_libre_malo(s) and not PULSE_RE_RUT.search(s)
 
 
 # ---------------------------------------------------------------------------
@@ -308,7 +317,11 @@ def limpiar_datos(datos) -> dict:
         v = datos.get(k)
         if v is None or (isinstance(v, str) and v == ""):
             continue
-        if _es_numero(v):
+        if k.endswith("_DETALLE"):
+            s = _cortar(js.recortar(v), 200) if isinstance(v, str) else ""
+            if s and detalle_seguro(s):   # revisión del PR #77: un número, código o RUT no entra
+                out[k] = s
+        elif _es_numero(v):
             r = KAPTUS_RANGOS.get(k)
             if r and (v < r[0] or v > r[1]):
                 continue  # imposible: casi siempre la casilla equivocada

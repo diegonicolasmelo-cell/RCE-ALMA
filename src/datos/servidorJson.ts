@@ -32,12 +32,12 @@ export const CADA_SERVIDOR_MS = 10 * 60 * 1000;
 
 /**
  * La dirección del servidor Django que usa la app publicada. ÚNICO lugar del código donde vive: las pruebas y la lista
- * de abajo la toman de aquí. Hoy Kaptus TENS en producción habla con `kaptus.ficli.nexsecure.cl`; NO se cambia hasta
- * que el host nuevo (cuenta `kaptus`, `kaptussystem.com`) responda. Ese día el cambio es esta línea, la misma dirección
+ * de abajo la toman de aquí. Desde el 11-dic-2026 es el host propio de Kaptus (cuenta `kaptus` de DirectAdmin,
+ * `kaptus.kaironda.com`); antes era `kaptus.ficli.nexsecure.cl`. Si cambia, se cambia esta línea, la misma dirección
  * en `public/servidor.json` (`direcciones.django`) y el valor fijado en `servidorJson.test.ts` (ver
  * `servidor/despliegue/GUION.md`, «Cambio de la dirección de la app»).
  */
-export const HOST_DJANGO = "kaptus.ficli.nexsecure.cl";
+export const HOST_DJANGO = "kaptus.kaironda.com";
 /** La ruta del puente móvil en Django. */
 export const RUTA_DJANGO = "/movil/exec";
 /** `https://` + host + ruta: la dirección completa que puede traer `servidor.json`. */

@@ -9,9 +9,11 @@ de Kaptus. La cuenta vieja del mismo servidor (la de FICLI y Kaironda) **deja de
 
 **Estado al 11-dic-2026:** primer despliegue hecho con OK de Manuel: `main` 8e783e2 en `~/kaptus-app`, base
 `kaptus_kaptus` pasada a `utf8mb4_unicode_520_ci` (0.10), 26 tablas, `check --deploy` con solo W005/W021 y `/salud`
-con `"ok": true`. El registro DNS ya existe, pero **el certificado todavía no está emitido** (el servidor entrega el
-suyo, `CN=da006.servidoresph.com`), y faltan `age`, `rclone` y el crontab (0.6 a 0.8). Lo que no se pudo ver todavía
-va marcado **por comprobar** y como variable de la terminal; no se inventa.
+con `"ok": true` (visto con `curl --resolve … -k`, antes del certificado). El registro DNS ya existe, pero **el
+certificado todavía no está emitido** (el servidor entrega el suyo, `CN=da006.servidoresph.com`), así que los pasos
+que usan `https://$D/…` sin `-k` (Paso 8 en adelante) fallan hasta que el 0.2 dé `ssl=0`; ese día se repiten sin
+`-k`. Faltan `age`, `rclone` y el crontab (0.6 a 0.8). Lo que sigue sin verse (cómo instalar `age` y `rclone`, la
+API del panel, el certificado) va marcado **por comprobar**; no se inventa.
 
 **Reglas que valen para todo el guion**
 
@@ -80,7 +82,7 @@ El `.env` se cargó con un script local de Manuel (no con el `cat >` del 0.4); l
 Cada ítem dice quién lo hace. «Agente con OK» significa que el agente lo corre solo después del OK de Manuel en el
 chat para esa acción.
 
-### 0.0 Comprobaciones del host nuevo — agente, solo lectura (cuando la llave esté autorizada)
+### 0.0 Comprobaciones del host nuevo — agente, solo lectura (la llave entra desde el 11-dic-2026)
 
 Ninguna cambia nada. Si una sale distinta de lo esperado, se detiene y se avisa.
 
@@ -581,8 +583,12 @@ despliegue.
 ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py check --deploy"
 ```
 
-Salida esperada: **solo** estos dos avisos, que son deliberados (HSTS sin subdominios ni lista de precarga, para
-no forzar HTTPS en subdominios de `kaptus.kaironda.com`; `kaironda.com` es de Kaironda y no se toca):
+Salida esperada: **solo** estos dos avisos, que son deliberados (HSTS sin subdominios ni lista de precarga). Sin
+`INCLUDE_SUBDOMAINS`, el HSTS de la app solo ata a `kaptus.kaironda.com`, no a hosts que cuelguen de él; a
+`kaironda.com` y a sus otros subdominios nunca los alcanza, porque HSTS no sube al dominio padre. **Riesgo del
+préstamo:** `SECURE_HSTS_SECONDS` es un año (`settings.py`); si el subdominio vuelve a Kaironda o su certificado
+falla, los navegadores que ya visitaron la app solo aceptan HTTPS en `kaptus.kaironda.com` por ese plazo. Cambiar el
+plazo es una decisión de Manuel, no de este guion:
 
 ```text
 ?: (security.W005) You have not set the SECURE_HSTS_INCLUDE_SUBDOMAINS setting to True. …

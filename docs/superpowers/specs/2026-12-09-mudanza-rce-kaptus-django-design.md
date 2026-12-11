@@ -1,7 +1,7 @@
 # Mudanza del RCE-KINE y de Kaptus de kinesiología al servidor Django — diseño
 
 > **Cambio de destino (11-dic-2026, decisión de Manuel):** el servidor Django (Kaptus y todo el RCE) se despliega en
-> la cuenta DirectAdmin nueva **`kaptus`** (dominio `kaptussystem.com`, alias SSH `kaptus-hosting`, `/home/kaptus`,
+> la cuenta DirectAdmin nueva **`kaptus`** (dirección `kaptus.kaironda.com`, subdominio prestado de Kaironda desde el 11-dic-2026; alias SSH `kaptus-hosting`, `/home/kaptus`,
 > mismo servidor `da006.servidoresph.com`, Python 3.13). Lo que este documento cuenta como comprobado en la cuenta
 > FICLI (alias de SSH viejo, `kaptus.ficli.nexsecure.cl`) queda como registro de lo que se vio ese día; los pasos y
 > nombres que siguen vigentes están en `servidor/despliegue/GUION.md` («Valores del host nuevo»).
@@ -330,7 +330,7 @@ interna) y las Propiedades del script.
    «Lo que da Apps Script» se obtiene corriendo el simulador (`build/sim/sim_srv.js`, los `.gs` reales de Diego)
    **en el servidor**, sobre la misma copia, con el Node que ya usa Kaironda en la cuenta (propuesta; sin
    verificar que su versión sirva). Así los datos reales no salen del servidor.
-3. **Dónde se ensaya**: en el propio servidor, en una base de ensayo `kaptus_rce_ensayo` (nombre por comprobar), nunca en el Mac
+3. **Dónde se ensaya**: en el propio servidor, en una base de ensayo `kaptus_rce_ensayo` (el panel antepone `kaptus_`), nunca en el Mac
    (propuesta). En el Mac solo se trabaja con datos inventados y con el simulador. La base de ensayo se borra al
    terminar cada ensayo y queda escrito que se borró.
 4. **Cuántas veces**: al menos tres corridas limpias seguidas sobre copias de días distintos antes del corte;
@@ -394,7 +394,7 @@ interna) y las Propiedades del script.
 | Etapa | Qué se entrega | Cómo se sabe que está |
 |---|---|---|
 | 0. Acuerdos | Visto bueno escrito de Diego a este diseño; visto bueno de la jefatura para datos con nombre fuera de Google; fecha tentativa de corte | Por escrito. Sin esto, nada real entra a Django |
-| 1. Medir el hosting | Desde un PC y una tablet del hospital, abrir `https://<dirección de la app en kaptussystem.com>/salud` (la red del hospital podría bloquear un dominio que no es de Google; si lo bloquea, el camino de DirectAdmin no sirve). Prueba de carga con datos inventados: 25 personas a la vez guardando evoluciones y sincronizando teléfonos, más Kaironda funcionando; lectura de los límites de la cuenta en el panel | Respuestas bajo 1 s en el 95 % de las peticiones y sin errores por límite de procesos o memoria. Si no, se sube de plan o se pasa a un VPS antes de seguir (7.2) |
+| 1. Medir el hosting | Desde un PC y una tablet del hospital, abrir `https://kaptus.kaironda.com/salud` (la red del hospital podría bloquear un dominio que no es de Google; si lo bloquea, el camino de DirectAdmin no sirve). Prueba de carga con datos inventados: 25 personas a la vez guardando evoluciones y sincronizando teléfonos, más Kaironda funcionando; lectura de los límites de la cuenta en el panel | Respuestas bajo 1 s en el 95 % de las peticiones y sin errores por límite de procesos o memoria. Si no, se sube de plan o se pasa a un VPS antes de seguir (7.2) |
 | 2. Modelo y traslado | Modelo de datos, programa de traslado y comprobaciones; tres ensayos limpios sobre copias | Comprobaciones exactas; base de ensayo borrada |
 | 3. Lectura | Copia cada minuto; censo de TENS desde Django (se retira el puente); informe diario de paridad | Dos semanas de informes sin diferencias no declaradas |
 | 4. Contrato | Acciones del RCE, del celular y de Pulse en Django; `index.html` servido por Django con el adaptador; batería de guardias contra Django; app de Kaptus lee `servidor.json`; ensayo general con una copia; el equipo practica el ingreso con PIN en el ensayo | Paridad completa contra el oráculo; ensayo general del corte y de la vuelta atrás sobre la copia, con Diego mirando; la prueba final de la meta 7 da lo mismo contra Apps Script y contra Django |

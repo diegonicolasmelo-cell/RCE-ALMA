@@ -112,8 +112,9 @@ despliegue). `manage.py kaptus_huella` imprime la huella de la base en JSON. El 
 
 Se publica en la cuenta DirectAdmin **`kaptus`** (alias SSH `kaptus-hosting`, `/home/kaptus`, servidor
 `da006.servidoresph.com`: CloudLinux, LiteSpeed y el selector de Python con Passenger, Python 3.13, MariaDB 11.4),
-con el dominio `kaptussystem.com` (decisión de Manuel, 11-dic-2026). La dirección exacta de la app (`<D>`: el
-dominio o un subdominio) y los nombres de las bases están **por comprobar**; ver «Valores del host nuevo» en el guion.
+con la dirección `kaptus.kaironda.com` (subdominio prestado de Kaironda, decisión de Manuel del 11-dic-2026; ver
+«Valores del host nuevo» en el guion). Primer despliegue hecho el 11-dic-2026 (8e783e2); el certificado aún no
+estaba emitido ese día.
 La app publicada sigue hablando con la cuenta vieja (`kaptus.ficli.nexsecure.cl`) hasta el paso «Cambio de la
 dirección de la app» del guion. El paso a paso, con cada comando y su salida esperada, está en
 [`despliegue/GUION.md`](despliegue/GUION.md). Solo se despliega lo mergeado en `main`, con respaldo previo.
@@ -123,7 +124,7 @@ dirección de la app» del guion. El paso a paso, con cada comando y su salida e
 | Código (raíz de la app del selector) | `~/kaptus-app`; `VERSION` trae el commit corto que muestra `/salud` |
 | Secretos y ajustes | `~/kaptus-app/.env` (600, lo carga Manuel; ninguna variable en el panel del selector) |
 | Python | virtualenv del selector `~/virtualenv/kaptus-app/3.13` |
-| Base | MariaDB `<B>` (`kaptus_kaptus` si el panel antepone `kaptus_`; por comprobar) por socket local; credencial del respaldo en `~/.my.cnf` (600) |
+| Base | MariaDB `kaptus_kaptus` (`utf8mb4_unicode_520_ci`) por socket local; credencial del respaldo en `~/.my.cnf` (600) |
 | Datos, log del cron y temporales | `~/kaptus-data` (`cron.log`, `tmp/`, `paquetes/`) |
 | Respaldos previos al despliegue | `~/kaptus-data/predeploy/` (base cifrada y `codigo-<fecha>.tar.gz`) |
 | Llave pública de age y `rclone.conf` | `~/kaptus-respaldo/` |
@@ -295,7 +296,7 @@ llave nueva). Hoy, con otra llave, el traslado se detiene con error en vez de me
 
 ### Qué falta y solo se puede hacer con datos reales (después de la etapa 0)
 
-- Crear en el panel de la cuenta `kaptus` las bases `kaptus_rce` y `kaptus_rce_ensayo` (prefijo por comprobar), y cargar `DATABASE_RCE_URL`,
+- Crear en el panel de la cuenta `kaptus` las bases `kaptus_rce` y `kaptus_rce_ensayo` (el panel antepone `kaptus_`), y cargar `DATABASE_RCE_URL`,
   `DATABASE_RCE_ENSAYO_URL`, `RCE_LLAVE_IDENTIDAD` y `RCE_LLAVE_HUELLA_RUT` (las carga Manuel).
 - Tres ensayos limpios sobre copias reales, en el servidor, en días distintos.
 - Mirar cuántas celdas caen en `x_crudo` y decidir con Diego qué se normaliza; confirmar los formatos reales

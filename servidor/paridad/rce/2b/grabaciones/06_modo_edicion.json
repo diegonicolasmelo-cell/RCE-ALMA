@@ -1,0 +1,564 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"0b2228307c32ce6fdcab704e7c22e72f74394005"},
+  "familia": "2b",
+  "escenario": "06_modo_edicion",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave.",
+        "codigo": "NO_AUTORIZADO"
+      },
+      "nota": "sin sesión de coordinación"
+    },
+    {"respuesta":{"ok":true,"data":{"token":"«id»","firma":"MCC","minutos":30,"debeCambiarClave":false}}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "hitos": [],
+          "evoluciones": [],
+          "gsa": [
+            {
+              "ID_GSA": "gsa-inv-1",
+              "PATIENT_ID": "pid-inventado-2",
+              "ID_CAMA": "2",
+              "FECHA": "2026-12-10",
+              "HORA": "09:00",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "PH": 7.35,
+              "PACO2": 40,
+              "PAO2": 90,
+              "ESTADO": "ok",
+              "ARCHIVO": "informe-inventado.pdf"
+            }
+          ],
+          "kaptus": [
+            {
+              "ID_CONTROL": "ctl-inv-3",
+              "ID_CAMA": "2",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "HORA_TOMA": "2026-12-10 09:30",
+              "FIRMA": "KU1",
+              "ESTADO": "vigente",
+              "datos": {"KAP_FC":90},
+              "eventos": []
+            },
+            {
+              "ID_CONTROL": "ctl-inv-1",
+              "ID_CAMA": "2",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "HORA_TOMA": "2026-12-10 10:00",
+              "FIRMA": "KU1",
+              "ESTADO": "vigente",
+              "datos": {
+                "KAP_FC": 88,
+                "KAP_PAS": 120,
+                "KAP_PAD": 60,
+                "KAP_PAM": 80,
+                "VENT_SPO2": 95,
+                "VENT_MODO": "ACVC",
+                "VENT_VT": 450,
+                "CALC_ML_KG": 7.5,
+                "VENT_FR": 18,
+                "CALC_VOL_MIN": 8.1,
+                "CALC_TOBIN": 40,
+                "VENT_PEEP": 8,
+                "VENT_PPL": 22,
+                "CALC_DP": 14,
+                "RESP_SECR_QTY": "escasa"
+              },
+              "eventos": []
+            },
+            {
+              "ID_CONTROL": "ctl-inv-2",
+              "ID_CAMA": "2",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "HORA_TOMA": "2026-12-10 11:00",
+              "FIRMA": "KU1",
+              "ESTADO": "revisar",
+              "datos": {
+                "KAP_FC": 88,
+                "KAP_PAS": 120,
+                "KAP_PAD": 60,
+                "KAP_PAM": 80,
+                "VENT_SPO2": 95,
+                "VENT_MODO": "ACVC",
+                "VENT_VT": 450,
+                "CALC_ML_KG": 7.5,
+                "VENT_FR": 18,
+                "CALC_VOL_MIN": 8.1,
+                "CALC_TOBIN": 40,
+                "VENT_PEEP": 8,
+                "VENT_PPL": 22,
+                "CALC_DP": 14,
+                "RESP_SECR_QTY": "escasa"
+              },
+              "eventos": []
+            }
+          ],
+          "kaptusEventos": [
+            {
+              "ID_EVENTO": "ev-inv-7",
+              "CODIGO": "ASPIRACION",
+              "NOMBRE": "Aspiración inventada",
+              "HORA": "2026-12-10 10:30",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "FIRMA": "KU1",
+              "datos": {"texto":"Aspiración inventada"}
+            }
+          ]
+        }
+      },
+      "nota": "las copias idénticas se ven una vez"
+    },
+    {"respuesta":{"ok":false,"error":"Ese control no está en el RCE.","codigo":"NO_ENCONTRADO"}},
+    {"respuesta":{"ok":false,"error":"Elige por qué se anula.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {"ok":true,"data":{"idControl":"ctl-inv-1","estado":"anulado","firma":"MCC"}},
+      "nota": "anula también la copia idéntica"
+    },
+    {"respuesta":{"ok":true,"data":{"idControl":"ctl-inv-1","estado":"anulado"}},"nota":"ya anulado: no escribe"},
+    {"respuesta":{"ok":true,"data":{"idControl":"ctl-inv-2","estado":"anulado","firma":"MCC"}}},
+    {
+      "respuesta": {"ok":true,"data":{"idControl":"ctl-inv-2","estado":"revisar","firma":"MCC"}},
+      "nota": "vuelve a «revisar»"
+    },
+    {
+      "respuesta": {"ok":true,"data":{"idControl":"ctl-inv-2","estado":"revisar"}},
+      "nota": "no está anulado: no escribe"
+    },
+    {
+      "respuesta": {"ok":false,"error":"El control está anulado: restáuralo antes de corregirlo.","codigo":"VALIDACION"},
+      "nota": "anulado"
+    },
+    {
+      "respuesta": {"ok":false,"error":"Fuera de rango (20 a 250).","codigo":"VALIDACION"},
+      "nota": "fuera de rango: nada se escribe"
+    },
+    {"respuesta":{"ok":false,"error":"No hay nada que corregir.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"No hay nada que corregir.","codigo":"VALIDACION"},"nota":"más de 6"},
+    {"respuesta":{"ok":false,"error":"Ese dato no se corrige aquí.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Elige una opción de la lista.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Elige una opción de la lista.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Escribe un número.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Ese dato no se corrige aquí.","codigo":"VALIDACION"},"nota":"una lista"},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "idControl": "ctl-inv-2",
+          "control": {
+            "ID_CONTROL": "ctl-inv-2",
+            "ID_CAMA": "2",
+            "TURNO_KEY": "2026-12-10-Dia",
+            "HORA_TOMA": "2026-12-10 11:00",
+            "FIRMA": "KU1",
+            "ESTADO": "revisar",
+            "datos": {
+              "KAP_FC": 88,
+              "KAP_PAS": 150,
+              "KAP_PAD": 60,
+              "KAP_PAM": 90,
+              "VENT_SPO2": 95,
+              "VENT_MODO": "PSV",
+              "VENT_VT": 500,
+              "CALC_ML_KG": 8.3,
+              "VENT_FR": 20,
+              "CALC_VOL_MIN": 10,
+              "CALC_TOBIN": 40,
+              "VENT_PEEP": 10.5,
+              "VENT_PPL": 22,
+              "CALC_DP": 11.5,
+              "RESP_SECR_QTY": "abundante",
+              "_corr": {
+                "KAP_PAS": {"a":120,"f":"MCC","ts":"2026-12-10 12:00"},
+                "VENT_VT": {"a":450,"f":"MCC","ts":"2026-12-10 12:00"},
+                "VENT_FR": {"a":18,"f":"MCC","ts":"2026-12-10 12:00"},
+                "RESP_SECR_QTY": {"a":"escasa","f":"MCC","ts":"2026-12-10 12:00"},
+                "VENT_MODO": {"a":"ACVC","f":"MCC","ts":"2026-12-10 12:00"},
+                "VENT_PEEP": {"a":8,"f":"MCC","ts":"2026-12-10 12:00"}
+              }
+            },
+            "eventos": []
+          },
+          "firma": "MCC"
+        }
+      },
+      "nota": "recalcula PAM, ml/kg, VM, TOBIN y DP"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "idControl": "ctl-inv-2",
+          "control": {
+            "ID_CONTROL": "ctl-inv-2",
+            "ID_CAMA": "2",
+            "TURNO_KEY": "2026-12-10-Dia",
+            "HORA_TOMA": "2026-12-10 11:00",
+            "FIRMA": "KU1",
+            "ESTADO": "revisar",
+            "datos": {
+              "KAP_FC": 88,
+              "KAP_PAS": 120,
+              "KAP_PAD": 60,
+              "KAP_PAM": 80,
+              "VENT_SPO2": 95,
+              "VENT_MODO": "PSV",
+              "VENT_VT": 500,
+              "CALC_ML_KG": 8.3,
+              "VENT_FR": 20,
+              "CALC_VOL_MIN": 10,
+              "CALC_TOBIN": 40,
+              "VENT_PEEP": 10.5,
+              "RESP_SECR_QTY": "abundante",
+              "_corr": {
+                "VENT_VT": {"a":450,"f":"MCC","ts":"2026-12-10 12:00"},
+                "VENT_FR": {"a":18,"f":"MCC","ts":"2026-12-10 12:00"},
+                "RESP_SECR_QTY": {"a":"escasa","f":"MCC","ts":"2026-12-10 12:00"},
+                "VENT_MODO": {"a":"ACVC","f":"MCC","ts":"2026-12-10 12:00"},
+                "VENT_PEEP": {"a":8,"f":"MCC","ts":"2026-12-10 12:00"},
+                "VENT_PPL": {"a":22,"f":"MCC","ts":"2026-12-10 12:00"}
+              }
+            },
+            "eventos": []
+          },
+          "firma": "MCC"
+        }
+      },
+      "nota": "vuelve al original y borra un dato"
+    },
+    {"respuesta":{"ok":true,"data":{"idControl":"ctl-inv-2","sinCambios":true}},"nota":"sin cambios"},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "idControl": "ctl-inv-3",
+          "control": {
+            "ID_CONTROL": "ctl-inv-3",
+            "ID_CAMA": "2",
+            "TURNO_KEY": "2026-12-10-Dia",
+            "HORA_TOMA": "2026-12-10 09:30",
+            "FIRMA": "KU1",
+            "ESTADO": "vigente",
+            "datos": {"KAP_FC":95,"_corr":{"KAP_FC":{"a":90,"f":"MCC","ts":"2026-12-10 12:00"}}},
+            "eventos": []
+          },
+          "firma": "MCC"
+        }
+      },
+      "nota": "la copia idéntica se anula"
+    },
+    {"respuesta":{"ok":false,"error":"Ese evento no está en el RCE.","codigo":"NO_ENCONTRADO"}},
+    {"respuesta":{"ok":true,"data":{"idEvento":"ev-inv-7","estado":"vigente"}},"nota":"vigente: no escribe"},
+    {
+      "respuesta": {"ok":false,"error":"Una marca de corrección no se restaura.","codigo":"VALIDACION"},
+      "nota": "una marca no se restaura"
+    },
+    {"respuesta":{"ok":false,"error":"Falta el episodio.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "controles": [
+            {
+              "ID_CONTROL": "ctl-inv-3b",
+              "ID_CAMA": "2",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "HORA_TOMA": "2026-12-10 09:30",
+              "FIRMA": "KU1",
+              "ESTADO": "anulado",
+              "datos": {"KAP_FC":90},
+              "eventos": [],
+              "anul": {"motivo":"Copia de ctl-inv-3","firma":"MCC","en":"2026-12-10 12:00:00"}
+            },
+            {
+              "ID_CONTROL": "ctl-inv-1",
+              "ID_CAMA": "2",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "HORA_TOMA": "2026-12-10 10:00",
+              "FIRMA": "KU1",
+              "ESTADO": "anulado",
+              "datos": {
+                "KAP_FC": 88,
+                "KAP_PAS": 120,
+                "KAP_PAD": 60,
+                "KAP_PAM": 80,
+                "VENT_SPO2": 95,
+                "VENT_MODO": "ACVC",
+                "VENT_VT": 450,
+                "CALC_ML_KG": 7.5,
+                "VENT_FR": 18,
+                "CALC_VOL_MIN": 8.1,
+                "CALC_TOBIN": 40,
+                "VENT_PEEP": 8,
+                "VENT_PPL": 22,
+                "CALC_DP": 14,
+                "RESP_SECR_QTY": "escasa"
+              },
+              "eventos": [],
+              "anul": {"motivo":"Duplicado","firma":"MCC","en":"2026-12-10 12:00:00"}
+            }
+          ],
+          "eventos": [
+            {
+              "ID_EVENTO": "ev-inv-5",
+              "CODIGO": "PRONO",
+              "NOMBRE": "Prono inventado",
+              "HORA": "2026-12-10 10:15",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "FIRMA": "KU1",
+              "datos": {"texto":"Prono inventado"},
+              "anul": {"motivo":"Error de digitación","firma":"KU1","en":"2026-12-10 10:20:30"}
+            }
+          ],
+          "gsa": [],
+          "firma": "MCC"
+        }
+      },
+      "nota": "antes de restaurar el evento"
+    },
+    {"respuesta":{"ok":true,"data":{"idEvento":"ev-inv-5","estado":"vigente","firma":"MCC"}}},
+    {"respuesta":{"ok":false,"error":"Ese examen no está en el RCE.","codigo":"NO_ENCONTRADO"}},
+    {"respuesta":{"ok":false,"error":"Ese examen no está anulado.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Solo se anula un examen que se está mostrando.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":false,"error":"Elige por qué se anula.","codigo":"VALIDACION"}},
+    {"respuesta":{"ok":true,"data":{"idGsa":"gsa-inv-1","estado":"anulado","firma":"MCC"}}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "controles": [
+            {
+              "ID_CONTROL": "ctl-inv-3b",
+              "ID_CAMA": "2",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "HORA_TOMA": "2026-12-10 09:30",
+              "FIRMA": "KU1",
+              "ESTADO": "anulado",
+              "datos": {"KAP_FC":90},
+              "eventos": [],
+              "anul": {"motivo":"Copia de ctl-inv-3","firma":"MCC","en":"2026-12-10 12:00:00"}
+            },
+            {
+              "ID_CONTROL": "ctl-inv-1",
+              "ID_CAMA": "2",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "HORA_TOMA": "2026-12-10 10:00",
+              "FIRMA": "KU1",
+              "ESTADO": "anulado",
+              "datos": {
+                "KAP_FC": 88,
+                "KAP_PAS": 120,
+                "KAP_PAD": 60,
+                "KAP_PAM": 80,
+                "VENT_SPO2": 95,
+                "VENT_MODO": "ACVC",
+                "VENT_VT": 450,
+                "CALC_ML_KG": 7.5,
+                "VENT_FR": 18,
+                "CALC_VOL_MIN": 8.1,
+                "CALC_TOBIN": 40,
+                "VENT_PEEP": 8,
+                "VENT_PPL": 22,
+                "CALC_DP": 14,
+                "RESP_SECR_QTY": "escasa"
+              },
+              "eventos": [],
+              "anul": {"motivo":"Duplicado","firma":"MCC","en":"2026-12-10 12:00:00"}
+            }
+          ],
+          "eventos": [],
+          "gsa": [
+            {
+              "ID_GSA": "gsa-inv-1",
+              "PATIENT_ID": "pid-inventado-2",
+              "ID_CAMA": "2",
+              "FECHA": "2026-12-10",
+              "HORA": "09:00",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "PH": 7.35,
+              "PACO2": 40,
+              "PAO2": 90,
+              "ESTADO": "anulado",
+              "ARCHIVO": "informe-inventado.pdf",
+              "DETALLE": "anulado por MCC 2026-12-10 12:00: Duplicado"
+            }
+          ],
+          "firma": "MCC"
+        }
+      }
+    },
+    {"respuesta":{"ok":true,"data":{"idGsa":"gsa-inv-1","estado":"ok","firma":"MCC"}}},
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave.",
+        "codigo": "NO_AUTORIZADO"
+      },
+      "nota": "sin sesión"
+    },
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave.",
+        "codigo": "NO_AUTORIZADO"
+      },
+      "nota": "sin sesión"
+    },
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave.",
+        "codigo": "NO_AUTORIZADO"
+      }
+    },
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave.",
+        "codigo": "NO_AUTORIZADO"
+      }
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "hitos": [],
+          "evoluciones": [],
+          "gsa": [
+            {
+              "ID_GSA": "gsa-inv-1",
+              "PATIENT_ID": "pid-inventado-2",
+              "ID_CAMA": "2",
+              "FECHA": "2026-12-10",
+              "HORA": "09:00",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "PH": 7.35,
+              "PACO2": 40,
+              "PAO2": 90,
+              "ESTADO": "ok",
+              "ARCHIVO": "informe-inventado.pdf",
+              "DETALLE": "anulado por MCC 2026-12-10 12:00: Duplicado · restaurado por MCC 2026-12-10 12:10: Era otro gas (inventado)"
+            }
+          ],
+          "kaptus": [
+            {
+              "ID_CONTROL": "ctl-inv-3",
+              "ID_CAMA": "2",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "HORA_TOMA": "2026-12-10 09:30",
+              "FIRMA": "KU1",
+              "ESTADO": "vigente",
+              "datos": {"KAP_FC":95,"_corr":{"KAP_FC":{"a":90,"f":"MCC","ts":"2026-12-10 12:00"}}},
+              "eventos": []
+            },
+            {
+              "ID_CONTROL": "ctl-inv-2",
+              "ID_CAMA": "2",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "HORA_TOMA": "2026-12-10 11:00",
+              "FIRMA": "KU1",
+              "ESTADO": "revisar",
+              "datos": {
+                "KAP_FC": 88,
+                "KAP_PAS": 120,
+                "KAP_PAD": 60,
+                "KAP_PAM": 80,
+                "VENT_SPO2": 95,
+                "VENT_MODO": "PSV",
+                "VENT_VT": 500,
+                "CALC_ML_KG": 8.3,
+                "VENT_FR": 20,
+                "CALC_VOL_MIN": 10,
+                "CALC_TOBIN": 40,
+                "VENT_PEEP": 10.5,
+                "RESP_SECR_QTY": "abundante",
+                "_corr": {
+                  "VENT_VT": {"a":450,"f":"MCC","ts":"2026-12-10 12:00"},
+                  "VENT_FR": {"a":18,"f":"MCC","ts":"2026-12-10 12:00"},
+                  "RESP_SECR_QTY": {"a":"escasa","f":"MCC","ts":"2026-12-10 12:00"},
+                  "VENT_MODO": {"a":"ACVC","f":"MCC","ts":"2026-12-10 12:00"},
+                  "VENT_PEEP": {"a":8,"f":"MCC","ts":"2026-12-10 12:00"},
+                  "VENT_PPL": {"a":22,"f":"MCC","ts":"2026-12-10 12:00"}
+                }
+              },
+              "eventos": []
+            }
+          ],
+          "kaptusEventos": [
+            {
+              "ID_EVENTO": "ev-inv-5",
+              "CODIGO": "PRONO",
+              "NOMBRE": "Prono inventado",
+              "HORA": "2026-12-10 10:15",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "FIRMA": "KU1",
+              "datos": {"texto":"Prono inventado"}
+            },
+            {
+              "ID_EVENTO": "ev-inv-7",
+              "CODIGO": "ASPIRACION",
+              "NOMBRE": "Aspiración inventada",
+              "HORA": "2026-12-10 10:30",
+              "TURNO_KEY": "2026-12-10-Dia",
+              "FIRMA": "KU1",
+              "datos": {"texto":"Aspiración inventada"}
+            }
+          ]
+        }
+      },
+      "nota": "sin lo anulado"
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_ENTRADA","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord1","PATIENT_ID":"","RESUMEN":"entró al modo coordinación"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"pulse","FIRMA":"MCC","ACCION":"COORD_ANULAR_CONTROL","ENTIDAD":"PULSE","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"ctl-inv-1 · 2026-12-10 10:00 · cama 2 · Duplicado"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"pulse","FIRMA":"MCC","ACCION":"COORD_ANULAR_CONTROL","ENTIDAD":"PULSE","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"ctl-inv-2 · 2026-12-10 11:00 · cama 2 · Paciente equivocado"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"pulse","FIRMA":"MCC","ACCION":"COORD_RESTAURAR_CONTROL","ENTIDAD":"PULSE","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"ctl-inv-2 · 2026-12-10 11:00 · cama 2"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"pulse","FIRMA":"MCC","ACCION":"COORD_CORREGIR_VALOR","ENTIDAD":"PULSE","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"ctl-inv-2 · 2026-12-10 11:00 · cama 2 · KAP_PAS 120→150, VENT_VT 450→500, VENT_FR 18→20, RESP_SECR_QTY escasa→abundante, VENT_MODO ACVC→PSV, VENT_PEEP 8→10.5"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"pulse","FIRMA":"MCC","ACCION":"COORD_CORREGIR_VALOR","ENTIDAD":"PULSE","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"ctl-inv-2 · 2026-12-10 11:00 · cama 2 · KAP_PAS 150→120, VENT_PPL 22→null"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"pulse","FIRMA":"MCC","ACCION":"COORD_CORREGIR_VALOR","ENTIDAD":"PULSE","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"ctl-inv-3 · 2026-12-10 09:30 · cama 2 · KAP_FC 90→95"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"pulse","FIRMA":"MCC","ACCION":"COORD_RESTAURAR_EVENTO","ENTIDAD":"PULSE","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"ev-inv-5 · PRONO · 2026-12-10 10:15"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"pulse","FIRMA":"MCC","ACCION":"COORD_ANULAR_GSA","ENTIDAD":"PULSE","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"gsa-inv-1 · 2026-12-10 09:00 · Duplicado"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:10:00","USUARIO_EMAIL":"pulse","FIRMA":"MCC","ACCION":"COORD_RESTAURAR_GSA","ENTIDAD":"PULSE","ID_ENTIDAD":"","PATIENT_ID":"","RESUMEN":"gsa-inv-1 · 2026-12-10 09:00 · Era otro gas (inventado)"}
+      ],
+      "NOTIFICACIONES": [],
+      "GSA_IMPORTADAS": [
+        {"ID_GSA":"gsa-inv-1","PATIENT_ID":"pid-inventado-2","ID_CAMA":"2","FECHA":"2026-12-10","HORA":"09:00","TURNO_KEY":"2026-12-10-Dia","PH":7.35,"PACO2":40,"PAO2":90,"HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":"","LACTATO":"","HB":"","HTO":"","PLAQUETAS":"","INR":"","K":"","NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"informe-inventado.pdf","ARCHIVO_ID":"","PETICION":"","TS_IMPORT":"","ESTADO":"ok","DETALLE":"anulado por MCC 2026-12-10 12:00: Duplicado · restaurado por MCC 2026-12-10 12:10: Era otro gas (inventado)","LEUCOCITOS":""},
+        {"ID_GSA":"gsa-inv-2","PATIENT_ID":"pid-inventado-2","ID_CAMA":"2","FECHA":"2026-12-10","HORA":"09:05","TURNO_KEY":"2026-12-10-Dia","PH":7.3,"PACO2":"","PAO2":"","HCO3":"","EB":"","SATO2":"","FIO2":"","PAFI":"","LACTATO":"","HB":"","HTO":"","PLAQUETAS":"","INR":"","K":"","NA":"","GLICEMIA":"","PCR":"","ARCHIVO":"","ARCHIVO_ID":"","PETICION":"","TS_IMPORT":"","ESTADO":"descartado","DETALLE":"descartado a mano","LEUCOCITOS":""}
+      ],
+      "KAPTUS_CONTROLES": [
+        {"ID_CONTROL":"ctl-inv-1","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA_TOMA":"2026-12-10 10:00","FIRMA":"KU1","ESTADO":"anulado","DATOS_JSON":"{\"KAP_FC\":88,\"KAP_PAS\":120,\"KAP_PAD\":60,\"KAP_PAM\":80,\"VENT_SPO2\":95,\"VENT_MODO\":\"ACVC\",\"VENT_VT\":450,\"CALC_ML_KG\":7.5,\"VENT_FR\":18,\"CALC_VOL_MIN\":8.1,\"CALC_TOBIN\":40,\"VENT_PEEP\":8,\"VENT_PPL\":22,\"CALC_DP\":14,\"RESP_SECR_QTY\":\"escasa\"}","EVENTOS_JSON":"[]","RECIBIDO_EN":"2026-12-10 10:00:30"},
+        {"ID_CONTROL":"ctl-inv-1b","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA_TOMA":"2026-12-10 10:00","FIRMA":"KU1","ESTADO":"anulado","DATOS_JSON":"{\"KAP_FC\":88,\"KAP_PAS\":120,\"KAP_PAD\":60,\"KAP_PAM\":80,\"VENT_SPO2\":95,\"VENT_MODO\":\"ACVC\",\"VENT_VT\":450,\"CALC_ML_KG\":7.5,\"VENT_FR\":18,\"CALC_VOL_MIN\":8.1,\"CALC_TOBIN\":40,\"VENT_PEEP\":8,\"VENT_PPL\":22,\"CALC_DP\":14,\"RESP_SECR_QTY\":\"escasa\"}","EVENTOS_JSON":"[]","RECIBIDO_EN":"2026-12-10 10:00:30"},
+        {"ID_CONTROL":"ctl-inv-2","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA_TOMA":"2026-12-10 11:00","FIRMA":"KU1","ESTADO":"revisar","DATOS_JSON":"{\"KAP_FC\":88,\"KAP_PAS\":120,\"KAP_PAD\":60,\"KAP_PAM\":80,\"VENT_SPO2\":95,\"VENT_MODO\":\"PSV\",\"VENT_VT\":500,\"CALC_ML_KG\":8.3,\"VENT_FR\":20,\"CALC_VOL_MIN\":10,\"CALC_TOBIN\":40,\"VENT_PEEP\":10.5,\"RESP_SECR_QTY\":\"abundante\",\"_corr\":{\"VENT_VT\":{\"a\":450,\"f\":\"MCC\",\"ts\":\"2026-12-10 12:00\"},\"VENT_FR\":{\"a\":18,\"f\":\"MCC\",\"ts\":\"2026-12-10 12:00\"},\"RESP_SECR_QTY\":{\"a\":\"escasa\",\"f\":\"MCC\",\"ts\":\"2026-12-10 12:00\"},\"VENT_MODO\":{\"a\":\"ACVC\",\"f\":\"MCC\",\"ts\":\"2026-12-10 12:00\"},\"VENT_PEEP\":{\"a\":8,\"f\":\"MCC\",\"ts\":\"2026-12-10 12:00\"},\"VENT_PPL\":{\"a\":22,\"f\":\"MCC\",\"ts\":\"2026-12-10 12:00\"}}}","EVENTOS_JSON":"[]","RECIBIDO_EN":"2026-12-10 11:00:30"},
+        {"ID_CONTROL":"ctl-inv-3","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA_TOMA":"2026-12-10 09:30","FIRMA":"KU1","ESTADO":"vigente","DATOS_JSON":"{\"KAP_FC\":95,\"_corr\":{\"KAP_FC\":{\"a\":90,\"f\":\"MCC\",\"ts\":\"2026-12-10 12:00\"}}}","EVENTOS_JSON":"[]","RECIBIDO_EN":"2026-12-10 09:30:30"},
+        {"ID_CONTROL":"ctl-inv-3b","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA_TOMA":"2026-12-10 09:30","FIRMA":"KU1","ESTADO":"anulado","DATOS_JSON":"{\"KAP_FC\":90}","EVENTOS_JSON":"[]","RECIBIDO_EN":"2026-12-10 09:30:30"}
+      ],
+      "KAPTUS_EVENTOS": [
+        {"ID_EVENTO":"ev-inv-5","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA":"2026-12-10 10:15","CODIGO":"PRONO","FIRMA":"KU1","ESTADO":"vigente","DATOS_JSON":"{\"texto\":\"Prono inventado\"}","RECIBIDO_EN":"2026-12-10 10:15:30"},
+        {"ID_EVENTO":"ev-inv-6","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA":"2026-12-10 10:20","CODIGO":"ANULACION","FIRMA":"KU1","ESTADO":"anulado","DATOS_JSON":"{\"anula\":\"ev-inv-5\",\"motivo\":\"Error de digitación\"}","RECIBIDO_EN":"2026-12-10 10:20:30"},
+        {"ID_EVENTO":"ev-inv-7","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA":"2026-12-10 10:30","CODIGO":"ASPIRACION","FIRMA":"KU1","ESTADO":"vigente","DATOS_JSON":"{\"texto\":\"Aspiración inventada\"}","RECIBIDO_EN":"2026-12-10 10:30:30"},
+        {"ID_EVENTO":"corr«az»","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA":"2026-12-10 10:00","CODIGO":"CORRECCION","FIRMA":"MCC","ESTADO":"anulado","DATOS_JSON":"{\"origen\":\"RCE\",\"corrige\":\"ctl-inv-1b\",\"objeto\":\"control\",\"anula\":true,\"previo\":\"vigente\",\"en\":\"2026-12-10 10:00\",\"motivo\":\"Copia de ctl-inv-1\"}","RECIBIDO_EN":"2026-12-10 12:00:00"},
+        {"ID_EVENTO":"corr«az»","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA":"2026-12-10 10:00","CODIGO":"CORRECCION","FIRMA":"MCC","ESTADO":"anulado","DATOS_JSON":"{\"origen\":\"RCE\",\"corrige\":\"ctl-inv-1\",\"objeto\":\"control\",\"anula\":true,\"previo\":\"vigente\",\"en\":\"2026-12-10 10:00\",\"motivo\":\"Duplicado\"}","RECIBIDO_EN":"2026-12-10 12:00:00"},
+        {"ID_EVENTO":"corr«az»","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA":"2026-12-10 11:00","CODIGO":"CORRECCION","FIRMA":"MCC","ESTADO":"anulado","DATOS_JSON":"{\"origen\":\"RCE\",\"corrige\":\"ctl-inv-2\",\"objeto\":\"control\",\"anula\":true,\"previo\":\"revisar\",\"en\":\"2026-12-10 11:00\",\"motivo\":\"Paciente equivocado\"}","RECIBIDO_EN":"2026-12-10 12:00:00"},
+        {"ID_EVENTO":"corr«az»","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA":"2026-12-10 11:00","CODIGO":"CORRECCION","FIRMA":"MCC","ESTADO":"anulado","DATOS_JSON":"{\"origen\":\"RCE\",\"corrige\":\"ctl-inv-2\",\"objeto\":\"control\",\"restaura\":true,\"en\":\"2026-12-10 11:00\",\"motivo\":\"Restaurado\"}","RECIBIDO_EN":"2026-12-10 12:00:00"},
+        {"ID_EVENTO":"corr«az»","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA":"2026-12-10 11:00","CODIGO":"CORRECCION","FIRMA":"MCC","ESTADO":"anulado","DATOS_JSON":"{\"origen\":\"RCE\",\"corrige\":\"ctl-inv-2\",\"objeto\":\"control\",\"valores\":\"{\\\"KAP_PAS\\\":150,\\\"VENT_VT\\\":500,\\\"VENT_FR\\\":20,\\\"RESP_SECR_QTY\\\":\\\"abundante\\\",\\\"VENT_MODO\\\":\\\"PSV\\\",\\\"VENT_PEEP\\\":10.5}\",\"antes\":\"{\\\"KAP_PAS\\\":120,\\\"VENT_VT\\\":450,\\\"VENT_FR\\\":18,\\\"RESP_SECR_QTY\\\":\\\"escasa\\\",\\\"VENT_MODO\\\":\\\"ACVC\\\",\\\"VENT_PEEP\\\":8}\",\"en\":\"2026-12-10 11:00\",\"motivo\":\"Corrección de valor\"}","RECIBIDO_EN":"2026-12-10 12:00:00"},
+        {"ID_EVENTO":"corr«az»","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA":"2026-12-10 11:00","CODIGO":"CORRECCION","FIRMA":"MCC","ESTADO":"anulado","DATOS_JSON":"{\"origen\":\"RCE\",\"corrige\":\"ctl-inv-2\",\"objeto\":\"control\",\"valores\":\"{\\\"KAP_PAS\\\":120,\\\"VENT_PPL\\\":null}\",\"antes\":\"{\\\"KAP_PAS\\\":150,\\\"VENT_PPL\\\":22}\",\"en\":\"2026-12-10 11:00\",\"motivo\":\"Corrección de valor\"}","RECIBIDO_EN":"2026-12-10 12:00:00"},
+        {"ID_EVENTO":"corr«az»","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA":"2026-12-10 09:30","CODIGO":"CORRECCION","FIRMA":"MCC","ESTADO":"anulado","DATOS_JSON":"{\"origen\":\"RCE\",\"corrige\":\"ctl-inv-3b\",\"objeto\":\"control\",\"anula\":true,\"previo\":\"vigente\",\"en\":\"2026-12-10 09:30\",\"motivo\":\"Copia de ctl-inv-3\"}","RECIBIDO_EN":"2026-12-10 12:00:00"},
+        {"ID_EVENTO":"corr«az»","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA":"2026-12-10 09:30","CODIGO":"CORRECCION","FIRMA":"MCC","ESTADO":"anulado","DATOS_JSON":"{\"origen\":\"RCE\",\"corrige\":\"ctl-inv-3\",\"objeto\":\"control\",\"valores\":\"{\\\"KAP_FC\\\":95}\",\"antes\":\"{\\\"KAP_FC\\\":90}\",\"en\":\"2026-12-10 09:30\",\"motivo\":\"Corrección de valor\"}","RECIBIDO_EN":"2026-12-10 12:00:00"},
+        {"ID_EVENTO":"corr«az»","ID_CAMA":"2","PATIENT_ID":"pid-inventado-2","FECHA":"2026-12-10","TURNO":"Dia","TURNO_KEY":"2026-12-10-Dia","HORA":"2026-12-10 10:15","CODIGO":"CORRECCION","FIRMA":"MCC","ESTADO":"anulado","DATOS_JSON":"{\"origen\":\"RCE\",\"corrige\":\"ev-inv-5\",\"objeto\":\"evento\",\"restaura\":true,\"en\":\"2026-12-10 10:15\",\"motivo\":\"Sí ocurrió (inventado)\"}","RECIBIDO_EN":"2026-12-10 12:00:00"}
+      ]
+    },
+    "propiedades": {}
+  }
+}

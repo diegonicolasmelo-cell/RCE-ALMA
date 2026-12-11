@@ -28,7 +28,7 @@ from django.test import Client
 from movil.models import Credencial
 from rce import esquema
 from rce.api.pruebas.test_despachador import KINE, con_bases, pedir, sesion  # noqa: F401 — fixtures
-from rce.logica import coordinacion, js, kaptus_acciones, kaptus_lote, repo
+from rce.logica import coordinacion, coordinacion_edicion, coordinacion_movil, js, kaptus_acciones, kaptus_lote, repo
 
 AHORA = datetime(2026, 12, 10, 15, 0, tzinfo=timezone.utc)   # 12:00 en Santiago, turno Día 2026-12-10-Dia
 TK = "2026-12-10-Dia"
@@ -41,6 +41,8 @@ HITO_P1 = "hito-p1-inventado"
 EVAL_P1 = "eval-p1-inventado"
 KEV_P1 = "kev-p1-inventado"
 KCTL_P1 = "kctl-p1-inventado"
+KEV_P1_ANULADO = "kev-p1-anulado-inventado"
+GSA_P1 = "gsa-p1-inventado"
 
 # Todas las hojas del RCE menos AUDIT_LOG (el rechazo deja su fila `<ACCION>_RECHAZADO`).
 with open(Path(esquema.__file__).with_name("esquema_rce.json"), encoding="utf-8") as _f:
@@ -112,6 +114,12 @@ def escenario(request, db, sesion, pedir, monkeypatch):
                                      "TURNO": "Dia", "TURNO_KEY": TK, "HORA": "2026-12-10 10:00", "CODIGO": "ASPIRACION",
                                      "FIRMA": "KU1", "ESTADO": "vigente", "DATOS_JSON": "{}",
                                      "RECIBIDO_EN": "2026-12-10 10:01"})
+    repo.insertar("KAPTUS_EVENTOS", {"ID_EVENTO": KEV_P1_ANULADO, "ID_CAMA": "1", "PATIENT_ID": e.p1,
+                                     "FECHA": "2026-12-10", "TURNO": "Dia", "TURNO_KEY": TK, "HORA": "2026-12-10 09:00",
+                                     "CODIGO": "KTM", "FIRMA": "KU1", "ESTADO": "anulado", "DATOS_JSON": "{}",
+                                     "RECIBIDO_EN": "2026-12-10 09:01"})
+    repo.insertar("GSA_IMPORTADAS", {"ID_GSA": GSA_P1, "ID_CAMA": "1", "PATIENT_ID": e.p1, "FECHA": "2026-12-10",
+                                     "HORA": "09:30", "PH": 7.35, "ESTADO": "ok"})
     repo.insertar("KAPTUS_CONTROLES", {"ID_CONTROL": KCTL_P1, "ID_CAMA": "1", "PATIENT_ID": e.p1,
                                        "FECHA": "2026-12-10", "TURNO": "Dia", "TURNO_KEY": TK,
                                        "HORA_TOMA": "2026-12-10 10:00", "FIRMA": "KU1", "ESTADO": "vigente",
@@ -147,7 +155,8 @@ def escenario(request, db, sesion, pedir, monkeypatch):
             return {"ok": True, "firma": "COORD-INV"}
         return real(token, ahora, permitir_temporal)
 
-    monkeypatch.setattr(coordinacion, "exigir_sesion", exigir)
+    for modulo in (coordinacion, coordinacion_edicion, coordinacion_movil):
+        monkeypatch.setattr(modulo, "exigir_sesion", exigir, raising=False)
     return e
 
 
@@ -323,6 +332,18 @@ POR_ID = {
     "COORD_CORREGIR_EVENTO-d": ("COORD_CORREGIR_EVENTO", lambda e: {"token": COORD, "idEvento": KEV_P1,
                                                                    "anular": True, "motivo": "Duplicado inventado"},
                                 "KAPTUS_EVENTOS"),
+    # Las 5 COORD_* de escritura del PR #76 (0b22283), por el id del registro de P1 que la sábana mostraba.
+    "COORD_ANULAR_CONTROL-d": ("COORD_ANULAR_CONTROL", lambda e: {"token": COORD, "idControl": KCTL_P1,
+                                                                 "motivo": "Duplicado inventado"},
+                               "KAPTUS_CONTROLES KAPTUS_EVENTOS"),
+    "COORD_CORREGIR_VALOR-d": ("COORD_CORREGIR_VALOR", lambda e: {"token": COORD, "idControl": KCTL_P1,
+                                                                 "cambios": {"KAP_FC": 90}, "motivo": "Mal digitado"},
+                               "KAPTUS_CONTROLES KAPTUS_EVENTOS"),
+    "COORD_RESTAURAR_EVENTO-d": ("COORD_RESTAURAR_EVENTO", lambda e: {"token": COORD, "idEvento": KEV_P1_ANULADO,
+                                                                     "motivo": "Restaurado inventado"},
+                                 "KAPTUS_EVENTOS"),
+    "COORD_ANULAR_GSA-d": ("COORD_ANULAR_GSA", lambda e: {"token": COORD, "idGsa": GSA_P1,
+                                                         "motivo": "Duplicado inventado"}, "GSA_IMPORTADAS"),
 }
 
 
@@ -337,7 +358,7 @@ def test_coordinacion_por_id_va_a_p1_y_no_toca_a_p2(escenario, pantalla, caso):
     r = pantalla(accion, datos(e))
     assert r["ok"] is True, r
     despues = _foto()
-    assert _cambio(antes, despues) == [hoja], _cambio(antes, despues)
+    assert _cambio(antes, despues) == hoja.split(), _cambio(antes, despues)
     assert _de_p2(e) == p2
     if e.nombre == "p1-trasladado":   # P1 sigue hospitalizado en la cama 3: su ficha viva es la que se corrige
         assert caso != "COORD_CORREGIR-c" or repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3")["DIAGNOSTICO"]
@@ -388,6 +409,8 @@ NO_APLICA = [
     ("ASIGNAR_STOCK", {"id": "STK-1", "idCama": "1", "delta": -1}),   # devolver: la unidad es de la cama
     ("GUARDAR_ENTREGA_TURNO", {"fecha": "2026-12-10", "turno": "Dia", "kineRecibe": "KD2", "idCamas": ["1"],
                                "resumen": {"ocupadas": 2}, "notas": "Nota inventada"}),
+    # Une dos estadías del celular (MOVIL_EPISODIOS, por id): no es la cama ni el paciente del RCE.
+    ("COORD_MOVIL_UNIR", {"token": COORD, "origen": "ep-inventado-a", "destino": "ep-inventado-b"}),
     ("SET_ASIGNACION_TURNO", {"key": TK, "data": "{\"team\":[\"KU1\"],\"assign\":{\"1\":\"KU1\"}}"}),
 ]
 NO_APLICA_ESCRIBE = {"SET_BANNER", "AGREGAR_FASE", "GUARDAR_SUGERENCIA", "GUARDAR_VENTILADOR", "MOVER_VENTILADOR",
@@ -407,8 +430,8 @@ def test_no_aplica_no_toca_hojas_de_paciente(escenario, pantalla, accion, datos)
 
 
 def test_el_barrido_cubre_todas_las_escrituras():
-    """Cada acción de ESCRITURAS está en la matriz, en «por id» o en «no aplica» (las 7 COORD_* del PR #76 no están
-    en ESCRITURAS todavía: cuando entren, esta prueba obliga a clasificarlas)."""
+    """Cada acción de ESCRITURAS (también las 5 COORD_* de escritura del PR #76) está en la matriz, en «por id» o en
+    «no aplica»: una escritura nueva sin clasificar hace fallar esta prueba."""
     from rce.api import solo_lectura
     cubiertas = set(ACCIONES) | {a for a, _d, _h in POR_ID.values()} | {a for a, _ in NO_APLICA}
     assert set(solo_lectura.ESCRITURAS) - cubiertas == set()

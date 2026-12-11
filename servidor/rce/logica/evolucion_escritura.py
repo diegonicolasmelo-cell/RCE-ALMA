@@ -33,6 +33,7 @@ from tens.formato import cortar_utf16, largo_utf16
 from . import coordinacion, fechas, ids, js, repo
 from .camas import (INTERNO, VALIDACION, calcular_pi, cod_unico, completa, con_candado, dias_vm_reloj, err, flotante,
                     fecha_ingreso_invalida, generar_cod_paciente, leer_donde, ok, stat_iso)
+from .camas import pid_coincide
 from .config import es_verdadero
 from .evolucion_comun import (EVO, cama_completa, calcular_respiratorio, disp_aplicar_ultima_edicion, disp_orig_de,
                               evolucion_previa, exigir, ingreso_escrito, ktm_cantidad, s, sync_cama_desde_evolucion,
@@ -414,8 +415,9 @@ def _rechazo_por_cama(datos, fila_cama, cama, id_cama, fecha) -> "dict | None":
         return err(f"Los datos personales del formulario (nombre o RUT) son los del paciente de la cama {otra}, no los de "
                    f"la cama {id_cama}. No se guardó nada. Cierra el formulario y vuelve a abrir la cama {id_cama}.",
                    VALIDACION)
-    if pid_cli and pid_cli != pid_cama:
-        # Diego 0b22283 (falla 1) ya rechaza igual; el mensaje es el suyo.
+    if pid_cli and not pid_coincide(pid_cli, cama, id_cama):
+        # Diego 0b22283 (falla 1) ya rechaza igual; el mensaje es el suyo. Una cama ocupada sin PATIENT_ID se nombra
+        # con el marcador `sin-pid:<cama>` (camas.pid_coincide): desde la pantalla el paciente es obligatorio.
         return err(f"Este formulario es de un paciente que ya no está en la cama {id_cama} (una pestaña antigua). "
                    f"No se guardó nada. Cierra el formulario, toca 🔄 y vuelve a abrir la cama {id_cama}.", VALIDACION)
     fi = stat_iso(cama.get("FECHA_INGRESO"))

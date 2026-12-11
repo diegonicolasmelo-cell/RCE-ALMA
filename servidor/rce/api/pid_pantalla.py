@@ -15,7 +15,7 @@ del PR #68): cuenta como paciente presente y el servidor lo acepta solo si la ca
 `CAMPOS`: acción → los campos de paciente que debe traer. ASIGNAR_STOCK solo al asignar (delta > 0): devolver unidades
 de una cama cuyo paciente ya se fue no lleva paciente. EQUIPO_CHECK (equipos revisados de la cama en el turno) y
 EQUIPO_EN_USO (un ventilador) no son del paciente y no están."""
-from rce.logica import js
+from rce.logica import config, js
 
 VALIDACION = "VALIDACION"
 
@@ -37,12 +37,26 @@ CAMPOS = {
     # ahora. Con él, ANULAR_EVENTO ubica la evolución por ese paciente y la cruza con la cama bajo el candado
     # (evolucion_escritura._anular_validado): uno ajeno se rechaza sin escribir.
     "ANULAR_EVENTO": ("patientId",),
+    # Barrido de la pestaña vieja (PR #78, PESTANA_VIEJA.md, defecto 1): sin paciente, estas seis escribían en el que la
+    # cama tiene ahora. El servidor compara bajo el candado (timeline.paciente_de_la_cama, evolucion_escritura.
+    # _rechazo_por_cama, eventos.anexar_evento_rapido, coordinacion.ubicar); el paciente nunca sale del cliente.
+    # GUARDAR_EVOLUCION de un ingreso (ES_INGRESO, cama libre) no trae paciente: ver _exige.
+    "GUARDAR_EVOLUCION": ("PATIENT_ID",),
+    "AGREGAR_HITO": ("patientId",),
+    "EVAL_REGISTRAR": ("patientId",),
+    "EPISODIO_ESCALA": ("patientId",),
+    "ANEXAR_EVENTO": ("patientId",),
+    "COORD_CORREGIR": ("patientId",),   # el de la ficha abierta en 🔐 (coordAbrir); sin él, ubicar caía a idCama
 }
 
 
 def _exige(accion: str, datos: dict) -> bool:
     if accion == "ASIGNAR_STOCK":
         return (js.entero(datos.get("delta")) or 0) > 0
+    if accion == "GUARDAR_EVOLUCION" and config.es_verdadero(datos.get("ES_INGRESO")):
+        # El formulario de ingreso (cama libre) no tiene paciente todavía: «un ingreso no trae PATIENT_ID». Sobre una
+        # cama ocupada ES_INGRESO no cuenta (evolucion_escritura); ese caso queda declarado en PESTANA_VIEJA.md.
+        return False
     return accion in CAMPOS
 
 

@@ -136,6 +136,22 @@ def _json_lista(x, defecto="[]"):
     return r if js.verdad(r) else []
 
 
+_ESC_KAPTUS = re.compile(r"[%s]*\(esc\.[%s]*[0-9]\)[%s]*\Z" % ((re.escape(js._ESPACIOS_JS),) * 3))
+
+
+def bombas_kaptus(x) -> list:
+    """_textoBombasKaptus (Diego 7.23): «Fentanilo 1,2 mcg/kg/h (esc. 2) · Propofol 2 mg/kg/h» →
+    ['fentanilo 1,2 mcg/kg/h', 'propofol 2 mg/kg/h']. El texto ya pasó por el filtro del lote del celular
+    (kaptus_lote.limpiar_datos: tope de 200 y sin RUT); aquí solo se trocea, igual que Diego."""
+    partes = (js.recortar(_ESC_KAPTUS.sub("", s, count=1)) for s in js.texto(x if js.verdad(x) else "").split(" · "))
+    return [s[0].lower() + s[1:] for s in partes if s]
+
+
+def y_lista(xs: list) -> str:
+    """_textoYLista: «a», «a y b», «a, b y c»."""
+    return (xs[0] if xs else "") if len(xs) <= 1 else ", ".join(xs[:-1]) + " y " + xs[-1]
+
+
 def _solo_digitos(s: str) -> bool:
     return re.fullmatch(r"[0-9]+", s) is not None
 
@@ -185,7 +201,14 @@ def generar_texto_evolucion(d: dict) -> str:
         farm_txt = f" ({nombres})" if sas_txt else f" con {nombres}"
     else:
         farm_txt = ""
-    if bnm:
+    # Diego 7.23 (734cdd5): con las dosis del celular, «Sedado con fentanilo 1,2 mcg/kg/h y propofol 2 mg/kg/h, SAS 3».
+    sed_dos = bombas_kaptus(d.get("KAP_SED_DETALLE")) if (sed and sed != "Sin sedación") else []
+    sas_dos = (f", SAS {sas}{f' (meta {meta})' if meta else ''}" if sas
+               else (f", meta SAS {meta}" if meta else ""))
+    if sed_dos:
+        sed_str = (f"Sedado con {y_lista(sed_dos)}+BNM{sas_dos or ', meta SAS 1'}." if bnm
+                   else f"Sedado{vigil_txt} con {y_lista(sed_dos)}{sas_dos}.")
+    elif bnm:
         sed_str = f"Sedado{' ' + esc_txt if esc_txt else ''}+BNM{sas_txt or ' para meta SAS 1'}{farm_txt}."
     elif sed == "Sin sedación":
         sed_str = "Sin sedoanalgesia."
@@ -209,11 +232,15 @@ def generar_texto_evolucion(d: dict) -> str:
     m_dva, n_dva = es_verdadero(d.get("HEMO_MULTI_DVA")), v("HEMO_NUM_DVA")
     tend, tend_t = es_verdadero(d.get("HEMO_TENDENCIA")), v("HEMO_TEND_TIPO")
     hemo = f"HDN {'estable' if h_est == 'Estable' else 'inestable'}"
-    if not dva or dva in ("Sin requerimientos", "sin DVA"):
+    # Diego 7.23: cada droga con su dosis, sin «droga vasoactiva» ni «dosis baja/media/alta».
+    sin_dva = not dva or dva in ("Sin requerimientos", "sin DVA")
+    dva_dos = [] if sin_dva else bombas_kaptus(d.get("KAP_DVA_DETALLE"))
+    if sin_dva:
         hemo += " s/DVA"
+    elif dva_dos:
+        hemo += " con " + y_lista(dva_dos)
     else:
-        dosis = _sub1(r"dosis (baja|media|alta)", r"dosis \1s", _sub1(r"^DVA\s*", "", dva, re.I).lower())
-        hemo += f" c/DVA en {dosis}"
+        hemo += " c/DVA"
         if m_dva and n_dva:
             hemo += f" ({n_dva} drogas en paralelo)"
     if es_verdadero(d.get("HEMO_META_PAM")) and v("HEMO_PAM"):
@@ -227,6 +254,10 @@ def generar_texto_evolucion(d: dict) -> str:
         hemo += f", con tendencia a {tend_t}"
     if h_est:
         txt.append(hemo + ".")
+    bic = [re.sub(r"^(\S+)\s+", r"\1 en BIC a ", x, count=1) for x in bombas_kaptus(d.get("KAP_OTRAS_DETALLE"))]
+    if bic:
+        t = y_lista(bic)
+        txt.append(t[:1].upper() + t[1:] + ".")
     pic, ppc = vn("HEMO_PIC"), vn("HEMO_PPC")
     if pic > 0 or ppc > 0:
         nm = []

@@ -51,6 +51,7 @@ KAPTUS_CAMPOS = [
     "HEMO_NUM_DVA",
     "KAP_FC", "KAP_PAS", "KAP_PAD", "KAP_PAM", "KAP_PIC", "KAP_ETCO2",
     "KAP_DVA_DETALLE", "KAP_DVA_NIVEL", "KAP_SED_DETALLE",
+    "KAP_OTRAS_DETALLE",   # Diego 7.23: el resto de las bombas con su dosis (amiodarona, nitroglicerina, BNM)
     "KAP_VIGILIA",
     "KAP_TOT_N", "KAP_TOT_CM", "KAP_TQT_N", "KAP_TQT_TIPO",
     "RESP_SECR_REOL", "RESP_SECR_CAR", "RESP_SECR_QTY", "KTM_NIVEL_KTR",

@@ -12,6 +12,7 @@ import math
 import re
 
 from . import js
+from .kaptus_lote import detalle_seguro
 from .config import es_verdadero
 
 _NADA = object()
@@ -141,9 +142,16 @@ _ESC_KAPTUS = re.compile(r"[%s]*\(esc\.[%s]*[0-9]\)[%s]*\Z" % ((re.escape(js._ES
 
 def bombas_kaptus(x) -> list:
     """_textoBombasKaptus (Diego 7.23): «Fentanilo 1,2 mcg/kg/h (esc. 2) · Propofol 2 mg/kg/h» →
-    ['fentanilo 1,2 mcg/kg/h', 'propofol 2 mg/kg/h']. El texto ya pasó por el filtro del lote del celular
-    (kaptus_lote.limpiar_datos: tope de 200 y sin RUT); aquí solo se trocea, igual que Diego."""
-    partes = (js.recortar(_ESC_KAPTUS.sub("", s, count=1)) for s in js.texto(x if js.verdad(x) else "").split(" · "))
+    ['fentanilo 1,2 mcg/kg/h', 'propofol 2 mg/kg/h'].
+
+    El detalle llega por dos caminos: el lote del celular (kaptus_lote.limpiar_datos lo filtra) y GUARDAR_EVOLUCION,
+    donde lo manda el cliente (la acción lo rechaza con `topes.texto_libre_seguro` y el filtro de RUT); la evolución
+    regenerada (anular un evento) lo lee de lo guardado. Aquí se aplica el mismo filtro otra vez (revisión del PR #77):
+    lo que no es texto (Diego hace String(x); un entero de más de 1e308 rompía js.texto), con RUT o con caracteres de
+    código no se narra."""
+    if not isinstance(x, str) or not detalle_seguro(js.recortar(x)):
+        return []
+    partes = (js.recortar(_ESC_KAPTUS.sub("", s, count=1)) for s in x.split(" · "))
     return [s[0].lower() + s[1:] for s in partes if s]
 
 

@@ -82,7 +82,9 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 
 Grabada contra 0b22283. `2_02_vm_texto` trae además, desde el port de 7.23, tres pasos con las dosis del celular en el
 texto (`KAP_SED_DETALLE`, `KAP_DVA_DETALLE`, `KAP_OTRAS_DETALLE`: vigil con SAS y meta, BNM sin SAS, «(esc. N)» y
-separadores vacíos, sin sedación o sin DVA declarada la dosis no se narra, un detalle que no es texto).
+separadores vacíos, sin sedación o sin DVA declarada la dosis no se narra). Un detalle que no es texto, con
+`< > " ' ` \` o con RUT: Django lo rechaza en GUARDAR_EVOLUCION y lo descarta en el lote del celular (Diego lo narra
+tal cual); va en `rce/pruebas/test_logica_dosis_kaptus.py`, no en el oráculo.
 `2_04_eventos_anular`: los pasos que anulan traen `motivo`; los pasos 12-15 lo omiten, lo traen corto o con espacios,
 y con un tipo desconocido (el motivo se revisa antes). `2_05_ingreso_rotacion`: los dos controles de Kaptus tienen
 hora distinta (0b22283 cuenta una vez las copias idénticas).

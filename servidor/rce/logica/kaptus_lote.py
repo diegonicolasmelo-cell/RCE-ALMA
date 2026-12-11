@@ -123,6 +123,14 @@ _RE_NUMERO_BASE = re.compile(r"0([xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+)")
 PULSE_RE_RUT = re.compile(r"(^|[^0-9])[0-9]{1,2}\.?[0-9]{3}\.?[0-9]{3}\s*-\s*[0-9kK](?![0-9A-Za-z])")
 
 
+def detalle_seguro(s) -> bool:
+    """El detalle de las bombas (KAP_*_DETALLE) termina en el texto de la evolución, que otra pantalla pinta (revisión
+    del PR #77): solo texto, sin RUT y con el criterio de `topes.texto_libre_seguro` (sin `< > " ' ` \\` ni caracteres
+    de control). Ninguna dosis los usa; Diego lo guarda tal cual y confía en que su pantalla lo escape."""
+    from rce.api import topes
+    return isinstance(s, str) and not topes.texto_libre_malo(s) and not PULSE_RE_RUT.search(s)
+
+
 # ---------------------------------------------------------------------------
 # Lo que el lote pide a otros módulos del RCE (se importan al usarse: los porta otro módulo)
 # ---------------------------------------------------------------------------
@@ -309,7 +317,11 @@ def limpiar_datos(datos) -> dict:
         v = datos.get(k)
         if v is None or (isinstance(v, str) and v == ""):
             continue
-        if _es_numero(v):
+        if k.endswith("_DETALLE"):
+            s = _cortar(js.recortar(v), 200) if isinstance(v, str) else ""
+            if s and detalle_seguro(s):   # revisión del PR #77: un número, código o RUT no entra
+                out[k] = s
+        elif _es_numero(v):
             r = KAPTUS_RANGOS.get(k)
             if r and (v < r[0] or v > r[1]):
                 continue  # imposible: casi siempre la casilla equivocada

@@ -66,8 +66,8 @@
      "datos": {"ID_CAMA": "1", "TURNO_KEY": "2026-12-13-Dia", "PLAN_FIRMA_KINE": "KU1",
                "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "VENT_MODO": "ACVC",
                "SED_TIPO": "Sin sedación", "KAP_SED_DETALLE": "Fentanilo 1 mcg/kg/h", "SED_SAS_META": "1",
-               "HEMO_ESTADO": "Estable", "HEMO_DVA": "DVA dosis alta", "KAP_DVA_DETALLE": 7,
+               "HEMO_ESTADO": "Estable", "HEMO_DVA": "DVA dosis alta", "KAP_DVA_DETALLE": "Adrenalina 0,05 mcg/kg/min",
                "KAP_OTRAS_DETALLE": "Insulina 2 U/h"},
-     "nota": "sin sedación la dosis no se narra; KAP_DVA_DETALLE no texto; una sola bomba"}
+     "nota": "sin sedación la dosis no se narra; una sola DVA y una sola bomba (un detalle que no es texto, con código o con RUT lo rechaza Django: test_logica_dosis_kaptus.py)"}
   ]
 }

@@ -72,6 +72,8 @@ def test_detalle_con_codigo_o_rut_no_entra_al_lote_del_celular():
         for malo in ("<b>Amiodarona 1 mg/h</b>", 'Nitro "0,5"', "Nitro '0,5'", "Nitro `x`", "Nitro \\ 1",
                      "Nitro\n1 mg/h", "Nitro\x7f", "Amiodarona 12.345.678-5"):
             assert kl.limpiar_datos({k: malo}) == {}, (k, malo)
+        for no_texto in (10 ** 400, 7, 1.5, True):
+            assert kl.limpiar_datos({k: no_texto}) == {}, (k, no_texto)
         assert kl.limpiar_datos({k: "Nitroglicerina 0,5 mcg/kg/min · Amiodarona 900 mg/24h"}) == \
             {k: "Nitroglicerina 0,5 mcg/kg/min · Amiodarona 900 mg/24h"}
 
@@ -84,3 +86,15 @@ def test_detalle_con_codigo_o_rut_no_llega_al_texto_por_guardar_evolucion():
                                         "KAP_OTRAS_DETALLE": malo})
         assert "<" not in t and "12345678" not in t and '"' not in t and "BIC" not in t
         assert "HDN estable c/DVA." in t
+
+
+def test_guardar_evolucion_rechaza_detalle_con_codigo_rut_o_no_texto():
+    from rce.api.acciones import evoluciones_escritura as acc
+    base = {"ID_CAMA": "1", "TURNO_KEY": "2026-12-12-Dia", "PLAN_FIRMA_KINE": "KU1"}
+    for k in ("KAP_SED_DETALLE", "KAP_DVA_DETALLE", "KAP_OTRAS_DETALLE"):
+        for malo, frase in (("<b>Amiodarona</b>", "no acepta <"), (7, "debe ser texto"),
+                            ("Nitro 12.345.678-5", "no acepta un RUT")):
+            r = acc.guardar_evolucion({**base, k: malo}, {"email": "kine.uno@inventado.test"}, None)
+            assert r["ok"] is False and k in r["error"] and frase in r["error"], (k, malo, r)
+            assert "12.345.678" not in r["error"] and "Amiodarona" not in r["error"]
+    assert acc._revisar_detalles({**base, "KAP_OTRAS_DETALLE": "Nitroglicerina 0,5 mcg/kg/min"}) is None

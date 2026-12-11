@@ -783,11 +783,13 @@ def test_lecturas_de_la_sabana(base):
     repo.insertar("KAPTUS_CONTROLES", {"ID_CONTROL": "ctl-lec-0003", "PATIENT_ID": f" {PID3} ", "TURNO_KEY":
                                        "2026-07-01-Dia", "HORA_TOMA": "2026-07-01 09:30", "ESTADO": "anulado",
                                        "DATOS_JSON": "no es json", "EVENTOS_JSON": "0"})
+    # 0b22283 (modo edición): lo anulado ya no sale en la sábana; solo la lista de anulados de Coordinación lo pide.
+    anulado = {"ID_CONTROL": "ctl-lec-0003", "ID_CAMA": "", "TURNO_KEY": "2026-07-01-Dia",
+               "HORA_TOMA": "2026-07-01 09:30", "FIRMA": "", "ESTADO": "anulado", "datos": {}, "eventos": []}
+    assert kl.controles_de_filas(kl._filas_donde("KAPTUS_CONTROLES", "PATIENT_ID", PID3), con_anulados=True)[1] == anulado
     assert kl.controles_de_episodio(PID3) == [
         {"ID_CONTROL": "ctl-lec-0001", "ID_CAMA": "3", "TURNO_KEY": "2026-07-01-Dia", "HORA_TOMA": "2026-07-01 09:00",
          "FIRMA": "APF", "ESTADO": "vigente", "datos": {}, "eventos": []},
-        {"ID_CONTROL": "ctl-lec-0003", "ID_CAMA": "", "TURNO_KEY": "2026-07-01-Dia", "HORA_TOMA": "2026-07-01 09:30",
-         "FIRMA": "", "ESTADO": "anulado", "datos": {}, "eventos": []},
         {"ID_CONTROL": "ctl-lec-0002", "ID_CAMA": "3", "TURNO_KEY": "2026-07-01-Dia", "HORA_TOMA": "2026-07-01 09:50",
          "FIRMA": "APF", "ESTADO": "vigente", "datos": {"KAP_FC": 90}, "eventos": [{"tipo": "KTM", "hora": ""}]}]
     assert [(e["ID_EVENTO"], e["NOMBRE"]) for e in kl.eventos_de_episodio(PID3)] == [

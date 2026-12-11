@@ -97,7 +97,8 @@ algo de P1.
    marcador `sin-pid:<cama>` vale en GUARDAR_EVOLUCION (`evolucion_escritura._rechazo_por_cama` con
    `camas.pid_coincide`) y ANEXAR_EVENTO (`eventos.anexar_evento_rapido`: con el marcador la evolución se ubica por la
    cama). El adaptador (`rce/pantalla/adaptador.js`, `completar`) manda el paciente capturado AL ABRIR el formulario
-   (`abrirPanel`, `escalaDesdeTarjeta`, `medirDesdeTarjeta`, `evAbrir`), nunca el de DB al enviar; AGREGAR_HITO no lo
+   (`abrirPanel`, `escalaDesdeTarjeta`, `medirDesdeTarjeta`, `evAbrir`) y, sin formulario capturado (guardias de
+   Diego que guardan sin abrir el panel), el del último pintado de la grilla (M3); nunca el de DB al enviar; AGREGAR_HITO no lo
    llama la pantalla 0b22283 y COORD_CORREGIR lleva el `COORD_PID` de `coordAbrir`.
 2. `kaptus_acciones.ingreso` (a/b): sin pid, sin `ts` válido y sin un RUT que calce con el de la cama, rechaza
    OTRO_PACIENTE_EN_CAMA si fuera a escribir (la app de hoy siempre manda `ts`; diferencia con Diego).

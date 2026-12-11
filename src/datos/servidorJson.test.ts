@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CLAVE_SERVIDOR, FORMATO_SERVIDOR, TOPE_SERVIDOR_JSON, direccionEfectiva, direccionPermitida, leerEleccionGuardada, leerServidorJson, validarServidorJson } from "./servidorJson";
+import { CLAVE_SERVIDOR, DIRECCION_DJANGO, FORMATO_SERVIDOR, HOST_DJANGO, RUTA_DJANGO, TOPE_SERVIDOR_JSON, direccionEfectiva, direccionPermitida, leerEleccionGuardada, leerServidorJson, validarServidorJson } from "./servidorJson";
 import type { AlmacenClaves } from "../tens/datos/sesion";
 
-const DJANGO = "https://kaptus.ficli.nexsecure.cl/movil/exec";
+const DJANGO = DIRECCION_DJANGO;
+const H = HOST_DJANGO;
+const R = RUTA_DJANGO;
 const archivo = (usar: string, direcciones: Record<string, unknown> = { django: DJANGO }): string => JSON.stringify({ formato: FORMATO_SERVIDOR, usar, direcciones });
 
 function memoria(): AlmacenClaves {
@@ -19,14 +21,14 @@ describe("direccionPermitida: solo el Django de la lista, por https, con su ruta
     expect(direccionPermitida(DJANGO)).toBe(true);
   });
   it.each([
-    ["http (sin cifrar)", "http://kaptus.ficli.nexsecure.cl/movil/exec"],
-    ["otro dominio", "https://kaptus.ficli.nexsecure.cl.atacante.cl/movil/exec"],
-    ["subdominio parecido", "https://evil-kaptus.ficli.nexsecure.cl/movil/exec"],
-    ["otra ruta", "https://kaptus.ficli.nexsecure.cl/rce/api"],
-    ["con usuario", "https://x:y@kaptus.ficli.nexsecure.cl/movil/exec"],
-    ["con puerto", "https://kaptus.ficli.nexsecure.cl:8443/movil/exec"],
-    ["con consulta", "https://kaptus.ficli.nexsecure.cl/movil/exec?x=1"],
-    ["con fragmento", "https://kaptus.ficli.nexsecure.cl/movil/exec#x"],
+    ["http (sin cifrar)", `http://${H}${R}`],
+    ["otro dominio", `https://${H}.atacante.cl${R}`],
+    ["subdominio parecido", `https://evil-${H}${R}`],
+    ["otra ruta", `https://${H}/rce/api`],
+    ["con usuario", `https://x:y@${H}${R}`],
+    ["con puerto", `https://${H}:8443${R}`],
+    ["con consulta", `${DJANGO}?x=1`],
+    ["con fragmento", `${DJANGO}#x`],
     ["un Apps Script cualquiera", "https://script.google.com/macros/s/AKfyc-cualquiera/exec"],
     ["javascript:", "javascript:alert(1)"],
     ["local sin permiso", "http://127.0.0.1:8792/movil/exec"],
@@ -52,6 +54,14 @@ describe("validarServidorJson", () => {
   it("el servidor.json publicado en public/ es válido y hoy sigue con el enlace (Apps Script)", () => {
     const texto = readFileSync(new URL("../../public/servidor.json", import.meta.url), "utf8");
     expect(validarServidorJson(texto)).toEqual({ ok: true, eleccion: { tipo: "enlace" } });
+  });
+  it("la dirección de Django no cambió: la app publicada sigue hablando con el host de hoy", () => {
+    // Se cambia a propósito, junto con HOST_DJANGO y public/servidor.json, solo cuando el host nuevo responda.
+    expect(DIRECCION_DJANGO).toBe("https://kaptus.ficli.nexsecure.cl/movil/exec");
+  });
+  it("public/servidor.json trae la misma dirección de Django que la constante", () => {
+    const d = JSON.parse(readFileSync(new URL("../../public/servidor.json", import.meta.url), "utf8")) as { direcciones: Record<string, string> };
+    expect(d.direcciones["django"]).toBe(DIRECCION_DJANGO);
   });
   it.each([
     ["no es JSON", "{", "NO_ES_JSON"],

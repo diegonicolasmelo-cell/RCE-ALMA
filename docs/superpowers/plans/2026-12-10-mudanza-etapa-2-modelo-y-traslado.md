@@ -1,5 +1,11 @@
 # Mudanza del RCE-KINE a Django — etapa 2: modelo y traslado (plan)
 
+> **Cambio de destino (11-dic-2026, decisión de Manuel):** el servidor Django (Kaptus y todo el RCE) se despliega en
+> la cuenta DirectAdmin nueva **`kaptus`** (dominio `kaptussystem.com`, alias SSH `kaptus-hosting`, `/home/kaptus`,
+> mismo servidor `da006.servidoresph.com`, Python 3.13). Lo que este documento cuenta como comprobado en la cuenta
+> FICLI (alias de SSH viejo, `kaptus.ficli.nexsecure.cl`) queda como registro de lo que se vio ese día; los pasos y
+> nombres que siguen vigentes están en `servidor/despliegue/GUION.md` («Valores del host nuevo»).
+
 Fecha: 10-dic-2026 · Diseño: `docs/superpowers/specs/2026-12-09-mudanza-rce-kaptus-django-design.md` (6.2, 6.3,
 6.7, 7 y 8) · Mapa: `docs/superpowers/specs/2026-12-09-mapa-datos-rce-kaptus-kine.md`
 
@@ -161,7 +167,7 @@ secretas que no deben pasar.
 
 ## 8. Qué queda para después de la etapa 0 (solo con datos reales)
 
-- Correr el ensayo sobre copias reales en el servidor (`ficli_rce_ensayo`), tres veces en días distintos.
+- Correr el ensayo sobre copias reales en el servidor (`kaptus_rce_ensayo` en la cuenta `kaptus`; nombre por comprobar), tres veces en días distintos.
 - Ver cuántas celdas caen en `x_crudo` y decidir con Diego qué se normaliza.
 - Confirmar los formatos reales de fecha y hora y el contenido de `TURNOS`, `IMPORTAR` y los «Histórico <año>».
 - Comparar indicadores y REM contra el simulador de Diego.

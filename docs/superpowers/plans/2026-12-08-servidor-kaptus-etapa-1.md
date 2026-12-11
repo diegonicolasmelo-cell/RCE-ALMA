@@ -1,5 +1,11 @@
 # Servidor Kaptus · Etapa 1 (Django con el contrato de TENS, en local) — plan de implementación
 
+> **Cambio de destino (11-dic-2026, decisión de Manuel):** el servidor Django (Kaptus y todo el RCE) se despliega en
+> la cuenta DirectAdmin nueva **`kaptus`** (dominio `kaptussystem.com`, alias SSH `kaptus-hosting`, `/home/kaptus`,
+> mismo servidor `da006.servidoresph.com`, Python 3.13). Lo que este documento cuenta como comprobado en la cuenta
+> FICLI (alias de SSH viejo, `kaptus.ficli.nexsecure.cl`) queda como registro de lo que se vio ese día; los pasos y
+> nombres que siguen vigentes están en `servidor/despliegue/GUION.md` («Valores del host nuevo»).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Meta:** un servidor Django que corre en local y contesta igual que el servicio actual de Kaptus TENS

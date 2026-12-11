@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.13'  # la del hosting (cuenta kaptus, 11-dic-2026)
       # SQLite no necesita mysqlclient: se instala todo menos esa línea (sin apt-get ni compilar, ahorra minutos).
       - run: |
           grep -vi '^mysqlclient' requirements.txt > "$RUNNER_TEMP/req-sin-mysql.txt"
@@ -70,7 +70,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.13'  # la del hosting (cuenta kaptus, 11-dic-2026)
       # mysqlclient no trae rueda para Linux: se compila con las cabeceras de MySQL, que ubuntu-latest ya trae
       # (libmysqlclient-dev y pkg-config). Sin apt-get: actualizarlas reconfigura el mysql-server del runner y falla.
       - run: pkg-config --exists mysqlclient || pkg-config --exists libmariadb

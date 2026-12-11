@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PIN_DEMO, crearApiHttp, crearApiLocal } from "./api";
+import { DIRECCION_DJANGO } from "./servidorJson";
 
 type Llamada = { url: string; init?: RequestInit };
 
@@ -204,8 +205,8 @@ describe("sesión de turno que entrega el login de Django (mudanza, bloque 5)", 
     let url = "https://script.example/exec";
     const api = crearApiHttp({ ...cfg, url: () => url }, servidor(false, llamadas));
     await api.sincronizar(lote);
-    url = "https://kaptus.ficli.nexsecure.cl/movil/exec";
+    url = DIRECCION_DJANGO;
     await api.sincronizar(lote);
-    expect(llamadas.map((l) => l.url)).toEqual(["https://script.example/exec", "https://kaptus.ficli.nexsecure.cl/movil/exec"]);
+    expect(llamadas.map((l) => l.url)).toEqual(["https://script.example/exec", DIRECCION_DJANGO]);
   });
 });

@@ -1,6 +1,6 @@
 """Registro de las acciones de la pantalla por familia (plan de la etapa 4, bloque 2).
 
-Las 99 acciones de `api.gs` (commit de Diego 499358a) quedan declaradas aquí, cada una en su familia 2a…2j, menos las
+Las 99 acciones de `api.gs` (commit de Diego 499358a), más las 7 de coordinación que sumó en 0b22283, quedan declaradas aquí, cada una en su familia 2a…2j, menos las
 4 de gases que Diego retiró en su 7.29 (`RETIRADAS`: el despachador responde VALIDACION sin escribir). Una
 familia se porta escribiendo un módulo en `rce/api/acciones/` que registre sus funciones con `@accion("NOMBRE")`: el
 despachador las encuentra solo (los módulos se descubren al importar el paquete) y no hay que tocarlo. Mientras una
@@ -15,7 +15,10 @@ FAMILIAS = {
     "2b": ("Coordinación", (
         "COORD_ESTADO", "COORD_ENTRAR", "COORD_SALIR", "COORD_PEDIR_CODIGO", "COORD_RECUPERAR", "COORD_CAMBIAR_CLAVE",
         "COORD_RESTABLECER", "COORD_FICHA", "COORD_SUPERVISIONES", "COORD_CORREGIR", "COORD_CORREGIR_EVENTO",
-        "COORD_PIN_RESTABLECER")),
+        "COORD_PIN_RESTABLECER",
+        # Nuevas de 0b22283: modo edición (7.22) y unir estadías del celular (7.17).
+        "COORD_ANULAR_CONTROL", "COORD_RESTAURAR_EVENTO", "COORD_ANULAR_GSA", "COORD_CORREGIR_VALOR", "COORD_ANULADOS",
+        "COORD_MOVIL_DUPLICADOS", "COORD_MOVIL_UNIR")),
     "2c": ("Camas y pacientes", (
         "GET_TODAS_CAMAS", "GET_CAMA", "INGRESAR_PACIENTE", "DAR_ALTA", "DESEGRESAR", "INTERCAMBIAR_CAMAS",
         "MOVER_A_CAMA_VACIA", "LIMPIAR_CAMA", "GET_ARCHIVADOS", "GET_BUSCAR_PACIENTE", "GET_RUT_PREVIO",

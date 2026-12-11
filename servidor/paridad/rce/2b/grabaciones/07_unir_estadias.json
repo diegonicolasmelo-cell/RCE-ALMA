@@ -1,0 +1,252 @@
+{
+  "oraculo": {"repo":"RCE-KINE","commit":"0b2228307c32ce6fdcab704e7c22e72f74394005"},
+  "familia": "2b",
+  "escenario": "07_unir_estadias",
+  "reloj": {"fecha":"2026-12-10","hora":"12:00"},
+  "pasos": [
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave.",
+        "codigo": "NO_AUTORIZADO"
+      },
+      "nota": "sin sesión"
+    },
+    {"respuesta":{"ok":true,"data":{"token":"«id»","firma":"MCC","minutos":30,"debeCambiarClave":false}}},
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "grupos": [
+            {
+              "pid": "pid-inventado-2",
+              "cama": "UCI-2",
+              "nombre": "Paciente Inventado Dos",
+              "episodios": [
+                {
+                  "id": "ep-inv-a",
+                  "cama": "UCI-2",
+                  "ingreso": "2026-12-05T10:00",
+                  "via": "TOT",
+                  "vinculado": true,
+                  "controles": 2,
+                  "eventos": 1,
+                  "apk": 0,
+                  "ultimoControl": "2026-12-08T13:00:00.000Z"
+                },
+                {
+                  "id": "rce-pid-inventado-2",
+                  "cama": "UCI-2",
+                  "ingreso": "2026-12-08T10:00",
+                  "via": "Natural",
+                  "vinculado": true,
+                  "controles": 1,
+                  "eventos": 0,
+                  "apk": 1,
+                  "ultimoControl": "2026-12-09T11:00:00.000Z"
+                }
+              ]
+            },
+            {
+              "pid": "",
+              "cama": "UCI-10",
+              "nombre": "",
+              "episodios": [
+                {
+                  "id": "ep-inv-c",
+                  "cama": "UCI-10",
+                  "ingreso": "2026-12-09T08:00",
+                  "via": "",
+                  "vinculado": false,
+                  "controles": 0,
+                  "eventos": 0,
+                  "apk": 0,
+                  "ultimoControl": ""
+                },
+                {
+                  "id": "ep-inv-d",
+                  "cama": "UCI-10",
+                  "ingreso": "2026-12-09T09:00",
+                  "via": "",
+                  "vinculado": false,
+                  "controles": 0,
+                  "eventos": 0,
+                  "apk": 0,
+                  "ultimoControl": ""
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {"respuesta":{"ok":false,"error":"Elige dos estadías distintas.","codigo":"VALIDACION"}},
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Una de las dos estadías ya no está en el celular (¿ya se unió?).",
+        "codigo": "NO_ENCONTRADO"
+      }
+    },
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Esas dos estadías no son del mismo paciente (distinto vínculo con el RCE y distinta cama). No se unen.",
+        "codigo": "VALIDACION"
+      },
+      "nota": "distinto paciente"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "origen": "ep-inv-a",
+          "destino": "rce-pid-inventado-2",
+          "controles": 2,
+          "eventos": 1,
+          "apk": 0,
+          "versionesOrigen": 2,
+          "escrito": false
+        }
+      },
+      "nota": "simulacro"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "origen": "ep-inv-a",
+          "destino": "rce-pid-inventado-2",
+          "controles": 2,
+          "eventos": 1,
+          "apk": 0,
+          "versionesOrigen": 2,
+          "escrito": false
+        }
+      },
+      "nota": "confirmar no booleano: simulacro"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "origen": "ep-inv-a",
+          "destino": "rce-pid-inventado-2",
+          "controles": 2,
+          "eventos": 1,
+          "apk": 0,
+          "versionesOrigen": 2,
+          "escrito": true
+        }
+      }
+    },
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Una de las dos estadías ya no está en el celular (¿ya se unió?).",
+        "codigo": "NO_ENCONTRADO"
+      },
+      "nota": "ya se unió"
+    },
+    {
+      "respuesta": {
+        "ok": false,
+        "error": "Tu sesión de coordinación expiró. Vuelve a entrar con tu clave.",
+        "codigo": "NO_AUTORIZADO"
+      },
+      "nota": "sin sesión"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "grupos": [
+            {
+              "pid": "",
+              "cama": "UCI-10",
+              "nombre": "",
+              "episodios": [
+                {
+                  "id": "ep-inv-c",
+                  "cama": "UCI-10",
+                  "ingreso": "2026-12-09T08:00",
+                  "via": "",
+                  "vinculado": false,
+                  "controles": 0,
+                  "eventos": 0,
+                  "apk": 0,
+                  "ultimoControl": ""
+                },
+                {
+                  "id": "ep-inv-d",
+                  "cama": "UCI-10",
+                  "ingreso": "2026-12-09T09:00",
+                  "via": "",
+                  "vinculado": false,
+                  "controles": 0,
+                  "eventos": 0,
+                  "apk": 0,
+                  "ultimoControl": ""
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "nota": "queda la cama 10"
+    },
+    {
+      "respuesta": {
+        "ok": true,
+        "data": {
+          "origen": "ep-inv-viejo",
+          "destino": "rce-pid-inventado-2",
+          "controles": 1,
+          "eventos": 0,
+          "apk": 0,
+          "versionesOrigen": 1,
+          "escrito": false
+        }
+      },
+      "nota": "estadía egresada y sin vínculo de la misma cama (paciente anterior): Diego la deja pasar"
+    }
+  ],
+  "final": {
+    "hojas": {
+      "CONFIG": [
+        {"CLAVE":"NUM_CAMAS","VALOR":"12"},
+        {"CLAVE":"AUTH_DEV_MODE","VALOR":"FALSE"},
+        {"CLAVE":"OAUTH_CLIENT_ID","VALOR":"cliente-inventado.apps.test"}
+      ],
+      "AUDIT_LOG": [
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_ENTRADA","ENTIDAD":"COORDINACION","ID_ENTIDAD":"coord1","PATIENT_ID":"","RESUMEN":"entró al modo coordinación"},
+        {"ID":"«id»","TIMESTAMP":"2026-12-10 12:00:00","USUARIO_EMAIL":"coordinacion","FIRMA":"MCC","ACCION":"COORD_MOVIL_UNIR","ENTIDAD":"MOVIL","ID_ENTIDAD":"rce-pid-inventado-2","PATIENT_ID":"pid-inventado-2","RESUMEN":"MCC unió la estadía ep-inv-a en rce-pid-inventado-2 (2 controles, 1 eventos, 0 APK)"}
+      ],
+      "NOTIFICACIONES": [],
+      "MOVIL_EPISODIOS": [
+        {"id":"v2","episodioId":"rce-pid-inventado-2","registradoEn":"2026-12-09T10:00:00.000Z","json":"{\"episodioId\":\"rce-pid-inventado-2\",\"cama\":\"UCI-2\",\"ingresadoEn\":\"2026-12-08T10:00\",\"viaAereaActual\":\"Natural\",\"viaDesde\":\"2026-12-09T09:00\",\"metas\":{\"spo2Min\":92},\"activo\":true}"},
+        {"id":"v4","episodioId":"ep-inv-c","registradoEn":"2026-12-09T08:00:00.000Z","json":"{\"episodioId\":\"ep-inv-c\",\"cama\":\"UCI-10\",\"ingresadoEn\":\"2026-12-09T08:00\",\"activo\":true}"},
+        {"id":"v5","episodioId":"ep-inv-d","registradoEn":"2026-12-09T09:00:00.000Z","json":"{\"episodioId\":\"ep-inv-d\",\"cama\":\"UCI-10\",\"ingresadoEn\":\"2026-12-09T09:00\",\"activo\":true}"},
+        {"id":"v6","episodioId":"ep-inv-e","registradoEn":"2026-12-09T09:00:00.000Z","json":"{\"episodioId\":\"ep-inv-e\",\"cama\":\"UCI-4\",\"pidRce\":\"pid-inventado-4\",\"activo\":true}"},
+        {"id":"v7","episodioId":"ep-inv-f","registradoEn":"2026-12-09T09:00:00.000Z","json":"{\"episodioId\":\"ep-inv-f\",\"cama\":\"UCI-2\",\"pidRce\":\"pid-inventado-2\",\"activo\":false}"},
+        {"id":"v8","episodioId":"ep-inv-viejo","registradoEn":"2026-12-01T10:00:00.000Z","json":"{\"episodioId\":\"ep-inv-viejo\",\"cama\":\"UCI-2\",\"ingresadoEn\":\"2026-11-20T10:00\",\"viaAereaActual\":\"Natural\",\"activo\":false,\"egreso\":{\"en\":\"2026-12-01T09:00\",\"destino\":\"Sala\"}}"},
+        {"id":"rce-pid-inventado-2#u1796914800000","episodioId":"rce-pid-inventado-2","registradoEn":"2026-12-10T15:00:00.000Z","json":"{\"episodioId\":\"rce-pid-inventado-2\",\"cama\":\"UCI-2\",\"ingresadoEn\":\"2026-12-05T10:00\",\"viaAereaActual\":\"Natural\",\"viaDesde\":\"2026-12-09T09:00\",\"metas\":{\"spo2Min\":92},\"activo\":true,\"pidRce\":\"pid-inventado-2\",\"registradoEn\":\"2026-12-10T15:00:00.000Z\"}"}
+      ],
+      "MOVIL_CONTROLES": [
+        {"id":"c1","episodioId":"rce-pid-inventado-2","registradoEn":"2026-12-08T11:00:00.000Z","json":"{\"id\":\"c1\",\"episodioId\":\"rce-pid-inventado-2\"}"},
+        {"id":"c2","episodioId":"rce-pid-inventado-2","registradoEn":"2026-12-08T13:00:00.000Z","json":"{\"id\":\"c2\",\"episodioId\":\"rce-pid-inventado-2\"}"},
+        {"id":"c3","episodioId":"rce-pid-inventado-2","registradoEn":"2026-12-09T11:00:00.000Z","json":"{\"id\":\"c3\",\"episodioId\":\"rce-pid-inventado-2\"}"},
+        {"id":"c4","episodioId":"ep-inv-viejo","registradoEn":"2026-11-30T11:00:00.000Z","json":"{\"id\":\"c4\",\"episodioId\":\"ep-inv-viejo\"}"}
+      ],
+      "MOVIL_EVENTOS": [
+        {"id":"e1","episodioId":"rce-pid-inventado-2","registradoEn":"2026-12-08T11:30:00.000Z","json":"{\"id\":\"e1\",\"episodioId\":\"rce-pid-inventado-2\"}"}
+      ],
+      "MOVIL_AUDITORIA": [
+        {"registradoEn":"2026-12-10T15:00:00.000Z","usuario":"","accion":"union_estadias","detalle":"{\"origen\":\"ep-inv-a\",\"destino\":\"rce-pid-inventado-2\",\"controles\":2,\"eventos\":1,\"apk\":0,\"versionesOrigen\":2,\"escrito\":true}"}
+      ]
+    },
+    "propiedades": {
+      "MOVIL_REASIGNADOS": "[{\"de\":\"ep-inv-a\",\"a\":\"rce-pid-inventado-2\",\"en\":\"2026-12-10T15:00:00.000Z\",\"firma\":\"MCC\"}]"
+    }
+  }
+}

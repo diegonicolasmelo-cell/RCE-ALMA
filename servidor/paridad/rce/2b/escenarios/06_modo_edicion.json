@@ -1,0 +1,636 @@
+{
+ "nombre": "06_modo_edicion",
+ "hereda": "_comun",
+ "descripcion": "Modo edición de Coordinación (0b22283, 7.22): COORD_ANULAR_CONTROL (copia idéntica, restaurar al estado previo), COORD_CORREGIR_VALOR (rangos, listas, _corr y recálculo), COORD_RESTAURAR_EVENTO, COORD_ANULAR_GSA, COORD_ANULADOS y la sábana (GET_HISTORIAL_PACIENTE) sin anulados ni copias idénticas.",
+ "siembra": {
+  "CAMAS_ESTADO": [
+   {
+    "ID_CAMA": "2",
+    "OCUPADA": true,
+    "PATIENT_ID": "pid-inventado-2",
+    "NOMBRE": "Paciente Inventado Dos",
+    "RUT": "22.222.222-2",
+    "FECHA_INGRESO": "2026-12-05"
+   }
+  ],
+  "KAPTUS_CONTROLES": [
+   {
+    "ID_CONTROL": "ctl-inv-1",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-2",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "HORA_TOMA": "2026-12-10 10:00",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {
+     "KAP_FC": 88,
+     "KAP_PAS": 120,
+     "KAP_PAD": 60,
+     "KAP_PAM": 80,
+     "VENT_SPO2": 95,
+     "VENT_MODO": "ACVC",
+     "VENT_VT": 450,
+     "CALC_ML_KG": 7.5,
+     "VENT_FR": 18,
+     "CALC_VOL_MIN": 8.1,
+     "CALC_TOBIN": 40,
+     "VENT_PEEP": 8,
+     "VENT_PPL": 22,
+     "CALC_DP": 14,
+     "RESP_SECR_QTY": "escasa"
+    },
+    "EVENTOS_JSON": [],
+    "RECIBIDO_EN": "2026-12-10 10:00:30"
+   },
+   {
+    "ID_CONTROL": "ctl-inv-1b",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-2",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "HORA_TOMA": "2026-12-10 10:00",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {
+     "KAP_FC": 88,
+     "KAP_PAS": 120,
+     "KAP_PAD": 60,
+     "KAP_PAM": 80,
+     "VENT_SPO2": 95,
+     "VENT_MODO": "ACVC",
+     "VENT_VT": 450,
+     "CALC_ML_KG": 7.5,
+     "VENT_FR": 18,
+     "CALC_VOL_MIN": 8.1,
+     "CALC_TOBIN": 40,
+     "VENT_PEEP": 8,
+     "VENT_PPL": 22,
+     "CALC_DP": 14,
+     "RESP_SECR_QTY": "escasa"
+    },
+    "EVENTOS_JSON": [],
+    "RECIBIDO_EN": "2026-12-10 10:00:30"
+   },
+   {
+    "ID_CONTROL": "ctl-inv-2",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-2",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "HORA_TOMA": "2026-12-10 11:00",
+    "FIRMA": "KU1",
+    "ESTADO": "revisar",
+    "DATOS_JSON": {
+     "KAP_FC": 88,
+     "KAP_PAS": 120,
+     "KAP_PAD": 60,
+     "KAP_PAM": 80,
+     "VENT_SPO2": 95,
+     "VENT_MODO": "ACVC",
+     "VENT_VT": 450,
+     "CALC_ML_KG": 7.5,
+     "VENT_FR": 18,
+     "CALC_VOL_MIN": 8.1,
+     "CALC_TOBIN": 40,
+     "VENT_PEEP": 8,
+     "VENT_PPL": 22,
+     "CALC_DP": 14,
+     "RESP_SECR_QTY": "escasa"
+    },
+    "EVENTOS_JSON": [],
+    "RECIBIDO_EN": "2026-12-10 11:00:30"
+   },
+   {
+    "ID_CONTROL": "ctl-inv-3",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-2",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "HORA_TOMA": "2026-12-10 09:30",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {
+     "KAP_FC": 90
+    },
+    "EVENTOS_JSON": [],
+    "RECIBIDO_EN": "2026-12-10 09:30:30"
+   },
+   {
+    "ID_CONTROL": "ctl-inv-3b",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-2",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "HORA_TOMA": "2026-12-10 09:30",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {
+     "KAP_FC": 90
+    },
+    "EVENTOS_JSON": [],
+    "RECIBIDO_EN": "2026-12-10 09:30:30"
+   }
+  ],
+  "KAPTUS_EVENTOS": [
+   {
+    "ID_EVENTO": "ev-inv-5",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-2",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "HORA": "2026-12-10 10:15",
+    "CODIGO": "PRONO",
+    "FIRMA": "KU1",
+    "ESTADO": "anulado",
+    "DATOS_JSON": {
+     "texto": "Prono inventado"
+    },
+    "RECIBIDO_EN": "2026-12-10 10:15:30"
+   },
+   {
+    "ID_EVENTO": "ev-inv-6",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-2",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "HORA": "2026-12-10 10:20",
+    "CODIGO": "ANULACION",
+    "FIRMA": "KU1",
+    "ESTADO": "anulado",
+    "DATOS_JSON": {
+     "anula": "ev-inv-5",
+     "motivo": "Error de digitación"
+    },
+    "RECIBIDO_EN": "2026-12-10 10:20:30"
+   },
+   {
+    "ID_EVENTO": "ev-inv-7",
+    "ID_CAMA": "2",
+    "PATIENT_ID": "pid-inventado-2",
+    "FECHA": "2026-12-10",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "HORA": "2026-12-10 10:30",
+    "CODIGO": "ASPIRACION",
+    "FIRMA": "KU1",
+    "ESTADO": "vigente",
+    "DATOS_JSON": {
+     "texto": "Aspiración inventada"
+    },
+    "RECIBIDO_EN": "2026-12-10 10:30:30"
+   }
+  ],
+  "GSA_IMPORTADAS": [
+   {
+    "ID_GSA": "gsa-inv-1",
+    "PATIENT_ID": "pid-inventado-2",
+    "ID_CAMA": "2",
+    "FECHA": "2026-12-10",
+    "HORA": "09:00",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "PH": 7.35,
+    "PACO2": 40,
+    "PAO2": 90,
+    "ESTADO": "ok",
+    "ARCHIVO": "informe-inventado.pdf"
+   },
+   {
+    "ID_GSA": "gsa-inv-2",
+    "PATIENT_ID": "pid-inventado-2",
+    "ID_CAMA": "2",
+    "FECHA": "2026-12-10",
+    "HORA": "09:05",
+    "TURNO_KEY": "2026-12-10-Dia",
+    "PH": 7.3,
+    "ESTADO": "descartado",
+    "DETALLE": "descartado a mano"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "api": "COORD_ANULAR_CONTROL",
+   "token": "tok-kine1",
+   "datos": {
+    "idControl": "ctl-inv-1",
+    "motivo": "Duplicado"
+   },
+   "nota": "sin sesión de coordinación"
+  },
+  {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "clave-inventada-uno"
+   }
+  },
+  {
+   "api": "GET_HISTORIAL_PACIENTE",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "patientId": "pid-inventado-2"
+   },
+   "nota": "las copias idénticas se ven una vez"
+  },
+  {
+   "api": "COORD_ANULAR_CONTROL",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "no-existe",
+    "motivo": "Duplicado"
+   }
+  },
+  {
+   "api": "COORD_ANULAR_CONTROL",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-1",
+    "motivo": "no"
+   }
+  },
+  {
+   "api": "COORD_ANULAR_CONTROL",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-1",
+    "motivo": "  Duplicado  "
+   },
+   "nota": "anula también la copia idéntica"
+  },
+  {
+   "api": "COORD_ANULAR_CONTROL",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-1",
+    "motivo": "Duplicado"
+   },
+   "nota": "ya anulado: no escribe"
+  },
+  {
+   "api": "COORD_ANULAR_CONTROL",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-2",
+    "motivo": "Paciente equivocado"
+   }
+  },
+  {
+   "api": "COORD_ANULAR_CONTROL",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-2",
+    "restaurar": true
+   },
+   "nota": "vuelve a «revisar»"
+  },
+  {
+   "api": "COORD_ANULAR_CONTROL",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-2",
+    "restaurar": "si"
+   },
+   "nota": "no está anulado: no escribe"
+  },
+  {
+   "api": "COORD_CORREGIR_VALOR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-1",
+    "cambios": {
+     "KAP_FC": "90"
+    }
+   },
+   "nota": "anulado"
+  },
+  {
+   "api": "COORD_CORREGIR_VALOR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-2",
+    "cambios": {
+     "KAP_PAS": "130",
+     "KAP_FC": "999"
+    }
+   },
+   "nota": "fuera de rango: nada se escribe"
+  },
+  {
+   "api": "COORD_CORREGIR_VALOR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-2",
+    "cambios": {}
+   }
+  },
+  {
+   "api": "COORD_CORREGIR_VALOR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-2",
+    "cambios": {
+     "KAP_FC": 1,
+     "KAP_PAS": 1,
+     "KAP_PAD": 1,
+     "VENT_VT": 1,
+     "VENT_FR": 1,
+     "VENT_PEEP": 1,
+     "VENT_PPL": 1
+    }
+   },
+   "nota": "más de 6"
+  },
+  {
+   "api": "COORD_CORREGIR_VALOR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-2",
+    "cambios": {
+     "PATIENT_ID": "pid-inventado-9"
+    }
+   }
+  },
+  {
+   "api": "COORD_CORREGIR_VALOR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-2",
+    "cambios": {
+     "VENT_MODO": "Modo<raro>"
+    }
+   }
+  },
+  {
+   "api": "COORD_CORREGIR_VALOR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-2",
+    "cambios": {
+     "RESP_SECR_QTY": "mucha"
+    }
+   }
+  },
+  {
+   "api": "COORD_CORREGIR_VALOR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-2",
+    "cambios": {
+     "VENT_TI": "abc"
+    }
+   }
+  },
+  {
+   "api": "COORD_CORREGIR_VALOR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-2",
+    "cambios": [
+     "x"
+    ]
+   },
+   "nota": "una lista"
+  },
+  {
+   "api": "COORD_CORREGIR_VALOR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-2",
+    "cambios": {
+     "KAP_PAS": "150",
+     "VENT_VT": "500",
+     "VENT_FR": 20,
+     "RESP_SECR_QTY": " Abundante ",
+     "VENT_MODO": "PSV",
+     "VENT_PEEP": "10,5"
+    }
+   },
+   "nota": "recalcula PAM, ml/kg, VM, TOBIN y DP"
+  },
+  {
+   "api": "COORD_CORREGIR_VALOR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-2",
+    "cambios": {
+     "KAP_PAS": 120,
+     "VENT_PPL": ""
+    }
+   },
+   "nota": "vuelve al original y borra un dato"
+  },
+  {
+   "api": "COORD_CORREGIR_VALOR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-2",
+    "cambios": {
+     "KAP_PAS": "120"
+    }
+   },
+   "nota": "sin cambios"
+  },
+  {
+   "api": "COORD_CORREGIR_VALOR",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idControl": "ctl-inv-3",
+    "cambios": {
+     "KAP_FC": "95"
+    }
+   },
+   "nota": "la copia idéntica se anula"
+  },
+  {
+   "api": "COORD_RESTAURAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idEvento": "no-existe"
+   }
+  },
+  {
+   "api": "COORD_RESTAURAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idEvento": "ev-inv-7"
+   },
+   "nota": "vigente: no escribe"
+  },
+  {
+   "api": "COORD_RESTAURAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idEvento": "ev-inv-6"
+   },
+   "nota": "una marca no se restaura"
+  },
+  {
+   "api": "COORD_ANULADOS",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»"
+   }
+  },
+  {
+   "api": "COORD_ANULADOS",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "pid": "pid-inventado-2"
+   },
+   "nota": "antes de restaurar el evento"
+  },
+  {
+   "api": "COORD_RESTAURAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idEvento": "ev-inv-5",
+    "motivo": "Sí ocurrió (inventado)"
+   }
+  },
+  {
+   "api": "COORD_ANULAR_GSA",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idGsa": "no-existe",
+    "motivo": "Duplicado"
+   }
+  },
+  {
+   "api": "COORD_ANULAR_GSA",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idGsa": "gsa-inv-1",
+    "restaurar": true
+   }
+  },
+  {
+   "api": "COORD_ANULAR_GSA",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idGsa": "gsa-inv-2",
+    "motivo": "Duplicado"
+   }
+  },
+  {
+   "api": "COORD_ANULAR_GSA",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idGsa": "gsa-inv-1",
+    "motivo": "x"
+   }
+  },
+  {
+   "api": "COORD_ANULAR_GSA",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idGsa": "gsa-inv-1",
+    "motivo": "Duplicado"
+   }
+  },
+  {
+   "api": "COORD_ANULADOS",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "pid": "pid-inventado-2"
+   }
+  },
+  {
+   "api": "COORD_ANULAR_GSA",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "«coord:1»",
+    "idGsa": "gsa-inv-1",
+    "restaurar": true,
+    "motivo": "Era otro gas (inventado)"
+   },
+   "reloj": {
+    "hora": "12:10"
+   }
+  },
+  {
+   "api": "COORD_ANULADOS",
+   "token": "tok-kine1",
+   "datos": {
+    "pid": "pid-inventado-2"
+   },
+   "nota": "sin sesión"
+  },
+  {
+   "api": "COORD_CORREGIR_VALOR",
+   "token": "tok-kine1",
+   "datos": {
+    "idControl": "ctl-inv-2",
+    "cambios": {
+     "KAP_FC": "90"
+    }
+   },
+   "nota": "sin sesión"
+  },
+  {
+   "api": "COORD_RESTAURAR_EVENTO",
+   "token": "tok-kine1",
+   "datos": {
+    "token": "token-inventado-malo",
+    "idEvento": "ev-inv-5"
+   }
+  },
+  {
+   "api": "COORD_ANULAR_GSA",
+   "token": "tok-kine1",
+   "datos": {
+    "idGsa": "gsa-inv-1",
+    "motivo": "Duplicado"
+   }
+  },
+  {
+   "api": "GET_HISTORIAL_PACIENTE",
+   "token": "tok-kine1",
+   "datos": {
+    "idCama": "2",
+    "patientId": "pid-inventado-2"
+   },
+   "nota": "sin lo anulado"
+  }
+ ]
+}

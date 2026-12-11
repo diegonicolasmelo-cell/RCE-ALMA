@@ -921,14 +921,35 @@ def _parse_o(texto, defecto):
     return v if js.verdad(v) else defecto
 
 
-def controles_de_filas(filas: list) -> list:
-    """_kaptusControlesDeFilas (:228): lo que lee la sábana, ordenado por hora de toma."""
+def _sin_nada(x) -> str:
+    """`[x].join('')` de JS: null y undefined quedan vacíos; lo demás, String(x)."""
+    return "" if x is None else js.texto(x)
+
+
+def _llave_de_copia(f: dict) -> str:
+    """Misma cama, turno, hora, firma, estado y mismos datos y eventos: copia idéntica (toque doble a «Guardar»)."""
+    return "\u0001".join(_sin_nada(f.get(c)) for c in ("ID_CAMA", "TURNO_KEY", "HORA_TOMA", "FIRMA")) + "\u0001" + \
+        "\u0001".join(_celda(f, c) for c in ("ESTADO", "DATOS_JSON", "EVENTOS_JSON"))
+
+
+def controles_de_filas(filas: list, con_anulados: bool = False) -> list:
+    """_kaptusControlesDeFilas (0b22283 :236): lo que lee la sábana, ordenado por hora de toma. Sin lo anulado por
+    Coordinación (salvo `con_anulados`, la lista de anulados del modo edición) y las copias idénticas una sola vez."""
+    if not con_anulados:
+        filas = [f for f in filas if _celda(f, "ESTADO") != "anulado"]
+    vistos, unicas = set(), []
+    for f in filas:
+        k = _llave_de_copia(f)
+        if k in vistos:
+            continue
+        vistos.add(k)
+        unicas.append(f)
     out = [{
         "ID_CONTROL": js.texto(f.get("ID_CONTROL", "")), "ID_CAMA": js.texto(f.get("ID_CAMA", "")),
         "TURNO_KEY": js.texto(f.get("TURNO_KEY", "")), "HORA_TOMA": js.texto(f.get("HORA_TOMA", "")),
         "FIRMA": _celda(f, "FIRMA"), "ESTADO": _celda(f, "ESTADO"),
         "datos": _parse_o(f.get("DATOS_JSON"), {}), "eventos": _parse_o(f.get("EVENTOS_JSON"), []),
-    } for f in filas]
+    } for f in unicas]
     return sorted(out, key=lambda c: c["HORA_TOMA"])
 
 
@@ -970,8 +991,9 @@ def eventos_de_episodio(patient_id) -> list:
 
 
 def controles_del_turno(patient_id, turno_key) -> int:
-    """kaptusControlesDelTurno (:908): cuántos controles no anulados tiene un episodio en un turno (cada uno, una KTR)."""
+    """kaptusControlesDelTurno (0b22283 :1208): los controles no anulados de un episodio en un turno (cada uno, una
+    KTR), con las copias idénticas del toque doble contadas una vez (la misma regla que la sábana)."""
     if not js.verdad(patient_id) or not js.verdad(turno_key):
         return 0
-    return sum(1 for f in _filas_donde("KAPTUS_CONTROLES", "PATIENT_ID", js.texto(patient_id))
-               if js.texto(f.get("TURNO_KEY", "")) == js.texto(turno_key) and _celda(f, "ESTADO") != "anulado")
+    return len(controles_de_filas([f for f in _filas_donde("KAPTUS_CONTROLES", "PATIENT_ID", js.texto(patient_id))
+                                   if js.texto(f.get("TURNO_KEY", "")) == js.texto(turno_key)]))

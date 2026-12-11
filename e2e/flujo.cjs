@@ -1658,6 +1658,17 @@ async function esperarServidor() {
         assert.equal(await capa.locator('[role=tab]:has-text("Control")').count(), 0, "sin «control para ALMA»");
         await capa.locator('[role=tab]:text-is("Laboratorio")').click();
         await capa.locator(".examenes-cama").waitFor();
+        // 11-dic-2026 (Diego: «lo que necesito que me aparezca primero es la hoja»): al pasar de cama se vuelve a la Hoja de registro.
+        const sigMed = capa.locator('.fa-pie button[aria-label^="Cama siguiente"]');
+        if (await sigMed.count() && await sigMed.isEnabled()) {
+          await capa.locator('[role=tab]:text-is("Historia clínica")').click();
+          await sigMed.click();
+          await m.waitForTimeout(200);
+          assert.equal(await m.locator('[role=dialog][aria-label^="Consulta"] [role=tab][aria-selected="true"]').textContent(), "Hoja de registro", "otra cama parte en la Hoja de registro");
+          await m.locator('[role=dialog][aria-label^="Consulta"] .fa-pie button[aria-label^="Cama anterior"]').click();
+          await m.locator('[role=dialog][aria-label^="Consulta"] [role=tab]:text-is("Laboratorio")').click();
+          await m.locator('[role=dialog][aria-label^="Consulta"] .examenes-cama').waitFor();
+        }
         if (viewport.width < 500) {
           // Historia clínica: la escribe el médico, queda con su nombre y la hora.
           await capa.locator('[role=tab]:text-is("Historia clínica")').click();

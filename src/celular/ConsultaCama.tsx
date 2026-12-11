@@ -35,6 +35,9 @@ export function ConsultaCama({ pacientes, inicial, pestanaInicial = "hoja", ahor
   // Para el médico los exámenes se llaman «Laboratorio», como el botón de su tarjeta (Diego, 7-dic-2026).
   const etiquetaPestana = (k: PestanaConsulta, t: string): string => (medico && k === "examenes" ? "Laboratorio" : t);
   const pellizco = usePellizco<HTMLDivElement>(pestana !== "historia");
+  // 11-dic-2026 (Diego): «lo que necesito que me aparezca primero es la hoja». Al pasar a otra cama se parte siempre
+  // en la Hoja de registro, aunque en la anterior se estuviera mirando la Historia o el Laboratorio.
+  const irACama = (i: number): void => { setIdx(i); setPestana("hoja"); };
   const pac = pacientes[idx];
   if (!pac) return null;
   const { ep, controles, eventos } = pac;
@@ -71,8 +74,8 @@ export function ConsultaCama({ pacientes, inicial, pestanaInicial = "hoja", ahor
       </div>
       {pacientes.length > 1 && (
         <div className="fa-pie">
-          <button type="button" className="btn sm" aria-label={anterior ? `Cama anterior · ${nombreCama(anterior.ep.cama)}` : "Cama anterior"} disabled={!anterior} onClick={() => setIdx(idx - 1)}>{anterior ? `‹ ${nombreCama(anterior.ep.cama)}` : "‹"}</button>
-          <button type="button" className="btn sm primary" aria-label={siguiente ? `Cama siguiente · ${nombreCama(siguiente.ep.cama)}` : "Cama siguiente"} disabled={!siguiente} onClick={() => setIdx(idx + 1)}>{siguiente ? `Siguiente: ${nombreCama(siguiente.ep.cama)} ›` : "›"}</button>
+          <button type="button" className="btn sm" aria-label={anterior ? `Cama anterior · ${nombreCama(anterior.ep.cama)}` : "Cama anterior"} disabled={!anterior} onClick={() => irACama(idx - 1)}>{anterior ? `‹ ${nombreCama(anterior.ep.cama)}` : "‹"}</button>
+          <button type="button" className="btn sm primary" aria-label={siguiente ? `Cama siguiente · ${nombreCama(siguiente.ep.cama)}` : "Cama siguiente"} disabled={!siguiente} onClick={() => irACama(idx + 1)}>{siguiente ? `Siguiente: ${nombreCama(siguiente.ep.cama)} ›` : "›"}</button>
         </div>
       )}
     </div>

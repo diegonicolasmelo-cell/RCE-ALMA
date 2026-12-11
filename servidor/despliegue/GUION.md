@@ -2,14 +2,16 @@
 
 Este guion sirve para publicar el servidor Django de Kaptus TENS (y, después, el RCE) en la cuenta DirectAdmin
 **`kaptus`** del servidor `da006.servidoresph.com` (CloudLinux, LiteSpeed y el selector de Python con Passenger),
-con el dominio `kaptussystem.com`. Se entra por el alias SSH **`kaptus-hosting`** (en `~/.ssh/config` del Mac); el
+con la dirección **`kaptus.kaironda.com`** (subdominio prestado de Kaironda: `kaptussystem.com` no estaba registrado
+y Manuel renombró el dominio de la cuenta en el panel, decisión del 11-dic-2026). Se entra por el alias SSH **`kaptus-hosting`** (en `~/.ssh/config` del Mac); el
 directorio de la cuenta es `/home/kaptus`. Decisión de Manuel del 11-dic-2026: este es el destino de todo el RCE y
 de Kaptus. La cuenta vieja del mismo servidor (la de FICLI y Kaironda) **deja de ser destino** de este guion.
 
-**Estado al 11-dic-2026:** `ssh kaptus-hosting` ya entra y la cuenta está vacía (solo el `index.html` de fábrica en
-`~/domains/kaptussystem.com/public_html`), pero **el dominio todavía no resuelve** y no hay bases ni `.env`. Nada de
-este guion se corre hasta pasar la sección «0.0 Comprobaciones del host nuevo». Lo que no se pudo ver todavía va
-marcado **por comprobar** y como variable de la terminal; no se inventa.
+**Estado al 11-dic-2026:** primer despliegue hecho con OK de Manuel: `main` 8e783e2 en `~/kaptus-app`, base
+`kaptus_kaptus` pasada a `utf8mb4_unicode_520_ci` (0.10), 26 tablas, `check --deploy` con solo W005/W021 y `/salud`
+con `"ok": true`. El registro DNS ya existe, pero **el certificado todavía no está emitido** (el servidor entrega el
+suyo, `CN=da006.servidoresph.com`), y faltan `age`, `rclone` y el crontab (0.6 a 0.8). Lo que no se pudo ver todavía
+va marcado **por comprobar** y como variable de la terminal; no se inventa.
 
 **Reglas que valen para todo el guion**
 
@@ -43,7 +45,7 @@ marcado **por comprobar** y como variable de la terminal; no se inventa.
 | Llave pública de age y `rclone.conf` | `~/kaptus-respaldo/` (700) |
 | Credencial de MariaDB para el respaldo | `~/.my.cnf` (600) |
 | `age` y `rclone` | `~/gestor-offsite/bin/` (fuera del PATH del cron) — **no están** en la cuenta nueva (visto el 11-dic-2026; en la vieja los dejó Kaironda): hay que instalarlos ahí antes del 0.7 (cómo, **por comprobar**) |
-| MariaDB 11.4.13 (cliente, visto el 11-dic-2026) | socket `/var/lib/mysql/mysql.sock`; base y usuario `$B` (**por comprobar**, ver 0.0) |
+| MariaDB 11.4.13 (cliente, visto el 11-dic-2026) | socket `/var/lib/mysql/mysql.sock`; base y usuario `$B` = `kaptus_kaptus` (ver 0.0) |
 
 **Cómo se leen los bloques.** Los comandos se corren desde el Mac, en la carpeta del repo
 (`~/Developer/RCE-ALMA`), y llegan al servidor con `ssh kaptus-hosting '…'`. `$C` es el commit corto que se
@@ -57,18 +59,19 @@ terminal, o se reemplazan por su valor. `$D`, `$B` y `$P` son los valores del ho
 | Cuenta DirectAdmin | `kaptus` | decidido (11-dic-2026) |
 | Servidor | `da006.servidoresph.com` | decidido |
 | Alias SSH | `kaptus-hosting` (en `~/.ssh/config` del Mac) | entra (11-dic-2026) |
-| Directorio de la cuenta | `/home/kaptus`; el dominio en `~/domains/kaptussystem.com/public_html` | visto (11-dic-2026) |
-| Dominio | `kaptussystem.com` | decidido; **aún no resuelve** en DNS |
-| `$D`: dirección exacta de la app (dominio principal o un subdominio) | `kaptussystem.com` mientras no se decida otra | **por comprobar** |
-| `$B`: base y usuario de MariaDB de Kaptus | `kaptus_kaptus` si el panel antepone `kaptus_` (como antes anteponía `ficli_`) | **por comprobar** |
-| Bases del RCE (etapa 2) | `kaptus_rce` y `kaptus_rce_ensayo` con el mismo prefijo | **por comprobar** |
+| Directorio de la cuenta | `/home/kaptus`; el dominio en `~/domains/kaptus.kaironda.com/public_html` (queda también la carpeta vieja `~/domains/kaptussystem.com`, ver la trampa del 0.3) | visto (11-dic-2026) |
+| `$D`: dirección de la app | `kaptus.kaironda.com`, dominio de la cuenta tras renombrarlo en el panel | decidido (11-dic-2026) |
+| DNS | registro A `kaptus` → `147.124.195.34` en Cloudflare (zona `kaironda.com`), **DNS only** (sin proxy) | visto (11-dic-2026) |
+| Certificado | automático por ACME, sin botón en el panel (DirectAdmin Evolution) | **aún no emitido** al 11-dic-2026 |
+| `$B`: base y usuario de MariaDB de Kaptus | `kaptus_kaptus` (el panel sí antepone `kaptus_`); nació en `latin1` y se pasó a `utf8mb4_unicode_520_ci` | visto (11-dic-2026) |
+| Bases del RCE (etapa 2) | `kaptus_rce` y `kaptus_rce_ensayo` (prefijo `kaptus_` confirmado; aún no se crean) | por crear |
 | Versión de Python del selector | **3.13** (`/opt/alt/python313`, 3.13.18; hay de 3.3 a 3.13, no hay 3.14). El CI de `servidor.yml` corre con 3.13 | visto (11-dic-2026) |
-| Raíz de la app y virtualenv de CloudLinux | `kaptus-app` y `~/virtualenv/kaptus-app/3.13` (no existen todavía: los crea el 0.3) | decidido; nombre del virtualenv **por comprobar** al crear la app |
+| Raíz de la app y virtualenv de CloudLinux | `kaptus-app` y `~/virtualenv/kaptus-app/3.13` (Python 3.13.18) | visto (11-dic-2026) |
 | `$P`: tareas que ya tiene el crontab de la cuenta | `0` (sin crontab, 11-dic-2026) | visto; se vuelve a contar el día del despliegue |
 | `cloudlinux-selector` y `mysql_config` | `/usr/sbin/cloudlinux-selector`, `/usr/bin/mysql_config` | visto (11-dic-2026) |
 
-Si al crear la app (0.3) el virtualenv queda en otra ruta, antes del primer despliegue un PR la reemplaza en este
-guion; no se corrige a mano en la terminal.
+El `.env` se cargó con un script local de Manuel (no con el `cat >` del 0.4); las variables `RCE_*`, `MOVIL_*` y
+`DATABASE_RCE_*` quedaron en blanco hasta la etapa 2 (visto por nombre, sin mostrar valores, el 11-dic-2026).
 
 ---
 
@@ -103,15 +106,22 @@ Salida esperada: si `~/gestor-offsite/bin/` no existe, se instalan `age` y `rclo
 comprobar). El número es `$P`, las tareas que ya tiene el crontab (en una cuenta nueva, `0`).
 
 ```bash
-dig +short kaptussystem.com; dig +short @8.8.8.8 kaptussystem.com
+dig +short kaptus.kaironda.com; dig +short @1.1.1.1 kaptus.kaironda.com
 ```
 
-Salida esperada: la IP del servidor. Mientras no resuelva, no se sigue con lo que dependa de HTTPS.
+Salida esperada: `147.124.195.34`. Mientras no resuelva, no se sigue con lo que dependa de HTTPS. El Mac puede
+tardar más que `1.1.1.1` (caché negativa); mientras tanto se prueba sin DNS:
+
+```bash
+curl -sS --resolve kaptus.kaironda.com:443:147.124.195.34 -k https://kaptus.kaironda.com/salud
+```
+
+`-k` solo mientras el certificado no esté emitido; quitado, `curl` debe pasar sin error.
 
 Con lo visto (y lo que Manuel decida para la dirección y la base), se definen en la terminal del despliegue:
 
 ```bash
-D=<dirección de la app, p. ej. kaptussystem.com>; B=<base de Kaptus, p. ej. kaptus_kaptus>; P=<tareas del crontab>; echo "$D $B $P"
+D=kaptus.kaironda.com; B=kaptus_kaptus; P=<tareas del crontab>; echo "$D $B $P"
 ```
 
 **Comprobación previa de solo lectura (compilar `mysqlclient`).** `pkg-config` está roto en el servidor; el Paso 5 usa
@@ -126,12 +136,12 @@ Salida esperada: líneas con `-I/usr/include/mysql…` y `-L…`/`-lmariadb` (o 
 ### 0.1 Base de datos y usuario — Manuel (panel)
 
 Panel de DirectAdmin de la cuenta `kaptus` → menú lateral «Databases» → sección «Create Database» → campo
-«Database Name», que debería traer el prefijo `kaptus_` puesto (por comprobar): se escribe solo `kaptus` → botón
+«Database Name», que trae el prefijo `kaptus_` puesto (visto el 11-dic-2026): se escribe solo `kaptus` → botón
 «CREATE». En modo simple el panel crea también el usuario del mismo nombre (`$B`) con una contraseña generada
 (Manuel la guarda para el `.env` y el `~/.my.cnf`).
 
 El modo simple **no deja elegir el charset**: en la cuenta vieja la base nació en `latin1` / `latin1_swedish_ci`
-(visto en el panel el 9-dic-2026, MariaDB 11.4.13); en la cuenta nueva se asume lo mismo hasta comprobarlo. Eso **sí importa**: hay que pasarla a `utf8mb4` antes del primer `migrate`, en el
+(visto en el panel el 9-dic-2026, MariaDB 11.4.13); en la cuenta nueva también (visto el 11-dic-2026). Eso **sí importa**: hay que pasarla a `utf8mb4` antes del primer `migrate`, en el
 0.10.
 
 La comprobación se hace después del 0.5, cuando ya existe `~/.my.cnf`. Es de solo lectura y no muestra la
@@ -146,13 +156,14 @@ colación de la base (antes del 0.10, `latin1_swedish_ci`). Si la versión es me
 
 ### 0.2 Dominio, subdominio y certificado — Manuel (panel), o el agente con OK si el panel tiene API (sin verificar)
 
-Si `$D` es el dominio principal de la cuenta (`kaptussystem.com`), no hay subdominio que crear: basta con que el
-dominio resuelva al servidor. Si Manuel decide un subdominio: Panel → «Menu» → «Subdomain Management» → «ADD
-SUBDOMAIN», se escribe la primera parte (el panel agrega `.kaptussystem.com`).
+`$D` (`kaptus.kaironda.com`) es el dominio de la cuenta, así que no hay subdominio que crear en el panel. El DNS
+no lo da el hosting: es un registro A `kaptus` → `147.124.195.34` en la zona `kaironda.com` de Cloudflare, en
+**DNS only** (sin la nube naranja), que crea Manuel.
 
-Certificado: en la cuenta vieja, «SSL/TLS Certificates» no tenía botón para pedirlo a mano; el certificado era
-automático (ACME) y no comodín (en la cuenta nueva, por comprobar). La dirección nueva debería entrar sola. Se espera y se comprueba con el `curl` de abajo;
-mientras no dé `ssl=0`, no se sigue con lo que dependa de HTTPS.
+Certificado: DirectAdmin (Evolution) lo emite solo, por ACME; no hay botón para pedirlo a mano. **Trampa vista el
+11-dic-2026:** la emisión falla mientras el propio servidor tenga en caché el NXDOMAIN de antes de crear el registro
+(hasta unos 30 minutos). Se espera y se comprueba con el `curl` de abajo; mientras no dé `ssl=0`, no se sigue con
+lo que dependa de HTTPS.
 
 Comprobación (agente):
 
@@ -174,7 +185,8 @@ Python 3.13, raíz `kaptus-app`, URL `<D>/`, archivo de entrada `passenger_wsgi.
 de entrada `application`. **No se carga ninguna variable de entorno en el panel**: los ajustes los lee
 `passenger_wsgi.py` desde `~/kaptus-app/.env`.
 
-Comando probado en la cuenta vieja de este servidor el 9-dic-2026. **No lleva `--app-mode production`**: con esa opción el selector
+Comando probado en la cuenta vieja de este servidor el 9-dic-2026 y en la cuenta `kaptus` el 11-dic-2026
+(`"result": "success"`). **No lleva `--app-mode production`**: con esa opción el selector
 responde «option is requires only for interpreter nodejs» y no crea nada (para Python no aplica). Si falla, Manuel
 la crea en el panel («Setup Python App» → «CREATE APPLICATION») con los mismos valores. La salida se filtra para
 no mostrar nada más que el resultado:
@@ -193,6 +205,14 @@ ssh kaptus-hosting "ls -a ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/pytho
 
 Salida esperada: la carpeta existe (el selector deja un `passenger_wsgi.py` de plantilla y las carpetas `tmp` y,
 a veces, `public`) y `Python 3.13.x`.
+
+**Trampa: renombrar el dominio de la cuenta con la app ya creada** (pasó el 11-dic-2026, de `kaptussystem.com` a
+`kaptus.kaironda.com`). El selector sigue atado al dominio viejo y `cloudlinux-selector set … --new-domain` responde
+«No such domain», porque el origen ya no existe. Se arregló así, con respaldo previo de los dos archivos y OK de
+Manuel: (1) copiar el bloque de Passenger del `.htaccess` de `~/domains/<viejo>/public_html` al de
+`~/domains/<nuevo>/public_html`, cambiando el dominio en su `RewriteCond`; (2) corregir `"domain"` de la app en
+`~/.cl.selector/python-selector.json`. Después, reinicio (Paso 7) y `/salud`. Nada de eso se lee con
+`cloudlinux-selector get --json`.
 
 ### 0.4 `~/kaptus-app/.env` — Manuel
 
@@ -562,7 +582,7 @@ ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python m
 ```
 
 Salida esperada: **solo** estos dos avisos, que son deliberados (HSTS sin subdominios ni lista de precarga, para
-no forzar HTTPS en otros subdominios de `kaptussystem.com`):
+no forzar HTTPS en subdominios de `kaptus.kaironda.com`; `kaironda.com` es de Kaironda y no se toca):
 
 ```text
 ?: (security.W005) You have not set the SECURE_HSTS_INCLUDE_SUBDOMAINS setting to True. …

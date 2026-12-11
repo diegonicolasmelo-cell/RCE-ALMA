@@ -138,7 +138,7 @@ El volcado no trae `CREATE DATABASE` ni `USE`, así que entra en la base que se 
 **B: base vacía `kaptus_ensayo` en el servidor.**
 
 > ⚠️ **Nunca con `~/.my.cnf`.** Ese archivo trae el usuario de la base viva, y el volcado empieza cada tabla con
-> `DROP TABLE IF EXISTS`. Con esa credencial, equivocarse en una letra del nombre de la base (`kaptus_kaptus` (por comprobar) en
+> `DROP TABLE IF EXISTS`. Con esa credencial, equivocarse en una letra del nombre de la base (`kaptus_kaptus` en
 > vez de `kaptus_ensayo`) sería restaurar sobre producción sin el OK de los portones.
 
 Manuel crea en el panel la base `kaptus_ensayo` y un usuario **que solo tenga permisos sobre esa base**, y

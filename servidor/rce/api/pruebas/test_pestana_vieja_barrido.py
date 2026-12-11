@@ -494,7 +494,8 @@ CELULAR = {
 CELULAR_CLASIFICADAS = {"ingresoRce", "egresoRce", "guardarHistoria", "sincronizar", "guardarReferencia",
                         "purgarReferencia", "ubicarEquipos", "altaEquipo", "fichaEquipo", "misCamas"}
 # Cerrados en fix/pestana-vieja-defectos: ingresoRce (a, b) — sin pid, sin hora y sin RUT que calce, el RCE rechaza
-# OTRO_PACIENTE_EN_CAMA si fuera a escribir — y guardarHistoria (c) — con pid, el RCE lo compara bajo el candado.
+# OTRO_PACIENTE_EN_CAMA si fuera a escribir; cerrado solo para clientes sin ts; la app de hoy siempre manda ts, el caso
+# real (e) sigue en xfail — y guardarHistoria (c) — con pid, el RCE lo compara bajo el candado.
 # Quedan, porque exigen cambiar la app del celular (pregunta para Manuel en el PR):
 DEFECTOS_CELULAR = {
     ("ingresoRce", "e"): "kaptus_acciones.ingreso sin pid y con la hora de ingreso de P1 (a menos de 36 h del ingreso "

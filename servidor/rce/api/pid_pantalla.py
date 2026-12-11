@@ -54,8 +54,8 @@ def _exige(accion: str, datos: dict) -> bool:
     if accion == "ASIGNAR_STOCK":
         return (js.entero(datos.get("delta")) or 0) > 0
     if accion == "GUARDAR_EVOLUCION" and config.es_verdadero(datos.get("ES_INGRESO")):
-        # El formulario de ingreso (cama libre) no tiene paciente todavía: «un ingreso no trae PATIENT_ID». Sobre una
-        # cama ocupada ES_INGRESO no cuenta (evolucion_escritura); ese caso queda declarado en PESTANA_VIEJA.md.
+        # El formulario de ingreso (cama libre) no tiene paciente todavía: «un ingreso no trae PATIENT_ID». Si al llegar
+        # la cama ya está ocupada, evolucion_escritura._rechazo_por_cama lo rechaza bajo el candado (M1, PR #79).
         return False
     return accion in CAMPOS
 

@@ -93,7 +93,10 @@ def _del_paciente_de_la_cama(evo: dict, id_cama) -> bool:
 @_con_topes
 def get_evolucion(datos, ctx, ahora, entregados):
     r = lect.obtener_evolucion(_d(datos, "idCama"), _d(datos, "turnoKey"), _d(datos, "patientId"))
-    if (ctx or {}).get("pantalla") and not js.verdad(datos.get("patientId")) and (
+    pid = datos.get("patientId")
+    # M2 de la revisión del PR #79: un patientId de solo espacios es «verdadero» pero obtener_evolucion lo recorta a
+    # vacío y cae a `CAMA_<cama>_<turno>` (también en el archivo): vale como «sin paciente».
+    if (ctx or {}).get("pantalla") and not (js.verdad(pid) and js.recortar(js.texto(pid))) and (
             (r.get("ok") and r["data"] and not _del_paciente_de_la_cama(r["data"], datos.get("idCama")))
             or (not r.get("ok") and r.get("codigo") == "VALIDACION")):
         # Barrido de la pestaña vieja (PR #78, defecto 4): sin patientId, `CAMA_<cama>_<turno>` también se busca en

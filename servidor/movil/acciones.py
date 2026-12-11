@@ -378,8 +378,12 @@ def guardar_historia(correo, cama, texto, ahora: datetime, pid=None) -> dict:
     if largo_utf16(t) > 1000:
         return {"ok": False, "error": "HISTORIA_LARGA"}
     cuerpo = {"autor": dotacion.correo_normal(correo), "firma": dotacion.firma_de(correo), "cama": n, "texto": t}
-    pid_t = js.texto(js.o(pid, ""))
-    if _PID.match(pid_t):
+    pid_t = js.recortar(js.texto(js.o(pid, "")))
+    if pid_t:
+        # MENOR de la revisión del PR #79: un pid que viene y no tiene forma de pid se rechaza; descartarlo guardaba la
+        # historia sin comparar (falla abierta). Sin pid (o en blanco) sigue como Diego: por número de cama.
+        if not _PID.match(pid_t):
+            return {"ok": False, "error": "SIN_VINCULO"}
         cuerpo["pid"] = pid_t
     resp = enlace.guardar_historia(cuerpo, ahora)
     error = _respuesta_rce(resp)

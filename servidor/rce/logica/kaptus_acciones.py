@@ -443,7 +443,8 @@ def ingreso(cuerpo, *, ahora) -> dict:
     # Barrido de la pestaña vieja (PR #78, defecto 2; diferencia con Diego): sin pid, sin hora de ingreso del celular
     # y sin un RUT que calce con el de la cama, nada dice que el paciente del celular sea el de la cama (un celular
     # viejo completaba al paciente nuevo con el RUT del anterior). Se rechaza si fuera a escribir. La app de hoy manda
-    # siempre `ts` (ingresadoEn del episodio) y el pid si el episodio está vinculado (src/celular/ingresoRce.tsx).
+    # siempre `ts` (ingresadoEn del episodio) y el pid si el episodio está vinculado (src/celular/ingresoRce.tsx):
+    # esto cierra solo a los clientes sin ts; el caso real (sin pid, con ts) sigue abierto (xfail (e), PESTANA_VIEJA.md).
     sin_identidad = not pid_c and not RE_TS.fullmatch(ts_k) and por_rut != "mismo"
     avisos = []
     datos = {"idCama": str(n), "nombre": s(cama["NOMBRE"]), "rut": s(cama["RUT"]), "edad": cama["EDAD"],

@@ -1,7 +1,15 @@
 # Guion de despliegue de Kaptus TENS (servidor Django)
 
-Este guion sirve para publicar el servidor Django de Kaptus TENS en el hosting `ficli-hosting` (CloudLinux 9,
-LiteSpeed y el selector de Python con Passenger) en `https://kaptus.ficli.nexsecure.cl`.
+Este guion sirve para publicar el servidor Django de Kaptus TENS (y, después, el RCE) en la cuenta DirectAdmin
+**`kaptus`** del servidor `da006.servidoresph.com` (CloudLinux, LiteSpeed y el selector de Python con Passenger),
+con el dominio `kaptussystem.com`. Se entra por el alias SSH **`kaptus-hosting`** (en `~/.ssh/config` del Mac); el
+directorio de la cuenta es `/home/kaptus`. Decisión de Manuel del 11-dic-2026: este es el destino de todo el RCE y
+de Kaptus. La cuenta vieja del mismo servidor (la de FICLI y Kaironda) **deja de ser destino** de este guion.
+
+**Estado al 11-dic-2026:** `ssh kaptus-hosting` ya entra y la cuenta está vacía (solo el `index.html` de fábrica en
+`~/domains/kaptussystem.com/public_html`), pero **el dominio todavía no resuelve** y no hay bases ni `.env`. Nada de
+este guion se corre hasta pasar la sección «0.0 Comprobaciones del host nuevo». Lo que no se pudo ver todavía va
+marcado **por comprobar** y como variable de la terminal; no se inventa.
 
 **Reglas que valen para todo el guion**
 
@@ -15,9 +23,10 @@ LiteSpeed y el selector de Python con Passenger) en `https://kaptus.ficli.nexsec
   (600). Los carga Manuel. Nunca van en el repo, en el panel del selector, en un comando que quede en el historial
   ni en una salida que se pegue en el chat o en un PR. Ningún comando de este guion muestra su contenido: las
   comprobaciones miran permisos, nombres de variables o conteos.
-- `cloudlinux-selector get --json` imprime las variables (y los secretos) de **otras** apps del hosting
-  (`ficli-app`, `ficli-app-staging`). **No se usa.** El estado de la app se mira con `ls`, `/salud` y `curl`.
-- No se tocan `ficli-app` ni `ficli-app-staging`, ni las 6 tareas de Kaironda del crontab.
+- `cloudlinux-selector get --json` imprime las variables (y los secretos) de **todas** las apps de la cuenta (en la
+  cuenta vieja, las de `ficli-app` y `ficli-app-staging`). **No se usa**, tampoco en la cuenta nueva. El estado de la
+  app se mira con `ls`, `/salud` y `curl`.
+- No se tocan `ficli-app`, `ficli-app-staging` ni Kaironda: viven en la cuenta vieja y este guion no entra a ella.
 - Nada de editores interactivos en los comandos del agente. Lo que Manuel escribe a mano (secretos) lo pega en su
   propia terminal con `cat >`, que no deja el contenido en el historial.
 
@@ -27,19 +36,39 @@ LiteSpeed y el selector de Python con Passenger) en `https://kaptus.ficli.nexsec
 |---|---|
 | Código (raíz de la app del selector) | `~/kaptus-app` (`passenger_wsgi.py`, `manage.py`, `VERSION`) |
 | Secretos y ajustes | `~/kaptus-app/.env` (600) |
-| Virtualenv del selector | `~/virtualenv/kaptus-app/3.12` (Python 3.12, `/opt/alt/python312/bin/python3`) |
+| Virtualenv del selector | `~/virtualenv/kaptus-app/3.13` (Python 3.13, `/opt/alt/python313/bin/python3`; lo crea el 0.3) |
 | Datos, log del cron, temporales | `~/kaptus-data` (700), `~/kaptus-data/cron.log`, `~/kaptus-data/tmp` (700) |
 | Respaldos previos a cada despliegue | `~/kaptus-data/predeploy/` (700): base cifrada y `codigo-<fecha>.tar.gz` |
 | Paquetes subidos | `~/kaptus-data/paquetes/` |
 | Llave pública de age y `rclone.conf` | `~/kaptus-respaldo/` (700) |
 | Credencial de MariaDB para el respaldo | `~/.my.cnf` (600) |
-| `age` y `rclone` | `~/gestor-offsite/bin/` (fuera del PATH del cron) |
-| MariaDB 11.4.13 | socket `/var/lib/mysql/mysql.sock`; base y usuario `ficli_kaptus` (nombres del plan) |
+| `age` y `rclone` | `~/gestor-offsite/bin/` (fuera del PATH del cron) — **no están** en la cuenta nueva (visto el 11-dic-2026; en la vieja los dejó Kaironda): hay que instalarlos ahí antes del 0.7 (cómo, **por comprobar**) |
+| MariaDB 11.4.13 (cliente, visto el 11-dic-2026) | socket `/var/lib/mysql/mysql.sock`; base y usuario `$B` (**por comprobar**, ver 0.0) |
 
 **Cómo se leen los bloques.** Los comandos se corren desde el Mac, en la carpeta del repo
-(`~/Developer/RCE-ALMA`), y llegan al servidor con `ssh ficli-hosting '…'`. `$C` es el commit corto que se
+(`~/Developer/RCE-ALMA`), y llegan al servidor con `ssh kaptus-hosting '…'`. `$C` es el commit corto que se
 despliega y `$F` es la fecha del despliegue. Se definen al principio (ver «Antes del Paso 1») en la misma
-terminal, o se reemplazan por su valor.
+terminal, o se reemplazan por su valor. `$D`, `$B` y `$P` son los valores del host nuevo que se fijan en el 0.0.
+
+**Valores del host nuevo**
+
+| Qué | Valor | Estado |
+|---|---|---|
+| Cuenta DirectAdmin | `kaptus` | decidido (11-dic-2026) |
+| Servidor | `da006.servidoresph.com` | decidido |
+| Alias SSH | `kaptus-hosting` (en `~/.ssh/config` del Mac) | entra (11-dic-2026) |
+| Directorio de la cuenta | `/home/kaptus`; el dominio en `~/domains/kaptussystem.com/public_html` | visto (11-dic-2026) |
+| Dominio | `kaptussystem.com` | decidido; **aún no resuelve** en DNS |
+| `$D`: dirección exacta de la app (dominio principal o un subdominio) | `kaptussystem.com` mientras no se decida otra | **por comprobar** |
+| `$B`: base y usuario de MariaDB de Kaptus | `kaptus_kaptus` si el panel antepone `kaptus_` (como antes anteponía `ficli_`) | **por comprobar** |
+| Bases del RCE (etapa 2) | `kaptus_rce` y `kaptus_rce_ensayo` con el mismo prefijo | **por comprobar** |
+| Versión de Python del selector | **3.13** (`/opt/alt/python313`, 3.13.18; hay de 3.3 a 3.13, no hay 3.14). El CI de `servidor.yml` corre con 3.13 | visto (11-dic-2026) |
+| Raíz de la app y virtualenv de CloudLinux | `kaptus-app` y `~/virtualenv/kaptus-app/3.13` (no existen todavía: los crea el 0.3) | decidido; nombre del virtualenv **por comprobar** al crear la app |
+| `$P`: tareas que ya tiene el crontab de la cuenta | `0` (sin crontab, 11-dic-2026) | visto; se vuelve a contar el día del despliegue |
+| `cloudlinux-selector` y `mysql_config` | `/usr/sbin/cloudlinux-selector`, `/usr/bin/mysql_config` | visto (11-dic-2026) |
+
+Si al crear la app (0.3) el virtualenv queda en otra ruta, antes del primer despliegue un PR la reemplaza en este
+guion; no se corrige a mano en la terminal.
 
 ---
 
@@ -48,71 +77,110 @@ terminal, o se reemplazan por su valor.
 Cada ítem dice quién lo hace. «Agente con OK» significa que el agente lo corre solo después del OK de Manuel en el
 chat para esa acción.
 
+### 0.0 Comprobaciones del host nuevo — agente, solo lectura (cuando la llave esté autorizada)
+
+Ninguna cambia nada. Si una sale distinta de lo esperado, se detiene y se avisa.
+
+```bash
+ssh -o BatchMode=yes kaptus-hosting 'whoami; echo $HOME'
+```
+
+Salida esperada: `kaptus` y `/home/kaptus`. Si pide contraseña o dice `Permission denied`, la llave todavía no está
+autorizada: no se sigue.
+
+```bash
+ssh kaptus-hosting 'ls -d /opt/alt/python3*/bin/python3; mariadb --version; ls -l /var/lib/mysql/mysql.sock'
+```
+
+Salida esperada: la lista de Pythons del selector (el 11-dic-2026 llegaba hasta `python313`; se usa la 3.13),
+la versión de MariaDB (≥ 10.5) y el socket.
+
+```bash
+ssh kaptus-hosting 'ls -l ~/gestor-offsite/bin/ 2>&1; (crontab -l 2>/dev/null || true) | grep -cE "^[[:space:]]*([0-9*@])" || true'
+```
+
+Salida esperada: si `~/gestor-offsite/bin/` no existe, se instalan `age` y `rclone` ahí antes del 0.7 (cómo, por
+comprobar). El número es `$P`, las tareas que ya tiene el crontab (en una cuenta nueva, `0`).
+
+```bash
+dig +short kaptussystem.com; dig +short @8.8.8.8 kaptussystem.com
+```
+
+Salida esperada: la IP del servidor. Mientras no resuelva, no se sigue con lo que dependa de HTTPS.
+
+Con lo visto (y lo que Manuel decida para la dirección y la base), se definen en la terminal del despliegue:
+
+```bash
+D=<dirección de la app, p. ej. kaptussystem.com>; B=<base de Kaptus, p. ej. kaptus_kaptus>; P=<tareas del crontab>; echo "$D $B $P"
+```
+
 **Comprobación previa de solo lectura (compilar `mysqlclient`).** `pkg-config` está roto en el servidor; el Paso 5 usa
 `mysql_config`. Antes de empezar, confirmar que responde:
 
 ```bash
-ssh ficli-hosting "mysql_config --cflags --libs"
+ssh kaptus-hosting "mysql_config --cflags --libs"
 ```
 
 Salida esperada: líneas con `-I/usr/include/mysql…` y `-L…`/`-lmariadb` (o `-lmysqlclient`). Si falla, se detiene el despliegue.
 
 ### 0.1 Base de datos y usuario — Manuel (panel)
 
-Panel de DirectAdmin → menú lateral «Databases» → sección «Create Database» → campo «Database Name», que ya trae
-el prefijo `ficli_` puesto: se escribe solo `kaptus` → botón «CREATE». En modo simple el panel crea también el
-usuario `ficli_kaptus` con una contraseña generada (Manuel la guarda para el `.env` y el `~/.my.cnf`).
+Panel de DirectAdmin de la cuenta `kaptus` → menú lateral «Databases» → sección «Create Database» → campo
+«Database Name», que debería traer el prefijo `kaptus_` puesto (por comprobar): se escribe solo `kaptus` → botón
+«CREATE». En modo simple el panel crea también el usuario del mismo nombre (`$B`) con una contraseña generada
+(Manuel la guarda para el `.env` y el `~/.my.cnf`).
 
-El modo simple **no deja elegir el charset**: la base nace en `latin1` / `latin1_swedish_ci` (visto en el panel el
-9-dic-2026, MariaDB 11.4.13). Eso **sí importa**: hay que pasarla a `utf8mb4` antes del primer `migrate`, en el
+El modo simple **no deja elegir el charset**: en la cuenta vieja la base nació en `latin1` / `latin1_swedish_ci`
+(visto en el panel el 9-dic-2026, MariaDB 11.4.13); en la cuenta nueva se asume lo mismo hasta comprobarlo. Eso **sí importa**: hay que pasarla a `utf8mb4` antes del primer `migrate`, en el
 0.10.
 
 La comprobación se hace después del 0.5, cuando ya existe `~/.my.cnf`. Es de solo lectura y no muestra la
 contraseña:
 
 ```bash
-ssh ficli-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf ficli_kaptus -N -e 'SELECT VERSION(), DATABASE(), CURRENT_USER(), @@collation_database'"
+ssh kaptus-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf $B -N -e 'SELECT VERSION(), DATABASE(), CURRENT_USER(), @@collation_database'"
 ```
 
-Salida esperada: una línea con `11.4.x-MariaDB…`, `ficli_kaptus`, `ficli_kaptus@localhost` y la colación de la
-base (antes del 0.10, `latin1_swedish_ci`). Si la versión es menor que 10.5, se detiene (Django 5.2 no la admite).
+Salida esperada: una línea con la versión (`11.4.x-MariaDB…` en la cuenta vieja), `$B`, `$B@localhost` y la
+colación de la base (antes del 0.10, `latin1_swedish_ci`). Si la versión es menor que 10.5, se detiene (Django 5.2 no la admite).
 
-### 0.2 Subdominio y certificado — Manuel (panel), o el agente con OK si el panel tiene API (sin verificar)
+### 0.2 Dominio, subdominio y certificado — Manuel (panel), o el agente con OK si el panel tiene API (sin verificar)
 
-Panel → «Menu» → «Subdomain Management» → «ADD SUBDOMAIN»: en el campo «Subdomain» se escribe `kaptus` (el panel
-agrega `.ficli.nexsecure.cl`).
+Si `$D` es el dominio principal de la cuenta (`kaptussystem.com`), no hay subdominio que crear: basta con que el
+dominio resuelva al servidor. Si Manuel decide un subdominio: Panel → «Menu» → «Subdomain Management» → «ADD
+SUBDOMAIN», se escribe la primera parte (el panel agrega `.kaptussystem.com`).
 
-Certificado: en «SSL/TLS Certificates» no hay botón para pedirlo a mano. El certificado es automático (ACME) y no
-es comodín, así que el subdominio nuevo debería entrar solo. Se espera y se comprueba con el `curl` de abajo;
+Certificado: en la cuenta vieja, «SSL/TLS Certificates» no tenía botón para pedirlo a mano; el certificado era
+automático (ACME) y no comodín (en la cuenta nueva, por comprobar). La dirección nueva debería entrar sola. Se espera y se comprueba con el `curl` de abajo;
 mientras no dé `ssl=0`, no se sigue con lo que dependa de HTTPS.
 
 Comprobación (agente):
 
 ```bash
-curl -sS -o /dev/null -w '%{http_code} ssl=%{ssl_verify_result}\n' https://kaptus.ficli.nexsecure.cl/
+curl -sS -o /dev/null -w '%{http_code} ssl=%{ssl_verify_result}\n' https://$D/
 ```
 
 Salida esperada: `ssl=0`, que significa que el certificado es válido. El código HTTP puede ser cualquiera
 mientras no exista la app.
 
-Visto el 9-dic-2026: recién creado el subdominio, el DNS del Mac puede no resolverlo por un rato (caché negativa),
-aunque `dig +short @8.8.8.8 kaptus.ficli.nexsecure.cl` ya dé la IP. Mientras tanto se prueba con
-`curl --resolve kaptus.ficli.nexsecure.cl:443:<IP> …`. Si el certificado todavía no incluye el subdominio, el
+Visto el 9-dic-2026 en la cuenta vieja: recién creado un subdominio, el DNS del Mac puede no resolverlo por un rato
+(caché negativa), aunque `dig +short @8.8.8.8 $D` ya dé la IP. Mientras tanto se prueba con
+`curl --resolve $D:443:<IP> …`. Si el certificado todavía no incluye el subdominio, el
 servidor entrega el suyo (`CN=da006.servidoresph.com`) y `curl` da `ssl=1`: se espera y se vuelve a comprobar.
 
 ### 0.3 App del selector de Python — agente con OK, **sin variables en el panel**
 
-Python 3.12, raíz `kaptus-app`, URL `kaptus.ficli.nexsecure.cl/`, archivo de entrada `passenger_wsgi.py` y punto
+Python 3.13, raíz `kaptus-app`, URL `<D>/`, archivo de entrada `passenger_wsgi.py` y punto
 de entrada `application`. **No se carga ninguna variable de entorno en el panel**: los ajustes los lee
 `passenger_wsgi.py` desde `~/kaptus-app/.env`.
 
-Comando probado en este servidor el 9-dic-2026. **No lleva `--app-mode production`**: con esa opción el selector
+Comando probado en la cuenta vieja de este servidor el 9-dic-2026. **No lleva `--app-mode production`**: con esa opción el selector
 responde «option is requires only for interpreter nodejs» y no crea nada (para Python no aplica). Si falla, Manuel
 la crea en el panel («Setup Python App» → «CREATE APPLICATION») con los mismos valores. La salida se filtra para
 no mostrar nada más que el resultado:
 
 ```bash
-ssh ficli-hosting "cloudlinux-selector create --json --interpreter python --version 3.12 --app-root kaptus-app --domain kaptus.ficli.nexsecure.cl --app-uri / --startup-file passenger_wsgi.py --entry-point application 2>&1 | grep -o '\"result\": *\"[a-z]*\"'"
+ssh kaptus-hosting "cloudlinux-selector create --json --interpreter python --version 3.13 --app-root kaptus-app --domain $D --app-uri / --startup-file passenger_wsgi.py --entry-point application 2>&1 | grep -o '\"result\": *\"[a-z]*\"'"
 ```
 
 Salida esperada: `"result": "success"`.
@@ -120,11 +188,11 @@ Salida esperada: `"result": "success"`.
 Comprobación, sin `get --json`:
 
 ```bash
-ssh ficli-hosting "ls -a ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python -V"
+ssh kaptus-hosting "ls -a ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python -V"
 ```
 
 Salida esperada: la carpeta existe (el selector deja un `passenger_wsgi.py` de plantilla y las carpetas `tmp` y,
-a veces, `public`) y `Python 3.12.x`.
+a veces, `public`) y `Python 3.13.x`.
 
 ### 0.4 `~/kaptus-app/.env` — Manuel
 
@@ -133,7 +201,7 @@ desde que nace, y `cat >` no guarda el contenido en el historial. Lo pegado sí 
 una terminal propia (Terminal o iTerm), **no** en el panel Terminal de la app de Claude, que el agente puede leer:
 
 ```bash
-ssh -t ficli-hosting 'umask 077 && cat > ~/kaptus-app/.env'
+ssh -t kaptus-hosting 'umask 077 && cat > ~/kaptus-app/.env'
 ```
 
 Los nombres son los de `servidor/.env.example`. Así se llenan en producción:
@@ -147,11 +215,11 @@ Los nombres son los de `servidor/.env.example`. Así se llenan en producción:
 | `KAPTUS_ZONA` | `America/Santiago` |
 | `KAPTUS_ORIGENES` | `https://fuentessmanuel.github.io,https://diegonicolasmelo-cell.github.io`, o uno solo si P10 ya está decidido |
 | `KAPTUS_ENSAYO` | **vacío** (en producción `/_ensayo/*` no existe) |
-| `ALLOWED_HOSTS` | `kaptus.ficli.nexsecure.cl` |
-| `DATABASE_URL` | `mysql://ficli_kaptus:<clave url-encoded>@localhost/ficli_kaptus` (socket local) |
+| `ALLOWED_HOSTS` | `<D>` (el valor de `$D`) |
+| `DATABASE_URL` | `mysql://<B>:<clave url-encoded>@localhost/<B>` (socket local; `<B>` es el valor de `$B`) |
 | `KAPTUS_IP_CABECERA` | vacío al principio; se fija en «Comprobaciones de IP y HTTPS» |
 | `KAPTUS_HTTPS_CABECERA` | vacío al principio; se fija en «Comprobaciones de IP y HTTPS» |
-| `KAPTUS_URL_PUBLICA` | `https://kaptus.ficli.nexsecure.cl` (sin barra final) |
+| `KAPTUS_URL_PUBLICA` | `https://<D>` (sin barra final) |
 | `KAPTUS_RESPALDO_VOLCADO` | vacío (`mariadb-dump` está en `/usr/bin`, dentro del PATH del cron) |
 | `KAPTUS_RESPALDO_AGE` | `~/gestor-offsite/bin/age` |
 | `KAPTUS_RESPALDO_RCLONE` | `~/gestor-offsite/bin/rclone` |
@@ -173,7 +241,7 @@ read -rs L && printf '%s' "$L" | shasum -a 256 | cut -d' ' -f1; unset L
 Comprobación (agente). Solo se muestran los **nombres**, nunca los valores:
 
 ```bash
-ssh ficli-hosting "grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' ~/kaptus-app/.env | tr -d '=' | sort"
+ssh kaptus-hosting "grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' ~/kaptus-app/.env | tr -d '=' | sort"
 ```
 
 Salida esperada: la lista de nombres de arriba, sin repetidos. Se compara con
@@ -185,17 +253,17 @@ lo que tiene forma de nombre al inicio de la línea: una línea mal pegada no mu
 Antes de crearlo, se comprueba que no exista uno de otra app:
 
 ```bash
-ssh ficli-hosting 'test -e ~/.my.cnf && echo EXISTE || echo NO_EXISTE'
+ssh kaptus-hosting 'test -e ~/.my.cnf && echo EXISTE || echo NO_EXISTE'
 ```
 
 Salida esperada: `NO_EXISTE`. Si dice `EXISTE`, se detiene: no se pisa. En ese caso se usa otro archivo, p. ej.
 `~/kaptus-respaldo/my.cnf`, y su ruta va en `KAPTUS_RESPALDO_MYCNF`.
 
-Manuel, en su terminal, pega una sección `[client]` con `user=ficli_kaptus` y `password=…`, y termina con
+Manuel, en su terminal, pega una sección `[client]` con `user=<B>` y `password=…`, y termina con
 `Ctrl-D`:
 
 ```bash
-ssh -t ficli-hosting 'umask 077 && cat > ~/.my.cnf'
+ssh -t kaptus-hosting 'umask 077 && cat > ~/.my.cnf'
 ```
 
 ### 0.6 Llave pública de age — Manuel
@@ -204,11 +272,11 @@ La pareja de llaves se genera en el Mac según `RESTAURAR.md` («Preparación»)
 La pública no es secreta y el agente puede verla.
 
 ```bash
-ssh ficli-hosting "mkdir -p ~/kaptus-respaldo && chmod 700 ~/kaptus-respaldo"
+ssh kaptus-hosting "mkdir -p ~/kaptus-respaldo && chmod 700 ~/kaptus-respaldo"
 ```
 
 ```bash
-scp ~/kaptus-llave-publica.txt ficli-hosting:kaptus-respaldo/llave-publica.txt
+scp ~/kaptus-llave-publica.txt kaptus-hosting:kaptus-respaldo/llave-publica.txt
 ```
 
 **El PR de la llave fijada va antes del primer respaldo.** Manuel copia `~/kaptus-llave-publica.txt` a
@@ -219,7 +287,7 @@ con `--solo-local`).
 Comprobación (agente), una vez desplegado el código que trae la llave fijada:
 
 ```bash
-diff <(ssh ficli-hosting "grep '^age1' ~/kaptus-respaldo/llave-publica.txt") <(ssh ficli-hosting "grep '^age1' ~/kaptus-app/despliegue/kaptus-respaldo.age.pub") && echo IGUALES
+diff <(ssh kaptus-hosting "grep '^age1' ~/kaptus-respaldo/llave-publica.txt") <(ssh kaptus-hosting "grep '^age1' ~/kaptus-app/despliegue/kaptus-respaldo.age.pub") && echo IGUALES
 ```
 
 Salida esperada: `IGUALES`.
@@ -241,11 +309,11 @@ printf 'use_trash = false\n' >> ~/kaptus-rclone.conf && chmod 600 ~/kaptus-rclon
 ```
 
 ```bash
-scp ~/kaptus-rclone.conf ficli-hosting:kaptus-respaldo/rclone.conf
+scp ~/kaptus-rclone.conf kaptus-hosting:kaptus-respaldo/rclone.conf
 ```
 
 ```bash
-ssh ficli-hosting "chmod 600 ~/kaptus-respaldo/rclone.conf" && rm ~/kaptus-rclone.conf
+ssh kaptus-hosting "chmod 600 ~/kaptus-respaldo/rclone.conf" && rm ~/kaptus-rclone.conf
 ```
 
 El remoto del Mac, que sirve para el ensayo de restauración, se configura aparte, como dice `RESTAURAR.md`.
@@ -253,7 +321,7 @@ El remoto del Mac, que sirve para el ensayo de restauración, se configura apart
 Comprobación (agente). Se muestran los nombres de las secciones y la opción, sin el token:
 
 ```bash
-ssh ficli-hosting "grep -E '^\[|^use_trash' ~/kaptus-respaldo/rclone.conf"
+ssh kaptus-hosting "grep -E '^\[|^use_trash' ~/kaptus-respaldo/rclone.conf"
 ```
 
 Salida esperada: `[drive-kaptus]` y `use_trash = false`.
@@ -261,7 +329,7 @@ Salida esperada: `[drive-kaptus]` y `use_trash = false`.
 Crear la carpeta del remoto (agente con OK) y confirmar que el servidor llega a Drive:
 
 ```bash
-ssh ficli-hosting "~/gestor-offsite/bin/rclone --config ~/kaptus-respaldo/rclone.conf mkdir drive-kaptus:kaptus-respaldos && ~/gestor-offsite/bin/rclone --config ~/kaptus-respaldo/rclone.conf lsf drive-kaptus:kaptus-respaldos && echo LLEGA"
+ssh kaptus-hosting "~/gestor-offsite/bin/rclone --config ~/kaptus-respaldo/rclone.conf mkdir drive-kaptus:kaptus-respaldos && ~/gestor-offsite/bin/rclone --config ~/kaptus-respaldo/rclone.conf lsf drive-kaptus:kaptus-respaldos && echo LLEGA"
 ```
 
 Salida esperada: `LLEGA` (la carpeta está vacía).
@@ -269,7 +337,7 @@ Salida esperada: `LLEGA` (la carpeta está vacía).
 ### 0.8 Carpetas de datos — agente con OK
 
 ```bash
-ssh ficli-hosting "mkdir -p ~/kaptus-data/tmp ~/kaptus-data/predeploy ~/kaptus-data/paquetes && chmod 700 ~/kaptus-data ~/kaptus-data/tmp ~/kaptus-data/predeploy ~/kaptus-data/paquetes && stat -c '%a %n' ~/kaptus-data ~/kaptus-data/tmp ~/kaptus-data/predeploy ~/kaptus-data/paquetes"
+ssh kaptus-hosting "mkdir -p ~/kaptus-data/tmp ~/kaptus-data/predeploy ~/kaptus-data/paquetes && chmod 700 ~/kaptus-data ~/kaptus-data/tmp ~/kaptus-data/predeploy ~/kaptus-data/paquetes && stat -c '%a %n' ~/kaptus-data ~/kaptus-data/tmp ~/kaptus-data/predeploy ~/kaptus-data/paquetes"
 ```
 
 Salida esperada: cuatro líneas que empiezan con `700`.
@@ -277,15 +345,15 @@ Salida esperada: cuatro líneas que empiezan con `700`.
 ### 0.9 Permisos de los secretos — agente (sin ver el contenido)
 
 ```bash
-ssh ficli-hosting "stat -c '%a %n' ~/kaptus-app/.env ~/.my.cnf ~/kaptus-respaldo/rclone.conf"
+ssh kaptus-hosting "stat -c '%a %n' ~/kaptus-app/.env ~/.my.cnf ~/kaptus-respaldo/rclone.conf"
 ```
 
 Salida esperada:
 
 ```text
-600 /home/<usuario>/kaptus-app/.env
-600 /home/<usuario>/.my.cnf
-600 /home/<usuario>/kaptus-respaldo/rclone.conf
+600 /home/kaptus/kaptus-app/.env
+600 /home/kaptus/.my.cnf
+600 /home/kaptus/kaptus-respaldo/rclone.conf
 ```
 
 Si alguno no dice `600`, se detiene y Manuel lo corrige con `chmod 600`.
@@ -308,7 +376,7 @@ nunca se muestra.
 (a) Comprobación de solo lectura, la base no tiene tablas:
 
 ```bash
-ssh ficli-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf ficli_kaptus -N -e 'SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()'"
+ssh kaptus-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf $B -N -e 'SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()'"
 ```
 
 Salida esperada: `0`. Si sale otro número, se detiene: la base ya tiene tablas y el cambio no se hace a ciegas.
@@ -316,11 +384,11 @@ Salida esperada: `0`. Si sale otro número, se detiene: la base ya tiene tablas 
 (b) Con OK de Manuel, el cambio y su verificación:
 
 ```bash
-ssh ficli-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf ficli_kaptus -e 'ALTER DATABASE ficli_kaptus CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci'"
+ssh kaptus-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf $B -e 'ALTER DATABASE $B CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci'"
 ```
 
 ```bash
-ssh ficli-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf ficli_kaptus -N -e 'SELECT @@character_set_database, @@collation_database'"
+ssh kaptus-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf $B -N -e 'SELECT @@character_set_database, @@collation_database'"
 ```
 
 Salida esperada: `utf8mb4	utf8mb4_unicode_520_ci`. Si sale otra cosa, se detiene y no se corre el Paso 6.
@@ -371,10 +439,10 @@ Salida esperada: `0`. La única coincidencia permitida sería `.env.example`, qu
 en `~/kaptus-data/predeploy/`, sin subir ni rotar nada):
 
 ```bash
-ssh ficli-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py kaptus_respaldo --solo-local"
+ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py kaptus_respaldo --solo-local"
 ```
 
-Salida esperada: `Respaldo local: /home/<usuario>/kaptus-data/predeploy/AAAA-MM-DD_HHMMSS.sql.gz.age (N bytes cifrados).`
+Salida esperada: `Respaldo local: /home/kaptus/kaptus-data/predeploy/AAAA-MM-DD_HHMMSS.sql.gz.age (N bytes cifrados).`
 Si sale con error, se detiene: sin respaldo no se despliega.
 
 **En el primer despliegue se salta el 1a.** La base está vacía (sin tablas, no hay nada que respaldar), y
@@ -386,7 +454,7 @@ código instalado.
 volver atrás. Queda en una carpeta 700 y el archivo en 600):
 
 ```bash
-ssh ficli-hosting "umask 077 && tar --exclude=kaptus-app/.env -czf ~/kaptus-data/predeploy/codigo-$F.tar.gz -C ~ kaptus-app && ls -l ~/kaptus-data/predeploy/codigo-$F.tar.gz && tar -tzf ~/kaptus-data/predeploy/codigo-$F.tar.gz | grep -c '^kaptus-app/.env$' || true"
+ssh kaptus-hosting "umask 077 && tar --exclude=kaptus-app/.env -czf ~/kaptus-data/predeploy/codigo-$F.tar.gz -C ~ kaptus-app && ls -l ~/kaptus-data/predeploy/codigo-$F.tar.gz && tar -tzf ~/kaptus-data/predeploy/codigo-$F.tar.gz | grep -c '^kaptus-app/.env$' || true"
 ```
 
 Salida esperada: el archivo, con permisos `-rw-------` y tamaño mayor que 0, y `0` (el `.env` no va adentro).
@@ -399,7 +467,7 @@ Los demás respaldos tampoco llevan secretos en claro: la base va cifrada con ag
 ### Paso 2. Subir el paquete
 
 ```bash
-scp ~/kaptus-paquetes/kaptus-$C.tar.gz ~/kaptus-paquetes/kaptus-$C.tar.gz.sha256 ficli-hosting:kaptus-data/paquetes/
+scp ~/kaptus-paquetes/kaptus-$C.tar.gz ~/kaptus-paquetes/kaptus-$C.tar.gz.sha256 kaptus-hosting:kaptus-data/paquetes/
 ```
 
 Salida esperada: dos líneas de avance de `scp` al 100 %, sin errores.
@@ -407,7 +475,7 @@ Salida esperada: dos líneas de avance de `scp` al 100 %, sin errores.
 ### Paso 3. Comprobar la suma
 
 ```bash
-ssh ficli-hosting "cd ~/kaptus-data/paquetes && sha256sum -c kaptus-$C.tar.gz.sha256"
+ssh kaptus-hosting "cd ~/kaptus-data/paquetes && sha256sum -c kaptus-$C.tar.gz.sha256"
 ```
 
 Salida esperada: `kaptus-<C>.tar.gz: OK`. Cualquier otra cosa detiene el despliegue.
@@ -420,7 +488,7 @@ ni migraciones viejas que el commit nuevo ya no trae. El respaldo 1b permite vol
 **4a. Ver qué se va a borrar** (no borra nada):
 
 ```bash
-ssh ficli-hosting "find ~/kaptus-app -mindepth 1 -maxdepth 1 ! -name .env ! -name tmp ! -name public ! -name '*.log' -print"
+ssh kaptus-hosting "find ~/kaptus-app -mindepth 1 -maxdepth 1 ! -name .env ! -name tmp ! -name public ! -name '*.log' -print"
 ```
 
 Salida esperada: solo código de la versión anterior (`manage.py`, `passenger_wsgi.py`, `kaptus`, `tens`,
@@ -431,15 +499,15 @@ detiene.
 **4b. Borrar y extraer:**
 
 ```bash
-ssh ficli-hosting "find ~/kaptus-app -mindepth 1 -maxdepth 1 ! -name .env ! -name tmp ! -name public ! -name '*.log' -exec rm -rf {} + && tar -xzf ~/kaptus-data/paquetes/kaptus-$C.tar.gz -C ~/kaptus-app --strip-components=1 && cat ~/kaptus-app/VERSION && stat -c '%a %n' ~/kaptus-app/.env"
+ssh kaptus-hosting "find ~/kaptus-app -mindepth 1 -maxdepth 1 ! -name .env ! -name tmp ! -name public ! -name '*.log' -exec rm -rf {} + && tar -xzf ~/kaptus-data/paquetes/kaptus-$C.tar.gz -C ~/kaptus-app --strip-components=1 && cat ~/kaptus-app/VERSION && stat -c '%a %n' ~/kaptus-app/.env"
 ```
 
-Salida esperada: `<C>` y `600 /home/<usuario>/kaptus-app/.env`.
+Salida esperada: `<C>` y `600 /home/kaptus/kaptus-app/.env`.
 
 ### Paso 5. Dependencias en el virtualenv del selector
 
 ```bash
-ssh ficli-hosting 'MYSQLCLIENT_CFLAGS="$(mysql_config --cflags)" MYSQLCLIENT_LDFLAGS="-L/usr/lib64 -Wl,-rpath,/usr/lib64 -lmariadb" ~/virtualenv/kaptus-app/3.12/bin/pip install -q -r ~/kaptus-app/requirements.txt && ~/virtualenv/kaptus-app/3.12/bin/pip check'
+ssh kaptus-hosting 'MYSQLCLIENT_CFLAGS="$(mysql_config --cflags)" MYSQLCLIENT_LDFLAGS="-L/usr/lib64 -Wl,-rpath,/usr/lib64 -lmariadb" ~/virtualenv/kaptus-app/3.13/bin/pip install -q -r ~/kaptus-app/requirements.txt && ~/virtualenv/kaptus-app/3.13/bin/pip check'
 ```
 
 Salida esperada: `No broken requirements found.` La primera vez compila `mysqlclient`, que tarda. Las dos variables
@@ -455,7 +523,7 @@ tablas con `decimal.InvalidOperation: [<class 'decimal.ConversionSyntax'>]`. Con
 del módulo y vale igual para Passenger, el cron y SSH. Comprobación (solo lectura):
 
 ```bash
-ssh ficli-hosting 'ldd ~/virtualenv/kaptus-app/3.12/lib64/python3.12/site-packages/MySQLdb/_mysql*.so | grep libmariadb'
+ssh kaptus-hosting 'ldd ~/virtualenv/kaptus-app/3.13/lib64/python3.13/site-packages/MySQLdb/_mysql*.so | grep libmariadb'
 ```
 
 Salida esperada: `libmariadb.so.3 => /usr/lib64/libmariadb.so.3`. Si dice `mysqlclient-compat`, se detiene y se
@@ -466,7 +534,7 @@ muestra `pip show mysqlclient`.
 ### Paso 6. Migraciones y chequeo de despliegue
 
 ```bash
-ssh ficli-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py migrate --noinput"
+ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py migrate --noinput"
 ```
 
 Salida esperada: en el primer despliegue, una lista de `Applying … OK` que termina en
@@ -483,18 +551,18 @@ cualquiera de los dos si basta con eso, borrando la tabla a medias con OK de Man
 Comprobación de solo lectura después del `migrate`, ninguna tabla fuera de `utf8mb4`:
 
 ```bash
-ssh ficli-hosting "n=\$(mariadb --defaults-extra-file=\$HOME/.my.cnf ficli_kaptus -N -e \"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_COLLATION NOT LIKE 'utf8mb4%'\") && test \"\$n\" = 0 && echo SIN_TABLAS_FUERA_DE_UTF8MB4 || { echo \"DETENER: \$n tablas fuera de utf8mb4\"; mariadb --defaults-extra-file=\$HOME/.my.cnf ficli_kaptus -N -e \"SELECT TABLE_NAME, TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_COLLATION NOT LIKE 'utf8mb4%'\"; false; }"
+ssh kaptus-hosting "n=\$(mariadb --defaults-extra-file=\$HOME/.my.cnf $B -N -e \"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_COLLATION NOT LIKE 'utf8mb4%'\") && test \"\$n\" = 0 && echo SIN_TABLAS_FUERA_DE_UTF8MB4 || { echo \"DETENER: \$n tablas fuera de utf8mb4\"; mariadb --defaults-extra-file=\$HOME/.my.cnf $B -N -e \"SELECT TABLE_NAME, TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_COLLATION NOT LIKE 'utf8mb4%'\"; false; }"
 ```
 
 Salida esperada: `SIN_TABLAS_FUERA_DE_UTF8MB4`. Si dice `DETENER`, lista las tablas, sale con error y se detiene el
 despliegue.
 
 ```bash
-ssh ficli-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py check --deploy"
+ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py check --deploy"
 ```
 
 Salida esperada: **solo** estos dos avisos, que son deliberados (HSTS sin subdominios ni lista de precarga, para
-no forzar HTTPS en otros subdominios de `ficli.nexsecure.cl`):
+no forzar HTTPS en otros subdominios de `kaptussystem.com`):
 
 ```text
 ?: (security.W005) You have not set the SECURE_HSTS_INCLUDE_SUBDOMAINS setting to True. …
@@ -507,7 +575,7 @@ Cualquier otro aviso o error (`ImproperlyConfigured`, `security.W0xx` distinto) 
 ### Paso 7. Reiniciar la app
 
 ```bash
-ssh ficli-hosting "mkdir -p ~/kaptus-app/tmp && touch ~/kaptus-app/tmp/restart.txt && ls -l ~/kaptus-app/tmp/restart.txt"
+ssh kaptus-hosting "mkdir -p ~/kaptus-app/tmp && touch ~/kaptus-app/tmp/restart.txt && ls -l ~/kaptus-app/tmp/restart.txt"
 ```
 
 Salida esperada: el archivo, con la hora de ahora.
@@ -515,7 +583,7 @@ Salida esperada: el archivo, con la hora de ahora.
 ### Paso 8. Salud con la versión nueva
 
 ```bash
-curl -sS https://kaptus.ficli.nexsecure.cl/salud
+curl -sS https://$D/salud
 ```
 
 Salida esperada (las horas varían):
@@ -529,7 +597,7 @@ Salida esperada (las horas varían):
 Si `/salud` responde `301` hacia sí misma (o `curl` informa un bucle de redirección), también se detiene: es el bucle
 de HTTPS descrito en [Comprobaciones de IP y HTTPS](#comprobaciones-de-ip-y-https-kaptus_ip_cabecera-kaptus_https_cabecera).
 Manuel ajusta `KAPTUS_HTTPS_CABECERA` en el `.env` (el agente no lo toca), se reinicia (Paso 7) y se repite este paso. Si hay logs de
-Passenger, se miran sin mostrar el `.env`: `ssh ficli-hosting "ls -l ~/kaptus-app/*.log && tail -50 ~/kaptus-app/stderr.log"`.
+Passenger, se miran sin mostrar el `.env`: `ssh kaptus-hosting "ls -l ~/kaptus-app/*.log && tail -50 ~/kaptus-app/stderr.log"`.
 El nombre del log **no se verificó**.
 
 ### Paso 9. Comprobar el efecto prometido
@@ -538,7 +606,7 @@ Se mira en producción lo que el cambio prometía: la pantalla, la respuesta o e
 pueda ver se dice como tal en el informe. En el **primer despliegue**, el efecto prometido es este:
 
 ```bash
-curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://kaptus.ficli.nexsecure.cl/coordinacion/entrar
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://$D/coordinacion/entrar
 ```
 
 Salida esperada: `200 ` (sin redirección). Además, se pasan las «Comprobaciones de IP y HTTPS» de más abajo.
@@ -546,7 +614,7 @@ Salida esperada: `200 ` (sin redirección). Además, se pasan las «Comprobacion
 **Al cerrar:**
 
 ```bash
-ssh ficli-hosting "rm -f ~/kaptus-data/paquetes/kaptus-$C.tar.gz ~/kaptus-data/paquetes/kaptus-$C.tar.gz.sha256" && rm -f ~/kaptus-paquetes/kaptus-$C.tar.gz ~/kaptus-paquetes/kaptus-$C.tar.gz.sha256
+ssh kaptus-hosting "rm -f ~/kaptus-data/paquetes/kaptus-$C.tar.gz ~/kaptus-data/paquetes/kaptus-$C.tar.gz.sha256" && rm -f ~/kaptus-paquetes/kaptus-$C.tar.gz ~/kaptus-paquetes/kaptus-$C.tar.gz.sha256
 ```
 
 Los respaldos de `~/kaptus-data/predeploy/` se conservan (la base va cifrada). El estado se informa con exactitud:
@@ -564,14 +632,14 @@ atrás** (el código; la base y las migraciones, solo con su OK).
 Se define y se comprueba en el Mac:
 
 ```bash
-T=/home/<usuario>/kaptus-data/predeploy/codigo-<fecha anotada>.tar.gz; echo "$T"
+T=/home/kaptus/kaptus-data/predeploy/codigo-<fecha anotada>.tar.gz; echo "$T"
 ```
 
 Primero se comprueba el tar, **sin borrar nada**. Si esto no imprime `TAR_OK`, se detiene: sin un tar legible no
 se borra el código actual.
 
 ```bash
-ssh ficli-hosting "test -s '$T' && tar -tzf '$T' >/dev/null && tar -tzf '$T' | grep -qx 'kaptus-app/manage.py' && echo TAR_OK"
+ssh kaptus-hosting "test -s '$T' && tar -tzf '$T' >/dev/null && tar -tzf '$T' | grep -qx 'kaptus-app/manage.py' && echo TAR_OK"
 ```
 
 Salida esperada: `TAR_OK`. Si falta `kaptus-app/manage.py`, el tar es del **primer despliegue** (solo la plantilla
@@ -581,17 +649,17 @@ Manuel y la app queda como está (o, con su OK, se detiene con `cloudlinux-selec
 Recién con `TAR_OK`, borrar y extraer (la comprobación se repite en la misma línea, por si acaso):
 
 ```bash
-ssh ficli-hosting "test -s '$T' && tar -tzf '$T' >/dev/null && find ~/kaptus-app -mindepth 1 -maxdepth 1 ! -name .env ! -name tmp ! -name public ! -name '*.log' -exec rm -rf {} + && tar -xzf '$T' -C ~ --exclude=kaptus-app/.env && cat ~/kaptus-app/VERSION && stat -c '%a %n' ~/kaptus-app/.env"
+ssh kaptus-hosting "test -s '$T' && tar -tzf '$T' >/dev/null && find ~/kaptus-app -mindepth 1 -maxdepth 1 ! -name .env ! -name tmp ! -name public ! -name '*.log' -exec rm -rf {} + && tar -xzf '$T' -C ~ --exclude=kaptus-app/.env && cat ~/kaptus-app/VERSION && stat -c '%a %n' ~/kaptus-app/.env"
 ```
 
-Salida esperada: el commit corto de la versión anterior y `600 /home/<usuario>/kaptus-app/.env`.
+Salida esperada: el commit corto de la versión anterior y `600 /home/kaptus/kaptus-app/.env`.
 
 ```bash
-ssh ficli-hosting "~/virtualenv/kaptus-app/3.12/bin/pip install -q -r ~/kaptus-app/requirements.txt && touch ~/kaptus-app/tmp/restart.txt"
+ssh kaptus-hosting "~/virtualenv/kaptus-app/3.13/bin/pip install -q -r ~/kaptus-app/requirements.txt && touch ~/kaptus-app/tmp/restart.txt"
 ```
 
 ```bash
-curl -sS https://kaptus.ficli.nexsecure.cl/salud
+curl -sS https://$D/salud
 ```
 
 Salida esperada: `version` igual a la versión anterior y `ok: true`.
@@ -601,7 +669,7 @@ nuevo. Revertirla (`manage.py migrate tens <anterior>`) cambia datos en la base 
 Manuel. Si no hay OK, se informa el estado exacto y se espera.
 
 **Base.** Se restaura **solo con el OK explícito de Manuel**, y antes se ensaya sobre una copia siguiendo
-`RESTAURAR.md` (opción A en el Mac, u opción B en una base `ficli_kaptus_ensayo` con un usuario propio). El
+`RESTAURAR.md` (opción A en el Mac, u opción B en una base `kaptus_ensayo` con un usuario propio). El
 respaldo que se usa es el del Paso 1a (`~/kaptus-data/predeploy/AAAA-MM-DD_HHMMSS.sql.gz.age`, se baja con `scp`
 y se descifra en el Mac, donde está la llave privada). Si el ensayo falla, ese respaldo no toca producción. La
 carga sobre la base viva se hace después de un nuevo OK, con el comando que se acuerde en el chat. Al terminar se
@@ -612,26 +680,27 @@ borran las copias descifradas.
 ## Instalación del crontab (portón: OK de Manuel)
 
 Se agregan las 3 tareas de `despliegue/crontab.txt` (ya están en `~/kaptus-app/despliegue/crontab.txt` después
-de desplegar). Las líneas de Kaironda, `CRON_TZ` y `MAILTO` no se tocan. El crontab nunca se imprime entero en el
+de desplegar). Las líneas que ya tenga la cuenta (`$P` tareas en el 0.0), `CRON_TZ` y `MAILTO` no se tocan. El crontab nunca se imprime entero en el
 chat, porque trae el correo del `MAILTO`.
 
 Los conteos que siguen cuentan **tareas** (líneas que empiezan con un horario o con `@`), no variables ni
 comentarios. Se imprimen solo números.
 
-**1. Respaldo del crontab actual y piso de tareas.** Hoy hay 6 tareas de Kaironda; si el respaldo trae menos de
-6 tareas (por ejemplo, un `crontab -l` vacío sin error), el comando sale con error y **se detiene**: instalar
-encima borraría las tareas de Kaironda.
+**1. Respaldo del crontab actual y piso de tareas.** El piso es `$P`, las tareas que el 0.0 contó en la cuenta
+(en la cuenta vieja eran las 6 de Kaironda; en la cuenta nueva se espera 0). Si el respaldo trae menos de `$P`
+tareas (por ejemplo, un `crontab -l` vacío por error), el comando sale con error y **se detiene**: instalar encima
+borraría esas tareas. Una cuenta sin crontab hace fallar `crontab -l`; por eso se toma como vacío y manda el piso.
 
 ```bash
-ssh ficli-hosting "umask 077 && crontab -l > ~/kaptus-data/crontab-antes-$F.txt && N=\$(grep -cE '^[[:space:]]*([0-9*@])' ~/kaptus-data/crontab-antes-$F.txt) && echo tareas_antes=\$N && test \$N -ge 6 && echo PISO_OK"
+ssh kaptus-hosting "umask 077 && (crontab -l 2>/dev/null || true) > ~/kaptus-data/crontab-antes-$F.txt && N=\$(grep -cE '^[[:space:]]*([0-9*@])' ~/kaptus-data/crontab-antes-$F.txt || true) && echo tareas_antes=\$N && test \$N -ge $P && echo PISO_OK"
 ```
 
-Salida esperada: `tareas_antes=6` (o el número que tenga hoy, nunca menos de 6) y `PISO_OK`. Se anota el número.
+Salida esperada: `tareas_antes=<P>` (o el número que tenga hoy, nunca menos de `$P`) y `PISO_OK`. Se anota el número.
 
 **2. Comprobar que Kaptus no está ya:**
 
 ```bash
-ssh ficli-hosting "grep -c 'kaptus_' ~/kaptus-data/crontab-antes-$F.txt || true"
+ssh kaptus-hosting "grep -c 'kaptus_' ~/kaptus-data/crontab-antes-$F.txt || true"
 ```
 
 Salida esperada: `0`. Si da más que `0`, se detiene: ya hay tareas de Kaptus, y agregarlas otra vez las
@@ -640,7 +709,7 @@ duplicaría.
 **3. Agregar:**
 
 ```bash
-ssh ficli-hosting "(cat ~/kaptus-data/crontab-antes-$F.txt; cat ~/kaptus-app/despliegue/crontab.txt) | crontab -"
+ssh kaptus-hosting "(cat ~/kaptus-data/crontab-antes-$F.txt; cat ~/kaptus-app/despliegue/crontab.txt) | crontab -"
 ```
 
 Salida esperada: nada.
@@ -649,7 +718,7 @@ Salida esperada: nada.
 y cada tarea de Kaptus tiene que estar una sola vez:
 
 ```bash
-ssh ficli-hosting "crontab -l > ~/kaptus-data/crontab-despues-$F.txt && chmod 600 ~/kaptus-data/crontab-despues-$F.txt && echo otras_antes=\$(grep -E '^[[:space:]]*([0-9*@])' ~/kaptus-data/crontab-antes-$F.txt | grep -vc 'kaptus_') otras_despues=\$(grep -E '^[[:space:]]*([0-9*@])' ~/kaptus-data/crontab-despues-$F.txt | grep -vc 'kaptus_') && for t in kaptus_minuto kaptus_noche kaptus_respaldo; do echo \$t=\$(grep -E '^[[:space:]]*([0-9*@])' ~/kaptus-data/crontab-despues-$F.txt | grep -c \$t); done"
+ssh kaptus-hosting "crontab -l > ~/kaptus-data/crontab-despues-$F.txt && chmod 600 ~/kaptus-data/crontab-despues-$F.txt && echo otras_antes=\$(grep -E '^[[:space:]]*([0-9*@])' ~/kaptus-data/crontab-antes-$F.txt | grep -vc 'kaptus_') otras_despues=\$(grep -E '^[[:space:]]*([0-9*@])' ~/kaptus-data/crontab-despues-$F.txt | grep -vc 'kaptus_') && for t in kaptus_minuto kaptus_noche kaptus_respaldo; do echo \$t=\$(grep -E '^[[:space:]]*([0-9*@])' ~/kaptus-data/crontab-despues-$F.txt | grep -c \$t); done"
 ```
 
 Salida esperada: `otras_antes=N otras_despues=N` con el **mismo** N que `tareas_antes`, y `kaptus_minuto=1`,
@@ -658,7 +727,7 @@ duplicada) detiene el guion: se avisa a Manuel y después se vuelve atrás con
 `crontab ~/kaptus-data/crontab-antes-$F.txt`.
 
 ```bash
-ssh ficli-hosting "diff ~/kaptus-data/crontab-antes-$F.txt ~/kaptus-data/crontab-despues-$F.txt"
+ssh kaptus-hosting "diff ~/kaptus-data/crontab-antes-$F.txt ~/kaptus-data/crontab-despues-$F.txt"
 ```
 
 Salida esperada: solo líneas `>` con el contenido de `crontab.txt` (comentarios y las 3 tareas `kaptus_minuto`,
@@ -668,7 +737,7 @@ vuelve atrás con `crontab ~/kaptus-data/crontab-antes-$F.txt`.
 **5. El minuto corre:** a los 2 minutos,
 
 ```bash
-ssh ficli-hosting "tail -5 ~/kaptus-data/cron.log; ls -l ~/kaptus-data/cron.log"
+ssh kaptus-hosting "tail -5 ~/kaptus-data/cron.log; ls -l ~/kaptus-data/cron.log"
 ```
 
 Salida esperada: el log existe y no trae un `Traceback`. `kaptus_respaldo` corre a las 03:45 y necesita la llave
@@ -685,21 +754,21 @@ dos variables empiezan vacías en `.env`. Si hay que fijarlas, **lo hace Manuel*
 ### HTTPS sin bucle de redirección
 
 ```bash
-curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://kaptus.ficli.nexsecure.cl/coordinacion/entrar
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://$D/coordinacion/entrar
 ```
 
-Salida esperada: `200 `. Si sale `301 https://kaptus.ficli.nexsecure.cl/coordinacion/entrar`, la misma dirección
+Salida esperada: `200 `. Si sale `301 https://$D/coordinacion/entrar`, la misma dirección
 por HTTPS, es un bucle: Django no ve que la petición llegó cifrada. Manuel pone
 `KAPTUS_HTTPS_CABECERA=HTTP_X_FORWARDED_PROTO=https`, se reinicia y se repite.
 
 ```bash
-curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' http://kaptus.ficli.nexsecure.cl/salud
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' http://$D/salud
 ```
 
-Salida esperada: `301 https://kaptus.ficli.nexsecure.cl/salud`. HTTP tiene que mandar a HTTPS.
+Salida esperada: `301 https://$D/salud`. HTTP tiene que mandar a HTTPS.
 
 ```bash
-curl -sSI https://kaptus.ficli.nexsecure.cl/salud | grep -i '^strict-transport-security'
+curl -sSI https://$D/salud | grep -i '^strict-transport-security'
 ```
 
 Salida esperada: `strict-transport-security: max-age=31536000`. Django lo manda solo si ve HTTPS.
@@ -710,7 +779,7 @@ Toda petición a la API cuenta una fila `p:o:<origen>` en `Intento`, con el mism
 `limite`. Se manda una petición desde el Mac de Manuel (responde `LLAVE`, no cambia nada):
 
 ```bash
-curl -sS -X POST https://kaptus.ficli.nexsecure.cl/ -H 'Content-Type: text/plain' -d '{}'
+curl -sS -X POST https://$D/ -H 'Content-Type: text/plain' -d '{}'
 ```
 
 Salida esperada: `{"ok": false, "error": "LLAVE"}`, o la forma equivalente.
@@ -718,7 +787,7 @@ Salida esperada: `{"ok": false, "error": "LLAVE"}`, o la forma equivalente.
 Lectura de solo lectura de los orígenes de los últimos 5 minutos:
 
 ```bash
-ssh ficli-hosting 'cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py shell -c "from datetime import timedelta; from django.utils import timezone; from tens.models import Intento; print(sorted(set(Intento.objects.filter(clave__startswith=\"p:o:\", en__gte=timezone.now() - timedelta(minutes=5)).values_list(\"clave\", flat=True))))"'
+ssh kaptus-hosting 'cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py shell -c "from datetime import timedelta; from django.utils import timezone; from tens.models import Intento; print(sorted(set(Intento.objects.filter(clave__startswith=\"p:o:\", en__gte=timezone.now() - timedelta(minutes=5)).values_list(\"clave\", flat=True))))"'
 ```
 
 Salida esperada: `['p:o:<IP pública del Mac de Manuel>']`, la misma que muestra su router o
@@ -728,7 +797,7 @@ de LiteSpeed. En ese caso Manuel pone `KAPTUS_IP_CABECERA=X-Forwarded-For`, se r
 **Con la cabecera puesta, prueba de falsificación** (foco 3: nadie debe poder elegir su origen):
 
 ```bash
-curl -sS -X POST https://kaptus.ficli.nexsecure.cl/ -H 'Content-Type: text/plain' -H 'X-Forwarded-For: 203.0.113.7' -d '{}'
+curl -sS -X POST https://$D/ -H 'Content-Type: text/plain' -H 'X-Forwarded-For: 203.0.113.7' -d '{}'
 ```
 
 Se repite la lectura de arriba. Salida esperada: sigue apareciendo **solo** la IP real del Mac, nunca
@@ -748,20 +817,20 @@ enlace con el token de invitación, y no debe quedar en un chat, un PR ni un reg
 Su cuenta (pide la contraseña dos veces y muestra el QR, que escanea con su app de autenticación):
 
 ```bash
-ssh -t ficli-hosting 'cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py kaptus_coordinacion_crear --correo <el de Manuel>'
+ssh -t kaptus-hosting 'cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py kaptus_coordinacion_crear --correo <el de Manuel>'
 ```
 
 La de Diego (imprime un enlace de un solo uso que vence en 24 h). Manuel se lo hace llegar a Diego por un canal
 privado. Diego pone su contraseña y escanea **su** QR antes de que venza:
 
 ```bash
-ssh -t ficli-hosting 'cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py kaptus_coordinacion_crear --correo <el de Diego> --invitar'
+ssh -t kaptus-hosting 'cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py kaptus_coordinacion_crear --correo <el de Diego> --invitar'
 ```
 
 Verificación (agente, solo lectura, solo conteos):
 
 ```bash
-ssh ficli-hosting 'cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py shell -c "from django.contrib.auth import get_user_model; from django_otp.plugins.otp_totp.models import TOTPDevice; us = [u for u in get_user_model().objects.filter(is_active=True) if u.has_perm(\"tens.administrar\")]; print(\"con_permiso\", len(us)); print(\"con_totp_confirmado\", sum(1 for u in us if TOTPDevice.objects.filter(user=u, confirmed=True).exists()))"'
+ssh kaptus-hosting 'cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py shell -c "from django.contrib.auth import get_user_model; from django_otp.plugins.otp_totp.models import TOTPDevice; us = [u for u in get_user_model().objects.filter(is_active=True) if u.has_perm(\"tens.administrar\")]; print(\"con_permiso\", len(us)); print(\"con_totp_confirmado\", sum(1 for u in us if TOTPDevice.objects.filter(user=u, confirmed=True).exists()))"'
 ```
 
 Salida esperada, cuando Diego ya terminó:
@@ -793,7 +862,7 @@ manda otro correo. No guarda datos de pacientes.
    - `backend/kaptus-vigia/appsscript.json`
    Guardar.
 5. **Configuración del proyecto → Propiedades del script → Agregar propiedad**: `URL_SALUD` =
-   `https://kaptus.ficli.nexsecure.cl/salud`, **sin barra final** (una redirección cuenta como caída).
+   `https://$D/salud`, **sin barra final** (una redirección cuenta como caída).
 6. En el editor, elegir la función `instalarDisparador` → **Ejecutar** → autorizar con la cuenta de Manuel. Pide
    la planilla actual, conexiones externas, enviar correo como él, disparadores y su correo. Se ejecuta una sola
    vez; si se corre de nuevo, no duplica el disparador.
@@ -806,7 +875,7 @@ manda otro correo. No guarda datos de pacientes.
 
 ### Paso 8. Un control de ensayo, de punta a punta
 
-Manuel, desde `https://kaptus.ficli.nexsecure.cl/coordinacion/` (con su cuenta y su segundo factor), da de alta
+Manuel, desde `https://$D/coordinacion/` (con su cuenta y su segundo factor), da de alta
 su persona de ensayo, emite un código y carga el **censo de ensayo**. No entra ningún dato real.
 
 Después, en un **teléfono real** (ver «Solo en dispositivo real»), configura la app con el enlace al servidor
@@ -815,7 +884,7 @@ nuevo, la activa y anota un control.
 Comprobación (agente, solo lectura, solo el conteo, sin campos):
 
 ```bash
-ssh ficli-hosting 'cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py shell -c "from datetime import datetime, time, timedelta; from zoneinfo import ZoneInfo; from django.utils import timezone; from tens.models import Registro; z = ZoneInfo(\"America/Santiago\"); hoy = timezone.now().astimezone(z).date(); d = datetime.combine(hoy, time.min, tzinfo=z); print(\"registros_hoy_sin_revisar\", Registro.objects.filter(revisar=False, recibido_en__gte=d, recibido_en__lt=d + timedelta(days=1)).count())"'
+ssh kaptus-hosting 'cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py shell -c "from datetime import datetime, time, timedelta; from zoneinfo import ZoneInfo; from django.utils import timezone; from tens.models import Registro; z = ZoneInfo(\"America/Santiago\"); hoy = timezone.now().astimezone(z).date(); d = datetime.combine(hoy, time.min, tzinfo=z); print(\"registros_hoy_sin_revisar\", Registro.objects.filter(revisar=False, recibido_en__gte=d, recibido_en__lt=d + timedelta(days=1)).count())"'
 ```
 
 Salida esperada: `registros_hoy_sin_revisar 1` o más.
@@ -825,18 +894,18 @@ Salida esperada: `registros_hoy_sin_revisar 1` o más.
 Con la llave fijada (0.6) ya desplegada, el agente corre el respaldo a mano:
 
 ```bash
-ssh ficli-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py kaptus_respaldo"
+ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py kaptus_respaldo"
 ```
 
 Salida esperada: `Respaldo: diarios/AAAA-MM-DD.sql.gz.age (N bytes cifrados), mensual sí, 0 archivos rotados.`
 (el primero del mes sube también el mensual), con código de salida 0.
 
 ```bash
-ssh ficli-hosting "~/gestor-offsite/bin/rclone --config ~/kaptus-respaldo/rclone.conf lsf drive-kaptus:kaptus-respaldos/diarios"
+ssh kaptus-hosting "~/gestor-offsite/bin/rclone --config ~/kaptus-respaldo/rclone.conf lsf drive-kaptus:kaptus-respaldos/diarios"
 ```
 
 Salida esperada: `AAAA-MM-DD.huella.json` y `AAAA-MM-DD.sql.gz.age`. Además, `curl -sS
-https://kaptus.ficli.nexsecure.cl/salud` muestra `respaldoEn` con la hora del respaldo.
+https://$D/salud` muestra `respaldoEn` con la hora del respaldo.
 
 Manuel hace el ensayo completo de `RESTAURAR.md` en su Mac: la huella restaurada tiene que coincidir
 (`HUELLA IGUAL`). Al terminar se borran las copias descifradas (paso 6 de `RESTAURAR.md`). Hasta que el ensayo dé
@@ -845,21 +914,21 @@ Manuel hace el ensayo completo de `RESTAURAR.md` en su Mac: la huella restaurada
 ### Paso 10. El vigía detecta una caída (portón: OK de Manuel para detener la app)
 
 Con el vigía instalado y una fila en «Sondas», se detiene la app a propósito unos 12 minutos (dos sondas fallidas
-seguidas, más margen). La sintaxis **no se verificó** en este servidor; si falla, Manuel la detiene desde el panel:
+seguidas, más margen). La sintaxis **no se verificó** en este servidor (ni en la cuenta vieja ni en la nueva); si falla, Manuel la detiene desde el panel:
 
 ```bash
-ssh ficli-hosting "cloudlinux-selector stop --json --interpreter python --app-root kaptus-app 2>&1 | grep -o '\"result\": *\"[a-z]*\"'"
+ssh kaptus-hosting "cloudlinux-selector stop --json --interpreter python --app-root kaptus-app 2>&1 | grep -o '\"result\": *\"[a-z]*\"'"
 ```
 
 Salida esperada: `"result": "success"`, y `curl -sS -o /dev/null -w '%{http_code}\n'
-https://kaptus.ficli.nexsecure.cl/salud` deja de dar `200`. A los 12 minutos:
+https://$D/salud` deja de dar `200`. A los 12 minutos:
 
 ```bash
-ssh ficli-hosting "cloudlinux-selector start --json --interpreter python --app-root kaptus-app 2>&1 | grep -o '\"result\": *\"[a-z]*\"'"
+ssh kaptus-hosting "cloudlinux-selector start --json --interpreter python --app-root kaptus-app 2>&1 | grep -o '\"result\": *\"[a-z]*\"'"
 ```
 
 ```bash
-curl -sS https://kaptus.ficli.nexsecure.cl/salud
+curl -sS https://$D/salud
 ```
 
 Salida esperada: `ok: true` otra vez. En la planilla tiene que quedar una fila en «Caídas», con inicio, fin y
@@ -879,3 +948,22 @@ los haga:
 - [ ] **Paso 9:** el ensayo de `RESTAURAR.md`. Requiere el Mac de Manuel con la llave privada.
 - [ ] **Paso 10:** ver la fila de «Caídas» en la planilla y que lleguen los dos correos. Requiere la cuenta de
   Google de Manuel.
+
+---
+
+## Cambio de la dirección de la app (cuando el host nuevo responda)
+
+Hoy Kaptus TENS publicado sigue hablando con el servidor de la cuenta vieja (`kaptus.ficli.nexsecure.cl`). Esa
+dirección **no se cambia** hasta que el host nuevo pase este guion completo (Paso 8 con `ok: true`, Paso 9 y las
+«Comprobaciones de IP y HTTPS»): cambiarla antes rompería la app en producción. Ese día, en un PR propio:
+
+1. `src/datos/servidorJson.ts`, línea 40: `export const HOST_DJANGO = "kaptus.ficli.nexsecure.cl";` → el valor de
+   `$D`. Es el **único** lugar del código de la app donde vive el host; la lista de destinos permitidos y las
+   pruebas lo toman de ahí.
+2. `public/servidor.json`, línea 5 (`direcciones.django`): la misma dirección, `https://<D>/movil/exec`. Si no
+   coincide con la constante, la app rechaza el archivo entero (ver `servidor/LEEME.md`, «servidor.json»).
+3. `src/datos/servidorJson.test.ts`, línea 60: el valor fijado a propósito en la prueba «la dirección de Django no
+   cambió». `npm run check` tiene que pasar con los tres cambios juntos.
+4. La propiedad `URL_SALUD` del vigía (Apps Script, paso 5 de «Instalación del vigía») pasa a `https://<D>/salud`.
+
+`usar` en `public/servidor.json` sigue en `"enlace"` hasta el corte; pasarlo a `"django"` es otra decisión, aparte.

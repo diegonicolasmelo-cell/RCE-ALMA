@@ -1,5 +1,11 @@
 # Servidor Kaptus · Etapa 2 (principal publicado en DirectAdmin, coordinación y respaldos) — plan de implementación
 
+> **Cambio de destino (11-dic-2026, decisión de Manuel):** el servidor Django (Kaptus y todo el RCE) se despliega en
+> la cuenta DirectAdmin nueva **`kaptus`** (dominio `kaptussystem.com`, alias SSH `kaptus-hosting`, `/home/kaptus`,
+> mismo servidor `da006.servidoresph.com`, Python 3.13). Lo que este documento cuenta como comprobado en la cuenta
+> FICLI (alias de SSH viejo, `kaptus.ficli.nexsecure.cl`) queda como registro de lo que se vio ese día; los pasos y
+> nombres que siguen vigentes están en `servidor/despliegue/GUION.md` («Valores del host nuevo»).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Estado:** borrador para aprobación de Manuel (8-dic-2026). Nada de este plan se ha implementado ni desplegado.
@@ -168,7 +174,8 @@ antes de seguir. PyMySQL no sirve: Django 5.2 rechaza su versión simulada de `m
 
 - [x] **Paso 3: preguntas que solo Manuel responde** (respondidas el 9-dic-2026)
 
-1. **Dirección pública:** `kaptus.ficli.nexsecure.cl` **(decidido por Manuel)**. El subdominio y su certificado
+1. **Dirección pública:** `kaptus.ficli.nexsecure.cl` **(decidido por Manuel)**; reemplazada el 11-dic-2026 por
+   `kaptussystem.com` en la cuenta `kaptus` (dirección exacta por comprobar, ver el guion). El subdominio y su certificado
    Let's Encrypt se crean en el panel de DirectAdmin (Paso 4).
 2. **Origen de la app (propuesta del agente; Manuel lo dejó a criterio):** `KAPTUS_ORIGENES` lleva los dos
    orígenes de GitHub Pages, `https://fuentessmanuel.github.io,https://diegonicolasmelo-cell.github.io`, porque
@@ -188,7 +195,7 @@ antes de seguir. PyMySQL no sirve: Django 5.2 rechaza su versión simulada de `m
 
 | Qué | Dónde | Lo hace |
 |---|---|---|
-| Base `ficli_kaptus` y usuario `ficli_kaptus` con contraseña | Panel DirectAdmin → MySQL Management | Manuel |
+| Base y usuario de Kaptus con contraseña (en la cuenta `kaptus`: `kaptus_kaptus`, por comprobar) | Panel DirectAdmin → MySQL Management | Manuel |
 | Subdominio y certificado SSL | Panel DirectAdmin → Subdomains / SSL | Manuel (o el agente con su OK, si el panel tiene acceso por API; sin verificar) |
 | App Python (3.12, raíz `kaptus-app`, URL del subdominio, entrada `passenger_wsgi.py`) | Panel → Setup Python App, o `cloudlinux-selector create` con su OK | agente con OK, **sin** variables de entorno en el panel |
 | `~/kaptus-app/.env` (600): `SECRET_KEY`, `KAPTUS_LLAVE_HASH`, `KAPTUS_PIMIENTA`, `DATABASE_URL`, `ALLOWED_HOSTS`, `KAPTUS_ORIGENES` (los dos de GitHub Pages, Paso 3.2), `KAPTUS_IP_CABECERA`, `KAPTUS_HTTPS_CABECERA` | por SSH, con su editor | Manuel |
@@ -564,7 +571,7 @@ temporal en `~/kaptus-data/tmp/` con permisos 600 y borrado en `finally`. Con SQ
 
 - [ ] **Paso 5: escribir `RESTAURAR.md`** (ensayo en el Mac de Manuel; la llave privada nunca sube al
 servidor): bajar el último con `rclone copy`, `age -d -i <llave privada>`, cargarlo en una base MariaDB de
-prueba (local con Homebrew, o una base `ficli_kaptus_ensayo` vacía que crea Manuel en el panel),
+prueba (local con Homebrew, o una base `kaptus_ensayo` vacía que crea Manuel en el panel de la cuenta `kaptus`),
 `manage.py migrate --check` y `manage.py kaptus_huella` contra esa base; debe dar exactamente el
 `huella.json` del respaldo. Al terminar se borran la base de prueba y el archivo descifrado.
 

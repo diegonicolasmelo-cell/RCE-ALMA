@@ -93,12 +93,12 @@ def test_se_niega_sobre_una_base_configurada_del_servidor(carpeta_inventada, set
     clave = "clave-de-prueba-no-secreta"
     del_servidor = {
         "default": {"ENGINE": "django.db.backends.sqlite3", "NAME": tmp_path / "tens.sqlite3"},
-        ALIAS: {"ENGINE": "django.db.backends.mysql", "NAME": "ficli_rce", "HOST": "127.0.0.1", "PORT": 3306,
+        ALIAS: {"ENGINE": "django.db.backends.mysql", "NAME": "kaptus_rce", "HOST": "127.0.0.1", "PORT": 3306,
                 "USER": "u", "PASSWORD": clave},
     }
     monkeypatch.setattr(ensayo, "_bases_del_servidor", lambda: del_servidor)
     for alias, url in (("default", f"sqlite:///{tmp_path}/tens.sqlite3"),
-                       (ALIAS, f"mysql://u:{clave}@127.0.0.1:3306/ficli_rce")):
+                       (ALIAS, f"mysql://u:{clave}@127.0.0.1:3306/kaptus_rce")):
         settings.RCE_BASE_ENSAYO_URL = url
         limpio, lineas = ensayo.ensayar(carpeta_inventada)
         texto = "\n".join(lineas)

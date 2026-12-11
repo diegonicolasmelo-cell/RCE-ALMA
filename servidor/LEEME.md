@@ -110,28 +110,32 @@ despliegue). `manage.py kaptus_huella` imprime la huella de la base en JSON. El 
 
 ## Producción (etapa 2)
 
-Se publica en `https://kaptus.ficli.nexsecure.cl` (hosting `ficli-hosting`: CloudLinux 9, LiteSpeed y el selector
-de Python con Passenger, MariaDB 11.4). El paso a paso, con cada comando y su salida esperada, está en
+Se publica en la cuenta DirectAdmin **`kaptus`** (alias SSH `kaptus-hosting`, `/home/kaptus`, servidor
+`da006.servidoresph.com`: CloudLinux, LiteSpeed y el selector de Python con Passenger, Python 3.13, MariaDB 11.4),
+con el dominio `kaptussystem.com` (decisión de Manuel, 11-dic-2026). La dirección exacta de la app (`<D>`: el
+dominio o un subdominio) y los nombres de las bases están **por comprobar**; ver «Valores del host nuevo» en el guion.
+La app publicada sigue hablando con la cuenta vieja (`kaptus.ficli.nexsecure.cl`) hasta el paso «Cambio de la
+dirección de la app» del guion. El paso a paso, con cada comando y su salida esperada, está en
 [`despliegue/GUION.md`](despliegue/GUION.md). Solo se despliega lo mergeado en `main`, con respaldo previo.
 
 | Qué | Dónde |
 |---|---|
 | Código (raíz de la app del selector) | `~/kaptus-app`; `VERSION` trae el commit corto que muestra `/salud` |
 | Secretos y ajustes | `~/kaptus-app/.env` (600, lo carga Manuel; ninguna variable en el panel del selector) |
-| Python | virtualenv del selector `~/virtualenv/kaptus-app/3.12` |
-| Base | MariaDB `ficli_kaptus` por socket local; credencial del respaldo en `~/.my.cnf` (600) |
+| Python | virtualenv del selector `~/virtualenv/kaptus-app/3.13` |
+| Base | MariaDB `<B>` (`kaptus_kaptus` si el panel antepone `kaptus_`; por comprobar) por socket local; credencial del respaldo en `~/.my.cnf` (600) |
 | Datos, log del cron y temporales | `~/kaptus-data` (`cron.log`, `tmp/`, `paquetes/`) |
 | Respaldos previos al despliegue | `~/kaptus-data/predeploy/` (base cifrada y `codigo-<fecha>.tar.gz`) |
 | Llave pública de age y `rclone.conf` | `~/kaptus-respaldo/` |
-| Tareas programadas | `despliegue/crontab.txt`, agregado al crontab sin tocar las líneas de Kaironda |
+| Tareas programadas | `despliegue/crontab.txt`, agregado al crontab sin tocar las líneas que ya tenga la cuenta |
 | Vigía de caídas | Apps Script vinculado a una planilla de Manuel (`backend/kaptus-vigia/`) |
 
 ```bash
 bash servidor/despliegue/empaquetar.sh <commit> [carpeta]   # kaptus-<commit>.tar.gz + .sha256 (en el Mac)
-cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py migrate --noinput   # en el servidor
-cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py check --deploy
+cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py migrate --noinput   # en el servidor
+cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py check --deploy
 touch ~/kaptus-app/tmp/restart.txt                          # reinicia la app de Passenger
-curl -sS https://kaptus.ficli.nexsecure.cl/salud            # version = commit desplegado
+curl -sS https://<D>/salud                                   # version = commit desplegado
 ```
 
 `empaquetar.sh` toma `servidor/` del commit con `git archive` (solo archivos versionados) y agrega
@@ -140,7 +144,7 @@ curl -sS https://kaptus.ficli.nexsecure.cl/salud            # version = commit d
 
 **Variables nuevas de la etapa 2** (todas en `.env.example`): `KAPTUS_IP_CABECERA` y `KAPTUS_HTTPS_CABECERA`
 (empiezan vacías y se fijan con las comprobaciones de `GUION.md`), `KAPTUS_URL_PUBLICA`
-(`https://kaptus.ficli.nexsecure.cl`) y las `KAPTUS_RESPALDO_*` (sección «Respaldo diario»). En producción
+(`https://<D>`) y las `KAPTUS_RESPALDO_*` (sección «Respaldo diario»). En producción
 `DEBUG` y `KAPTUS_ENSAYO` van vacías.
 
 **Diferencias de la etapa 2** (ver «Diferencias deliberadas con Logica.gs»): 6, límite de intentos con
@@ -291,7 +295,7 @@ llave nueva). Hoy, con otra llave, el traslado se detiene con error en vez de me
 
 ### Qué falta y solo se puede hacer con datos reales (después de la etapa 0)
 
-- Crear en el panel las bases `ficli_rce` y `ficli_rce_ensayo`, y cargar `DATABASE_RCE_URL`,
+- Crear en el panel de la cuenta `kaptus` las bases `kaptus_rce` y `kaptus_rce_ensayo` (prefijo por comprobar), y cargar `DATABASE_RCE_URL`,
   `DATABASE_RCE_ENSAYO_URL`, `RCE_LLAVE_IDENTIDAD` y `RCE_LLAVE_HUELLA_RUT` (las carga Manuel).
 - Tres ensayos limpios sobre copias reales, en el servidor, en días distintos.
 - Mirar cuántas celdas caen en `x_crudo` y decidir con Diego qué se normaliza; confirmar los formatos reales
@@ -1858,7 +1862,8 @@ la app (`src/`); en el servidor solo se agregó `manage.py movil_ensayo` (servid
   worker no lo guarda (solo precarga js, css, html, png y svg).
 - **Para que uno alterado no mande los datos a otro lado:** tope de 4 KB; solo `https:`, sin usuario, puerto, consulta
   ni fragmento; dominio y ruta exactos de una lista fija en el código (`DESTINOS_PERMITIDOS`: hoy solo
-  `kaptus.ficli.nexsecure.cl` + `/movil/exec`); una sola dirección mala en el archivo lo invalida entero. Si no
+  `kaptus.ficli.nexsecure.cl` + `/movil/exec`, tomado de la constante única `HOST_DJANGO`; se cambia cuando el host
+  nuevo responda, ver «Cambio de la dirección de la app» en `despliegue/GUION.md`); una sola dirección mala en el archivo lo invalida entero. Si no
   sirve (o no hay red), la app sigue con la última elección buena (guardada en el navegador y revisada otra vez al
   leerla); si nunca hubo una, con la del enlace. El Apps Script no puede venir en el archivo (cualquiera publica uno
   en `script.google.com`): solo se usa el del enlace que entregó coordinación.

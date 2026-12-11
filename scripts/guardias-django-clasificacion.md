@@ -19,6 +19,17 @@
    - **Latencia/datos (4).** Ventanas de 60–80 ms frente a la red real, o datos que no se pueden sembrar sin usar nombres reales.
 7. Intermitentes por carga, según la corrida: `pivot`, `fallas_vm`, `stock`, `vm_lote`, `eventos_ui` (sus ventanas de 60–80 ms) y `panel_no_pisa_datos` (ventana de 140 ms). Solas pasan. En la corrida final `panel_no_pisa_datos`, `stock` y `vm_lote` pasaron, y `pivot` y `fallas_vm` no.
 
+## Pantalla 0b22283 (PR D1, 10-dic-2026)
+
+Corrida: `--rce-kine <copia de RCE-KINE en 0b22283> --paralelo 3`, con la pantalla congelada en 0b22283.
+**91 pasan, 15 no pasan, 1 no aplica (de 107).** Diego agregó 5 guardias de navegador en 0b22283.
+- Las 102 de antes: **87 pasan / 14 no pasan / 1 no aplica**, igual que en develop 627efe2 con la pantalla 499358a.
+  Son las mismas 14, con los mismos ✅/❌. No hay regresiones.
+- Las 5 nuevas: `dosis_numericas`, `eventos_celular_al_texto`, `identidad_cruzada` y `registro_navegar` pasan.
+  `modo_edicion_ui` no pasa (4✅/4❌) y en espejo sí: **(b) falta la acción en Django.** Django responde
+  «Acción desconocida» a `COORD_ANULADOS`. Las 7 COORD_* del modo edición se portan en el PR C.
+- Sin cambios: `hoja_registro_dia` y `mover_camas` siguen marcadas `PASA (*)` (GET_ULT_CULTIVOS y el rechazo que provoca la guardia).
+
 ## Cómo se obtuvo la evidencia
 
 ```bash

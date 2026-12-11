@@ -342,3 +342,66 @@ def test_desegresar_un_egreso_sin_pid_con_el_marcador(pantalla):
                                        "motivo": "Motivo inventado"})["codigo"] == "VALIDACION"
     assert pantalla.api("DESEGRESAR", {"idArchivo": id_archivo, "idCama": "4", "patientId": "sin-pid:4",
                                        "motivo": "Motivo inventado"})["ok"] is True
+
+
+# --- ANULAR_EVENTO desde la pantalla (revisión del PR #75, MEDIO) -----------------------------------------------------
+# La pantalla de Diego manda {idCama, turnoKey, tipo, motivo}. Sin el paciente a la vista, una pestaña vieja que mostraba
+# a otro paciente anulaba el evento del paciente que la cama tiene ahora. Desde la pantalla el `patientId` es
+# obligatorio (pid_pantalla) y el servidor ubica la evolución por ese paciente y la cruza con la cama bajo el candado.
+
+def _evo_con_cambio_de_tubo(cama, pid, id_evo=None):
+    repo.insertar("EVOLUCIONES", {"ID_EVOLUCION": id_evo or f"CAMA_{cama}_2026-12-10-Dia", "ID_CAMA": cama,
+                                  "PATIENT_ID": pid, "TURNO_KEY": "2026-12-10-Dia", "FECHA": "2026-12-10",
+                                  "TURNO": "Dia", "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "TOT_CAMBIO": True,
+                                  "TOT_CAMBIO_MOTIVO": "Inventado", "PROC_JSON": '["CAMBIO TOT"]'})
+
+
+ANULAR = {"idCama": "1", "turnoKey": "2026-12-10-Dia", "tipo": "cambio_tot", "motivo": "Duplicado"}
+
+
+def _sin_copia_de_anulacion():
+    return not any(f.get("ACCION") == "ANULAR_EVENTO_COPIA" for f in repo.leer("AUDIT_LOG"))
+
+
+@con_bases
+@pytest.mark.parametrize("pids", [{}, {"patientId": ""}, {"patientId": "   "}, {"patientId": B},
+                                  {"patientId": "pid-de-una-pestana-vieja"}, {"patientId": 7},
+                                  {"patientId": [A]}, {"patientId": {"a": A}}, {"patientId": None}],
+                         ids=["ausente", "vacio", "blancos", "el-de-otra-cama", "desconocido", "numero", "lista",
+                              "objeto", "nulo"])
+def test_desde_la_pantalla_anular_evento_sin_el_paciente_de_la_cama_no_escribe(pantalla, pids):
+    _evo_con_cambio_de_tubo("1", A)
+    _evo_con_cambio_de_tubo("2", B)   # B también tiene evolución en ese turno (otra cama)
+    antes = _foto()
+    r = pantalla.api("ANULAR_EVENTO", {**ANULAR, **pids})
+    assert r["ok"] is False and r["codigo"] == "VALIDACION", r
+    assert _foto() == antes and _sin_copia_de_anulacion()
+    # Control: con el paciente que la cama tiene, anula.
+    assert pantalla.api("ANULAR_EVENTO", {**ANULAR, "patientId": A})["ok"] is True
+
+
+@con_bases
+def test_desde_la_pantalla_anular_evento_de_una_pestana_vieja_no_toca_al_paciente_nuevo(pantalla):
+    """La pestaña mostraba a A en la cama 1; A se fue y la cama 1 tiene ahora a B, con evolución en el mismo turno.
+    Anular desde la pestaña vieja (paciente A) no toca el evento de B."""
+    _evo_con_cambio_de_tubo("1", A, "EVO_A_INVENTADA")
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "2", {"OCUPADA": False, "PATIENT_ID": ""})
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "1", {"PATIENT_ID": B})
+    _evo_con_cambio_de_tubo("1", B)
+    antes = _foto()
+    r = pantalla.api("ANULAR_EVENTO", {**ANULAR, "patientId": A})
+    assert r["ok"] is False and r["codigo"] == "VALIDACION", r
+    assert _foto() == antes and _sin_copia_de_anulacion()
+    assert pantalla.api("ANULAR_EVENTO", {**ANULAR, "patientId": B})["ok"] is True   # control
+
+
+@con_bases
+def test_desde_la_pantalla_anular_evento_de_un_paciente_egresado_no_escribe(pantalla):
+    """Revisión 2 del PR #75: A tenía la evolución con el evento y ya egresó (la evolución pasó al archivo); la pestaña
+    vieja manda A. No se anula nada, ni en el archivo ni en la cama."""
+    _evo_con_cambio_de_tubo("1", A)
+    assert pantalla.api("DAR_ALTA", {"idCama": "1", "patientId": A, "motivoEgreso": "Alta"})["ok"] is True
+    antes = _foto()
+    r = pantalla.api("ANULAR_EVENTO", {**ANULAR, "patientId": A})
+    assert r["ok"] is False, r
+    assert _foto() == antes and _sin_copia_de_anulacion()

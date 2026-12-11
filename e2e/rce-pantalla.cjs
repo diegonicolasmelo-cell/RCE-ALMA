@@ -202,7 +202,8 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
     sembrar({ E2E_PASO: "cambiar_paciente" });
     const vieja = await pagina.evaluate((tk) => api("GUARDAR_EVOLUCION", { ID_CAMA: "1", TURNO_KEY: tk, PLAN_FIRMA_KINE: "KE2E" })
       .then(() => "guardó", (e) => e.message), `${hoy}-${turno}`);
-    ok(/otro paciente/.test(vieja), "4b: GUARDAR_EVOLUCION de una pestaña vieja se rechaza («" + vieja.slice(0, 60) + "…»)");
+    // Desde el PR #72 el mensaje es el de Diego 0b22283 («…ya no está en la cama 1 (una pestaña antigua)…»).
+    ok(/ya no está en la cama 1 \(una pestaña antigua\)/.test(vieja), "4b: GUARDAR_EVOLUCION de una pestaña vieja se rechaza («" + vieja.slice(0, 60) + "…»)");
     const escala = await pagina.evaluate(() => api("EPISODIO_ESCALA", { idCama: "1", escala: "ECF", valor: "3", items: "" })
       .then(() => "guardó", (e) => e.message));
     ok(/otro paciente/.test(escala), "4b: EPISODIO_ESCALA con el paciente de la pantalla vieja se rechaza");

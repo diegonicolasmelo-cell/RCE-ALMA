@@ -33,6 +33,10 @@ CAMPOS = {
     "ASIGNAR_STOCK": ("patientId",),
     # M1 de la revisión del PR #68: un gas de una pestaña vieja iría al paciente nuevo (gases.py, _cama_con_paciente).
     "GSA_PEGAR": ("patientId",),
+    # MEDIO de la revisión del PR #75: sin paciente, una pestaña vieja anulaba el evento del paciente que la cama tiene
+    # ahora. Con él, ANULAR_EVENTO ubica la evolución por ese paciente y la cruza con la cama bajo el candado
+    # (evolucion_escritura._anular_validado): uno ajeno se rechaza sin escribir.
+    "ANULAR_EVENTO": ("patientId",),
 }
 
 

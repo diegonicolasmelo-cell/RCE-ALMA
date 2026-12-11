@@ -16,8 +16,10 @@ Diferencias con Diego (declaradas en paridad/rce/2b/diferencias.json):
   lista), y lo vuelve a revisar dentro del candado (revisión de seguridad del PR #76): Diego acepta una egresada, y
   como dos estadías sin vínculo con el RCE pasan por «misma cama», fusionaba al paciente anterior de esa cama con el
   actual (mezcla controles de dos personas y la fusión le borra el egreso). Si otra unión ganó la carrera entre la
-  revisión y el candado, responde NO_ENCONTRADO sin escribir. Las dos auditorías van dentro de la transacción: si
-  fallan, la unión no queda hecha.
+  revisión y el candado, responde NO_ENCONTRADO sin escribir. Las dos auditorías van dentro de la transacción (con el
+  mismo candado y la misma hora que la unión), pero por diseño se tragan sus propios errores de base
+  (`auditoria.auditar` y `movil.auditoria.registrar` solo dejan una línea en el log): un AUDIT_LOG que no se pudo
+  escribir NO deshace la unión. Solo una excepción que escape de ellas (un error de programación) la deshace.
 Pendiente (PR D, servidor del celular): que `mov_leer` mande `reasignados` a los teléfonos y que un lote atrasado del
 episodio origen se reasigne al llegar (`movilReasignar_`)."""
 import json

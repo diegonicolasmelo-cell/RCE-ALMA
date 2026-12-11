@@ -300,6 +300,37 @@ def test_motivo_con_caracteres_de_codigo_es_validacion_sin_escribir(accion, dato
 
 
 @con_bases
+@pytest.mark.parametrize("motivo", [["<img src=x onerror=alert(1)>"], ["Dupli", "cado"], {"a": "<b>"}, 12345, 1.5,
+                                    True])
+@pytest.mark.parametrize("accion, datos", [
+    ("COORD_ANULAR_CONTROL", {"idControl": "ctl-inv-1"}),
+    ("COORD_ANULAR_CONTROL", {"idControl": "ctl-inv-2", "restaurar": True}),
+    ("COORD_RESTAURAR_EVENTO", {"idEvento": "ev-inv-5"}),
+    ("COORD_ANULAR_GSA", {"idGsa": "gsa-inv-1"}),
+])
+def test_motivo_que_no_es_texto_es_validacion_sin_escribir(accion, datos, motivo, pedir, sesion, episodio, coord):
+    # Revisión 2 del PR #76: `js.texto` convierte una lista en «a,b» y se saltaba el filtro, que solo miraba los str.
+    if datos.get("restaurar"):
+        repo.actualizar("KAPTUS_CONTROLES", "ID_CONTROL", "ctl-inv-2", {"ESTADO": "anulado"})
+    antes = _foto()
+    r = pedir(accion, {**datos, "token": coord, "motivo": motivo}, token=sesion)
+    assert (r["ok"], r["codigo"]) == (False, "VALIDACION"), r
+    assert "motivo" in r["error"]
+    assert _foto() == antes
+
+
+@con_bases
+def test_motivo_null_es_como_no_mandarlo(pedir, sesion, episodio, coord):
+    antes = _foto()
+    r = pedir("COORD_ANULAR_CONTROL", {"token": coord, "idControl": "ctl-inv-1", "motivo": None}, token=sesion)
+    assert (r["ok"], r["error"]) == (False, "Elige por qué se anula.") and _foto() == antes
+    r = pedir("COORD_RESTAURAR_EVENTO", {"token": coord, "idEvento": "ev-inv-5", "motivo": None}, token=sesion)
+    assert r["data"]["estado"] == "vigente"
+    marca = [json.loads(f["DATOS_JSON"]) for f in repo.leer("KAPTUS_EVENTOS") if f["CODIGO"] == "CORRECCION"][0]
+    assert marca["motivo"] == "Restaurado"
+
+
+@con_bases
 @pytest.mark.parametrize("campo, accion, datos", [
     ("idControl", "COORD_ANULAR_CONTROL", {"motivo": "Duplicado"}),
     ("idControl", "COORD_CORREGIR_VALOR", {"cambios": {"KAP_PAS": "130"}}),
@@ -352,7 +383,10 @@ def test_unir_revalida_bajo_el_candado_si_otra_union_gano_la_carrera(pedir, sesi
 
 
 @con_bases
-def test_unir_si_la_auditoria_falla_no_queda_la_union_hecha(pedir, sesion, partidas, coord, monkeypatch):
+def test_unir_si_una_excepcion_escapa_de_la_auditoria_no_queda_la_union_hecha(pedir, sesion, partidas, coord,
+                                                                             monkeypatch):
+    # Prueba que la auditoría va dentro de la transacción. Un fallo de base al insertar AUDIT_LOG no llega aquí:
+    # `auditoria.auditar` se lo traga por diseño y la unión queda hecha (2ª revisión del PR #76).
     from rce.logica import coordinacion_movil
 
     def rota(*a, **k):

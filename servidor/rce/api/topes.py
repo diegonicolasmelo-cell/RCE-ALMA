@@ -151,10 +151,16 @@ def texto_libre_malo(valor) -> bool:
 
 
 def texto_libre_seguro(datos, campos) -> "dict | None":
-    """VALIDACION del primer campo de texto libre con caracteres prohibidos, o None. Nombra el campo, nunca el valor."""
+    """VALIDACION del primer campo de texto libre que no es texto o trae caracteres prohibidos, o None. Nombra el campo,
+    nunca el valor. Ausente o null es «sin texto». Lo que no es str (lista, objeto, número, booleano) se rechaza: la
+    lógica lo pasa por `js.texto` (String() de JS), que convierte ["<img…>"] en «<img…>» y se saltaba el filtro
+    (2ª revisión del PR #76)."""
     if not isinstance(datos, dict):
         return None
     for clave in campos:
-        if texto_libre_malo(datos.get(clave)):
+        valor = datos.get(clave)
+        if valor is not None and not isinstance(valor, str):
+            return _err(f"El campo «{clave}» debe ser texto.")
+        if texto_libre_malo(valor):
             return _err(f"El campo «{clave}» no acepta < > comillas, acento grave, barra invertida ni saltos de línea.")
     return None

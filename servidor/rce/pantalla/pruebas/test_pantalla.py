@@ -318,9 +318,10 @@ def test_el_adaptador_envuelve_funciones_que_existen_en_la_copia_de_diego():
     html = copia.read_text(encoding="utf-8")
     adaptador = (pagina.AQUI / "adaptador.js").read_text(encoding="utf-8")
     nombres = re.findall(r"envolver\('(\w+)'", adaptador)
-    # La lista exacta (pantalla 0b22283): gsaBandejaAsignar salió con la bandeja de gases por PDF (Diego 7.29).
+    # La lista exacta (pantalla 0b22283): gsaBandejaAsignar salió con la bandeja de gases por PDF (Diego 7.29); evAbrir
+    # (el ➕ de ANEXAR_EVENTO) entró con el barrido de la pestaña vieja.
     assert sorted(nombres) == sorted([
-        "abrirPanel", "escalaDesdeTarjeta", "medirDesdeTarjeta", "egreso", "identAbrir", "historiaAbrir", "metasAbrir",
+        "abrirPanel", "escalaDesdeTarjeta", "medirDesdeTarjeta", "evAbrir", "egreso", "identAbrir", "historiaAbrir", "metasAbrir",
         "labPegarAbrir", "eqFechaMenu", "eqElegir", "stkAbrirCama", "renderGrid", "_eqRender", "mover"]), nombres
     faltan = [n for n in nombres if not re.search(r"\bfunction\s+" + re.escape(n) + r"\s*\(", html)]
     assert faltan == [], faltan

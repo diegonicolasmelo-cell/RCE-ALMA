@@ -122,6 +122,11 @@
     if (Object.prototype.hasOwnProperty.call(pintado, String(cama))) return pintado[String(cama)];
     return pidCama(cama);
   }
+  // Sin formulario capturado (p. ej. Diego renombró la función, o una guardia guarda sin abrir el panel): lo que la
+  // grilla mostraba en su último pintado (M3), nunca DB al enviar. Sin pintado, nada: el servidor pide recargar.
+  function pidPintado(cama) {
+    return Object.prototype.hasOwnProperty.call(pintado, String(cama)) ? pintado[String(cama)] : '';
+  }
   var DE_CAMA = { DAR_ALTA: 'alta', GUARDAR_IDENTIFICACION: 'ident', GUARDAR_HISTORIA_ENTREGA: 'historia',
                   GUARDAR_METAS: 'metas', CONFIRMAR_DISPOSITIVOS: 'panel', LIMPIAR_CAMA: '',
                   EQUIPO_FILTRO_FECHA: 'eqFecha', ASIGNAR_STOCK: 'eqStock', GSA_PEGAR: 'lab' };
@@ -130,18 +135,17 @@
     var d = datos || {};
     try {
       if ((accion === 'EVAL_REGISTRAR' || accion === 'EPISODIO_ESCALA') && vacio(d.patientId)) {
-        // Sin captura al abrir (Diego renombró la función: ver __rceSinEnvolver) va sin paciente y el servidor pide
-        // recargar; nunca el de DB al enviar.
+        // Sin captura al abrir (ver __rceSinEnvolver): el del último pintado de la grilla; nunca el de DB al enviar.
         var clave = (accion === 'EVAL_REGISTRAR' ? 'eval:' : 'escala:') + d.idCama;
-        var pid = (clave in visto) ? visto[clave] : '';
+        var pid = (clave in visto) ? visto[clave] : pidPintado(d.idCama);
         if (pid) d = Object.assign({}, d, { patientId: pid });
       } else if (accion === 'ANEXAR_EVENTO' && vacio(d.patientId)) {
         // Diego manda el patientId de la fila que se mira (_evPid); si esa fila no lo tenía, el de la cama al abrir el ➕.
-        var pe = visto.ev && visto.ev.cama === String(d.idCama) ? visto.ev.pid : '';
+        var pe = visto.ev && visto.ev.cama === String(d.idCama) ? visto.ev.pid : pidPintado(d.idCama);
         if (pe) d = Object.assign({}, d, { patientId: pe });
       } else if (accion === 'GUARDAR_EVOLUCION' && vacio(d.PATIENT_ID)) {
         // El de la cama al abrir el panel (abrirPanel), con el marcador si no tiene PATIENT_ID; un ingreso va sin él.
-        var p = visto.panel && visto.panel.cama === String(d.ID_CAMA) ? visto.panel.marca : '';
+        var p = visto.panel && visto.panel.cama === String(d.ID_CAMA) ? visto.panel.marca : pidPintado(d.ID_CAMA);
         if (p) d = Object.assign({}, d, { PATIENT_ID: p });
       } else if (accion === 'ANULAR_EVENTO' && vacio(d.patientId)) {
         // Revisión del PR #75: el paciente del panel abierto (la franja de eventos vive en él); si no, el de la grilla.

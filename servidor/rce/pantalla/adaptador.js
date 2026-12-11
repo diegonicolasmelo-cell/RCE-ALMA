@@ -8,7 +8,8 @@
  *    guardado (p. ej. una evolución), se reintenta solo si vuelve a entrar LA MISMA persona; si entra otra, la
  *    página se recarga y nada sale firmado por quien dejó el equipo.
  * 3. Agrega el paciente que la pantalla tiene a la vista (patientId / PATIENT_ID) cuando la pantalla no lo manda:
- *    EVAL_REGISTRAR, EPISODIO_ESCALA, ANEXAR_EVENTO y GUARDAR_EVOLUCION, y las acciones de cama (arreglo A2):
+ *    EVAL_REGISTRAR, EPISODIO_ESCALA, ANEXAR_EVENTO, GUARDAR_EVOLUCION y ANULAR_EVENTO (revisión del PR #75), y las
+ *    acciones de cama (arreglo A2):
  *    DAR_ALTA, GUARDAR_IDENTIFICACION, GUARDAR_METAS, CONFIRMAR_DISPOSITIVOS, GUARDAR_HISTORIA_ENTREGA,
  *    LIMPIAR_CAMA, EQUIPO_FILTRO_FECHA, ASIGNAR_STOCK (al asignar), MOVER_A_CAMA_VACIA (patientId del origen) e
  *    INTERCAMBIAR_CAMAS (patientIdA y patientIdB). Se toma el que la cama tenía cuando se abrió el formulario (egreso,
@@ -92,10 +93,8 @@
   envolver('historiaAbrir', recordar('historia'));
   envolver('metasAbrir', recordar('metas'));
   envolver('labPegarAbrir', function (id) { if (id) visto.lab = { cama: String(id), pid: pidCama(id) }; });   // GSA_PEGAR
-  envolver('gsaBandejaAsignar', function (i) {   // GSA_ASIGNAR: la cama elegida, cuando se aprieta «Asignar»
-    var sel = document.getElementById('gsaCama' + i);
-    if (sel && sel.value) visto.gsa = { cama: String(sel.value), pid: pidCama(sel.value) };
-  });
+  // GSA_ASIGNAR (bandeja de gases sin emparejar) ya no se envuelve: Diego la retiró en la 7.29 y la pantalla 0b22283
+  // no tiene gsaBandejaAsignar ni llama a GSA_ASIGNAR (el servidor responde el VALIDACION del retiro si alguien lo hace).
   envolver('eqFechaMenu', recordar('eqFecha'));            // EQUIPO_FILTRO_FECHA
   envolver('eqElegir', recordar('eqStock'));               // ASIGNAR_STOCK desde Equipos
   envolver('stkAbrirCama', function (id, n) { visto.eqStock = { cama: String(n), pid: pidCama(n) }; });   // desde Stock
@@ -121,7 +120,7 @@
   }
   var DE_CAMA = { DAR_ALTA: 'alta', GUARDAR_IDENTIFICACION: 'ident', GUARDAR_HISTORIA_ENTREGA: 'historia',
                   GUARDAR_METAS: 'metas', CONFIRMAR_DISPOSITIVOS: 'panel', LIMPIAR_CAMA: '',
-                  EQUIPO_FILTRO_FECHA: 'eqFecha', ASIGNAR_STOCK: 'eqStock', GSA_PEGAR: 'lab', GSA_ASIGNAR: 'gsa' };
+                  EQUIPO_FILTRO_FECHA: 'eqFecha', ASIGNAR_STOCK: 'eqStock', GSA_PEGAR: 'lab' };
   function vacio(v) { return v === undefined || v === null || String(v).trim() === ''; }
   function completar(accion, datos) {
     var d = datos || {};
@@ -133,6 +132,12 @@
       } else if (accion === 'GUARDAR_EVOLUCION' && vacio(d.PATIENT_ID)) {
         var p = visto.panel && visto.panel.cama === String(d.ID_CAMA) ? visto.panel.pid : pidEnPantalla(d.ID_CAMA);
         if (p) d = Object.assign({}, d, { PATIENT_ID: p });
+      } else if (accion === 'ANULAR_EVENTO' && vacio(d.patientId)) {
+        // Revisión del PR #75: el paciente del panel abierto (la franja de eventos vive en él); si no, el de la grilla.
+        // Solo un PATIENT_ID real: sin él el servidor pide recargar (una cama sin PATIENT_ID no se anula desde aquí).
+        // Revisión 2 del PR #75: sin respaldo leído de DB al enviar (hueco M3 del PR #68); sin panel abierto, va vacío.
+        var pa = visto.panel && visto.panel.cama === String(d.idCama) ? visto.panel.pid : '';
+        if (pa) d = Object.assign({}, d, { patientId: pa });
       } else if (Object.prototype.hasOwnProperty.call(DE_CAMA, accion) && vacio(d.patientId)
                  && !(accion === 'ASIGNAR_STOCK' && !(Number(d.delta) > 0))) {
         var cama = vacio(d.idCama) ? d.ID_CAMA : d.idCama;

@@ -114,7 +114,7 @@ def test_filtro_en_node():
 
 def test_la_huella_anotada_es_la_version_congelada_de_diego():
     commit, ruta, sha = pagina.huella_anotada()
-    assert commit.startswith("499358a") and ruta == "v2/index.html" and len(sha) == 64
+    assert commit.startswith("0b22283") and ruta == "v2/index.html" and len(sha) == 64
 
 
 def test_json_de_config_no_cierra_el_script():
@@ -318,7 +318,10 @@ def test_el_adaptador_envuelve_funciones_que_existen_en_la_copia_de_diego():
     html = copia.read_text(encoding="utf-8")
     adaptador = (pagina.AQUI / "adaptador.js").read_text(encoding="utf-8")
     nombres = re.findall(r"envolver\('(\w+)'", adaptador)
-    assert len(nombres) >= 15
+    # La lista exacta (pantalla 0b22283): gsaBandejaAsignar salió con la bandeja de gases por PDF (Diego 7.29).
+    assert sorted(nombres) == sorted([
+        "abrirPanel", "escalaDesdeTarjeta", "medirDesdeTarjeta", "egreso", "identAbrir", "historiaAbrir", "metasAbrir",
+        "labPegarAbrir", "eqFechaMenu", "eqElegir", "stkAbrirCama", "renderGrid", "_eqRender", "mover"]), nombres
     faltan = [n for n in nombres if not re.search(r"\bfunction\s+" + re.escape(n) + r"\s*\(", html)]
     assert faltan == [], faltan
     assert re.search(r"\blet\s+MOVECAMA\b", html)

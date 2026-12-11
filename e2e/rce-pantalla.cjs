@@ -197,6 +197,9 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
     await pagina.evaluate(() => abrirPanel("1", false));
     // A2: el egreso y las metas de la cama 1 se abren con el paciente de antes
     await pagina.evaluate(() => { metasAbrir("1"); egreso("1"); labPegarAbrir("1"); labCerrar(); });
+    // Barrido de la pestaña vieja (PR #78): la escala se abre desde la tarjeta, como en el turno (el adaptador toma el
+    // paciente AL ABRIR, nunca el de DB al enviar).
+    await pagina.evaluate(() => { escalaDesdeTarjeta("1", "ecf"); cerrarEscala("mEcf"); });
     ok((await pagina.evaluate(() => window.__rceSinEnvolver)).length === 0,
       "M3: el adaptador envolvió todas las funciones de Diego que necesita (__rceSinEnvolver vacío)");
     sembrar({ E2E_PASO: "cambiar_paciente" });

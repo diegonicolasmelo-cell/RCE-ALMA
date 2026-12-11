@@ -15,7 +15,8 @@ evolución de P1 es del turno anterior) y `p1-trasladado` (en vez del alta, P1 p
 
 **Esperado**: rechazo sin escribir (foto de todas las hojas menos AUDIT_LOG, antes y después). Cada acción con campo de
 paciente tiene además un control: con P2 la misma petición sí escribe. Un DEFECTO queda en `xfail(strict=True)`: el día
-que se arregle, la prueba pasa y obliga a quitar la marca.
+que se arregle, la prueba pasa y obliga a quitar la marca. Los 9 defectos del barrido se cerraron en
+`fix/pestana-vieja-defectos` salvo dos del celular, que exigen cambiar la app (ver «Defectos» al final).
 
 ## Registro (pantalla)
 
@@ -36,12 +37,12 @@ que se arregle, la prueba pasa y obliga a quitar la marca.
 | DESEGRESAR | egreso de P1 (idArchivo) | — | — | R | R | rechaza (la cama tiene a P2) |
 | INGRESAR_PACIENTE | ingreso en la cama | R | — | — | — | rechaza (cama ocupada) |
 | ANULAR_ANEXO | anexo de P1 (idProc) | — | — | — | R | rechaza (sin clave de coordinación; con ella, la evolución de P1 está en el archivo; nunca toca a P2) |
-| **GUARDAR_EVOLUCION** | evolución + cama | **D** | **D** | R | R | **defecto** |
-| **AGREGAR_HITO** | hito + cama | **D** | **D** | R | — | **defecto** |
-| **EVAL_REGISTRAR** | medición + hito + cama | **D** | **D** | R | R (anulaId de P1) | **defecto** |
-| **EPISODIO_ESCALA** | ECF/Barthel/Charlson + hito | **D** | **D** | R | — | **defecto** |
-| **ANEXAR_EVENTO** | evento + hito + cama | **D*** | **D*** | R | — | **defecto** (*solo si P1 no tiene evolución viva de la cama en ese turno: `p1-sin-evolucion-del-turno`, `p1-trasladado`; con ella la protege, de rebote, la evolución archivada o la ambigüedad) |
-| **COORD_CORREGIR** | ficha (coordinación) | **D** | **D** | P1 | — | **defecto** en a/b; con (c) corrige el egreso (o la ficha viva) de P1, que es lo que la pantalla mostraba: correcto |
+| GUARDAR_EVOLUCION | evolución + cama | R | R | R | R | rechaza (cerrado; un ingreso, ES_INGRESO, va sin paciente) |
+| AGREGAR_HITO | hito + cama | R | R | R | — | rechaza (cerrado) |
+| EVAL_REGISTRAR | medición + hito + cama | R | R | R | R (anulaId de P1) | rechaza (cerrado) |
+| EPISODIO_ESCALA | ECF/Barthel/Charlson + hito | R | R | R | — | rechaza (cerrado) |
+| ANEXAR_EVENTO | evento + hito + cama | R | R | R | — | rechaza (cerrado; antes escribía en P2 en a/b si P1 no tenía evolución viva de la cama en ese turno) |
+| COORD_CORREGIR | ficha (coordinación) | R | R | P1 | — | a/b rechazan (cerrado); con (c) corrige el egreso (o la ficha viva) de P1, que es lo que la pantalla mostraba: correcto |
 | COORD_CORREGIR_EVENTO | evento del celular (idEvento) | — | — | — | P1 | por id: anula el evento de P1, no toca a P2 |
 | COORD_ANULAR_CONTROL (#76) | control del celular (idControl) | — | — | — | P1 | por id: solo el control de P1 + su marca |
 | COORD_CORREGIR_VALOR (#76) | valor de un control | — | — | — | P1 | por id: solo el control de P1 + su marca |
@@ -67,9 +68,9 @@ RCE). `test_el_barrido_cubre_todas_las_escrituras` falla si una escritura nueva 
 
 | Acción | Qué toca | a | b | c | d | Resultado |
 |---|---|---|---|---|---|---|
-| **ingresoRce** (cama ocupada) | completa la ficha | **D** | **D** | R | — | **defecto**: completa a P2 con el RUT de P1 |
+| ingresoRce (cama ocupada) | completa la ficha | R | R | R | — | a/b rechazan OTRO_PACIENTE_EN_CAMA (cerrado: sin pid, sin hora y sin RUT que calce). **(e) sin pid con la hora de ingreso de P1 (< 36 h): defecto**, exige cambiar la app |
 | egresoRce | alta | R | R | R | — | rechaza (exige pid; P1 → «ya estaba» / «en otra cama») |
-| **guardarHistoria** | historia de la cama | **D** | **D** | **D** | — | **defecto**: va por número de cama, ignora el pid |
+| guardarHistoria | historia de la cama | **D** | **D** | R | — | (c) rechaza OTRO_PACIENTE_EN_CAMA (cerrado: el RCE compara el pid si viene). **a/b: defecto**, la app de hoy no manda pid |
 | sincronizar (CONTROL / EVENTO) | control o evento | R | R | R | R | rechaza (antes del ingreso de P2 / P1 ya no está / id ya guardado). Con P1 trasladado, (c) va a P1 en su cama nueva: correcto |
 | misCamas, ubicarEquipos, altaEquipo, fichaEquipo, guardarReferencia, purgarReferencia | asignación, equipos, identidad cifrada del celular | | | | | no aplica |
 
@@ -80,22 +81,43 @@ algo de P1.
 
 | Lectura | a | b | p2 | Resultado |
 |---|---|---|---|---|
-| **GET_EVOLUCION** | **D** | **D** | R | **defecto** (p2-sin-evolucion y p2-con-evolucion): sin paciente ubica `CAMA_<cama>_<turno>` también en EVOLUCIONES_ARCHIVO y devuelve la evolución de P1 egresado |
+| GET_EVOLUCION | R | R | R | sin fuga (cerrado): desde la pantalla, sin patientId solo devuelve la evolución viva del paciente de la cama; si no (archivada de P1, o «dos pacientes en ese turno»), «sin evolución» |
 | GET_EVO_TURNO | R | R | R | sin fuga en los 4 escenarios: lee solo EVOLUCIONES vivas y el alta archiva (el traslado mueve) la evolución de P1. La rama de `evoluciones_lectura.py:283-292` («la primera del turno» sin pid) elegiría a P1 solo si su evolución siguiera viva con ID_CAMA de la cama; no se alcanzó por alta, traslado ni egreso del celular |
 | GET_EVOLUCION_PREVIA | R | R | R | sin fuga |
 | GET_EVALUACIONES | R | R | R | sin fuga |
 | GET_CAMA | R | R | R | sin fuga |
 
-## Defectos (sin arreglar; xfail strict)
+## Defectos
 
-1. `rce/api/pid_pantalla.py:22` (CAMPOS): GUARDAR_EVOLUCION, AGREGAR_HITO, EVAL_REGISTRAR, EPISODIO_ESCALA,
-   ANEXAR_EVENTO y COORD_CORREGIR no exigen el paciente desde la pantalla. La comparación solo corre si viene:
-   `timeline.py:242` (paciente_de_la_cama; la usan `timeline.py:268`, `evaluaciones.py:142` y `:255`),
-   `evolucion_escritura.py:403/417` (PATIENT_ID), `eventos.py:235` (ANEXAR_EVENTO, solo sin evolución),
-   `coordinacion.py:381` (ubicar cae a idCama). Escenario: (a)/(b) por la pantalla → escribe en P2.
-2. `rce/logica/kaptus_acciones.py:441` (ingreso, cama ocupada): sin pid y con la cama de P2 sin RUT, completa a P2 con
-   el RUT/datos que manda el celular viejo (de P1).
-3. `rce/logica/kaptus_acciones.py:575` (guardar_historia): va solo por número de cama; la historia dictada para P1 queda
-   en P2, con o sin pid.
-4. `rce/logica/evoluciones_lectura.py:144-152` (GET_EVOLUCION sin patientId): devuelve la evolución archivada de P1 a
-   quien abre la cama de P2.
+### Cerrados en `fix/pestana-vieja-defectos`
+
+1. Pantalla (GUARDAR_EVOLUCION, AGREGAR_HITO, EVAL_REGISTRAR, EPISODIO_ESCALA, ANEXAR_EVENTO, COORD_CORREGIR en a/b):
+   el paciente es obligatorio desde la pantalla (`rce/api/pid_pantalla.py`, CAMPOS; GUARDAR_EVOLUCION de un ingreso,
+   `ES_INGRESO`, va sin él porque la cama está libre). El servidor lo compara bajo el candado y nunca lo escribe; el
+   marcador `sin-pid:<cama>` vale en GUARDAR_EVOLUCION (`evolucion_escritura._rechazo_por_cama` con
+   `camas.pid_coincide`) y ANEXAR_EVENTO (`eventos.anexar_evento_rapido`: con el marcador la evolución se ubica por la
+   cama). El adaptador (`rce/pantalla/adaptador.js`, `completar`) manda el paciente capturado AL ABRIR el formulario
+   (`abrirPanel`, `escalaDesdeTarjeta`, `medirDesdeTarjeta`, `evAbrir`), nunca el de DB al enviar; AGREGAR_HITO no lo
+   llama la pantalla 0b22283 y COORD_CORREGIR lleva el `COORD_PID` de `coordAbrir`.
+2. `kaptus_acciones.ingreso` (a/b): sin pid, sin `ts` válido y sin un RUT que calce con el de la cama, rechaza
+   OTRO_PACIENTE_EN_CAMA si fuera a escribir (la app de hoy siempre manda `ts`; diferencia con Diego).
+3. `kaptus_acciones.guardar_historia` (c): si el celular manda `pid`, se compara bajo el candado
+   (`camas.guardar_historia_entrega` → `otro_paciente`) y responde OTRO_PACIENTE_EN_CAMA. `movil` lo reenvía si viene.
+4. GET_EVOLUCION (a/b) desde la pantalla: sin patientId solo la evolución viva del paciente de la cama (diferencia con
+   Diego; su pantalla 0b22283 no llama a GET_EVOLUCION).
+
+### Abiertos (xfail strict; exigen cambiar la app del celular: pregunta para Manuel)
+
+- `guardarHistoria` (a/b): la app manda solo `{correo, cama, texto}` (`src/celular/EntregaCel.tsx:85`); el RCE no tiene
+  con qué saber a qué paciente se le dictó. Arreglo: que la app mande el `pid` del censo que descarga con `historias`
+  (cada 3 min) y el RCE rechace sin él.
+- `ingresoRce` (e): sin pid, con la hora de ingreso de P1 a menos de 36 h del ingreso de P2 (la regla de Diego), completa
+  a P2 con el RUT de P1. La app manda el pid solo si el episodio ya está vinculado (`ep.pidRce`); arreglo: mandar
+  también el pid del censo de esa cama.
+
+### Residuos declarados (no son de la pestaña vieja)
+
+- GUARDAR_EVOLUCION con `ES_INGRESO` sobre una cama que ya se ocupó (dos ingresos a la vez en la misma cama): va sin
+  paciente y, como en Diego, se guarda sobre el que la cama tiene.
+- COORD_CORREGIR con un patientId que no está en ninguna parte cae a `idCama` (como `_coordUbicar` de Diego); la
+  pantalla 0b22283 no manda `idCama` en esa acción.

@@ -68,6 +68,9 @@ REGLAS = {
     "admin_de_0b22283": "las grabaciones de 499358a no traen la columna «admin» de la dotación (llegó el 9-dic-2026): "
                         "si la grabación no la trae, Django tiene que dar ahí exactamente falso (dotación) o vacío "
                         "(MOVIL_USUARIOS) y se quita antes de comparar; cualquier otro valor se ve.",
+    "residente_y_reasignados_de_0b22283": "la grabación del turno de meta7 es de 499358a y no trae `residente` en el "
+                                          "censo ni `reasignados` en la descarga (0b22283, tanda 3): si falta, Django "
+                                          "tiene que dar ahí exactamente \"\" o [] y se quita antes de comparar.",
     "pase_al_azar": "el pase del login es azar en los dos lados («id»«id» en el oráculo, 64 hex en Django): si los dos "
                     "lo traen se compara solo que exista; `paseVence` sí se compara. Los pasos que lo usan lo piden "
                     "con el marcador \"@pase:<correo>\" (el último pase que recibió ese correo en la corrida).",
@@ -478,6 +481,12 @@ def admin_de_version(grabado, obtenido) -> None:
         v = obtenido.get("admin")
         if "correo" in grabado and "admin" not in grabado and (v is False or v == ""):
             obtenido.pop("admin")
+        # Regla residente_y_reasignados_de_0b22283 (solo la grabación de meta7, de 499358a): una cama ocupada del censo
+        # sin `residente` y una descarga sin `reasignados` aceptan en Django exactamente "" y [] (nada más).
+        if "ocupada" in grabado and "residente" not in grabado and obtenido.get("residente") == "":
+            obtenido.pop("residente")
+        if "borrados" in grabado and "reasignados" not in grabado and obtenido.get("reasignados") == []:
+            obtenido.pop("reasignados")
         for k, v in grabado.items():
             if k in obtenido:
                 admin_de_version(v, obtenido[k])

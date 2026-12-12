@@ -81,6 +81,26 @@ def test_error_limpia_y_recorta_el_detalle(pedir, dotacion, detalle, guardado):
 
 
 @con_bases
+@pytest.mark.parametrize("detalle, guardado", [
+    # Diferencia deliberada (más estricta que Diego, que deja pasar el RUT con puntos o guion): todo RUT → «#».
+    ("guardar falló con 12.345.678-9 en la cama 3", "guardar falló con # en la cama 3"),
+    ("rut 9.876.543-k", "rut #"),
+    ("RUT 19.333.444-K.", "RUT #."),
+    ("id 12345678-9", "id #"),                 # sin el RUT primero quedaría «#-9»
+    ("pegado:12.345.678-9abc", "pegado:#abc"),   # sin \b: tampoco se escapa pegado a letras
+    ("1.234.567-8", "#"),
+    ("12.345.6789", "#"),                      # 1+3+4 dígitos con puntos: el dígito final cuenta como verificador
+    # lo que no es RUT queda igual
+    ("versión 7.31 a las 10:30", "versión 7.31 a las 10:30"),
+    ("lote 123.456", "lote 123.456"),
+    ("cama 12-3", "cama 12-3"),
+])
+def test_error_enmascara_rut_con_puntos_o_guion(pedir, dotacion, detalle, guardado):
+    assert _error(pedir, correo=KINE, detalle=detalle) == {"ok": True}
+    assert auditoria() == [(KINE, "error_celular", guardado)]
+
+
+@con_bases
 def test_error_sin_detalle(pedir, dotacion):
     assert _error(pedir, correo=KINE) == {"ok": True}
     assert auditoria() == [(KINE, "error_celular", "")]

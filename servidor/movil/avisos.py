@@ -4,7 +4,8 @@
 - entradaHuella: la huella o Face ID la verifica el teléfono y nunca sale de él; el servidor solo anota que esa persona
   entró así (acción `login_huella`, detalle vacío). No da sesión ni pase.
 - errorCelular: un código corto del error («guardar_control: SIN_ESPACIO») con acción `error_celular`. Sin datos
-  clínicos: se reemplaza toda corrida de 6 o más dígitos por «#» y se recorta a 200.
+  clínicos: se reemplaza toda corrida de 6 o más dígitos por «#» y se recorta a 200. Además (diferencia deliberada,
+  tanda 3) todo RUT con puntos o guion se reemplaza por «#» antes.
 
 Quien no está en MOVIL_USUARIOS no se anota (USUARIO_NO_ENCONTRADO). Nada de lo recibido va al log del servidor."""
 import re
@@ -18,6 +19,10 @@ from . import auditoria, dotacion
 NO_ENCONTRADO = {"ok": False, "error": "USUARIO_NO_ENCONTRADO"}
 MAX_DETALLE = 200
 _DIGITOS_LARGOS = re.compile(r"[0-9]{6,}")  # /\d{6,}/g de JS: solo 0-9 (el \d de Python aceptaría otros dígitos)
+# Diferencia deliberada (más estricta que Diego): un RUT con puntos o guion («12.345.678-9», «9.876.543-k») no tiene 6
+# dígitos seguidos y pasaba entero. Es el patrón `_RUT` de movil/acciones.py, pero con bordes de DÍGITO en vez de \b,
+# para que tampoco pase pegado a letras («…-9abc»). Va antes que la regla de los 6 dígitos («12345678-9» → «#»).
+_RUT = re.compile(r"(?<![0-9])[0-9]{1,2}\.?[0-9]{3}\.?[0-9]{3}-?[0-9kK](?![0-9])")
 
 
 def _correo(cuerpo: dict) -> "str | None":
@@ -26,8 +31,10 @@ def _correo(cuerpo: dict) -> "str | None":
 
 
 def limpiar_detalle(detalle) -> str:
-    """String(detalle || "").replace(/\\d{6,}/g, "#").slice(0, 200), con el recorte de JS en unidades UTF-16."""
-    return cortar_utf16(_DIGITOS_LARGOS.sub("#", js.texto(js.o(detalle, ""))), MAX_DETALLE)
+    """String(detalle || "").replace(/\\d{6,}/g, "#").slice(0, 200), con el recorte de JS en unidades UTF-16; antes,
+    todo RUT (con o sin puntos y guion) → «#» (diferencia deliberada)."""
+    texto = _RUT.sub("#", js.texto(js.o(detalle, "")))
+    return cortar_utf16(_DIGITOS_LARGOS.sub("#", texto), MAX_DETALLE)
 
 
 def entrada_huella(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:

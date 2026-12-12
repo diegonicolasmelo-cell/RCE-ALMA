@@ -5,6 +5,7 @@ import type { Episodio } from "@core/index";
 import type { DatosIngresoRce } from "../datos/api";
 import { useServicios } from "../app/contexto";
 import { useApp } from "../app/store";
+import { vistaDeIngreso } from "./pacienteALaVista";
 import { usePacientesRce } from "./pacientesRce";
 
 /** El nombre provisorio que pone el RCE a un ingreso hecho en el celular sin nombre. */
@@ -28,6 +29,12 @@ export function datosIngresoDe(ep: Episodio, edad: number | null = null): DatosI
   };
 }
 
+/** Qué decir si el RCE no aceptó el ingreso o la identificación. */
+export function textoIngresoRechazado(e: string): string {
+  if (/OTRO_PACIENTE_EN_CAMA/.test(e)) return "En esa cama ahora hay otro paciente en el RCE: no se guardó nada. Si el anterior ya se fue, dale el alta en el RCE y vuelve a intentarlo. Si es el mismo, espera unos minutos a que la cama se actualice y usa «Completar en el RCE».";
+  return /RUT_INVALIDO/.test(e) ? "El RUT no es válido: revisa el dígito verificador." : /ENLACE_APAGADO/.test(e) ? "El enlace con el RCE está apagado: el ingreso queda solo en Kaptus." : /SOLO_LECTURA/.test(e) ? "Tu perfil es de solo lectura." : `El RCE no lo aceptó (${e}).`;
+}
+
 /** Manda el ingreso (o la identificación) al RCE. Devuelve el texto para avisar. Nada se guarda en el celular. */
 export function useEnviarIngresoRce(): (datos: DatosIngresoRce, ep?: Episodio) => Promise<{ ok: boolean; texto: string }> {
   const { api, repo, db } = useServicios();
@@ -35,11 +42,7 @@ export function useEnviarIngresoRce(): (datos: DatosIngresoRce, ep?: Episodio) =
   return async (datos, ep) => {
     const r = await api.ingresoRce(sesion.rut, { ...datos, ...(ep?.pidRce ? { pid: ep.pidRce } : {}) }).catch(() => null);
     if (!r) return { ok: false, texto: "Sin señal: el RCE no recibió la identificación. Vuelve a intentarlo con señal (botón «Completar en el RCE» de la tarjeta)." };
-    if (!r.ok) {
-      const e = r.error ?? "";
-      if (/OTRO_PACIENTE_EN_CAMA/.test(e)) return { ok: false, texto: "El RCE tiene en esa cama a otro paciente (ingresado antes). Si ya se fue, dale el alta en el RCE y vuelve a intentarlo." };
-      return { ok: false, texto: /RUT_INVALIDO/.test(e) ? "El RUT no es válido: revisa el dígito verificador." : /ENLACE_APAGADO/.test(e) ? "El enlace con el RCE está apagado: el ingreso queda solo en Kaptus." : /SOLO_LECTURA/.test(e) ? "Tu perfil es de solo lectura." : `El RCE no lo aceptó (${e}).` };
-    }
+    if (!r.ok) return { ok: false, texto: textoIngresoRechazado(r.error ?? "") };
     usePacientesRce.getState().ponerUno(r.paciente);
     // Queda vinculado con el episodio del RCE: el alta, el cambio de cama y la vía aérea se reflejan.
     if (ep && r.pid && ep.pidRce !== r.pid) {
@@ -77,6 +80,8 @@ export function CompletarRce({ ep, onCerrar }: { ep: Episodio; onCerrar: () => v
   const enviar = useEnviarIngresoRce();
   const avisar = useApp((s) => s.avisar);
   const pac = usePacientesRce((s) => s.porCama.get(Number(camaRce(ep.cama))));
+  // Fijado al abrir: un censo que llegue con el formulario abierto no cambia a quién se le escribe.
+  const [pidVisto] = useState(() => vistaDeIngreso(ep, usePacientesRce.getState().censo));
   const [nombre, setNombre] = useState(esNombreProvisorio(pac?.nombre) ? "" : pac?.nombre ?? "");
   const [rut, setRut] = useState(pac?.rut ?? "");
   const [dx, setDx] = useState("");
@@ -88,7 +93,7 @@ export function CompletarRce({ ep, onCerrar }: { ep: Episodio; onCerrar: () => v
     if (rut.trim() && !validarRut(rut)) return setError("Revisa el RUT: el dígito verificador no cuadra.");
     setOcupado(true); setError(null);
     try {
-      const r = await enviar({ ...datosIngresoDe(ep, pac?.edad ?? null), nombre: nombre.trim(), rut: rut.trim(), diagnostico: dx.trim(), codHospital: cod.trim(), residente: res }, ep);
+      const r = await enviar({ ...datosIngresoDe(ep, pac?.edad ?? null), nombre: nombre.trim(), rut: rut.trim(), diagnostico: dx.trim(), codHospital: cod.trim(), residente: res, pidVisto }, ep);
       if (!r.ok) return setError(r.texto);
       avisar(`${nombreCama(ep.cama)}: ${r.texto}`);
       onCerrar();
@@ -132,7 +137,7 @@ export function PreguntaMismo({ ep, ingresoRce }: { ep: Episodio; ingresoRce: { 
     if (!validarRut(rut)) return setMsg("Revisa el RUT: el dígito verificador no cuadra.");
     setOcupado(true); setMsg(null);
     try {
-      const r = await enviar({ ...datosIngresoDe(ep), rut: rut.trim() }, ep);
+      const r = await enviar({ ...datosIngresoDe(ep), rut: rut.trim(), ...(ingresoRce.pid ? { pidVisto: ingresoRce.pid } : {}) }, ep);
       if (r.ok) avisar(`${nombreCama(ep.cama)}: vinculada con el RCE por RUT.`);
       else { setMsg(r.texto); if (/otro paciente/.test(r.texto)) setNo(true); }
     } finally { setOcupado(false); }

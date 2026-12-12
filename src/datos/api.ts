@@ -12,6 +12,11 @@ export interface DatosIngresoRce {
   readonly codHospital?: string; readonly residente?: string;
   /** El episodio del RCE, si ya está vinculado: en una cama ocupada solo se completa ESE paciente. */
   readonly pid?: string;
+  /**
+   * 12-dic-2026: el paciente que tenía a la vista quien abrió el formulario, o «libre» (pacienteALaVista.ts). Va aparte
+   * de `pid` porque el servidor de Apps Script cambia de regla si le llega un `pid`; este campo lo descarta.
+   */
+  readonly pidVisto?: string;
 }
 export interface MovimientoEquipo { readonly equipo: string; readonly tipo: string; readonly detalle?: string | number; readonly enUso?: boolean }
 /**
@@ -135,8 +140,11 @@ export interface ClienteApi {
   leerInventario(): Promise<Resultado<{ equipos: readonly EquipoRce[]; estado?: string }>>;
   /** «Mis camas» del turno (25-nov-2026, Diego): las mismas quedan pintadas a su firma en el reparto del RCE. */
   informarMisCamas(correo: string, camas: readonly number[]): Promise<Resultado<{ firma: string; turno: string }>>;
-  /** Historia clínica escrita o dictada en el celular (26-nov-2026): va al RCE y no se guarda aquí. */
-  guardarHistoria(correo: string, cama: number, texto: string): Promise<Resultado<{ historia: HistoriaEntrega }>>;
+  /**
+   * Historia clínica escrita o dictada en el celular (26-nov-2026): va al RCE y no se guarda aquí. `pid`: el paciente
+   * que tenía a la vista al abrir el editor («» si no se sabe); Django rechaza si la cama ya es de otro o si falta.
+   */
+  guardarHistoria(correo: string, cama: number, texto: string, pid: string): Promise<Resultado<{ historia: HistoriaEntrega }>>;
   /** 6-dic-2026: exámenes de UN episodio del RCE (por su pid, nunca por cama). No se guardan en el teléfono. */
   leerExamenes(pid: string): Promise<Resultado<{ tomas: readonly TomaExamen[]; estado?: string }>>;
   /** 📋 Pautas IAAS (7-dic-2026): exigen el PASE del login de Supervisión o Coordinación (el candado está en el servidor). */
@@ -450,8 +458,8 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       return { ok: true, serie: String(r["serie"] ?? ""), confirmado: r["confirmado"] === true };
     },
-    async guardarHistoria(correo, cama, texto) {
-      const r = await post({ token: cfg.appToken, accion: "guardarHistoria", correo, cama, texto });
+    async guardarHistoria(correo, cama, texto, pid) {
+      const r = await post({ token: cfg.appToken, accion: "guardarHistoria", correo, cama, texto, ...(pid ? { pid } : {}) });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       return { ok: true, historia: { cama: Number(r["cama"]) || cama, texto: String(r["texto"] ?? ""), firma: String(r["firma"] ?? ""), fecha: String(r["fecha"] ?? "") } };
     },

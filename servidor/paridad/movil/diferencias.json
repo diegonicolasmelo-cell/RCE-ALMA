@@ -146,6 +146,260 @@
    ]
   }
  ],
+ "14_ingreso_egreso_rce": [
+  {
+   "paso": 8,
+   "ruta": "",
+   "motivo": "ingresoRce en una cama ocupada, sin pid ni RUT que calce y sin el paciente a la vista, se rechaza sin escribir; a Diego le basta una hora a menos de 36 h (diferencia 29).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "RCE_OTRO_PACIENTE_EN_CAMA"
+   }
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[4].COD_HOSPITAL",
+   "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 29).",
+   "esperadoDjango": ""
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[4].RESIDENTE",
+   "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 29).",
+   "esperadoDjango": ""
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 29).",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_INGRESO",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "cama 4 ingresada desde el celular"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_INGRESO",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "cama 6 ingresada desde el celular (sin nombre)"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_IDENTIFICACION",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "cama 6 completada desde el celular"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_EGRESO",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "cama 4 egresada desde el celular · Domicilio"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_EGRESO",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "cama 6 egresada desde el celular · Anatomía patológica"
+    }
+   ]
+  }
+ ],
+ "15_mis_camas_historia": [
+  {
+   "paso": 10,
+   "ruta": "",
+   "motivo": "guardarHistoria sin el paciente a la vista se rechaza sin escribir (diferencia 29).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "SIN_VINCULO"
+   }
+  },
+  {
+   "paso": 14,
+   "ruta": "",
+   "motivo": "guardarHistoria sin el paciente a la vista se rechaza sin escribir (diferencia 29).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "SIN_VINCULO"
+   }
+  },
+  {
+   "paso": 15,
+   "ruta": "",
+   "motivo": "guardarHistoria sin el paciente a la vista se rechaza sin escribir (diferencia 29).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "SIN_VINCULO"
+   }
+  },
+  {
+   "paso": 17,
+   "ruta": "",
+   "motivo": "guardarHistoria sin el paciente a la vista se rechaza sin escribir (diferencia 29).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "SIN_VINCULO"
+   }
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[2].HISTORIA_ENTREGA",
+   "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 29).",
+   "esperadoDjango": "Ingresa por neumonía grave (texto inventado)."
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[2].HISTORIA_FIRMA",
+   "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 29).",
+   "esperadoDjango": "APF"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[2].HISTORIA_FECHA",
+   "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 29).",
+   "esperadoDjango": "2026-06-30"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[4].HISTORIA_ENTREGA",
+   "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 29).",
+   "esperadoDjango": ""
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[4].HISTORIA_FIRMA",
+   "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 29).",
+   "esperadoDjango": ""
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[4].HISTORIA_FECHA",
+   "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 29).",
+   "esperadoDjango": ""
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 29).",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_MIS_CAMAS",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "APF · 2026-07-01-Dia · camas 3,5"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_MIS_CAMAS",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "BES · 2026-07-01-Dia · camas 5,7 · 1 cambiaron de firma"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_MIS_CAMAS",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "APF · 2026-07-01-Dia · camas 9"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_MIS_CAMAS",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "K01 · 2026-07-01-Dia · camas 1"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_MIS_CAMAS",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "K02 · 2026-07-01-Dia · camas 2"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_MIS_CAMAS",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "K03 · 2026-07-01-Dia · camas ninguna"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_MIS_CAMAS",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "K04 · 2026-07-01-Dia · camas ninguna"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-02 04:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_MIS_CAMAS",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "ZZQ · 2026-07-01-Noche · camas 11"
+    }
+   ]
+  }
+ ],
  "16_referencia": [
   {
    "paso": 8,
@@ -187,6 +441,175 @@
     "registradoEn": "",
     "dato": "v1.aXYy.ZGF0b3My"
    }
+  }
+ ],
+ "23_paciente_a_la_vista": [
+  {
+   "paso": 4,
+   "ruta": "",
+   "motivo": "La historia lleva un paciente que ya no es el de la cama: Django rechaza, Diego la guarda en el que está hoy (diferencia 29).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "RCE_OTRO_PACIENTE_EN_CAMA"
+   }
+  },
+  {
+   "paso": 8,
+   "ruta": "",
+   "motivo": "ingresoRce con otro paciente a la vista, o con la cama vista libre y otra hora de ingreso, se rechaza; a Diego le basta una hora a menos de 36 h (diferencia 29).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "RCE_OTRO_PACIENTE_EN_CAMA"
+   }
+  },
+  {
+   "paso": 9,
+   "ruta": "",
+   "motivo": "ingresoRce con otro paciente a la vista, o con la cama vista libre y otra hora de ingreso, se rechaza; a Diego le basta una hora a menos de 36 h (diferencia 29).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "RCE_OTRO_PACIENTE_EN_CAMA"
+   }
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[3].DIAGNOSTICO",
+   "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 29).",
+   "esperadoDjango": ""
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[3].COD_HOSPITAL",
+   "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 29).",
+   "esperadoDjango": ""
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[4].HISTORIA_ENTREGA",
+   "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 29).",
+   "esperadoDjango": ""
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[4].HISTORIA_FIRMA",
+   "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 29).",
+   "esperadoDjango": ""
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[4].HISTORIA_FECHA",
+   "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 29).",
+   "esperadoDjango": ""
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 29).",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_HISTORIA",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "cama 3 · BES · 1000 letras"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_HISTORIA",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "cama 3 · KAPTUS · 27 letras"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_HISTORIA",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "cama 3 · APF · 61 letras"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_INGRESO",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "cama 4 ingresada desde el celular (sin nombre)"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_IDENTIFICACION",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "cama 4 completada desde el celular"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_IDENTIFICACION",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "cama 5 completada desde el celular"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_HISTORIAS",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "1 historias leídas (14 camas pedidas) · 3 nombres"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_INVENTARIO",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "4 equipos leídos"
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "bajada.historias.historias",
+   "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 29).",
+   "esperadoDjango": [
+    {
+     "cama": 3,
+     "texto": "Paciente (RUT ), Paciente evoluciona bien; Paciente colabora.",
+     "firma": "APF",
+     "fecha": "2026-07-01",
+     "pendientes": [],
+     "plan": ""
+    }
+   ]
   }
  ]
 }

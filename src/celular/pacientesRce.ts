@@ -5,6 +5,7 @@ import type { CamaCensoRce, EnlacesRce, PacienteRce } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { repetirMientrasVisible } from "../app/hooks";
 import { useApp } from "../app/store";
+import { porCamaDe } from "./pacienteALaVista";
 import { aplicarReflejoRce } from "./reflejoRce";
 
 /**
@@ -17,7 +18,9 @@ interface EstadoPacientesRce {
   porCama: ReadonlyMap<number, PacienteRce>;
   /** Synapse y cobas (28-nov-2026): las direcciones de la CONFIG del RCE; null = sin botones. */
   enlaces: EnlacesRce | null;
-  poner: (lista: readonly PacienteRce[], enlaces?: EnlacesRce | null) => void;
+  poner: (lista: readonly PacienteRce[], enlaces?: EnlacesRce | null, censo?: readonly CamaCensoRce[]) => void;
+  /** El último censo leído, por cama: qué paciente tenía a la vista quien abre un formulario (12-dic-2026). */
+  censo: ReadonlyMap<number, CamaCensoRce>;
   /** Un paciente recién ingresado o identificado desde el celular (28-nov-2026), sin esperar la próxima lectura. */
   ponerUno: (p: PacienteRce) => void;
   /**
@@ -32,7 +35,8 @@ interface EstadoPacientesRce {
 export const usePacientesRce = create<EstadoPacientesRce>((set) => ({
   porCama: new Map(),
   enlaces: null,
-  poner: (lista, enlaces = null) => set({ porCama: new Map(lista.map((p) => [p.cama, p] as const)), enlaces }),
+  censo: new Map(),
+  poner: (lista, enlaces = null, censo = []) => set((s) => ({ porCama: new Map(lista.map((p) => [p.cama, p] as const)), enlaces, censo: new Map([...s.censo, ...porCamaDe(censo)]) })),
   ponerUno: (p) => set((s) => { const m = new Map(s.porCama); m.set(p.cama, { ...(m.get(p.cama) ?? {}), ...p }); return { porCama: m }; }),
   residentePorPid: new Map(),
   ponerResidentes: (censo) => set({ residentePorPid: new Map(censo.filter((c) => c.ocupada && c.pid && c.residente).map((c) => [c.pid!, c.residente!] as const)) })
@@ -53,7 +57,7 @@ export function useCargarPacientesRce(): void {
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       void api.leerHistorias(camas).then((r) => {
         if (!vivo || !r.ok) return;
-        usePacientesRce.getState().poner(r.pacientes ?? [], r.enlaces ?? null);
+        usePacientesRce.getState().poner(r.pacientes ?? [], r.enlaces ?? null, r.censo);
         if (r.censo) usePacientesRce.getState().ponerResidentes(r.censo);
         // Lo hecho en el RCE (ingresos, altas, cambios de cama y de vía aérea) se refleja aquí (28-nov-2026).
         if (escribe && r.censo?.length) void aplicarReflejoRce(r.censo, repo, db, new Date()).catch(() => {});

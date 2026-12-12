@@ -16,7 +16,8 @@ evolución de P1 es del turno anterior) y `p1-trasladado` (en vez del alta, P1 p
 **Esperado**: rechazo sin escribir (foto de todas las hojas menos AUDIT_LOG, antes y después). Cada acción con campo de
 paciente tiene además un control: con P2 la misma petición sí escribe. Un DEFECTO queda en `xfail(strict=True)`: el día
 que se arregle, la prueba pasa y obliga a quitar la marca. Los 9 defectos del barrido se cerraron en
-`fix/pestana-vieja-defectos` salvo dos del celular, que exigen cambiar la app (ver «Defectos» al final).
+`fix/pestana-vieja-defectos` y, los dos del celular, en `fix/celular-manda-pid` (ver «Defectos» al final): hoy no queda
+ninguno abierto.
 
 ## Registro (pantalla)
 
@@ -68,9 +69,9 @@ RCE). `test_el_barrido_cubre_todas_las_escrituras` falla si una escritura nueva 
 
 | Acción | Qué toca | a | b | c | d | Resultado |
 |---|---|---|---|---|---|---|
-| ingresoRce (cama ocupada) | completa la ficha | R | R | R | — | a/b rechazan OTRO_PACIENTE_EN_CAMA (cerrado solo para clientes sin ts; la app de hoy siempre manda ts, el caso real (e) sigue en xfail). **(e) sin pid con la hora de ingreso de P1 (< 36 h): defecto**, exige cambiar la app |
+| ingresoRce (cama ocupada) | completa la ficha | R | R | R | — | rechaza OTRO_PACIENTE_EN_CAMA, también (e) sin pid con la hora de ingreso de P1 (< 36 h), (ev) con P1 en `pidVisto`, (el) vista libre y (ex) `pidVisto` sin sentido (cerrado 8) |
 | egresoRce | alta | R | R | R | — | rechaza (exige pid; P1 → «ya estaba» / «en otra cama») |
-| guardarHistoria | historia de la cama | **D** | **D** | R | — | (c) rechaza OTRO_PACIENTE_EN_CAMA (cerrado: el RCE compara el pid si viene; `movil` rechaza SIN_VINCULO un pid mal formado). **a/b: defecto**, la app de hoy no manda pid |
+| guardarHistoria | historia de la cama | R | R | R | — | a/b rechazan SIN_VINCULO (cerrado 7); (c) OTRO_PACIENTE_EN_CAMA; un pid mal formado, SIN_VINCULO |
 | sincronizar (CONTROL / EVENTO) | control o evento | R | R | R | R | rechaza (antes del ingreso de P2 / P1 ya no está / id ya guardado). Con P1 trasladado, (c) va a P1 en su cama nueva: correcto |
 | misCamas, ubicarEquipos, altaEquipo, fichaEquipo, guardarReferencia, purgarReferencia | asignación, equipos, identidad cifrada del celular | | | | | no aplica |
 
@@ -101,9 +102,7 @@ algo de P1.
    Diego que guardan sin abrir el panel), el del último pintado de la grilla (M3); nunca el de DB al enviar; AGREGAR_HITO no lo
    llama la pantalla 0b22283 y COORD_CORREGIR lleva el `COORD_PID` de `coordAbrir`.
 2. `kaptus_acciones.ingreso` (a/b): sin pid, sin `ts` válido y sin un RUT que calce con el de la cama, rechaza
-   OTRO_PACIENTE_EN_CAMA si fuera a escribir (diferencia con Diego). Cerrado solo para clientes sin ts; la app de hoy
-   siempre manda ts, el caso real (e) sigue en xfail. Y `ts` no ata nada: cualquier ts con formato válido salta este
-   freno y pasa la regla de 36 h si está cerca del ingreso de P2.
+   OTRO_PACIENTE_EN_CAMA si fuera a escribir (diferencia con Diego). Reemplazado por el cerrado 8, que ya no confía en `ts`.
 3. `kaptus_acciones.guardar_historia` (c): si el celular manda `pid`, se compara bajo el candado
    (`camas.guardar_historia_entrega` → `otro_paciente`) y responde OTRO_PACIENTE_EN_CAMA. `movil` lo reenvía si viene.
 4. GET_EVOLUCION (a/b/s) desde la pantalla: sin patientId (o en blanco, o de solo espacios: M2 del #79) solo la
@@ -117,16 +116,26 @@ algo de P1.
 6. `movil.acciones.guardar_historia`: un `pid` que viene y no tiene forma de pid responde SIN_VINCULO (antes se
    descartaba y la historia se guardaba sin comparar).
 
-### Abiertos (xfail strict; exigen cambiar la app del celular: pregunta para Manuel, PRIORIDAD ALTA)
+### Cerrados en `fix/celular-manda-pid` (exigían cambiar la app)
 
-- `guardarHistoria` (a/b), **prioridad alta**: mientras la app no mande el pid del censo, en cada cambio de cama con el
-  celular desactualizado (ventana de hasta 3 min del censo) la historia dictada para P1 queda en P2, y es un dato
-  clínico visible en la entrega de turno: la app manda solo `{correo, cama, texto}` (`src/celular/EntregaCel.tsx:85`); el RCE no tiene
-  con qué saber a qué paciente se le dictó. Arreglo: que la app mande el `pid` del censo que descarga con `historias`
-  (cada 3 min) y el RCE rechace sin él.
-- `ingresoRce` (e): sin pid, con la hora de ingreso de P1 a menos de 36 h del ingreso de P2 (la regla de Diego), completa
-  a P2 con el RUT de P1. La app manda el pid solo si el episodio ya está vinculado (`ep.pidRce`); arreglo: mandar
-  también el pid del censo de esa cama.
+La app manda el paciente que el usuario **tenía a la vista, fijado al abrir** el formulario (`src/celular/
+pacienteALaVista.ts`), no el que el censo diga al guardar: un refresco entremedio lo cambiaría por P2.
+
+7. `guardarHistoria` (a/b): el `pid` es obligatorio; sin él (o en blanco) responde SIN_VINCULO sin escribir, y con el de
+   otro, OTRO_PACIENTE_EN_CAMA bajo el candado. La app lo toma del episodio de la tarjeta o, si no está vinculado, del
+   censo de la misma lectura que trajo las historias. Si los dos dicen pacientes distintos, la tarjeta no muestra esa
+   historia ni deja editarla.
+8. `ingresoRce` (e): en una cama ocupada, sin `pid` del vínculo ni un RUT que calce, se exige `pidVisto`: el paciente que
+   la cama tiene ahora (y la regla de 36 h de Diego sigue, sumada), o `libre` si este es el propio ingreso del celular,
+   es decir, la hora de ingreso es la misma al minuto (la respuesta se perdió y reintenta). Cualquier otra cosa —una app
+   anterior que no manda nada, P1, «libre» con otra hora— rechaza OTRO_PACIENTE_EN_CAMA, también cuando no habría nada que
+   escribir: esa respuesta lleva el pid y el celular lo adoptaba como vínculo. El guardado compara otra vez bajo el
+   candado. Un primer ingreso en cama libre no exige nada.
+
+`pidVisto` va aparte de `pid` porque el Apps Script de Diego cambia de regla si le llega un `pid` en ingresoRce
+(`svc_kaptus.gs`, `kaptusIngreso`) y en cambio descarta los campos que no conoce (`svc_movil.gs`, `mov_ingresoHaciaRce`
+arma el cuerpo con una lista fija; `guardarHistoria` pasa solo correo, cama y texto). Mientras la app hable con él, estos
+dos defectos **siguen abiertos allá**. Lo prueba el escenario `23_paciente_a_la_vista` del oráculo.
 
 ### Residuos declarados (no son de la pestaña vieja)
 
@@ -134,3 +143,10 @@ algo de P1.
   como en Diego, se guarda sobre el que la cama tiene (desde la pantalla se rechaza: cerrado 5).
 - COORD_CORREGIR con un patientId que no está en ninguna parte cae a `idCama` (como `_coordUbicar` de Diego); la
   pantalla 0b22283 no manda `idCama` en esa acción.
+- Celular, vínculo automático: un episodio de P1 hecho en el teléfono que **nunca** se vinculó con el RCE se vincula a P2
+  si P2 ingresó en esa cama a menos de 36 h (`src/core/reflejo-rce.ts`, VINCULAR, regla de Diego del 28-nov-2026). Desde
+  ahí el pid a la vista es P2 y el servidor no puede distinguirlo. No se tocó: cambiar esa regla es decisión aparte.
+- Celular, cama ya libre: `ingresoRce` de un episodio vinculado con P1 sobre la cama que P1 dejó y nadie ocupó abre una
+  estadía nueva con sus datos (como Diego). No toca a otro paciente.
+- Cama ocupada sin PATIENT_ID, o con uno que no tiene forma de pid: el censo del celular no la trae con su pid, así que su
+  historia e identificación se escriben desde la pantalla del RCE.

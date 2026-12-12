@@ -20,6 +20,7 @@ RUT_CELULAR_POR_DEFECTO = "FALSE"
 
 KAPTUS_CAMAS_PRUEBA = 2
 KAPTUS_SIN_NOMBRE = "Sin nombre · cama "
+VISTA_LIBRE = "libre"   # `pidVisto` de un formulario que el celular abrió con la cama libre (no tiene forma de pid)
 RE_TS = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2} ([01][0-9]|2[0-3]):[0-5][0-9]")
 _RE_FECHA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _RE_NOMBRE_EQUIPO = re.compile(r"[A-Za-z0-9ÁÉÍÓÚáéíóúÑñº° ._/-]{2,40}")
@@ -452,14 +453,20 @@ def ingreso(cuerpo, *, ahora) -> dict:
     por_rut = ("mismo" if camas.rut_normal(rut) == camas.rut_normal(rut_cama) else "otro") if rut and rut_cama else ""
     if por_rut == "otro" or (por_rut == "" and (pid_c != s(cama["PATIENT_ID"]) if pid_c else lejos)):
         return {"ok": False, "error": "OTRO_PACIENTE_EN_CAMA", "ingreso": ing_rce}
-    # Barrido de la pestaña vieja (PR #78, defecto 2; diferencia con Diego): sin pid, sin hora de ingreso del celular
-    # y sin un RUT que calce con el de la cama, nada dice que el paciente del celular sea el de la cama (un celular
-    # viejo completaba al paciente nuevo con el RUT del anterior). Se rechaza si fuera a escribir. La app de hoy manda
-    # siempre `ts` (ingresadoEn del episodio) y el pid si el episodio está vinculado (src/celular/ingresoRce.tsx):
-    # esto cierra solo a los clientes sin ts; el caso real (sin pid, con ts) sigue abierto (xfail (e), PESTANA_VIEJA.md).
-    sin_identidad = not pid_c and not RE_TS.fullmatch(ts_k) and por_rut != "mismo"
+    # Pestaña vieja del celular (PESTANA_VIEJA.md; diferencia con Diego): una hora de ingreso a menos de 36 h no dice que
+    # el paciente del celular sea el de la cama (P1 egresó, P2 ingresó: lo de P1 completaba a P2). Sin pid del vínculo ni
+    # un RUT que calce, el celular tiene que decir qué tenía a la vista al abrir el formulario (`pidVisto`,
+    # src/celular/ingresoRce.tsx): el paciente que la cama tiene ahora, o la cama libre si este es su propio ingreso
+    # (la respuesta se perdió y reintenta): entonces la hora que guardó el RCE es la del celular, al minuto. Se rechaza
+    # aunque no haya nada que escribir: la respuesta lleva el pid y el celular lo adopta como vínculo.
+    if not pid_c and por_rut != "mismo":
+        visto = s(cuerpo.get("pidVisto"))
+        propio = visto == VISTA_LIBRE and bool(RE_TS.fullmatch(ts_k)) and ts_k == ing_rce
+        if not (propio or (visto and visto == s(cama["PATIENT_ID"]))):
+            return {"ok": False, "error": "OTRO_PACIENTE_EN_CAMA", "ingreso": ing_rce}
     avisos = []
-    datos = {"idCama": str(n), "nombre": s(cama["NOMBRE"]), "rut": s(cama["RUT"]), "edad": cama["EDAD"],
+    # El paciente recién comparado va en el guardado: si la cama cambia antes de tomar el candado, no se escribe.
+    datos = {"idCama": str(n), "patientId": s(cama["PATIENT_ID"]), "nombre": s(cama["NOMBRE"]), "rut": s(cama["RUT"]), "edad": cama["EDAD"],
              "sexo": s(cama["SEXO"]), "diagnostico": s(cama["DIAGNOSTICO"])}
     cod_k = js.recortar(s(cuerpo.get("codHospital")))[:20]
     res_k = js.recortar(s(cuerpo.get("residente"))).upper()[:6]
@@ -484,14 +491,14 @@ def ingreso(cuerpo, *, ahora) -> dict:
         datos["codHospital"], cambia = cod_k, True
     if res_k and not js.recortar(s(cama["RESIDENTE"])):
         datos["residente"], cambia = res_k, True
-    if cambia and sin_identidad:
-        return {"ok": False, "error": "OTRO_PACIENTE_EN_CAMA", "ingreso": ing_rce}
     if not cambia:
         return {"ok": True, "estado": "sin_cambios", "pid": s(cama["PATIENT_ID"]),
                 "paciente": _paciente_al_celular(s(cama["NOMBRE"]), js.o(cama["EDAD"], None), s(cama["RUT"])),
                 "avisos": avisos}
     g = camas.guardar_identificacion(datos, {"firma": firma, "email": ""}, ahora=ahora)
     if not g or g.get("ok") is False:
+        if re.search("otro paciente", s((g or {}).get("error")), re.IGNORECASE):
+            return {"ok": False, "error": "OTRO_PACIENTE_EN_CAMA"}
         return {"ok": False, "error": "NO_SE_GUARDO", "detalle": s((g or {}).get("error"))[:200]}
     pulse_auditar("KAPTUS", "KAPTUS_IDENTIFICACION", f"cama {n} completada desde el celular", ahora=ahora)
     return {"ok": True, "estado": "completado", "pid": s(cama["PATIENT_ID"]),
@@ -591,18 +598,18 @@ def guardar_historia(cuerpo, *, ahora) -> dict:
         return {"ok": False, "error": "HISTORIA_VACIA"}
     if len(texto) > camas.HISTORIA_MAX:
         return {"ok": False, "error": "HISTORIA_LARGA"}
-    firma = firma_de({"autor": cuerpo.get("autor"), "firma": cuerpo.get("firma")}, firmas_por_correo())
-    pedido = {"idCama": str(n), "firma": firma, "texto": texto}
-    # Barrido de la pestaña vieja (PR #78, defecto 3): si el celular manda el pid del paciente que tenía a la vista, se
-    # compara bajo el candado (camas.otro_paciente) y una cama que cambió de paciente se rechaza sin escribir. La app
-    # de hoy NO lo manda (EntregaCel.tsx: {correo, cama, texto}): sin pid sigue yendo por número de cama, como Diego.
+    # Pestaña vieja del celular (PESTANA_VIEJA.md; diferencia con Diego, que guarda por número de cama): el pid del
+    # paciente que el celular tenía a la vista al abrir el editor es obligatorio y se compara bajo el candado
+    # (camas.otro_paciente); una cama que cambió de paciente se rechaza sin escribir.
     pid_c = js.recortar(s(cuerpo.get("pid")))
-    if pid_c:
-        pedido["patientId"] = pid_c
-    r = camas.guardar_historia_entrega(pedido, {}, ahora=ahora)
+    if not pid_c:
+        return {"ok": False, "error": "SIN_VINCULO"}
+    firma = firma_de({"autor": cuerpo.get("autor"), "firma": cuerpo.get("firma")}, firmas_por_correo())
+    r = camas.guardar_historia_entrega({"idCama": str(n), "firma": firma, "texto": texto, "patientId": pid_c}, {},
+                                       ahora=ahora)
     if not r or r.get("ok") is False:
         e = s((r or {}).get("error"))
-        if pid_c and re.search("otro paciente", e, re.IGNORECASE):
+        if re.search("otro paciente", e, re.IGNORECASE):
             return {"ok": False, "error": "OTRO_PACIENTE_EN_CAMA"}
         return {"ok": False, "error": "CAMA_VACIA" if re.search("no tiene paciente", e, re.IGNORECASE)
                 else "NO_SE_GUARDO"}

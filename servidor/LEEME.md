@@ -568,6 +568,10 @@ de `paridad/movil/diferencias.json` citan estos números.
     registro de accesos cuando la entrega.
 28. auditoriaLeer entrega vacío el `detalle` de las filas del RCE (AUDIT_LOG.RESUMEN es columna de identidad: Diego
     deja ahí nombre y RUT en algunas acciones).
+29. guardarHistoria exige el `pid` del paciente que el celular tenía a la vista (sin él, SIN_VINCULO) y lo compara con
+    el de la cama (OTRO_PACIENTE_EN_CAMA); ingresoRce en una cama ocupada, sin `pid` ni un RUT que calce, exige
+    `pidVisto`: el paciente de la cama, o «libre» si la hora de ingreso es la misma al minuto (reintento tras un
+    corte). Diego guarda por número de cama, completa con la hora a menos de 36 h y descarta los dos campos nuevos.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
@@ -2023,6 +2027,7 @@ episodio sigue pendiente en la cola y llega a Django en un reintento).
 ```bash
 npm ci
 NODE_PATH=/ruta/a/otro-proyecto/node_modules npm run e2e:django   # o: E2E_SERVIDOR=django node e2e/flujo.cjs
+NODE_PATH=/ruta/a/otro-proyecto/node_modules node e2e/paciente-a-la-vista.cjs   # P1 sale y P2 entra con el editor abierto (servidor simulado; diferencia 29)
 ```
 Arma la app en `dist-e2e-django/` con `VITE_SERVIDOR_LOCAL=1`, levanta `servidor/.venv/bin/python manage.py
 movil_ensayo` (`DEBUG=1`, bases SQLite temporales, dotación inventada `@ensayo.test`, `MOVIL_EXIGIR_SESION=1` para

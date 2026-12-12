@@ -105,7 +105,8 @@ def test_las_demas_respuestas_no_dejan_fila(pedir, leer, dotacion):
     no entregan nombre ni RUT en claro: no dejan fila."""
     _rce_real()
     from movil.pruebas.conftest import LLAVE_APP, LLAVE_ESTACION
-    pedir({"accion": "guardarHistoria", "correo": KINE, "cama": 3, "texto": "Paciente Ficticio Tres estable"})
+    pedir({"accion": "guardarHistoria", "correo": KINE, "cama": 3, "pid": "pid-inventado-0003",
+           "texto": "Paciente Ficticio Tres estable"})
     pedir({"accion": "egresoRce", "correo": KINE, "cama": 5, "pid": "pid-inventado-0005", "destino": "Domicilio"})
     pedir({"accion": "inventario"})
     pedir({"accion": "guardarReferencia", "referencias": [
@@ -136,7 +137,7 @@ def test_si_no_se_puede_registrar_no_sale_la_identidad(pedir, dotacion, monkeypa
     monkeypatch.setattr(RegistroAcceso.objects, "using", falla)
     r = pedir({"accion": "historias", "correo": KINE, "camas": [3]})
     assert r == {"ok": False, "error": "ERROR_INTERNO"}
-    r = pedir({"accion": "ingresoRce", "correo": KINE, "datos": {"cama": 3}})
+    r = pedir({"accion": "ingresoRce", "correo": KINE, "datos": {"cama": 3, "pid": "pid-inventado-0003"}})
     assert r == {"ok": False, "error": "ERROR_INTERNO"}
 
 
@@ -159,7 +160,7 @@ def test_el_registro_no_entra_al_volcado_de_paridad(client, settings):
 def test_ingreso_rce_con_interruptores_apagados_no_entrega_identidad_ni_deja_fila(pedir, dotacion):
     """Revisión G1: ingresoRce sobre una cama ocupada no baja nombre ni RUT si los interruptores están apagados."""
     _rce_real(nombres="FALSE", rut="FALSE")
-    r = pedir({"accion": "ingresoRce", "correo": KINE, "datos": {"cama": 3}})
+    r = pedir({"accion": "ingresoRce", "correo": KINE, "datos": {"cama": 3, "pid": "pid-inventado-0003"}})
     assert r["estado"] == "sin_cambios"
     assert r["paciente"] == {"cama": 3, "nombre": "", "edad": None, "rut": ""}
     assert _filas() == []

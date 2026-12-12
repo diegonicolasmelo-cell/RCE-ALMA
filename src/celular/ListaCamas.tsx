@@ -217,7 +217,7 @@ export function ListaCamas() {
                 {[pacientesRce.get(Number(camaRce(ep.cama)))?.rut ? `RUT ${pacientesRce.get(Number(camaRce(ep.cama)))!.rut}` : null, `Ingreso ${fechaIngreso(ep.ingresadoEn)}`].filter(Boolean).join(" · ")}
               </div>
             )}
-            {!lectura && dudasRce.get(ep.id) && <PreguntaMismo ep={ep} ingresoRce={dudasRce.get(ep.id)!} />}
+            {!lectura && dudasRce.get(ep.id) && <PreguntaMismo key={dudasRce.get(ep.id)!.pid} ep={ep} ingresoRce={dudasRce.get(ep.id)!} />}
             {!lectura && (esNombreProvisorio(pacientesRce.get(Number(camaRce(ep.cama)))?.nombre) || !pacientesRce.get(Number(camaRce(ep.cama)))?.rut) && (
               <button type="button" className="linkbtn btn-completar-rce" onClick={() => setCompletar(ep)}>Completar en el RCE (nombre, RUT) ›</button>
             )}

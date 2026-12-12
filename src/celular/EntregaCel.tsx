@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { BotonHorizontal } from "./Horizontal";
 import { buscarProfesional, camaRce, hitosDelEpisodio, horasDeVm, nombreCama, soloLectura } from "@core/index";
-import type { EventoClinico, HistoriaEntrega } from "@core/index";
+import type { CamaCensoRce, EventoClinico, HistoriaEntrega } from "@core/index";
 import { baseEvento } from "./eventos-ui";
+import { pacienteDeEntrega, porCamaDe, textoSalvado } from "./pacienteALaVista";
+import type { BorradorHistoria } from "./pacienteALaVista";
+import { pidRceDe } from "../datos/sync";
 import { usePacientesRce } from "./pacientesRce";
 import { useServicios } from "../app/contexto";
 import { useApp } from "../app/store";
@@ -15,6 +18,7 @@ const fechaHora = (iso: string): string => { const d = new Date(iso); return `${
 const ddmm = (yyyymmdd: string): string => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(yyyymmdd); return m ? `${m[3]}-${m[2]}` : yyyymmdd; };
 
 type EstadoHistorias = "cargando" | { readonly error: string } | ReadonlyMap<number, HistoriaEntrega>;
+const SIN_CENSO: ReadonlyMap<number, CamaCensoRce> = new Map();
 // 29-nov-2026 (Diego: «mil palabras es muy poco, que sea texto libre»): el tope solo protege la celda (50 000).
 const HISTORIA_MAX = 20000;
 const NOTA_MAX = 300;
@@ -59,7 +63,9 @@ function NotasRecibe({ ep, notas }: { ep: ResumenCama["ep"]; notas: readonly Ext
 }
 
 /** Qué decir si la historia no se pudo guardar. */
-function textoNoGuardada(error: string): string {
+export function textoNoGuardada(error: string): string {
+  if (/OTRO_PACIENTE_EN_CAMA/.test(error)) return "En esa cama ahora hay otro paciente: la historia no se guardó. El texto sigue aquí; cópialo si lo necesitas antes de cerrar.";
+  if (/SIN_VINCULO/.test(error)) return "El RCE no sabe a qué paciente corresponde: no se guardó. El texto sigue aquí; cópialo, vuelve a abrir Entrega con señal y pégalo.";
   if (/HISTORIA_VACIA/.test(error)) return "Escribe algo antes de guardar.";
   if (/HISTORIA_LARGA/.test(error)) return `Pasa de ${HISTORIA_MAX} letras: acórtala.`;
   if (/CAMA_VACIA/.test(error)) return "El RCE no tiene paciente en esa cama.";
@@ -72,17 +78,16 @@ function textoNoGuardada(error: string): string {
  * momento; de hecho es mejor después, porque uno está preocupado más de controlar»). El dictado es el
  * micrófono del teclado del teléfono: no hay botón propio. Va al RCE y no se guarda en el celular.
  */
-function EditorHistoria({ cama, inicial, onGuardada, onCerrar }: {
-  cama: number; inicial: string; onGuardada: (h: HistoriaEntrega) => void; onCerrar: () => void;
+function EditorHistoria({ cama, pid, texto, onTexto, onGuardada, onCerrar }: {
+  cama: number; pid: string; texto: string; onTexto: (t: string) => void; onGuardada: (h: HistoriaEntrega) => void; onCerrar: () => void;
 }) {
   const { api } = useServicios();
   const sesion = useApp((s) => s.sesion)!;
-  const [texto, setTexto] = useState(inicial);
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState("");
   const guardar = async (): Promise<void> => {
     setGuardando(true); setAviso("");
-    const r = await api.guardarHistoria(sesion.rut, cama, texto).catch(() => null);
+    const r = await api.guardarHistoria(sesion.rut, cama, texto, pid).catch(() => null);
     setGuardando(false);
     if (r && r.ok) { onGuardada(r.historia); return; }
     setAviso(textoNoGuardada(r && !r.ok ? r.error : "SIN_CONEXION"));
@@ -90,7 +95,7 @@ function EditorHistoria({ cama, inicial, onGuardada, onCerrar }: {
   return (
     <div className="ent-editor" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       <label className="small" htmlFor={`hist-${cama}`}><b>Historia clínica</b> · toca el micrófono del teclado para dictar</label>
-      <textarea id={`hist-${cama}`} value={texto} maxLength={HISTORIA_MAX} rows={10} className="ent-hist-txt" onChange={(e) => setTexto(e.target.value)}
+      <textarea id={`hist-${cama}`} value={texto} maxLength={HISTORIA_MAX} rows={10} className="ent-hist-txt" onChange={(e) => onTexto(e.target.value)}
         placeholder="Ej.: ingresa por neumonía grave con falla respiratoria; intubado el 23-10; dos PVE fracasadas por taquipnea." />
       <div className="ent-editor-pie">
         <span className="small muted">{texto.length} letras</span>
@@ -99,6 +104,17 @@ function EditorHistoria({ cama, inicial, onGuardada, onCerrar }: {
       </div>
       {aviso && <p className="small" role="alert" style={{ margin: 0, color: "var(--rojo, #b3261e)" }}>{aviso}</p>}
       <p className="small muted" style={{ margin: 0 }}>Queda en el RCE con tu firma. Un RUT escrito en el texto se borra al guardar.</p>
+    </div>
+  );
+}
+
+/** Lo escrito para un paciente cuya tarjeta ya no está: no se le guarda a nadie, pero tampoco se pierde. */
+function TextoSinGuardar({ cama, texto, onDescartar }: { cama: string; texto: string; onDescartar: () => void }) {
+  return (
+    <div className="notice warn ent-editor" role="alert" aria-label={`Texto sin guardar · ${nombreCama(cama)}`}>
+      <p className="small" style={{ margin: 0 }}><b>{nombreCama(cama)}:</b> el paciente al que le escribías ya no está en tus camas (en esa cama ahora puede haber otro paciente). La historia no se guardó; cópiala si la necesitas.</p>
+      <textarea readOnly rows={8} className="ent-hist-txt" aria-label="Historia sin guardar" value={texto} />
+      <div className="ent-editor-pie"><button type="button" className="btn" onClick={onDescartar}>Descartar el texto</button></div>
     </div>
   );
 }
@@ -129,7 +145,10 @@ export function EntregaCel({ resumen, ahora }: { resumen: readonly ResumenCama[]
   const pacientes = usePacientesRce((s) => s.porCama);
   const [historias, setHistorias] = useState<EstadoHistorias>("cargando");
   const [vueltas, setVueltas] = useState<ReadonlySet<string>>(new Set());
-  const [editando, setEditando] = useState<string | null>(null);
+  // El censo de la misma lectura que las historias: dice de qué paciente es cada una.
+  const [censo, setCenso] = useState(SIN_CENSO);
+  const [borrador, setBorrador] = useState<BorradorHistoria | null>(null);
+  const editando = borrador?.epId ?? null;
   const lectura = soloLectura(useApp((s) => s.sesion)?.rol);
   const guardada = (h: HistoriaEntrega): void => {
     setHistorias((prev) => {
@@ -138,34 +157,41 @@ export function EntregaCel({ resumen, ahora }: { resumen: readonly ResumenCama[]
       m.set(h.cama, { ...antes, ...h, pendientes: antes?.pendientes ?? [], ...(antes?.plan ? { plan: antes.plan } : {}) });
       return m;
     });
-    setEditando(null);
+    setBorrador(null);
   };
   const camas = resumen.map((r) => camaRce(r.ep.cama)).filter((n): n is number => n !== null);
-  const clave = camas.join(",");
+  // Con el paciente, no solo la cama: si en la misma cama cambia, la historia leída es del anterior y se pide de nuevo.
+  const clave = resumen.map((r) => `${camaRce(r.ep.cama)}:${pidRceDe(r.ep)}`).join(",");
   useEffect(() => {
     let vivo = true;
-    setHistorias("cargando");
+    setHistorias("cargando"); setCenso(SIN_CENSO);
     api.leerHistorias(camas)
       .then((r) => {
         if (!vivo) return;
         if (!r.ok) setHistorias({ error: r.error });
         else if (r.estado === "apagado") setHistorias({ error: "APAGADO" });
-        else { setHistorias(new Map(r.historias.map((h) => [h.cama, h]))); usePacientesRce.getState().poner(r.pacientes ?? [], r.enlaces ?? null); }
+        else { setHistorias(new Map(r.historias.map((h) => [h.cama, h]))); setCenso(porCamaDe(r.censo ?? [])); usePacientesRce.getState().poner(r.pacientes ?? [], r.enlaces ?? null, r.censo); }
       })
       .catch(() => { if (vivo) setHistorias({ error: "SIN_CONEXION" }); });
     return () => { vivo = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, clave]);
 
+  const salvado = textoSalvado(borrador, resumen.map((r) => r.ep.id));
+  const sinGuardar = borrador && salvado !== null && <TextoSinGuardar cama={borrador.cama} texto={salvado} onDescartar={() => setBorrador(null)} />;
+
   if (resumen.length === 0) {
     return (
       <div className="cel-cuerpo">
+        {sinGuardar}
         <p className="muted">Todavía no eliges tus camas de este turno.</p>
         <button type="button" className="btn primary" onClick={() => irA("elegir")}>Elegir mis camas</button>
       </div>
     );
   }
   const girar = (id: string): void => setVueltas((v) => { const x = new Set(v); if (x.has(id)) x.delete(id); else x.add(id); return x; });
+  // El paciente queda fijo al abrir el editor: lo que cambie después en la cama no cambia a quién se le escribe.
+  const abrir = (ep: ResumenCama["ep"], inicial: string, pid: string): void => setBorrador({ epId: ep.id, cama: ep.cama, pid, inicial, texto: inicial });
   const orden = [...resumen].sort((a, b) => a.ep.cama.localeCompare(b.ep.cama, "es", { numeric: true }));
 
   return (
@@ -174,10 +200,13 @@ export function EntregaCel({ resumen, ahora }: { resumen: readonly ResumenCama[]
         <p className="small muted" style={{ margin: 0 }}>Toca una tarjeta para ver la historia y los hitos del paciente.</p>
         <BotonHorizontal />
       </div>
+      {sinGuardar}
       {orden.map(({ ep, controles, eventos }) => {
         const f = fichaDe(ep, controles, eventos, undefined, ahora);
         const n = camaRce(ep.cama);
-        const h = historias instanceof Map && n !== null ? historias.get(n) ?? null : null;
+        const quien = pacienteDeEntrega(ep, censo);
+        const otro = quien.estado === "otro";
+        const h = historias instanceof Map && n !== null && !otro ? historias.get(n) ?? null : null;
         const hitos = hitosDelEpisodio(ep, eventos);
         const vuelta = vueltas.has(ep.id);
         // «Para el que llega»: lo escrito en el RCE (pendiente y plan de la última evolución, v7.15),
@@ -197,7 +226,7 @@ export function EntregaCel({ resumen, ahora }: { resumen: readonly ResumenCama[]
             <div className="ent-in">
               <section className="ent-cara" aria-hidden={vuelta}>
                 <header className="ent-cab"><b>{nombreCama(ep.cama)}</b>{ep.faseClinica && <span className="ent-fase">{ep.faseClinica}</span>}</header>
-                {n !== null && pacientes.get(n)?.nombre && <span className="ent-paciente">{pacientes.get(n)!.nombre}{pacientes.get(n)!.edad ? ` · ${pacientes.get(n)!.edad} años` : ""}</span>}
+                {n !== null && !otro && pacientes.get(n)?.nombre && <span className="ent-paciente">{pacientes.get(n)!.nombre}{pacientes.get(n)!.edad ? ` · ${pacientes.get(n)!.edad} años` : ""}</span>}
                 {f.resumen && <span className="small ink2">{f.resumen}</span>}
                 <span className="ent-sec">Cómo está</span>
                 <span className="ent-linea">{textoViaCama(ep, horasDeVm(ep, eventos, controles[0]?.registradoEn ?? null, ahora))}</span>
@@ -210,14 +239,15 @@ export function EntregaCel({ resumen, ahora }: { resumen: readonly ResumenCama[]
               </section>
               <section className="ent-cara ent-atras" aria-hidden={!vuelta}>
                 <header className="ent-cab"><b>{nombreCama(ep.cama)} · historia</b></header>
-                {editando === ep.id && n !== null
-                  ? <EditorHistoria cama={n} inicial={h?.texto ?? ""} onGuardada={guardada} onCerrar={() => setEditando(null)} />
+                {borrador && editando === ep.id && n !== null
+                  ? <EditorHistoria cama={n} pid={borrador.pid} texto={borrador.texto} onTexto={(t) => setBorrador((b) => (b ? { ...b, texto: t } : b))} onGuardada={guardada} onCerrar={() => setBorrador(null)} />
+                  : otro ? <p className="small muted" role="status">En esa cama ahora hay otro paciente en el RCE. Esta tarjeta se actualiza sola en unos minutos.</p>
                   : historias === "cargando" ? <p className="small muted">Buscando la historia…</p>
                     : "error" in historias ? <p className="small muted">{textoSinHistoria((historias as { error: string }).error)}</p>
                       : h && h.texto ? <blockquote className="ent-historia"><b>Historia</b>{h.texto}<small>{h.firma} · {ddmm(h.fecha)}</small></blockquote>
                         : <p className="small muted">Nadie ha escrito la historia de este paciente.</p>}
-                {!lectura && editando !== ep.id && n !== null && historias !== "cargando" && !(typeof historias === "object" && "error" in historias && (historias as { error: string }).error === "APAGADO") && (
-                  <button type="button" className="btn ent-escribir" onClick={(e) => { e.stopPropagation(); setEditando(ep.id); }}>
+                {!lectura && !otro && salvado === null && editando !== ep.id && n !== null && historias !== "cargando" && !(typeof historias === "object" && "error" in historias && (historias as { error: string }).error === "APAGADO") && (
+                  <button type="button" className="btn ent-escribir" onClick={(e) => { e.stopPropagation(); abrir(ep, h?.texto ?? "", quien.estado === "ok" ? quien.pid : ""); }}>
                     {h && h.texto ? "Editar historia" : "Escribir o dictar la historia"}
                   </button>
                 )}

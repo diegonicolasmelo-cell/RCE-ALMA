@@ -14,7 +14,7 @@ ESCRITURAS = [
     {"accion": "altaEquipo", "correo": KINE, "nombre": "VM 9", "categoria": "VM"},
     {"accion": "fichaEquipo", "correo": KINE, "equipo": "VM 1"},
     {"accion": "misCamas", "correo": KINE, "camas": [1, 2]},
-    {"accion": "guardarHistoria", "correo": KINE, "cama": 3, "texto": "Historia inventada"},
+    {"accion": "guardarHistoria", "correo": KINE, "cama": 3, "texto": "Historia inventada", "pid": "pid-inventado-1"},
 ]
 
 
@@ -46,8 +46,10 @@ def test_validacion_previa_con_el_enlace_encendido(pedir, dotacion, encendido):
         ({"accion": "guardarHistoria", "correo": KINE, "cama": 41, "texto": "x"}, "CAMA_INVALIDA"),
         ({"accion": "guardarHistoria", "correo": KINE, "cama": 3, "texto": " 12.345.678-9 "}, "HISTORIA_VACIA"),
         ({"accion": "guardarHistoria", "correo": KINE, "cama": 3, "texto": "a" * 1001}, "HISTORIA_LARGA"),
-        # MENOR de la revisión del PR #79: un pid que viene y no tiene forma de pid se rechaza (antes se descartaba y la
-        # historia se guardaba sin comparar).
+        # Sin el paciente a la vista (o con algo que no es un pid) no se sabe de quién es la historia: no se guarda.
+        ({"accion": "guardarHistoria", "correo": KINE, "cama": 3, "texto": "Tos"}, "SIN_VINCULO"),
+        ({"accion": "guardarHistoria", "correo": KINE, "cama": 3, "texto": "Tos", "pid": ""}, "SIN_VINCULO"),
+        ({"accion": "guardarHistoria", "correo": KINE, "cama": 3, "texto": "Tos", "pid": "  "}, "SIN_VINCULO"),
         ({"accion": "guardarHistoria", "correo": KINE, "cama": 3, "texto": "Tos", "pid": "corto"}, "SIN_VINCULO"),
         ({"accion": "guardarHistoria", "correo": KINE, "cama": 3, "texto": "Tos", "pid": "pid con espacios"},
          "SIN_VINCULO"),
@@ -83,10 +85,15 @@ def test_lo_que_se_manda_al_rce(pedir, dotacion, encendido, monkeypatch):
                  "avisos": []}
     assert enviados["ingreso_kaptus"]["firma"] == "KUI" and enviados["ingreso_kaptus"]["talla"] == 170
     assert enviados["ingreso_kaptus"]["pid"] == "" and enviados["ingreso_kaptus"]["residente"] == "R2"
+    for visto, llega in (("libre", "libre"), ("pid-inventado-1", "pid-inventado-1"), ("corto", ""), (None, ""),
+                         ({"x": 1}, "")):
+        pedir({"accion": "ingresoRce", "correo": KINE, "datos": {"cama": 3, "pidVisto": visto}})
+        assert enviados["ingreso_kaptus"]["pidVisto"] == llega, visto
     responder("guardar_historia", {"ok": False, "error": "CAMA_VACIA"})
-    assert pedir({"accion": "guardarHistoria", "correo": KINE, "cama": 3, "texto": "Tos 12.345.678-9 ok"}) == {
-        "ok": False, "error": "RCE_CAMA_VACIA"}
+    assert pedir({"accion": "guardarHistoria", "correo": KINE, "cama": 3, "texto": "Tos 12.345.678-9 ok",
+                  "pid": "pid-inventado-1"}) == {"ok": False, "error": "RCE_CAMA_VACIA"}
     assert enviados["guardar_historia"]["texto"] == "Tos  ok"
+    assert enviados["guardar_historia"]["pid"] == "pid-inventado-1"
     responder("mis_camas", None)
     assert pedir({"accion": "misCamas", "correo": KINE, "camas": [3, "3", 50, 2]}) == {"ok": False,
                                                                                         "error": "RCE_SIN_RESPUESTA"}

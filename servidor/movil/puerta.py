@@ -64,6 +64,10 @@ DIFERENCIAS = (
     "accesos cuando la entrega.",
     "auditoriaLeer entrega vacío el `detalle` de las filas del RCE (AUDIT_LOG.RESUMEN es columna de identidad: Diego "
     "deja ahí nombre y RUT en algunas acciones).",
+    "guardarHistoria exige el `pid` del paciente que el celular tenía a la vista (sin él, SIN_VINCULO) y lo compara con "
+    "el de la cama (OTRO_PACIENTE_EN_CAMA); ingresoRce en una cama ocupada, sin `pid` ni un RUT que calce, exige "
+    "`pidVisto`: el paciente de la cama, o «libre» si la hora de ingreso es la misma al minuto (reintento tras un "
+    "corte). Diego guarda por número de cama, completa con la hora a menos de 36 h y descarta los dos campos nuevos.",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")

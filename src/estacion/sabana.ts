@@ -11,7 +11,6 @@ import {
   calcularDerivados,
   calcularGlasgow,
   infusionesActivas,
-  textoEscalon,
   esModalidadControlada,
   esReintubacion,
   mecanicaBloqueadaPorAsincronia,
@@ -48,18 +47,22 @@ export const ABREVIATURA_INFUSION: Readonly<Partial<Record<string, string>>> = {
 };
 const corto = (a: { id: string; nombre: string }): string => ABREVIATURA_INFUSION[a.id] ?? a.nombre;
 
-/** Sedacion en la sabana: solo el escalon de cada droga, «E» por escalon («Fentanilo E2»); sin escalera, el numero. */
+/** Sedacion en la sabana: cada droga con su dosis, igual que las DVA («Fentanilo 1.2 · Propofol 2»). 9-dic-2026 (Diego:
+ *  «que salga la dosis igual de los sedantes en la hoja de registro»): antes salía solo el escalón («Fentanilo E2»). */
 export function sedacionCorta(c: Control): string {
-  const l = infusionesActivas(c.infusiones, "SEDANTE").map((a) => {
-    const esc = a.escalon !== null ? `E${a.escalon}` : textoEscalon(a.id, a.dosis).replace(/escalón\s*/g, "E");
-    return esc ? `${corto(a)} ${esc}` : `${corto(a)} ${a.dosis ?? ""}`.trim();
-  });
+  const l = infusionesActivas(c.infusiones, "SEDANTE").map((a) => `${corto(a)} ${a.dosis ?? ""}`.trim());
   return l.length > 0 ? l.join(" · ") : "—";
 }
 
 /** DVA e inotropicos en la sabana: solo el numero de la dosis, sin la unidad («NAD 0.08»). */
 export function dvaCorta(c: Control): string {
   const l = [...infusionesActivas(c.infusiones, "DVA"), ...infusionesActivas(c.infusiones, "INOTROPO")].map((a) => `${corto(a)} ${a.dosis ?? ""}`.trim());
+  return l.length > 0 ? l.join(" · ") : "—";
+}
+
+/** Las demás bombas en la sabana (9-dic-2026): antiarrítmicos y vasodilatadores con su dosis («Amiodarona 30 · Nitroglicerina 20»). */
+export function otrasBombasCorta(c: Control): string {
+  const l = [...infusionesActivas(c.infusiones, "ANTIARRITMICO"), ...infusionesActivas(c.infusiones, "VASODILATADOR")].map((a) => `${corto(a)} ${a.dosis ?? ""}`.trim());
   return l.length > 0 ? l.join(" · ") : "—";
 }
 
@@ -101,6 +104,7 @@ export function filasSabana(pbw: number, monitoreo: MonitoreoEpisodio): readonly
     { grupo: M, etiqueta: "SAS / vigilia", celda: (c) => t(sedoanalgesiaActiva(c.infusiones) ? `SAS ${n(c.sas)}` : c.vigilia ? c.vigilia.toLowerCase().replace("_", " ") : "--") },
     { grupo: M, etiqueta: "Sedación", celda: (c) => t(sedacionCorta(c)) },
     { grupo: M, etiqueta: "DVA / inotrópicos", celda: (c) => t(dvaCorta(c)) },
+    { grupo: M, etiqueta: "Antiarrítmicos / vasodilatadores", celda: (c) => t(otrasBombasCorta(c)) },
     { grupo: M, etiqueta: "Bloqueo neuromuscular", celda: (c) => t(bnmCorta(c)) }
   );
   if (monitoreo.capnografia) filas.push({ grupo: M, etiqueta: "EtCO₂", celda: (c) => t(n(c.neuro?.etco2)) });

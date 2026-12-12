@@ -1,3 +1,6 @@
+import type { PautaAplicada, RegistroPauta } from "../supervision/tipos";
+import type { DatosAuditoria } from "../auditoria/tipos";
+import { VERSION_PCIAAS, cumplePauta, pautaDe } from "../supervision/catalogo";
 import type { CamaCensoRce, EnlacesRce, EquipoRce, HistoriaEntrega, ItemParaRce, PacienteRce, TomaExamen } from "@core/index";
 
 /** Un movimiento de equipo hacia el RCE. tipo: CAMA (con `detalle` = n° de cama), BODEGA, EQUIPOS, PRESTAMO, PASILLO. */
@@ -23,6 +26,7 @@ export interface MovimientoEquipo { readonly equipo: string; readonly tipo: stri
 
 import { DOTACION_DEMO, buscarProfesional } from "@core/index";
 import type { ReferenciaNube } from "@core/index";
+import { anotarMudanza, ERROR_MUDADO, olvidarMudanza, useMudanza } from "./mudanza";
 
 export interface LoteSync {
   episodios: Record<string, unknown>[];
@@ -52,7 +56,7 @@ export interface DatosNube {
 }
 
 export type ResultadoLogin =
-  | { readonly ok: true; readonly correo: string; readonly sesion?: SesionServidor }
+  | { readonly ok: true; readonly correo: string; readonly sesion?: SesionServidor; readonly pase?: string; readonly paseVence?: string }
   | { readonly ok: false; readonly error: string };
 
 /**
@@ -94,6 +98,10 @@ export interface ClienteApi {
   olvidarSesion(opciones?: { readonly tambienEmite?: boolean }): void;
   /** El profesional se identifica por su correo; la contrasena se compara en el servidor. */
   login(correo: string, pin: string): Promise<ResultadoLogin>;
+  /** 9-dic-2026: entrar con huella o Face ID queda anotado en la auditoría del servidor (la huella no sale del teléfono). */
+  entradaHuella(correo: string): Promise<Resultado<object>>;
+  /** 9-dic-2026: un error del celular (p. ej. al guardar) queda en la auditoría. Solo un código corto, nunca datos clínicos. */
+  reportarError(correo: string, detalle: string): Promise<Resultado<object>>;
   definirPin(correo: string, pinActual: string, pinNuevo: string): Promise<{ ok: boolean; error?: string }>;
   /** La dotacion de la hoja «usuarios» (correo, nombre, turno, rol), sin claves. */
   leerDotacion(): Promise<Resultado<{ dotacion: readonly unknown[] }>>;
@@ -131,6 +139,12 @@ export interface ClienteApi {
   guardarHistoria(correo: string, cama: number, texto: string): Promise<Resultado<{ historia: HistoriaEntrega }>>;
   /** 6-dic-2026: exámenes de UN episodio del RCE (por su pid, nunca por cama). No se guardan en el teléfono. */
   leerExamenes(pid: string): Promise<Resultado<{ tomas: readonly TomaExamen[]; estado?: string }>>;
+  /** 📋 Pautas IAAS (7-dic-2026): exigen el PASE del login de Supervisión o Coordinación (el candado está en el servidor). */
+  pautaGuardar(pase: string, registro: RegistroPauta): Promise<Resultado<{ id: string; cumple?: string; repetida?: boolean }>>;
+  pautaListar(pase: string, mes: string): Promise<Resultado<{ mes: string; items: readonly PautaAplicada[]; servicio?: string }>>;
+  pautaAnular(pase: string, id: string): Promise<Resultado<{ id: string }>>;
+  /** 🛡️ Auditoría (9-dic-2026): solo administradores, con el pase del login. */
+  auditoriaLeer(pase: string): Promise<Resultado<DatosAuditoria>>;
 }
 
 // ---------------------------------------------------------------------------
@@ -221,6 +235,12 @@ export interface ConfigRemota {
 
 /** El cliente de la API sobre cualquier transporte. Los tokens viajan en cada peticion. */
 export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
+  // 8-dic-2026: el servidor antiguo, dado de baja, responde SERVIDOR_MUDADO con el enlace del nuevo (datos/mudanza.ts).
+  const vigilar = (r: Obj): Obj => {
+    if (r["error"] === ERROR_MUDADO && typeof r["enlace"] === "string") anotarMudanza(r["enlace"] as string);
+    else if (r["ok"] === true && useMudanza.getState().enlace) olvidarMudanza();   // ya está en el servidor bueno
+    return r;
+  };
   const errorDe = (r: Obj): string => (typeof r["error"] === "string" ? (r["error"] as string) : "ERROR_DESCONOCIDO");
   const reloj = cfg.ahora ?? Date.now;
   let estado: EstadoSesionServidor = {
@@ -236,8 +256,9 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     const s = estado.sesion;
     return s && Date.parse(s.vence) > reloj() && x["token"] === cfg.appToken ? { ...x, sesion: s.token } : x;
   };
-  const post = (cuerpo: Obj): Promise<Obj> => t.post(cuerpo["accion"] === "login" || cuerpo["accion"] === "definirPin" ? cuerpo : conSesion(cuerpo));
-  const get = (params: Record<string, string>): Promise<Obj> => t.get(conSesion(params));
+  const post = async (cuerpo: Obj): Promise<Obj> =>
+    vigilar(await t.post(cuerpo["accion"] === "login" || cuerpo["accion"] === "definirPin" ? cuerpo : conSesion(cuerpo)));
+  const get = async (params: Record<string, string>): Promise<Obj> => vigilar(await t.get(conSesion(params)));
 
   return {
     local: false,
@@ -252,17 +273,29 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     },
 
     async login(correo, pin) {
-      const r = await t.post({ token: cfg.appToken, accion: "login", correo, pin });
+      const r = await post({ token: cfg.appToken, accion: "login", correo, pin });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       const quien = String(r["correo"] ?? correo);
+      // Pase de Supervisión/Coordinación (Apps Script de Diego); Django puede no entregarlo.
+      const pase = typeof r["pase"] === "string" ? { pase: r["pase"] as string, paseVence: String(r["paseVence"] ?? "") } : {};
       const sesion = { correo: quien.trim().toLowerCase(), token: r["sesion"], vence: r["vence"] };
       if (sesionValida(sesion)) {
         cambiar({ emite: true, sesion });
-        return { ok: true, correo: quien, sesion };
+        return { ok: true, correo: quien, sesion, ...pase };
       }
       // Un servidor sin sesiones (el Apps Script de hoy): no se manda la de otra persona.
       if (estado.sesion) cambiar({ emite: estado.emite, sesion: null });
-      return { ok: true, correo: quien };
+      return { ok: true, correo: quien, ...pase };
+    },
+
+    async entradaHuella(correo) {
+      const r = await post({ token: cfg.appToken, accion: "entradaHuella", correo });
+      return r["ok"] === true ? { ok: true } : { ok: false, error: errorDe(r) };
+    },
+
+    async reportarError(correo, detalle) {
+      const r = await post({ token: cfg.appToken, accion: "errorCelular", correo, detalle: String(detalle).slice(0, 200) });
+      return r["ok"] === true ? { ok: true } : { ok: false, error: errorDe(r) };
     },
 
     async definirPin(correo, pinActual, pinNuevo) {
@@ -326,6 +359,29 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
           })
         : [];
       return { ok: true, tomas, ...(typeof r["estado"] === "string" ? { estado: r["estado"] } : {}) };
+    },
+
+    async pautaGuardar(pase, registro) {
+      const r = await post({ token: cfg.appToken, accion: "pautaGuardar", pase, registro });
+      return r["ok"] === true ? { ok: true, id: String(r["id"] ?? registro.id), ...(typeof r["cumple"] === "string" ? { cumple: r["cumple"] as string } : {}), ...(r["repetida"] === true ? { repetida: true } : {}) } : { ok: false, error: errorDe(r) };
+    },
+
+    async pautaListar(pase, mes) {
+      const r = await post({ token: cfg.appToken, accion: "pautaListar", pase, mes });
+      return r["ok"] === true ? { ok: true, mes: String(r["mes"] ?? mes), items: Array.isArray(r["items"]) ? (r["items"] as PautaAplicada[]) : [], ...(typeof r["servicio"] === "string" ? { servicio: r["servicio"] as string } : {}) } : { ok: false, error: errorDe(r) };
+    },
+
+    async pautaAnular(pase, id) {
+      const r = await post({ token: cfg.appToken, accion: "pautaAnular", pase, id });
+      return r["ok"] === true ? { ok: true, id } : { ok: false, error: errorDe(r) };
+    },
+
+    async auditoriaLeer(pase) {
+      const r = await post({ token: cfg.appToken, accion: "auditoriaLeer", pase });
+      if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
+      const l = <T,>(k: string): readonly T[] => (Array.isArray(r[k]) ? (r[k] as T[]) : []);
+      return { ok: true, dias: Number(r["dias"] ?? 7), generado: String(r["generado"] ?? ""), noLlego: l("noLlego"), vinculo: l("vinculo"), enEspera: l("enEspera"),
+        identidad: l("identidad"), claves: l("claves"), cambios: l("cambios"), vm: l("vm"), registro: l("registro") };
     },
 
     async leerHistorias(camas) {
@@ -457,15 +513,30 @@ export const PIN_DEMO = "Kine";
 
 export function crearApiLocal(): ClienteApi {
   const referencias = new Map<string, ReferenciaNube>();
+  const pautasDemo: PautaAplicada[] = [];
+  const paseDemo = (pase: string): { nombre: string } | null => {
+    const prof = pase.startsWith("demo-") ? buscarProfesional(pase.slice(5)) : undefined;
+    return prof && (prof.rol === "SUPERVISION" || prof.rol === "COORDINACION") ? { nombre: prof.nombre } : null;
+  };
+  const adminDemo = (pase: string): boolean => (pase.startsWith("demo-") ? buscarProfesional(pase.slice(5))?.admin === true : false);
   return {
     local: true,
     necesitaPin() {
       return false;
     },
     olvidarSesion() {},
+    async entradaHuella(correo) {
+      return buscarProfesional(correo) ? { ok: true } : { ok: false, error: "USUARIO_NO_ENCONTRADO" };
+    },
+    async reportarError() {
+      return { ok: true };
+    },
     async login(correo, pin) {
-      if (!buscarProfesional(correo)) return { ok: false, error: "USUARIO_NO_ENCONTRADO" };
-      return pin.trim().toLowerCase() === PIN_DEMO.toLowerCase() ? { ok: true, correo } : { ok: false, error: "PIN_INCORRECTO" };
+      const prof = buscarProfesional(correo);
+      if (!prof) return { ok: false, error: "USUARIO_NO_ENCONTRADO" };
+      if (pin.trim().toLowerCase() !== PIN_DEMO.toLowerCase()) return { ok: false, error: "PIN_INCORRECTO" };
+      // Demostración: Supervisión y Coordinación reciben un pase como en el servidor real.
+      return prof.rol === "SUPERVISION" || prof.rol === "COORDINACION" || prof.admin ? { ok: true, correo, pase: `demo-${prof.correo}`, paseVence: new Date(Date.now() + 12 * 3600_000).toISOString() } : { ok: true, correo };
     },
     async definirPin() {
       return { ok: true };
@@ -487,6 +558,35 @@ export function crearApiLocal(): ClienteApi {
     async leerExamenes() {
       // Sin servidor no hay exámenes del RCE: solo los gases anotados en el celular.
       return { ok: true, tomas: [] };
+    },
+    // Pautas IAAS en la demostración: viven solo en la memoria de esta pestaña (mismo candado que el servidor).
+    async pautaGuardar(pase, reg) {
+      const quien = paseDemo(pase);
+      if (!quien) return { ok: false, error: "SESION_PAUTAS" };
+      if (pautasDemo.some((x) => x.id === reg.id)) return { ok: true, id: reg.id, repetida: true };
+      const p = pautaDe(reg.pagina);
+      if (!p) return { ok: false, error: "PAUTA_DESCONOCIDA" };
+      const v = cumplePauta(reg.respuestas, p.requisitos.length);
+      const cumple = v === null ? "" : v ? "SI" : "NO";
+      pautasDemo.push({ id: reg.id, fecha: reg.fecha, registrado: new Date().toISOString(), pagina: reg.pagina, version: VERSION_PCIAAS, aplico: quien.nombre,
+        supervisado: reg.supervisado ?? "", estamento: reg.estamento ?? "", cama: reg.cama ? String(reg.cama) : "", paciente: reg.cama ? `CP-${reg.cama}` : "",
+        producto: reg.producto ?? "", respuestas: [...reg.respuestas], cumple, observacion: reg.observacion ?? "", anulada: false, origen: "supervision" });
+      return { ok: true, id: reg.id, cumple };
+    },
+    async pautaListar(pase, mes) {
+      if (!paseDemo(pase)) return { ok: false, error: "SESION_PAUTAS" };
+      return { ok: true, mes, items: pautasDemo.filter((x) => x.fecha.slice(0, 7) === mes), servicio: "UCI Adulto" };
+    },
+    async auditoriaLeer(pase) {
+      if (!adminDemo(pase)) return { ok: false, error: "NO_AUTORIZADO" };
+      return { ok: true, ...auditoriaDemo() };
+    },
+    async pautaAnular(pase, id) {
+      if (!paseDemo(pase)) return { ok: false, error: "SESION_PAUTAS" };
+      const i = pautasDemo.findIndex((x) => x.id === id);
+      if (i < 0) return { ok: false, error: "NO_EXISTE" };
+      pautasDemo[i] = { ...pautasDemo[i]!, anulada: true };
+      return { ok: true, id };
     },
     async ubicarEquipos(_correo, movimientos) {
       // Sin servidor (demo): se da por hecho; el inventario de ejemplo se ajusta en la pantalla.
@@ -541,3 +641,27 @@ export function crearApiLocal(): ClienteApi {
   };
 }
 
+
+/** Auditoría de la demostración: un ejemplo de cada problema, con horas relativas a ahora. */
+function auditoriaDemo(): DatosAuditoria {
+  const hace = (h: number): string => new Date(Date.now() - h * 3600_000).toISOString();
+  const local = (h: number): string => hace(h).slice(0, 16);
+  return {
+    dias: 7, generado: new Date().toISOString(),
+    noLlego: [
+      { id: "demo-1", cama: "5", tipo: "CONTROL", evento: "", hora: local(-0.5), firma: "KGB", motivo: "HORA_FUTURA", ts: hace(2) },
+      { id: "demo-2", cama: "7", tipo: "EVENTO", evento: "RECONEXION", hora: local(170), firma: "FGU", motivo: "VENCIDO", ts: hace(5) }
+    ],
+    vinculo: [{ id: "demo-3", cama: "11", tipo: "EVENTO", evento: "DESVINCULACION", hora: local(26), firma: "CMG", motivo: "PACIENTE_YA_NO_ESTA", ts: hace(25) }],
+    enEspera: [{ id: "demo-4", cama: "9", tipo: "CONTROL", evento: "", hora: local(1), firma: "DMV", creado: hace(1) }],
+    identidad: [],
+    claves: [{ ts: hace(3), quien: "natalia.parra@demo.upc" }, { ts: hace(3.01), quien: "natalia.parra@demo.upc" }, { ts: hace(3.02), quien: "natalia.parra@demo.upc" }],
+    cambios: [{ ts: hace(20), fuente: "rce", quien: "MCC", accion: "COORD_ANULAR_CONTROL", detalle: "Anula control (duplicado)", entidad: "ctl-123" }],
+    vm: [{ cama: "11", episodio: "EP-11", codigo: "DESVINCULACION", fecha: local(30).slice(0, 10), hora: local(30).slice(11, 16), firma: "CMG", estado: "", recibido: hace(30) }],
+    registro: [
+      { ts: hace(2), fuente: "celular", quien: "", accion: "rce_rechazo", detalle: "1 registro" },
+      { ts: hace(3), fuente: "celular", quien: "natalia.parra@demo.upc", accion: "login_fallido", detalle: "" },
+      { ts: hace(20), fuente: "rce", quien: "MCC", accion: "COORD_ANULAR_CONTROL", detalle: "Anula control (duplicado)" }
+    ]
+  };
+}

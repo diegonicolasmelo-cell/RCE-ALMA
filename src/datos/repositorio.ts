@@ -6,7 +6,7 @@
  */
 
 import { aplicarEventoAEpisodio, usoPorModo, equiposDeLaCama, equiposDelTraslado, eventosAutomaticosDelControl, sinAnulados } from "@core/index";
-import { camasPruebaVisibles, esCamaPrueba, juntarPorCama, normalizarControl } from "@core/index";
+import { camasPruebaVisibles, esCamaPrueba, juntarPorCama, normalizarControl, esControlRepetido, sinControlesRepetidos, conAjustesRce } from "@core/index";
 import type { CamaJuntada } from "@core/index";
 import type { Control, Episodio, EventoClinico, MotivoEgreso, ValidacionApk } from "@core/index";
 import type { BaseLocal } from "./db";
@@ -43,6 +43,9 @@ export class Repositorio {
   async guardarControl(c: Control): Promise<readonly EventoClinico[]> {
     return this.db.transaction("rw", this.tablas(), async () => {
       const auto: EventoClinico[] = [];
+      // 8-dic-2026: un toque de más a «Guardar» no deja otra copia del mismo control (core/repetidos.ts).
+      const yaEstan = (await this.db.controles.where("episodioId").equals(c.episodioId).toArray()).map(normalizarControl);
+      if (yaEstan.some((p) => esControlRepetido(p, normalizarControl(c)))) return auto;
       await this.db.controles.add(c);
       const filas: FilaNube[] = [filaDeControl(c)];
       // Suspensión de sedación y de BNM: se registran solas al guardar el control (23-nov-2026).
@@ -153,8 +156,10 @@ export class Repositorio {
   }
 
   async controlesDe(episodioId: string): Promise<readonly Control[]> {
-    const c = await this.db.controles.where("episodioId").equals(episodioId).toArray();
-    return c.map(normalizarControl).sort((a, b) => a.registradoEn.localeCompare(b.registradoEn));
+    const [c, ev] = await Promise.all([this.db.controles.where("episodioId").equals(episodioId).toArray(), this.db.eventos.where("episodioId").equals(episodioId).toArray()]);
+    // Las copias que ya se guardaron por un toque doble (antes del 8-dic-2026) no se muestran.
+    // Lo que Coordinación anuló o corrigió en el PC (8-dic-2026) vale aquí también.
+    return conAjustesRce(sinControlesRepetidos(c.map(normalizarControl).sort((a, b) => a.registradoEn.localeCompare(b.registradoEn))), ev);
   }
 
   async eventosDe(episodioId: string): Promise<readonly EventoClinico[]> {

@@ -147,7 +147,8 @@ export type IdCardiovascular =
   | "vasopresina"
   | "dobutamina"
   | "milrinona"
-  | "amiodarona";
+  | "amiodarona"
+  | "nitroglicerina";
 /** Bloqueo neuromuscular: misma tarjeta que las demas infusiones (Iniciar, dosis, Suspender). */
 export type IdBnm = "rocuronio" | "vecuronio" | "atracurio";
 export type IdInfusion = IdSedante | IdCardiovascular | IdBnm;
@@ -650,6 +651,20 @@ export type EventoClinico =
    * `origen: "RCE"` = la corrección se hizo en el PC y la trajo el servidor (no se reenvía al RCE).
    */
   | (EventoBase & { readonly tipo: "CORRECCION_EVENTO"; readonly corrigeId: Uuid; readonly en: string; readonly motivo: string; readonly origen?: "RCE" })
+  /**
+   * Coordinación editó en el PC (8-dic-2026, modo edición sobre la sábana del RCE): anuló o restauró un control o
+   * un evento, o corrigió valores de un control. Solo lo crea el servidor a partir del RCE; nunca vuelve al RCE.
+   * `valores` usa los nombres del RCE (KAP_FC, VENT_PEEP…): ver core/ajustes-rce.ts. No se borra nada.
+   */
+  | (EventoBase & {
+      readonly tipo: "AJUSTE_RCE";
+      readonly objeto: "control" | "evento";
+      readonly objetoId: Uuid;
+      readonly accion: "ANULA" | "RESTAURA" | "VALORES";
+      readonly valores?: Readonly<Record<string, string | number | null>>;
+      readonly motivo: string;
+      readonly origen: "RCE";
+    })
   /** Lo que anota quien RECIBE el turno en la tarjeta de la Entrega (Diego, 26-nov-2026). Sin cifras. */
   | (EventoBase & { readonly tipo: "NOTA_ENTREGA"; readonly texto: string })
   /**
@@ -736,9 +751,12 @@ export interface Profesional {
   readonly turno: IdTurno;
   /** INTERNO: estudiante en practica (Diego, 19-nov-2026). Firma como «Int.», no como «Klgo.». */
   /** MEDICO (24-nov-2026): médico de la UCI, solo lectura (sábana, signos vitales y Entrega). */
-  readonly rol: "KINE_CLINICO" | "COORDINACION" | "INTERNO" | "MEDICO";
+  /** SUPERVISION (7-dic-2026): Enfermería (Jefatura / Subrogancia). Solo aplica pautas IAAS; no registra nada clínico. */
+  readonly rol: "KINE_CLINICO" | "COORDINACION" | "INTERNO" | "MEDICO" | "SUPERVISION";
   /** Ve el Museo mientras esta en prueba (columna «museo» de la hoja «usuarios»). */
   readonly museo?: boolean;
   /** Ve las 2 camas de prueba del RCE (columna «tester», 28-nov-2026: Álvaro). Lo que haga ahí también llega al RCE. */
   readonly tester?: boolean;
+  /** Ve la 🛡️ Auditoría (columna «admin», 9-dic-2026: Diego y Manuel). El servidor lo vuelve a exigir. */
+  readonly admin?: boolean;
 }

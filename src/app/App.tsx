@@ -1,5 +1,7 @@
+import { Supervision } from "../supervision/Supervision";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { useFavicon } from "./Logo";
+import { AvisoMudanza } from "./AvisoMudanza";
 import { buscarProfesional, tituloProfesional } from "@core/index";
 import { Login, CLAVE_SESION, sesionVigente } from "../celular/Login";
 import type { SesionGuardada } from "../celular/Login";
@@ -86,11 +88,12 @@ export function App() {
   const [lista, setLista] = useState(false);
   const sesion = useApp((s) => s.sesion);
   const setSesion = useApp((s) => s.setSesion);
+  const verRegistro = useApp((s) => s.verRegistro);
   const ruta = useRuta();
   const ancho = useAncho();
   // Médico UCI en un PC (28-nov-2026): el mismo enlace y la misma cuenta abren Kaptus de escritorio.
   // 30-nov-2026 (Diego): el médico en el PC ve la MISMA vista simple que en el celular (no la estación).
-  const medicoPc = ruta === "celular" && sesion?.rol === "MEDICO" && ancho;
+  const medicoPc = ruta === "celular" && (sesion?.rol === "MEDICO" || sesion?.rol === "SUPERVISION") && ancho;
   useFavicon(ruta === "estacion" ? "estacion" : "csv");
   // El celular es una app de pantalla fija (igual en iPhone y Android); la estacion es una pagina normal.
   useEffect(() => {
@@ -125,6 +128,10 @@ export function App() {
     <ServiciosContext.Provider value={servicios}>
       {ruta === "estacion" ? (
         <Suspense fallback={cargando}><Estacion /></Suspense>
+      ) : sesion?.rol === "SUPERVISION" && !verRegistro ? (
+        // 9-dic-2026 (Manuel): Supervisión conserva sus pautas y además abre el registro de los pacientes, en solo
+        // lectura: la misma vista del médico, sin historia ni escalas (no registra nada clínico).
+        <Supervision onRegistro={() => useApp.setState({ verRegistro: true, vista: "camas" })} />
       ) : sesion ? (
         <ProveedorFranja>
           <Resguardo
@@ -140,6 +147,7 @@ export function App() {
         <Login />
       )}
       <Toast />
+      <AvisoMudanza />
     </ServiciosContext.Provider>
   );
 }

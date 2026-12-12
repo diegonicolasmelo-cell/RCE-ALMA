@@ -624,8 +624,10 @@ def correcciones_eventos(cuerpo, *, ahora) -> dict:
         rec = s(f["RECIBIDO_EN"])
         if d.get("origen") != "RCE" or (desde and js.menor(rec, desde)):
             continue
+        # 8-dic-2026 (modo edición, svc_kaptus.gs l. 613-615): también controles, restauraciones y valores corregidos.
         out.append({"id": js.texto(f["ID_EVENTO"]), "corrige": s(d.get("corrige")), "en": s(d.get("en")),
                     "anula": d.get("anula") is True, "motivo": s(d.get("motivo")), "firma": s(f["FIRMA"]),
-                    "recibido": rec})
+                    "recibido": rec, "objeto": js.texto(js.o(d.get("objeto"), "evento")),
+                    "restaura": d.get("restaura") is True, "valores": s(d.get("valores")), "antes": s(d.get("antes"))})
     out.sort(key=lambda x: x["recibido"])
     return {"ok": True, "correcciones": out[:100]}

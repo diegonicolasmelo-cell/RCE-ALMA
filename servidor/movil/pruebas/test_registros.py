@@ -142,7 +142,7 @@ def test_lectura_incremental_compara_texto(pedir, leer, dotacion, monkeypatch):
     config.fijar_propiedad("MOVIL_DATOS_EPOCA", "epoca-2", AHORA)
     config.fijar_propiedad("MOVIL_EPISODIOS_BORRADOS", '["ep-viejo"]', AHORA)
     r = leer(token=LLAVE_APP, desde="2026-12-10T09")
-    assert r == {"ok": True, "epoca": "epoca-2", "borrados": ["ep-viejo"], "episodios": [],
+    assert r == {"ok": True, "epoca": "epoca-2", "borrados": ["ep-viejo"], "reasignados": [], "episodios": [],
                  "controles": [{"id": "c2", "registradoEn": "2026-12-10T10:00:00.000Z"}, {"id": "c3"}],
                  "eventos": [], "apk": [], "servidorEn": "2026-12-10T15:00:00.000Z"}
     assert len(llamadas) == 1
@@ -208,3 +208,13 @@ def test_purgar_borra_todas_las_filas_del_episodio(pedir, dotacion):
     r = pedir({"accion": "purgarReferencia", "episodioIds": ["ep-dup"]}, token=LLAVE_ESTACION)
     assert r == {"ok": True, "purgadas": 2}
     assert [f["id"] for f in filas("MOVIL_REFERENCIA")] == ["ep-otro"]
+
+
+def test_ajuste_rce_registrado_en_sale_de_la_hora_del_rce():
+    """svc_movil.gs l. 1386-1388: registradoEn = `recibido` (hora de Santiago) + j ms; si no se puede leer, la hora del
+    servidor (el oráculo no cubre la rama de falla: su parseDate es más permisivo que el de Apps Script)."""
+    servidor = "2026-12-10T15:00:00.000Z"
+    assert enlace._hora_del_rce("2026-07-01 09:40:00", 0, servidor) == "2026-07-01T13:40:00.000Z"
+    assert enlace._hora_del_rce("2026-12-01 08:30:15", 3, servidor) == "2026-12-01T11:30:15.003Z"  # verano: UTC-3
+    for malo in ("", "2026-07-01 09:40", "ayer", "2026-13-01 09:40:00", "2026-07-01T09:40:00"):
+        assert enlace._hora_del_rce(malo, 1, servidor) == servidor

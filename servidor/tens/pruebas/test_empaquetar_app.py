@@ -45,3 +45,14 @@ def test_el_paquete_queda_ignorado_en_el_repo():
     for nombre in ("kaptus-app-web-abc1234.tar.gz", "kaptus-app-web-abc1234.tar.gz.sha256"):
         r = subprocess.run(["git", "-C", str(raiz), "check-ignore", "-q", "--no-index", nombre], capture_output=True)
         assert r.returncode == 0, nombre
+
+
+def test_las_reglas_del_hosting_viajan_en_el_paquete():
+    """Sin app/.htaccess, /app/ cae en Django (404) y sw.js sale con caché de 7 días (visto el 12-dic-2026)."""
+    reglas = (SERVIDOR / "despliegue" / "app.htaccess").read_text(encoding="utf-8")
+    for esperado in ("RewriteRule ^$ index.html", "RewriteRule ^tens/$ tens/index.html",
+                     "AddType application/manifest+json .webmanifest", 'Cache-Control "no-cache"'):
+        assert esperado in reglas, esperado
+    guion = GUION.read_text(encoding="utf-8")
+    assert 'app.htaccess" "$TRABAJO/extra/app/.htaccess"' in guion
+    assert "grep -qx 'app/.htaccess'" in guion

@@ -48,7 +48,7 @@ case "$SALIDA/" in
     ;;
 esac
 
-for f in package.json package-lock.json vite.config.ts vite.tens.config.ts; do
+for f in package.json package-lock.json vite.config.ts vite.tens.config.ts servidor/despliegue/app.htaccess; do
   if ! git -C "$REPO" cat-file -e "$COMPLETO:$f" 2>/dev/null; then
     echo "El commit $CORTO no tiene $f." >&2
     exit 1
@@ -84,6 +84,8 @@ fi
 
 mv "$DIST" "$TRABAJO/extra/app"
 printf '%s\n' "$CORTO" > "$TRABAJO/extra/app/VERSION"
+# Reglas del hosting para la carpeta (página de /app/ y /app/tens/, tipo del manifest, sin caché en sw.js e index).
+cp "$TRABAJO/fuente/servidor/despliegue/app.htaccess" "$TRABAJO/extra/app/.htaccess"
 find "$TRABAJO/extra/app" -type d -exec chmod 755 {} +
 find "$TRABAJO/extra/app" -type f -exec chmod 644 {} +
 # Misma hora que el commit en todos los archivos; `touch -t` vale en macOS y en Linux.
@@ -113,6 +115,10 @@ if grep -E "$PROHIBIDO" "$TRABAJO/lista.txt" >&2; then
 fi
 if ! grep -qx 'app/VERSION' "$TRABAJO/lista.txt"; then
   echo "El paquete no trae app/VERSION: no se escribe." >&2
+  exit 1
+fi
+if ! grep -qx 'app/.htaccess' "$TRABAJO/lista.txt"; then
+  echo "El paquete no trae app/.htaccess: no se escribe." >&2
   exit 1
 fi
 

@@ -1041,6 +1041,100 @@ temporal. Ver `servidor/LEEME.md`, «Exportar la planilla real».
 5. **El informe no trae valores — agente.** El informe se revisa por su forma (hoja, fila, columna, cuentas): no
    debe traer nombres, RUT ni texto clínico. Si trae alguno, se borra y se avisa a Manuel antes de seguir.
 
+## Espejo hacia la planilla (corte y vuelta atrás)
+
+Copia a la planilla de Google cada fila que Django escribe después del corte (`servidor/LEEME.md`, «Espejo hacia la
+planilla»). **Está construido y apagado; nunca corrió contra Google.** No se enciende sobre la planilla real sin el
+ensayo de abajo limpio y el OK de Manuel y Diego. Los comandos del servidor usan:
+
+```bash
+E='cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_espejo'
+```
+
+### Antes del corte: credencial y ensayo
+
+1. **Credencial de edición — Manuel y Diego.** Diego comparte **una copia** de la planilla (la de Google del día
+   anterior, nunca la real) como **Editor** con el correo de la cuenta de servicio. Manuel sube el JSON a
+   `~/kaptus-respaldo/planilla-espejo.json`, `chmod 600`, y pone en el `.env` `RCE_ESPEJO_PLANILLA_ID=` (la copia) y
+   `RCE_ESPEJO_CREDENCIAL=~/kaptus-respaldo/planilla-espejo.json`. La planilla real se comparte como Editor recién en
+   el corte, y vuelve a Lector al cerrar el espejo.
+2. **Migración — agente con OK.** La tabla de la cola vive en la base clínica:
+
+   ```bash
+   ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py migrate rce --database rce --noinput"
+   ```
+
+   Salida esperada: termina en `rce.0007_tarea_espejo... OK`, o `No migrations to apply.`
+3. **Ensayo sobre la copia — agente con OK.** Con la base cargada desde esa misma copia y sin nadie usando Django:
+   `rce_espejo --comprobar` (igual), encender (pasos de abajo), anotar, corregir y borrar por la pantalla, correr el
+   espejo y `--comprobar` otra vez. Debe dar `Base y planilla iguales`. Después Diego abre la copia con su Apps Script y
+   mira que las camas, la sábana y la línea de tiempo digan lo mismo. Hasta que esto pase, el espejo **no está probado**.
+
+### Encenderlo (en el corte, tras el traslado final y ANTES de publicar `servidor.json`)
+
+1. El Apps Script queda en solo lectura (`soloLecturaEncender()`) **todo el tiempo** que Django reciba escrituras. Aun
+   así sigue anotando en `MOVIL_AUDITORIA` y `AUDIT_LOG` los ingresos que reciba, y el respaldo diario toca
+   `CONFIG`: si un teléfono o un PC sigue entrando por la dirección vieja, esa línea ocupa un número que Django
+   también usa y sale `FILA_AJENA`. Nadie edita la planilla a mano, ordena, filtra con orden ni elimina filas, y nadie
+   corre `mantenimiento.gs`.
+2. Comprobar el punto de partida — agente:
+
+   ```bash
+   ssh kaptus-hosting "$E --comprobar"
+   ```
+
+   Salida esperada: `Base y planilla iguales: N fila(s)…`. Con diferencias no se enciende: se repite el traslado.
+3. `RCE_ESPEJO=1` en el `.env` — Manuel. Reiniciar — agente: `ssh kaptus-hosting "touch ~/kaptus-app/tmp/restart.txt"`.
+   Los procesos viejos de Passenger no lo leen hasta reiniciar: lo que escriban antes no se copia. Por eso va con
+   `RCE_SOLO_LECTURA=1` todavía puesto, y se abren las escrituras después.
+4. Estado — agente: `ssh kaptus-hosting "$E --estado"` debe decir `Espejo: encendido`. Puede haber pocas filas
+   pendientes: los ingresos dejan su línea de auditoría.
+5. **Cron — portón: OK de Manuel.** Se agrega esta línea con el mismo procedimiento de «Instalación del crontab»
+   (respaldo, conteo, diff). No está en `crontab.txt` a propósito, para que no se instale antes del corte:
+
+   ```text
+   * * * * * cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_espejo >> ~/kaptus-data/espejo.log 2>&1
+   ```
+
+6. Efecto: se abren las escrituras, se anota un registro y a los 2 minutos `--estado` dice `Cola vacía.` y la fila está
+   en la planilla.
+
+### Vigilar el atraso (todos los días mientras dure)
+
+```bash
+ssh kaptus-hosting "$E --estado"; ssh kaptus-hosting "tail -5 ~/kaptus-data/espejo.log"
+```
+
+Normal: cola vacía o la más antigua con menos de 180 s. Más de 10 minutos, o una fila con error, se avisa a Manuel el
+mismo día: mientras haya cola **no se puede volver atrás sin perder eso**. Qué hacer con cada código está en el LEEME.
+`--pisar HOJA FILA` escribe sobre lo que haya en esa fila de la planilla: es un cambio de datos, con OK de Manuel para
+esa fila. Una vez al día, fuera del cambio de turno, `--comprobar` (lee toda la planilla: usa cupo y tarda). La única
+diferencia esperable es `CONFIG` en la fila de `ULTIMO_BACKUP`, que escribe el respaldo del Apps Script.
+
+### Volver atrás (decisión de Diego o Manuel)
+
+1. `RCE_SOLO_LECTURA=1` en el `.env` y reiniciar. **`RCE_ESPEJO` sigue en 1.**
+2. Vaciar la cola — agente: `ssh kaptus-hosting "$E --ahora"`, hasta que `ssh kaptus-hosting "$E --estado"` salga con
+   `Cola vacía.` y **código 0**. Un código 1 (quedan filas) o 2 (espejo apagado) detiene la vuelta atrás: las filas con
+   error se resuelven una por una o Manuel y Diego aceptan por escrito qué se pierde.
+3. `ssh kaptus-hosting "$E --comprobar"`: `Base y planilla iguales` (salvo `ULTIMO_BACKUP`).
+4. Reponer lo que el espejo **no** cubre:
+
+   | Qué | Quién | Cómo |
+   |---|---|---|
+   | Turnos asignados (`ASIG_TURNO_*`) | Coordinación | reasigna los del día y los siguientes en la pantalla del RCE |
+   | Claves de coordinación cambiadas tras el corte | Coordinación | rigen las de antes; se vuelven a cambiar |
+   | Episodios borrados, reasignados y época del celular (`MOVIL_EPISODIOS_BORRADOS`, `MOVIL_REASIGNADOS`, `MOVIL_DATOS_EPOCA`) | Diego | los revisa en Propiedades del script contra los de Django |
+   | Ítems del celular sin confirmar (`rce_x_pendiente_rce`) | agente y Diego | antes de apagar Django se cuenta que esté en 0; si no, Diego los repasa en la pantalla |
+   | PIN del celular | cada persona | rige el de antes del corte; quien se incorporó después define el suyo |
+   | Fotos de fallas de ventiladores | agente | se bajan de `RCE_FALLAS_FOTOS_DIR` y se entregan a Diego |
+
+5. Reponer `servidor.json` y la versión del Apps Script; Diego apaga el solo lectura (`soloLecturaApagar()`).
+6. Recién entonces: se quita la línea del cron, `RCE_ESPEJO=` vacío, reiniciar, y Diego devuelve la planilla a Lector.
+   Desde ahí Django queda atrás: para volver a cortar se repite el traslado completo.
+
+---
+
 ## Solo en dispositivo real
 
 Estos ítems no los puede correr el agente. Quedan sin marcar en el PR o en el informe hasta que Manuel (o Diego)

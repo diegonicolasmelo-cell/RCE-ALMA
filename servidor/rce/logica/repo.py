@@ -10,11 +10,16 @@ Reglas de Diego que se conservan:
 - buscar compara `String(celda).trim() === String(valor).trim()` y se queda con la PRIMERA fila (`repoBuscarFila`);
 - actualizar cambia solo las columnas que la hoja conoce y un `None` deja la celda vacía;
 - upsert reescribe la fila entera con lo que se le da (lo que falta queda vacío), como `repoUpsertEnFila`;
-- insertar agrega al final (número de fila = la última + 1)."""
+- insertar agrega al final (número de fila = la última + 1).
+
+Toda escritura de una hoja pasa por `insertar`, `escribir_fila` o `borrar_filas`. Con `RCE_ESPEJO` encendido cada una
+deja además su tarea para el espejo hacia la planilla (`rce/espejo/`), en la misma transacción: si la tarea no queda,
+la escritura tampoco. Apagado no cambia nada. `rce/pruebas/test_espejo_cola.py` vigila que nadie más escriba hojas."""
 from django.db import IntegrityError, transaction
 
 from rce import esquema
 from rce.enrutador import ALIAS
+from rce.espejo import cola
 from rce.models import modelo
 from rce.traslado.conversion import a_celda
 from rce.traslado.filas import campos_de, celdas_de
@@ -130,6 +135,8 @@ def insertar(hoja: str, celdas: dict) -> int:
         try:
             with transaction.atomic(using=ALIAS):
                 Modelo(fila=fila, **campos).save(using=ALIAS, force_insert=True)
+                if cola.encendido():
+                    cola.encolar(hoja, {fila: cola.FILA_VACIA}, cola.INSERTAR)
             return fila
         except IntegrityError:
             if intento == _REINTENTOS - 1:
@@ -141,7 +148,24 @@ def escribir_fila(hoja: str, fila: int, celdas: dict) -> None:
     """Reescribe una fila ya existente con estas celdas (lo que falta queda vacío)."""
     Modelo = modelo(hoja)
     campos = campos_de(esquema.hoja(hoja), celdas)
-    Modelo(fila=fila, **campos).save(using=ALIAS, force_update=True)
+    if not cola.encendido():
+        Modelo(fila=fila, **campos).save(using=ALIAS, force_update=True)
+        return
+    with transaction.atomic(using=ALIAS):   # quien llama puede no tener transacción: la fila y su tarea van juntas
+        previas = _huellas_previas(hoja, [fila])
+        Modelo(fila=fila, **campos).save(using=ALIAS, force_update=True)
+        cola.encolar(hoja, previas, cola.ESCRIBIR)
+
+
+def _huellas_previas(hoja: str, filas) -> dict:
+    """{fila: huella para el espejo} de esas filas, tomándolas: otro escritor espera y ve lo que quede aquí."""
+    definicion = esquema.hoja(hoja)
+    numeros = sorted(set(filas))
+    previas = {}
+    for i in range(0, len(numeros), 500):
+        for objeto in _tabla(hoja).select_for_update().filter(fila__in=numeros[i:i + 500]):
+            previas[objeto.fila] = cola.huella(celdas_de(definicion, objeto))
+    return previas
 
 
 def actualizar(hoja: str, columna_id: str, valor_id, cambios: dict) -> bool:
@@ -170,7 +194,14 @@ def upsert(hoja: str, columna_id: str, celdas: dict) -> str:
 
 def borrar_filas(hoja: str, filas) -> int:
     """Borra filas por número (las demás no se renumeran: el orden se conserva). Devuelve cuántas borró."""
-    borradas, _ = _tabla(hoja).filter(fila__in=list(set(filas))).delete()
+    filas = list(set(filas))
+    if not cola.encendido():
+        borradas, _ = _tabla(hoja).filter(fila__in=filas).delete()
+        return borradas
+    with transaction.atomic(using=ALIAS):
+        previas = _huellas_previas(hoja, filas)
+        borradas, _ = _tabla(hoja).filter(fila__in=filas).delete()
+        cola.encolar(hoja, previas, cola.BORRAR)
     return borradas
 
 

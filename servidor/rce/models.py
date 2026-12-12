@@ -150,3 +150,22 @@ class PendienteRce(models.Model):
     class Meta:
         db_table = "rce_x_pendiente_rce"
         ordering = ["id"]
+
+
+class TareaEspejo(models.Model):
+    """Cola del espejo hacia la planilla (`rce/espejo/`): una fila por cada escritura de una hoja, creada en su misma
+    transacción, solo con `RCE_ESPEJO` encendido. Sin datos clínicos: apunta a la fila y guarda la huella con llave de
+    cómo estaba antes. `error` es un código, nunca un valor de celda ni un mensaje de Google."""
+    hoja = models.CharField(max_length=40)
+    fila = models.PositiveIntegerField()
+    operacion = models.CharField(max_length=10)
+    creado = models.DateTimeField()
+    huella_previa = models.CharField(max_length=64, blank=True, default="")
+    intentos = models.PositiveIntegerField(default=0)
+    proximo = models.DateTimeField(null=True, blank=True)
+    error = models.CharField(max_length=32, blank=True, default="")
+
+    class Meta:
+        db_table = "rce_x_tarea_espejo"
+        ordering = ["id"]
+        indexes = [models.Index(fields=["hoja", "fila"], name="rce_espejo_hoja_fila")]

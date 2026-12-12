@@ -264,7 +264,7 @@ function main() {
     const perdidos = (tras.ids || []).filter((id) => !idsPlanilla.has(String(id)));
     const filas = Object.keys(tras.filas || {}).filter((h) => tras.filas[h] > 0).map((h) => `${h}+${tras.filas[h]}`);
     anotar("V2", "Cola del espejo vacía antes de volver (lo escrito en Django vuelve a la planilla)", "FALTA",
-      ["el espejo hacia la planilla (6.8) no está construido: sin él, la vuelta atrás PIERDE lo escrito en Django después del corte",
+      ["el espejo hacia la planilla (6.8) está construido pero apagado y sin probar contra Google (falta la credencial de edición y su ensayo): este ensayo no lo corre, y sin él la vuelta atrás PIERDE lo escrito en Django después del corte",
         `en este ensayo: filas nuevas en Django ${filas.join(" ") || "ninguna"}; registros de Kaptus que no están en la planilla: ${perdidos.join(", ") || "ninguno"}`,
         "esto BLOQUEA el corte real: «una evolución perdida» es criterio para volver sin discutir (7.1)"]);
     const props = django.propiedadesTrasCorte || [];

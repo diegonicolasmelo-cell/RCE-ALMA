@@ -52,6 +52,8 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH` | SHA-256 (hex) de la llave de la app del celular de kinesiología y de la de estación; vacías = `/movil/exec` responde `PUERTA_CERRADA` |
 | `MOVIL_PIMIENTA` | pimienta del PIN del celular (propia, no la de TENS); obligatoria si hay llave y `DEBUG` está apagado |
 | `MOVIL_EXIGIR_SESION` | `1` = toda acción del celular exige la sesión de `login`; apagado por defecto (la app de hoy no la manda) |
+| `RCE_ESPEJO` | `1` = cada escritura de una hoja del RCE deja su tarea para copiarla a la planilla (`manage.py rce_espejo`); apagado por defecto |
+| `RCE_ESPEJO_PLANILLA_ID`, `RCE_ESPEJO_CREDENCIAL` | la planilla que escribe el espejo y la ruta de su credencial de edición (600, fuera del código); distintas de las del lector |
 | `MOVIL_PRIMER_PIN` | `temporal` (por defecto: el primer PIN exige el PIN temporal de `manage.py movil_pin_temporal`) o `libre` (como hoy) |
 
 ## Cuentas de coordinación (etapa 2, Tarea 4)
@@ -303,6 +305,78 @@ con `urllib.request`.
   en su salida y el ensayo las da por vacías).
 - Después: `rce_ensayo_traslado <carpeta>` y borrar la carpeta (ver «Ensayo de traslado con copia real» en
   `despliegue/GUION.md`).
+
+### Espejo hacia la planilla (`rce_espejo`, diseño 6.8)
+
+Después del corte el equipo escribe en Django; el espejo copia cada fila escrita a la planilla de Google, para poder
+volver al Apps Script de Diego sin perder nada. **Nace apagado** (`RCE_ESPEJO` vacío: ni una consulta de más) y **nunca
+corrió contra Google**: lo probado es contra una planilla en memoria (`rce/pruebas/planilla_falsa.py`). Cómo se
+enciende, se vigila y se usa al volver atrás: `despliegue/GUION.md`, «Espejo hacia la planilla».
+
+**Cómo funciona.** `rce/logica/repo.py` es el único que escribe hojas (`insertar`, `escribir_fila`, `borrar_filas`; lo
+vigila `rce/pruebas/test_espejo_cola.py`). Con el espejo encendido cada escritura deja una tarea en `rce_x_tarea_espejo`
+(migración `0007`) **en su misma transacción**, la abra o no quien llama: si la tarea no queda, la escritura tampoco.
+`manage.py rce_espejo` (cron de cada minuto) lee esas filas de la base, las escribe **enteras en su mismo número** de
+fila, las relee y borra solo las tareas que había leído. Repetir da lo mismo; lo que llega entremedio queda en la cola.
+
+| Comando | Qué hace | Código de salida |
+|---|---|---|
+| `rce_espejo` | copia lo pendiente, hasta 50 peticiones por corrida; con una corrida en curso, no hace nada | 1 si alguna fila falló o Google no respondió |
+| `rce_espejo --ahora` | ídem, sin esperar el turno de las filas que fallaron | ídem |
+| `rce_espejo --estado` | filas pendientes, antigüedad de la más vieja y errores; no llama a Google | 0 vacía · 1 quedan filas · 2 espejo apagado |
+| `rce_espejo --comprobar` | toda la base contra toda la planilla, celda por celda, con permiso de solo lectura | 1 si hay diferencias |
+| `rce_espejo --pisar HOJA FILA` | escribe una fila que salió `FILA_AJENA`, después de que una persona la miró | 1 si no se pudo |
+
+Ninguno muestra valores: hoja, fila, columna, cuentas y códigos.
+
+**Variables:** `RCE_ESPEJO`, `RCE_ESPEJO_PLANILLA_ID` y `RCE_ESPEJO_CREDENCIAL` (JSON de la cuenta de servicio, permisos
+600, fuera del código). Son propias: si faltan se niega, nunca usa las del lector. El lector sigue pidiendo solo lectura.
+
+**Códigos de error de una fila** (espera 2, 4, 8… minutos hasta una hora; las demás siguen):
+
+| Código | Qué pasó | Qué se hace |
+|---|---|---|
+| `FILA_AJENA` | la planilla trae ahí algo que Django no escribió ni trasladó (alguien la editó, eliminó una fila o el Apps Script agregó una) | mirar la planilla; si corresponde, `--pisar` |
+| `PIN_AJENO` | la fila es de una persona nueva y conserva el PIN de la anterior | vaciar a mano esas celdas de PIN |
+| `ENCABEZADO`, `HOJA_NO_EXISTE` | los nombres de columna no son los del esquema, en su orden, o falta la hoja | corregir la planilla |
+| `COLUMNA_SIN_LUGAR`, `DATO_SIN_ENCABEZADO` | dato de la base sin columna en la hoja, o al revés | corregir el encabezado |
+| `RECHAZADA` | Google no acepta la fila (p. ej. una celda de más de 50.000 caracteres) | corregir el dato en Django |
+| `NO_QUEDO_IGUAL` | se escribió y al releerla no es lo que se mandó | es un defecto: avisar |
+| `BASE_ILEGIBLE` | la base no se pudo descifrar (llave distinta o dato dañado) | revisar la llave de identidad |
+
+**Decisiones tomadas sin preguntar:**
+1. **Una tarea por escritura, sin fundirlas.** Quien guarda solo agrega una fila a la cola; no se disputa nada con otro
+   escritor ni con el trabajador, y borrar exactamente lo leído cierra la carrera «leí la fila» / «borré la tarea».
+2. **La tarea guarda la huella con llave (HMAC) de la fila antes de la escritura.** No es un dato clínico y es lo que
+   permite saber si la fila de la planilla es la propia: se exige que la planilla esté como estaba antes de alguna de
+   las escrituras pendientes, o ya igual a la base. Comparar solo el id no detecta una edición a mano. Cuesta leer la
+   fila anterior en cada escritura, solo con el espejo encendido.
+3. **Ni RAW ni USER_ENTERED: `spreadsheets.batchUpdate` con `updateCells`**, que lleva el tipo de cada celda.
+   USER_ENTERED interpretaría (`=1+1`, `007`, `2026-12-01`). RAW no, pero `updateCells` además entra entero o no entra,
+   permite agregar filas físicas en la misma petición y no toca el formato. Diego escribe con `setValues` sobre columnas
+   en formato `@` (`_forzarTexto`): texto queda texto y los números y booleanos conservan su tipo. Aquí se manda lo mismo.
+4. **Se relee lo escrito** antes de sacar la tarea: si Google guardara otra cosa, la fila se queda en la cola y se ve.
+5. **Fila borrada = fila en blanco.** `repo.gs` tolera filas en blanco al medio: `repoLeerTodos` las entrega como
+   objetos de puros textos vacíos, que no calzan con ningún filtro por cama, paciente, fecha o id (visto leyendo las
+   lecturas de las hojas donde Django borra: EVOLUCIONES, EVOLUCIONES_ARCHIVO, TIMELINE, PROCEDIMIENTOS, REINTUBACIONES,
+   ARCHIVO_PACIENTES y `MOVIL_*`; no se corrió el código de Diego sobre ellas). `getLastRow` no las cuenta si son las
+   últimas. `mantenimiento.gs` elimina las que quedan entre el encabezado y el primer dato: solo se corre a mano y
+   **nunca con el espejo encendido**, porque corre los números.
+6. **Las filas físicas nuevas copian el formato de la anterior**, como `insertRowsAfter`. Sin el formato `@`, el Apps
+   Script convertiría «08:00» en una hora al volver.
+7. **El orden entre filas no se garantiza, el contenido final sí:** cada fila va con su estado actual a su número.
+8. `rce_trasladar` se niega con el espejo encendido o con cola: cargar la planilla encima borraría lo no copiado.
+
+**Qué NO cubre** (lo repone quien dice el guion de vuelta atrás):
+- **Propiedades del script** (turnos asignados `ASIG_TURNO_*`, claves de coordinación, llaves, época y borrados del
+  celular). La API de Sheets no llega a ellas.
+- **PIN:** sus columnas no se leen, escriben ni vacían. Al volver rigen los PIN de antes del corte.
+- **`MOVIL_PENDIENTES_RCE`:** la cola del enlace del celular vive en `rce_x_pendiente_rce`, no es una hoja del esquema.
+- **Fotos** de fallas de ventiladores guardadas en el servidor, y las sesiones.
+
+**Sin verificar contra Google:** que una celda numérica en una columna con formato `@` siga siendo número; que no
+normalice saltos de línea; que el cupo alcance en un cambio de turno. El ensayo del guion lo muestra (`NO_QUEDO_IGUAL` o
+`--comprobar`) antes del corte.
 
 ### Decisiones tomadas sin preguntar (pendientes de Manuel y Diego)
 
@@ -2167,8 +2241,9 @@ Cada paso termina en OK, SUSTITUTO, PENDIENTE, FALTA o FALLA (resultado con deve
 2. **Diego:** la versión del Apps Script que redirige los PC a Django (6.10), y la copia de Google de la planilla el día anterior.
 3. **Hosting:** respaldo de la base antes del corte (guion de `servidor/despliegue`); las tres corridas de traslado sobre
    copias reales en `ficli_rce_ensayo` (etapa 2).
-4. **Espejo hacia la planilla (6.8), por construir. Bloquea el corte:** sin él, la vuelta atrás pierde lo escrito en
-   Django después del corte (en el ensayo: 2 o 3 controles de Kaptus y su AUDIT_LOG).
+4. **Espejo hacia la planilla (6.8): construido y APAGADO** (sección «Espejo hacia la planilla»). **Sigue bloqueando el
+   corte:** falta la credencial de edición (Manuel y Diego) y el ensayo contra una copia de Google; nunca corrió contra
+   Google, solo contra una planilla en memoria.
 5. **Propiedades del script** (turnos asignados `ASIG_TURNO_*`, claves de coordinación, llaves): no vuelven solas;
    el guion de vuelta atrás tiene que decir quién las repone.
 6. **PIN:** no se trasladan; tras el corte `login` responde `PIN_NO_DEFINIDO` y cada persona define el suyo. Ligado al

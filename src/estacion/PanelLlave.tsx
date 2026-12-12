@@ -14,8 +14,9 @@ const ERRORES: Record<string, string> = {
   SIN_CONEXION: "Sin conexión con el servidor."
 };
 
-/** Donde vive la PWA de los celulares (GitHub Pages). Se puede cambiar aqui mismo. */
-export const SITIO_PWA = "https://diegonicolasmelo-cell.github.io/RCE-ALMA/";
+/** Donde vive la PWA de los celulares: el servidor nuevo (decisión de Manuel, 12-dic-2026; antes, la página de
+ * GitHub de Diego). Es solo el valor inicial del campo: en el panel se puede escribir otro sitio. */
+export const SITIO_PWA = "https://kaptus.kaironda.com/app/";
 const CLAVE_URL_EXEC = "urlExec";
 const CLAVE_URL_SITIO = "urlSitio";
 

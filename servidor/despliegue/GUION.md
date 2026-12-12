@@ -1072,3 +1072,214 @@ dirección **no se cambia** hasta que el host nuevo pase este guion completo (Pa
 4. La propiedad `URL_SALUD` del vigía (Apps Script, paso 5 de «Instalación del vigía») pasa a `https://<D>/salud`.
 
 `usar` en `public/servidor.json` sigue en `"enlace"` hasta el corte; pasarlo a `"django"` es otra decisión, aparte.
+
+---
+
+## Publicar la app en /app/
+
+La app del celular (y Kaptus TENS, en `/app/tens/`) se puede servir desde `https://kaptus.kaironda.com/app/`
+además de GitHub Pages. LiteSpeed entrega directo lo que está en `~/domains/kaptus.kaironda.com/public_html/`, sin
+pasar por Django (comprobado con un archivo suelto); `/app/` está libre (hoy da 404) y la raíz `/` es el POST de
+TENS en Django, por eso la app no va en la raíz.
+
+- Es un paquete **aparte** del de Django (`kaptus-app-web-<C>.tar.gz`, de `empaquetar-app.sh`). No toca
+  `~/kaptus-app`, la base, el `.env` ni el crontab, y no reinicia nada.
+- **No hace falta tocar `KAPTUS_ORIGENES`.** Desde `/app/` la app le pide a su propio origen (`/movil/exec`, y TENS
+  a `/` o `/exec`): el servidor nunca rechaza por `Origin`, solo omite la cabecera CORS, que el navegador no exige en
+  mismo origen (pruebas `test_mismo_origen_fuera_de_la_lista_se_atiende_igual` en `movil` y `tens`).
+- `src/datos/servidorJson.ts` ya permite `https://kaptus.kaironda.com/movil/exec`. `public/servidor.json` **sigue en
+  `"usar": "enlace"`**: pasarlo a `"django"` va con el corte, no con esta publicación.
+- Requisito: el certificado de `kaptus.kaironda.com` emitido (0.2). Sin HTTPS válido el teléfono no instala la app ni
+  registra el service worker.
+- **Portón:** se publica solo lo mergeado en `main` y con OK de Manuel para esta publicación.
+
+**Antes de que un celular se cambie a la dirección nueva.** `https://kaptus.kaironda.com/app/` es **otro origen**
+que `https://…github.io/RCE-ALMA/`: otro almacenamiento (IndexedDB, borradores, sesión, PIN), otro service worker y
+otra app instalada. Cada celular **parte de cero** en la dirección nueva. Por eso, en cada teléfono: (1) en la app
+vieja, enviar todo lo pendiente y comprobar que no queda nada por enviar; (2) abrir el **enlace de configuración**
+con el sitio nuevo (en el panel de la estación, campo del sitio: `https://kaptus.kaironda.com/app/`; el valor por
+defecto, `SITIO_PWA` en `src/estacion/PanelLlave.tsx`, sigue en GitHub Pages hasta que se decida cambiarlo en un PR
+propio); (3) instalar el ícono nuevo y, cuando la nueva funcione, quitar el viejo. GitHub Pages sigue publicado igual.
+
+### A0. El paquete (en el Mac)
+
+```bash
+cd ~/Developer/RCE-ALMA && git fetch origin && git rev-parse --short origin/main
+```
+
+```bash
+C=<commit corto de arriba>; F=$(date +%Y-%m-%d_%H%M%S); D=kaptus.kaironda.com; echo "$C $F $D"
+```
+
+```bash
+cd ~/Developer/RCE-ALMA && git merge-base --is-ancestor "$C" origin/main && echo EN_MAIN
+```
+
+Salida esperada: `EN_MAIN`. Si no sale, se detiene.
+
+```bash
+mkdir -p ~/kaptus-paquetes && cd ~/Developer/RCE-ALMA && bash servidor/despliegue/empaquetar-app.sh "$C" ~/kaptus-paquetes
+```
+
+Compila desde el commit (no desde la carpeta de trabajo) con `npm ci`, `VITE_BASE=/app/ VITE_EXIGIR_CONFIG=1 npm
+run build` y `VITE_BASE=/app/ npm run build:tens`, como `.github/workflows/desplegar.yml`. Necesita red. El log de npm
+y Vite sale por stderr; al final, salida esperada:
+
+```text
+Paquete: /Users/<usuario>/kaptus-paquetes/kaptus-app-web-<C>.tar.gz
+Suma:    /Users/<usuario>/kaptus-paquetes/kaptus-app-web-<C>.tar.gz.sha256
+Versión: <C>
+Archivos: <unos 28>
+```
+
+Si el build no trae `index.html`, `manifest.webmanifest`, `sw.js`, `servidor.json` (y los de `tens/`), o el
+`index.html` no apunta a `/app/assets/`, el script falla sin escribir el paquete.
+
+```bash
+tar -xzOf ~/kaptus-paquetes/kaptus-app-web-$C.tar.gz app/VERSION && tar -tzf ~/kaptus-paquetes/kaptus-app-web-$C.tar.gz | grep -vcE '^app(/|$)' || true
+```
+
+Salida esperada: `<C>` y `0` (nada fuera de `app/`).
+
+### A1. Respaldo de la app publicada (si existe)
+
+```bash
+ssh kaptus-hosting "cd ~/domains/kaptus.kaironda.com/public_html && if [ -d app ]; then umask 077 && tar -czf ~/kaptus-data/predeploy/app-web-$F.tar.gz app && ls -l ~/kaptus-data/predeploy/app-web-$F.tar.gz && cat app/VERSION; else echo SIN_APP_PREVIA; fi"
+```
+
+Salida esperada: el archivo (`-rw-------`, tamaño mayor que 0) y la versión que estaba publicada, o
+`SIN_APP_PREVIA` la primera vez. Se anota lo que salió.
+
+### A2. Subir el paquete
+
+```bash
+scp ~/kaptus-paquetes/kaptus-app-web-$C.tar.gz ~/kaptus-paquetes/kaptus-app-web-$C.tar.gz.sha256 kaptus-hosting:kaptus-data/paquetes/
+```
+
+Salida esperada: dos líneas de avance al 100 %, sin errores.
+
+### A3. Comprobar la suma
+
+```bash
+ssh kaptus-hosting "cd ~/kaptus-data/paquetes && sha256sum -c kaptus-app-web-$C.tar.gz.sha256"
+```
+
+Salida esperada: `kaptus-app-web-<C>.tar.gz: OK`. Cualquier otra cosa detiene la publicación.
+
+### A4. Extraer en una carpeta de preparación (fuera de `public_html`)
+
+```bash
+ssh kaptus-hosting "rm -rf ~/kaptus-data/app-nueva && mkdir -p ~/kaptus-data/app-nueva && tar -xzf ~/kaptus-data/paquetes/kaptus-app-web-$C.tar.gz -C ~/kaptus-data/app-nueva && cat ~/kaptus-data/app-nueva/app/VERSION && ls ~/kaptus-data/app-nueva/app"
+```
+
+Salida esperada: `<C>` y la lista con `VERSION`, `assets`, `index.html`, `manifest.webmanifest`, `servidor.json`,
+`sw.js`, `tens` y los íconos. Si el GNU tar avisa algo, se detiene.
+
+### A5. Poner la versión nueva en `public_html/app` y permisos
+
+La versión anterior **no se borra**: se mueve a `~/kaptus-data/app-anterior-$F` (para «Volver atrás»).
+
+```bash
+ssh kaptus-hosting "cd ~/domains/kaptus.kaironda.com/public_html && if [ -d app ]; then mv app ~/kaptus-data/app-anterior-$F; fi && mv ~/kaptus-data/app-nueva/app app && rmdir ~/kaptus-data/app-nueva && find app -type d -exec chmod 755 {} + && find app -type f -exec chmod 644 {} + && cat app/VERSION && stat -c '%a %n' app app/index.html app/sw.js app/tens"
+```
+
+Salida esperada: `<C>`, y `755 app`, `644 app/index.html`, `644 app/sw.js`, `755 app/tens`.
+
+### A6. Comprobaciones
+
+Si el certificado todavía no está emitido, cada `curl` lleva `--resolve kaptus.kaironda.com:443:147.124.195.34 -k`
+(como en 0.0), y se repiten sin `-k` cuando esté.
+
+```bash
+curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' https://$D/app/ && curl -sS https://$D/app/ | grep -c 'src="/app/assets/'
+```
+
+Salida esperada: `200 text/html…` y `1`. Si sale `404` con la página de Django (o cualquier HTML que no sea la app),
+la petición se fue a Passenger: **se detiene** y se vuelve atrás; no se improvisa un `.htaccess`.
+
+```bash
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://$D/app
+```
+
+Salida esperada: `301 https://kaptus.kaironda.com/app/` (por comprobar: es lo normal en LiteSpeed; si da otra cosa
+se anota, no detiene).
+
+```bash
+curl -sS https://$D/app/servidor.json && curl -sS https://$D/app/VERSION
+```
+
+Salida esperada: el mismo contenido de `public/servidor.json` del commit (`"usar": "enlace"`, `direcciones.django`
+= `https://kaptus.kaironda.com/movil/exec`) y `<C>`.
+
+```bash
+for r in app/manifest.webmanifest app/sw.js app/tens/ app/tens/manifest.webmanifest app/tens/sw.js; do curl -sS -o /dev/null -w "%{http_code} %{content_type} $r\n" https://$D/$r; done
+```
+
+Salida esperada: cinco `200`. Los `sw.js` tienen que venir con un tipo JavaScript (`application/javascript` o
+`text/javascript`): con otro tipo el navegador no registra el service worker y se detiene. El tipo del manifest se
+anota (lo esperable es `application/manifest+json`; si LiteSpeed manda otro, se informa, no detiene).
+
+```bash
+curl -sSI https://$D/app/sw.js | grep -iE '^(cache-control|expires):' || echo SIN_CABECERAS_DE_CACHE
+```
+
+Informativo: si `sw.js` o `index.html` vinieran con caché larga, las actualizaciones tardarían en llegar; se anota.
+
+Django sigue igual:
+
+```bash
+curl -sS https://$D/salud && curl -sS -w '\n%{http_code}\n' https://$D/movil/exec
+```
+
+Salida esperada: `/salud` con `"ok": true` y la versión de Django que ya estaba (no cambia con esta publicación), y
+`/movil/exec` con un JSON `{"ok": false, "error": …}` y `200` (sin llave, la puerta responde que no).
+
+### A7. Efecto prometido
+
+En el navegador del Mac, `https://kaptus.kaironda.com/app/`: carga la app (pantalla de «sin configurar», porque se
+compila con `VITE_EXIGIR_CONFIG=1`) y en las herramientas de desarrollo (Application → Service workers) aparece el
+service worker con alcance `https://kaptus.kaironda.com/app/`. Lo mismo en `/app/tens/` con su propio alcance. En
+un celular real (instalar, configurar con el enlace y enviar un registro de prueba) va a «Solo en dispositivo real».
+
+**Al cerrar:**
+
+```bash
+ssh kaptus-hosting "rm -f ~/kaptus-data/paquetes/kaptus-app-web-$C.tar.gz ~/kaptus-data/paquetes/kaptus-app-web-$C.tar.gz.sha256" && rm -f ~/kaptus-paquetes/kaptus-app-web-$C.tar.gz ~/kaptus-paquetes/kaptus-app-web-$C.tar.gz.sha256
+```
+
+`~/kaptus-data/app-anterior-$F` y el respaldo del A1 se conservan hasta la publicación siguiente.
+
+### Volver atrás (app)
+
+La versión fallida se aparta (no se borra) y vuelve la anterior. `A` es la carpeta que dejó el A5
+(`/home/kaptus/kaptus-data/app-anterior-<fecha anotada>`):
+
+```bash
+A=/home/kaptus/kaptus-data/app-anterior-<fecha anotada>; echo "$A"
+```
+
+```bash
+ssh kaptus-hosting "test -s '$A/index.html' && cd ~/domains/kaptus.kaironda.com/public_html && mv app ~/kaptus-data/app-fallida-$F && mv '$A' app && cat app/VERSION"
+```
+
+Salida esperada: la versión anterior. **Si era la primera publicación** (`SIN_APP_PREVIA` en el A1), no hay anterior:
+solo se aparta la fallida y `/app/` vuelve a dar 404:
+
+```bash
+ssh kaptus-hosting "cd ~/domains/kaptus.kaironda.com/public_html && mv app ~/kaptus-data/app-fallida-$F && ls"
+```
+
+Después se repite el primer `curl` del A6 (esperado: la versión anterior, o `404` si era la primera). Los celulares
+que ya cargaron la versión fallida toman la anterior al volver a abrir la app (el service worker se actualiza solo).
+
+### Página de bienvenida del panel (`public_html/index.html`) — portón: OK de Manuel
+
+DirectAdmin deja una página de bienvenida en `public_html/index.html`. Se quita **solo con OK de Manuel** en el
+chat, y se aparta (no se borra):
+
+```bash
+ssh kaptus-hosting "cd ~/domains/kaptus.kaironda.com/public_html && ls -l index.html && mv index.html ~/kaptus-data/predeploy/bienvenida-$F.html"
+```
+
+Después: `curl -sS https://$D/salud` sigue con `"ok": true`, y el POST de TENS en `/` se comprueba como en el Paso 8
+del brief (por el agente con el conteo, o en un teléfono).

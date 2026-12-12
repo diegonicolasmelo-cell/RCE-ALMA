@@ -105,6 +105,20 @@ def test_cors_y_metodos(client, llaves, settings):
     assert client.put("/movil/exec").status_code == 405
 
 
+@con_bases
+def test_mismo_origen_fuera_de_la_lista_se_atiende_igual(client, llaves, settings):
+    """La app en https://kaptus.kaironda.com/app/ pide a /movil/exec de su propio origen: misma respuesta que sin
+    Origin y sin cabecera CORS (no la necesita). KAPTUS_ORIGENES no tiene que incluir el dominio propio."""
+    settings.KAPTUS_ORIGENES = ["https://app.inventado.test"]
+    datos = json.dumps({"accion": "inventada", "token": LLAVE_APP})
+    sin_origen = client.post("/movil/exec", data=datos, content_type="text/plain;charset=utf-8")
+    mismo = client.post("/movil/exec", data=datos, content_type="text/plain;charset=utf-8",
+                        HTTP_ORIGIN="https://kaptus.kaironda.com")
+    assert mismo.status_code == sin_origen.status_code == 200
+    assert mismo.json() == sin_origen.json() and mismo.json()["ok"] is False
+    assert "Access-Control-Allow-Origin" not in mismo.headers
+
+
 def test_diferencias_documentadas():
     assert len(puerta.DIFERENCIAS) >= 10
     assert all(isinstance(d, str) and d for d in puerta.DIFERENCIAS)

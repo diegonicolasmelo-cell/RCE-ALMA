@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnasSabana, dvaCorta, masNuevoPrimero, bnmCorta, filasSabana, otrosEventos, sedacionCorta, ventilacionDeLaHoja } from "./sabana";
+import { columnasSabana, dvaCorta, otrasBombasCorta, masNuevoPrimero, bnmCorta, filasSabana, otrosEventos, sedacionCorta, ventilacionDeLaHoja } from "./sabana";
 import { unControl, unEvento, unaVentilacion } from "@core/fixtures";
 
 const SIN_MONITOREO = { capnografia: false, pic: false, dve: false };
@@ -129,7 +129,8 @@ describe("columnas por control y eventos aparte", () => {
 
 describe("sedación y DVA en la sábana, cortas", () => {
   it("sedación: solo el escalón de cada droga", () => {
-    expect(sedacionCorta(unControl({ infusiones: { fentanilo: { dosis: 1.2, escalon: 2 } } }))).toBe("Fentanilo E2");
+    expect(sedacionCorta(unControl({ infusiones: { fentanilo: { dosis: 1.2, escalon: 2 }, propofol: { dosis: 2, escalon: null } } }))).toBe("Fentanilo 1.2 · Propofol 2");
+    expect(otrasBombasCorta(unControl({ infusiones: { amiodarona: { dosis: 30, escalon: null }, nitroglicerina: { dosis: 20, escalon: null } } }))).toBe("Amiodarona 30 · Nitroglicerina 20");
     expect(sedacionCorta(unControl({ infusiones: {} }))).toBe("—");
   });
   it("DVA: solo el número, sin la unidad", () => {

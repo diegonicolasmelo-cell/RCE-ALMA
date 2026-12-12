@@ -148,6 +148,20 @@ describe("historias de la entrega: se piden al RCE y no se guardan", () => {
     expect(s.sincronizar({ ...lote1, eventos: [{ ...ev("k3", "kine@demo.cl", { tipo: "EVALUACION_PUNTUAL", escala: "CHARLSON" }), registradoEn: "2026-12-01T10:00:00.000Z" }] })).toMatchObject({ ok: true });
   });
 
+  it("perfil Supervisión (9-dic-2026): mira el registro pero no sube nada clínico, ni la historia ni las escalas del médico", () => {
+    const usuarios = [["jefatura@demo.cl", "", "", "Jefatura UCIA", "", "SUPERVISION", ""], ["kine@demo.cl", "", "", "Klgo. Prueba", "T1", "", ""]];
+    const s = servidorKaptus({ RCE_URL: "https://rce/exec", RCE_TOKEN: "LLAVE" }, () => ({ code: 200, body: { ok: true, recibidos: [], rechazados: [] } }), usuarios);
+    const ev = (id: string, autor: string, extra: Record<string, unknown>) => ({ id, episodioId: "e1", rutAutor: autor, registradoEn: "2026-12-09T10:00:00.000Z", ...extra });
+    const vacio = { episodios: [], controles: [], apk: [], paraRce: [], eventos: [] };
+    expect(s.sincronizar({ ...vacio, eventos: [ev("s1", "jefatura@demo.cl", { tipo: "HISTORIA_MEDICA", texto: "x" })] })).toMatchObject({ ok: false, error: "SOLO_LECTURA" });
+    expect(s.sincronizar({ ...vacio, eventos: [ev("s2", "jefatura@demo.cl", { tipo: "EVALUACION_PUNTUAL", escala: "APACHE_II" })] })).toMatchObject({ ok: false, error: "SOLO_LECTURA" });
+    expect(s.sincronizar({ ...vacio, eventos: [ev("s3", "jefatura@demo.cl", { tipo: "AUTOEXTUBACION" })] })).toMatchObject({ ok: false, error: "SOLO_LECTURA" });
+    expect(s.sincronizar({ ...vacio, controles: [{ id: "c1", episodioId: "e1", rutAutor: "jefatura@demo.cl", registradoEn: "2026-12-09T10:00:00.000Z" }] })).toMatchObject({ ok: false, error: "SOLO_LECTURA" });
+    expect(s.sincronizar({ ...vacio, paraRce: [{ id: "p1", autor: "jefatura@demo.cl", evento: "EVALUACION" }] })).toMatchObject({ ok: false, error: "SOLO_LECTURA" });
+    // La kinesiología sigue subiendo lo suyo con Supervisión en la dotación.
+    expect(s.sincronizar({ ...vacio, eventos: [ev("k9", "kine@demo.cl", { tipo: "TERAPIA_FISICA" })] })).toMatchObject({ ok: true });
+  });
+
   it("exámenes (6-dic-2026): se piden al RCE por episodio, sin guardarse aquí", () => {
     const s = servidorKaptus({ RCE_URL: "https://rce/exec", RCE_TOKEN: "LLAVE" }, () => ({ code: 200, body: { ok: true, tomas: [
       { fecha: "2026-12-05", hora: "04:10", origen: "lab", v: { ph: 7.31, pao2: 80, hb: 9.1 } }, { fecha: "malo", v: { ph: 7 } }] } }));

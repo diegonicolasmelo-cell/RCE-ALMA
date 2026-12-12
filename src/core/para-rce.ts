@@ -16,6 +16,7 @@ import { calcularPbw } from "./fisiologia";
 import { ASPECTOS_SECRECIONES, ESTADOS_VIGILIA, MODALIDAD_POR_DISPOSITIVO } from "./catalogos";
 import { etiquetaEquipo } from "./equipos";
 import { describirEvento } from "./nota-alma";
+import { esReintubacion } from "./eventos";
 import { metasADatos } from "./metas";
 import { respuestasATexto } from "./pauta-succion";
 import type { Control, Episodio, EquipoEnSala, EventoClinico, Modalidad, ValidacionApk, ViaAerea } from "./tipos";
@@ -128,6 +129,7 @@ export function controlParaRce(c: Control, ep: Episodio, eventos: readonly Event
   // nombres del RCE y el escalón más alto; sin escalón (dosis libre) es «Fuera de escalón».
   // Sin sedantes en el control es «Sin sedación»: el control siempre declara las infusiones.
   const sed = infusionesActivas(c.infusiones, "SEDANTE");
+  const otras = [...infusionesActivas(c.infusiones, "ANTIARRITMICO"), ...infusionesActivas(c.infusiones, "VASODILATADOR"), ...infusionesActivas(c.infusiones, "BNM")];
   const sedTipo = !sed.length ? "Sin sedación" : sed.some((x) => x.escalon === null) ? "Fuera de escalón" : `Escalón ${Math.max(...sed.map((x) => x.escalon ?? 0))}`;
   const sedFarmacos = sed.map((x) => SEDANTE_RCE[x.id]).filter((x): x is string => !!x);
   const aspecto = c.kineResp.aspecto ? ASPECTOS_SECRECIONES.find((a) => a.val === c.kineResp.aspecto)?.label ?? "" : "";
@@ -149,6 +151,9 @@ export function controlParaRce(c: Control, ep: Episodio, eventos: readonly Event
     KAP_DVA_DETALLE: dva.length ? dva.map(bomba).join(" · ").slice(0, 200) : null,
     KAP_DVA_NIVEL: dva.length ? semaforoDva(c.infusiones) : null,
     KAP_SED_DETALLE: sed.length ? sed.map(bomba).join(" · ").slice(0, 200) : null,
+    // 9-dic-2026 (Diego: «amiodarona, nitroglicerina, todo con su dosis»): el resto de las bombas en curso
+    // (antiarrítmicos, vasodilatadores y BNM), para la sábana y el texto del RCE.
+    KAP_OTRAS_DETALLE: otras.length ? otras.map(bomba).join(" · ").slice(0, 200) : null,
     // 30-nov-2026 (Diego): sin sedantes, el RCE muestra el estado de conciencia (vigil, somnoliento…) en vez del SAS.
     // 30-nov-2026 (Diego: «TOT N° y cm desde el celular; se pueden corregir en el PC»): el tubo y la cánula vigentes.
     KAP_TOT_N: ep.viaAereaActual === "TET" ? ep.calibreVia : null, KAP_TOT_CM: ep.viaAereaActual === "TET" ? ep.fijacionCm : null,
@@ -170,19 +175,23 @@ export function controlParaRce(c: Control, ep: Episodio, eventos: readonly Event
     KAP_OBS: c.observaciones && c.observaciones.trim() ? c.observaciones.trim().slice(0, 300) : null
   });
   const ev = c.eventoId ? eventos.find((e) => e.id === c.eventoId) : undefined;
-  const cod = ev ? eventoRceDe(ev) : null;
+  const cod = ev ? eventoRceDe(ev, eventos) : null;
   return {
     id: c.id, tipo: "CONTROL", cama, horaToma: horaLocal(c.registradoEn), autor: c.rutAutor, datos, equipos: equiposRce(ep.equipos),
     ...(cod ? { eventos: [{ tipo: cod, hora: ev!.hora }] } : {})
   };
 }
 
-/** El código del RCE para un evento de Kaptus (primera tanda del PRD); null = no se envía. */
-export function eventoRceDe(e: EventoClinico): string | null {
+/**
+ * El código del RCE para un evento de Kaptus (primera tanda del PRD); null = no se envía.
+ * `eventos` (los del episodio): con ellos, la PRIMERA intubación viaja como «INTUBACION» y no como
+ * «REINTUBACION» (10-dic-2026: el RCE la contaba como reintubación). Sin ellos, como siempre.
+ */
+export function eventoRceDe(e: EventoClinico, eventos?: readonly EventoClinico[]): string | null {
   switch (e.tipo) {
     case "EXTUBACION_PROGRAMADA": return "EXTUBACION";
     case "AUTOEXTUBACION": return e.accidental ? "EXTUBACION_ACCIDENTAL" : "AUTOEXTUBACION";
-    case "REINTUBACION": return "REINTUBACION";
+    case "REINTUBACION": return eventos && !esReintubacion(e, eventos) ? "INTUBACION" : "REINTUBACION";
     case "FALLA_POST_EXTUB": return "FALLA_POST_EXTUB";
     case "DECANULACION": return "DECANULACION";
     case "DESVINCULACION": return "DESVINCULACION";
@@ -218,6 +227,8 @@ export function eventoRceDe(e: EventoClinico): string | null {
     case "ANULACION_EVENTO": return e.origen === "RCE" ? null : "ANULACION";
     // Corrección de hora (26-nov-2026). La que vino del RCE no se le devuelve.
     case "CORRECCION_EVENTO": return e.origen === "RCE" ? null : "CORRECCION";
+    // Lo editado en el PC (8-dic-2026): vino del RCE, no se le devuelve.
+    case "AJUSTE_RCE": return null;
     // Lo que anota quien recibe la entrega: es del celular, no va al RCE.
     case "NOTA_ENTREGA": return "NOTA_ENTREGA";
     // Cambio de cama (23-nov-2026): el RCE mueve al paciente igual que «mover a cama vacía».
@@ -235,9 +246,9 @@ export function eventoRceDe(e: EventoClinico): string | null {
 }
 
 /** Un evento de Kaptus en el idioma del RCE. Null si no está en la primera tanda o la cama no tiene número. */
-export function eventoParaRce(e: EventoClinico, ep: Episodio): ItemParaRce | null {
+export function eventoParaRce(e: EventoClinico, ep: Episodio, eventos?: readonly EventoClinico[]): ItemParaRce | null {
   const cama = camaRce(ep.cama);
-  const evento = eventoRceDe(e);
+  const evento = eventoRceDe(e, eventos);
   if (cama === null || evento === null) return null;
   const real = "realizadaEn" in e && typeof e.realizadaEn === "string" ? e.realizadaEn : e.registradoEn;
   const x = e as unknown as Record<string, unknown>;

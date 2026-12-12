@@ -10,7 +10,7 @@ import type { SegmentoId } from "../celular/pasos";
 /** La PVE no es una pestana del control: se abre desde la tarjeta de la cama (vista "pve"). */
 export type TabCelular = "control" | "kine" | "motora" | "eventos";
 /** "camas": tarjetas de las camas. "cama": el control de una cama. "evaluacion": evaluaciones puntuales. "pve": la PVE directa, sin pasar por el control. "eventos": registrar un evento directo desde la tarjeta. */
-export type VistaCelular = "elegir" | "camas" | "cama" | "evaluacion" | "pve" | "eventos" | "controles" | "ayuda" | "entrega" | "ronda" | "pcr" | "paisaje";
+export type VistaCelular = "elegir" | "camas" | "cama" | "evaluacion" | "pve" | "eventos" | "controles" | "ayuda" | "entrega" | "ronda" | "pcr" | "paisaje" | "supervision" | "auditoria";
 /** Apariencia: "auto" sigue al turno (claro de dia, oscuro en turno noche). */
 export type Tema = "auto" | "dia" | "noche";
 /** Aspecto de las pantallas del paciente: "nuevo" (el diseño de Sleek) o "clasico" (el de antes). */
@@ -22,7 +22,7 @@ export const ACENTOS: readonly (readonly [Acento, string])[] = [["kaptus", "Turq
 export interface Sesion {
   readonly rut: string;
   readonly nombre: string;
-  readonly rol: "KINE_CLINICO" | "COORDINACION" | "INTERNO" | "MEDICO";
+  readonly rol: "KINE_CLINICO" | "COORDINACION" | "INTERNO" | "MEDICO" | "SUPERVISION";
 }
 
 export interface Aviso {
@@ -43,6 +43,8 @@ interface EstadoApp {
   segPedido: SegmentoId | null;
   pedirSegmento: (s: SegmentoId | null) => void;
   vista: VistaCelular;
+  /** Supervisión (9-dic-2026): `true` mientras mira el registro de los pacientes (solo lectura) en vez de sus pautas. */
+  verRegistro: boolean;
   /** Camas (UCI-01...) que este usuario atiende hoy. `null` = aun no lo ha dicho. */
   misCamas: readonly string[] | null;
   setMisCamas: (c: readonly string[] | null) => void;
@@ -134,7 +136,7 @@ export const temaEfectivo = (tema: Tema, turno: "DIA" | "NOCHE"): "light" | "dar
 
 export const useApp = create<EstadoApp>((set) => ({
   sesion: null,
-  setSesion: (sesion) => set({ sesion, vista: "camas" }),
+  setSesion: (sesion) => set({ sesion, vista: "camas", verRegistro: false }),
 
   camaId: null,
   setCama: (camaId) => set({ camaId, tab: "control", segPedido: null }),
@@ -143,6 +145,7 @@ export const useApp = create<EstadoApp>((set) => ({
   segPedido: null,
   pedirSegmento: (segPedido) => set({ segPedido }),
   vista: "camas",
+  verRegistro: false,
   misCamas: null,
   setMisCamas: (misCamas) => set({ misCamas }),
   eventoPedido: null,

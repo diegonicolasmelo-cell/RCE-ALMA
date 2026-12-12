@@ -144,6 +144,8 @@ export function describirEvento(ev: EventoClinico, eventos?: readonly EventoClin
       return `Evento anulado por coordinación: ${ev.motivo}`;
     case "CORRECCION_EVENTO":
       return `Hora de un evento corregida por coordinación: ${ev.motivo}`;
+    case "AJUSTE_RCE":
+      return ev.accion === "VALORES" ? "Valores de un control corregidos por coordinación" : `${ev.objeto === "control" ? "Control" : "Evento"} ${ev.accion === "ANULA" ? "anulado" : "restaurado"} por coordinación: ${ev.motivo}`;
     case "NOTA_ENTREGA":
       return `Anotado en la entrega: ${ev.texto}`;
     case "HISTORIA_MEDICA":

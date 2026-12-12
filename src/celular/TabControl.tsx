@@ -284,6 +284,11 @@ function Resultantes({ ctx, d, bloqueado }: { ctx: ContextoCama; d: ReturnType<t
       <h3>Guía de protección pulmonar</h3>
       <div className="guide">
         <PesoIdeal ctx={ctx} />
+        {/* 8-dic-2026 (Álvaro): los cm del tubo y el rango de 6-8 ml/kg en ml, a la vista mientras se programa. */}
+        <div className="small" style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+          {ctx.ep.viaAereaActual === "TET" && <span>TOT <b className="mono">{ctx.ep.calibreVia ?? "--"}</b> · <b className="mono">{ctx.ep.fijacionCm ? `${ctx.ep.fijacionCm} cm` : "-- cm"}</b> a la arcada</span>}
+          {pbw > 0 && <span>6–8 ml/kg = <b className="mono">{Math.round(pbw * 6)}–{Math.round(pbw * 8)} ml</b></span>}
+        </div>
         {lineas.map((x) => {
           const banda = bandaProteccion(x.kg);
           return (
@@ -295,6 +300,13 @@ function Resultantes({ ctx, d, bloqueado }: { ctx: ContextoCama; d: ReturnType<t
             </div>
           );
         })}
+        {(() => {
+          // 8-dic-2026 (Álvaro: «disclaimer por valores fuera de protección»): solo avisa, no impide guardar.
+          if (!esModalidadControlada(b.modalidad) || bloqueado) return null;
+          const meseta = medicionDe(b.vent.pPlateau);
+          const fuera = [...(meseta !== null && meseta > 30 ? [`meseta ${meseta} (más de 30)`] : []), ...(d.drivingPressure !== null && Number(d.drivingPressure) > 15 ? [`ΔP ${d.drivingPressure} (más de 15)`] : [])];
+          return fuera.length ? <div className="notice warn small" role="status">Fuera de ventilación protectora: {fuera.join(" · ")}.</div> : null;
+        })()}
         {d.posibleFuga && <div className="small" style={{ color: "var(--warn-ink)" }}>Programado y espirado difieren más de 10 %: ¿fuga en el circuito?</div>}
       </div>
 

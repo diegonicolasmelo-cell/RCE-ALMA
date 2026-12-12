@@ -1,7 +1,7 @@
 import { Calculator, FileText, FlaskConical, Sheet } from "lucide-react";
 import { Fragment, useState } from "react";
 import {
-  CAMAS_UNIDAD, ordenPorResidente, bnmEnCurso, bnmVigente, calcularPbw, camaRce, diaDeEstadia, estadoProno, horasDeVm, nombreCama
+  CAMAS_UNIDAD, ordenPorResidente, bnmEnCurso, bnmVigente, calcularPbw, camaRce, diaDeEstadia, estadoProno, horasDeVm, nombreCama, puedeRegistrar
 } from "@core/index";
 import type { Control, Episodio, EventoClinico, ValidacionApk } from "@core/index";
 import { AbrirConRut } from "./AbrirConRut";
@@ -40,7 +40,12 @@ export function VistaMedico() {
   const sesion = useApp((s) => s.sesion);
   const [consultaAbierta, setConsulta] = useState<{ episodioId: string; pestana: PestanaConsulta } | null>(null);
   const [evaluando, setEvaluando] = useState<string | null>(null);
-  const [miR, setMiR] = useState<string | null>(() => { try { const r = localStorage.getItem(CLAVE_R); return r && RS.includes(r) ? r : null; } catch { return null; } });
+  const [miRGuardado, setMiR] = useState<string | null>(() => { try { const r = localStorage.getItem(CLAVE_R); return r && RS.includes(r) ? r : null; } catch { return null; } });
+  // 9-dic-2026 (Manuel): Supervisión abre esta misma vista para MIRAR el registro. No es residente (sin «Hoy soy R»)
+  // y no registra escalas ni historia: esos botones solo existen para quien puede registrarlas.
+  const esMedico = sesion?.rol === "MEDICO";
+  const conEscalas = puedeRegistrar(sesion?.rol, { tipo: "EVALUACION_PUNTUAL", escala: "APACHE_II" });
+  const miR = esMedico ? miRGuardado : null;
   useAtras(consultaAbierta !== null || evaluando !== null, () => { setConsulta(null); setEvaluando(null); });
   const filas = useConsulta<readonly FilaMed[] | null>(
     async () => {
@@ -69,11 +74,13 @@ export function VistaMedico() {
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h3 style={{ margin: 0 }}>{miR ? `Mis camas · ${miR} (${deMiR})` : "Camas de la unidad"}</h3>
       </div>
-      <div className="mi-r" role="group" aria-label="Mi asignación de hoy">
-        <span className="small"><b>Hoy soy</b></span>
-        {RS.map((r) => <button key={r} type="button" className={`btn sm${miR === r ? " primary" : ""}`} aria-pressed={miR === r} onClick={() => elegirR(miR === r ? null : r)}>{r}</button>)}
-      </div>
-      {!miR && <p className="small muted" style={{ margin: 0 }}>Elige tu R para ver primero tus camas. Las demás siguen abiertas.</p>}
+      {esMedico && (
+        <div className="mi-r" role="group" aria-label="Mi asignación de hoy">
+          <span className="small"><b>Hoy soy</b></span>
+          {RS.map((r) => <button key={r} type="button" className={`btn sm${miR === r ? " primary" : ""}`} aria-pressed={miR === r} onClick={() => elegirR(miR === r ? null : r)}>{r}</button>)}
+        </div>
+      )}
+      {esMedico && !miR && <p className="small muted" style={{ margin: 0 }}>Elige tu R para ver primero tus camas. Las demás siguen abiertas.</p>}
       {miR && deMiR === 0 && <p className="small muted" style={{ margin: 0 }}>El RCE no tiene camas asignadas a {miR}. Se ven todas.</p>}
       {ordenadas.map((f, i) => {
         const { ep, controles, eventos } = f;
@@ -126,9 +133,11 @@ export function VistaMedico() {
               <button type="button" className="btn" aria-label={`Laboratorio · ${nombreCama(cama)}`} onClick={() => setConsulta({ episodioId: ep.id, pestana: "examenes" })}>
                 <FlaskConical size={15} aria-hidden /> Laboratorio
               </button>
-              <button type="button" className="btn" aria-label={`Escalas · ${nombreCama(cama)}`} onClick={() => setEvaluando(cama)}>
-                <Calculator size={15} aria-hidden /> Escalas
-              </button>
+              {conEscalas && (
+                <button type="button" className="btn" aria-label={`Escalas · ${nombreCama(cama)}`} onClick={() => setEvaluando(cama)}>
+                  <Calculator size={15} aria-hidden /> Escalas
+                </button>
+              )}
             </div>
           </article>
           </Fragment>
@@ -137,7 +146,7 @@ export function VistaMedico() {
       {consultaAbierta && (
         <ConsultaCama pacientes={consulta} inicial={consultaAbierta.episodioId} pestanaInicial={consultaAbierta.pestana} ahora={ahora} medico onCerrar={() => setConsulta(null)} />
       )}
-      {fEval && sesion && createPortal(
+      {fEval && sesion && conEscalas && createPortal(
         <div className="sabana-cel fa-capa" role="dialog" aria-label={`Evaluaciones del médico · ${nombreCama(fEval.ep.cama)}`}>
           <div className="sabana-cel-cab">
             <button type="button" className="fa-flecha fa-cerrar" aria-label="Volver" onClick={() => setEvaluando(null)}><X size={18} aria-hidden /></button>

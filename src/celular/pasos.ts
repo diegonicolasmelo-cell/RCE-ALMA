@@ -44,7 +44,7 @@ export function ubicacionDeCampo(campo: string): { tab: "control" | TabControl; 
     return { tab: "control", seg: "inf" };
   }
   if (campo === "frTotal" || campo === "temperatura") return { tab: "control", seg: "vent" };
-  if (campo === "modalidad" || campo === "horaEvento") return { tab: "control", seg: "modo" };
+  if (campo === "modalidad" || campo === "horaEvento" || campo === "intubar" || campo === "extubar") return { tab: "control", seg: "modo" };
   if (campo === "spo2") return { tab: "control", seg: "pa" };
   if (campo === "kine") return { tab: "control", seg: "vent" };
   if (campo === "apk") return { tab: "kine", seg: "apk" };

@@ -1,5 +1,7 @@
+import { Supervision } from "../supervision/Supervision";
+import { Auditoria } from "../auditoria/Auditoria";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Lock, Wifi, WifiOff } from "lucide-react";
+import { ChevronLeft, Lock, Wifi, WifiOff } from "lucide-react";
 import {
   apkVigente,
   soloLectura,
@@ -28,7 +30,8 @@ import {
   firmarApk,
   inicialesDe,
   marcasPorDefecto,
-  mostrarCamasPrueba
+  mostrarCamasPrueba,
+  esReintubacion
 } from "@core/index";
 import type { BorradorControl, DispositivoPosterior, Episodio, EventoClinico } from "@core/index";
 import { useServicios } from "../app/contexto";
@@ -76,8 +79,23 @@ const TABS: readonly (readonly [TabCelular, string])[] = [
   ["kine", "APK"]
 ];
 
+/** Cuánto se espera a que el celular termine de guardar antes de soltar el botón y avisar. */
+const TOPE_GUARDADO_MS = 15_000;
+
+/** El motivo de un guardado fallido, en palabras para quien está al lado de la cama, y un código corto para la auditoría. */
+export function motivoErrorGuardado(e: unknown): { codigo: string; texto: string } {
+  const nombre = e instanceof Error ? e.name : "";
+  const msj = e instanceof Error ? e.message : String(e ?? "");
+  const lo = (nombre + " " + msj).toLowerCase();
+  const sigue = " Lo escrito sigue en pantalla: no cierres el control.";
+  if (/quota|espacio|storage/.test(lo)) return { codigo: "SIN_ESPACIO", texto: "No se guardó: el celular no tiene espacio. Libera espacio (fotos, videos, apps) y vuelve a Guardar." + sigue };
+  if (msj === "TIEMPO_AGOTADO") return { codigo: "TIEMPO_AGOTADO", texto: "No se guardó: el celular no respondió. Revisa que Kaptus no esté abierto dos veces (otra pestaña o ventana), ciérrala y vuelve a Guardar." + sigue };
+  if (/blocked|versionerror|databaseclosed|invalidstate/.test(lo)) return { codigo: "BASE_TRABADA", texto: "No se guardó: Kaptus quedó abierto dos veces en este celular. Cierra las otras pestañas o ventanas de Kaptus y vuelve a Guardar." + sigue };
+  return { codigo: (nombre || "ERROR").slice(0, 40) + (msj ? ` ${msj.slice(0, 80)}` : ""), texto: `No se guardó (${(nombre || msj || "error").slice(0, 60)}). Vuelve a Guardar; si se repite, avisa a coordinación con una foto de este mensaje.` + sigue };
+}
+
 export function Celular() {
-  const { repo, sync, db } = useServicios();
+  const { repo, sync, db, api } = useServicios();
   const sesion = useApp((s) => s.sesion)!;
   const camaId = useApp((s) => s.camaId);
   const vista = useApp((s) => s.vista);
@@ -91,6 +109,8 @@ export function Celular() {
   const [segActual, setSegActual] = useState(0);
   /** Mientras la pantalla se desplaza por un "Siguiente", el scroll no cambia el segmento marcado. */
   const navegandoHasta = useRef(0);
+  // 8-dic-2026 (Álvaro: el mismo control 07:12 cinco veces): mientras se guarda, otro toque a «Guardar» no hace nada.
+  const guardandoRef = useRef(false);
   const borradores = useApp((s) => s.borradores);
   const avisar = useApp((s) => s.avisar);
   const setSesion = useApp((s) => s.setSesion);
@@ -370,7 +390,12 @@ export function Celular() {
       onTouchStart={(e) => { const x = e.touches[0]?.clientX ?? 0; toque.current = x > window.innerWidth - 28 ? x : null; }}
       onTouchMove={(e) => { if (toque.current !== null && toque.current - (e.touches[0]?.clientX ?? 0) > 44) { toque.current = null; setPanel("cuenta"); } }}
     >
-      {cabeceraInicio}
+      {sesion.rol === "SUPERVISION" ? (
+        <div className="sup-cabeza-ini">
+          {cabeceraInicio}
+          <button type="button" className="btn sm sup-volver" onClick={() => useApp.setState({ verRegistro: false })}><ChevronLeft size={16} aria-hidden /> Pautas</button>
+        </div>
+      ) : cabeceraInicio}
       {avisoLlave}
       {contenido}
       {!lectura && <BarraInferior vista={v} oculta={barraOculta} soloLectura={lectura} onIr={(x) => irA(x)} onMas={() => setHojaMas("menu")} onEvaluar={() => setHojaMas("evaluacion")} />}
@@ -398,8 +423,10 @@ export function Celular() {
   // 30-nov-2026 (Diego): el médico ve UNA pantalla (camas en una línea, la sábana al tocar), sin menú.
   if (lectura) return marcoInicio(<Suspense fallback={<p className="muted" style={{ padding: 16 }}>Cargando…</p>}><VistaMedico /></Suspense>, "camas");
   if (buscandoElegido && vista === "cama") return <div className="app-cel">{cabecera}<p className="muted" style={{ padding: 16 }}>Cargando…</p></div>;
+  if (vista === "supervision" && sesion.rol === "COORDINACION") return <Supervision onVolver={() => irA("camas")} />;
   if (vista === "pcr") return <div className="app-cel"><CodigoPcr /><TecladoPropio /></div>;
   if (vista === "elegir") return <div className="app-cel inicio elegir"><CabeceraMarca mini />{cabeceraInicio}<ElegirCamas /><PaisajeCoquimbo />{panel === "cuenta" && <PanelCuenta nombre={sesion.nombre} rol={sesion.rol} turno={turno} nMias={mias.length} sync={estadoSync} onCerrar={() => setPanel(null)} onSalir={() => setSesion(null)} />}</div>;
+  if (vista === "auditoria" && buscarProfesional(sesion.rut)?.admin) return marcoInicio(<><TituloVista>Auditoría</TituloVista><Auditoria /></>);
   if (vistaInicio) return marcoInicio(vistaInicio);
   if (!ep || !base || vista === "camas") return marcoInicio(<ListaCamas />, "camas");
 
@@ -412,6 +439,28 @@ export function Celular() {
   const prono = estadoProno(eventos, ahora);
 
   const guardar = async (ir: "camas" | "siguiente" | "anterior" = "camas"): Promise<void> => {
+    if (guardandoRef.current) return;
+    guardandoRef.current = true;
+    // 9-dic-2026 (Diego: a una colega «aprieta guardar y no pasa nada»): guardar es LOCAL (no depende de la señal),
+    // pero si el celular falla al escribir (sin espacio, base trabada por otra ventana de Kaptus) el error se perdía
+    // en silencio y, si la escritura quedaba colgada, el botón no volvía a responder. Ahora hay tope de tiempo, el
+    // motivo se dice en pantalla y queda en la auditoría del servidor (sin datos clínicos).
+    let tope: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        guardarUnaVez(ir),
+        new Promise<never>((_, no) => { tope = setTimeout(() => no(new Error("TIEMPO_AGOTADO")), TOPE_GUARDADO_MS); })
+      ]);
+    } catch (e) {
+      const motivo = motivoErrorGuardado(e);
+      avisar(motivo.texto);
+      void api.reportarError(sesion.rut, `guardar_control: ${motivo.codigo}`).catch(() => undefined);
+    } finally {
+      if (tope) clearTimeout(tope);
+      guardandoRef.current = false;
+    }
+  };
+  const guardarUnaVez = async (ir: "camas" | "siguiente" | "anterior"): Promise<void> => {
     // «Guardar y firmar APK» (25-nov-2026, Diego): si quien guarda no la firmó en este turno, al guardar
     // se firma sola (todo en 1, como el botón de la APK) y se avisa «APK firmada». Una APK que NO cumple
     // se sigue marcando a mano en la pestaña APK.
@@ -419,9 +468,11 @@ export function Celular() {
     const sinApk = apkActual === null;
     // Extubación desde el modo (28-nov-2026): el control se valida con la vía con que QUEDA el paciente.
     const extubando = !!b.extubar && ep.viaAereaActual === "TET";
+    // Intubación desde el modo (10-dic-2026): el control se valida con la vía con que QUEDA (TOT).
+    const intubando = !extubando && !!b.intubar && ep.viaAereaActual === "NATURAL";
     const problemas = validarBorrador(b, {
       apkVigente: apkActual,
-      viaAerea: extubando ? "NATURAL" : ep.viaAereaActual,
+      viaAerea: extubando ? "NATURAL" : intubando ? "TET" : ep.viaAereaActual,
       modalidadAnterior: ultimo?.ventilacion.modalidad ?? null,
       ahora: new Date()
     }).filter((p) => !(sinApk && p.campo === "apk" && /firmar la APK/.test(p.mensaje)));
@@ -466,8 +517,18 @@ export function Celular() {
       await repo.registrarEvento(extEv);
       ligado = { episodioId: ep.id, eventoId: extEv.id, texto: extPorProtocolo ? "Extubación (PVE superada)" : "Extubación fuera de protocolo", hora: extEv.hora };
     }
-    const enControl = extEv && realControl.getTime() <= new Date(extEv.registradoEn).getTime() ? new Date(new Date(extEv.registradoEn).getTime() + 1000) : realControl;
-    const control = { ...materializarControl(b, { id: nuevoId(), numero: controles.length + 1, ahora: enControl, viaAerea: extEv ? "NATURAL" : ep.viaAereaActual, monitoreo: ep.monitoreo }), ...(ligado ? { eventoId: ligado.eventoId } : {}) };
+    // Intubación elegida en el modo (Diego, 10-dic-2026): primero el evento con su tubo y su hora real (o
+    // reintubación, si ya se retiró la vía en el episodio); el control queda ligado a él como su monitorización.
+    let intEv: EventoClinico | null = null;
+    if (intubando && b.intubar) {
+      const realInt = momentoDeEvaluacion(b.intubar.hora || horaDe(t), t) ?? t;
+      intEv = { ...baseEvento(ep, sesion.rut, realInt), tipo: "REINTUBACION", via: "TET", calibre: b.intubar.calibre.trim(), fijacionCm: b.intubar.cm.trim() } as EventoClinico;
+      await repo.registrarEvento(intEv);
+      ligado = { episodioId: ep.id, eventoId: intEv.id, texto: esReintubacion(intEv, eventos) ? "Reintubación" : "Intubación", hora: intEv.hora };
+    }
+    const evPrevio = extEv ?? intEv;
+    const enControl = evPrevio && realControl.getTime() <= new Date(evPrevio.registradoEn).getTime() ? new Date(new Date(evPrevio.registradoEn).getTime() + 1000) : realControl;
+    const control = { ...materializarControl(b, { id: nuevoId(), numero: controles.length + 1, ahora: enControl, viaAerea: extEv ? "NATURAL" : intEv ? "TET" : ep.viaAereaActual, monitoreo: ep.monitoreo }), ...(ligado ? { eventoId: ligado.eventoId } : {}) };
     // Un control normal que cae en un momento post extubación (30, 60, 120 min) queda como esa reevaluación.
     const momentoPost = extEv ? "EXTUB" : estadoFlujoPve(eventos, realControl).bloque?.momentos.find((m) => m.estado === "TOCA")?.id ?? null;
     const automaticos = await repo.guardarControl(control);
@@ -480,7 +541,7 @@ export function Celular() {
     }
     // Cambio de soporte (p. ej. CPAP+PS a tubo T / HME): desvinculacion o reconexion, con su hora real.
     // Extubar no es desvincular (Diego, 7-dic-2026): con extubación no se registra desvinculación.
-    const tr = extubando ? null : transicionSoporte(ultimo?.ventilacion.modalidad ?? null, b.modalidad, ep.viaAereaActual);
+    const tr = extubando || intubando ? null : transicionSoporte(ultimo?.ventilacion.modalidad ?? null, b.modalidad, ep.viaAereaActual);
     if (tr) {
       const real = momentoDeEvaluacion(b.horaEvento || horaDe(t), t) ?? t;
       await repo.registrarEvento({ ...baseEvento(ep, sesion.rut, t), hora: horaDe(real), realizadaEn: real.toISOString(), tipo: tr.tipo, desde: tr.desde, hasta: tr.hasta });

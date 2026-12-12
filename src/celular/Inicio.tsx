@@ -31,8 +31,8 @@ import {
   Wifi,
   Wrench,
   WifiOff,
-  X } from "lucide-react";
-import { CAMAS_UNIDAD, contextoFiltros, ETIQUETA_MODALIDAD, describirEvento, esViaAereaArtificial, hallazgosPendientes, hallazgosSugeridos, sinAnulados, etiquetaTurno, etiquetaRol, eventosSinMonitorizar, nombreCama, turnoDe, turnosVisiblesMisControles, HORAS_GRACIA_MIS_CONTROLES } from "@core/index";
+  ShieldCheck, X } from "lucide-react";
+import { CAMAS_UNIDAD, buscarProfesional, contextoFiltros, ETIQUETA_MODALIDAD, describirEvento, esViaAereaArtificial, hallazgosPendientes, hallazgosSugeridos, sinAnulados, etiquetaTurno, etiquetaRol, eventosSinMonitorizar, nombreCama, turnoDe, turnosVisiblesMisControles, HORAS_GRACIA_MIS_CONTROLES } from "@core/index";
 import type { Control, ElementoCircuito, Episodio, EventoClinico, TurnoGuardia } from "@core/index";
 import { baseEvento } from "./eventos-ui";
 import { ACENTOS, useApp } from "../app/store";
@@ -351,6 +351,8 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
   const vozOk = vozDisponible();
   const [avisoVoz, setAvisoVoz] = useState(false);
   const irA = useApp((s) => s.irA);
+  // 🛡️ Auditoría (9-dic-2026): solo quien tiene «admin» en la hoja «usuarios» (el servidor lo vuelve a exigir).
+  const admin = useApp((s) => (s.sesion ? buscarProfesional(s.sesion.rut)?.admin === true : false));
   // El panel sigue al dedo hacia la derecha; al soltar se va si recorrio mas de un tercio, o vuelve.
   const inicioX = useRef<number | null>(null);
   const caja = useRef<HTMLElement>(null);
@@ -387,17 +389,23 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
           <span className="avatar grande" aria-hidden>{inicial(nombre)}</span>
           <b>{nombreSinTitulo(nombre)}</b>
           <span className="rol">{etiquetaRol(rol)}</span>
-          <span className="caja">{rol === "MEDICO" ? "Todas las camas · consulta, historia y escalas" : nMias === 1 ? "1 cama a tu cargo" : `${nMias} camas a tu cargo`}</span>
+          <span className="caja">{rol === "MEDICO" ? "Todas las camas · consulta, historia y escalas" : rol === "SUPERVISION" ? "Pautas IAAS · tablero, archivo y hojas" : nMias === 1 ? "1 cama a tu cargo" : `${nMias} camas a tu cargo`}</span>
         </div>
         <div className="pc-turno">{etiquetaTurno(turno)}</div>
         <div className="pc-lista">
-          {rol !== "MEDICO" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("elegir"); }}>
+          {rol !== "MEDICO" && rol !== "SUPERVISION" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("elegir"); }}>
             <BedDouble size={22} aria-hidden /><span>Mis camas de hoy</span><ChevronRight size={18} aria-hidden />
           </button>}
-          {rol !== "MEDICO" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("ayuda"); }}>
+          {rol === "COORDINACION" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("supervision"); }}>
+            <ClipboardList size={22} aria-hidden /><span>Pautas IAAS · Supervisión<small>Tablero, archivo y hojas de Enfermería</small></span><ChevronRight size={18} aria-hidden />
+          </button>}
+          {admin && rol !== "SUPERVISION" && rol !== "MEDICO" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("auditoria"); }}>
+            <ShieldCheck size={22} aria-hidden /><span>Auditoría<small>Lo que no llegó al RCE, vínculos y cambios · solo administradores</small></span><ChevronRight size={18} aria-hidden />
+          </button>}
+          {rol !== "MEDICO" && rol !== "SUPERVISION" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("ayuda"); }}>
             <CircleHelp size={22} aria-hidden /><span>Ayuda y tutorial</span><ChevronRight size={18} aria-hidden />
           </button>}
-          {rol !== "MEDICO" && <div className="pc-fila bloque">
+          {rol !== "MEDICO" && rol !== "SUPERVISION" && <div className="pc-fila bloque">
             <Mic size={22} aria-hidden />
             <span>Dictado por voz<small>{!vozOk ? motivoSinVoz() : dictado ? "Activado: el micrófono aparece en el control" : "Desactivado · en prueba"}</small></span>
             <button type="button" role="switch" className="sw-voz" aria-label="Dictado por voz" aria-checked={dictado && vozOk} disabled={!vozOk} onClick={() => (dictado ? setDictado(false) : avisoVozLeido() ? setDictado(true) : setAvisoVoz(true))} />

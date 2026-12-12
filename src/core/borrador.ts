@@ -108,6 +108,12 @@ export interface BorradorControl {
   /** `conPve` (7-dic-2026): extubación tras una PVE superada, por protocolo: sin motivo. */
   extubar?: { readonly motivo: MotivoExtubacionSinPve | ""; readonly hora: string; readonly conPve?: boolean } | null;
   /**
+   * Intubación desde el modo (Diego, 10-dic-2026: «en el control, de NRC a ACVC se asume intubación y debería
+   * anotar ese evento»): con vía natural se elige un modo de TOT y, al guardar, se registra la intubación (o la
+   * reintubación, si ya se retiró la vía en el episodio) con su tubo, y el control queda como su monitorización.
+   */
+  intubar?: { readonly calibre: string; readonly cm: string; readonly hora: string } | null;
+  /**
    * Hora REAL (HH:mm) de la desvinculacion o reconexion que deduce el cambio de modo
    * respecto del control anterior. Puede ser antes del control; "" = la de ahora.
    */
@@ -276,7 +282,7 @@ export function cambiarModalidad(b: BorradorControl, modalidad: Modalidad): Borr
   const fio2 =
     modalidad === "AIRE_AMBIENTE" ? FIO2_AIRE_AMBIENTE
       // Naricera: la FiO2 del dispositivo anterior no vale; se estima con el flujo, o queda en blanco.
-      : modalidad === "O2_NARICERA" && b.modalidad !== "O2_NARICERA" ? fio2Naricera(b.vent.flujo)
+      : CON_FIO2_ESTIMADA.includes(modalidad) && b.modalidad !== modalidad ? fio2Estimada(modalidad, b.vent.flujo)
         : b.modalidad === "AIRE_AMBIENTE" && b.vent.fio2.trim() === FIO2_AIRE_AMBIENTE ? ""
           : b.vent.fio2;
   return { ...b, modalidad, vent: { ...b.vent, fio2 }, asincronico: conSoporte(modalidad) ? b.asincronico : false };
@@ -291,15 +297,34 @@ export function fio2Naricera(flujo: string): string {
   return l !== null && l >= 1 && l <= 6 ? String(Math.round(21 + 4 * l)) : "";
 }
 
+/** Dispositivos de O2 cuya FiO2 se estima con el flujo (y se puede corregir a mano). */
+export const CON_FIO2_ESTIMADA: readonly Modalidad[] = ["O2_NARICERA", "O2_MASCARILLA", "O2_RESERVORIO"];
+
+/**
+ * FiO2 estimada por dispositivo (8-dic-2026, Álvaro: «incluir L y FiO2 automático»). Las tablas de siempre:
+ *  · naricera: 21 + 4 por L/min (1 a 6 L);
+ *  · mascarilla simple: 5 L 40 %, 6 L 45 %, 7 L 50 %, 8 L 55 %, 9-10 L 60 %;
+ *  · mascarilla con reservorio: 6 L 60 % y 10 % más por litro, hasta 95 % (6 a 10 L).
+ * Fuera del rango del dispositivo devuelve "" (no se estima).
+ */
+export function fio2Estimada(modalidad: Modalidad | null, flujo: string): string {
+  const l = medicionDe(flujo);
+  if (l === null) return "";
+  if (modalidad === "O2_NARICERA") return fio2Naricera(flujo);
+  if (modalidad === "O2_MASCARILLA") return l >= 5 && l <= 10 ? String(Math.min(60, Math.round(40 + 5 * (l - 5)))) : "";
+  if (modalidad === "O2_RESERVORIO") return l >= 6 && l <= 10 ? String(Math.min(95, Math.round(60 + 10 * (l - 6)))) : "";
+  return "";
+}
+
 /**
  * Escribe una casilla de la ventilacion. En naricera, al cambiar el flujo la FiO2 se re-estima,
  * salvo que alguien la haya escrito a mano (es decir, si no esta vacia ni es la estimada del flujo anterior).
  */
 export function editarVent(b: BorradorControl, campo: CampoVent, valor: string): BorradorControl {
   const vent = { ...b.vent, [campo]: valor };
-  if (b.modalidad === "O2_NARICERA" && campo === "flujo") {
+  if (CON_FIO2_ESTIMADA.includes(b.modalidad) && campo === "flujo") {
     const actual = b.vent.fio2.trim();
-    if (actual === "" || actual === fio2Naricera(b.vent.flujo)) vent.fio2 = fio2Naricera(valor);
+    if (actual === "" || actual === fio2Estimada(b.modalidad, b.vent.flujo)) vent.fio2 = fio2Estimada(b.modalidad, valor);
   }
   return { ...b, vent };
 }
@@ -368,6 +393,7 @@ export function validarBorrador(b: BorradorControl, ctx: ContextoValidacion): re
     if (medicionDe(b[c]) === null) falta(c, ETIQUETA_VITAL[c]);
   }
   if (b.extubar && !b.extubar.conPve && !b.extubar.motivo) falta("extubar", "Motivo de la extubación sin protocolo");
+  if (b.intubar && !b.intubar.calibre.trim()) falta("intubar", "N° del tubo de la intubación");
   // Valores imposibles (24-nov-2026): casi siempre un dato escrito en la casilla equivocada (un Vt en la FR).
   const fuera = (campo: string, etiqueta: string, unidad: string, v: number | null): void => {
     const r = RANGOS_CONTROL[campo];

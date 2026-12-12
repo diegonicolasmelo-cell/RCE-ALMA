@@ -339,10 +339,20 @@
  },
  "pasos": [
   {
+   "api": "COORD_ENTRAR",
+   "token": "tok-kine1",
+   "datos": {
+    "usuario": "coord1",
+    "clave": "clave-inventada-uno"
+   },
+   "nota": "el REM lo generan solo los coordinadores (Diego 7.27)"
+  },
+  {
    "api": "GENERAR_REM",
    "datos": {
     "anio": "2026",
-    "mes": "11"
+    "mes": "11",
+    "coordToken": "«coord:0»"
    },
    "token": "tok-kine1"
   },
@@ -350,11 +360,12 @@
    "api": "GENERAR_REM",
    "datos": {
     "anio": "2026",
-    "mes": "11"
+    "mes": "11",
+    "coordToken": "«coord:0»"
    },
    "token": "tok-kine1",
    "reloj": {
-    "hora": "15:30"
+    "hora": "12:20"
    },
    "nota": "mismo mes: reescribe la fila"
   },
@@ -362,7 +373,8 @@
    "api": "GENERAR_REM",
    "datos": {
     "anio": "2026",
-    "mes": "10"
+    "mes": "10",
+    "coordToken": "«coord:0»"
    },
    "token": "tok-kine1"
   }

@@ -1,7 +1,7 @@
 {
   "nombre": "05_revision",
   "hereda": "_comun",
-  "descripcion": "Revisión del PR #48: GET_ARCHIVADOS con filtros que la base adelanta (desde/hasta con fecha real, con prefijo de fecha y sin fecha, egresos con la fecha fuera de tipo, empates de fecha, límite con q y límite negativo) e INGRESAR_PACIENTE con fechaIngreso y horaIngreso basura (Diego guarda la fecha tal cual y la hora la ignora).",
+  "descripcion": "Revisión del PR #48: GET_ARCHIVADOS con filtros que la base adelanta (desde/hasta con fecha real, con prefijo de fecha y sin fecha, egresos con la fecha fuera de tipo, empates de fecha, límite con q y límite negativo) e INGRESAR_PACIENTE con fechaIngreso y horaIngreso basura (Diego guarda la fecha tal cual y la hora la ignora; Django rechaza desde la revisión 2 del PR #72, diferencia declarada).",
   "siembra": {
     "ARCHIVO_PACIENTES": [
       {"ID_ARCHIVO": "ARC-r-1", "PATIENT_ID": "pid-inventado-21", "CAMA_ORIGEN": "4", "COD_PACIENTE": "011126Aalfa50",
@@ -35,7 +35,7 @@
     {"api": "INGRESAR_PACIENTE", "token": "tok-kine1",
      "datos": {"idCama": "3", "nombre": "Fecha Rara Inventada", "edad": 50, "firmaKine": "KU1",
                "fechaIngreso": "no-es-fecha", "horaIngreso": "99:99"},
-     "nota": "Diego guarda fechaIngreso tal cual (defecto portado) e ignora la hora inválida"},
+     "nota": "Diego guarda fechaIngreso tal cual e ignora la hora inválida; Django rechaza sin escribir (diferencia deliberada, revisión 2 del PR #72 M2-a)"},
     {"api": "GET_CAMA", "token": "tok-kine1", "datos": {"idCama": "3"}}
   ]
 }

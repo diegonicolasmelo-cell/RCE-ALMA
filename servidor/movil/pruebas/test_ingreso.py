@@ -179,3 +179,45 @@ def test_quitar_a_alguien_de_la_dotacion_corta_su_sesion(pedir, dotacion, settin
     assert pedir({"accion": "inventario", "sesion": sesion})["ok"] is True
     repo.borrar("MOVIL_USUARIOS", "correo", KINE)
     assert pedir({"accion": "inventario", "sesion": sesion}) == {"ok": False, "error": "SESION_INVALIDA"}
+
+
+# --- Ingreso m1 (revisión del PR #64): el tiempo no delata qué correos existen -------------------------------------
+
+def _contar_hash(monkeypatch):
+    """Cuenta las verificaciones de hash (check_password) que hace `login`."""
+    from movil import ingreso
+    llamadas = []
+    original = ingreso.check_password
+
+    def contado(*a, **k):
+        llamadas.append(1)
+        return original(*a, **k)
+
+    monkeypatch.setattr(ingreso, "check_password", contado)
+    return llamadas
+
+
+@con_bases
+def test_correo_inexistente_calcula_un_hash_de_relleno(pedir, dotacion, monkeypatch):
+    """Sin el relleno, un correo inexistente respondía sin calcular hash (más rápido) que uno existente con PIN errado.
+    El texto y el código de cada respuesta no cambian (USUARIO_NO_ENCONTRADO, PIN_NO_DEFINIDO)."""
+    assert _definir(pedir) == {"ok": True}
+    llamadas = _contar_hash(monkeypatch)
+    assert _login(pedir, pin="0000") == {"ok": False, "error": "PIN_INCORRECTO"}
+    assert len(llamadas) == 1   # control: el correo existente con PIN errado calcula un hash
+    assert _login(pedir, correo="nadie@inventado.test") == {"ok": False, "error": "USUARIO_NO_ENCONTRADO"}
+    assert len(llamadas) == 2   # el inexistente también
+    assert _login(pedir, correo=KINE2) == {"ok": False, "error": "PIN_NO_DEFINIDO"}
+    assert len(llamadas) == 3   # y el que no tiene PIN
+    assert not Sesion.objects.exists()
+
+
+@con_bases
+def test_correo_bloqueado_tambien_calcula_el_relleno_sin_cambiar_su_respuesta(pedir, dotacion, monkeypatch):
+    assert _definir(pedir) == {"ok": True}
+    for _ in range(5):
+        _login(pedir, pin="0000")
+    llamadas = _contar_hash(monkeypatch)
+    # USUARIO_BLOQUEADO y su texto quedan iguales: el mensaje genérico es decisión de Manuel.
+    assert _login(pedir) == {"ok": False, "error": "USUARIO_BLOQUEADO", "minutos": 15}
+    assert len(llamadas) == 1

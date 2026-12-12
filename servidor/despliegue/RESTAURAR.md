@@ -126,31 +126,31 @@ brew services start mariadb
 ```
 
 ```bash
-mariadb -e "CREATE DATABASE ficli_kaptus_ensayo CHARACTER SET utf8mb4"
+mariadb -e "CREATE DATABASE kaptus_ensayo CHARACTER SET utf8mb4"
 ```
 
 ```bash
-mariadb ficli_kaptus_ensayo < ~/kaptus-ensayo/respaldo.sql
+mariadb kaptus_ensayo < ~/kaptus-ensayo/respaldo.sql
 ```
 
 El volcado no trae `CREATE DATABASE` ni `USE`, así que entra en la base que se le indique.
 
-**B: base vacía `ficli_kaptus_ensayo` en el servidor.**
+**B: base vacía `kaptus_ensayo` en el servidor.**
 
 > ⚠️ **Nunca con `~/.my.cnf`.** Ese archivo trae el usuario de la base viva, y el volcado empieza cada tabla con
-> `DROP TABLE IF EXISTS`. Con esa credencial, equivocarse en una letra del nombre de la base (`ficli_kaptus` en
-> vez de `ficli_kaptus_ensayo`) sería restaurar sobre producción sin el OK de los portones.
+> `DROP TABLE IF EXISTS`. Con esa credencial, equivocarse en una letra del nombre de la base (`kaptus_kaptus` en
+> vez de `kaptus_ensayo`) sería restaurar sobre producción sin el OK de los portones.
 
-Manuel crea en el panel la base `ficli_kaptus_ensayo` y un usuario **que solo tenga permisos sobre esa base**, y
+Manuel crea en el panel la base `kaptus_ensayo` y un usuario **que solo tenga permisos sobre esa base**, y
 en el servidor deja sus datos en `~/.my-ensayo.cnf`: sección `[client]` con `user`, `password` y
-`database=ficli_kaptus_ensayo`. Luego:
+`database=kaptus_ensayo`. Luego:
 
 ```bash
 ssh <usuario>@<servidor> "chmod 600 ~/.my-ensayo.cnf"
 ```
 
 Antes de cargar nada, comprueba a qué base y con qué usuario apunta ese archivo. Debe mostrar
-`ficli_kaptus_ensayo` y el usuario de ensayo; si muestra otra cosa, no sigas:
+`kaptus_ensayo` y el usuario de ensayo; si muestra otra cosa, no sigas:
 
 ```bash
 ssh <usuario>@<servidor> "mariadb --defaults-extra-file=~/.my-ensayo.cnf -e 'SELECT DATABASE(), CURRENT_USER()'"
@@ -159,7 +159,7 @@ ssh <usuario>@<servidor> "mariadb --defaults-extra-file=~/.my-ensayo.cnf -e 'SEL
 El archivo descifrado no se copia al servidor: se manda por la tubería de ssh y entra directo a la base.
 
 ```bash
-ssh <usuario>@<servidor> "mariadb --defaults-extra-file=~/.my-ensayo.cnf ficli_kaptus_ensayo" < ~/kaptus-ensayo/respaldo.sql
+ssh <usuario>@<servidor> "mariadb --defaults-extra-file=~/.my-ensayo.cnf kaptus_ensayo" < ~/kaptus-ensayo/respaldo.sql
 ```
 
 ## 4. Migraciones y huella contra la base de prueba
@@ -168,11 +168,11 @@ Con la opción A, desde el repo en el Mac (la primera vez, `.venv/bin/pip instal
 `mariadb` y `pkg-config` de Homebrew, `mysqlclient` compila):
 
 ```bash
-cd ~/Developer/RCE-ALMA/servidor && DEBUG=true DATABASE_URL="mysql://$(whoami)@localhost/ficli_kaptus_ensayo" .venv/bin/python manage.py migrate --check
+cd ~/Developer/RCE-ALMA/servidor && DEBUG=true DATABASE_URL="mysql://$(whoami)@localhost/kaptus_ensayo" .venv/bin/python manage.py migrate --check
 ```
 
 ```bash
-cd ~/Developer/RCE-ALMA/servidor && DEBUG=true DATABASE_URL="mysql://$(whoami)@localhost/ficli_kaptus_ensayo" .venv/bin/python manage.py kaptus_huella > ~/kaptus-ensayo/huella-restaurada.json
+cd ~/Developer/RCE-ALMA/servidor && DEBUG=true DATABASE_URL="mysql://$(whoami)@localhost/kaptus_ensayo" .venv/bin/python manage.py kaptus_huella > ~/kaptus-ensayo/huella-restaurada.json
 ```
 
 `migrate --check` no debe listar migraciones pendientes (si el respaldo es de antes de una migración nueva,
@@ -180,10 +180,10 @@ lista esa sola: anótalo). `DEBUG=true` aquí solo pone valores de ensayo a los 
 Homebrew entra con el usuario del Mac, sin contraseña.
 
 Con la opción B, en el servidor y sin dejar la URL en el historial (`read -rs` no la muestra ni la guarda). Se
-escribe `mysql://<usuario de ensayo>:<clave>@localhost/ficli_kaptus_ensayo` y Enter:
+escribe `mysql://<usuario de ensayo>:<clave>@localhost/kaptus_ensayo` y Enter:
 
 ```bash
-cd ~/kaptus-app && read -rs DATABASE_URL && export DATABASE_URL && ~/virtualenv/kaptus-app/3.12/bin/python manage.py migrate --check && ~/virtualenv/kaptus-app/3.12/bin/python manage.py kaptus_huella > ~/kaptus-data/tmp/huella-restaurada.json; unset DATABASE_URL
+cd ~/kaptus-app && read -rs DATABASE_URL && export DATABASE_URL && ~/virtualenv/kaptus-app/3.13/bin/python manage.py migrate --check && ~/virtualenv/kaptus-app/3.13/bin/python manage.py kaptus_huella > ~/kaptus-data/tmp/huella-restaurada.json; unset DATABASE_URL
 ```
 
 Y se baja al Mac:
@@ -206,14 +206,14 @@ avisa y no se da por bueno.
 Opción A:
 
 ```bash
-mariadb -e "DROP DATABASE ficli_kaptus_ensayo"
+mariadb -e "DROP DATABASE kaptus_ensayo"
 ```
 
 ```bash
 brew services stop mariadb
 ```
 
-Opción B: Manuel borra en el panel la base `ficli_kaptus_ensayo` y su usuario, y en el servidor:
+Opción B: Manuel borra en el panel la base `kaptus_ensayo` y su usuario, y en el servidor:
 
 ```bash
 ssh <usuario>@<servidor> "rm -f ~/.my-ensayo.cnf ~/kaptus-data/tmp/huella-restaurada.json"

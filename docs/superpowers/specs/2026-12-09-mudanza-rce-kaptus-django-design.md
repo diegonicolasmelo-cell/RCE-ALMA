@@ -1,5 +1,11 @@
 # Mudanza del RCE-KINE y de Kaptus de kinesiología al servidor Django — diseño
 
+> **Cambio de destino (11-dic-2026, decisión de Manuel):** el servidor Django (Kaptus y todo el RCE) se despliega en
+> la cuenta DirectAdmin nueva **`kaptus`** (dirección `kaptus.kaironda.com`, subdominio prestado de Kaironda desde el 11-dic-2026; alias SSH `kaptus-hosting`, `/home/kaptus`,
+> mismo servidor `da006.servidoresph.com`, Python 3.13). Lo que este documento cuenta como comprobado en la cuenta
+> FICLI (alias de SSH viejo, `kaptus.ficli.nexsecure.cl`) queda como registro de lo que se vio ese día; los pasos y
+> nombres que siguen vigentes están en `servidor/despliegue/GUION.md` («Valores del host nuevo»).
+
 Fecha: 9-dic-2026 · Estado: **borrador para aprobación de Manuel y de Diego** · Autor: Claude con Manuel
 
 Amplía `2026-12-08-servidor-kaptus-django-design.md`, que dejaba Kine y el RCE fuera de alcance. Ese diseño
@@ -97,13 +103,13 @@ dónde puede vivir la base, el cifrado, los respaldos y el acceso por perfil (3,
   Antes de que entre el primer dato real hace falta el visto bueno de la jefatura sobre que esos datos salgan de
   Google (pregunta abierta 1; el diseño del 8-dic ya lo exigía para TENS).
 - **Diego es el dueño del RCE**: de su repo, su planilla y su proyecto Apps Script. Aprueba cada etapa, el
-  momento del corte y el cierre. Tiene acceso al **panel administrador de DirectAdmin** de la cuenta FICLI
+  momento del corte y el cierre. Tiene acceso al **panel administrador de DirectAdmin** de la cuenta FICLI (en la cuenta `kaptus`, por comprobar)
   (Manuel, 9-dic-2026); no tiene SSH.
 - **Diego sigue programando en Apps Script mientras tanto** (8-dic: «manda el celular», modo edición de
   coordinación, pautas IAAS, unir estadías). El servidor Django persigue un blanco que se mueve (6.9).
-- **Hosting compartido** DirectAdmin FICLI: CloudLinux 9 con límites por cuenta (LVE; memoria y procesos sin
+- **Hosting compartido** DirectAdmin (desde el 11-dic-2026, cuenta propia `kaptus`; antes, la cuenta FICLI): CloudLinux 9 con límites por cuenta (LVE; memoria y procesos sin
   leer), LiteSpeed + Passenger, MariaDB 11.4, cron de usuario, sin procesos de fondo permanentes, sin Docker.
-  La misma cuenta aloja Kaironda y FICLI. A veces se cae, incluso por periodos largos (Manuel).
+  La cuenta FICLI aloja Kaironda y FICLI; la cuenta `kaptus` es solo de Kaptus y el RCE (mismo servidor). A veces se cae, incluso por periodos largos (Manuel).
 - **Reglas de Manuel**: ramas `feature/…` desde `develop`, PR con checklist, despliegue con guion y respaldo,
   secretos los carga él, ensayo de toda migración sobre una copia antes de producción, copias de datos reales
   borradas al terminar.
@@ -194,9 +200,9 @@ PC/tablets del hospital ──► index.html (servido por Django) ──► POST
 Teléfonos Kaptus kine   ──► app de GitHub Pages             ──► /movil/...     (contrato de svc_movil)
 Teléfonos Kaptus TENS   ──► app de GitHub Pages             ──► /tens/...      (ya existe)
                                         │
-                              Django en DirectAdmin FICLI
+                              Django en DirectAdmin `kaptus`
                     ┌───────────────────┴────────────────────┐
-              base ficli_kaptus (TENS, coordinación)   base ficli_rce (clínico + identidad cifrada)
+              base kaptus_kaptus (TENS, coordinación)  base kaptus_rce (clínico + identidad cifrada)
                                         │
                     cron cada minuto: copia desde la planilla (etapa de lectura)
                                       y espejo hacia la planilla (después del corte)
@@ -324,7 +330,7 @@ interna) y las Propiedades del script.
    «Lo que da Apps Script» se obtiene corriendo el simulador (`build/sim/sim_srv.js`, los `.gs` reales de Diego)
    **en el servidor**, sobre la misma copia, con el Node que ya usa Kaironda en la cuenta (propuesta; sin
    verificar que su versión sirva). Así los datos reales no salen del servidor.
-3. **Dónde se ensaya**: en el propio servidor, en una base de ensayo `ficli_rce_ensayo`, nunca en el Mac
+3. **Dónde se ensaya**: en el propio servidor, en una base de ensayo `kaptus_rce_ensayo` (el panel antepone `kaptus_`), nunca en el Mac
    (propuesta). En el Mac solo se trabaja con datos inventados y con el simulador. La base de ensayo se borra al
    terminar cada ensayo y queda escrito que se borró.
 4. **Cuántas veces**: al menos tres corridas limpias seguidas sobre copias de días distintos antes del corte;
@@ -388,7 +394,7 @@ interna) y las Propiedades del script.
 | Etapa | Qué se entrega | Cómo se sabe que está |
 |---|---|---|
 | 0. Acuerdos | Visto bueno escrito de Diego a este diseño; visto bueno de la jefatura para datos con nombre fuera de Google; fecha tentativa de corte | Por escrito. Sin esto, nada real entra a Django |
-| 1. Medir el hosting | Desde un PC y una tablet del hospital, abrir `https://kaptus.ficli.nexsecure.cl/salud` (la red del hospital podría bloquear un dominio que no es de Google; si lo bloquea, el camino de DirectAdmin no sirve). Prueba de carga con datos inventados: 25 personas a la vez guardando evoluciones y sincronizando teléfonos, más Kaironda funcionando; lectura de los límites de la cuenta en el panel | Respuestas bajo 1 s en el 95 % de las peticiones y sin errores por límite de procesos o memoria. Si no, se sube de plan o se pasa a un VPS antes de seguir (7.2) |
+| 1. Medir el hosting | Desde un PC y una tablet del hospital, abrir `https://kaptus.kaironda.com/salud` (la red del hospital podría bloquear un dominio que no es de Google; si lo bloquea, el camino de DirectAdmin no sirve). Prueba de carga con datos inventados: 25 personas a la vez guardando evoluciones y sincronizando teléfonos, más Kaironda funcionando; lectura de los límites de la cuenta en el panel | Respuestas bajo 1 s en el 95 % de las peticiones y sin errores por límite de procesos o memoria. Si no, se sube de plan o se pasa a un VPS antes de seguir (7.2) |
 | 2. Modelo y traslado | Modelo de datos, programa de traslado y comprobaciones; tres ensayos limpios sobre copias | Comprobaciones exactas; base de ensayo borrada |
 | 3. Lectura | Copia cada minuto; censo de TENS desde Django (se retira el puente); informe diario de paridad | Dos semanas de informes sin diferencias no declaradas |
 | 4. Contrato | Acciones del RCE, del celular y de Pulse en Django; `index.html` servido por Django con el adaptador; batería de guardias contra Django; app de Kaptus lee `servidor.json`; ensayo general con una copia; el equipo practica el ingreso con PIN en el ensayo | Paridad completa contra el oráculo; ensayo general del corte y de la vuelta atrás sobre la copia, con Diego mirando; la prueba final de la meta 7 da lo mismo contra Apps Script y contra Django |

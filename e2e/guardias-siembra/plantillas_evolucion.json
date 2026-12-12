@@ -1,0 +1,11 @@
+{
+  "por_que": "La guardia inventa en su DB del cliente la cama 1 ocupada por «PACIENTE PRUEBA» (p1) con 2 PVE fracasadas (hace 3 y hace 1 día), carga el catálogo de plantillas en el cliente, firma como MCC y su GET_CONFIG_UI trae PLANTILLAS_ACTIVAS=true. Se siembra la cama 1 ocupada (TOT/VM/ACVC, ingreso antes del turno, WEAN_PVE_JSON con fechas relativas), CONFIG PLANTILLAS_ACTIVAS=TRUE y TEXTO_CONCISO=FALSE (la guardia supone CONFIG vacía; Django trae TRUE) y la firma de sesión MCC.",
+  "firma": "MCC",
+  "config": { "PLANTILLAS_ACTIVAS": "TRUE", "TEXTO_CONCISO": "FALSE" },
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "1", "OCUPADA": true, "PATIENT_ID": "p1", "NOMBRE": "PACIENTE PRUEBA", "EDAD": 60, "SEXO": "M", "DIAGNOSTICO": "ACV isquémico", "FECHA_INGRESO": "${HOY-6}", "VIA_AEREA": "TOT", "SOPORTE": "VM", "MODO": "ACVC",
+        "WEAN_PVE_JSON": "{\"${HOY-3}-Dia\":\"frustra\",\"${HOY-1}-Dia\":\"frustra\"}" }
+    ]
+  }
+}

@@ -339,12 +339,18 @@ def eval_desde_evolucion(evo, id_cama, id_evolucion, ctx, *, ahora) -> None:
              ("PIM", evo.get("EVAL_T_PIM"), None), ("PEM", evo.get("EVAL_T_PEM"), None),
              ("FEM", evo.get("EVAL_T_FEM"), None), ("DINAMO", evo.get("EVAL_T_DINAMO"), None),
              ("ECO", evo.get("EVAL_T_GROSOR"), eco), ("DEGLUCION", evo.get("EVAL_DEGLUCION"), None)]
+    pid_cel = s(evo.get("PATIENT_ID"))
+    if not pid_cel:
+        pid_cel = s((repo.buscar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama)) or {}).get("PATIENT_ID"))
     for escala, total, items in pares:
         if total is None or (isinstance(total, str) and total == ""):
             continue
         mias = [e for e in leer_donde("EVALUACIONES", "ID_EVOLUCION", js.texto(id_evolucion))
                 if e["ESCALA"] == escala and not es_verdadero(e["ANULADA"])]
         if any(js.texto(e["TOTAL"]) == js.texto(total) for e in mias):
+            continue
+        # Diego 7.31: el MISMO valor que el celular ya midió ese día para este episodio no se repite (es del celular).
+        if eval_ya_del_celular(pid_cel, escala, total, fecha):
             continue
         d = {"idCama": id_cama, "escala": escala, "total": total, "items": items, "firma": firma,
              "fecha": fecha, "turno": turno, "idEvolucion": id_evolucion}
@@ -353,6 +359,31 @@ def eval_desde_evolucion(evo, id_cama, id_evolucion, ctx, *, ahora) -> None:
                 _eval_reemplazada(e)
             _sincronizar_timeline_cama(id_cama)
     _cultivo_a_la_serie(evo, id_cama, id_evolucion, firma, fecha, turno, ctx, ahora=ahora)
+
+
+def eval_ya_del_celular(pid, escala, total, fecha) -> bool:
+    """_evalYaDelCelular (Diego 0b22283, 7.31): ¿un evento EVALUACION vigente del celular de este episodio, ese día,
+    trae esta escala con este mismo valor? (parseFloat de los dos, con la coma como punto)."""
+    from .evaluaciones import eval_escala
+    if not js.verdad(pid):
+        return False
+    dia = js.texto(fecha)[:10]
+    valor = flotante(js.texto(total).replace(",", ".", 1))
+    for f in leer_donde("KAPTUS_EVENTOS", "PATIENT_ID", js.texto(pid)):
+        if s(f.get("CODIGO")) != "EVALUACION" or s(f.get("ESTADO")) == "anulado" or s(f.get("FECHA"))[:10] != dia:
+            continue
+        try:
+            d = js.parse(s(f.get("DATOS_JSON")) or "{}")
+        except ValueError:
+            continue
+        if d is None:   # JSON.parse('null').escala lanza: el try/catch de Diego responde false
+            return False
+        if not isinstance(d, dict):
+            continue
+        n = flotante(js.texto(d["total"]).replace(",", ".", 1) if "total" in d else "undefined")
+        if eval_escala(d.get("escala")) == escala and n == valor:   # NaN nunca es igual (como ===)
+            return True
+    return False
 
 
 def _lista_json(x) -> list:

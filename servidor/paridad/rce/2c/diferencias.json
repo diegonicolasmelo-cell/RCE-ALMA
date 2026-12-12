@@ -6,5 +6,120 @@
    "motivo": "Regla filas_ralas_del_simulador, en una escritura: el respaldo DESEGRESO_RESPALDO es JSON.stringify de la fila de archivo leída con repoBuscarPorId. En Apps Script (esquemaFilaAObjeto) trae todas las columnas, también CORRECCIONES_JSON vacía; el simulador guarda solo las celdas que escribió el alta y la omite. Django da lo de Apps Script.",
    "esperadoDjango": "{\"ID_ARCHIVO\":\"ARCH_«id»\",\"PATIENT_ID\":\"pid-inventado-4\",\"CAMA_ORIGEN\":\"4\",\"COD_PACIENTE\":\"011226Lrojasi60\",\"FECHA_INGRESO\":\"2026-12-01\",\"FECHA_EGRESO\":\"2026-12-10\",\"DIAS_TOTAL\":9,\"DIAS_VM_TOTAL\":9,\"DIAS_VA_TOTAL\":9,\"EDAD\":60,\"SEXO\":\"M\",\"DIAGNOSTICO\":\"Neumonía inventada\",\"DIAG_REM\":\"\",\"MOTIVO_EGRESO\":\"Traslado inventado\",\"DESTINO_EGRESO\":\"Sala inventada\",\"KTR_TOTAL\":3,\"TURNOS_VM\":1,\"TURNOS_KTM\":1,\"TURNOS_KTMC\":1,\"EXTUBACION_OK\":true,\"REINTUBACION\":false,\"BARTHEL_INGRESO\":90,\"BARTHEL_EGRESO\":\"\",\"FSS_EGRESO\":30,\"MRC_SS_EGRESO\":40,\"FIRMA_RESPONSABLE\":\"KU1\",\"AUTOR_EMAIL\":\"kine.uno@inventado.test\",\"OBSERVACIONES\":\"Observación inventada\",\"APNEA_JSON\":\"\",\"BDT_JSON\":\"\",\"FASE_FINAL\":\"\",\"DAUCI\":true,\"MRC_INTERP\":\"DAUCI (<48)\",\"FSS_INTERP\":\"Independencia funcional (≥27)\",\"DINAMO_INTERP\":\"Normal (≥11 kg)\",\"DINAMO_EGRESO\":12,\"CPAX_EGRESO\":\"\",\"APACHE2\":\"\",\"TS_INGRESO\":\"2026-12-01 09:00\",\"CORRECCIONES_JSON\":\"\"}"
   }
+ ],
+ "06_restos_episodio": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[5].RESUMEN",
+   "motivo": "La misma regla filas_ralas_del_simulador de 02_ingreso_alta: el respaldo DESEGRESO_RESPALDO es JSON.stringify de la fila de archivo; en Apps Script trae todas las columnas, también CORRECCIONES_JSON vacía (el alta no la copia al archivo); el simulador la omite. Django da lo de Apps Script.",
+   "esperadoDjango": "{\"ID_ARCHIVO\":\"ARCH_«id»\",\"PATIENT_ID\":\"pid-inventado-1\",\"CAMA_ORIGEN\":\"1\",\"COD_PACIENTE\":\"051226Xinventado70\",\"FECHA_INGRESO\":\"2026-12-05\",\"FECHA_EGRESO\":\"2026-12-10\",\"DIAS_TOTAL\":5,\"DIAS_VM_TOTAL\":5,\"DIAS_VA_TOTAL\":5,\"EDAD\":70,\"SEXO\":\"M\",\"DIAGNOSTICO\":\"Neumonía inventada\",\"DIAG_REM\":\"\",\"MOTIVO_EGRESO\":\"Alta\",\"DESTINO_EGRESO\":\"\",\"KTR_TOTAL\":0,\"TURNOS_VM\":0,\"TURNOS_KTM\":0,\"TURNOS_KTMC\":0,\"EXTUBACION_OK\":false,\"REINTUBACION\":false,\"BARTHEL_INGRESO\":\"\",\"BARTHEL_EGRESO\":\"\",\"FSS_EGRESO\":\"\",\"MRC_SS_EGRESO\":\"\",\"FIRMA_RESPONSABLE\":\"KU1\",\"AUTOR_EMAIL\":\"kine.uno@inventado.test\",\"OBSERVACIONES\":\"\",\"APNEA_JSON\":\"\",\"BDT_JSON\":\"\",\"FASE_FINAL\":\"\",\"DAUCI\":\"\",\"MRC_INTERP\":\"\",\"FSS_INTERP\":\"\",\"DINAMO_INTERP\":\"\",\"DINAMO_EGRESO\":\"\",\"CPAX_EGRESO\":\"\",\"APACHE2\":22,\"TS_INGRESO\":\"2026-12-05 08:00\",\"CORRECCIONES_JSON\":\"\"}"
+  }
+ ],
+ "05_revision": [
+  {
+   "paso": 10,
+   "ruta": "",
+   "motivo": "Diferencia deliberada (revisión 2 de seguridad del PR #72, M2-a; servidor/LEEME.md): Diego 0b22283 guarda fechaIngreso tal cual («no-es-fecha» queda en FECHA_INGRESO, FECHA_INICIO_* y el hito, e infla o traba los días de estadía, VM y VA). Django rechaza toda fechaIngreso no vacía que no sea exactamente AAAA-MM-DD válida, sin escribir: la cama 3 sigue libre, no hay hito y AUDIT_LOG registra INGRESAR_PACIENTE_RECHAZADO.",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "La fecha de ingreso debe venir como AAAA-MM-DD. No se ingresó al paciente: corrige la fecha y hora de ingreso.",
+    "codigo": "VALIDACION"
+   }
+  },
+  {
+   "paso": 11,
+   "ruta": "",
+   "motivo": "Diferencia deliberada (revisión 2 de seguridad del PR #72, M2-a; servidor/LEEME.md): Diego 0b22283 guarda fechaIngreso tal cual («no-es-fecha» queda en FECHA_INGRESO, FECHA_INICIO_* y el hito, e infla o traba los días de estadía, VM y VA). Django rechaza toda fechaIngreso no vacía que no sea exactamente AAAA-MM-DD válida, sin escribir: la cama 3 sigue libre, no hay hito y AUDIT_LOG registra INGRESAR_PACIENTE_RECHAZADO.",
+   "esperadoDjango": {
+    "ok": true,
+    "data": {
+     "ID_CAMA": "3",
+     "OCUPADA": false,
+     "STATUS_CAMA": "",
+     "PATIENT_ID": "",
+     "COD_PACIENTE": "",
+     "NOMBRE": "",
+     "EDAD": "",
+     "SEXO": "",
+     "TALLA_CM": "",
+     "PESO_IDEAL_KG": "",
+     "BARTHEL": "",
+     "ECF": "",
+     "DIAGNOSTICO": "",
+     "DIAG_REM": "",
+     "AISLAMIENTO": "",
+     "AISL_MICRO": "",
+     "VIA_AEREA": "",
+     "TOT_NUMERO": "",
+     "TOT_CM_LABIO": "",
+     "TQT_TIPO": "",
+     "SOPORTE": "",
+     "MODO": "",
+     "FECHA_INGRESO": "",
+     "FECHA_INICIO_VA": "",
+     "FECHA_INICIO_SOPORTE": "",
+     "FASE_JSON": "",
+     "KTM_NIVEL": "",
+     "KTM_SUSP": "",
+     "FIRMA_KINE": "",
+     "AUTOR_EMAIL": "",
+     "ULTIMO_TURNO_KEY": "",
+     "TIMELINE_JSON": "",
+     "RUT": "",
+     "DISP_CONFIRMADO": "",
+     "APACHE2": "",
+     "TQT_CALIBRE": "",
+     "TS_INGRESO": "",
+     "TS_INICIO_VA": "",
+     "TS_INICIO_SOPORTE": "",
+     "CORRECCIONES_JSON": "",
+     "ULT_PS": "",
+     "ULT_PIM": "",
+     "ULT_PIM_FECHA": "",
+     "ULT_MRC_FIRMA": "",
+     "ULT_FSS_FIRMA": "",
+     "ULT_PIM_FIRMA": "",
+     "AET_ACTIVA": "",
+     "AET_NIVEL": "",
+     "AET_FECHA": "",
+     "UPOT_ACTIVO": "",
+     "UPOT_MEDIDAS": "",
+     "UPOT_FECHA": "",
+     "VA_PREV_DIAS": "",
+     "TS_DATOS_VA": "",
+     "COD_HOSPITAL": "",
+     "RESIDENTE": "",
+     "TIMELINE": []
+    }
+   }
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[0]",
+   "motivo": "Diferencia deliberada (revisión 2 de seguridad del PR #72, M2-a; servidor/LEEME.md): Diego 0b22283 guarda fechaIngreso tal cual («no-es-fecha» queda en FECHA_INGRESO, FECHA_INICIO_* y el hito, e infla o traba los días de estadía, VM y VA). Django rechaza toda fechaIngreso no vacía que no sea exactamente AAAA-MM-DD válida, sin escribir: la cama 3 sigue libre, no hay hito y AUDIT_LOG registra INGRESAR_PACIENTE_RECHAZADO.",
+   "esperadoDjango": {
+    "ID": "«id»",
+    "TIMESTAMP": "2026-12-10 12:00:00",
+    "USUARIO_EMAIL": "kine.uno@inventado.test",
+    "FIRMA": "KU1",
+    "ACCION": "INGRESAR_PACIENTE_RECHAZADO",
+    "ENTIDAD": "",
+    "ID_ENTIDAD": "3",
+    "PATIENT_ID": "",
+    "RESUMEN": "La fecha de ingreso debe venir como AAAA-MM-DD. No se ingresó al paciente: corrige la fecha y hora de ingreso."
+   }
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO",
+   "motivo": "Diferencia deliberada (revisión 2 de seguridad del PR #72, M2-a; servidor/LEEME.md): Diego 0b22283 guarda fechaIngreso tal cual («no-es-fecha» queda en FECHA_INGRESO, FECHA_INICIO_* y el hito, e infla o traba los días de estadía, VM y VA). Django rechaza toda fechaIngreso no vacía que no sea exactamente AAAA-MM-DD válida, sin escribir: la cama 3 sigue libre, no hay hito y AUDIT_LOG registra INGRESAR_PACIENTE_RECHAZADO.",
+   "esperadoDjango": null
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.TIMELINE",
+   "motivo": "Diferencia deliberada (revisión 2 de seguridad del PR #72, M2-a; servidor/LEEME.md): Diego 0b22283 guarda fechaIngreso tal cual («no-es-fecha» queda en FECHA_INGRESO, FECHA_INICIO_* y el hito, e infla o traba los días de estadía, VM y VA). Django rechaza toda fechaIngreso no vacía que no sea exactamente AAAA-MM-DD válida, sin escribir: la cama 3 sigue libre, no hay hito y AUDIT_LOG registra INGRESAR_PACIENTE_RECHAZADO.",
+   "esperadoDjango": null
+  }
  ]
 }

@@ -61,8 +61,10 @@ def _entrar(c, correo=KINE, pin=PIN):
     return _post(c, "/rce/ingreso", {"correo": correo, "pin": pin})
 
 
-def _api(c, accion, datos=None, token="", uso=True):
+def _api(c, accion, datos=None, token="", uso=True, persona=None):
     extra = {"HTTP_X_RCE_USO": "1"} if uso else {}
+    if persona is not None:   # quien la pestaña cree tener (arreglo A4); sin ella solo pasan las lecturas
+        extra["HTTP_X_RCE_PERSONA"] = persona
     return _post(c, "/rce/api", {"accion": accion, "datos": datos or {}, "token": token}, **extra)
 
 
@@ -112,7 +114,7 @@ def test_filtro_en_node():
 
 def test_la_huella_anotada_es_la_version_congelada_de_diego():
     commit, ruta, sha = pagina.huella_anotada()
-    assert commit.startswith("499358a") and ruta == "v2/index.html" and len(sha) == 64
+    assert commit.startswith("0b22283") and ruta == "v2/index.html" and len(sha) == 64
 
 
 def test_json_de_config_no_cierra_el_script():
@@ -227,7 +229,8 @@ def test_entrar_encima_cierra_la_sesion_anterior_del_equipo(client, equipo, relo
 @con_bases
 def test_firma_declarada_de_otra_persona_se_rechaza(client, equipo, reloj_fijo):
     _entrar(client, correo=OTRA)
-    r = _api(client, "GUARDAR_EVOLUCION", {"ID_CAMA": "1", "TURNO_KEY": "2026-12-10-Dia", "PLAN_FIRMA_KINE": "KU1"})
+    r = _api(client, "GUARDAR_EVOLUCION", {"ID_CAMA": "1", "TURNO_KEY": "2026-12-10-Dia", "PLAN_FIRMA_KINE": "KU1"},
+             persona=OTRA)
     assert r["codigo"] == "NO_AUTORIZADO" and "No puedes firmar como KU1" in r["error"]
 
 
@@ -302,3 +305,90 @@ def test_cuerpo_grande_o_ilegible(client, equipo, reloj_fijo):
     assert _post(client, "/rce/ingreso", {"correo": "x" * 5000})["codigo"] == "VALIDACION"
     r = client.post("/rce/ingreso", data="{roto", content_type="text/plain")
     assert r.json()["codigo"] == "VALIDACION"
+
+
+def test_el_adaptador_envuelve_funciones_que_existen_en_la_copia_de_diego():
+    """M3 de la revisión del PR #68: si Diego renombra una función que el adaptador envuelve para recordar el paciente
+    a la vista, el adaptador avisa en la consola (`__rceSinEnvolver`); esta prueba lo detecta antes, contra la copia
+    congelada (se salta si no está traída: el CI no tiene el repo de Diego; el e2e lo comprueba en local)."""
+    import re
+    copia = pagina.AQUI / "diego" / "index.html"
+    if not copia.exists():
+        pytest.skip("sin la copia congelada de Diego (manage.py rce_pantalla_traer)")
+    html = copia.read_text(encoding="utf-8")
+    adaptador = (pagina.AQUI / "adaptador.js").read_text(encoding="utf-8")
+    nombres = re.findall(r"envolver\('(\w+)'", adaptador)
+    # La lista exacta (pantalla 0b22283): gsaBandejaAsignar salió con la bandeja de gases por PDF (Diego 7.29); evAbrir
+    # (el ➕ de ANEXAR_EVENTO) entró con el barrido de la pestaña vieja.
+    assert sorted(nombres) == sorted([
+        "abrirPanel", "escalaDesdeTarjeta", "medirDesdeTarjeta", "evAbrir", "egreso", "identAbrir", "historiaAbrir", "metasAbrir",
+        "labPegarAbrir", "eqFechaMenu", "eqElegir", "stkAbrirCama", "renderGrid", "_eqRender", "mover"]), nombres
+    faltan = [n for n in nombres if not re.search(r"\bfunction\s+" + re.escape(n) + r"\s*\(", html)]
+    assert faltan == [], faltan
+    assert re.search(r"\blet\s+MOVECAMA\b", html)
+
+
+# --- Ingreso m4 (revisión del PR #64): la sesión nace ya marcada como de pantalla ----------------------------------
+
+def _escuchar_sesiones():
+    """Anota cada post_save de Sesion: (creada, pantalla, ultimo_uso) tal como se guardó."""
+    from django.db.models.signals import post_save
+    guardadas = []
+
+    def anotar(sender, instance, created, **kw):
+        guardadas.append((created, instance.pantalla, instance.ultimo_uso))
+
+    post_save.connect(anotar, sender=Sesion, weak=False)
+    return guardadas, lambda: post_save.disconnect(anotar, sender=Sesion)
+
+
+@con_bases
+def test_ingreso_crea_la_sesion_de_pantalla_en_una_sola_escritura(client, equipo, reloj_fijo):
+    from django.db import connections
+    from django.test.utils import CaptureQueriesContext
+    guardadas, soltar = _escuchar_sesiones()
+    try:
+        with CaptureQueriesContext(connections["default"]) as q:
+            assert _entrar(Client())["ok"]
+    finally:
+        soltar()
+    assert guardadas == [(True, True, AHORA)]   # nace con pantalla=True y uso ahora: nunca existe como sesión del celular
+    escrituras = [x["sql"] for x in q.captured_queries if "movil_sesion" in x["sql"]
+                  and x["sql"].lstrip().upper().startswith(("INSERT", "UPDATE"))]
+    assert len(escrituras) == 1 and escrituras[0].lstrip().upper().startswith("INSERT"), escrituras
+
+
+@con_bases
+def test_sin_firma_activa_no_se_crea_ninguna_sesion(client, equipo, reloj_fijo):
+    guardadas, soltar = _escuchar_sesiones()
+    try:
+        r = _entrar(Client(), correo=SIN_FIRMA)
+    finally:
+        soltar()
+    assert r["codigo"] == "NO_AUTORIZADO" and guardadas == [] and not Sesion.objects.exists()
+    # Menor 4 de la revisión del PR #69: el intento con PIN correcto y sin firma queda en la auditoría del ingreso.
+    auditoria = [(f.get("usuario"), f.get("accion")) for f in repo.leer("MOVIL_AUDITORIA")]
+    assert (SIN_FIRMA, "login_sin_permiso") in auditoria and (SIN_FIRMA, "login") not in auditoria
+
+
+@con_bases
+def test_la_firma_se_consulta_una_sola_vez_y_nunca_sale_vacia(client, equipo, reloj_fijo, monkeypatch):
+    """Menor 3 de la revisión del PR #69: si la firma se desactiva entre `admitir` y la respuesta, no debe quedar una
+    sesión abierta que responda `firma: null`. La firma que se valida es la que se entrega."""
+    from rce.pantalla import vistas
+    respuestas = iter(["KU1", None])
+    llamadas = []
+
+    def firma(correo):
+        llamadas.append(correo)
+        return next(respuestas)
+
+    monkeypatch.setattr(vistas, "firma_de_email", firma)
+    r = _entrar(Client())
+    assert r == {"ok": True, "correo": KINE, "firma": "KU1"} and llamadas == [KINE]
+
+
+def test_el_hash_de_relleno_existe_al_cargar_el_modulo():
+    """Menor 1 de la revisión del PR #69: el relleno no se crea en el primer correo inexistente (esa primera respuesta
+    haría dos hashes y sería una señal única por proceso)."""
+    assert isinstance(ingreso._RELLENO, str) and ingreso._RELLENO.count("$") >= 2

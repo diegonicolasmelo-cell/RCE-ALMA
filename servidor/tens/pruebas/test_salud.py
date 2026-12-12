@@ -160,7 +160,7 @@ def test_crontab_usa_los_comandos_que_existen():
         m = re.search(r"manage\.py (\w+)", l)
         assert m, l
         comandos.add(m.group(1))
-        assert "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.12/bin/python manage.py" in l
+        assert "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py" in l
         # Minuto: todo al log (un correo por minuto sería ruido). Noche y respaldo: solo stdout; stderr llega al
         # correo del cron.
         if "kaptus_minuto" in l:

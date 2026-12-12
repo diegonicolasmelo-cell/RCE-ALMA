@@ -20,7 +20,7 @@ HOJAS_EVO = ("EVOLUCIONES", "EVOLUCIONES_ARCHIVO")
 VALVULA = "Válvula de fonación"
 # Infusiones: valen las del ÚLTIMO control del turno (si allí ya no está, se suspendió).
 _INFUSIONES = ("HEMO_DVA", "HEMO_NUM_DVA", "KAP_DVA_DETALLE", "KAP_DVA_NIVEL", "SED_TIPO", "SED_FARMACOS",
-               "KAP_SED_DETALLE", "KAP_VIGILIA")
+               "KAP_SED_DETALLE", "KAP_OTRAS_DETALLE", "KAP_VIGILIA")
 _EVENTOS_VA = ("INTUBACION", "EXTUBACION", "EXTUBACION_ACCIDENTAL", "AUTOEXTUBACION", "REINTUBACION", "TQT",
                "DECANULACION", "FALLA_POST_EXTUB")
 _LOTE_IN = 500   # SQLite limita los parámetros de una consulta

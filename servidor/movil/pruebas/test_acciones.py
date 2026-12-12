@@ -46,6 +46,11 @@ def test_validacion_previa_con_el_enlace_encendido(pedir, dotacion, encendido):
         ({"accion": "guardarHistoria", "correo": KINE, "cama": 41, "texto": "x"}, "CAMA_INVALIDA"),
         ({"accion": "guardarHistoria", "correo": KINE, "cama": 3, "texto": " 12.345.678-9 "}, "HISTORIA_VACIA"),
         ({"accion": "guardarHistoria", "correo": KINE, "cama": 3, "texto": "a" * 1001}, "HISTORIA_LARGA"),
+        # MENOR de la revisión del PR #79: un pid que viene y no tiene forma de pid se rechaza (antes se descartaba y la
+        # historia se guardaba sin comparar).
+        ({"accion": "guardarHistoria", "correo": KINE, "cama": 3, "texto": "Tos", "pid": "corto"}, "SIN_VINCULO"),
+        ({"accion": "guardarHistoria", "correo": KINE, "cama": 3, "texto": "Tos", "pid": "pid con espacios"},
+         "SIN_VINCULO"),
     ]
     for cuerpo, error in casos:
         assert pedir(cuerpo) == {"ok": False, "error": error}, cuerpo

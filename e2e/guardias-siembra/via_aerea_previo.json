@@ -1,0 +1,9 @@
+{
+  "por_que": "La guardia guarda en la cama 3 un paciente que estaba en Natural con oxigenoterapia/CNAF y se intuba en el turno, firmando DMV: cama 3 con vía aérea previa Natural, ingresada antes del turno, y sesión firmada DMV.",
+  "firma": "DMV",
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "3", "OCUPADA": true, "PATIENT_ID": "p3", "NOMBRE": "Ñandú Inventado", "FECHA_INGRESO": "${HOY-5}", "VIA_AEREA": "Natural", "SOPORTE": "Oxigenoterapia/OAF", "MODO": "CNAF" }
+    ]
+  }
+}

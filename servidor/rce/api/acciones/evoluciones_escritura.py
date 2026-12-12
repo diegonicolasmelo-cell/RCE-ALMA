@@ -23,6 +23,7 @@ from functools import lru_cache
 
 from rce import esquema
 from rce.logica import evolucion_escritura as escritura
+from rce.logica import kaptus_lote
 
 from .. import topes
 from ..registro import accion
@@ -87,9 +88,27 @@ def _revisar_numeros_y_json(datos: dict) -> "dict | None":
     return None
 
 
+_DETALLES = ("KAP_SED_DETALLE", "KAP_DVA_DETALLE", "KAP_OTRAS_DETALLE")
+
+
+def _revisar_detalles(datos) -> "dict | None":
+    """Revisión del PR #77: el detalle de las bombas (Diego 7.23) se narra en el texto que otra pantalla pinta. Desde
+    la pantalla viene sin pasar por el filtro del lote del celular: texto, sin caracteres de código ni RUT, o
+    VALIDACION sin escribir (Diego lo narra tal cual)."""
+    if not isinstance(datos, dict):
+        return None
+    malo = topes.texto_libre_seguro(datos, _DETALLES)
+    if malo:
+        return malo
+    for clave in _DETALLES:
+        if isinstance(datos.get(clave), str) and kaptus_lote.PULSE_RE_RUT.search(datos[clave]):
+            return topes._err(f"El campo «{clave}» no acepta un RUT.")
+    return None
+
+
 @accion("GUARDAR_EVOLUCION", auditada=True)
 def guardar_evolucion(datos, ctx, ahora):
-    return _revisar(datos) or escritura.guardar_evolucion(datos, ctx, ahora=ahora)
+    return _revisar(datos) or _revisar_detalles(datos) or escritura.guardar_evolucion(datos, ctx, ahora=ahora)
 
 
 @accion("ANULAR_EVENTO", auditada=True)

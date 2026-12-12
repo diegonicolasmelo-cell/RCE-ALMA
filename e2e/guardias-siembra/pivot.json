@@ -1,0 +1,11 @@
+{
+  "por_que": "La guardia inventa en su servidor 4 filas de GET_PIVOT (2026-06 Día KTR3 PaFi250, 2026-06 Noche KTR2 sin PaFi, 2026-07 dos Día KTR1/PaFi300 y KTR2/PaFi200): se siembran 4 evoluciones con esas fechas, turnos, KTR y PaFi, de camas distintas y sin nombre ni RUT.",
+  "filas": {
+    "EVOLUCIONES": [
+      { "ID_EVOLUCION": "ev-pv-1", "ID_CAMA": "1", "PATIENT_ID": "pv1", "TURNO_KEY": "2026-06-10-Dia", "FECHA": "2026-06-10", "TURNO": "Dia", "RESP_KTR_CANT": 3, "VENT_PAFI": 250 },
+      { "ID_EVOLUCION": "ev-pv-2", "ID_CAMA": "1", "PATIENT_ID": "pv1", "TURNO_KEY": "2026-06-10-Noche", "FECHA": "2026-06-10", "TURNO": "Noche", "RESP_KTR_CANT": 2 },
+      { "ID_EVOLUCION": "ev-pv-3", "ID_CAMA": "2", "PATIENT_ID": "pv2", "TURNO_KEY": "2026-07-10-Dia", "FECHA": "2026-07-10", "TURNO": "Dia", "RESP_KTR_CANT": 1, "VENT_PAFI": 300 },
+      { "ID_EVOLUCION": "ev-pv-4", "ID_CAMA": "4", "PATIENT_ID": "pv3", "TURNO_KEY": "2026-07-11-Dia", "FECHA": "2026-07-11", "TURNO": "Dia", "RESP_KTR_CANT": 2, "VENT_PAFI": 200 }
+    ]
+  }
+}

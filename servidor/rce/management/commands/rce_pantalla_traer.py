@@ -25,7 +25,8 @@ class Command(BaseCommand):
             datos = subprocess.run(["git", "-C", desde, "show", f"{commit}:{ruta}"], check=True,
                                    capture_output=True).stdout
         except (OSError, subprocess.CalledProcessError):
-            raise CommandError(f"No pude leer {ruta} del commit {commit[:7]} en {desde}.") from None
+            raise CommandError(f"No pude leer {ruta} del commit {commit[:7]} en {desde} "
+                               "(¿ese repo tiene el commit? indica otro con --desde o RCE_KINE_DIR).") from None
         obtenido = hashlib.sha256(datos).hexdigest()
         if obtenido != sha:
             raise CommandError(f"La huella no calza: {obtenido} (se esperaba {sha}). No se copió nada.")

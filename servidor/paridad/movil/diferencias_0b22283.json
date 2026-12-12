@@ -1,0 +1,122 @@
+{
+ "08_efectos_traslado": [
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[2].AET_ACTIVA",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[2].UPOT_ACTIVO",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[4].AET_ACTIVA",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[4].UPOT_ACTIVO",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  }
+ ],
+ "09_efectos_egreso": [
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[4].AET_ACTIVA",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[4].UPOT_ACTIVO",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[6].AET_ACTIVA",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[6].UPOT_ACTIVO",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[7].AET_ACTIVA",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[7].UPOT_ACTIVO",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  }
+ ],
+ "14_ingreso_egreso_rce": [
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[3].AET_ACTIVA",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[3].UPOT_ACTIVO",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[5].AET_ACTIVA",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[5].UPOT_ACTIVO",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.ARCHIVO_PACIENTES[0].DESEGRESO_JSON.cama.AET_ACTIVA",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.ARCHIVO_PACIENTES[0].DESEGRESO_JSON.cama.UPOT_ACTIVO",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.ARCHIVO_PACIENTES[0].DESEGRESO_JSON.cama.CORRECCIONES_JSON",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": "[{\"c\":\"FECHA_INGRESO\",\"a\":\"\",\"n\":\"2026-07-01 09:30\",\"f\":\"CELULAR\",\"ts\":\"2026-07-01 10:00\"}]"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.ARCHIVO_PACIENTES[1].DESEGRESO_JSON.cama.AET_ACTIVA",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.ARCHIVO_PACIENTES[1].DESEGRESO_JSON.cama.UPOT_ACTIVO",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, LIMPIAR_CAMA y el ingreso vacían los restos del episodio y escriben AET_ACTIVA/UPOT_ACTIVO en falso; el ingreso del celular con hora deja la marca CORRECCIONES_JSON con f CELULAR (7.20). Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283); esta grabación del celular es de 499358a. Se quita al regrabar el celular contra 0b22283 (PR D).",
+   "esperadoDjango": false
+  }
+ ]
+}

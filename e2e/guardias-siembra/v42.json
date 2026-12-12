@@ -1,0 +1,4 @@
+{
+  "por_que": "La guardia supone CONFIG vacía (TEXTO_CONCISO apagado); Django, como Apps Script sembrado (v2/esquema.gs), trae TEXTO_CONCISO=TRUE.",
+  "config": { "TEXTO_CONCISO": "FALSE" }
+}

@@ -1,0 +1,15 @@
+{
+  "por_que": "Su boot simulado trae 2 alertas (HME vencido en la cama 7 con rótulo 31-08; MRC-ss sin re-evaluar en la cama 3) y 2 notificaciones sin leer (una nota de turno y el aviso de versión). Se siembra cama 7 en VM con ventilador y HME rotulado el 2026-08-31 (frecuencia 2 ⇒ venció el 01-09), cama 3 con paciente cooperador cuya MRC es antigua (FSS al día) y la nota del turno; el aviso de versión lo registra el propio arranque.",
+  "filas": {
+    "CAMAS_ESTADO": [
+      { "ID_CAMA": "7", "OCUPADA": true, "PATIENT_ID": "p7", "NOMBRE": "Ñandú Inventado", "EDAD": 60, "VIA_AEREA": "TOT", "SOPORTE": "VM", "FECHA_INGRESO": "${HOY-5}", "FECHA_INICIO_SOPORTE": "${HOY-5}", "DISP_HME_FECHA": "2026-08-31" },
+      { "ID_CAMA": "3", "OCUPADA": true, "PATIENT_ID": "p3", "NOMBRE": "Quillay Inventada", "EDAD": 70, "VIA_AEREA": "Natural", "SOPORTE": "Ambiente", "FECHA_INGRESO": "${HOY-5}", "ULT_COOP": "Cooperador", "ULT_MRC": 44, "ULT_MRC_FECHA": "${HOY-9}", "ULT_FSS": 30, "ULT_FSS_FECHA": "${HOY-1}" }
+    ],
+    "VENTILADORES": [
+      { "ID_VM": "v9", "NOMBRE": "Vela 9", "ACTIVO": true, "UBIC_TIPO": "CAMA", "UBIC_DETALLE": "7", "ESTADO": "Operativo", "CATEGORIA": "VM" }
+    ],
+    "NOTIFICACIONES": [
+      { "ID_NOTIF": "ntf_1", "TS": "${AHORA_TS}", "FECHA": "${HOY}", "TIPO": "nota", "TITULO": "📌 Nota del turno — cama 5", "DETALLE": "Familia pide hablar con el médico", "REF_CAMA": "5", "AUTOR": "MCC" }
+    ]
+  }
+}

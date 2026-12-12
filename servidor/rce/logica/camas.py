@@ -5,6 +5,8 @@ Porte de `v2/svc_camas.gs` (`ingresarPaciente`, `darAltaPaciente`, `moverACamaVa
 otros archivos (`_agregarHitoInterno` de svc_timeline.gs, `validarPayloadIngreso` de dominio_validacion.gs,
 `calcularPI` de dominio_calculos.gs, `_tsDesdeHora` y `diasVMReloj` de infra_fechas.gs) y de `guardarIdentificacion`,
 `guardarHistoriaEntrega` y `_historiaAnonima` de svc_kaptus.gs. Commit de Diego 499358a.
+De 0b22283 (7.20-7.31): `_CAMA_RESTOS_EPISODIO` (alta e ingreso), CORRECCIONES_JSON en el alta y la hora exacta
+del ingreso con fecha y hora declaradas (y la marca del celular).
 
 Convenciones del porte (iguales en equipos.py, turnos.py y kaptus_acciones.py):
 - Las filas son «celdas de la planilla» (`rce.logica.repo`). `repo` no devuelve las celdas vacías; donde Diego lee
@@ -22,7 +24,7 @@ import logging
 import math
 import re
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from rce import esquema
 
@@ -48,6 +50,35 @@ def ok(data=None) -> dict:
 
 def err(msg: str, codigo: str = INTERNO) -> dict:
     return {"ok": False, "error": msg, "codigo": codigo or INTERNO}
+
+
+MARCA_SIN_PID = "sin-pid:"
+
+
+def pid_coincide(pid_cliente, cama: "dict | None", id_cama) -> bool:
+    """¿El paciente que manda la pantalla es el de la cama? Una cama ocupada SIN PATIENT_ID (ingreso antiguo o por el
+    celular; M2 de la revisión del PR #68) se nombra con el marcador `sin-pid:<idCama>`: vale solo si esa misma cama
+    sigue ocupada y sin PATIENT_ID bajo el candado. Límite: el marcador nombra la cama, no al paciente; dos ingresos
+    seguidos sin PATIENT_ID en la misma cama no se distinguen (H2). Así no queda inoperable desde la pantalla y un marcador nunca calza con un
+    paciente real ni con otra cama."""
+    pid = js.recortar(js.texto(pid_cliente))
+    actual = js.recortar(s((cama or {}).get("PATIENT_ID")))
+    if pid == MARCA_SIN_PID + js.recortar(js.texto(id_cama)):
+        # H1 de la segunda revisión: una cama LIBRE también tiene PATIENT_ID vacío; el marcador exige que siga ocupada.
+        # (DESEGRESAR compara contra la fila del archivo, sin OCUPADA: ahí basta el PATIENT_ID vacío.)
+        return cama is not None and actual == "" and config.es_verdadero(cama.get("OCUPADA", True))
+    return actual != "" and pid == actual
+
+
+def otro_paciente(pid_cliente, cama: "dict | None", id_cama) -> "dict | None":
+    """Pestaña vieja (arreglo A2 de las escrituras de la pantalla): si el cliente manda el paciente que tenía a la vista y
+    no es el de la cama leída bajo el candado, la cama cambió de paciente (alta + ingreso, traslado) y la acción se
+    rechaza sin escribir. Sin paciente del cliente no compara (como Diego): desde la pantalla, `rce.api.pid_pantalla`
+    ya exigió que venga. Nunca nombra a ninguno de los dos pacientes."""
+    if not js.verdad(pid_cliente) or pid_coincide(pid_cliente, cama, id_cama):
+        return None
+    return err(f"La cama {js.texto(id_cama)} tiene ahora otro paciente: recarga la pantalla con 🔄. No se guardó nada.",
+               VALIDACION)
 
 
 def con_candado(nombre_funcion: str, hacer):
@@ -428,11 +459,72 @@ def agregar_hito_sin_sync(hito: dict, *, ahora) -> str:
 # Ingreso
 # ---------------------------------------------------------------------------
 
-def ingresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora) -> dict:
-    """ingresarPaciente(datos, ctx)."""
+_FECHA_ISO = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+# _CAMA_RESTOS_EPISODIO (svc_camas.gs, Diego 0b22283, 10-dic-2026): campos del episodio que se agregaron a CAMAS_ESTADO
+# después de la lista del alta y nunca se vaciaban; el paciente siguiente los heredaba (PIM, adecuación del esfuerzo
+# terapéutico, días de vía aérea previos…). Se vacían al dar de alta y otra vez al ingresar (camas que ya quedaron sucias).
+CAMA_RESTOS_EPISODIO = {
+    "ULT_PS": "", "ULT_PIM": "", "ULT_PIM_FECHA": "", "ULT_MRC_FIRMA": "", "ULT_FSS_FIRMA": "", "ULT_PIM_FIRMA": "",
+    "AET_ACTIVA": False, "AET_NIVEL": "", "AET_FECHA": "", "UPOT_ACTIVO": False, "UPOT_MEDIDAS": "", "UPOT_FECHA": "",
+    "VA_PREV_DIAS": "", "TS_DATOS_VA": "", "DISP_CONFIRMADO": "", "APACHE2": "",
+}
+
+
+INGRESO_DIAS_ATRAS = 60        # tope hacia atrás de la fecha de ingreso que manda el cliente (revisión del PR #72)
+INGRESO_MARGEN_FUTURO_MIN = 10  # reloj del equipo adelantado (el mismo margen de _futura en kaptus_lote)
+
+
+def fecha_ingreso_invalida(fecha_ingreso, hora_ingreso, *, ahora) -> "str | None":
+    """Revisión del PR #72 (M2): el motivo del rechazo de una fechaIngreso con forma AAAA-MM-DD que no existe, es
+    futura (o, con hora, pasa de ahora + INGRESO_MARGEN_FUTURO_MIN) o queda a más de INGRESO_DIAS_ATRAS días atrás; si
+    no, None. Revisión 2 (M2-a): una fecha no vacía que no es exactamente AAAA-MM-DD también se rechaza (antes
+    «1900-01-01x» o «1900-1-1» quedaban crudas en los FECHA_*). Vacía = None (el que llama pone hoy). Diferencia
+    deliberada: Diego 0b22283 la toma tal cual (svc_camas.gs) y fija con ella FECHA_INGRESO, FECHA_INICIO_* y los TS_*,
+    que cuentan los días de estadía, VM y VA."""
+    from .timeline import fecha_invalida   # timeline importa camas
+    if not js.verdad(fecha_ingreso):
+        return None
+    f = js.texto(fecha_ingreso)
+    if not _FECHA_ISO.fullmatch(f):
+        return "La fecha de ingreso debe venir como AAAA-MM-DD."
+    motivo = fecha_invalida(f, ahora)
+    if motivo:
+        return motivo
+    hoy = date.fromisoformat(fechas.hoy(ahora))
+    d = date.fromisoformat(f)
+    if d > hoy:
+        return f"La fecha de ingreso {f} está en el futuro."
+    if (hoy - d).days > INGRESO_DIAS_ATRAS:
+        return f"La fecha de ingreso {f} queda a más de {INGRESO_DIAS_ATRAS} días atrás."
+    h = fechas.hora_valida(hora_ingreso)
+    if h:
+        limite = datetime.strptime(fechas.ts(ahora), "%Y-%m-%d %H:%M") + timedelta(minutes=INGRESO_MARGEN_FUTURO_MIN)
+        if datetime.strptime(f + " " + h, "%Y-%m-%d %H:%M") > limite:
+            return f"El ingreso {f} {h} está en el futuro."
+    return None
+
+
+def momento_ingreso(fecha_ingreso, hora_ingreso, *, ahora) -> str:
+    """El TS_INGRESO de ingresarPaciente (Diego 7.20/7.26): con fecha AAAA-MM-DD y hora válida, esa fecha y hora
+    exactas; si no, la hora pegada a «hoy o ayer» (_tsDesdeHora) o ahora. La fecha ya pasó por fecha_ingreso_invalida."""
+    h = fechas.hora_valida(hora_ingreso)
+    f = js.texto(fecha_ingreso) if js.verdad(fecha_ingreso) else ""
+    if _FECHA_ISO.fullmatch(f) and h:
+        return f + " " + h
+    return ts_desde_hora(hora_ingreso, ahora=ahora) or fechas.ts(ahora)
+
+
+def ingresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora, origen_celular: bool = False) -> dict:
+    """ingresarPaciente(datos, ctx). `origen_celular` es el `datos.origen === 'CELULAR'` de Diego, pero solo lo pone el
+    enlace del celular (kaptus_acciones): por /rce/api el cliente no puede dejar la marca de arrastre en FECHA_INGRESO
+    (diferencia deliberada; la pantalla de Diego nunca la manda)."""
     errores = validar_payload_ingreso(datos)
     if errores:
         return err("Validación: " + "; ".join(errores), VALIDACION)
+    motivo_fecha = fecha_ingreso_invalida(datos.get("fechaIngreso"), datos.get("horaIngreso"), ahora=ahora)
+    if motivo_fecha:   # rechazo y no «ahora»: caer en ahora dejaría una hora falsa (con la marca CELULAR, que manda)
+        return err(motivo_fecha + " No se ingresó al paciente: corrige la fecha y hora de ingreso.", VALIDACION)
     ctx = ctx or {}
 
     def hacer():
@@ -447,7 +539,8 @@ def ingresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora) -> dict:
         edad = js.o(datos.get("edad"), datos.get("EDAD"), "")
         sexo = js.o(datos.get("sexo"), datos.get("SEXO"), "")
         talla = js.o(datos.get("talla"), datos.get("TALLA_CM"), "")
-        fecha = js.o(datos.get("fechaIngreso"), fechas.hoy(ahora))
+        # fechaIngreso ya pasó por fecha_ingreso_invalida: es AAAA-MM-DD exacta o vacía (hoy); nunca el texto crudo.
+        fecha = js.texto(datos["fechaIngreso"]) if js.verdad(datos.get("fechaIngreso")) else fechas.hoy(ahora)
         via = js.o(datos.get("viaAerea"), "Natural")
         sop = js.o(datos.get("soporte"), "Ambiente")
         es_tot, es_tqt = via == "TOT", via == "TQT"
@@ -456,10 +549,15 @@ def ingresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora) -> dict:
 
         patient_id = ids.nuevo_uuid()
         cod = cod_unico(generar_cod_paciente(nombre, edad, fecha, ahora=ahora))
-        momento = ts_desde_hora(datos.get("horaIngreso"), ahora=ahora) or fechas.ts(ahora)
+        momento = momento_ingreso(datos.get("fechaIngreso"), datos.get("horaIngreso"), ahora=ahora)
+        # El ingreso del celular deja la marca de arrastre en FECHA_INGRESO: la evolución ya no la pisa; solo
+        # coordinación la corrige. Un episodio nuevo nunca hereda marcas.
+        corr_ing = (js.stringify([{"c": "FECHA_INGRESO", "a": "", "n": momento, "f": "CELULAR", "ts": fechas.ts(ahora)}])
+                    if origen_celular else "")
         pi = calcular_pi(sexo, talla)
 
-        repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, {
+        # Primero se barre lo que el paciente anterior dejó pegado (camas que quedaron sucias antes del 10-dic).
+        repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, {**CAMA_RESTOS_EPISODIO,
             "OCUPADA": True, "STATUS_CAMA": "Ocupada", "PATIENT_ID": patient_id, "COD_PACIENTE": cod,
             "NOMBRE": nombre, "EDAD": edad, "SEXO": sexo, "TALLA_CM": talla,
             "RUT": rut_normal(js.o(datos.get("rut"), "")),
@@ -480,6 +578,7 @@ def ingresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora) -> dict:
             "TS_INGRESO": momento,
             "TS_INICIO_VA": momento if tiene_va else "",
             "TS_INICIO_SOPORTE": momento if tiene_vm else "",
+            "CORRECCIONES_JSON": corr_ing,
             "APACHE2": apache_norm(datos.get("apache2")),
             "FASE_JSON": js.o(datos.get("faseJson"), ""), "KTM_NIVEL": js.o(datos.get("ktmNivel"), ""),
             "KTM_SUSP": False,
@@ -589,6 +688,9 @@ def limpiar_cama_interno(id_cama) -> None:
         "HISTORIA_ENTREGA": "", "HISTORIA_FIRMA": "", "HISTORIA_FECHA": "",
         "WEAN_PVE_JSON": "", "WEAN_CAND_PVE": False,
         "METAS_JSON": "", "TS_METAS": "", "VA_KAPTUS_JSON": "",
+        # Diego 7.20: las marcas de coordinación (y la del celular) son del episodio que se va.
+        "CORRECCIONES_JSON": "",
+        **CAMA_RESTOS_EPISODIO,
     })
 
 
@@ -608,6 +710,9 @@ def dar_alta_paciente(datos: dict, ctx: "dict | None" = None, *, ahora) -> dict:
         cama = rc["data"]
         if not config.es_verdadero(cama["OCUPADA"]):
             return err(f"La cama {id_cama} ya está libre.", VALIDACION)
+        distinto = otro_paciente(datos.get("patientId"), cama, id_cama)
+        if distinto:
+            return distinto
 
         pid = cama["PATIENT_ID"]
         fecha_egreso = fechas.hoy(ahora)
@@ -738,8 +843,9 @@ def _reetiquetar_episodio_a_cama(patient_id, id_cama_nueva) -> None:
             repo.escribir_fila(hoja, fila, celdas)
 
 
-def mover_a_cama_vacia(id_origen, id_destino, ctx: "dict | None" = None, *, ahora) -> dict:
-    """moverACamaVacia(idOrigen, idDestino, ctx): el paciente y su episodio pasan a una cama libre."""
+def mover_a_cama_vacia(id_origen, id_destino, ctx: "dict | None" = None, *, ahora, pid_origen=None) -> dict:
+    """moverACamaVacia(idOrigen, idDestino, ctx): el paciente y su episodio pasan a una cama libre. `pid_origen` (A2):
+    el paciente que la pantalla vio en el origen; el destino se exige libre bajo el candado."""
     ctx = ctx or {}
 
     def hacer():
@@ -751,6 +857,9 @@ def mover_a_cama_vacia(id_origen, id_destino, ctx: "dict | None" = None, *, ahor
             return err("La cama origen está libre.", VALIDACION)
         if config.es_verdadero(d_["OCUPADA"]):
             return err("La cama destino no está libre.", VALIDACION)
+        distinto = otro_paciente(pid_origen, o_, id_origen)
+        if distinto:
+            return distinto
         pid_o = s(o_["PATIENT_ID"])
         camp = dict(o_)
         camp["ID_CAMA"] = js.texto(id_destino)
@@ -803,6 +912,9 @@ def guardar_historia_entrega(datos: dict, ctx: "dict | None" = None, *, ahora) -
         cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_cama)
         if not cama or not config.es_verdadero(cama.get("OCUPADA")):
             return err("La cama no tiene paciente.", VALIDACION)
+        distinto = otro_paciente(datos.get("patientId"), cama, id_cama)
+        if distinto:
+            return distinto
         firma = js.recortar(s(datos.get("firma"))).upper()[:8]
         texto = historia_anonima(datos.get("texto"), cama)
         if len(texto) > HISTORIA_MAX:
@@ -825,6 +937,9 @@ def guardar_identificacion(datos: dict, ctx: "dict | None" = None, *, ahora) -> 
         cama = buscar_completa("CAMAS_ESTADO", "ID_CAMA", id_cama)
         if not cama or not config.es_verdadero(cama["OCUPADA"]):
             return err("La cama no tiene paciente.", VALIDACION)
+        distinto = otro_paciente(datos.get("patientId"), cama, id_cama)
+        if distinto:
+            return distinto
         nombre = js.recortar(s(datos.get("nombre")))[:80]
         rut = js.recortar(s(datos.get("rut")))
         edad = js.recortar(js.texto(datos["edad"]) if datos.get("edad") is not None else "")

@@ -20,7 +20,8 @@ from rce import esquema
 
 from . import camas, config, fechas, js, repo
 from .camas import INTERNO, VALIDACION, completa, err, ok, s
-from .evoluciones_lectura import HOJAS_EVO, _filas_donde, cadena, controles_de_episodio, eventos_de_episodio
+from .evoluciones_lectura import (HOJAS_EVO, INDEFINIDO, _filas_donde, cadena, controles_de_episodio,
+                                  eventos_de_episodio)
 from .kaptus_lote import controles_de_filas, eventos_de_filas
 
 
@@ -59,18 +60,28 @@ def _por_turno(evos: list) -> list:
 # Lecturas
 # ---------------------------------------------------------------------------
 
+def _falta(x) -> bool:
+    """`!String(x == null ? '' : x).trim()` (Diego 0b22283, falla 5); `x` puede venir como INDEFINIDO (no vino)."""
+    return x is None or x is INDEFINIDO or js.recortar(js.texto(x)) == ""
+
+
 def obtener_timeline(id_cama) -> dict:
-    """obtenerTimeline(idCama): los hitos de la cama (todos sus episodios, como Diego), del más nuevo al más viejo."""
+    """obtenerTimeline(idCama): los hitos de la cama (todos sus episodios, como Diego), del más nuevo al más viejo.
+    Sin cama, error (Diego 0b22283: antes repoLeerTodos no filtraba y devolvía la hoja entera)."""
+    if _falta(id_cama):
+        return err("Falta la cama.", VALIDACION)
     try:
-        return ok(_por_timestamp_desc(_filas_donde("TIMELINE", "ID_CAMA", id_cama)))
+        return ok(_por_timestamp_desc(_filas_donde("TIMELINE", "ID_CAMA", cadena(id_cama))))
     except Exception as e:  # noqa: BLE001
         return err(f"obtenerTimeline: {type(e).__name__}", INTERNO)
 
 
 def obtener_procedimientos(id_evolucion) -> dict:
-    """obtenerProcedimientos(idEvolucion): las filas de PROCEDIMIENTOS de esa evolución."""
+    """obtenerProcedimientos(idEvolucion): las filas de PROCEDIMIENTOS de esa evolución (sin evolución, error)."""
+    if _falta(id_evolucion):
+        return err("Falta la evolución.", VALIDACION)
     try:
-        return ok(_filas_donde("PROCEDIMIENTOS", "ID_EVOLUCION", id_evolucion))
+        return ok(_filas_donde("PROCEDIMIENTOS", "ID_EVOLUCION", cadena(id_evolucion)))
     except Exception as e:  # noqa: BLE001
         return err(f"obtenerProcedimientos: {type(e).__name__}", INTERNO)
 
@@ -217,10 +228,11 @@ def fecha_invalida(fecha, ahora) -> "str | None":
     return None
 
 
-def paciente_de_la_cama(id_cama: str, pid_cliente, sin_paciente: str):
+def paciente_de_la_cama(id_cama: str, pid_cliente, sin_paciente: str, otro_paciente: "str | None" = None):
     """(cama, pid) de una cama ocupada, o el rechazo err(): la cama no existe, está vacía (mensaje `sin_paciente`) o el
     cliente dice otro paciente (una pestaña vieja tras un alta y un ingreso en la misma cama). Se llama bajo el
-    candado: el paciente sale siempre de la cama, nunca del cliente."""
+    candado: el paciente sale siempre de la cama, nunca del cliente. `otro_paciente`: el mensaje de ese rechazo, si la
+    acción de Diego tiene uno propio (EVAL_REGISTRAR, 0b22283)."""
     cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_cama)
     if not cama:
         return None, err("No existe la cama " + id_cama + ".", VALIDACION)
@@ -228,8 +240,8 @@ def paciente_de_la_cama(id_cama: str, pid_cliente, sin_paciente: str):
     if not pid or not config.es_verdadero(cama.get("OCUPADA")):
         return None, err(sin_paciente, VALIDACION)
     if js.verdad(pid_cliente) and js.recortar(js.texto(pid_cliente)) != pid:
-        return None, err("La cama " + id_cama + " ya tiene a otro paciente: actualiza con 🔄 y vuelve a intentarlo. "
-                         "No se guardó nada.", VALIDACION)
+        return None, err(otro_paciente or ("La cama " + id_cama + " ya tiene a otro paciente: actualiza con 🔄 y vuelve a "
+                                           "intentarlo. No se guardó nada."), VALIDACION)
     return (cama, pid), None
 
 

@@ -70,9 +70,11 @@ def test_toda_accion_declarada_es_lectura_o_escritura_y_las_lecturas_existen():
     assert not sin_clasificar, f"Clasifica en rce/api/solo_lectura.py: {sorted(sin_clasificar)}"
     assert not (solo_lectura.LECTURAS & solo_lectura.ESCRITURAS)
     assert solo_lectura.LECTURAS | solo_lectura.ESCRITURAS == todas
-    assert len(solo_lectura.LECTURAS_GET) == 44 and len(solo_lectura.LECTURAS) == 44 + len(solo_lectura.LECTURAS_NO_GET)
+    assert len(solo_lectura.LECTURAS_GET) == 43 and len(solo_lectura.LECTURAS) == 43 + len(solo_lectura.LECTURAS_NO_GET)
     assert {"GUARDAR_EVOLUCION", "ANEXAR_EVENTO", "EVAL_REGISTRAR", "SET_BANNER", "COORD_PIN_RESTABLECER",
-            "GSA_IMPORTAR", "INGRESAR_PACIENTE"} <= solo_lectura.ESCRITURAS
+            "GSA_PEGAR", "INGRESAR_PACIENTE"} <= solo_lectura.ESCRITURAS
+    # Las retiradas por Diego (7.29: importación de gases por PDF) no están en ninguna lista.
+    assert not set(registro.RETIRADAS) & (solo_lectura.LECTURAS | solo_lectura.ESCRITURAS)
 
 
 @pytest.mark.parametrize("accion", ["GET_ACCION_NUEVA_DE_DIEGO", "GET_", "get_boot", "ACCION_NUEVA", "", None, 3])
@@ -113,10 +115,11 @@ def test_get_boot_no_anota_la_version_vista(pedir, sesion, unidad, settings):
 
 
 @con_bases
-def test_el_importador_de_gases_se_corta(client, settings, db):
+@pytest.mark.parametrize("accion", sorted(registro.RETIRADAS))
+def test_con_el_interruptor_las_retiradas_se_cortan_sin_escribir(accion, pedir, sesion, unidad, settings):
+    """Antes: el importador de gases (POST /rce/gases) respondía SOLO_LECTURA. Retirado (Diego 7.29), sus cuatro
+    acciones no son lectura: con el interruptor se cortan como cualquier acción sin clasificar."""
     settings.RCE_SOLO_LECTURA = True
-    settings.RCE_GASES_LLAVE_HASH = hashlib.sha256(b"llave-gases-inventada").hexdigest()
-    cuerpo = {"llave": "llave-gases-inventada", "informes": [{"archivoId": "a1", "texto": "pH 7.40"}]}
-    r = client.post("/rce/gases", data=json.dumps(cuerpo), content_type="text/plain").json()
-    assert r == solo_lectura.respuesta()
-    assert repo.leer("GSA_IMPORTADAS") == []
+    antes = _foto()
+    assert pedir(accion, {"idGsa": "gsa_inventado_1", "idCama": "1"}, token=sesion) == solo_lectura.respuesta()
+    assert _foto() == antes

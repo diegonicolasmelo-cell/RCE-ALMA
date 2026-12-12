@@ -65,6 +65,12 @@ REGLAS = {
     "limite_de_peticiones": "el oráculo no limita peticiones por origen: la corrida sube MOVIL_LIMITE_PETICIONES_ORIGEN "
                             "a un millón por minuto (revisión M3).",
     "reloj_fijo": "dentro de un paso la hora es fija (tens.reloj.ahora devuelve la hora del escenario), como el SIM.",
+    "admin_de_0b22283": "las grabaciones de 499358a no traen la columna «admin» de la dotación (llegó el 9-dic-2026): "
+                        "si la grabación no la trae, Django tiene que dar ahí exactamente falso (dotación) o vacío "
+                        "(MOVIL_USUARIOS) y se quita antes de comparar; cualquier otro valor se ve.",
+    "pase_al_azar": "el pase del login es azar en los dos lados («id»«id» en el oráculo, 64 hex en Django): si los dos "
+                    "lo traen se compara solo que exista; `paseVence` sí se compara. Los pasos que lo usan lo piden "
+                    "con el marcador \"@pase:<correo>\" (el último pase que recibió ese correo en la corrida).",
 }
 
 _ID = re.compile(r"IDSIM\d{4,}Z")
@@ -150,6 +156,7 @@ class Ctx:
         self.fallas, self.intentos = set(), 0
         self.props_llave = {}
         self.acepto_registro = False
+        self.pases = {}   # regla pase_al_azar: correo → último pase recibido en un login
 
     def ahora(self) -> datetime:
         hora = self.reloj["hora"] + (":00" if len(self.reloj["hora"]) == 5 else "")
@@ -199,6 +206,8 @@ def sustituir(v, ctx: Ctx):
         return js.texto(cama.get("PATIENT_ID", ""))
     if m := re.fullmatch(r"@largo:(\d+)", v):
         return "x" * int(m[1])
+    if m := re.fullmatch(r"@pase:(.+)", v):
+        return ctx.pases.get(m[1].strip().lower(), "")
     if (m := re.fullmatch(r"@([A-Za-z0-9_]+)", v)) and m[1] in ctx.llaves:
         return ctx.llaves[m[1]]
     return v
@@ -316,6 +325,8 @@ def ejecutar_paso(paso: dict, ctx: Ctx, cliente):
             cuerpo = sustituir(paso["post"], ctx)
             r = _post(cliente, js.stringify(cuerpo))
             _registro_es_env(cuerpo, ctx)
+            if isinstance(cuerpo, dict) and cuerpo.get("accion") == "login" and isinstance(r.get("pase"), str):
+                ctx.pases[js.recortar(js.texto(r.get("correo", ""))).lower()] = r["pase"]
             return r
         if "get" in paso:
             return _get(cliente, sustituir(paso["get"], ctx))
@@ -371,7 +382,7 @@ def _volcar_movil(hoja: str, ctx: Ctx):
         from rce.models import PendienteRce
         return [{"id": i, "creado": c, "json": j} for i, c, j in
                 PendienteRce.objects.using("rce").order_by("id").values_list("id_item", "creado", "json")]
-    columnas = [c.nombre for c in esquema.hoja(hoja).columnas if c.nombre != "admin"]  # admin: no la crea Diego
+    columnas = [c.nombre for c in esquema.hoja(hoja).columnas]   # admin: regla admin_de_0b22283 si la grabación no la trae
     filas = repo.leer(hoja)
     if hoja != "MOVIL_USUARIOS":
         return [{c: celdas.get(c, "") for c in columnas} for celdas in filas]
@@ -460,9 +471,27 @@ def enmascarar(v):
     return json.loads(_ID.sub("«id»", texto))
 
 
+def admin_de_version(grabado, obtenido) -> None:
+    """Regla admin_de_0b22283: recorre los dos a la par y, en cada entrada de la dotación (dict con `correo`) que la
+    grabación trae sin `admin`, quita el `admin` de Django si es exactamente False o "" (en el lugar)."""
+    if isinstance(grabado, dict) and isinstance(obtenido, dict):
+        v = obtenido.get("admin")
+        if "correo" in grabado and "admin" not in grabado and (v is False or v == ""):
+            obtenido.pop("admin")
+        for k, v in grabado.items():
+            if k in obtenido:
+                admin_de_version(v, obtenido[k])
+    elif isinstance(grabado, list) and isinstance(obtenido, list):
+        for g, o in zip(grabado, obtenido):
+            admin_de_version(g, o)
+
+
 def normalizar_respuesta(grabada, obtenida) -> tuple:
-    """Reglas login_con_sesion y error_interno_sin_detalle."""
+    """Reglas login_con_sesion, pase_al_azar, admin_de_0b22283 y error_interno_sin_detalle."""
     g, o = copy.deepcopy(grabada), copy.deepcopy(obtenida)
+    if isinstance(g, dict) and isinstance(o, dict) and isinstance(g.get("pase"), str) and isinstance(o.get("pase"), str):
+        o["pase"] = g["pase"]
+    admin_de_version(g, o)
     if isinstance(g, dict) and g.get("error") == "ERROR_INTERNO":
         g.pop("detalle", None)
     if isinstance(o, dict) and isinstance(g, dict) and o.get("ok") is True and "sesion" in o and "sesion" not in g:

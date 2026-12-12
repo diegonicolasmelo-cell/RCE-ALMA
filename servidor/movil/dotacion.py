@@ -1,7 +1,8 @@
 """La dotación del celular: hoja MOVIL_USUARIOS (`correo | sal | hashPin | nombre | turno | rol | museo | tester |
 admin`; sal y hashPin no se copian a la base). Porta `mov_normalizarCorreo`, `mov_filaUsuario`,
-`mov_leerDotacion`, `mov_autorSoloLectura_`, el bloque de Supervisión de `mov_rechazoPorPerfil_` y `mov_inicialesRce_`
-de svc_movil.gs (RCE-KINE 891edfa). El rol sale SIEMPRE de esta hoja del servidor, nunca de lo que diga el pedido."""
+`mov_leerDotacion`, `mov_esSi_`, `mov_autorSoloLectura_`, el bloque de Supervisión de `mov_rechazoPorPerfil_` y
+`mov_inicialesRce_` de svc_movil.gs (RCE-KINE 891edfa; `admin` y `mov_esSi_` según 0b22283, l. 367-399). El rol
+sale SIEMPRE de esta hoja del servidor, nunca de lo que diga el pedido."""
 import re
 import unicodedata
 
@@ -28,9 +29,33 @@ def fila_usuario(correo) -> "str | None":
     return None
 
 
+def es_si(x) -> bool:
+    """mov_esSi_ (svc_movil.gs l. 381-385): `true`, o el texto recortado en mayúsculas TRUE, SI, SÍ o 1."""
+    if x is True:
+        return True
+    return js.recortar(js.texto("" if x is None else x)).upper() in _SI
+
+
+def ficha(correo) -> "dict | None":
+    """mov_filaUsuario (svc_movil.gs l. 367-379) sin sal ni hash: {correo, nombre, rol, admin} de la PRIMERA fila
+    cuyo correo normalizado calza (aunque no tenga nombre ni «@», como Diego), o None. Rol recortado en mayúsculas;
+    admin con mov_esSi_. Es lo que miran el pase y la auditoría: siempre la hoja del servidor, nunca el pedido."""
+    buscado = correo_normal(correo)
+    if not buscado:
+        return None
+    for celdas in repo.leer(HOJA):
+        if correo_normal(celdas.get("correo", "")) == buscado:
+            return {"correo": buscado, "nombre": js.recortar(js.texto(js.o(celdas.get("nombre", ""), ""))),
+                    "rol": js.recortar(js.texto(js.o(celdas.get("rol", ""), ""))).upper(),
+                    "admin": es_si(celdas.get("admin", ""))}
+    return None
+
+
 def leer_dotacion() -> list:
-    """mov_leerDotacion: [{correo, nombre, turno, rol, museo, tester}] sin las filas sin «@» o sin nombre; turno y
-    rol en mayúsculas; museo y tester verdaderos con TRUE, SI, SÍ o 1. Nunca la sal ni el hash."""
+    """mov_leerDotacion: [{correo, nombre, turno, rol, museo, tester, admin}] sin las filas sin «@» o sin nombre;
+    turno y rol en mayúsculas; museo y tester verdaderos con TRUE, SI, SÍ o 1; admin con mov_esSi_ (columna I, 9-dic-
+    2026: quién ve la 🛡️ Auditoría; la app solo la usa para mostrar el botón, el servidor la vuelve a exigir). Nunca
+    la sal ni el hash."""
     lista = []
     for celdas in repo.leer(HOJA):
         correo = correo_normal(celdas.get("correo", ""))
@@ -43,7 +68,7 @@ def leer_dotacion() -> list:
             "correo": correo, "nombre": nombre,
             "turno": js.recortar(js.texto(js.o(celdas.get("turno", ""), ""))).upper(),
             "rol": js.recortar(js.texto(js.o(celdas.get("rol", ""), ""))).upper(),
-            "museo": museo in _SI, "tester": tester in _SI,
+            "museo": museo in _SI, "tester": tester in _SI, "admin": es_si(celdas.get("admin", "")),
         })
     return lista
 

@@ -372,6 +372,9 @@ contrato: `docs/superpowers/specs/2026-12-10-inventario-acciones-rce/A-celular.m
   `paraRce`), lectura incremental (`GET ?token&desde`), dotación (`GET ?recurso=dotacion`) y las acciones que pasan
   al RCE: `historias`, `inventario`, `ubicarEquipos`, `ingresoRce`, `egresoRce`, `altaEquipo`, `fichaEquipo`,
   `misCamas`, `guardarHistoria`.
+- Con la llave de la app y además el **pase** del login (tanda 2 del porte de Diego, 0b22283): las pautas IAAS
+  (`pautaGuardar`, `pautaListar`, `pautaAnular`; tabla `PAUTAS_APLICADAS`) y la 🛡️ auditoría de administradores
+  (`auditoriaLeer`). Ver «Pase, pautas y auditoría (tanda 2)» más abajo.
 - Con la llave de estación (el PC): `guardarReferencia`, `purgarReferencia` y `GET ?recurso=referencia`.
 - `registrarLlaves` y `registrarEstacion` responden siempre `REGISTRO_CERRADO`.
 - El enlace con el RCE es interno (no hay HTTP entre los dos). Lo enciende la fila de CONFIG `KAPTUS_ENLACE_ACTIVO`.
@@ -385,7 +388,7 @@ contrato: `docs/superpowers/specs/2026-12-10-inventario-acciones-rce/A-celular.m
 ```bash
 cd servidor
 .venv/bin/pytest -q movil/ rce/pruebas/test_logica_*.py   # la puerta y la lógica del RCE
-.venv/bin/pytest -q movil/pruebas/test_paridad.py          # los 17 escenarios contra las grabaciones
+.venv/bin/pytest -q movil/pruebas/test_paridad.py          # los 19 escenarios contra las grabaciones
 ```
 - La paridad repite cada escenario de `paridad/movil/escenarios/` contra `/movil/exec` y lo compara con lo que grabó
   el oráculo (el código real de Diego en Node). Detalle en `paridad/movil/LEEME.md`.
@@ -553,6 +556,18 @@ de `paridad/movil/diferencias.json` citan estos números.
     login, definirPin y las lecturas siguen. Una sesión abierta en la pantalla del RCE no sirve en el celular.
 23. Con MOVIL_EXIGIR_SESION, entradaHuella y errorCelular exigen `correo` y que sea el de la sesión (también un
     `rut` declarado cuenta como autor): nadie anota en la auditoría a nombre de otro. Sin el ajuste, igual que hoy.
+24. Con RCE_SOLO_LECTURA=1, errorCelular responde OCUPADO_REINTENTAR como en Diego (8e73e64: no está en
+    _MOV_ACCIONES_LECTURA); pautaListar y auditoriaLeer siguen (lecturas) y pautaGuardar y pautaAnular se cortan.
+25. El pase del login (Supervisión, Coordinación y admin) vive en movil.Pase (solo su huella), no en Propiedades; un
+    pase de más de 200 caracteres no se busca; cambiar el PIN o emitir un PIN temporal borra los pases del correo
+    (en Diego solo supervisionCrearUsuarios); la pantalla del RCE no recibe pase.
+26. Con MOVIL_EXIGIR_SESION, pautaGuardar, pautaListar, pautaAnular y auditoriaLeer exigen además que el pase sea de
+    la persona de la sesión (SESION_INVALIDA). Sin el ajuste, basta el pase, como en Diego.
+27. pautaGuardar exige una cama entera de 1 a 40 en las pautas con paciente (Diego acepta cualquier parseInt
+    distinto de 0); pautaListar entrega la «RUT o CP» solo con KAPTUS_RUT_CELULAR encendido y deja fila en el
+    registro de accesos cuando la entrega.
+28. auditoriaLeer entrega vacío el `detalle` de las filas del RCE (AUDIT_LOG.RESUMEN es columna de identidad: Diego
+    deja ahí nombre y RUT en algunas acciones).
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
@@ -586,6 +601,12 @@ Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equi
 - `limite_de_peticiones`: el oráculo no limita peticiones por origen: la corrida sube MOVIL_LIMITE_PETICIONES_ORIGEN a
   un millón por minuto (revisión M3).
 - `reloj_fijo`: dentro de un paso la hora es fija (tens.reloj.ahora devuelve la hora del escenario), como el SIM.
+- `admin_de_0b22283`: las grabaciones de 499358a no traen la columna «admin» de la dotación (llegó el 9-dic-2026):
+  si la grabación no la trae, Django tiene que dar ahí exactamente falso (dotación) o vacío (MOVIL_USUARIOS) y se
+  quita antes de comparar; cualquier otro valor se ve.
+- `pase_al_azar`: el pase del login es azar en los dos lados («id»«id» en el oráculo, 64 hex en Django): si los dos
+  lo traen se compara solo que exista; `paseVence` sí se compara. Los pasos que lo usan lo piden con el marcador
+  "@pase:<correo>" (el último pase que recibió ese correo en la corrida).
 
 ### Comportamientos de Diego portados tal cual (para que él decida)
 Parecen defectos, pero se portaron igual (decisión 8 del plan). La lista larga, con su escenario, está en
@@ -603,6 +624,41 @@ Parecen defectos, pero se portaron igual (decisión 8 del plan). La lista larga,
 - `ingresoRce`: el RUT manda sobre el `pid`; un RUT con dígito malo pasa el celular y lo frena el RCE.
 - Los interruptores `KAPTUS_NOMBRES_CELULAR` y `KAPTUS_RUT_CELULAR` están encendidos con todo valor que no sea
   `FALSE` (también `0`, `NO` o `APAGADO`). Sin la fila, apagados (también en `config.POR_DEFECTO`, revisión m4).
+
+### Pase, pautas y auditoría (tanda 2)
+Porte de RCE-KINE 0b22283 (`v2/svc_pautas.gs`, `v2/svc_movil_auditoria.gs`, `mov_login` y `mov_leerDotacion` de
+`v2/svc_movil.gs`). Código: `movil/pases.py`, `movil/pautas.py`, `movil/auditoria_admin.py`; pruebas:
+`movil/pruebas/test_pase.py`, `test_pautas.py`, `test_auditoria_admin.py` y el escenario de paridad
+`19_pase_pautas_auditoria` (grabado contra 0b22283).
+- **Dotación con `admin`** (`mov_leerDotacion`, l. 387-401; `mov_esSi_`, l. 381-385): cada entrada de
+  `GET ?recurso=dotacion` trae `admin` (columna I de MOVIL_USUARIOS: `true`, TRUE, SI, SÍ o 1). La app solo la usa
+  para mostrar el botón de la auditoría; el servidor la vuelve a mirar en cada `auditoriaLeer`.
+- **Pase** (`mov_login` l. 412-417; `pau_crearPase` l. 66-83; `pau_sesion` l. 97-108; `mau_sesion` l. 27-36): con el
+  PIN correcto, quien tiene rol SUPERV…/COORD… o la marca admin recibe `pase` (64 hex) y `paseVence` (ISO, 90 × 24 h
+  exactas). Solo se guarda su huella SHA-256 en `movil.Pase` (base default; migración `movil/0004_pase`). Las pautas
+  exigen pase vigente y rol SUPERV…/COORD… vigente en la dotación (si no, `SESION_PAUTAS`); la auditoría, pase vigente
+  y admin vigente (si no, `NO_AUTORIZADO`). No usa secreto nuevo: el pase es azar (`secrets`) y se compara por huella,
+  como la sesión.
+- **Sesión y pase conviven así**: la sesión de turno (`MOVIL_EXIGIR_SESION`) dice quién manda el pedido y vence en el
+  corte de turno; el pase dice que esa persona puede ver pautas o auditoría y dura 90 días (la app lo guarda para
+  entrar con la huella). Sin la sesión exigida (hoy), basta el pase, como en Diego. Con la sesión exigida, las cuatro
+  acciones con pase piden además una sesión vigente Y que el pase sea de esa misma persona (`SESION_INVALIDA`).
+  Ninguna reemplaza a la otra. Cambiar el PIN o emitir un PIN temporal borra los pases del correo.
+- **Pautas** (`pau_guardar` l. 160-211, `pau_listar` l. 214-260, `pau_anular` l. 263-287) sobre la tabla
+  `PAUTAS_APLICADAS` que ya trae el traslado (sin migración de datos). Mismas validaciones y códigos en el mismo orden
+  (`PAUTA_DESCONOCIDA`, `ID_INVALIDO`, `RESPUESTAS_INCOMPLETAS`, `RESPUESTA_INVALIDA`, `FECHA_INVALIDA`,
+  `FALTA_SUPERVISADO`, `FALTA_PRODUCTO`, `FALTA_CAMA`), mismo id repetido (`repetida`), mismo veredicto `cumple`, la
+  persona que aplicó sale del pase y de la dotación (nunca del pedido), nunca se guarda el RUT (cama y episodio de hoy).
+  Anular: quien la aplicó antes de 24 h; Coordinación, siempre (`NO_PUEDE_ANULAR`, `NO_EXISTE`).
+- **auditoriaLeer** (`mau_leer` l. 104-174): las mismas listas, ventana de 7 días, topes (6000 filas por hoja, 3000 de
+  KAPTUS_EVENTOS, 1500 del registro) y columnas que Diego, salvo `detalle` de AUDIT_LOG (diferencia 28).
+- **Solo lectura**: `pautaListar` y `auditoriaLeer` son lecturas (solo escriben MOVIL_AUDITORIA y el registro de
+  accesos, como en `_MOV_ACCIONES_LECTURA` de Diego); `pautaGuardar` y `pautaAnular` escriben y se cortan.
+- **Deriva desde 891edfa** (tanda 1): en `svc_movil.gs`, `svc_pautas.gs` y `svc_movil_auditoria.gs` solo cambió
+  8e73e64 (interruptor de solo lectura). La regla de Supervisión y `entradaHuella` no cambiaron; `errorCelular` quedó
+  fuera de las lecturas de Diego y aquí se alineó (diferencia 24).
+- Fuera de esta tanda (no se tocaron): SOLO_MEDICO, AJUSTE_RCE, pid/ANTES_DEL_INGRESO, INTUBACION, bloquear
+  `guardarHistoria` a Supervisión, saneado de RUT en `errorCelular`, `reasignados` y `residente`.
 
 ### Qué no cubre el oráculo
 No se alcanzan sin tocar el código de Diego; los cubren pruebas propias o quedan sin cubrir:
@@ -1724,7 +1780,8 @@ Con `RCE_SOLO_LECTURA=1`:
   PR #64 (M2) ya no basta el prefijo `GET_`: una acción nueva, aunque se llame GET_ algo, queda cortada hasta
   declararla, y las 45 que escriben están en `ESCRITURAS` (las 4 de gases que Diego retiró, en ninguna).
 - `/movil/exec` también usa lista de permitidas (`MOVIL_LECTURAS`: registrarLlaves, registrarEstacion, login,
-  definirPin, historias, inventario). Toda otra acción, también una nueva, responde OCUPADO_REINTENTAR.
+  definirPin, historias, inventario, entradaHuella, pautaListar, auditoriaLeer). Toda otra acción, también una nueva,
+  responde OCUPADO_REINTENTAR (también errorCelular, como en Diego desde 8e73e64).
 - GET_BOOT no anota la «versión vista» del buzón.
 - Las lecturas solo escriben el registro de accesos, AUDIT_LOG (GENERAR_REM) y sesiones.
 

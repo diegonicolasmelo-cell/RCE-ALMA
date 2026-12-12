@@ -120,6 +120,6 @@ def test_supervision_lee_como_todos(pedir, leer, con_supervision, encendido):
     assert bajada["ok"] is True and [c["id"] for c in bajada["controles"]] == ["c1"]
     dot = leer(token=LLAVE_APP, recurso="dotacion")
     assert {"correo": SUPERV, "nombre": "Supervisión Uno", "turno": "", "rol": "SUPERVISION", "museo": False,
-            "tester": False} in dot["dotacion"]
+            "tester": False, "admin": False} in dot["dotacion"]
     assert pedir({"accion": "historias", "camas": [1]})["ok"] is True
     assert pedir({"accion": "inventario"})["ok"] is True

@@ -141,9 +141,19 @@ def test_con_sesion_exigida(pedir, dotacion, settings, accion):
 
 
 @con_bases
-@pytest.mark.parametrize("accion", ["entradaHuella", "errorCelular"])
-def test_siguen_con_el_interruptor_de_solo_lectura(pedir, dotacion, settings, accion):
-    """Solo escriben la auditoría (no es dato clínico), como login: durante el corte se siguen anotando."""
+def test_entrada_huella_sigue_con_el_interruptor_de_solo_lectura(pedir, dotacion, settings):
+    """Solo escribe la auditoría (no es dato clínico), como login: durante el corte se sigue anotando (está en
+    `_MOV_ACCIONES_LECTURA` de Diego, svc_solo_lectura.gs 8e73e64)."""
     settings.RCE_SOLO_LECTURA = True
-    assert pedir({"accion": accion, "correo": KINE}) == {"ok": True}
+    assert pedir({"accion": "entradaHuella", "correo": KINE}) == {"ok": True}
     assert len(auditoria()) == 1
+
+
+@con_bases
+def test_error_celular_se_corta_con_el_interruptor_como_en_diego(pedir, dotacion, settings):
+    """Diego (svc_solo_lectura.gs, 8e73e64, después de 891edfa) no pone errorCelular en `_MOV_ACCIONES_LECTURA`: en el
+    corte responde OCUPADO_REINTENTAR y no anota nada."""
+    settings.RCE_SOLO_LECTURA = True
+    assert pedir({"accion": "errorCelular", "correo": KINE, "detalle": "x"}) == {"ok": False,
+                                                                                 "error": "OCUPADO_REINTENTAR"}
+    assert auditoria() == []

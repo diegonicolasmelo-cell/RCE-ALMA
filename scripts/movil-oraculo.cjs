@@ -41,7 +41,8 @@ const EXTRA_GS = ["infra_lock.gs", "infra_log.gs", "svc_movil.gs", "webapp.gs"];
 // Diego 0b22283 (7.31): svc_movil.gs llama a pau_esRolPautas (svc_pautas.gs) y a movilReasignar_/movilListaReasignados_
 // (svc_movil_unir.gs), y mira rceSoloLectura (svc_solo_lectura.gs, el interruptor del día del corte: apagado, no cambia
 // nada). 499358a no los trae: se cargan solo si existen, así el oráculo del celular no cambia con 499358a.
-const EXTRA_GS_SI_EXISTE = ["svc_pautas.gs", "svc_movil_unir.gs", "svc_solo_lectura.gs"];
+// svc_movil_auditoria.gs (9-dic-2026): auditoriaLeer (tanda 2 del porte). Tampoco cambia los escenarios que no la usan.
+const EXTRA_GS_SI_EXISTE = ["svc_pautas.gs", "svc_movil_unir.gs", "svc_solo_lectura.gs", "svc_movil_auditoria.gs"];
 
 // Hojas del RCE que siempre se vuelcan al final (además, cualquier otra que haya cambiado).
 const HOJAS_RCE = ["KAPTUS_CONTROLES", "KAPTUS_EVENTOS", "CAMAS_ESTADO", "ARCHIVO_PACIENTES", "VENTILADORES",
@@ -281,6 +282,7 @@ function sustituir(v, ctx) {
     return String(c.PATIENT_ID || "");
   }
   if ((m = /^@largo:(\d+)$/.exec(v))) return "x".repeat(+m[1]);
+  if ((m = /^@pase:(.+)$/.exec(v))) return (ctx.pases || {})[m[1].trim().toLowerCase()] || "";
   if ((m = /^@([A-Za-z0-9_]+)$/.exec(v)) && ctx.llaves[m[1]] !== undefined) return ctx.llaves[m[1]];
   return v;
 }
@@ -353,7 +355,15 @@ function ejecutarPaso(paso, ctx) {
       return { _editor: paso.editor, devuelve: r === undefined ? null : r };
     }
     if (paso.postCrudo !== undefined) return post(String(paso.postCrudo));
-    if (paso.post !== undefined) return post(JSON.stringify(sustituir(paso.post, ctx)));
+    if (paso.post !== undefined) {
+      const cuerpo = sustituir(paso.post, ctx);
+      const r = post(JSON.stringify(cuerpo));
+      // Marcador "@pase:<correo>": el último pase que recibió ese correo en un login (tanda 2: pautas y auditoría).
+      if (cuerpo && cuerpo.accion === "login" && r && typeof r.pase === "string") {
+        (ctx.pases = ctx.pases || {})[String(r.correo || "").trim().toLowerCase()] = r.pase;
+      }
+      return r;
+    }
     if (paso.get !== undefined) return get(sustituir(paso.get, ctx));
     throw new Error("paso sin acción");
   } catch (e) {
@@ -488,6 +498,8 @@ function ejecutar(nombre) {
     const avisos = [];
     const hojas = {};
     HOJAS_MOVIL.forEach((h) => { hojas[h] = volcarHojaMovil(h, pinesDe(esc)); });
+    // PAUTAS_APLICADAS (svc_pautas.gs) vive en el libro como las MOVIL_*: se vuelca solo si alguna pauta la creó.
+    if (hojaMovil("PAUTAS_APLICADAS")) hojas.PAUTAS_APLICADAS = volcarHojaMovil("PAUTAS_APLICADAS", []);
     HOJAS_RCE.forEach((h) => { hojas[h] = volcarHojaRce(S.DB, h, avisos); });
     Object.keys(S.DB).sort().forEach((h) => {
       if (HOJAS_RCE.indexOf(h) !== -1) return;

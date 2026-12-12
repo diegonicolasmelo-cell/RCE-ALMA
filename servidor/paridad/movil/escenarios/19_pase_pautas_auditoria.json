@@ -1,0 +1,46 @@
+{
+  "nombre": "19_pase_pautas_auditoria",
+  "hereda": "_comun",
+  "descripcion": "Tanda 2 (grabado contra RCE-KINE 0b22283): el pase del login (Supervisión, Coordinación y admin sí; kine no), pautaGuardar (ok, repetida y cada validación en su orden), pautaListar (mes pedido, «RUT o CP» de la cama; el mes por defecto usa Session.getScriptTimeZone, que el simulador no tiene: lo cubre test_pautas.py), pautaAnular (propia antes de 24 h, ya anulada, inexistente, de otra persona, propia pasadas 24 h, Coordinación siempre), y auditoriaLeer (sin pase, sin admin, admin). Todo inventado.",
+  "siembra": {
+    "MOVIL_USUARIOS": [
+      { "correo": "sofia.superv@inventado.test", "nombre": "Sofia Supervisora Ficticia", "turno": "", "rol": "SUPERVISION", "museo": "", "tester": "", "pin": "1111" },
+      { "correo": "coral.coord@inventado.test", "nombre": "Coral Coordinadora Ficticia", "turno": "", "rol": "coordinacion", "museo": "", "tester": "", "pin": "2222" },
+      { "correo": "ada.admin@inventado.test", "nombre": "Ada Administradora Ficticia", "turno": "A", "rol": "KINE", "museo": "", "tester": "", "admin": "SI", "pin": "3333" }
+    ]
+  },
+  "pasos": [
+    { "nota": "Supervisión recibe pase", "post": { "accion": "login", "token": "@app", "correo": "sofia.superv@inventado.test", "pin": "1111" } },
+    { "nota": "Coordinación recibe pase", "post": { "accion": "login", "token": "@app", "correo": "coral.coord@inventado.test", "pin": "2222" } },
+    { "nota": "un kine admin recibe pase", "post": { "accion": "login", "token": "@app", "correo": "ada.admin@inventado.test", "pin": "3333" } },
+    { "nota": "un kine sin admin, no", "post": { "accion": "login", "token": "@app", "correo": "ana.prueba@inventado.test", "pin": "1234" } },
+    { "nota": "pautas sin pase", "post": { "accion": "pautaListar", "token": "@app", "mes": "2026-07" } },
+    { "nota": "pase inventado", "post": { "accion": "pautaListar", "token": "@app", "pase": "pase-inventado-que-no-existe-0001", "mes": "2026-07" } },
+    { "nota": "el pase de un admin sin rol de pautas", "post": { "accion": "pautaListar", "token": "@app", "pase": "@pase:ada.admin@inventado.test", "mes": "2026-07" } },
+    { "nota": "guarda p.5 con N/A", "post": { "accion": "pautaGuardar", "token": "@app", "pase": "@pase:sofia.superv@inventado.test", "registro": { "id": "pauta-inv-0001", "pagina": 5, "fecha": "2026-07-01", "supervisado": "Tens Ficticio", "estamento": "TENS", "respuestas": ["S", "S", "NA", "N", "S"], "observacion": "linea uno\nlinea dos" } } },
+    { "nota": "repetida", "post": { "accion": "pautaGuardar", "token": "@app", "pase": "@pase:sofia.superv@inventado.test", "registro": { "id": "pauta-inv-0001", "pagina": 5, "fecha": "2026-07-01", "supervisado": "Otro", "estamento": "TENS", "respuestas": ["S", "S", "S", "S", "S"] } } },
+    { "nota": "pauta desconocida", "post": { "accion": "pautaGuardar", "token": "@app", "pase": "@pase:sofia.superv@inventado.test", "registro": { "id": "pauta-inv-0002", "pagina": 7 } } },
+    { "nota": "id inválido", "post": { "accion": "pautaGuardar", "token": "@app", "pase": "@pase:sofia.superv@inventado.test", "registro": { "id": "corto", "pagina": 5 } } },
+    { "nota": "respuestas incompletas", "post": { "accion": "pautaGuardar", "token": "@app", "pase": "@pase:sofia.superv@inventado.test", "registro": { "id": "pauta-inv-0002", "pagina": 5, "respuestas": ["S"] } } },
+    { "nota": "N/A donde no se admite", "post": { "accion": "pautaGuardar", "token": "@app", "pase": "@pase:sofia.superv@inventado.test", "registro": { "id": "pauta-inv-0002", "pagina": 6, "respuestas": ["S", "S", "S", "S", "S", "S", "S", "NA"] } } },
+    { "nota": "fecha inválida", "post": { "accion": "pautaGuardar", "token": "@app", "pase": "@pase:sofia.superv@inventado.test", "registro": { "id": "pauta-inv-0002", "pagina": 5, "fecha": "01-07-2026", "respuestas": ["S", "S", "S", "S", "S"] } } },
+    { "nota": "falta supervisado", "post": { "accion": "pautaGuardar", "token": "@app", "pase": "@pase:sofia.superv@inventado.test", "registro": { "id": "pauta-inv-0002", "pagina": 5, "fecha": "2026-07-01", "supervisado": "  ", "respuestas": ["S", "S", "S", "S", "S"] } } },
+    { "nota": "falta producto", "post": { "accion": "pautaGuardar", "token": "@app", "pase": "@pase:sofia.superv@inventado.test", "registro": { "id": "pauta-inv-0002", "pagina": 11, "fecha": "2026-07-01", "respuestas": ["S", "S", "S", "S"] } } },
+    { "nota": "falta cama", "post": { "accion": "pautaGuardar", "token": "@app", "pase": "@pase:sofia.superv@inventado.test", "registro": { "id": "pauta-inv-0002", "pagina": 21, "fecha": "2026-07-01", "respuestas": ["S", "S"] } } },
+    { "nota": "p.21 en la cama 3: guarda el episodio, no el RUT", "post": { "accion": "pautaGuardar", "token": "@app", "pase": "@pase:sofia.superv@inventado.test", "registro": { "id": "pauta-inv-0002", "pagina": "21", "fecha": "2026-07-01", "cama": "3", "respuestas": ["S", "S"], "rut": "20111222-2" } } },
+    { "nota": "p.11 con producto (Coordinación)", "post": { "accion": "pautaGuardar", "token": "@app", "pase": "@pase:coral.coord@inventado.test", "registro": { "id": "pauta-inv-0003", "pagina": 11, "fecha": "2026-06-30", "producto": "Alcohol gel", "supervisado": "no se guarda", "respuestas": ["S", "N", "S", "S"] } } },
+    { "nota": "lista julio (Coordinación)", "post": { "accion": "pautaListar", "token": "@app", "pase": "@pase:coral.coord@inventado.test", "mes": "2026-07" } },
+    { "nota": "lista junio", "post": { "accion": "pautaListar", "token": "@app", "pase": "@pase:sofia.superv@inventado.test", "mes": "2026-06" } },
+    { "nota": "anula la propia", "post": { "accion": "pautaAnular", "token": "@app", "pase": "@pase:sofia.superv@inventado.test", "id": "pauta-inv-0001" } },
+    { "nota": "ya anulada", "post": { "accion": "pautaAnular", "token": "@app", "pase": "@pase:sofia.superv@inventado.test", "id": "pauta-inv-0001" } },
+    { "nota": "no existe", "post": { "accion": "pautaAnular", "token": "@app", "pase": "@pase:sofia.superv@inventado.test", "id": "pauta-inv-9999" } },
+    { "nota": "admin sin rol de pautas", "post": { "accion": "pautaAnular", "token": "@app", "pase": "@pase:ada.admin@inventado.test", "id": "pauta-inv-0002" } },
+    { "nota": "la de Coordinación no es suya", "post": { "accion": "pautaAnular", "token": "@app", "pase": "@pase:sofia.superv@inventado.test", "id": "pauta-inv-0003" } },
+    { "nota": "pasadas 24 h ya no puede", "reloj": { "fecha": "2026-07-02", "hora": "11:00" }, "post": { "accion": "pautaAnular", "token": "@app", "pase": "@pase:sofia.superv@inventado.test", "id": "pauta-inv-0002" } },
+    { "nota": "Coordinación siempre", "post": { "accion": "pautaAnular", "token": "@app", "pase": "@pase:coral.coord@inventado.test", "id": "pauta-inv-0002" } },
+    { "nota": "auditoría sin pase", "post": { "accion": "auditoriaLeer", "token": "@app" } },
+    { "nota": "auditoría con pase de Supervisión (sin admin)", "post": { "accion": "auditoriaLeer", "token": "@app", "pase": "@pase:sofia.superv@inventado.test" } },
+    { "nota": "un PIN errado (para «claves»)", "post": { "accion": "login", "token": "@app", "correo": "bruno.ensayo@inventado.test", "pin": "0000" } },
+    { "nota": "auditoría del admin", "post": { "accion": "auditoriaLeer", "token": "@app", "pase": "@pase:ada.admin@inventado.test" } }
+  ]
+}

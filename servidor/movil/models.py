@@ -28,3 +28,16 @@ class Sesion(models.Model):
     # 15 minutos sin uso; `ultimo_uso` lo mueven el aviso de actividad de la pantalla y las peticiones con uso.
     pantalla = models.BooleanField(default=False)
     ultimo_uso = models.DateTimeField(null=True, blank=True)
+
+
+class Pase(models.Model):
+    """Un pase del login (`pau_crearPase` de svc_pautas.gs): lo reciben Supervisión, Coordinación y los
+    administradores, dura 90 días y se exige en las pautas (rol SUPERV…/COORD… vigente en la dotación) y en la
+    auditoría (marca «admin» vigente). Como Diego, solo se guarda su huella SHA-256; `rol` y `nombre` son los del
+    momento del login (el rol se vuelve a mirar en la dotación en cada uso)."""
+    huella = models.CharField(max_length=64, unique=True)
+    correo = models.CharField(max_length=254, db_index=True)
+    rol = models.CharField(max_length=100, blank=True, default="")
+    nombre = models.CharField(max_length=200, blank=True, default="")
+    creado = models.DateTimeField()
+    vence = models.DateTimeField(db_index=True)

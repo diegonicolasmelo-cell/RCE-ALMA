@@ -36,7 +36,7 @@ REGLAS = {
 REGLAS_USADAS = ("llaves_en_el_env", "enlace_sin_llave", "secretos_no_son_propiedades", "pin_en_credencial",
                  "login_con_sesion", "ids_al_azar", "config_sembrada", "json_ralo_del_simulador", "primer_pin_libre",
                  "limite_de_peticiones", "reloj_fijo", "token_google_es_sesion", "semillas_del_simulador",
-                 "filas_ralas_del_simulador", "hoja_movil_ausente", "config_espejo_del_simulador")
+                 "filas_ralas_del_simulador", "hoja_movil_ausente", "config_espejo_del_simulador", "admin_de_0b22283")
 
 
 def cargar() -> tuple:
@@ -161,15 +161,19 @@ def comparar(esc, grab, obtenidas, final, declaradas=None) -> list:
             g, o = p1.normalizar_respuesta(g, o)
             _clasificar("telefono", i, g, o, declaradas, salida)
     gf, of = grab["final"], final
-    _clasificar("telefono", "final", {"bajada": gf["bajada"]}, p1.enmascarar({"bajada": of["bajada"]}), declaradas, salida)
+    bajada_o = p1.enmascarar({"bajada": of["bajada"]})
+    p1.admin_de_version({"bajada": gf["bajada"]}, bajada_o)   # regla admin_de_0b22283
+    _clasificar("telefono", "final", {"bajada": gf["bajada"]}, bajada_o, declaradas, salida)
     _clasificar("rce", "final", {"vistaRce": gf["vistaRce"]}, p1.enmascarar({"vistaRce": of["vistaRce"]}), declaradas, salida)
     hojas_g = {h: v for h, v in gf["hojas"].items() if v is not None}   # regla hoja_movil_ausente
     hojas_o = {h: v for h, v in of["hojas"].items() if h in hojas_g or not h.startswith("MOVIL_")}
     if "CONFIG" not in hojas_o:   # regla config_espejo_del_simulador
         hojas_g.pop("CONFIG", None)
     props_g = {k: v for k, v in gf["propiedades"].items() if p1.esquema.propiedad_se_traslada(k)}   # secretos_no_son_propiedades
-    _clasificar("guardado", "final", {"hojas": p1.json_ralo(hojas_g), "propiedades": props_g},
-                {"hojas": p1.json_ralo(p1.enmascarar(hojas_o)), "propiedades": of["propiedades"]}, declaradas, salida)
+    hg, ho = p1.json_ralo(hojas_g), p1.json_ralo(p1.enmascarar(hojas_o))
+    p1.admin_de_version(hg, ho)   # regla admin_de_0b22283
+    _clasificar("guardado", "final", {"hojas": hg, "propiedades": props_g},
+                {"hojas": ho, "propiedades": of["propiedades"]}, declaradas, salida)
     return salida
 
 

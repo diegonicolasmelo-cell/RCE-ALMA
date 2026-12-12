@@ -568,7 +568,10 @@ de `paridad/movil/diferencias.json` citan estos números.
     registro de accesos cuando la entrega.
 28. auditoriaLeer entrega vacío el `detalle` de las filas del RCE (AUDIT_LOG.RESUMEN es columna de identidad: Diego
     deja ahí nombre y RUT en algunas acciones).
-29. guardarHistoria exige el `pid` del paciente que el celular tenía a la vista (sin él, SIN_VINCULO) y lo compara con
+29. errorCelular, antes de cambiar por «#» las corridas de 6 o más dígitos, cambia por «#» todo RUT con o sin
+    puntos y guion («12.345.678-9», «9.876.543-k», también pegado a letras): en Diego un RUT con puntos o guion no
+    tiene 6 dígitos seguidos y queda entero en la auditoría.
+30. guardarHistoria exige el `pid` del paciente que el celular tenía a la vista (sin él, SIN_VINCULO) y lo compara con
     el de la cama (OTRO_PACIENTE_EN_CAMA); ingresoRce en una cama ocupada, sin `pid` ni un RUT que calce, exige
     `pidVisto`: el paciente de la cama, o «libre» si la hora de ingreso es la misma al minuto (reintento tras un
     corte). Diego guarda por número de cama, completa con la hora a menos de 36 h y descarta los dos campos nuevos.
@@ -608,6 +611,9 @@ Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equi
 - `admin_de_0b22283`: las grabaciones de 499358a no traen la columna «admin» de la dotación (llegó el 9-dic-2026):
   si la grabación no la trae, Django tiene que dar ahí exactamente falso (dotación) o vacío (MOVIL_USUARIOS) y se
   quita antes de comparar; cualquier otro valor se ve.
+- `residente_y_reasignados_de_0b22283`: solo afecta a la grabación del turno de meta7 (499358a), que no trae
+  `residente` en el censo ni `reasignados` en la descarga: si faltan, Django tiene que dar ahí exactamente "" y [] y se
+  quitan antes de comparar; las 22 grabaciones de `paridad/movil` (0b22283) los traen y se comparan.
 - `pase_al_azar`: el pase del login es azar en los dos lados («id»«id» en el oráculo, 64 hex en Django): si los dos
   lo traen se compara solo que exista; `paseVence` sí se compara. Los pasos que lo usan lo piden con el marcador
   "@pase:<correo>" (el último pase que recibió ese correo en la corrida).
@@ -662,7 +668,35 @@ Porte de RCE-KINE 0b22283 (`v2/svc_pautas.gs`, `v2/svc_movil_auditoria.gs`, `mov
   8e73e64 (interruptor de solo lectura). La regla de Supervisión y `entradaHuella` no cambiaron; `errorCelular` quedó
   fuera de las lecturas de Diego y aquí se alineó (diferencia 24).
 - Fuera de esta tanda (no se tocaron): SOLO_MEDICO, AJUSTE_RCE, pid/ANTES_DEL_INGRESO, INTUBACION, bloquear
-  `guardarHistoria` a Supervisión, saneado de RUT en `errorCelular`, `reasignados` y `residente`.
+  `guardarHistoria` a Supervisión, saneado de RUT en `errorCelular`, `reasignados` y `residente` (los hace la tanda 3,
+  salvo `guardarHistoria`).
+
+### Cierre de la paridad del celular con 0b22283 (tanda 3)
+Las 19 grabaciones de antes se regrabaron contra RCE-KINE 0b22283 (se borró `paridad/movil/diferencias_0b22283.json`
+y `CAMPOS_DE_VERSION_PENDIENTES` quedó vacío) y se agregaron `20_perfil_medico`, `21_ajuste_rce` y `22_pid_intubacion`.
+- **Qué sube cada perfil** (`mov_rechazoPorPerfil_` l. 597-636; `mov_sincronizar` l. 652-660) en
+  `movil/dotacion.py::rechazo_por_perfil`: Supervisión no sube nada clínico; el médico sube solo `HISTORIA_MEDICA` y
+  `EVALUACION_PUNTUAL` de APACHE_II, SOFA o CHARLSON (y en paraRce solo `EVALUACION`); cualquier otra cosa suya,
+  SOLO_LECTURA con la tabla, el tipo o «paraRce <evento>» como detalle. Esas cuatro cosas firmadas por otro perfil (o
+  sin autor) y con `registradoEn` ≥ 2026-12-07T00:00:00.000Z (texto) → SOLO_MEDICO y auditoría `rechazo_solo_medico`.
+  El rol sale de MOVIL_USUARIOS; el autor es el del pedido salvo con `MOVIL_EXIGIR_SESION`, que lo ata a la sesión.
+- **AJUSTE_RCE** (`mov_traerCorreccionesRce_` l. 1367-1398; `kaptusCorreccionesEventos` l. 613-615): las marcas de
+  Coordinación con `objeto: control`, `restaura` o `valores` bajan como `AJUSTE_RCE` (ANULA, RESTAURA o VALORES) con
+  `registradoEn` = hora del RCE + j ms; el episodio de un control sale de MOVIL_CONTROLES. Valores ilegibles o que no
+  son objeto no bajan.
+- **pid y ANTES_DEL_INGRESO** (`kaptusDesdeServidor` l. 442-448) en `rce/logica/kaptus_lote.py::_uno`: si el pid del
+  ítem es el PATIENT_ID que el servidor tiene en la cama (después de seguir al episodio a su cama de hoy, l. 434-439),
+  no se aplica ANTES_DEL_INGRESO. El pid no se cree: si no está ocupando una cama, PACIENTE_YA_NO_ESTA.
+- **INTUBACION** (d0b7613): ya era un código válido; llega como «Intubación», cambia la vía aérea y no cuenta como
+  reintubación ni fracaso en `rce/logica/indicadores_celular.py` (prueba `rce/pruebas/test_intubacion_celular.py`).
+  El REM (`rce/logica/rem.py`) no cambió.
+- **rce_rechazo** (l. 811-820; `mau_conContexto_`): no anota el relleno rechazado por PACIENTE_YA_NO_ESTA,
+  ANTES_DEL_INGRESO o CAMA_VACIA, y anota cama, tipo, evento, hora y firma de cada rechazo (tope 45000).
+- **`residente`** del censo y **`reasignados`** de la descarga, con la reasignación al llegar de lo que sube un
+  celular atrasado (`movilReasignar_`, svc_movil_unir.gs l. 46-56).
+- **errorCelular** enmascara además todo RUT con puntos o guion (diferencia 29).
+- Pendiente (no portado): la acción `examenes` (`mov_examenesDesdeRce` l. 1176-1204 + `kaptusExamenes`) y el efecto
+  de una `EVALUACION` del celular en la tarjeta (`_kaptusEscalaACama`, svc_kaptus.gs l. 492 y 1659-1674).
 
 ### Qué no cubre el oráculo
 No se alcanzan sin tocar el código de Diego; los cubren pruebas propias o quedan sin cubrir:
@@ -2027,7 +2061,7 @@ episodio sigue pendiente en la cola y llega a Django en un reintento).
 ```bash
 npm ci
 NODE_PATH=/ruta/a/otro-proyecto/node_modules npm run e2e:django   # o: E2E_SERVIDOR=django node e2e/flujo.cjs
-NODE_PATH=/ruta/a/otro-proyecto/node_modules node e2e/paciente-a-la-vista.cjs   # P1 sale y P2 entra con el editor abierto (servidor simulado; diferencia 29)
+NODE_PATH=/ruta/a/otro-proyecto/node_modules node e2e/paciente-a-la-vista.cjs   # P1 sale y P2 entra con el editor abierto (servidor simulado; diferencia 30)
 ```
 Arma la app en `dist-e2e-django/` con `VITE_SERVIDOR_LOCAL=1`, levanta `servidor/.venv/bin/python manage.py
 movil_ensayo` (`DEBUG=1`, bases SQLite temporales, dotación inventada `@ensayo.test`, `MOVIL_EXIGIR_SESION=1` para

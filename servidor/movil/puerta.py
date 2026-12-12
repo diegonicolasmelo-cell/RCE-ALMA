@@ -64,6 +64,9 @@ DIFERENCIAS = (
     "accesos cuando la entrega.",
     "auditoriaLeer entrega vacío el `detalle` de las filas del RCE (AUDIT_LOG.RESUMEN es columna de identidad: Diego "
     "deja ahí nombre y RUT en algunas acciones).",
+    "errorCelular, antes de cambiar por «#» las corridas de 6 o más dígitos, cambia por «#» todo RUT con o sin puntos "
+    "y guion («12.345.678-9», «9.876.543-k», también pegado a letras): en Diego un RUT con puntos o guion no tiene 6 "
+    "dígitos seguidos y queda entero en la auditoría.",
     "guardarHistoria exige el `pid` del paciente que el celular tenía a la vista (sin él, SIN_VINCULO) y lo compara con "
     "el de la cama (OTRO_PACIENTE_EN_CAMA); ingresoRce en una cama ocupada, sin `pid` ni un RUT que calce, exige "
     "`pidVisto`: el paciente de la cama, o «libre» si la hora de ingreso es la misma al minuto (reintento tras un "

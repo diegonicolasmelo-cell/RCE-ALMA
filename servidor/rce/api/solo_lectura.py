@@ -55,12 +55,15 @@ ESCRITURAS = frozenset((
 
 # Acciones del celular (movil/puerta.py), también como lista de PERMITIDAS (M2): con el interruptor solo pasan las
 # de MOVIL_LECTURAS; MOVIL_ESCRITURAS existe para que movil/pruebas/test_solo_lectura.py exija clasificar cada una.
-# entradaHuella y errorCelular escriben solo MOVIL_AUDITORIA (no es dato clínico), como login: siguen en el corte.
+# Como `_MOV_ACCIONES_LECTURA` de Diego (svc_solo_lectura.gs, 8e73e64): entradaHuella, pautaListar y auditoriaLeer
+# escriben solo MOVIL_AUDITORIA (y pautaListar el registro de accesos), no dato clínico: siguen en el corte.
+# errorCelular se corta como en Diego (no está en su lista). login, definirPin y los registros cerrados siguen (Django).
+# pautaGuardar y pautaAnular escriben PAUTAS_APLICADAS: se cortan.
 MOVIL_LECTURAS = frozenset(("registrarLlaves", "registrarEstacion", "login", "definirPin", "historias", "inventario",
-                            "entradaHuella", "errorCelular"))
+                            "entradaHuella", "pautaListar", "auditoriaLeer"))
 MOVIL_ESCRITURAS = frozenset((
     "sincronizar", "guardarReferencia", "purgarReferencia", "ubicarEquipos", "ingresoRce", "egresoRce",
-    "altaEquipo", "fichaEquipo", "misCamas", "guardarHistoria",
+    "altaEquipo", "fichaEquipo", "misCamas", "guardarHistoria", "errorCelular", "pautaGuardar", "pautaAnular",
 ))
 
 

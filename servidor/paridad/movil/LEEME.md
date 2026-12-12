@@ -51,7 +51,9 @@ en ese paso, contando `tryLock` y `waitLock` desde 1, falla).
 
 Marcadores en `post`/`get`/`propiedades`: `"@<llave>"` → la llave; `"@huella:<llave>"` → su SHA-256 hex;
 `"@pidCama:N"` → el PATIENT_ID que tiene en ese momento la cama N del RCE; `"@largo:N"` → `"x"` × N;
-`{"@repetir": N, "plantilla": {…}}` → N copias con `{n}` = 0001, 0002…
+`{"@repetir": N, "plantilla": {…}}` → N copias con `{n}` = 0001, 0002…; `"@pase:<correo>"` → el último pase que
+recibió ese correo en un `login` de la corrida (regla `pase_al_azar`). Si algún paso crea la hoja `PAUTAS_APLICADAS`
+(svc_pautas.gs), el final la vuelca también.
 
 ## Grabación (`grabaciones/<nombre>.json`)
 
@@ -92,7 +94,7 @@ cual), concurrencia real, cuotas/tiempos de Apps Script, `UrlFetchApp` externo (
 el HTML de la app, la capa `repo*`/`leerConfig` real (se usan los dobles del simulador de Diego: objetos, `repoUpsert`
 reescribe la fila).
 
-## Escenarios (18, 249 pasos)
+## Escenarios (19, 281 pasos)
 
 | Escenario | Cubre |
 |---|---|
@@ -114,6 +116,7 @@ reescribe la fila).
 | 16_referencia | guardarReferencia nueva/upsert/no cifrado (parcial)/no texto/sin episodioId/vacía/>200/candado; purgarReferencia (incluida `_verificacion`), candado, llave de app; GET referencia |
 | 17_lectura_correcciones | `desde` por texto, filas sin registradoEn, JSON roto, época y borrados, correcciones y anulaciones del RCE (invierno y verano), corrección a evento ausente, origen no RCE, caché de 60 s, cursor «<», limpiarTodo |
 | 18_supervision_huella_error | **grabado contra RCE-KINE 891edfa** (los demás, 499358a; los campos que esa versión trae y Django aún no van en `CAMPOS_DE_VERSION_PENDIENTES` de `movil/pruebas/test_paridad.py`; para `comprobar`lo, `RCE_KINE_DIR` debe apuntar a un árbol ≥ 891edfa, p. ej. uno sacado con `git archive origin/main` del clon de RCE-KINE): Supervisión en solo lectura (sincronizar en las 5 tablas, orden de tablas, antes que el médico, rol del pedido ignorado; ingresoRce/egresoRce/altaEquipo), entradaHuella (ok, `rut`, no encontrado, vacío, llave de estación) y errorCelular (dígitos largos → «#», recorte a 200, número/lista/objeto, sin detalle, no encontrado) |
+| 19_pase_pautas_auditoria | **grabado contra RCE-KINE 0b22283** (necesita `svc_movil_auditoria.gs`): pase del login (Supervisión, Coordinación, admin; kine sin admin no), pautas sin pase/pase inventado/admin sin rol (SESION_PAUTAS), pautaGuardar ok/repetida y cada validación en su orden, pauta con paciente (episodio, sin RUT), pautaListar con «RUT o CP», pautaAnular propia/ya anulada/inexistente/ajena/pasadas 24 h/Coordinación, auditoriaLeer sin pase, sin admin y del admin. El mes por defecto de pautaListar no se graba (el simulador no tiene `Session`): lo cubre `test_pautas.py` |
 
 **Sin cubrir** (no se alcanzan sin tocar el código de Diego): `rce.estado:"error"` (excepción dentro del reenvío),
 `RCE_SIN_RESPUESTA` (el enlace local siempre da HTTP 200), `DEMASIADOS` de desdeKaptus (svc_movil topa en 200),

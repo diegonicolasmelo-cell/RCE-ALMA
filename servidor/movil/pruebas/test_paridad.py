@@ -14,11 +14,15 @@ PENDIENTES_DEL_ENLACE: dict = {}
 # Campos que una grabación hecha contra un RCE-KINE más nuevo trae y Django todavía NO entrega (porte pendiente de otra
 # tanda, no diferencia deliberada). Solo se excusa la AUSENCIA exacta de esa ruta en Django: si Django diera cualquier
 # valor ahí, se compara igual. escenario → {ruta: motivo}.
-_ADMIN = "columna «admin» de la dotación (auditoriaLeer, 9-dic-2026): pendiente, PR #104"
+# La columna «admin» de la dotación ya está portada (tanda 2): las grabaciones de 499358a, que no la traen, se comparan
+# con la regla `admin_de_0b22283` de paridad.REGLAS.
 CAMPOS_DE_VERSION_PENDIENTES: dict = {
     "18_supervision_huella_error": {  # grabado contra RCE-KINE 891edfa; los otros 17, contra 499358a
-        **{f"hojas.MOVIL_USUARIOS[{i}].admin": _ADMIN for i in range(5)},
-        **{f"bajada.dotacion.dotacion[{i}].admin": _ADMIN for i in range(5)},
+        "bajada.leer.reasignados": "`reasignados` de la descarga (svc_movil_unir.gs): pendiente",
+        "bajada.historias.censo[2].residente": "`residente` en el censo de historias: pendiente",
+        "bajada.historias.censo[4].residente": "`residente` en el censo de historias: pendiente",
+    },
+    "19_pase_pautas_auditoria": {  # grabado contra RCE-KINE 0b22283 (tanda 2: pase, pautas y auditoría)
         "bajada.leer.reasignados": "`reasignados` de la descarga (svc_movil_unir.gs): pendiente",
         "bajada.historias.censo[2].residente": "`residente` en el censo de historias: pendiente",
         "bajada.historias.censo[4].residente": "`residente` en el censo de historias: pendiente",
@@ -91,7 +95,9 @@ def errores_de(nombre, parte, client, settings) -> list:
         else:
             g["vistaRce"], o["vistaRce"] = grab["final"]["vistaRce"], final["vistaRce"]
             g["hojas"], o["hojas"] = paridad.json_ralo(g["hojas"]), paridad.json_ralo(paridad.enmascarar(o["hojas"]))
-        errores = _sin_campos_de_version(nombre, paridad.comparar(g, paridad.enmascarar(o), declaradas, paso="final"))
+        o = paridad.enmascarar(o)
+        paridad.admin_de_version(g, o)
+        errores = _sin_campos_de_version(nombre, paridad.comparar(g, o, declaradas, paso="final"))
     return errores
 
 

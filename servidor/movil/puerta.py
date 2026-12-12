@@ -8,7 +8,7 @@ from django.conf import settings
 from rce.api import solo_lectura
 from rce.logica import js
 
-from . import accesos, acciones, avisos, dotacion, ingreso, llaves, registros
+from . import accesos, acciones, auditoria_admin, avisos, dotacion, ingreso, llaves, pases, pautas, registros
 
 # Diferencias deliberadas con svc_movil.gs / webapp.gs (se copian a servidor/LEEME.md).
 DIFERENCIAS = (
@@ -52,7 +52,21 @@ DIFERENCIAS = (
     "login, definirPin y las lecturas siguen. Una sesión abierta en la pantalla del RCE no sirve en el celular.",
     "Con MOVIL_EXIGIR_SESION, entradaHuella y errorCelular exigen `correo` y que sea el de la sesión (también un "
     "`rut` declarado cuenta como autor): nadie anota en la auditoría a nombre de otro. Sin el ajuste, igual que hoy.",
+    "Con RCE_SOLO_LECTURA=1, errorCelular responde OCUPADO_REINTENTAR como en Diego (8e73e64: no está en "
+    "_MOV_ACCIONES_LECTURA); pautaListar y auditoriaLeer siguen (lecturas) y pautaGuardar y pautaAnular se cortan.",
+    "El pase del login (Supervisión, Coordinación y admin) vive en movil.Pase (solo su huella), no en Propiedades; "
+    "un pase de más de 200 caracteres no se busca; cambiar el PIN o emitir un PIN temporal borra los pases del correo "
+    "(en Diego solo supervisionCrearUsuarios); la pantalla del RCE no recibe pase.",
+    "Con MOVIL_EXIGIR_SESION, pautaGuardar, pautaListar, pautaAnular y auditoriaLeer exigen además que el pase sea de "
+    "la persona de la sesión (SESION_INVALIDA). Sin el ajuste, basta el pase, como en Diego.",
+    "pautaGuardar exige una cama entera de 1 a 40 en las pautas con paciente (Diego acepta cualquier parseInt distinto "
+    "de 0); pautaListar entrega la «RUT o CP» solo con KAPTUS_RUT_CELULAR encendido y deja fila en el registro de "
+    "accesos cuando la entrega.",
+    "auditoriaLeer entrega vacío el `detalle` de las filas del RCE (AUDIT_LOG.RESUMEN es columna de identidad: Diego "
+    "deja ahí nombre y RUT en algunas acciones).",
 )
+
+ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")
 
 _IDENTIDAD = ("guardarReferencia", "purgarReferencia")
 _SIN_SESION = ("login", "definirPin")
@@ -61,12 +75,13 @@ TOKEN_INVALIDO = {"ok": False, "error": "TOKEN_INVALIDO"}
 REGISTRO_CERRADO = {"ok": False, "error": "REGISTRO_CERRADO"}
 
 
-def _con_registro(accion: str, cuerpo: dict, ahora: datetime, origen: str, hacer) -> dict:
+def _con_registro(accion: str, cuerpo: dict, ahora: datetime, origen: str, hacer, quien: "str | None" = None) -> dict:
     """Corre una acción que puede entregar nombre o RUT y deja su fila en el registro de accesos (diseño 6.3) antes
-    de devolver la respuesta. Si el registro falla, la excepción sube (ERROR_INTERNO): sin registro no sale nada."""
+    de devolver la respuesta. Si el registro falla, la excepción sube (ERROR_INTERNO): sin registro no sale nada.
+    `quien`, si se da, manda sobre la sesión o el correo declarado (pautaListar: el dueño del pase)."""
     entregados: list = []
     respuesta = hacer(entregados)
-    accesos.registrar(ahora=ahora, quien=accesos.quien(cuerpo, ahora), desde=origen, accion=accion,
+    accesos.registrar(ahora=ahora, quien=quien or accesos.quien(cuerpo, ahora), desde=origen, accion=accion,
                       episodios=entregados)
     return respuesta
 
@@ -97,6 +112,13 @@ def _acciones() -> dict:
         "misCamas": lambda c, a, o: acciones.mis_camas(c.get("correo"), c.get("camas"), a),
         "guardarHistoria": lambda c, a, o: acciones.guardar_historia(c.get("correo"), c.get("cama"),
                                                                      c.get("texto"), a, pid=c.get("pid")),
+        # 📋 Pautas IAAS (svc_pautas.gs) y 🛡️ auditoría (svc_movil_auditoria.gs): además de la llave, el pase.
+        "pautaGuardar": lambda c, a, o: pautas.guardar(c.get("pase"), c.get("registro"), a),
+        "pautaListar": lambda c, a, o: _con_registro(
+            "pautaListar", c, a, o, lambda e: pautas.listar(c.get("pase"), c.get("mes"), a, e),
+            quien=(pases.correo_de(c.get("pase"), a) or "")[:254] or None),
+        "pautaAnular": lambda c, a, o: pautas.anular(c.get("pase"), c.get("id"), a),
+        "auditoriaLeer": lambda c, a, o: auditoria_admin.leer(c.get("pase"), a),
     }
 
 
@@ -146,7 +168,18 @@ def procesar_post(cuerpo, ahora: datetime, origen: str = "") -> dict:
         falta = ingreso.revisar_sesion(cuerpo, ahora)
         if falta:
             return falta
+        if accion in ACCIONES_CON_PASE and _pase_ajeno(cuerpo, ahora):
+            return {"ok": False, "error": "SESION_INVALIDA"}
     return hacer(cuerpo, ahora, origen)
+
+
+def _pase_ajeno(cuerpo: dict, ahora: datetime) -> bool:
+    """Con MOVIL_EXIGIR_SESION: un pase vigente que no es de la persona de la sesión. Un pase que no sirve sigue su
+    camino (la acción responde SESION_PAUTAS o NO_AUTORIZADO, como Diego)."""
+    if not getattr(settings, "MOVIL_EXIGIR_SESION", False):
+        return False
+    dueno = pases.correo_de(cuerpo.get("pase"), ahora)
+    return dueno is not None and dueno != ingreso.sesion_vigente(cuerpo.get("sesion"), ahora)
 
 
 def procesar_get(parametros: dict, ahora: datetime) -> dict:

@@ -250,8 +250,9 @@ export const CAMPOS_POR_MODALIDAD: Readonly<Record<Modalidad, readonly CampoVent
   VALVULA_FONACION: [p("flujo", "O₂ adicional", "L/min"), o("frTotal", "FR", "rpm"), o("pOclusion", "P. vía aérea ocluida (tolera ≤ 12)", "cmH₂O")],
   // Naricera: la FiO2 se estima sola con el flujo (21 + 4 por L/min) y se puede corregir (Manuel, 6-dic-2026).
   O2_NARICERA: [p("flujo", "Flujo O₂", "L/min"), p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm")],
-  O2_MASCARILLA: [p("flujo", "Flujo O₂", "L/min"), o("frTotal", "FR", "rpm")],
-  O2_RESERVORIO: [p("flujo", "Flujo O₂", "L/min"), o("frTotal", "FR", "rpm")],
+  // 8-dic-2026 (Álvaro: «L y FiO2 automático»): también en mascarilla y reservorio la FiO2 se estima con el flujo.
+  O2_MASCARILLA: [p("flujo", "Flujo O₂", "L/min"), p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm")],
+  O2_RESERVORIO: [p("flujo", "Flujo O₂", "L/min"), p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm")],
   O2_VENTURI: [p("fio2", "FiO₂", "%"), o("frTotal", "FR", "rpm")],
   // Aire ambiente: nada programado; se observa la FR (la SpO2 va en la monitorizacion).
   // La FiO2 se muestra y queda en 21 % al elegir el modo (Manuel, 6-dic-2026).
@@ -306,7 +307,7 @@ export const CORTE_FUGA = 0.1;
 // Infusiones: sedoanalgesia y cardiovasculares
 // ---------------------------------------------------------------------------
 
-export type GrupoInfusion = "SEDANTE" | "DVA" | "INOTROPO" | "ANTIARRITMICO" | "BNM";
+export type GrupoInfusion = "SEDANTE" | "DVA" | "INOTROPO" | "ANTIARRITMICO" | "VASODILATADOR" | "BNM";
 
 export interface DefinicionInfusion {
   readonly id: IdInfusion;
@@ -317,7 +318,11 @@ export interface DefinicionInfusion {
    * Extremos del protocolo por escalones (1 y 6). `null` = sin escalones
    * definidos: solo dosis libre.
    */
-  readonly escalones: { readonly primero: number; readonly sexto: number; readonly decimales: number } | null;
+  readonly escalones: {
+    readonly primero: number; readonly sexto: number; readonly decimales: number;
+    /** Los seis escalones escritos uno por uno, cuando la unidad los fijó (Precedex, 9-dic-2026). Manda sobre la interpolación. */
+    readonly tabla?: readonly [number, number, number, number, number, number];
+  } | null;
   /** Semaforo de riesgo hemodinamico (noradrenalina y adrenalina). */
   readonly semaforo: boolean;
   /** false = la unidad aun no esta confirmada por la unidad clinica. */
@@ -343,7 +348,7 @@ export const INFUSIONES: readonly DefinicionInfusion[] = [
   { id: "fentanilo", nombre: "Fentanilo", unidad: "mcg/kg/h", grupo: "SEDANTE", escalones: { primero: 0.6, sexto: 3.6, decimales: 2 }, semaforo: false, unidadConfirmada: true, rapidos: [] },
   { id: "propofol", nombre: "Propofol", unidad: "mg/kg/h", grupo: "SEDANTE", escalones: { primero: 0.5, sexto: 3.0, decimales: 2 }, semaforo: false, unidadConfirmada: true, rapidos: [] },
   { id: "midazolam", nombre: "Midazolam", unidad: "mg/kg/h", grupo: "SEDANTE", escalones: { primero: 0.01, sexto: 0.06, decimales: 3 }, sobreEscalones: { paso: 0.01, max: 0.5 }, semaforo: false, unidadConfirmada: true, rapidos: [] },
-  { id: "dexmedetomidina", nombre: "Precedex", unidad: "mcg/kg/h", grupo: "SEDANTE", escalones: { primero: 0.2, sexto: 1.5, decimales: 2 }, semaforo: false, unidadConfirmada: true, rapidos: [] },
+  { id: "dexmedetomidina", nombre: "Precedex", unidad: "mcg/kg/h", grupo: "SEDANTE", escalones: { primero: 0.2, sexto: 1.5, decimales: 2, tabla: [0.2, 0.5, 0.8, 1.0, 1.2, 1.5] }, semaforo: false, unidadConfirmada: true, rapidos: [] },
   { id: "lorazepam", nombre: "Lorazepam", unidad: "mg/h", grupo: "SEDANTE", escalones: null, semaforo: false, unidadConfirmada: true, rapidos: [], paso: 0.5 },
   { id: "noradrenalina", nombre: "Noradrenalina", unidad: "mcg/kg/min", grupo: "DVA", escalones: null, semaforo: true, unidadConfirmada: true, rapidos: [0.05, 0.1, 0.2, 0.3], paso: 0.01 },
   { id: "adrenalina", nombre: "Adrenalina", unidad: "mcg/kg/min", grupo: "DVA", escalones: null, semaforo: true, unidadConfirmada: true, rapidos: [0.05, 0.1, 0.2, 0.3], paso: 0.01 },
@@ -353,6 +358,9 @@ export const INFUSIONES: readonly DefinicionInfusion[] = [
   { id: "milrinona", nombre: "Milrinona", unidad: "mcg/kg/min", grupo: "INOTROPO", escalones: null, semaforo: false, unidadConfirmada: true, rapidos: [], paso: 0.125 },
   /** La unidad (mg/h) es una suposicion: la unidad clinica aun no la confirma. */
   { id: "amiodarona", nombre: "Amiodarona", unidad: "mg/h", grupo: "ANTIARRITMICO", escalones: null, semaforo: false, unidadConfirmada: false, rapidos: [], paso: 5 },
+  /** 9-dic-2026 (Diego: «falta la nitroglicerina como vasodilatador»). En adultos se titula en mcg/min: parte en 5,
+   *  sube de a 5 hasta 20 y después de a 10 (máximo habitual 200). Unidad POR CONFIRMAR con la unidad. */
+  { id: "nitroglicerina", nombre: "Nitroglicerina", unidad: "mcg/min", grupo: "VASODILATADOR", escalones: null, semaforo: false, unidadConfirmada: false, rapidos: [5, 10, 20, 50, 100], paso: 5 },
   /** Bloqueo neuromuscular en infusion. Unidades habituales, POR CONFIRMAR con la unidad. */
   { id: "rocuronio", nombre: "Rocuronio", unidad: "mg/kg/h", grupo: "BNM", escalones: null, semaforo: false, unidadConfirmada: false, rapidos: [], paso: 0.1 },
   { id: "vecuronio", nombre: "Vecuronio", unidad: "mcg/kg/min", grupo: "BNM", escalones: null, semaforo: false, unidadConfirmada: false, rapidos: [], paso: 0.1 },
@@ -735,4 +743,25 @@ export function textoEdad(rango: RangoEdad | null): string {
 /** En la estacion, con la identidad a la vista, la edad exacta; sin ella, el rango. */
 export function textoEdadPaciente(rango: RangoEdad | null, edadExacta: number | null | undefined): string {
   return edadExacta ? `${edadExacta} años` : textoEdad(rango);
+}
+
+/**
+ * Motivos para anular un registro (Diego, 10-dic-2026: «la anulación de eventos se hace con un motivo y eso hay
+ * que dejarlo tipificado»). La MISMA lista en el celular, en el ✖ del PC y en «anular evento» del formulario.
+ * «Otro» exige escribir el motivo.
+ */
+export const MOTIVOS_ANULACION: readonly string[] = [
+  "Error de digitación",
+  "Paciente equivocado",
+  "Duplicado",
+  "No ocurrió (anotado por adelantado)",
+  "Otro"
+];
+
+/** El motivo que se guarda: el de la lista, u «Otro: …» con el texto. `null` si falta algo. */
+export function motivoAnulacion(elegido: string, texto: string): string | null {
+  if (!MOTIVOS_ANULACION.includes(elegido)) return null;
+  if (elegido !== "Otro") return elegido;
+  const t = texto.trim();
+  return t.length >= 4 ? `Otro: ${t}`.slice(0, 200) : null;
 }

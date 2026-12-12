@@ -97,12 +97,13 @@ const bloqueFase = (ep: Episodio): string => oracion(ep.faseClinica ?? "");
 
 const VIGILIA: Readonly<Record<string, string>> = { VIGIL_ALERTA: "vigil", SOMNOLIENTO: "somnoliento", ESTUPOROSO: "estuporoso", COMA: "en coma" };
 
-/** «sedoanalgesia con fentanilo 1,2 mcg/kg/h y propofol 2 mg/kg/h, SAS 3» o «sin sedoanalgesia, vigil». */
+/** «sedado con fentanilo 1,2 mcg/kg/h y propofol 2 mg/kg/h, SAS 3» o «sin sedoanalgesia, vigil». */
 function textoSedacion(c: Control): string {
   if (sedoanalgesiaActiva(c.infusiones)) {
     const sed = infusionesActivas(c.infusiones, "SEDANTE").map((a) => `${a.nombre.toLowerCase()} ${coma(a.dosis, 3)} ${a.unidad}`);
     const bnm = infusionesActivas(c.infusiones, "BNM").map((a) => `${a.nombre.toLowerCase()} ${coma(a.dosis, 3)} ${a.unidad}`);
-    return [`sedoanalgesia con ${enumerar(sed)}`, c.sas !== null ? `SAS ${c.sas}` : "", bnm.length ? `bajo BNM con ${enumerar(bnm)}` : ""].filter(Boolean).join(", ");
+    // 9-dic-2026 (Diego: «sedado con fentanilo tanto y propofol tanto, para SAS tanto»).
+    return [`sedado con ${enumerar(sed)}`, c.sas !== null ? `SAS ${c.sas}` : "", bnm.length ? `bajo BNM con ${enumerar(bnm)}` : ""].filter(Boolean).join(", ");
   }
   const v = c.vigilia ? VIGILIA[c.vigilia] : "";
   return ["sin sedoanalgesia", v ?? ""].filter(Boolean).join(", ");
@@ -120,17 +121,23 @@ function textoGcs(c: Control, pbw: number): string {
   return [gcs + bajoSed, s5q].filter(Boolean).join(", ");
 }
 
+/** Antiarrítmicos y vasodilatadores en bomba (el BNM va con la sedación). */
+const otrasEnBic = (c: Control) => [...infusionesActivas(c.infusiones, "ANTIARRITMICO"), ...infusionesActivas(c.infusiones, "VASODILATADOR")];
+
 const dvaDe = (c: Control) => [...infusionesActivas(c.infusiones, "DVA"), ...infusionesActivas(c.infusiones, "INOTROPO")];
 
 function textoHemodinamia(c: Control, pbw: number): string {
   const d = calcularDerivados(c, pbw);
   const dva = dvaDe(c).map((a) => `${a.nombre.toLowerCase()} ${coma(a.dosis, 3)} ${a.unidad}`);
-  const hdn = dva.length ? `HDN c/DVA: ${enumerar(dva)}` : "HDN s/DVA";
+  // 9-dic-2026 (Diego): las drogas con su dosis y sin decir «droga vasoactiva» (el nombre ya lo dice);
+  // las demás bombas, «en BIC a» su dosis: «Nitroglicerina en BIC a 20 mcg/min».
+  const hdn = dva.length ? `HDN con ${enumerar(dva)}` : "HDN s/DVA";
+  const bic = otrasEnBic(c).map((a) => `${a.nombre.toLowerCase()} en BIC a ${coma(a.dosis, 3)} ${a.unidad}`);
   const signos = [
     c.fc !== null ? `FC ${c.fc} lpm` : "",
     c.pas !== null && c.pad !== null ? `PA ${c.pas}/${c.pad} mmHg${d.pam !== null ? ` (PAM ${d.pam} mmHg)` : ""}` : ""
   ].filter(Boolean);
-  return [oracion(hdn), signos.length ? oracion(signos.join(", ")) : ""].filter(Boolean).join(" ");
+  return [oracion(hdn), bic.length ? oracion(enumerar(bic)) : "", signos.length ? oracion(signos.join(", ")) : ""].filter(Boolean).join(" ");
 }
 
 function textoNeuro(c: Control, pbw: number): string {

@@ -124,6 +124,8 @@ function procesarPost(cuerpo) {
     ? tokenEstacionValido(cuerpo.token)
     : tokenValido(cuerpo.token);
   if (!autorizado) return { ok: false, error: "TOKEN_INVALIDO" };
+  var mudado = servidorMudado_();
+  if (mudado) return mudado;
 
   switch (cuerpo.accion) {
     case "guardarReferencia":
@@ -169,9 +171,41 @@ function procesarGet(p) {
     return { ok: true, referencias: leerHoja(HOJAS.REFERENCIA, "") };
   }
   if (!tokenValido(p.token)) return { ok: false, error: "TOKEN_INVALIDO" };
+  var mudado = servidorMudado_();
+  if (mudado) return mudado;
   if (p.recurso === "dotacion") return { ok: true, dotacion: leerDotacion() };
   // `desde` es un ISO 8601; permite sincronia incremental en vez de leer todo.
   return leer(p.desde || "");
+}
+
+// ---------------------------------------------------------------------------
+// Baja de este servidor (8-dic-2026, Diego: «demoslo de baja… que ofrezca ahí mismo instalar el nuevo»)
+// ---------------------------------------------------------------------------
+// Desde el 5-dic el servidor del celular vive dentro del RCE. Mientras un celular siga con esta dirección, sus
+// registros quedan aquí y los colegas no los ven. Con la Propiedad del script MUDADO_A puesta (el «enlace para
+// celulares» completo del servidor nuevo, …#config?u=…&a=…), este servidor ya no guarda ni entrega nada: a cada
+// celular con la llave vigente le responde SERVIDOR_MUDADO con ese enlace, y la app ofrece «Cambiar ahora». Lo que
+// el celular tenía sin subir se queda en su cola y sale hacia el servidor nuevo.
+// La dirección y la llave NO van en el código (el repositorio es público): solo en la Propiedad.
+// Cómo: Configuración del proyecto (engranaje) → Propiedades del script → Agregar → MUDADO_A = el enlace. Guardar.
+// Para deshacer, borrar la Propiedad. `verBajaDelServidor()` dice en qué estado está.
+
+function servidorMudado_() {
+  var enlace = PropertiesService.getScriptProperties().getProperty("MUDADO_A") || "";
+  if (!enlace) return null;
+  return { ok: false, error: "SERVIDOR_MUDADO", enlace: enlace };
+}
+
+function verBajaDelServidor() {
+  var enlace = PropertiesService.getScriptProperties().getProperty("MUDADO_A") || "";
+  if (!enlace) {
+    Logger.log("Este servidor SIGUE ACTIVO: guarda y entrega registros. Para darlo de baja, agrega la Propiedad del script MUDADO_A con el enlace para celulares del servidor nuevo.");
+    return;
+  }
+  var bien = enlace.indexOf("#config?") >= 0 && enlace.indexOf("u=") >= 0 && enlace.indexOf("a=") >= 0;
+  Logger.log(bien
+    ? "DADO DE BAJA: ya no guarda nada. Cada celular que llegue aquí recibe el aviso para cambiarse al servidor nuevo."
+    : "OJO: MUDADO_A está puesta pero no parece un enlace para celulares (debe traer #config?u=…&a=…). Los celulares quedarían sin poder cambiarse solos: corrígela.");
 }
 
 function respuesta(obj) {
@@ -565,7 +599,8 @@ function autorSoloLectura_(cuerpo) {
   var medicos = {};
   var d = [];
   try { d = leerDotacion(); } catch (e) { d = []; }
-  for (var i = 0; i < d.length; i++) if (d[i].rol.indexOf("MED") === 0 || d[i].rol.indexOf("MÉD") === 0) medicos[d[i].correo] = true;
+  // 9-dic-2026: Supervisión (enfermería) también mira el registro y tampoco ingresa, identifica ni mueve equipos.
+  for (var i = 0; i < d.length; i++) if (d[i].rol.indexOf("MED") === 0 || d[i].rol.indexOf("MÉD") === 0 || d[i].rol.indexOf("SUPERV") === 0) medicos[d[i].correo] = true;
   var tablas = ["episodios", "controles", "eventos", "apk"];
   for (var t = 0; t < tablas.length; t++) {
     var filas = cuerpo[tablas[t]] || [];
@@ -598,17 +633,24 @@ function rechazoPorPerfil_(cuerpo) {
   var medicos = {};
   var d = [];
   try { d = leerDotacion(); } catch (e) { d = []; }
-  for (var i = 0; i < d.length; i++) if (d[i].rol.indexOf("MED") === 0 || d[i].rol.indexOf("MÉD") === 0) medicos[d[i].correo] = true;
+  // 9-dic-2026: Supervisión (enfermería) abre el registro para MIRARLO. No sube nada clínico: ni lo del médico
+  // (historia, escalas) ni lo de kinesiología. Sus pautas IAAS viajan por otra acción y no pasan por aquí.
+  var soloMiran = {};
+  for (var i = 0; i < d.length; i++) {
+    if (d[i].rol.indexOf("MED") === 0 || d[i].rol.indexOf("MÉD") === 0) medicos[d[i].correo] = true;
+    if (d[i].rol.indexOf("SUPERV") === 0) soloMiran[d[i].correo] = true;
+  }
   var autorDe = function (f) { return normalizarCorreo(f.rutAutor || f.rutTitular || f.autor || ""); };
   var tablas = ["episodios", "controles", "apk"];
   for (var t = 0; t < tablas.length; t++) {
     var filas = cuerpo[tablas[t]] || [];
-    for (var j = 0; j < filas.length; j++) { var a = autorDe(filas[j] || {}); if (a && medicos[a]) return { error: "SOLO_LECTURA", autor: a, detalle: tablas[t] }; }
+    for (var j = 0; j < filas.length; j++) { var a = autorDe(filas[j] || {}); if (a && (medicos[a] || soloMiran[a])) return { error: "SOLO_LECTURA", autor: a, detalle: tablas[t] }; }
   }
   var evs = cuerpo.eventos || [];
   for (var k = 0; k < evs.length; k++) {
     var ev = evs[k] || {};
     var au = autorDe(ev);
+    if (au && soloMiran[au]) return { error: "SOLO_LECTURA", autor: au, detalle: String(ev.tipo || "") };
     var soloMed = esSoloMedico_(ev);
     if (au && medicos[au] && !soloMed) return { error: "SOLO_LECTURA", autor: au, detalle: String(ev.tipo || "") };
     if (soloMed && !(au && medicos[au]) && String(ev.registradoEn || "") >= CORTE_SOLO_MEDICO) return { error: "SOLO_MEDICO", autor: au, detalle: String(ev.tipo || "") + " " + String(ev.escala || "") };
@@ -617,6 +659,7 @@ function rechazoPorPerfil_(cuerpo) {
   for (var q = 0; q < rce.length; q++) {
     var it = rce[q] || {};
     var ar = normalizarCorreo(it.autor || "");
+    if (ar && soloMiran[ar]) return { error: "SOLO_LECTURA", autor: ar, detalle: "paraRce " + String(it.evento || it.tipo || "") };
     if (ar && medicos[ar] && String(it.evento || "") !== "EVALUACION") return { error: "SOLO_LECTURA", autor: ar, detalle: "paraRce " + String(it.evento || it.tipo || "") };
   }
   return null;

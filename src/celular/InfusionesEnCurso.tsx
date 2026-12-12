@@ -5,10 +5,9 @@
  */
 
 import { ChevronDown, ChevronUp, X } from "lucide-react";
-import { INFUSIONES, escalonesDe, iniciarInfusion, medicionDe, semaforoCatecolamina, suspenderInfusion, textoEscalon, titularDosis, titularPorEscalon } from "@core/index";
+import { INFUSIONES, escalonesDe, iniciarInfusion, medicionDe, suspenderInfusion, textoEscalon, titularDosis, titularPorEscalon } from "@core/index";
 import type { DefinicionInfusion, GrupoInfusion, IdInfusion } from "@core/index";
 import { useApp } from "../app/store";
-import { Pildora } from "./componentes";
 import type { ContextoCama } from "./contextoCama";
 import { opcionesNumericas, useFranja } from "./franja";
 import { casillaNumerica } from "./TecladoPropio";
@@ -18,6 +17,7 @@ const GRUPOS: readonly (readonly [GrupoInfusion, string])[] = [
   ["DVA", "Drogas vasoactivas"],
   ["INOTROPO", "Inotrópicos"],
   ["ANTIARRITMICO", "Antiarrítmicos"],
+  ["VASODILATADOR", "Vasodilatadores"],
   ["BNM", "Bloqueo neuromuscular"]
 ];
 
@@ -52,7 +52,7 @@ function Fila({ ctx, def }: { ctx: ContextoCama; def: DefinicionInfusion }) {
 
   const d = medicionDe(x.dosis);
   const esc = conEscalera ? textoEscalon(def.id, d) : "";
-  const semaforo = def.semaforo && d !== null ? semaforoCatecolamina(d) : "SIN_DVA";
+  // 9-dic-2026 (Diego): «no quiero que aparezca dosis media, alta, baja; solo la dosis numérica».
 
   return (
     <div className="inf-fila" aria-label={def.nombre}>
@@ -62,7 +62,6 @@ function Fila({ ctx, def }: { ctx: ContextoCama; def: DefinicionInfusion }) {
         <span className="inf-ayuda">
           {previa ? `antes ${previa.dosis}` : "nueva"}
           {esc ? ` · ${esc}` : ""}
-          {semaforo !== "SIN_DVA" && <> · <Pildora tipo={semaforo === "BAJA" ? "good" : semaforo === "MEDIA" ? "warn" : "crit"}>DVA {semaforo.toLowerCase()}</Pildora></>}
         </span>
       </div>
       <div className="inf-dosis">

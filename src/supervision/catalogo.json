@@ -1,0 +1,4062 @@
+{
+ "version": "PCIAAS v0.6",
+ "fuente": "Pautas de supervisión PCIAAS V 0.6 (Hospital San Pablo de Coquimbo), vigencia mayo 2029",
+ "ancho": 612,
+ "alto": 792,
+ "pautas": [
+  {
+   "pagina": 5,
+   "numero": 1,
+   "grupo": "PRECAUCIONES ESTÁNDAR",
+   "titulo": [
+    "1. PAUTA DE SUPERVISIÓN PRECAUCIONES ESTÁNDAR:",
+    "“5 MOMENTOS DE HIGIENIZACIÓN DE MANOS”."
+   ],
+   "instrucciones": "Objetivo: Disminuir la flora transitoria de las manos del personal. *Marque Si o No, según cumple o no el aspecto observado, si no aplica durante la observación, marque N/A.",
+   "nObs": 4,
+   "opciones": [
+    "S",
+    "N",
+    "NA"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 159.38,
+     "x1": 187.94
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 194.93,
+     "x1": 223.37
+    },
+    {
+     "obs": 0,
+     "op": "NA",
+     "x0": 230.33,
+     "x1": 259.01
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 265.97,
+     "x1": 287.33
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 294.29,
+     "x1": 322.85
+    },
+    {
+     "obs": 1,
+     "op": "NA",
+     "x0": 329.83,
+     "x1": 358.39
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 365.47,
+     "x1": 393.91
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 400.87,
+     "x1": 429.43
+    },
+    {
+     "obs": 2,
+     "op": "NA",
+     "x0": 436.39,
+     "x1": 464.97
+    },
+    {
+     "obs": 3,
+     "op": "S",
+     "x0": 471.94,
+     "x1": 500.5
+    },
+    {
+     "obs": 3,
+     "op": "N",
+     "x0": 507.46,
+     "x1": 528.82
+    },
+    {
+     "obs": 3,
+     "op": "NA",
+     "x0": 535.78,
+     "x1": 556.54
+    }
+   ],
+   "obsX": [
+    [
+     159.38,
+     259.01
+    ],
+    [
+     265.97,
+     358.39
+    ],
+    [
+     365.47,
+     464.97
+    ],
+    [
+     471.94,
+     556.54
+    ]
+   ],
+   "campos": [
+    {
+     "id": "supervisado",
+     "etiqueta": "Iniciales supervisado",
+     "y0": 226.0,
+     "y1": 247.5
+    },
+    {
+     "id": "estamento",
+     "etiqueta": "Estamento",
+     "y0": 247.5,
+     "y1": 269.21
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 269.21,
+     "y1": 290.86
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO – MOMENTO 1",
+     "y0": 290.86,
+     "y1": 304.49
+    },
+    {
+     "t": "REQUISITO - MOMENTO 2",
+     "y0": 344.53,
+     "y1": 357.89
+    },
+    {
+     "t": "REQUISITO - MOMENTO 3",
+     "y0": 409.89,
+     "y1": 423.29
+    },
+    {
+     "t": "REQUISITO - MOMENTO 4",
+     "y0": 463.35,
+     "y1": 476.71
+    },
+    {
+     "t": "REQUISITO - MOMENTO 5",
+     "y0": 516.51,
+     "y1": 529.75
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "Se higieniza las manos antes del contacto directo con el paciente.",
+     "y0": 304.49,
+     "y1": 344.53,
+     "seccion": "REQUISITO – MOMENTO 1"
+    },
+    {
+     "texto": "Se higieniza las manos antes de realizar un procedimiento con técnica aséptica.",
+     "y0": 357.89,
+     "y1": 409.89,
+     "seccion": "REQUISITO - MOMENTO 2"
+    },
+    {
+     "texto": "Se higieniza las manos después de exponerse a fluidos corporales.",
+     "y0": 423.29,
+     "y1": 463.35,
+     "seccion": "REQUISITO - MOMENTO 3"
+    },
+    {
+     "texto": "Se higieniza las manos después de tener contacto con el paciente.",
+     "y0": 476.71,
+     "y1": 516.51,
+     "seccion": "REQUISITO - MOMENTO 4"
+    },
+    {
+     "texto": "Se higieniza las manos después de estar en contacto con el entorno del paciente.",
+     "y0": 529.75,
+     "y1": 581.47,
+     "seccion": "REQUISITO - MOMENTO 5"
+    }
+   ],
+   "cumple": {
+    "y0": 581.47,
+    "y1": 604.18
+   },
+   "servicio": {
+    "x": 158.54,
+    "y": 183.87
+   },
+   "supervisor": {
+    "x": 378.17,
+    "y": 183.87
+   },
+   "resumen": {
+    "x0": 248.21,
+    "x1": 318.97,
+    "filas": [
+     [
+      623.3,
+      640.3
+     ],
+     [
+      640.3,
+      657.22
+     ],
+     [
+      657.22,
+      674.26
+     ],
+     [
+      674.26,
+      691.14
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    43.75,
+    225.84,
+    560.0,
+    604.18
+   ]
+  },
+  {
+   "pagina": 6,
+   "numero": 2,
+   "grupo": "PRECAUCIONES ESTÁNDAR",
+   "titulo": [
+    "2. PAUTA DE SUPERVISIÓN PRECAUCIONES ESTÁNDAR:",
+    "“TÉCNICA HIGIENE DE MANOS CLÍNICO”"
+   ],
+   "instrucciones": "Objetivo: Disminuir la flora transitoria de las manos del personal. *Marque Si o No, según cumple o no el aspecto observado.",
+   "nObs": 4,
+   "opciones": [
+    "S",
+    "N"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 188.06,
+     "x1": 230.56
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 237.65,
+     "x1": 280.25
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 287.33,
+     "x1": 330.07
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 337.03,
+     "x1": 365.47
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 372.55,
+     "x1": 415.27
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 422.23,
+     "x1": 464.97
+    },
+    {
+     "obs": 3,
+     "op": "S",
+     "x0": 471.94,
+     "x1": 514.66
+    },
+    {
+     "obs": 3,
+     "op": "N",
+     "x0": 521.62,
+     "x1": 556.66
+    }
+   ],
+   "obsX": [
+    [
+     188.06,
+     280.25
+    ],
+    [
+     287.33,
+     365.47
+    ],
+    [
+     372.55,
+     464.97
+    ],
+    [
+     471.94,
+     556.66
+    ]
+   ],
+   "campos": [
+    {
+     "id": "supervisado",
+     "etiqueta": "Iniciales supervisado",
+     "y0": 240.61,
+     "y1": 262.13
+    },
+    {
+     "id": "estamento",
+     "etiqueta": "Estamento",
+     "y0": 262.13,
+     "y1": 283.85
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 283.85,
+     "y1": 305.47
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 305.47,
+     "y1": 319.13
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "Manos y muñecas deben estar libres de cualquier accesorio: joyas, relojes, uñas artificiales y esmalte.",
+     "y0": 319.13,
+     "y1": 370.85
+    },
+    {
+     "texto": "Las mangas del vestuario se encuentran sobre el codo.",
+     "y0": 370.85,
+     "y1": 399.41
+    },
+    {
+     "texto": "Moja sus manos con agua corriente antes de aplicar el jabón.",
+     "y0": 399.41,
+     "y1": 436.15
+    },
+    {
+     "texto": "Jabona sus manos y muñecas durante 40 o 60 segundos.",
+     "y0": 436.15,
+     "y1": 466.87
+    },
+    {
+     "texto": "Fricciona manos, muñecas y espacios interdigitales con jabón.",
+     "y0": 466.87,
+     "y1": 503.59
+    },
+    {
+     "texto": "Se enjuaga con abundante agua retirando el jabón.",
+     "y0": 503.59,
+     "y1": 528.43
+    },
+    {
+     "texto": "Se seca las manos con toalla desechable.",
+     "y0": 528.43,
+     "y1": 554.11
+    },
+    {
+     "texto": "Cierra la llave sin contaminar las manos.",
+     "y0": 554.11,
+     "y1": 579.91
+    }
+   ],
+   "cumple": {
+    "y0": 579.91,
+    "y1": 603.22
+   },
+   "servicio": {
+    "x": 161.18,
+    "y": 198.51
+   },
+   "supervisor": {
+    "x": 371.44,
+    "y": 198.51
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      616.22,
+      633.22
+     ],
+     [
+      633.22,
+      650.14
+     ],
+     [
+      650.14,
+      667.18
+     ],
+     [
+      667.18,
+      684.06
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    49.87,
+    240.56,
+    559.67,
+    603.22
+   ]
+  },
+  {
+   "pagina": 8,
+   "numero": 4,
+   "grupo": "PRECAUCIONES ESTÁNDAR",
+   "titulo": [
+    "4. PAUTA DE SUPERVISIÓN PRECAUCIONES ESTÁNDAR:",
+    "“MANEJO DE MATERIAL CORTOPUNZANTE”"
+   ],
+   "instrucciones": "Objetivo: Prevenir el riesgo de accidente laboral por exposición a material corto punzante y fluidos de riesgo. *Marque Si o No, según cumple o no el aspecto observado, si no aplica durante la observación, marque N/A.",
+   "nObs": 4,
+   "opciones": [
+    "S",
+    "N",
+    "NA"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 166.58,
+     "x1": 188.18
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 195.29,
+     "x1": 219.29
+    },
+    {
+     "obs": 0,
+     "op": "NA",
+     "x0": 226.25,
+     "x1": 252.41
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 259.37,
+     "x1": 280.73
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 287.69,
+     "x1": 315.89
+    },
+    {
+     "obs": 1,
+     "op": "NA",
+     "x0": 322.97,
+     "x1": 351.43
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 358.51,
+     "x1": 380.23
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 387.31,
+     "x1": 415.27
+    },
+    {
+     "obs": 2,
+     "op": "NA",
+     "x0": 422.23,
+     "x1": 450.67
+    },
+    {
+     "obs": 3,
+     "op": "S",
+     "x0": 457.63,
+     "x1": 486.21
+    },
+    {
+     "obs": 3,
+     "op": "N",
+     "x0": 493.18,
+     "x1": 521.62
+    },
+    {
+     "obs": 3,
+     "op": "NA",
+     "x0": 528.58,
+     "x1": 556.66
+    }
+   ],
+   "obsX": [
+    [
+     166.58,
+     252.41
+    ],
+    [
+     259.37,
+     351.43
+    ],
+    [
+     358.51,
+     450.67
+    ],
+    [
+     457.63,
+     556.66
+    ]
+   ],
+   "campos": [
+    {
+     "id": "supervisado",
+     "etiqueta": "Iniciales supervisado",
+     "y0": 243.88,
+     "y1": 265.41
+    },
+    {
+     "id": "estamento",
+     "etiqueta": "Estamento",
+     "y0": 265.41,
+     "y1": 287.09
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 287.09,
+     "y1": 308.52
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 308.52,
+     "y1": 321.89
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "Utiliza guantes durante manejo de material corto punzante.",
+     "y0": 321.89,
+     "y1": 361.01
+    },
+    {
+     "texto": "La caja de corto punzante se encuentra próxima al sitio de uso.",
+     "y0": 361.01,
+     "y1": 397.73
+    },
+    {
+     "texto": "Elimina aguja sin re encapsular.",
+     "y0": 397.73,
+     "y1": 422.57
+    },
+    {
+     "texto": "Utiliza pinza para desmontar material corto punzante.",
+     "y0": 422.57,
+     "y1": 458.71
+    }
+   ],
+   "cumple": {
+    "y0": 458.71,
+    "y1": 479.95
+   },
+   "servicio": {
+    "x": 162.14,
+    "y": 201.75
+   },
+   "supervisor": {
+    "x": 402.65,
+    "y": 201.75
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      503.51,
+      520.39
+     ],
+     [
+      520.39,
+      537.43
+     ],
+     [
+      537.43,
+      554.35
+     ],
+     [
+      554.35,
+      571.35
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    49.92,
+    243.72,
+    559.94,
+    479.95
+   ]
+  },
+  {
+   "pagina": 9,
+   "numero": 5,
+   "grupo": "PRECAUCIONES ESTÁNDAR",
+   "titulo": [
+    "5. PAUTA DE SUPERVISIÓN PRECAUCIONES ESTÁNDAR: “INSTALACIÓN EPP”"
+   ],
+   "instrucciones": "Objetivo: Evaluar la correcta instalación de EPP. *Marque Si o No, según cumple o no el aspecto observado, si no aplica durante la observación, marque N/A.",
+   "nObs": 4,
+   "opciones": [
+    "S",
+    "N",
+    "NA"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 161.06,
+     "x1": 186.02
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 196.85,
+     "x1": 221.45
+    },
+    {
+     "obs": 0,
+     "op": "NA",
+     "x0": 232.25,
+     "x1": 256.85
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 267.65,
+     "x1": 292.25
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 303.05,
+     "x1": 327.79
+    },
+    {
+     "obs": 1,
+     "op": "NA",
+     "x0": 338.59,
+     "x1": 356.23
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 366.91,
+     "x1": 391.63
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 402.43,
+     "x1": 427.03
+    },
+    {
+     "obs": 2,
+     "op": "NA",
+     "x0": 437.83,
+     "x1": 455.35
+    },
+    {
+     "obs": 3,
+     "op": "S",
+     "x0": 466.18,
+     "x1": 490.9
+    },
+    {
+     "obs": 3,
+     "op": "N",
+     "x0": 501.7,
+     "x1": 526.3
+    },
+    {
+     "obs": 3,
+     "op": "NA",
+     "x0": 537.1,
+     "x1": 554.62
+    }
+   ],
+   "obsX": [
+    [
+     161.06,
+     256.85
+    ],
+    [
+     267.65,
+     356.23
+    ],
+    [
+     366.91,
+     455.35
+    ],
+    [
+     466.18,
+     554.62
+    ]
+   ],
+   "campos": [
+    {
+     "id": "supervisado",
+     "etiqueta": "Iniciales supervisado",
+     "y0": 234.73,
+     "y1": 255.81
+    },
+    {
+     "id": "estamento",
+     "etiqueta": "Estamento",
+     "y0": 255.81,
+     "y1": 277.01
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 277.01,
+     "y1": 298.25
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 298.25,
+     "y1": 308.93
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "Se higieniza las manos antes de la instalación de EPP.",
+     "y0": 308.93,
+     "y1": 345.29
+    },
+    {
+     "texto": "Instala delantal manga larga, asegura que cubra completamente el torso y quede firmemente fijada.",
+     "y0": 345.29,
+     "y1": 393.41
+    },
+    {
+     "texto": "Instala Mascarilla: Cubre nariz, boca y bello facial, es manipulada por las tiras y moldea la nariz.",
+     "y0": 393.41,
+     "y1": 441.55
+    },
+    {
+     "texto": "Instala Protección ocular.",
+     "y0": 441.55,
+     "y1": 465.79
+    },
+    {
+     "texto": "Instala Guantes por encima del puño.",
+     "y0": 465.79,
+     "y1": 502.15
+    }
+   ],
+   "cumple": {
+    "y0": 502.15,
+    "y1": 523.17
+   },
+   "servicio": {
+    "x": 162.14,
+    "y": 192.99
+   },
+   "supervisor": {
+    "x": 402.65,
+    "y": 192.99
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      553.67,
+      570.55
+     ],
+     [
+      570.55,
+      587.59
+     ],
+     [
+      587.59,
+      604.54
+     ],
+     [
+      604.54,
+      621.54
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    42.53,
+    234.66,
+    560.01,
+    523.25
+   ]
+  },
+  {
+   "pagina": 10,
+   "numero": 6,
+   "grupo": "PRECAUCIONES ESTÁNDAR",
+   "titulo": [
+    "6. PAUTA DE SUPERVISIÓN PRECAUCIONES ESTÁNDAR: “RETIRO EPP”"
+   ],
+   "instrucciones": "Objetivo: Evaluar el correcto retiro de EPP. *Marque Si o No, según cumple o no el aspecto observado, si no aplica durante la observación, marque N/A.",
+   "nObs": 4,
+   "opciones": [
+    "S",
+    "N",
+    "NA"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 175.58,
+     "x1": 193.1
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 203.93,
+     "x1": 221.45
+    },
+    {
+     "obs": 0,
+     "op": "NA",
+     "x0": 232.25,
+     "x1": 256.85
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 267.65,
+     "x1": 292.37
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 303.17,
+     "x1": 327.91
+    },
+    {
+     "obs": 1,
+     "op": "NA",
+     "x0": 338.71,
+     "x1": 356.47
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 367.27,
+     "x1": 391.87
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 402.67,
+     "x1": 420.19
+    },
+    {
+     "obs": 2,
+     "op": "NA",
+     "x0": 430.99,
+     "x1": 455.71
+    },
+    {
+     "obs": 3,
+     "op": "S",
+     "x0": 466.54,
+     "x1": 491.26
+    },
+    {
+     "obs": 3,
+     "op": "N",
+     "x0": 502.06,
+     "x1": 526.78
+    },
+    {
+     "obs": 3,
+     "op": "NA",
+     "x0": 537.58,
+     "x1": 554.74
+    }
+   ],
+   "obsX": [
+    [
+     175.58,
+     256.85
+    ],
+    [
+     267.65,
+     356.47
+    ],
+    [
+     367.27,
+     455.71
+    ],
+    [
+     466.54,
+     554.74
+    ]
+   ],
+   "campos": [
+    {
+     "id": "supervisado",
+     "etiqueta": "Iniciales del supervisado",
+     "y0": 226.68,
+     "y1": 247.74
+    },
+    {
+     "id": "estamento",
+     "etiqueta": "Estamento",
+     "y0": 247.74,
+     "y1": 268.97
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 268.97,
+     "y1": 290.21
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 290.21,
+     "y1": 300.89
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "Retira delantal manga larga traccionando firmemente desde el centro y el cuello hasta que esta se rompa.",
+     "y0": 300.89,
+     "y1": 349.13
+    },
+    {
+     "texto": "Envuelve evitando que la parte contaminada haga contacto con su ropa.",
+     "y0": 349.13,
+     "y1": 385.37
+    },
+    {
+     "texto": "Evita tocar las superficies mientras se retira los EPP.",
+     "y0": 385.37,
+     "y1": 409.61
+    },
+    {
+     "texto": "Retira los guantes manipulándolos por la cara interna, envolviendo éstos con el delantal.",
+     "y0": 409.61,
+     "y1": 457.75
+    },
+    {
+     "texto": "Elimina EPP en contenedor de basura.",
+     "y0": 457.75,
+     "y1": 482.11
+    },
+    {
+     "texto": "Realiza higiene de manos.",
+     "y0": 482.11,
+     "y1": 506.35
+    },
+    {
+     "texto": "Retira protección ocular y mascarilla, tomado esta por las tiras de sujeción, no toca en ningún momento cara anterior de la mascarilla",
+     "y0": 506.35,
+     "y1": 566.35
+    },
+    {
+     "texto": "Realiza higiene de manos.",
+     "y0": 566.35,
+     "y1": 590.83
+    }
+   ],
+   "cumple": {
+    "y0": 590.83,
+    "y1": 611.83
+   },
+   "servicio": {
+    "x": 162.14,
+    "y": 183.75
+   },
+   "supervisor": {
+    "x": 402.65,
+    "y": 183.75
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      633.14,
+      650.14
+     ],
+     [
+      650.14,
+      667.06
+     ],
+     [
+      667.06,
+      684.1
+     ],
+     [
+      684.1,
+      700.97
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    42.52,
+    226.62,
+    560.13,
+    611.94
+   ]
+  },
+  {
+   "pagina": 11,
+   "numero": 7,
+   "grupo": "PRECAUCIONES ESTÁNDAR",
+   "titulo": [
+    "7. PAUTA DE SUPERVISIÓN PRECAUCIONES ESTÁNDAR:",
+    "“USO DE ANTISÉPTICOS Y DESINFECTANTES”"
+   ],
+   "instrucciones": "Objetivo: Disminuir el riesgo de contaminación antisépticos y desinfectantes. *Marque Si o No, según cumple o no el aspecto observado.",
+   "nObs": 5,
+   "opciones": [
+    "S",
+    "N"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 175.58,
+     "x1": 200.2
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 211.01,
+     "x1": 242.69
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 253.61,
+     "x1": 278.21
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 288.89,
+     "x1": 320.69
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 331.51,
+     "x1": 356.11
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 366.91,
+     "x1": 398.71
+    },
+    {
+     "obs": 3,
+     "op": "S",
+     "x0": 409.51,
+     "x1": 441.19
+    },
+    {
+     "obs": 3,
+     "op": "N",
+     "x0": 451.99,
+     "x1": 476.61
+    },
+    {
+     "obs": 4,
+     "op": "S",
+     "x0": 487.42,
+     "x1": 515.62
+    },
+    {
+     "obs": 4,
+     "op": "N",
+     "x0": 526.42,
+     "x1": 554.62
+    }
+   ],
+   "obsX": [
+    [
+     175.58,
+     242.69
+    ],
+    [
+     253.61,
+     320.69
+    ],
+    [
+     331.51,
+     398.71
+    ],
+    [
+     409.51,
+     476.61
+    ],
+    [
+     487.42,
+     554.62
+    ]
+   ],
+   "campos": [
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 237.0,
+     "y1": 258.17
+    },
+    {
+     "id": "producto",
+     "etiqueta": "Iniciales antiséptico o desinfectante",
+     "y0": 258.17,
+     "y1": 279.29
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "Requisito",
+     "y0": 279.29,
+     "y1": 290.09
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "Se encuentra antiséptico o desinfectante, identificado con nombre y concentración.",
+     "y0": 290.09,
+     "y1": 338.33
+    },
+    {
+     "texto": "Se encuentra antiséptico o desinfectante rotulado con fecha y hora de preparación.",
+     "y0": 338.33,
+     "y1": 386.33
+    },
+    {
+     "texto": "Se encuentra antiséptico o desinfectante vigente.",
+     "y0": 386.33,
+     "y1": 410.69
+    },
+    {
+     "texto": "Se encuentra antiséptico o desinfectante con envase tapado.",
+     "y0": 410.69,
+     "y1": 446.95
+    }
+   ],
+   "cumple": {
+    "y0": 446.95,
+    "y1": 468.19
+   },
+   "servicio": {
+    "x": 162.14,
+    "y": 195.27
+   },
+   "supervisor": {
+    "x": 402.65,
+    "y": 195.27
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      498.59,
+      515.47
+     ],
+     [
+      515.47,
+      532.51
+     ],
+     [
+      532.51,
+      549.43
+     ],
+     [
+      549.43,
+      566.43
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    48.97,
+    236.93,
+    560.12,
+    468.19
+   ]
+  },
+  {
+   "pagina": 12,
+   "numero": 8,
+   "grupo": "AISLAMIENTOS",
+   "titulo": [
+    "8. PAUTA DE SUPERVISIÓN PRECAUCIONES SEGÚN MECANISMO DE TRANSMISIÓN:",
+    "“PRECAUCIONES POR CONTACTO”"
+   ],
+   "instrucciones": "Objetivo: Disminuir el riesgo de diseminación de microorganismos que se transmiten por contacto directo. *Marque Si o No, según cumple o no el aspecto observado.",
+   "nObs": 4,
+   "opciones": [
+    "S",
+    "N"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 189.62,
+     "x1": 228.52
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 239.33,
+     "x1": 271.13
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 281.93,
+     "x1": 320.69
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 331.51,
+     "x1": 363.31
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 374.11,
+     "x1": 412.99
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 423.79,
+     "x1": 455.59
+    },
+    {
+     "obs": 3,
+     "op": "S",
+     "x0": 466.42,
+     "x1": 505.3
+    },
+    {
+     "obs": 3,
+     "op": "N",
+     "x0": 516.1,
+     "x1": 547.57
+    }
+   ],
+   "obsX": [
+    [
+     189.62,
+     271.13
+    ],
+    [
+     281.93,
+     363.31
+    ],
+    [
+     374.11,
+     455.59
+    ],
+    [
+     466.42,
+     547.57
+    ]
+   ],
+   "campos": [
+    {
+     "id": "supervisado",
+     "etiqueta": "Iniciales supervisado",
+     "y0": 253.7,
+     "y1": 274.85
+    },
+    {
+     "id": "estamento",
+     "etiqueta": "Estamento",
+     "y0": 274.85,
+     "y1": 295.97
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 295.97,
+     "y1": 316.97
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 316.97,
+     "y1": 331.25
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "La unidad cuenta con EPP suficientes, para la atención del paciente fuera de la sala.",
+     "y0": 331.25,
+     "y1": 375.77
+    },
+    {
+     "texto": "Instala guantes y delantal manga larga.",
+     "y0": 375.77,
+     "y1": 400.01
+    },
+    {
+     "texto": "Se retira y elimina EPP antes de salir de la sala del paciente.",
+     "y0": 400.01,
+     "y1": 424.37
+    },
+    {
+     "texto": "Se higieniza las manos después de retirados los EPP.",
+     "y0": 424.37,
+     "y1": 448.63
+    }
+   ],
+   "cumple": {
+    "y0": 448.63,
+    "y1": 469.87
+   },
+   "servicio": {
+    "x": 162.14,
+    "y": 201.63
+   },
+   "supervisor": {
+    "x": 402.65,
+    "y": 201.63
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      488.87,
+      505.75
+     ],
+     [
+      505.75,
+      522.79
+     ],
+     [
+      522.79,
+      539.71
+     ],
+     [
+      539.71,
+      556.71
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    49.05,
+    253.7,
+    552.99,
+    469.87
+   ]
+  },
+  {
+   "pagina": 13,
+   "numero": 9,
+   "grupo": "AISLAMIENTOS",
+   "titulo": [
+    "9. PAUTA DE SUPERVISIÓN PRECAUCIONES SEGÚN MECANISMO DE TRANSMISIÓN:",
+    "“PRECAUCIONES DE VÍA AÉREA”"
+   ],
+   "instrucciones": "Objetivo: Disminuir el riesgo de diseminación de microorganismos que se transmiten por vía aérea y que tiene doble mecanismo de transmisión. *Marque Si o No, según cumple o no el aspecto observado, si no aplica durante la observación, marque N/A.",
+   "nObs": 4,
+   "opciones": [
+    "S",
+    "N",
+    "NA"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 161.42,
+     "x1": 186.02
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 196.85,
+     "x1": 221.45
+    },
+    {
+     "obs": 0,
+     "op": "NA",
+     "x0": 232.25,
+     "x1": 249.65
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 260.45,
+     "x1": 285.29
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 296.09,
+     "x1": 320.69
+    },
+    {
+     "obs": 1,
+     "op": "NA",
+     "x0": 331.51,
+     "x1": 356.11
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 366.91,
+     "x1": 391.63
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 402.43,
+     "x1": 427.03
+    },
+    {
+     "obs": 2,
+     "op": "NA",
+     "x0": 437.83,
+     "x1": 455.47
+    },
+    {
+     "obs": 3,
+     "op": "S",
+     "x0": 466.3,
+     "x1": 490.9
+    },
+    {
+     "obs": 3,
+     "op": "N",
+     "x0": 501.7,
+     "x1": 526.3
+    },
+    {
+     "obs": 3,
+     "op": "NA",
+     "x0": 537.1,
+     "x1": 554.74
+    }
+   ],
+   "obsX": [
+    [
+     161.42,
+     249.65
+    ],
+    [
+     260.45,
+     356.11
+    ],
+    [
+     366.91,
+     455.47
+    ],
+    [
+     466.3,
+     554.74
+    ]
+   ],
+   "campos": [
+    {
+     "id": "supervisado",
+     "etiqueta": "Iniciales supervisado",
+     "y0": 264.65,
+     "y1": 285.77
+    },
+    {
+     "id": "estamento",
+     "etiqueta": "Estamento",
+     "y0": 285.77,
+     "y1": 306.89
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 306.89,
+     "y1": 328.13
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 328.13,
+     "y1": 338.81
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "La unidad cuenta con EPP suficientes, para la atención de paciente, fuera de la sala.",
+     "y0": 338.81,
+     "y1": 387.05
+    },
+    {
+     "texto": "La puerta de la habitación se encuentra cerrada.",
+     "y0": 387.05,
+     "y1": 411.41
+    },
+    {
+     "texto": "Instala mascarilla de alta eficiencia antes de entrar a la habitación.",
+     "y0": 411.41,
+     "y1": 447.55
+    },
+    {
+     "texto": "Instala delantal manga larga y guantes, si existe doble mecanismo de transmisión.",
+     "y0": 447.55,
+     "y1": 495.67
+    },
+    {
+     "texto": "Se retira y elimina EPP después de salir de sala del paciente.",
+     "y0": 495.67,
+     "y1": 531.91
+    },
+    {
+     "texto": "Se higieniza las manos después de retirados los EPP.",
+     "y0": 531.91,
+     "y1": 568.15
+    }
+   ],
+   "cumple": {
+    "y0": 568.15,
+    "y1": 589.39
+   },
+   "servicio": {
+    "x": 162.14,
+    "y": 204.51
+   },
+   "supervisor": {
+    "x": 402.65,
+    "y": 204.51
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      608.3,
+      625.18
+     ],
+     [
+      625.18,
+      642.22
+     ],
+     [
+      642.22,
+      659.14
+     ],
+     [
+      659.14,
+      676.14
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    42.52,
+    264.65,
+    560.1,
+    589.39
+   ]
+  },
+  {
+   "pagina": 14,
+   "numero": 10,
+   "grupo": "AISLAMIENTOS",
+   "titulo": [
+    "10. PAUTA DE SUPERVISIÓN PRECAUCIONES SEGÚN MECANISMO DE TRANSMISIÓN:",
+    "“PRECAUCIONES POR GOTITAS”"
+   ],
+   "instrucciones": "Objetivo: Disminuir el riesgo de diseminación de microorganismos que se transmiten por gotitas y que tiene doble mecanismo de transmisión. *Marque Si o No, según cumple o no el aspecto observado, si no aplica durante la observación, marque N/A.",
+   "nObs": 4,
+   "opciones": [
+    "S",
+    "N",
+    "NA"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 161.42,
+     "x1": 186.02
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 196.85,
+     "x1": 221.45
+    },
+    {
+     "obs": 0,
+     "op": "NA",
+     "x0": 232.25,
+     "x1": 249.53
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 260.33,
+     "x1": 285.05
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 295.85,
+     "x1": 320.45
+    },
+    {
+     "obs": 1,
+     "op": "NA",
+     "x0": 331.27,
+     "x1": 356.11
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 366.91,
+     "x1": 391.51
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 402.43,
+     "x1": 427.03
+    },
+    {
+     "obs": 2,
+     "op": "NA",
+     "x0": 437.83,
+     "x1": 455.11
+    },
+    {
+     "obs": 3,
+     "op": "S",
+     "x0": 465.94,
+     "x1": 490.9
+    },
+    {
+     "obs": 3,
+     "op": "N",
+     "x0": 501.7,
+     "x1": 518.98
+    },
+    {
+     "obs": 3,
+     "op": "NA",
+     "x0": 529.78,
+     "x1": 554.74
+    }
+   ],
+   "obsX": [
+    [
+     161.42,
+     249.53
+    ],
+    [
+     260.33,
+     356.11
+    ],
+    [
+     366.91,
+     455.11
+    ],
+    [
+     465.94,
+     554.74
+    ]
+   ],
+   "campos": [
+    {
+     "id": "supervisado",
+     "etiqueta": "Iniciales supervisado",
+     "y0": 258.89,
+     "y1": 280.01
+    },
+    {
+     "id": "estamento",
+     "etiqueta": "Estamento",
+     "y0": 280.01,
+     "y1": 301.17
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 301.17,
+     "y1": 322.37
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 322.37,
+     "y1": 332.93
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "La unidad cuenta con EPP suficientes, para la atención de paciente, fuera de la sala.",
+     "y0": 332.93,
+     "y1": 384.17
+    },
+    {
+     "texto": "Instala mascarilla quirúrgica al atender a paciente a menos de 1 metro de distancia.",
+     "y0": 384.17,
+     "y1": 432.31
+    },
+    {
+     "texto": "Usa antiparra o escudo facial, al atender a paciente a menos de 1 metro de distancia.",
+     "y0": 432.31,
+     "y1": 480.43
+    },
+    {
+     "texto": "Instala delantal manga larga y guantes, si existe doble mecanismo de transmisión.",
+     "y0": 480.43,
+     "y1": 528.55
+    },
+    {
+     "texto": "Se retira y elimina EPP antes de salir de sala de paciente.",
+     "y0": 528.55,
+     "y1": 564.79
+    },
+    {
+     "texto": "Se higieniza las manos después de retirados los EPP.",
+     "y0": 564.79,
+     "y1": 601.06
+    }
+   ],
+   "cumple": {
+    "y0": 601.06,
+    "y1": 622.18
+   },
+   "servicio": {
+    "x": 162.14,
+    "y": 195.27
+   },
+   "supervisor": {
+    "x": 402.65,
+    "y": 195.27
+   },
+   "resumen": {
+    "x0": 262.37,
+    "x1": 318.97,
+    "filas": [
+     [
+      641.18,
+      658.06
+     ],
+     [
+      658.06,
+      675.1
+     ],
+     [
+      675.1,
+      692.02
+     ],
+     [
+      692.02,
+      709.01
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    49.13,
+    258.89,
+    560.1,
+    622.18
+   ]
+  },
+  {
+   "pagina": 17,
+   "numero": 13,
+   "grupo": "CUP",
+   "titulo": [
+    "13. PAUTA DE SUPERVISIÓN MEDIDAS DE PREVENCIÓN ITU:",
+    "“BLUNDE INSTALACION CATETER URINARIO PERMANENTE”"
+   ],
+   "instrucciones": "Objetivo: Disminuir las infecciones de infección urinaria asociada a uso de CUP. *Marque Si o No, según cumple o no el aspecto observado.",
+   "nObs": 4,
+   "opciones": [
+    "S",
+    "N"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 175.58,
+     "x1": 214.36
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 225.17,
+     "x1": 264.05
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 274.85,
+     "x1": 313.61
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 324.41,
+     "x1": 363.19
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 373.99,
+     "x1": 412.87
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 423.67,
+     "x1": 462.45
+    },
+    {
+     "obs": 3,
+     "op": "S",
+     "x0": 473.26,
+     "x1": 504.94
+    },
+    {
+     "obs": 3,
+     "op": "N",
+     "x0": 515.74,
+     "x1": 554.62
+    }
+   ],
+   "obsX": [
+    [
+     175.58,
+     264.05
+    ],
+    [
+     274.85,
+     363.19
+    ],
+    [
+     373.99,
+     462.45
+    ],
+    [
+     473.26,
+     554.62
+    ]
+   ],
+   "campos": [
+    {
+     "id": "supervisado",
+     "etiqueta": "Iniciales del supervisado",
+     "y0": 246.98,
+     "y1": 271.17
+    },
+    {
+     "id": "estamento",
+     "etiqueta": "Estamento",
+     "y0": 271.17,
+     "y1": 295.49
+    },
+    {
+     "id": "paciente",
+     "etiqueta": "RUT o CP de pacientes",
+     "y0": 295.49,
+     "y1": 319.77
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 319.77,
+     "y1": 344.09
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 344.09,
+     "y1": 356.33
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "Realiza higiene de manos.",
+     "y0": 356.33,
+     "y1": 380.81
+    },
+    {
+     "texto": "Realiza aseo genital en chata previo a la instalación de CUP.",
+     "y0": 380.81,
+     "y1": 417.05
+    },
+    {
+     "texto": "Realiza higiene de manos.",
+     "y0": 417.05,
+     "y1": 441.31
+    },
+    {
+     "texto": "Se instala guante estéril.",
+     "y0": 441.31,
+     "y1": 465.67
+    },
+    {
+     "texto": "Usa paño perforado para delimitar el campo.",
+     "y0": 465.67,
+     "y1": 489.91
+    },
+    {
+     "texto": "Lubrica catéter previo a su instalación.",
+     "y0": 489.91,
+     "y1": 514.27
+    },
+    {
+     "texto": "Mantiene la técnica aséptica sin quiebres durante la instalación.",
+     "y0": 514.27,
+     "y1": 550.39
+    },
+    {
+     "texto": "Realiza higiene de manos.",
+     "y0": 550.39,
+     "y1": 574.75
+    }
+   ],
+   "cumple": {
+    "y0": 574.75,
+    "y1": 599.11
+   },
+   "servicio": {
+    "x": 163.34,
+    "y": 198.75
+   },
+   "supervisor": {
+    "x": 378.19,
+    "y": 198.75
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      622.22,
+      639.22
+     ],
+     [
+      639.22,
+      656.14
+     ],
+     [
+      656.14,
+      673.18
+     ],
+     [
+      673.18,
+      690.06
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    49.23,
+    246.98,
+    560.08,
+    599.11
+   ]
+  },
+  {
+   "pagina": 18,
+   "numero": 14,
+   "grupo": "CUP",
+   "titulo": [
+    "14. PAUTA DE SUPERVISIÓN MEDIDAS DE PREVENCIÓN ITU",
+    "“MANTENCION DE CUP”."
+   ],
+   "instrucciones": "Objetivo: Evaluar medidas preventivas de infección urinaria asociada a uso de CUP. *Marque Si o No, según cumple o no el aspecto observado. * Revisar hoja de enfermería en forma retrospectiva, del día anterior.",
+   "nObs": 4,
+   "opciones": [
+    "S",
+    "N"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 182.66,
+     "x1": 221.44
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 232.25,
+     "x1": 264.05
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 274.85,
+     "x1": 313.61
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 324.41,
+     "x1": 363.19
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 373.99,
+     "x1": 405.79
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 416.59,
+     "x1": 455.35
+    },
+    {
+     "obs": 3,
+     "op": "S",
+     "x0": 466.18,
+     "x1": 497.98
+    },
+    {
+     "obs": 3,
+     "op": "N",
+     "x0": 508.78,
+     "x1": 547.54
+    }
+   ],
+   "obsX": [
+    [
+     182.66,
+     264.05
+    ],
+    [
+     274.85,
+     363.19
+    ],
+    [
+     373.99,
+     455.35
+    ],
+    [
+     466.18,
+     547.54
+    ]
+   ],
+   "campos": [
+    {
+     "id": "supervisado",
+     "etiqueta": "Iniciales del supervisado",
+     "y0": 271.55,
+     "y1": 292.61
+    },
+    {
+     "id": "estamento",
+     "etiqueta": "Estamento",
+     "y0": 292.61,
+     "y1": 313.85
+    },
+    {
+     "id": "paciente",
+     "etiqueta": "RUT o CP del paciente",
+     "y0": 313.85,
+     "y1": 335.01
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 335.01,
+     "y1": 356.21
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 356.21,
+     "y1": 366.89
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "*Se constata que se haya programado y realizado aseo genital 3 veces en 24 horas.",
+     "y0": 366.89,
+     "y1": 405.89
+    },
+    {
+     "texto": "Se constata la fijación efectiva de la sonda al muslo del paciente.",
+     "y0": 405.89,
+     "y1": 442.15
+    },
+    {
+     "texto": "El CUP no presenta obstrucción ni acodamientos.",
+     "y0": 442.15,
+     "y1": 466.39
+    },
+    {
+     "texto": "Se observa la bolsa recolectora bajo nivel de la vejiga.",
+     "y0": 466.39,
+     "y1": 502.63
+    },
+    {
+     "texto": "Se observa la bolsa recolectora a ¾ partes del nivel de su capacidad o menos.",
+     "y0": 502.63,
+     "y1": 550.75
+    },
+    {
+     "texto": "El extremo distal del recolector no toca el suelo.",
+     "y0": 550.75,
+     "y1": 575.11
+    },
+    {
+     "texto": "Existe seguimiento de los días de instalación del dispositivo.",
+     "y0": 575.11,
+     "y1": 611.26
+    }
+   ],
+   "cumple": {
+    "y0": 611.26,
+    "y1": 632.5
+   },
+   "servicio": {
+    "x": 163.34,
+    "y": 210.27
+   },
+   "supervisor": {
+    "x": 378.19,
+    "y": 210.27
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      642.26,
+      659.14
+     ],
+     [
+      659.14,
+      676.18
+     ],
+     [
+      676.18,
+      693.1
+     ],
+     [
+      693.1,
+      710.09
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    49.21,
+    271.55,
+    552.9,
+    632.5
+   ]
+  },
+  {
+   "pagina": 19,
+   "numero": 15,
+   "grupo": "CVC",
+   "titulo": [
+    "15. PAUTA DE SUPERVISIÓN MEDIDAS DE PREVENCION ITS:",
+    "“BUNDLE DE INSERCIÓN CVC”"
+   ],
+   "instrucciones": "Objetivo: Disminuir las infecciones de Torrente sanguíneo asociadas a instalación de catéter venoso central. *Marque Si o No, según cumple o no el aspecto observado.",
+   "nObs": 3,
+   "opciones": [
+    "S",
+    "N"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 210.65,
+     "x1": 263.69
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 274.49,
+     "x1": 327.41
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 338.23,
+     "x1": 391.27
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 402.07,
+     "x1": 440.83
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 451.63,
+     "x1": 497.61
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 508.42,
+     "x1": 554.25
+    }
+   ],
+   "obsX": [
+    [
+     210.65,
+     327.41
+    ],
+    [
+     338.23,
+     440.83
+    ],
+    [
+     451.63,
+     554.25
+    ]
+   ],
+   "campos": [
+    {
+     "id": "supervisado",
+     "etiqueta": "Iniciales del supervisado",
+     "y0": 264.53,
+     "y1": 285.57
+    },
+    {
+     "id": "estamento",
+     "etiqueta": "Estamento",
+     "y0": 285.57,
+     "y1": 306.77
+    },
+    {
+     "id": "paciente",
+     "etiqueta": "RUT o CP del paciente",
+     "y0": 306.77,
+     "y1": 328.01
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 328.01,
+     "y1": 349.13
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "Medidas preventivas",
+     "y0": 349.13,
+     "y1": 359.93
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "El operador realiza higiene de manos con jabón antiséptico previo a la instalación.",
+     "y0": 359.93,
+     "y1": 396.17
+    },
+    {
+     "texto": "El operador utiliza barreras de máxima eficiencia (mascarilla, guante estéril, bata estéril y campo estéril amplio).",
+     "y0": 396.17,
+     "y1": 444.31
+    },
+    {
+     "texto": "Se realiza limpieza de piel con jabón de clorhexidina.",
+     "y0": 444.31,
+     "y1": 468.67
+    },
+    {
+     "texto": "Se realiza retiro de jabón antiséptico, con compresa húmeda.",
+     "y0": 468.67,
+     "y1": 492.91
+    },
+    {
+     "texto": "Se pincela con solución antiséptica, esperando tiempo de inicio de acción.",
+     "y0": 492.91,
+     "y1": 529.15
+    },
+    {
+     "texto": "Se evita acceso femoral en pacientes adultos, utilizando como última opción.",
+     "y0": 529.15,
+     "y1": 565.39
+    },
+    {
+     "texto": "Se higieniza las manos, al término del procedimiento.",
+     "y0": 565.39,
+     "y1": 589.63
+    }
+   ],
+   "cumple": {
+    "y0": 589.63,
+    "y1": 605.74
+   },
+   "servicio": {
+    "x": 165.38,
+    "y": 202.23
+   },
+   "supervisor": {
+    "x": 380.23,
+    "y": 202.23
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      616.82,
+      633.82
+     ],
+     [
+      633.82,
+      650.74
+     ],
+     [
+      650.74,
+      667.78
+     ],
+     [
+      667.78,
+      684.66
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    49.13,
+    264.53,
+    559.72,
+    605.74
+   ]
+  },
+  {
+   "pagina": 20,
+   "numero": 16,
+   "grupo": "CVC",
+   "titulo": [
+    "16. PAUTA DE SUPERVISIÓN MEDIDAS DE PREVENCION ITS:",
+    "“MANTENCION DE CVC”"
+   ],
+   "instrucciones": "Objetivo: Disminuir las infecciones de Torrente sanguíneo asociadas a la mantención de CVC. *Marque Si o No, según cumple o no el aspecto observado.",
+   "nObs": 4,
+   "opciones": [
+    "S",
+    "N"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 196.85,
+     "x1": 228.65
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 239.45,
+     "x1": 285.17
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 295.97,
+     "x1": 327.91
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 338.71,
+     "x1": 377.47
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 388.27,
+     "x1": 420.07
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 430.87,
+     "x1": 469.65
+    },
+    {
+     "obs": 3,
+     "op": "S",
+     "x0": 480.46,
+     "x1": 512.38
+    },
+    {
+     "obs": 3,
+     "op": "N",
+     "x0": 523.18,
+     "x1": 561.7
+    }
+   ],
+   "obsX": [
+    [
+     196.85,
+     285.17
+    ],
+    [
+     295.97,
+     377.47
+    ],
+    [
+     388.27,
+     469.65
+    ],
+    [
+     480.46,
+     561.7
+    ]
+   ],
+   "campos": [
+    {
+     "id": "supervisado",
+     "etiqueta": "Iniciales del supervisado",
+     "y0": 254.44,
+     "y1": 275.57
+    },
+    {
+     "id": "paciente",
+     "etiqueta": "RUT o CP de paciente",
+     "y0": 275.57,
+     "y1": 296.73
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 296.73,
+     "y1": 317.93
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 317.93,
+     "y1": 328.73
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "El CVC es de manejo exclusivo de Enfermera/o.",
+     "y0": 328.73,
+     "y1": 353.09
+    },
+    {
+     "texto": "Se observa circuito cerrado.",
+     "y0": 353.09,
+     "y1": 377.45
+    },
+    {
+     "texto": "Se observa equipo de fleboclisis rotulado con fecha vigente.",
+     "y0": 377.45,
+     "y1": 401.69
+    },
+    {
+     "texto": "El sitio de inserción se encuentra libre de materia orgánica.",
+     "y0": 401.69,
+     "y1": 426.05
+    },
+    {
+     "texto": "El sitio de inserción se encuentra cubierto con apósito transparente o gasa LFS.",
+     "y0": 426.05,
+     "y1": 462.19
+    },
+    {
+     "texto": "El apósito o gasa que cubre sitio de inserción, se encuentra con fecha de curación, estando vigente.",
+     "y0": 462.19,
+     "y1": 510.31
+    },
+    {
+     "texto": "Se mantiene fijación externa del catéter evitando su desplazamiento.",
+     "y0": 510.31,
+     "y1": 546.55
+    },
+    {
+     "texto": "Se encuentra CVC con cubierta protectora, funda transparente o paño clínico en zona de conexión de llaves de tres pasos.",
+     "y0": 546.55,
+     "y1": 594.67
+    }
+   ],
+   "cumple": {
+    "y0": 594.67,
+    "y1": 615.94
+   },
+   "servicio": {
+    "x": 165.38,
+    "y": 206.19
+   },
+   "supervisor": {
+    "x": 380.23,
+    "y": 206.19
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      635.42,
+      652.3
+     ],
+     [
+      652.3,
+      669.34
+     ],
+     [
+      669.34,
+      686.26
+     ],
+     [
+      686.26,
+      703.25
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    42.51,
+    254.44,
+    567.06,
+    615.94
+   ]
+  },
+  {
+   "pagina": 21,
+   "numero": 17,
+   "grupo": "CVC",
+   "titulo": [
+    "17. PAUTA DE SUPERVISIÓN MEDIDAS DE PREVENCION ITS:",
+    "“INDICACIÓN Y MANTENCIÓN DE CVC”"
+   ],
+   "instrucciones": "Objetivo: Evaluar la pertinencia de indicación y mantención de CVC. *Marque Si o No, según cumple o no el aspecto observado.",
+   "nObs": 4,
+   "opciones": [
+    "S",
+    "N"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 175.58,
+     "x1": 221.44
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 232.25,
+     "x1": 271.13
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 281.93,
+     "x1": 320.69
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 331.51,
+     "x1": 370.27
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 381.07,
+     "x1": 412.87
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 423.67,
+     "x1": 455.35
+    },
+    {
+     "obs": 3,
+     "op": "S",
+     "x0": 466.18,
+     "x1": 504.94
+    },
+    {
+     "obs": 3,
+     "op": "N",
+     "x0": 515.74,
+     "x1": 554.62
+    }
+   ],
+   "obsX": [
+    [
+     175.58,
+     271.13
+    ],
+    [
+     281.93,
+     370.27
+    ],
+    [
+     381.07,
+     455.35
+    ],
+    [
+     466.18,
+     554.62
+    ]
+   ],
+   "campos": [
+    {
+     "id": "paciente",
+     "etiqueta": "RUT o CP paciente",
+     "y0": 242.78,
+     "y1": 263.93
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 263.93,
+     "y1": 285.05
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 285.05,
+     "y1": 295.85
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "La instalación corresponde a una indicación médica específica, según norma.",
+     "y0": 295.85,
+     "y1": 332.09
+    },
+    {
+     "texto": "*Al momento de la supervisión mantiene el motivo de la indicación.",
+     "y0": 332.09,
+     "y1": 370.97
+    }
+   ],
+   "cumple": {
+    "y0": 370.97,
+    "y1": 392.21
+   },
+   "servicio": {
+    "x": 163.34,
+    "y": 191.91
+   },
+   "supervisor": {
+    "x": 378.19,
+    "y": 191.91
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      415.17,
+      432.19
+     ],
+     [
+      432.19,
+      449.11
+     ],
+     [
+      449.11,
+      466.15
+     ],
+     [
+      466.15,
+      483.03
+     ]
+    ]
+   },
+   "nota": {
+    "titulo": "(*) Indicación médica",
+    "items": [
+     "Infusiones prolongadas de soluciones hipertónicas.",
+     "Administración drogas vaso activas.",
+     "Administración Nutrición parenteral.",
+     "Monitorización hemodinámica: Presión venosa central.",
+     "Ausencia de accesos vasculares periféricos.",
+     "Administración simultanea de medicamentos incompatibles por un catéter con lumen múltiple.",
+     "Gran cirugía que implique pérdida de fluidos y sangre en el intra operatorio."
+    ]
+   },
+   "tabla": [
+    48.84,
+    242.78,
+    560.07,
+    392.21
+   ]
+  },
+  {
+   "pagina": 22,
+   "numero": 18,
+   "grupo": "CUP",
+   "titulo": [
+    "18. PAUTA DE SUPERVISIÓN MEDIDAS DE PREVENCIÓN INFECCION URINARIA",
+    "“INDICACIÓN Y MANTENCIÓN DE CUP”"
+   ],
+   "instrucciones": "Objetivo: Disminuir las infecciones del tracto urinario asociados a uso de CUP. *Marque Si o No, según cumple o no el aspecto observado.",
+   "nObs": 4,
+   "opciones": [
+    "S",
+    "N"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 175.58,
+     "x1": 207.28
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 218.09,
+     "x1": 256.85
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 267.65,
+     "x1": 299.45
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 310.25,
+     "x1": 356.11
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 366.91,
+     "x1": 405.79
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 416.59,
+     "x1": 455.35
+    },
+    {
+     "obs": 3,
+     "op": "S",
+     "x0": 466.18,
+     "x1": 504.94
+    },
+    {
+     "obs": 3,
+     "op": "N",
+     "x0": 515.74,
+     "x1": 547.54
+    }
+   ],
+   "obsX": [
+    [
+     175.58,
+     256.85
+    ],
+    [
+     267.65,
+     356.11
+    ],
+    [
+     366.91,
+     455.35
+    ],
+    [
+     466.18,
+     547.54
+    ]
+   ],
+   "campos": [
+    {
+     "id": "paciente",
+     "etiqueta": "RUT/ CP paciente",
+     "y0": 246.5,
+     "y1": 267.53
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 267.53,
+     "y1": 288.77
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 288.77,
+     "y1": 299.45
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "La instalación corresponde a una indicación médica específica, según norma",
+     "y0": 299.45,
+     "y1": 347.69
+    },
+    {
+     "texto": "* Al momento de la supervisión mantiene el motivo de la indicación.",
+     "y0": 347.69,
+     "y1": 383.93
+    }
+   ],
+   "cumple": {
+    "y0": 383.93,
+    "y1": 408.29
+   },
+   "servicio": {
+    "x": 163.34,
+    "y": 195.75
+   },
+   "supervisor": {
+    "x": 378.19,
+    "y": 195.75
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      432.59,
+      449.47
+     ],
+     [
+      449.47,
+      466.51
+     ],
+     [
+      466.51,
+      483.43
+     ],
+     [
+      483.43,
+      500.43
+     ]
+    ]
+   },
+   "nota": {
+    "titulo": "(*) Indicación médica",
+    "items": [
+     "Resolver obstrucciones bajas o anatómicas de la vía urinaria",
+     "Derivar orina en intervenciones prolongadas",
+     "Monitoreo de diuresis en pacientes con inestabilidad hemodinámica.",
+     "Pacientes sedados y/o con bloqueo neuromuscular en unidades críticas de adultos, pediátricas y neonatales.",
+     "En pacientes con úlcera por presión en región sacra, o heridas perineales que son incontinentes.",
+     "Pacientes críticos o post operados sometidos a monitoreo de presión intra abdominal.",
+     "En forma excepcional en pacientes con vejiga neurogénica (se prefiere el cateterismo intermitente)"
+    ]
+   },
+   "tabla": [
+    57.41,
+    246.5,
+    552.89,
+    408.29
+   ]
+  },
+  {
+   "pagina": 23,
+   "numero": 19,
+   "grupo": "DVE",
+   "titulo": [
+    "19. PAUTA DE SUPERVISIÓN MEDIDAS PREVENCIÓN ISNC",
+    "“MANTENCIÓN DRENAJE VENTRICULAR EXTERNO”"
+   ],
+   "instrucciones": "Objetivo: Prevenir las infecciones de SNC asociadas a la permanencia de DVE. *Marque Si o No, según cumple o no el aspecto observado, si no aplica durante la observación, marque N/A.",
+   "nObs": 3,
+   "opciones": [
+    "S",
+    "N",
+    "NA"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 232.25,
+     "x1": 256.85
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 267.65,
+     "x1": 292.37
+    },
+    {
+     "obs": 0,
+     "op": "NA",
+     "x0": 303.17,
+     "x1": 327.79
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 338.59,
+     "x1": 363.19
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 373.99,
+     "x1": 398.71
+    },
+    {
+     "obs": 1,
+     "op": "NA",
+     "x0": 409.51,
+     "x1": 441.19
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 451.99,
+     "x1": 476.61
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 487.42,
+     "x1": 512.14
+    },
+    {
+     "obs": 2,
+     "op": "NA",
+     "x0": 522.94,
+     "x1": 554.61
+    }
+   ],
+   "obsX": [
+    [
+     232.25,
+     327.79
+    ],
+    [
+     338.59,
+     441.19
+    ],
+    [
+     451.99,
+     554.61
+    ]
+   ],
+   "campos": [
+    {
+     "id": "supervisado",
+     "etiqueta": "Iniciales del supervisado",
+     "y0": 243.5,
+     "y1": 264.65
+    },
+    {
+     "id": "estamento",
+     "etiqueta": "Estamento",
+     "y0": 264.65,
+     "y1": 285.81
+    },
+    {
+     "id": "paciente",
+     "etiqueta": "RUT o CP del paciente",
+     "y0": 285.81,
+     "y1": 307.01
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 307.01,
+     "y1": 328.25
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 328.25,
+     "y1": 338.93
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "El sitio de inserción se encuentra libre de materia orgánica.",
+     "y0": 338.93,
+     "y1": 363.41
+    },
+    {
+     "texto": "El sitio de inserción se encuentra cubierto con apósito transparente o gasa LFS.",
+     "y0": 363.41,
+     "y1": 387.65
+    },
+    {
+     "texto": "El apósito o gasa que cubre sitio de inserción, se encuentra con fecha de curación, estando vigente.",
+     "y0": 387.65,
+     "y1": 423.89
+    },
+    {
+     "texto": "Se mantiene fijación externa del catéter evitando su desplazamiento.",
+     "y0": 423.89,
+     "y1": 448.15
+    },
+    {
+     "texto": "La llave de tres pasos de la derivativa se encuentra obturada.",
+     "y0": 448.15,
+     "y1": 472.51
+    },
+    {
+     "texto": "La llave de tres pasos de la derivativa se encuentra protegida con bolsa de polietileno estéril.",
+     "y0": 472.51,
+     "y1": 508.75
+    },
+    {
+     "texto": "La bolsa recolectora de LCR se encuentra protegida con bolsa de polietileno estéril.",
+     "y0": 508.75,
+     "y1": 532.99
+    },
+    {
+     "texto": "El manejo del DVE se realiza con técnica aséptica y máximas barreras.",
+     "y0": 532.99,
+     "y1": 557.35
+    }
+   ],
+   "cumple": {
+    "y0": 557.35,
+    "y1": 578.59
+   },
+   "servicio": {
+    "x": 163.34,
+    "y": 195.27
+   },
+   "supervisor": {
+    "x": 378.19,
+    "y": 195.27
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      605.9,
+      622.9
+     ],
+     [
+      622.9,
+      639.82
+     ],
+     [
+      639.82,
+      656.86
+     ],
+     [
+      656.86,
+      673.74
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    42.52,
+    243.5,
+    560.08,
+    578.59
+   ]
+  },
+  {
+   "pagina": 25,
+   "numero": 21,
+   "grupo": "NAVM",
+   "titulo": [
+    "21. PAUTA DE SUPERVISIÓN MEDIDAS DE PREVENCION NAVM:",
+    "“MANEJO DEL PACIENTE EN VENTILACION MECÁNICA”"
+   ],
+   "instrucciones": "Objetivo: Monitorizar medidas preventivas de NAVM. *Marque Si o No, según cumple o no el aspecto observado. * Revisar hoja de enfermería en forma retrospectiva.",
+   "nObs": 3,
+   "opciones": [
+    "S",
+    "N"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 219.88,
+     "x1": 283.61
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 283.61,
+     "x1": 347.35
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 347.35,
+     "x1": 397.03
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 397.03,
+     "x1": 453.67
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 453.67,
+     "x1": 503.38
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 503.38,
+     "x1": 552.89
+    }
+   ],
+   "obsX": [
+    [
+     219.88,
+     347.35
+    ],
+    [
+     347.35,
+     453.67
+    ],
+    [
+     453.67,
+     552.89
+    ]
+   ],
+   "campos": [
+    {
+     "id": "paciente",
+     "etiqueta": "RUT / CP paciente",
+     "y0": 267.16,
+     "y1": 288.17
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 288.17,
+     "y1": 309.41
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 309.41,
+     "y1": 320.09
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "Se mantiene al paciente entre 30º a 45º.",
+     "y0": 320.09,
+     "y1": 344.57
+    },
+    {
+     "texto": "*Se constata en registros de F. Clínica aseo de cavidades al menos 4 veces al día.",
+     "y0": 344.57,
+     "y1": 383.45
+    },
+    {
+     "texto": "Se mantiene el cabezal bajo el TOT.",
+     "y0": 383.45,
+     "y1": 407.69
+    },
+    {
+     "texto": "Se constata en F. clínica el nivel de fijación del TOT.",
+     "y0": 407.69,
+     "y1": 432.07
+    },
+    {
+     "texto": "*Se constata en F. clínica registro de la medición del cuff del TOT (cada 8 hrs en niños, cada 6 horas en adulto).",
+     "y0": 432.07,
+     "y1": 470.83
+    },
+    {
+     "texto": "Se constata cambio de circuito de aspiración cada 7 días o según lo descrito por el proveedor. (objetivar fecha rotulada en el circuito).",
+     "y0": 470.83,
+     "y1": 518.95
+    },
+    {
+     "texto": "Se constata cambio de filtro antibacteriano cada 48 horas (objetivar fecha rotulada en el filtro).",
+     "y0": 518.95,
+     "y1": 555.19
+    }
+   ],
+   "cumple": {
+    "y0": 555.19,
+    "y1": 579.55
+   },
+   "servicio": {
+    "x": 163.34,
+    "y": 201.03
+   },
+   "supervisor": {
+    "x": 378.19,
+    "y": 201.03
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      601.1,
+      618.1
+     ],
+     [
+      618.1,
+      635.02
+     ],
+     [
+      635.02,
+      652.06
+     ],
+     [
+      652.06,
+      669.06
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    49.11,
+    267.1,
+    552.94,
+    579.55
+   ]
+  },
+  {
+   "pagina": 26,
+   "numero": 22,
+   "grupo": "NAVM",
+   "titulo": [
+    "22. PAUTA DE SUPERVISIÓN MEDIDAS DE PREVENCION NAVM:",
+    "“ASPIRACIÓN DE SECRECIONES POR CIRCUITO CERRADO”"
+   ],
+   "instrucciones": "Objetivo: Supervisar la correcta aspiración de secreciones con circuito cerrado. *Marque Si o No, según cumple o no el aspecto observado.",
+   "nObs": 4,
+   "opciones": [
+    "S",
+    "N"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 168.5,
+     "x1": 207.28
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 218.09,
+     "x1": 264.05
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 274.85,
+     "x1": 313.61
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 324.41,
+     "x1": 363.19
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 373.99,
+     "x1": 412.87
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 423.67,
+     "x1": 455.35
+    },
+    {
+     "obs": 3,
+     "op": "S",
+     "x0": 466.18,
+     "x1": 497.98
+    },
+    {
+     "obs": 3,
+     "op": "N",
+     "x0": 508.78,
+     "x1": 547.54
+    }
+   ],
+   "obsX": [
+    [
+     168.5,
+     264.05
+    ],
+    [
+     274.85,
+     363.19
+    ],
+    [
+     373.99,
+     455.35
+    ],
+    [
+     466.18,
+     547.54
+    ]
+   ],
+   "campos": [
+    {
+     "id": "supervisado",
+     "etiqueta": "Iniciales del supervisado",
+     "y0": 243.5,
+     "y1": 264.65
+    },
+    {
+     "id": "estamento",
+     "etiqueta": "Estamento",
+     "y0": 264.65,
+     "y1": 285.81
+    },
+    {
+     "id": "paciente",
+     "etiqueta": "RUT o CP del paciente",
+     "y0": 285.81,
+     "y1": 307.01
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 307.01,
+     "y1": 328.25
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 328.25,
+     "y1": 338.93
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "Realiza higiene de manos.",
+     "y0": 338.93,
+     "y1": 363.41
+    },
+    {
+     "texto": "Se instala EPP.",
+     "y0": 363.41,
+     "y1": 387.65
+    },
+    {
+     "texto": "Pre oxigena al paciente.",
+     "y0": 387.65,
+     "y1": 412.01
+    },
+    {
+     "texto": "Introduce la sonda sin aspirar y retirar en forma rotatoria, no demorando más de cinco segundos en cada repetición.",
+     "y0": 412.01,
+     "y1": 472.03
+    },
+    {
+     "texto": "Realizar lavado de la sonda de aspiración utilizando suero y jeringa de primer uso.",
+     "y0": 472.03,
+     "y1": 520.15
+    },
+    {
+     "texto": "Realiza retiro de EPP.",
+     "y0": 520.15,
+     "y1": 544.39
+    },
+    {
+     "texto": "Se higieniza las manos.",
+     "y0": 544.39,
+     "y1": 568.75
+    }
+   ],
+   "cumple": {
+    "y0": 568.75,
+    "y1": 592.99
+   },
+   "servicio": {
+    "x": 163.34,
+    "y": 204.51
+   },
+   "supervisor": {
+    "x": 378.19,
+    "y": 204.51
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      617.78,
+      634.66
+     ],
+     [
+      634.66,
+      651.7
+     ],
+     [
+      651.7,
+      668.62
+     ],
+     [
+      668.62,
+      685.62
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    42.52,
+    243.5,
+    552.9,
+    592.99
+   ]
+  },
+  {
+   "pagina": 27,
+   "numero": 23,
+   "grupo": "NAVM",
+   "titulo": [
+    "23. PAUTA DE SUPERVISIÓN MEDIDAS DE PREVENCION NAVM:",
+    "“LIMPIEZA DE CAVIDAD ORAL”"
+   ],
+   "instrucciones": "Objetivo: Disminuir la carga bacteriana de la cavidad oral. *Marque Si o No, según cumple o no el aspecto observado.",
+   "nObs": 3,
+   "opciones": [
+    "S",
+    "N"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 218.09,
+     "x1": 271.13
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 281.93,
+     "x1": 327.79
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 338.59,
+     "x1": 384.55
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 395.35,
+     "x1": 441.19
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 451.99,
+     "x1": 497.97
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 508.78,
+     "x1": 554.61
+    }
+   ],
+   "obsX": [
+    [
+     218.09,
+     327.79
+    ],
+    [
+     338.59,
+     441.19
+    ],
+    [
+     451.99,
+     554.61
+    ]
+   ],
+   "campos": [
+    {
+     "id": "supervisado",
+     "etiqueta": "Iniciales del supervisado",
+     "y0": 240.08,
+     "y1": 261.17
+    },
+    {
+     "id": "estamento",
+     "etiqueta": "Estamento",
+     "y0": 261.17,
+     "y1": 282.41
+    },
+    {
+     "id": "paciente",
+     "etiqueta": "RUT o CP del paciente",
+     "y0": 282.41,
+     "y1": 303.53
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 303.53,
+     "y1": 324.77
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 324.77,
+     "y1": 335.45
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "Realiza higiene de manos.",
+     "y0": 335.45,
+     "y1": 359.93
+    },
+    {
+     "texto": "Reúne el material necesario.",
+     "y0": 359.93,
+     "y1": 384.17
+    },
+    {
+     "texto": "Se mide la presión del cuff previo al aseo de cavidades.",
+     "y0": 384.17,
+     "y1": 408.53
+    },
+    {
+     "texto": "Realiza cepillado dental.",
+     "y0": 408.53,
+     "y1": 432.79
+    },
+    {
+     "texto": "Realiza aseo bucal limpiando la cavidad oral con torulas empapadas en solución de clorhexidina, con énfasis en mejillas, encías, dientes y paladar.",
+     "y0": 432.79,
+     "y1": 492.91
+    },
+    {
+     "texto": "Deja actuar la solución de clorhexidina al menos 30 a 60 segundos.",
+     "y0": 492.91,
+     "y1": 517.15
+    },
+    {
+     "texto": "Aspirar la solución utilizada, mediante una sonda estéril.",
+     "y0": 517.15,
+     "y1": 541.51
+    },
+    {
+     "texto": "Realiza higiene de manos.",
+     "y0": 541.51,
+     "y1": 565.75
+    }
+   ],
+   "cumple": {
+    "y0": 565.75,
+    "y1": 590.11
+   },
+   "servicio": {
+    "x": 163.34,
+    "y": 190.71
+   },
+   "supervisor": {
+    "x": 378.19,
+    "y": 190.71
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      622.34,
+      639.34
+     ],
+     [
+      639.34,
+      656.26
+     ],
+     [
+      656.26,
+      673.3
+     ],
+     [
+      673.3,
+      690.18
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    49.23,
+    240.08,
+    560.08,
+    590.11
+   ]
+  },
+  {
+   "pagina": 30,
+   "numero": 26,
+   "grupo": "AMBIENTE",
+   "titulo": [
+    "26. PAUTA DE SUPERVISIÓN “SANEAMIENTO BASICO”"
+   ],
+   "instrucciones": "Objetivo: Disminuir la carga microbiana ambiental. *Marque Si o No, según cumple o no el aspecto observado.",
+   "nObs": 4,
+   "opciones": [
+    "S",
+    "N"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 168.5,
+     "x1": 207.28
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 218.09,
+     "x1": 256.85
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 267.65,
+     "x1": 299.45
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 310.25,
+     "x1": 349.03
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 359.83,
+     "x1": 398.71
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 409.51,
+     "x1": 448.27
+    },
+    {
+     "obs": 3,
+     "op": "S",
+     "x0": 459.07,
+     "x1": 497.97
+    },
+    {
+     "obs": 3,
+     "op": "N",
+     "x0": 508.78,
+     "x1": 547.54
+    }
+   ],
+   "obsX": [
+    [
+     168.5,
+     256.85
+    ],
+    [
+     267.65,
+     349.03
+    ],
+    [
+     359.83,
+     448.27
+    ],
+    [
+     459.07,
+     547.54
+    ]
+   ],
+   "campos": [
+    {
+     "id": "supervisado",
+     "etiqueta": "Iniciales del supervisado",
+     "y0": 230.9,
+     "y1": 251.94
+    },
+    {
+     "id": "estamento",
+     "etiqueta": "Estamento",
+     "y0": 251.94,
+     "y1": 273.17
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 273.17,
+     "y1": 294.41
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 294.41,
+     "y1": 305.09
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "El operador utiliza EPP.",
+     "y0": 305.09,
+     "y1": 329.57
+    },
+    {
+     "texto": "La limpieza y desinfección se realiza de lo más limpio a lo más sucio.",
+     "y0": 329.57,
+     "y1": 365.69
+    },
+    {
+     "texto": "La limpieza y desinfección se realiza por arrastre con mopa húmeda.",
+     "y0": 365.69,
+     "y1": 401.93
+    },
+    {
+     "texto": "Se utiliza solución detergente desinfectante según normativa vigente.",
+     "y0": 401.93,
+     "y1": 438.19
+    },
+    {
+     "texto": "El procedimiento de limpieza y desinfección incluye las superficies de alto contacto.",
+     "y0": 438.19,
+     "y1": 486.31
+    },
+    {
+     "texto": "Realiza retiro de basura.",
+     "y0": 486.31,
+     "y1": 510.55
+    },
+    {
+     "texto": "Al finalizar procedimiento, se retira EPP.",
+     "y0": 510.55,
+     "y1": 534.91
+    },
+    {
+     "texto": "Higieniza las manos.",
+     "y0": 534.91,
+     "y1": 559.15
+    }
+   ],
+   "cumple": {
+    "y0": 559.15,
+    "y1": 583.51
+   },
+   "servicio": {
+    "x": 163.34,
+    "y": 182.67
+   },
+   "supervisor": {
+    "x": 378.19,
+    "y": 182.67
+   },
+   "resumen": {
+    "x0": 276.53,
+    "x1": 318.97,
+    "filas": [
+     [
+      597.47,
+      614.38
+     ],
+     [
+      614.38,
+      631.42
+     ],
+     [
+      631.42,
+      648.34
+     ],
+     [
+      648.34,
+      665.34
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    42.51,
+    230.9,
+    552.91,
+    583.51
+   ]
+  },
+  {
+   "pagina": 34,
+   "numero": 30,
+   "grupo": "AMBIENTE",
+   "titulo": [
+    "30. PAUTA DE SUPERVISIÓN “ASEOS RECURRENTES POR Clostridioides difficile”"
+   ],
+   "instrucciones": "Objetivo: Disminuir las esporas del ambiente. *Marque Si o No, según cumple o no el aspecto observado.",
+   "nObs": 3,
+   "opciones": [
+    "S",
+    "N"
+   ],
+   "columnas": [
+    {
+     "obs": 0,
+     "op": "S",
+     "x0": 256.36,
+     "x1": 298.97
+    },
+    {
+     "obs": 0,
+     "op": "N",
+     "x0": 298.97,
+     "x1": 355.63
+    },
+    {
+     "obs": 1,
+     "op": "S",
+     "x0": 355.63,
+     "x1": 405.19
+    },
+    {
+     "obs": 1,
+     "op": "N",
+     "x0": 405.19,
+     "x1": 454.87
+    },
+    {
+     "obs": 2,
+     "op": "S",
+     "x0": 454.87,
+     "x1": 504.46
+    },
+    {
+     "obs": 2,
+     "op": "N",
+     "x0": 504.46,
+     "x1": 561.17
+    }
+   ],
+   "obsX": [
+    [
+     256.36,
+     355.63
+    ],
+    [
+     355.63,
+     454.87
+    ],
+    [
+     454.87,
+     561.17
+    ]
+   ],
+   "campos": [
+    {
+     "id": "supervisado",
+     "etiqueta": "Iniciales supervisado",
+     "y0": 207.37,
+     "y1": 228.5
+    },
+    {
+     "id": "estamento",
+     "etiqueta": "Estamento",
+     "y0": 228.5,
+     "y1": 249.62
+    },
+    {
+     "id": "paciente",
+     "etiqueta": "RUT o CP de paciente",
+     "y0": 249.62,
+     "y1": 270.89
+    },
+    {
+     "id": "fecha",
+     "etiqueta": "Fecha",
+     "y0": 270.89,
+     "y1": 292.13
+    }
+   ],
+   "cabezas": [
+    {
+     "t": "REQUISITO",
+     "y0": 292.13,
+     "y1": 302.81
+    }
+   ],
+   "requisitos": [
+    {
+     "texto": "El operador utiliza sus elementos de protección personal.",
+     "y0": 302.81,
+     "y1": 327.29
+    },
+    {
+     "texto": "Se utiliza solución detergente desinfectante según normativa vigente.",
+     "y0": 327.29,
+     "y1": 351.53
+    },
+    {
+     "texto": "Se utiliza desinfectante clorado diluido al 0.5% y vigente.",
+     "y0": 351.53,
+     "y1": 375.89
+    },
+    {
+     "texto": "La limpieza y desinfección se realiza de forma unidireccional.",
+     "y0": 375.89,
+     "y1": 400.13
+    },
+    {
+     "texto": "Limpieza y desinfección de velador.",
+     "y0": 400.13,
+     "y1": 424.49
+    },
+    {
+     "texto": "Limpieza y desinfección de mesa de paciente.",
+     "y0": 424.49,
+     "y1": 448.75
+    },
+    {
+     "texto": "Limpieza y desinfección de barandas de la cama.",
+     "y0": 448.75,
+     "y1": 473.11
+    },
+    {
+     "texto": "Limpieza y desinfección de puertas y manillas.",
+     "y0": 473.11,
+     "y1": 497.35
+    },
+    {
+     "texto": "Limpieza y desinfección de baño de paciente.",
+     "y0": 497.35,
+     "y1": 521.71
+    },
+    {
+     "texto": "Limpieza y desinfección del piso por arrastre con mopa húmeda.",
+     "y0": 521.71,
+     "y1": 545.95
+    },
+    {
+     "texto": "Eliminación de residuos según REAS.",
+     "y0": 545.95,
+     "y1": 570.31
+    },
+    {
+     "texto": "Se retira y elimina EPP.",
+     "y0": 570.31,
+     "y1": 594.55
+    },
+    {
+     "texto": "Higieniza sus manos.",
+     "y0": 594.55,
+     "y1": 618.94
+    }
+   ],
+   "cumple": {
+    "y0": 618.94,
+    "y1": 643.3
+   },
+   "servicio": {
+    "x": 163.34,
+    "y": 179.19
+   },
+   "supervisor": {
+    "x": 378.19,
+    "y": 179.19
+   },
+   "resumen": {
+    "x0": 244.73,
+    "x1": 294.25,
+    "filas": [
+     [
+      660.98,
+      674.14
+     ],
+     [
+      674.14,
+      687.22
+     ],
+     [
+      687.22,
+      700.42
+     ],
+     [
+      700.42,
+      713.45
+     ]
+    ]
+   },
+   "nota": null,
+   "tabla": [
+    51.03,
+    207.31,
+    561.22,
+    643.3
+   ]
+  }
+ ]
+}

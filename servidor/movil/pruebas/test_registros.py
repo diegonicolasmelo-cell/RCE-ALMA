@@ -122,11 +122,11 @@ def test_sincronizar_vacio(pedir, dotacion):
 def test_dotacion(leer, dotacion):
     assert leer(token=LLAVE_APP, recurso="dotacion") == {"ok": True, "dotacion": [
         {"correo": KINE, "nombre": "Kine Uno Inventada", "turno": "T1", "rol": "KINE_CLINICO", "museo": True,
-         "tester": False},
+         "tester": False, "admin": False},
         {"correo": "kine.dos@inventado.test", "nombre": "Kine Dos", "turno": "T2", "rol": "INTERNO", "museo": False,
-         "tester": True},
+         "tester": True, "admin": False},
         {"correo": MEDICO, "nombre": "Médico Uno Inventado", "turno": "", "rol": "MÉDICO", "museo": True,
-         "tester": False},
+         "tester": False, "admin": False},
     ]}
 
 

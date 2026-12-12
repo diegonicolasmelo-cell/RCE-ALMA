@@ -492,7 +492,11 @@ CELULAR = {
 }
 # Las escrituras del celular que no tocan al paciente de una cama (ver PESTANA_VIEJA.md).
 CELULAR_CLASIFICADAS = {"ingresoRce", "egresoRce", "guardarHistoria", "sincronizar", "guardarReferencia",
-                        "purgarReferencia", "ubicarEquipos", "altaEquipo", "fichaEquipo", "misCamas"}
+                        "purgarReferencia", "ubicarEquipos", "altaEquipo", "fichaEquipo", "misCamas",
+                        # Tanda 2: no escriben hojas de paciente. errorCelular solo MOVIL_AUDITORIA; pautaGuardar y
+                        # pautaAnular solo PAUTAS_APLICADAS (pautaGuardar anota el PATIENT_ID que HOY tiene la cama
+                        # pedida, como Diego: una pauta tardía queda con el paciente nuevo; ver el PR de la tanda 2).
+                        "errorCelular", "pautaGuardar", "pautaAnular"}
 # Cerrados en fix/pestana-vieja-defectos: ingresoRce (a, b) — sin pid, sin hora y sin RUT que calce, el RCE rechaza
 # OTRO_PACIENTE_EN_CAMA si fuera a escribir; cerrado solo para clientes sin ts; la app de hoy siempre manda ts, el caso
 # real (e) sigue en xfail — y guardarHistoria (c) — con pid, el RCE lo compara bajo el candado.

@@ -22,7 +22,7 @@ from rce.logica.candado import bajo_candado
 from tens.formato import iso, largo_utf16
 from tens.servicio import acceso, limite
 
-from . import auditoria, dotacion
+from . import auditoria, dotacion, pases
 from .models import Credencial, Sesion
 
 MAX_FALLOS = 5
@@ -49,6 +49,7 @@ def emitir_pin_temporal(correo_pedido: str, ahora: datetime) -> "str | None":
         cred.temporal_vence, cred.actualizado = ahora + timedelta(hours=HORAS_TEMPORAL), ahora
         cred.save()
         cerrar_sesiones(correo)
+        pases.revocar(correo)   # como pau_revocarPases de supervisionCrearUsuarios: la clave nueva corta el pase
     auditoria.registrar(ahora, correo, "pin_temporal", "")
     return pin
 
@@ -225,6 +226,12 @@ def login(cuerpo: dict, ahora: datetime, origen: str = "", pantalla: bool = Fals
     token, vence = abrir_sesion(correo, ahora, pantalla=pantalla)
     auditoria.registrar(ahora, correo, "login", "")
     r = {"ok": True, "correo": correo, "sesion": token, "vence": iso(vence)}
+    if not pantalla:
+        # mov_login (svc_movil.gs l. 412-417): Supervisión, Coordinación y administradores reciben además el pase.
+        # La pantalla del RCE no lo recibe: las pautas y la auditoría son del celular.
+        ficha = dotacion.ficha(correo)
+        if ficha is not None and pases.recibe_pase(ficha):
+            r.update(pases.crear(ficha, ahora))
     if admitir is not None:
         r["admitido"] = admitido   # lo que `admitir` validó (la firma, en la pantalla): no se vuelve a consultar
     return r
@@ -261,6 +268,7 @@ def definir_pin(cuerpo: dict, ahora: datetime, origen: str = "", exigir_temporal
             cred.temporal, cred.temporal_vence = False, None
             cred.save()
             cerrar_sesiones(correo)
+            pases.revocar(correo)   # diferencia deliberada: cambiar el PIN corta también el pase de 90 días
     if espera:
         auditoria.registrar(ahora, correo, "pin_bloqueado", "")
         return _bloqueado(espera)

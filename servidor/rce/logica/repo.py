@@ -75,6 +75,13 @@ def leer_columnas(hoja: str, nombres, *, filtro=None, filas=None) -> list:
     return salida
 
 
+def ultimas(hoja: str, maximo: int) -> list:
+    """Las últimas `maximo` filas (lo nuevo está abajo), en el orden de la planilla, como `mau_ultimas_` de Diego."""
+    definicion = esquema.hoja(hoja)
+    objetos = list(_tabla(hoja).order_by("-fila")[:maximo])
+    return [celdas_de(definicion, objeto) for objeto in reversed(objetos)]
+
+
 def leer_filas(hoja: str, filas) -> dict:
     """{número de fila: celdas} de esas filas (enteras), de a 500 por consulta (SQLite limita los parámetros)."""
     definicion = esquema.hoja(hoja)

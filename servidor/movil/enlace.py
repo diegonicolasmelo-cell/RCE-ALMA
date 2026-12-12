@@ -71,6 +71,42 @@ def _id(x):
     return x.get("id") if isinstance(x, dict) else None
 
 
+# Rechazos que, en el RELLENO (cada celular reenvía una vez lo que tiene guardado), solo dicen que el paciente ya
+# se fue: no se anotan como rce_rechazo (svc_movil.gs l. 812-818, 891edfa/0b22283).
+RECHAZOS_DE_ANTES = ("PACIENTE_YA_NO_ESTA", "ANTES_DEL_INGRESO", "CAMA_VACIA")
+
+
+def _por_id(items: list) -> dict:
+    from rce.logica import js
+    return {js.texto(it["id"]): it for it in items if isinstance(it, dict) and js.verdad(it.get("id"))}
+
+
+def rechazos_a_anotar(rech, items: list) -> list:
+    """Los rechazos que sí van a la auditoría: todos menos los del relleno por un motivo «de antes»."""
+    from rce.logica import js
+    por_id = _por_id(items)
+
+    def de_relleno(x):
+        it = por_id.get(js.texto(x.get("id"))) if isinstance(x, dict) else None
+        return bool(it) and js.verdad(it.get("relleno")) and js.texto(x.get("motivo")) in RECHAZOS_DE_ANTES
+
+    return [x for x in (rech if isinstance(rech, list) else []) if not de_relleno(x)]
+
+
+def con_contexto(rech: list, items: list) -> list:
+    """mau_conContexto_ (svc_movil_auditoria.gs l. 70-75): cada rechazo con su cama, tipo, evento, hora y firma (lo
+    que ubica el dato, nada clínico), y `relleno: true` si lo era."""
+    from rce.logica import js
+
+    from .auditoria_admin import resumen_item
+    por_id = _por_id(items)
+    salida = []
+    for r in rech:
+        r = r if isinstance(r, dict) else {}
+        salida.append(resumen_item(por_id.get(js.texto(r.get("id"))), r.get("id"), r.get("motivo")))
+    return salida
+
+
 def reenviar_al_rce(para_rce, ahora: datetime) -> dict:
     """mov_reenviarAlRce_(paraRce): manda al RCE lo nuevo más lo que espera en la cola MOVIL_PENDIENTES_RCE
     (`rce.PendienteRce`), a lo más 200 por envío, y devuelve el campo `rce` de la respuesta de `sincronizar`:
@@ -87,7 +123,7 @@ def reenviar_al_rce(para_rce, ahora: datetime) -> dict:
     from rce.logica import js
     from rce.logica.candado import Ocupado, bajo_candado
     from rce.models import PendienteRce
-    from tens.formato import iso, leer_iso
+    from tens.formato import cortar_utf16, iso, leer_iso
 
     from . import auditoria
 
@@ -132,8 +168,10 @@ def reenviar_al_rce(para_rce, ahora: datetime) -> dict:
                         faltan.append(PendienteRce(id_item=clave, creado=iso(ahora), json=js.stringify(nw)))
                 cola.bulk_create(faltan)
                 rech = js.o(resp.get("rechazados"), [])
-                if rech:
-                    auditoria.registrar(ahora, "", "rce_rechazo", js.stringify(rech)[:4000])
+                rech_real = rechazos_a_anotar(rech, items)
+                if rech_real:
+                    texto = js.stringify(con_contexto(rech_real, items))
+                    auditoria.registrar(ahora, "", "rce_rechazo", cortar_utf16(texto, 45000))
                 return {"estado": "entregado", "enviados": len(items), "rechazados": len(rech), "enEspera": len(faltan)}
             limite = ahora - timedelta(days=MAX_DIAS_PENDIENTE)
             en_espera = {js.texto(_id(it)) for _, it, _ in espera if js.verdad(_id(it))}
@@ -169,6 +207,24 @@ def _kaptus():
 _MARCA_CORRECCIONES = "movil:rce_corr_reciente"  # CacheService «rce_corr_reciente» (60 s): no es dato clínico
 
 
+_RE_RECIBIDO = re.compile(r"(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})", re.ASCII)
+
+
+def _hora_del_rce(recibido: str, j: int, por_defecto: str) -> str:
+    """La hora en que se hizo en el RCE (`recibido`, «yyyy-MM-dd HH:mm:ss» de Santiago) más `j` ms para desempatar,
+    en ISO UTC: el orden importa (anular y luego restaurar). Si no se puede leer, `por_defecto` (la hora del servidor),
+    como el try/catch de svc_movil.gs l. 1387-1388."""
+    from tens.formato import iso
+    m = _RE_RECIBIDO.match(recibido)
+    if not m:
+        return por_defecto
+    try:
+        local = datetime(*(int(x) for x in m.groups()), tzinfo=ZoneInfo("America/Santiago"))
+    except ValueError:
+        return por_defecto
+    return iso(local + timedelta(milliseconds=j))
+
+
 def traer_correcciones_rce(ahora: datetime) -> int:
     """mov_traerCorreccionesRce_(): al inicio de cada lectura incremental, trae las correcciones y anulaciones
     hechas en el RCE (`kaptusCorreccionesEventos`) y las agrega a MOVIL_EVENTOS; devuelve cuántas agregó. Como mucho
@@ -201,9 +257,14 @@ def traer_correcciones_rce(ahora: datetime) -> int:
     if not isinstance(lista, list) or not lista:
         return 0
     episodio_de = {js.texto(c.get("id", "")): js.texto(c.get("episodioId", "")) for c in repo.leer("MOVIL_EVENTOS")}
+    # 8-dic-2026 (modo edición del RCE): también se corrigen CONTROLES; su episodio sale de MOVIL_CONTROLES (sin pisar
+    # el de un evento con el mismo id).
+    if any(isinstance(c, dict) and c.get("objeto") == "control" for c in lista):
+        for c in repo.leer("MOVIL_CONTROLES"):
+            episodio_de.setdefault(js.texto(c.get("id", "")), js.texto(c.get("episodioId", "")))
     momento = iso(ahora)
     nuevos, cursor = [], desde
-    for c in lista[:100]:
+    for j, c in enumerate(lista[:100]):
         c = c if isinstance(c, dict) else {}
         recibido = js.texto(js.o(c.get("recibido"), ""))
         if js.menor(cursor, recibido):
@@ -215,6 +276,27 @@ def traer_correcciones_rce(ahora: datetime) -> int:
         base = re.sub(r"[^A-Za-z0-9_-]", "", js.texto(c.get("id")))[:60]
         comunes = {"motivo": js.texto(js.o(c.get("motivo"), ""))[:200], "origen": "RCE", "hora": en[11:16],
                    "registradoEn": momento, "rutAutor": "rce:" + js.texto(js.o(c.get("firma"), ""))[:8], "comentario": ""}
+        # Lo editado en el PC (anular o restaurar un control, restaurar un evento, corregir valores) llega como
+        # AJUSTE_RCE (svc_movil.gs l. 1383-1398); la app lo aplica en core/ajustes-rce.ts.
+        if c.get("objeto") == "control" or c.get("restaura") is True or js.verdad(c.get("valores")):
+            valores = None
+            if js.verdad(c.get("valores")):
+                try:
+                    valores = js.parse(js.texto(c.get("valores")))
+                except (ValueError, TypeError, RecursionError):
+                    valores = None
+                if not isinstance(valores, (dict, list)):
+                    continue  # valores ilegibles o que no son objeto: no se manda nada
+            ajuste = {"id": "ajus-rce-" + base, "episodioId": ep, "tipo": "AJUSTE_RCE",
+                      "objeto": "control" if c.get("objeto") == "control" else "evento",
+                      "objetoId": js.texto(c.get("corrige")),
+                      "accion": "VALORES" if valores is not None else ("RESTAURA" if c.get("restaura") is True
+                                                                       else "ANULA"),
+                      **comunes, "registradoEn": _hora_del_rce(recibido, j, momento)}
+            if valores is not None:
+                ajuste["valores"] = valores
+            nuevos.append(ajuste)
+            continue
         if c.get("anula") is True:
             nuevos.append({"id": "anul-rce-" + base, "episodioId": ep, "tipo": "ANULACION_EVENTO",
                            "anulaId": js.texto(c.get("corrige")), **comunes})

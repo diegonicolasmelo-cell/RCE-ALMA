@@ -1,5 +1,5 @@
 {
-  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "oraculo": {"repo":"RCE-KINE","commit":"0b2228307c32ce6fdcab704e7c22e72f74394005"},
   "escenario": "02_puerta_llave_legada",
   "reloj": {"fecha":"2026-07-01","hora":"10:00"},
   "pasos": [
@@ -22,10 +22,10 @@
       "MOVIL_APK": [],
       "MOVIL_REFERENCIA": [],
       "MOVIL_USUARIOS": [
-        {"correo":"ana.prueba@inventado.test","sal":"«sal»","hashPin":"«hash:1234»","nombre":"Ana Prueba Ficticia","turno":"a","rol":"kine","museo":"","tester":""},
-        {"correo":"bruno.ensayo@inventado.test","sal":"«sal»","hashPin":"«hash:2468»","nombre":"Bruno Ensayo Simulado","turno":"B","rol":"KINE","museo":"TRUE","tester":""},
-        {"correo":"carla.demo@inventado.test","sal":"«sal»","hashPin":"«hash:1357»","nombre":"Carla Demo Inventada","turno":"","rol":"medico","museo":"","tester":""},
-        {"correo":"dario.sinrce@inventado.test","sal":"","hashPin":"","nombre":"Dario Sinrce Ficticio","turno":"C","rol":"KINE","museo":"","tester":"SI"}
+        {"correo":"ana.prueba@inventado.test","sal":"«sal»","hashPin":"«hash:1234»","nombre":"Ana Prueba Ficticia","turno":"a","rol":"kine","museo":"","tester":"","admin":""},
+        {"correo":"bruno.ensayo@inventado.test","sal":"«sal»","hashPin":"«hash:2468»","nombre":"Bruno Ensayo Simulado","turno":"B","rol":"KINE","museo":"TRUE","tester":"","admin":""},
+        {"correo":"carla.demo@inventado.test","sal":"«sal»","hashPin":"«hash:1357»","nombre":"Carla Demo Inventada","turno":"","rol":"medico","museo":"","tester":"","admin":""},
+        {"correo":"dario.sinrce@inventado.test","sal":"","hashPin":"","nombre":"Dario Sinrce Ficticio","turno":"C","rol":"KINE","museo":"","tester":"SI","admin":""}
       ],
       "MOVIL_AUDITORIA": null,
       "MOVIL_PENDIENTES_RCE": [],
@@ -78,6 +78,7 @@
         "ok": true,
         "epoca": "",
         "borrados": [],
+        "reasignados": [],
         "episodios": [],
         "controles": [],
         "eventos": [],
@@ -93,7 +94,8 @@
             "turno": "A",
             "rol": "KINE",
             "museo": false,
-            "tester": false
+            "tester": false,
+            "admin": false
           },
           {
             "correo": "bruno.ensayo@inventado.test",
@@ -101,7 +103,8 @@
             "turno": "B",
             "rol": "KINE",
             "museo": true,
-            "tester": false
+            "tester": false,
+            "admin": false
           },
           {
             "correo": "carla.demo@inventado.test",
@@ -109,7 +112,8 @@
             "turno": "",
             "rol": "MEDICO",
             "museo": false,
-            "tester": false
+            "tester": false,
+            "admin": false
           },
           {
             "correo": "dario.sinrce@inventado.test",
@@ -117,7 +121,8 @@
             "turno": "C",
             "rol": "KINE",
             "museo": false,
-            "tester": true
+            "tester": true,
+            "admin": false
           }
         ]
       },
@@ -152,7 +157,8 @@
             "sexo": "M",
             "talla": 170,
             "edad": 64,
-            "filtros": {"hme":"","tc":"","hepa":""}
+            "filtros": {"hme":"","tc":"","hepa":""},
+            "residente": ""
           },
           {"cama":4,"ocupada":false},
           {
@@ -167,7 +173,8 @@
             "sexo": "F",
             "talla": 160,
             "edad": 47,
-            "filtros": {"hme":"","tc":"","hepa":""}
+            "filtros": {"hme":"","tc":"","hepa":""},
+            "residente": ""
           },
           {"cama":6,"ocupada":false},
           {"cama":7,"ocupada":false},

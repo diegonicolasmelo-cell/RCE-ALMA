@@ -1,0 +1,39 @@
+{
+  "nombre": "20_perfil_medico",
+  "hereda": "_comun",
+  "descripcion": "Qué sube cada perfil en sincronizar (RCE-KINE 0b22283, mov_rechazoPorPerfil_): el médico sube su historia clínica y sus tres escalas (APACHE II, SOFA, Charlson) y su EVALUACION al RCE; no sube episodios, controles, APK, otros eventos (tampoco otra escala) ni otro ítem de paraRce (SOLO_LECTURA con la tabla, el tipo o «paraRce <evento>»). Esas cuatro cosas firmadas por un kine o sin autor desde el corte (2026-12-07T00:00:00.000Z, incluido) → SOLO_MEDICO; antes del corte pasan. El primer evento que falla decide. Todo inventado.",
+  "pasos": [
+    { "nota": "el médico sube su historia y sus tres escalas, y la EVALUACION (SOFA) al RCE", "post": { "accion": "sincronizar", "token": "@app",
+      "eventos": [
+        { "id": "hm-med-0001", "episodioId": "ep-med-0003", "registradoEn": "2026-07-01T13:50:00.000Z", "tipo": "HISTORIA_MEDICA", "rutAutor": "carla.demo@inventado.test", "texto": "Historia inventada" },
+        { "id": "es-med-0001", "episodioId": "ep-med-0003", "registradoEn": "2026-07-01T13:51:00.000Z", "tipo": "EVALUACION_PUNTUAL", "escala": "APACHE_II", "total": 18, "rutAutor": "carla.demo@inventado.test" },
+        { "id": "es-med-0002", "episodioId": "ep-med-0003", "registradoEn": "2026-07-01T13:52:00.000Z", "tipo": "EVALUACION_PUNTUAL", "escala": "SOFA", "total": 7, "rutAutor": "carla.demo@inventado.test" },
+        { "id": "es-med-0003", "episodioId": "ep-med-0003", "registradoEn": "2026-07-01T13:53:00.000Z", "tipo": "EVALUACION_PUNTUAL", "escala": "CHARLSON", "total": 3, "rutAutor": "carla.demo@inventado.test" }
+      ],
+      "paraRce": [ { "id": "es-med-0002", "tipo": "EVENTO", "evento": "EVALUACION", "cama": 3, "horaToma": "2026-07-01 09:52", "autor": "carla.demo@inventado.test", "datos": { "escala": "SOFA", "total": 7 } } ] } },
+    { "nota": "el médico no sube un episodio", "post": { "accion": "sincronizar", "token": "@app", "episodios": [ { "id": "ep-med-0009", "rutAutor": "carla.demo@inventado.test" } ] } },
+    { "nota": "ni un control (rutTitular con mayúsculas)", "post": { "accion": "sincronizar", "token": "@app", "controles": [ { "id": "c-med-0001", "rutTitular": " CARLA.DEMO@inventado.test" } ] } },
+    { "nota": "ni un APK", "post": { "accion": "sincronizar", "token": "@app", "apk": [ { "id": "a-med-0001", "autor": "carla.demo@inventado.test" } ] } },
+    { "nota": "ni otro evento (NOTA)", "post": { "accion": "sincronizar", "token": "@app", "eventos": [ { "id": "e-med-0001", "rutAutor": "carla.demo@inventado.test", "tipo": "NOTA" } ] } },
+    { "nota": "ni una escala que no es de las suyas (MRC)", "post": { "accion": "sincronizar", "token": "@app", "eventos": [ { "id": "e-med-0002", "rutAutor": "carla.demo@inventado.test", "tipo": "EVALUACION_PUNTUAL", "escala": "MRC", "registradoEn": "2026-07-01T13:55:00.000Z" } ] } },
+    { "nota": "ni un ítem de paraRce que no sea EVALUACION", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [ { "id": "p-med-0001", "tipo": "CONTROL", "cama": 3, "horaToma": "2026-07-01 09:55", "autor": "carla.demo@inventado.test" } ] } },
+    { "nota": "su historia en el lote no salva un control suyo", "post": { "accion": "sincronizar", "token": "@app",
+      "eventos": [ { "id": "hm-med-0002", "tipo": "HISTORIA_MEDICA", "rutAutor": "carla.demo@inventado.test", "registradoEn": "2026-07-01T13:56:00.000Z" } ],
+      "controles": [ { "id": "c-med-0002", "rutAutor": "carla.demo@inventado.test" } ] } },
+    { "nota": "un kine no sube una historia médica", "post": { "accion": "sincronizar", "token": "@app", "eventos": [ { "id": "hm-kin-0001", "tipo": "HISTORIA_MEDICA", "rutAutor": "ana.prueba@inventado.test", "registradoEn": "2026-12-10T13:57:00.000Z" } ] } },
+    { "nota": "ni una de las tres escalas (SOFA)", "post": { "accion": "sincronizar", "token": "@app", "eventos": [ { "id": "es-kin-0001", "tipo": "EVALUACION_PUNTUAL", "escala": "SOFA", "rutAutor": "ana.prueba@inventado.test", "registradoEn": "2026-12-10T13:57:00.000Z" } ] } },
+    { "nota": "justo en el corte también se rechaza", "post": { "accion": "sincronizar", "token": "@app", "eventos": [ { "id": "es-kin-0002", "tipo": "EVALUACION_PUNTUAL", "escala": "CHARLSON", "rutAutor": "ana.prueba@inventado.test", "registradoEn": "2026-12-07T00:00:00.000Z" } ] } },
+    { "nota": "sin autor también es SOLO_MEDICO", "post": { "accion": "sincronizar", "token": "@app", "eventos": [ { "id": "hm-sin-0001", "tipo": "HISTORIA_MEDICA", "registradoEn": "2026-12-10T13:58:00.000Z" } ] } },
+    { "nota": "lo anterior al corte pasa (y sin registradoEn también)", "post": { "accion": "sincronizar", "token": "@app", "eventos": [
+      { "id": "hm-kin-0002", "tipo": "HISTORIA_MEDICA", "rutAutor": "ana.prueba@inventado.test", "registradoEn": "2026-06-30T23:59:59.999Z" },
+      { "id": "es-kin-0003", "tipo": "EVALUACION_PUNTUAL", "escala": "APACHE_II", "rutAutor": "bruno.ensayo@inventado.test" } ] } },
+    { "nota": "el primer evento que falla decide: NOTA del médico antes que la historia del kine", "post": { "accion": "sincronizar", "token": "@app", "eventos": [
+      { "id": "e-med-0003", "rutAutor": "carla.demo@inventado.test", "tipo": "NOTA" },
+      { "id": "hm-kin-0003", "tipo": "HISTORIA_MEDICA", "rutAutor": "ana.prueba@inventado.test", "registradoEn": "2026-12-10T13:59:00.000Z" } ] } },
+    { "nota": "…y al revés", "post": { "accion": "sincronizar", "token": "@app", "eventos": [
+      { "id": "hm-kin-0004", "tipo": "HISTORIA_MEDICA", "rutAutor": "ana.prueba@inventado.test", "registradoEn": "2026-12-10T13:59:00.000Z" },
+      { "id": "e-med-0004", "rutAutor": "carla.demo@inventado.test", "tipo": "NOTA" } ] } },
+    { "nota": "en paraRce solo cuenta `autor`: rutAutor de médico con autor de kine pasa", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [
+      { "id": "nota-kin-0001", "tipo": "EVENTO", "evento": "NOTA", "cama": 3, "horaToma": "2026-07-01 09:58", "rutAutor": "carla.demo@inventado.test", "autor": "ana.prueba@inventado.test", "datos": { "texto": "Nota inventada" } } ] } }
+  ]
+}

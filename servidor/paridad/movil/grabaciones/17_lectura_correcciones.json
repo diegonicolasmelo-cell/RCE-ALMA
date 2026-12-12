@@ -1,5 +1,5 @@
 {
-  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "oraculo": {"repo":"RCE-KINE","commit":"0b2228307c32ce6fdcab704e7c22e72f74394005"},
   "escenario": "17_lectura_correcciones",
   "reloj": {"fecha":"2026-07-01","hora":"10:00"},
   "pasos": [
@@ -8,6 +8,7 @@
         "ok": true,
         "epoca": "2026-06-15T12:00:00.000Z",
         "borrados": ["ep-borrado-0001","ep-borrado-0002"],
+        "reasignados": [],
         "episodios": [
           {"id":"ep-lec-0001","episodioId":"ep-lec-0001","registradoEn":"2026-06-30T10:00:00.000Z","cama":"UCI-03"},
           {
@@ -69,6 +70,7 @@
         "ok": true,
         "epoca": "2026-06-15T12:00:00.000Z",
         "borrados": ["ep-borrado-0001","ep-borrado-0002"],
+        "reasignados": [],
         "episodios": [
           {
             "id": "ep-lec-0001-v2",
@@ -128,6 +130,7 @@
         "ok": true,
         "epoca": "2026-06-15T12:00:00.000Z",
         "borrados": ["ep-borrado-0001","ep-borrado-0002"],
+        "reasignados": [],
         "episodios": [{"id":"ep-lec-0002","episodioId":"ep-lec-0002","cama":"UCI-05"}],
         "controles": [],
         "eventos": [
@@ -167,6 +170,7 @@
         "ok": true,
         "epoca": "2026-06-15T12:00:00.000Z",
         "borrados": ["ep-borrado-0001","ep-borrado-0002"],
+        "reasignados": [],
         "episodios": [{"id":"ep-lec-0002","episodioId":"ep-lec-0002","cama":"UCI-05"}],
         "controles": [],
         "eventos": [
@@ -219,6 +223,7 @@
         "ok": true,
         "epoca": "2026-06-15T12:00:00.000Z",
         "borrados": ["ep-borrado-0001","ep-borrado-0002"],
+        "reasignados": [],
         "episodios": [{"id":"ep-lec-0002","episodioId":"ep-lec-0002","cama":"UCI-05"}],
         "controles": [],
         "eventos": [
@@ -278,6 +283,7 @@
         "ok": true,
         "epoca": "2026-07-01T14:10:00.000Z",
         "borrados": [],
+        "reasignados": [],
         "episodios": [],
         "controles": [],
         "eventos": [],
@@ -294,10 +300,10 @@
       "MOVIL_APK": [],
       "MOVIL_REFERENCIA": [],
       "MOVIL_USUARIOS": [
-        {"correo":"ana.prueba@inventado.test","sal":"«sal»","hashPin":"«hash:1234»","nombre":"Ana Prueba Ficticia","turno":"a","rol":"kine","museo":"","tester":""},
-        {"correo":"bruno.ensayo@inventado.test","sal":"«sal»","hashPin":"«hash:2468»","nombre":"Bruno Ensayo Simulado","turno":"B","rol":"KINE","museo":"TRUE","tester":""},
-        {"correo":"carla.demo@inventado.test","sal":"«sal»","hashPin":"«hash:1357»","nombre":"Carla Demo Inventada","turno":"","rol":"medico","museo":"","tester":""},
-        {"correo":"dario.sinrce@inventado.test","sal":"","hashPin":"","nombre":"Dario Sinrce Ficticio","turno":"C","rol":"KINE","museo":"","tester":"SI"}
+        {"correo":"ana.prueba@inventado.test","sal":"«sal»","hashPin":"«hash:1234»","nombre":"Ana Prueba Ficticia","turno":"a","rol":"kine","museo":"","tester":"","admin":""},
+        {"correo":"bruno.ensayo@inventado.test","sal":"«sal»","hashPin":"«hash:2468»","nombre":"Bruno Ensayo Simulado","turno":"B","rol":"KINE","museo":"TRUE","tester":"","admin":""},
+        {"correo":"carla.demo@inventado.test","sal":"«sal»","hashPin":"«hash:1357»","nombre":"Carla Demo Inventada","turno":"","rol":"medico","museo":"","tester":"","admin":""},
+        {"correo":"dario.sinrce@inventado.test","sal":"","hashPin":"","nombre":"Dario Sinrce Ficticio","turno":"C","rol":"KINE","museo":"","tester":"SI","admin":""}
       ],
       "MOVIL_AUDITORIA": [
         {"registradoEn":"2026-07-01T14:10:00.000Z","usuario":"","accion":"limpieza_total","detalle":"{\"escrito\":false,\"MOVIL_EPISODIOS\":4,\"MOVIL_CONTROLES\":2,\"MOVIL_EVENTOS\":6,\"MOVIL_APK\":1,\"MOVIL_REFERENCIA\":0}"}
@@ -375,6 +381,7 @@
         "ok": true,
         "epoca": "2026-07-01T14:10:00.000Z",
         "borrados": [],
+        "reasignados": [],
         "episodios": [],
         "controles": [],
         "eventos": [],
@@ -390,7 +397,8 @@
             "turno": "A",
             "rol": "KINE",
             "museo": false,
-            "tester": false
+            "tester": false,
+            "admin": false
           },
           {
             "correo": "bruno.ensayo@inventado.test",
@@ -398,7 +406,8 @@
             "turno": "B",
             "rol": "KINE",
             "museo": true,
-            "tester": false
+            "tester": false,
+            "admin": false
           },
           {
             "correo": "carla.demo@inventado.test",
@@ -406,7 +415,8 @@
             "turno": "",
             "rol": "MEDICO",
             "museo": false,
-            "tester": false
+            "tester": false,
+            "admin": false
           },
           {
             "correo": "dario.sinrce@inventado.test",
@@ -414,7 +424,8 @@
             "turno": "C",
             "rol": "KINE",
             "museo": false,
-            "tester": true
+            "tester": true,
+            "admin": false
           }
         ]
       },
@@ -449,7 +460,8 @@
             "sexo": "M",
             "talla": 170,
             "edad": 64,
-            "filtros": {"hme":"","tc":"","hepa":""}
+            "filtros": {"hme":"","tc":"","hepa":""},
+            "residente": ""
           },
           {"cama":4,"ocupada":false},
           {
@@ -464,7 +476,8 @@
             "sexo": "F",
             "talla": 160,
             "edad": 47,
-            "filtros": {"hme":"","tc":"","hepa":""}
+            "filtros": {"hme":"","tc":"","hepa":""},
+            "residente": ""
           },
           {"cama":6,"ocupada":false},
           {"cama":7,"ocupada":false},

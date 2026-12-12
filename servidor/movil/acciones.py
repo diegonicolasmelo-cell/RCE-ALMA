@@ -12,12 +12,13 @@ from tens.formato import cortar_utf16, largo_utf16
 from . import dotacion, enlace
 
 _RUT = re.compile(r"\b\d{1,2}\.?\d{3}\.?\d{3}-?[\dkK]\b", re.ASCII)
-_SOLO_RUT = re.compile(r"^\d{1,2}\.?\d{3}\.?\d{3}-?[\dkK]$", re.ASCII)
-_PID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
-_TS = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$", re.ASCII)
-_DIA = re.compile(r"^\d{4}-\d{2}-\d{2}$", re.ASCII)
-_URL = re.compile(r"^https?://[^\s\"'<>]{3,300}$")
-_RESIDENTE = re.compile(r"^R\d$", re.ASCII)
+_SOLO_RUT = re.compile(r"^\d{1,2}\.?\d{3}\.?\d{3}-?[\dkK]\Z", re.ASCII)
+_PID = re.compile(r"^[A-Za-z0-9-]{8,64}\Z")
+_TS = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}\Z", re.ASCII)
+_DIA = re.compile(r"^\d{4}-\d{2}-\d{2}\Z", re.ASCII)
+_URL = re.compile(r"^https?://[^\s\"'<>]{3,300}\Z")
+_RESIDENTE = re.compile(r"^R\d\Z", re.ASCII)
+_RESIDENTE_CENSO = re.compile(r"^R\d{1,2}\Z", re.ASCII)
 APAGADO = {"ok": False, "error": "RCE_ENLACE_APAGADO"}
 SIN_NOMBRE = "Sin nombre · cama "  # nombre provisorio del RCE (KAPTUS_SIN_NOMBRE): no es identidad
 
@@ -178,6 +179,7 @@ def historias(camas, ahora: datetime, entregados: "list | None" = None) -> dict:
         if not _PID.match(pid):
             continue
         edad, talla = js.entero(_g(c, "edad")), js.entero(_g(c, "talla"))
+        residente = js.texto(js.o(_g(c, "residente"), ""))
         filtros = _g(c, "filtros") if js.verdad(_g(c, "filtros")) else {}
         censo.append({
             "cama": nc, "ocupada": True, "pid": pid, "ingreso": ts_ok(_g(c, "ingreso")), "va": _t(_g(c, "va"), 12),
@@ -186,6 +188,8 @@ def historias(camas, ahora: datetime, entregados: "list | None" = None) -> dict:
             "talla": talla if talla is not None and 100 <= talla <= 230 else None,
             "edad": edad if edad is not None and 0 <= edad <= 120 else None,
             "filtros": {"hme": dia(_g(filtros, "hme")), "tc": dia(_g(filtros, "tc")), "hepa": dia(_g(filtros, "hepa"))},
+            # svc_movil.gs l. 1160-1161 (0b22283): residente a cargo del episodio, o "".
+            "residente": residente if _RESIDENTE_CENSO.match(residente) else "",
         })
     if censo:
         res["censo"] = censo

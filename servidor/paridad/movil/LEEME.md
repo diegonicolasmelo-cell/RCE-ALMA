@@ -94,7 +94,10 @@ cual), concurrencia real, cuotas/tiempos de Apps Script, `UrlFetchApp` externo (
 el HTML de la app, la capa `repo*`/`leerConfig` real (se usan los dobles del simulador de Diego: objetos, `repoUpsert`
 reescribe la fila).
 
-## Escenarios (19, 281 pasos)
+## Escenarios (22, 306 pasos)
+
+Todos grabados contra RCE-KINE **0b22283** (tanda 3, 12-dic-2026): para `comprobar`los, `RCE_KINE_DIR` debe apuntar a
+un árbol de ese commit (p. ej. uno sacado con `git archive 0b22283` del clon de RCE-KINE).
 
 | Escenario | Cubre |
 |---|---|
@@ -115,8 +118,11 @@ reescribe la fila).
 | 15_mis_camas_historia | misCamas ok, cambio de dueño de cama, FIRMA_DESCONOCIDA, TURNO_LLENO, turno Noche de madrugada; guardarHistoria anonimiza, vacía, solo RUT, 1000/1001, cama vacía/inválida, médico, apagado |
 | 16_referencia | guardarReferencia nueva/upsert/no cifrado (parcial)/no texto/sin episodioId/vacía/>200/candado; purgarReferencia (incluida `_verificacion`), candado, llave de app; GET referencia |
 | 17_lectura_correcciones | `desde` por texto, filas sin registradoEn, JSON roto, época y borrados, correcciones y anulaciones del RCE (invierno y verano), corrección a evento ausente, origen no RCE, caché de 60 s, cursor «<», limpiarTodo |
-| 18_supervision_huella_error | **grabado contra RCE-KINE 891edfa** (los demás, 499358a; los campos que esa versión trae y Django aún no van en `CAMPOS_DE_VERSION_PENDIENTES` de `movil/pruebas/test_paridad.py`; para `comprobar`lo, `RCE_KINE_DIR` debe apuntar a un árbol ≥ 891edfa, p. ej. uno sacado con `git archive origin/main` del clon de RCE-KINE): Supervisión en solo lectura (sincronizar en las 5 tablas, orden de tablas, antes que el médico, rol del pedido ignorado; ingresoRce/egresoRce/altaEquipo), entradaHuella (ok, `rut`, no encontrado, vacío, llave de estación) y errorCelular (dígitos largos → «#», recorte a 200, número/lista/objeto, sin detalle, no encontrado) |
-| 19_pase_pautas_auditoria | **grabado contra RCE-KINE 0b22283** (necesita `svc_movil_auditoria.gs`): pase del login (Supervisión, Coordinación, admin; kine sin admin no), pautas sin pase/pase inventado/admin sin rol (SESION_PAUTAS), pautaGuardar ok/repetida y cada validación en su orden, pauta con paciente (episodio, sin RUT), pautaListar con «RUT o CP», pautaAnular propia/ya anulada/inexistente/ajena/pasadas 24 h/Coordinación, auditoriaLeer sin pase, sin admin y del admin. El mes por defecto de pautaListar no se graba (el simulador no tiene `Session`): lo cubre `test_pautas.py` |
+| 18_supervision_huella_error | Supervisión en solo lectura (sincronizar en las 5 tablas, orden de tablas, antes que el médico, rol del pedido ignorado; ingresoRce/egresoRce/altaEquipo), entradaHuella (ok, `rut`, no encontrado, vacío, llave de estación) y errorCelular (dígitos largos → «#», recorte a 200, número/lista/objeto, sin detalle, no encontrado) |
+| 19_pase_pautas_auditoria | (necesita `svc_movil_auditoria.gs`) pase del login (Supervisión, Coordinación, admin; kine sin admin no), pautas sin pase/pase inventado/admin sin rol (SESION_PAUTAS), pautaGuardar ok/repetida y cada validación en su orden, pauta con paciente (episodio, sin RUT), pautaListar con «RUT o CP», pautaAnular propia/ya anulada/inexistente/ajena/pasadas 24 h/Coordinación, auditoriaLeer sin pase, sin admin y del admin. El mes por defecto de pautaListar no se graba (el simulador no tiene `Session`): lo cubre `test_pautas.py` |
+| 20_perfil_medico | qué sube cada perfil (`mov_rechazoPorPerfil_`): el médico sube su historia y sus tres escalas y la EVALUACION al RCE; no sube episodio, control, APK, otro evento, otra escala ni otro ítem de paraRce (SOLO_LECTURA y su detalle); un kine o sin autor no sube esas cuatro cosas desde el corte (incluido el borde) → SOLO_MEDICO; antes del corte pasan; el primer evento que falla decide; en paraRce solo cuenta `autor` |
+| 21_ajuste_rce | AJUSTE_RCE: control anulado y restaurado (episodio desde MOVIL_CONTROLES, registradoEn = hora del RCE + j ms), evento restaurado, VALORES (objeto y `{}`), valores ilegibles o no objeto, anulación de evento por la vía de siempre, control ausente, hora inválida, id en eventos y controles; cursor «<» con descarte por id. La rama «recibido ilegible → hora del servidor» no se graba: el `parseDate` del simulador es más permisivo que el de Apps Script (la cubre `test_registros.py`) |
+| 22_pid_intubacion | ANTES_DEL_INGRESO sin pid; con el pid de la estadía de la cama entra (también el relleno); relleno sin pid rechazado sin `rce_rechazo`; pid fuera de la unidad → PACIENTE_YA_NO_ESTA; pid de otra cama va a esa cama sin freno de hora; INTUBACION → «Intubación» y vía aérea TOT/VM en la cama |
 
 **Sin cubrir** (no se alcanzan sin tocar el código de Diego): `rce.estado:"error"` (excepción dentro del reenvío),
 `RCE_SIN_RESPUESTA` (el enlace local siempre da HTTP 200), `DEMASIADOS` de desdeKaptus (svc_movil topa en 200),

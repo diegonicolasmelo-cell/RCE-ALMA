@@ -110,6 +110,61 @@ def _lista(x) -> list:
     return x if isinstance(x, list) else []
 
 
+# Escalas que solo completa el médico (svc_movil.gs l. 588-591, espejo de ESCALAS_SOLO_MEDICO de la app) y desde
+# cuándo una de ellas firmada por otro perfil se rechaza (lo anterior queda como estaba).
+ESCALAS_SOLO_MEDICO = ("APACHE_II", "SOFA", "CHARLSON")
+CORTE_SOLO_MEDICO = "2026-12-07T00:00:00.000Z"
+
+
+def es_solo_medico(ev) -> bool:
+    """mov_esSoloMedico_ (l. 593-595): evento de historia clínica (HISTORIA_MEDICA) o de una de las tres escalas
+    del médico (EVALUACION_PUNTUAL con escala APACHE_II, SOFA o CHARLSON). Igualdad estricta, como `===`."""
+    if not isinstance(ev, dict):
+        return False
+    tipo = ev.get("tipo")
+    return tipo == "HISTORIA_MEDICA" or (
+        tipo == "EVALUACION_PUNTUAL" and js.texto(js.o(ev.get("escala"), "")) in ESCALAS_SOLO_MEDICO)
+
+
+def rechazo_por_perfil(cuerpo: dict) -> "dict | None":
+    """mov_rechazoPorPerfil_ (svc_movil.gs l. 597-636, RCE-KINE 0b22283): None si el lote vale; si no,
+    {error, autor, detalle}. En este orden:
+    1. Supervisión: cualquier registro suyo en episodios, controles, apk, eventos o paraRce → SOLO_LECTURA (tabla).
+    2. Médico en episodios, controles o apk → SOLO_LECTURA (tabla).
+    3. Cada evento, en orden: del médico y no de los suyos → SOLO_LECTURA (tipo); de los suyos, no del médico y
+       registrado desde el corte → SOLO_MEDICO («tipo escala»).
+    4. paraRce: ítem cuyo `autor` (solo ese campo) es médico y cuyo evento no es EVALUACION → SOLO_LECTURA
+       («paraRce <evento o tipo>»).
+    El rol sale de la dotación del servidor; con MOVIL_EXIGIR_SESION los autores ya se compararon con la sesión."""
+    superv = rechazo_supervision(cuerpo)
+    if superv:
+        return {"error": "SOLO_LECTURA", "autor": superv[0], "detalle": superv[1]}
+    meds = medicos()
+    for tabla in ("episodios", "controles", "apk"):
+        for f in _lista(cuerpo.get(tabla)):
+            a = _autor(f) if isinstance(f, dict) else ""
+            if a and a in meds:
+                return {"error": "SOLO_LECTURA", "autor": a, "detalle": tabla}
+    for ev in _lista(cuerpo.get("eventos")):
+        ev = ev if isinstance(ev, dict) else {}
+        au = _autor(ev)
+        solo_med = es_solo_medico(ev)
+        del_medico = bool(au) and au in meds
+        if del_medico and not solo_med:
+            return {"error": "SOLO_LECTURA", "autor": au, "detalle": js.texto(js.o(ev.get("tipo"), ""))}
+        if solo_med and not del_medico and not js.menor(js.texto(js.o(ev.get("registradoEn"), "")),
+                                                        CORTE_SOLO_MEDICO):
+            return {"error": "SOLO_MEDICO", "autor": au,
+                    "detalle": js.texto(js.o(ev.get("tipo"), "")) + " " + js.texto(js.o(ev.get("escala"), ""))}
+    for it in _lista(cuerpo.get("paraRce")):
+        it = it if isinstance(it, dict) else {}
+        ar = correo_normal(js.o(it.get("autor"), ""))
+        if ar and ar in meds and js.texto(js.o(it.get("evento"), "")) != "EVALUACION":
+            return {"error": "SOLO_LECTURA", "autor": ar,
+                    "detalle": "paraRce " + js.texto(js.o(it.get("evento"), it.get("tipo"), ""))}
+    return None
+
+
 def autor_solo_lectura(cuerpo: dict) -> str:
     """mov_autorSoloLectura_: el correo del primer autor del lote que es médico (rol MED…/MÉD…) o de Supervisión
     (SUPERV…, 9-dic-2026), o "". Mira `rutAutor || rutTitular || autor` de cada registro y `autor` de cada ítem de

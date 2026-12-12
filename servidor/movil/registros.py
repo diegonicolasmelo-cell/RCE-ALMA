@@ -81,6 +81,53 @@ def ids_existentes(hoja: str) -> set:
     return {js.texto(celda) for _, celda in repo.columna(hoja, "id")}
 
 
+CLAVE_REASIGNADOS = "MOVIL_REASIGNADOS"  # la escribe COORD_MOVIL_UNIR (rce.logica.coordinacion_movil)
+
+
+def mapa_reasignados() -> dict:
+    """movilMapaReasignados_ (svc_movil_unir.gs l. 23-35, 0b22283): {origen: destino} de las estadías unidas desde
+    Coordinación, siguiendo la cadena (A→B y luego B→C deja A→C). Una Propiedad ilegible vale lista vacía."""
+    try:
+        lista = json.loads(config.propiedad(CLAVE_REASIGNADOS) or "[]")
+    except ValueError:
+        lista = []
+    mapa = {}
+    for x in (lista if isinstance(lista, list) else []):
+        if isinstance(x, dict) and js.verdad(x.get("de")) and js.verdad(x.get("a")):
+            mapa[js.texto(x["de"])] = js.texto(x["a"])
+    for k in js.claves(mapa):
+        a, vistos = mapa[k], set()
+        while a in mapa and a not in vistos:
+            vistos.add(a)
+            a = mapa[a]
+        mapa[k] = a
+    return mapa
+
+
+def lista_reasignados() -> list:
+    """movilListaReasignados_ (l. 37-40): [{de, a}] para los celulares (mov_leer)."""
+    mapa = mapa_reasignados()
+    return [{"de": k, "a": mapa[k]} for k in js.claves(mapa)]
+
+
+def reasignar(hoja: str, registros: list) -> list:
+    """movilReasignar_ (l. 46-56): lo que sube un celular atrasado con una estadía ya unida va a la que quedó. Las
+    versiones del episodio origen no se vuelven a guardar; controles, eventos y APK pasan con `episodioId` = destino."""
+    if not registros:
+        return registros
+    mapa = mapa_reasignados()
+    if not mapa:
+        return registros
+    if hoja == HOJAS["episodios"]:
+        return [r for r in registros
+                if not (isinstance(r, dict) and js.texto(js.o(r.get("episodioId"), "")) in mapa)]
+    salida = []
+    for r in registros:
+        a = mapa.get(js.texto(js.o(r.get("episodioId"), ""))) if isinstance(r, dict) else None
+        salida.append({**r, "episodioId": a} if a else r)
+    return salida
+
+
 def agregar_registros(hoja: str, registros) -> dict:
     """mov_agregarRegistros: agrega los que no están (el primero gana, también dentro del lote).
     Lanza LoteInvalido con más de 200 registros o con un registro sin id."""
@@ -92,6 +139,7 @@ def agregar_registros(hoja: str, registros) -> dict:
         return {"insertados": 0, "duplicados": 0}  # `.length` de un objeto o número es undefined: no recorre nada
     if len(registros) > MAX_REGISTROS_POR_LOTE:
         raise LoteInvalido("Lote demasiado grande para " + hoja)
+    registros = reasignar(hoja, registros)  # 7-dic-2026: estadías unidas desde Coordinación
     existentes = ids_existentes(hoja)
     filas, duplicados = [], 0
     for r in registros:
@@ -118,16 +166,14 @@ def sincronizar(cuerpo: dict, ahora: datetime) -> dict:
     if hallazgos:
         auditoria.registrar(ahora, js.o(cuerpo.get("rutAutor"), ""), "rechazo_identidad", ",".join(hallazgos))
         return {"ok": False, "error": "PAYLOAD_CON_IDENTIDAD", "llaves": hallazgos}
-    # Supervisión (Enfermería, 9-dic-2026) no sube nada clínico: mov_rechazoPorPerfil_ la revisa antes que al médico
-    # y anota la tabla. El rol sale de MOVIL_USUARIOS del servidor (con MOVIL_EXIGIR_SESION, el autor es la sesión).
-    superv = dotacion.rechazo_supervision(cuerpo)
-    if superv:
-        auditoria.registrar(ahora, superv[0], "rechazo_solo_lectura", superv[1])
-        return {"ok": False, "error": "SOLO_LECTURA"}
-    medico = dotacion.autor_solo_lectura(cuerpo)
-    if medico:
-        auditoria.registrar(ahora, medico, "rechazo_solo_lectura", "")
-        return {"ok": False, "error": "SOLO_LECTURA"}
+    # Qué sube cada perfil (mov_rechazoPorPerfil_, 0b22283): Supervisión nada clínico; el médico solo su historia y
+    # sus tres escalas, que a su vez solo sube él (SOLO_MEDICO). El rol sale de MOVIL_USUARIOS del servidor (con
+    # MOVIL_EXIGIR_SESION, el autor es la sesión).
+    perfil = dotacion.rechazo_por_perfil(cuerpo)
+    if perfil:
+        accion = "rechazo_solo_medico" if perfil["error"] == "SOLO_MEDICO" else "rechazo_solo_lectura"
+        auditoria.registrar(ahora, perfil["autor"], accion, perfil["detalle"])
+        return {"ok": False, "error": perfil["error"]}
     try:
         with bajo_candado("movil", ESPERA_CANDADO_S):
             resultado = {"ok": True}
@@ -174,7 +220,8 @@ def leer(desde: str, ahora: datetime) -> dict:
         borrados = json.loads(config.propiedad("MOVIL_EPISODIOS_BORRADOS") or "[]")
     except ValueError:
         borrados = []
-    respuesta = {"ok": True, "epoca": config.propiedad("MOVIL_DATOS_EPOCA") or "", "borrados": borrados}
+    respuesta = {"ok": True, "epoca": config.propiedad("MOVIL_DATOS_EPOCA") or "", "borrados": borrados,
+                 "reasignados": lista_reasignados()}
     for llave, hoja in HOJAS.items():
         respuesta[llave] = leer_hoja(hoja, desde)
     respuesta["servidorEn"] = iso(ahora)

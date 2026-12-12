@@ -196,7 +196,9 @@ def test_5_paciente_que_ya_se_fue_se_rechaza_y_no_va_al_que_ocupa_la_cama(pedir,
     r = _sinc(pedir, paraRce=[control("ctl-rev-0502", cama=3, pid="pid-inventado-9999")])
     assert r["rce"] == {"estado": "entregado", "enviados": 1, "rechazados": 1, "enEspera": 0}
     assert filas("KAPTUS_CONTROLES") == []  # nada al paciente que hoy ocupa la cama 3
-    assert _rechazos() == [[{"id": "ctl-rev-0502", "motivo": "PACIENTE_YA_NO_ESTA"}]]
+    # 0b22283: el rce_rechazo trae el contexto del ítem (mau_conContexto_), nada clínico
+    assert _rechazos() == [[{"id": "ctl-rev-0502", "cama": "3", "tipo": "CONTROL", "evento": "",
+                             "hora": "2026-07-01 09:55", "firma": "", "motivo": "PACIENTE_YA_NO_ESTA"}]]
 
 
 @con_bases

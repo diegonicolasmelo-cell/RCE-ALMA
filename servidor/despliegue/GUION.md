@@ -316,6 +316,15 @@ Salida esperada: `IGUALES`.
 
 ### 0.7 `~/kaptus-respaldo/rclone.conf` — Manuel
 
+> **Host nuevo (11-dic-2026).** En la cuenta `kaptus` el remoto es `drive-kaptus:kaptus-respaldos-host-nuevo`
+> (decisión de Manuel): la carpeta `kaptus-respaldos` la sigue escribiendo cada noche (03:45) el servidor de la
+> cuenta vieja, y dos servidores no comparten carpeta. Donde este guion dice `drive-kaptus:kaptus-respaldos`, en
+> el host nuevo se usa el valor de `KAPTUS_RESPALDO_REMOTO` del `.env`.
+>
+> **El alcance `drive.file` de Google va por proyecto, no por credencial.** Una credencial nueva creada en el
+> mismo proyecto de Google ve también las carpetas de las otras credenciales de ese proyecto (visto con
+> `rclone lsf`). Para separar de verdad los respaldos de otra app hace falta otro proyecto de Google.
+
 Manuel lo crea en el Mac con `rclone config`. Es interactivo y lo hace con su cuenta de Google: remoto
 `drive-kaptus`, tipo Google Drive. Se usa un archivo propio para que no viajen otros remotos:
 

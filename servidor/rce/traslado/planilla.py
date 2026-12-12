@@ -37,7 +37,9 @@ URL_TOKEN = "https://oauth2.googleapis.com/token"   # fijo: nunca el `token_uri`
 URL_API = "https://sheets.googleapis.com/v4/spreadsheets/"
 TIEMPO = 60            # segundos por petición
 REINTENTOS = 4         # solo para 429 y 5xx
-_ESPERA_MAX = 30
+_ESPERA_MAX = 60
+_ESPERA_CUPO = 15      # base ante un 429: el cupo de lecturas de Google es por minuto, y una planilla de 40 hojas
+#                        (dos lecturas por hoja) lo supera; 15+30+60+60 s cruza la ventana con holgura
 _ID = re.compile(r"^[A-Za-z0-9_-]{10,200}$")
 _EPOCA_SHEETS = date(1899, 12, 30)
 # Rango en que un número de serie con formato de fecha se toma por fecha (revisión del PR #90). Abajo, 1900-03-01
@@ -195,7 +197,8 @@ class _Cliente:
             if 200 <= codigo < 300:
                 return respuesta
             if (codigo == 429 or 500 <= codigo < 600) and intento < REINTENTOS:
-                self.espera(min(_ESPERA_MAX, 2 ** intento))
+                base = _ESPERA_CUPO if codigo == 429 else 1
+                self.espera(min(_ESPERA_MAX, base * 2 ** intento))
                 continue
             raise ErrorDePlanilla(f"Google respondió HTTP {codigo} {que}.")
         raise AssertionError("inalcanzable")

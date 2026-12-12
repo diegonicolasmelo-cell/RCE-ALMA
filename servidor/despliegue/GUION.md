@@ -1001,6 +1001,9 @@ temporal. Ver `servidor/LEEME.md`, «Exportar la planilla real».
    Salida esperada: una línea por hoja (`HOJA: N filas`), `Total: …`, el aviso de que `PROPIEDADES.json` no se
    escribe y `700 …/exportacion-<fecha>`. Un `HTTP 403` o `404` es que la planilla no está compartida con la
    cuenta de servicio o el id está mal: se detiene y se avisa.
+   Un `HTTP 429` es el cupo de lecturas por minuto de Google: el lector ya espera y reintenta solo (15, 30, 60 y
+   60 s), así que la exportación puede tardar un par de minutos. Si igual termina en 429, no quedó carpeta; se
+   espera un minuto y se repite, sin tocar nada más.
 
 3. **Ensayo — agente:**
 
@@ -1009,6 +1012,20 @@ temporal. Ver `servidor/LEEME.md`, «Exportar la planilla real».
    ```
 
    Salida esperada: `RESULTADO DEL ENSAYO: LIMPIO`, o las diferencias por hoja, fila y columna (nunca valores).
+
+   **Si la planilla trae una hoja que el esquema no conoce**, el ensayo se detiene solo y la nombra. Se repite
+   con `--ignorar-hoja <HOJA>` (una vez por hoja) y se anota en el informe a Manuel: si esa hoja se traslada o no
+   en el corte lo deciden Manuel y Diego. Al 12-dic-2026 la única es `RESPALDO_REVERSION` (sin decidir).
+
+   **Si una hoja trae datos en una columna sin encabezado**, el ensayo falla y nombra la hoja. La celda se ubica
+   en la copia por su posición (fila y columna, nunca el valor) y se le dice a Manuel: se borra en la planilla
+   real, no en la copia. Un ensayo que pasó con la copia retocada no cuenta como limpio.
+
+   **Registro de ensayos reales** (el diseño pide tres limpios en días distintos antes del corte):
+
+   | Fecha | Resultado | Notas |
+   |---|---|---|
+   | 12-dic-2026 | LIMPIO | 41.513 filas en 38 hojas, 893.583 celdas iguales, segunda carga sin cambios; con `--ignorar-hoja RESPALDO_REVERSION`. Antes, Manuel borró la celda J18 de `MOVIL_USUARIOS` (dato en columna sin encabezado) |
 
 4. **Borrar la copia y comprobar que no queda — agente, SIEMPRE**, salga como salga el paso 2 o el 3 (un
    `SIGKILL` o un corte deja la carpeta a medias sin que el comando alcance a borrarla). En el mismo día de la
@@ -1019,6 +1036,7 @@ temporal. Ver `servidor/LEEME.md`, «Exportar la planilla real».
    ```
 
    Salida esperada: `quedan: 0`.
+   El informe del paso 3 (`informe-ensayo-<fecha>.txt`) se borra también una vez leído.
 
 5. **El informe no trae valores — agente.** El informe se revisa por su forma (hoja, fila, columna, cuentas): no
    debe traer nombres, RUT ni texto clínico. Si trae alguno, se borra y se avisa a Manuel antes de seguir.

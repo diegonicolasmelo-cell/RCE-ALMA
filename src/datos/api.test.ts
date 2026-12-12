@@ -137,7 +137,7 @@ describe("sesión de turno que entrega el login de Django (mudanza, bloque 5)", 
 
     await api.sincronizar(lote);
     await api.leerInventario();
-    await api.guardarHistoria("kine.uno@inventado.test", 3, "texto inventado");
+    await api.guardarHistoria("kine.uno@inventado.test", 3, "texto inventado", "pid-inventado-1");
     for (const l of llamadas.slice(1)) expect(cuerpoDe(l)["sesion"]).toBe(TOKEN);
     await api.leer(null);
     await api.leerDotacion();

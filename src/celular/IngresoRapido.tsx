@@ -11,6 +11,7 @@ import { Seg } from "./componentes";
 import { EditorEquipos } from "./EditorEquipos";
 import { casillaNumerica } from "./TecladoPropio";
 import { CamposIdentidad, datosIngresoDe, useEnviarIngresoRce } from "./ingresoRce";
+import { VISTA_LIBRE } from "./pacienteALaVista";
 import { validarRut } from "@core/index";
 
 const numero = (v: string): number | null => {
@@ -119,8 +120,9 @@ export function IngresoRapido({ cama, onCancelar }: { cama: string; onCancelar: 
     }
     avisar(`${nombreCama(cama)} ingresada. Sigue con el control de ingreso.`);
     irA("cama", ep.id);
+    // Este formulario solo se abre en una cama que aquí se ve libre: si el RCE tiene a alguien, no se completa a ciegas.
     // También en el RCE (28-nov-2026): abre la cama allá con lo anotado aquí; el nombre y el RUT, si se escribieron.
-    void enviarRce({ ...datosIngresoDe(ep, e), nombre: nombre.trim(), rut: rut.trim(), diagnostico: dx.trim(), codHospital: cod.trim(), residente: res }, ep)
+    void enviarRce({ ...datosIngresoDe(ep, e), nombre: nombre.trim(), rut: rut.trim(), diagnostico: dx.trim(), codHospital: cod.trim(), residente: res, pidVisto: VISTA_LIBRE }, ep)
       .then((r) => avisar(`${nombreCama(cama)}: ${r.texto}`));
   };
 

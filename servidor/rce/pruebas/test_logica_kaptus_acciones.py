@@ -164,7 +164,8 @@ def test_ingreso_libre_completar_y_otro_paciente():
     assert ka.ingreso({"cama": 3, "rut": "15.999.888-6"}, ahora=AHORA) == otro
     assert ka.ingreso({"cama": 3, "pid": "pid-de-otro-0001"}, ahora=AHORA) == otro
     assert ka.ingreso({"cama": 3, "ts": "2026-07-01 09:00"}, ahora=AHORA) == otro      # > 36 h
-    r = ka.ingreso({"cama": 5, "ts": "2026-07-01 09:00", "codHospital": "HOSP-INV-0005", "residente": "r1"}, ahora=AHORA)
+    r = ka.ingreso({"cama": 5, "ts": "2026-07-01 09:00", "codHospital": "HOSP-INV-0005", "residente": "r1",
+                    "pidVisto": "pid-inventado-0005"}, ahora=AHORA)
     assert r["estado"] == "completado" and r["paciente"]["rut"] == "19333444-K" and cama(5)["RESIDENTE"] == "R1"
     assert ka.ingreso({"cama": 4, "rut": "21.555.666-3"}, ahora=AHORA)["error"] == "RUT_INVALIDO"
     assert ka.ingreso({"cama": 15}, ahora=AHORA)["error"] == "CAMA_INVALIDA"
@@ -209,16 +210,96 @@ def test_mis_camas():
     assert audit()[1] == ("KAPTUS_MIS_CAMAS", "BES · 2026-07-01-Dia · camas 5,7 · 1 cambiaron de firma")
 
 
+OTRO_5 = "OTRO_PACIENTE_EN_CAMA"
+
+
+@con_base
+def test_ingreso_en_cama_ocupada_exige_el_paciente_a_la_vista():
+    """fix/celular-manda-pid: sin pid ni RUT que calce, la cama ocupada solo se completa si el celular dice qué
+    paciente tenía a la vista (pidVisto). Antes bastaba una hora de ingreso a menos de 36 h (regla de Diego), y sin nada
+    que escribir respondía sin_cambios con el pid de la cama, que el celular adoptaba."""
+    sembrar({"KAPTUS_NOMBRES_CELULAR": "TRUE", "KAPTUS_RUT_CELULAR": "TRUE"})
+    antes = cama(5)
+    cerca = {"cama": 5, "ts": "2026-07-01 09:00", "codHospital": "HOSP-INV-0005"}
+    for extra in ({}, {"pidVisto": ""}, {"pidVisto": None}, {"pidVisto": "libre"}, {"pidVisto": "pid-de-otro-0001"}):
+        r = ka.ingreso({**cerca, **extra}, ahora=AHORA)
+        assert r["error"] == OTRO_5 and "pid" not in r and "paciente" not in r, (extra, r)
+        r = ka.ingreso({"cama": 5, "ts": "2026-07-01 09:00", **extra}, ahora=AHORA)   # nada que escribir
+        assert r["error"] == OTRO_5, (extra, r)
+    assert cama(5) == antes and audit() == []
+    # El pidVisto no salta la regla de las 36 h: se suma a ella.
+    assert ka.ingreso({"cama": 3, "ts": "2026-07-01 09:00", "pidVisto": "pid-inventado-0003"}, ahora=AHORA)["error"] == OTRO_5
+    r = ka.ingreso({**cerca, "pidVisto": "pid-inventado-0005"}, ahora=AHORA)
+    assert r["estado"] == "completado" and cama(5)["COD_HOSPITAL"] == "HOSP-INV-0005"
+
+
+@con_base
+def test_reintento_del_ingreso_tras_un_corte_de_senal():
+    """El RCE ingresó al paciente y la respuesta se perdió: el celular no conoce el pid y todavía cree la cama libre. Su
+    hora de ingreso es la que el RCE guardó, al minuto: es su propio ingreso y se completa."""
+    sembrar()
+    libre = {"cama": 4, "ts": "2026-07-01 09:30", "via": "TOT", "soporte": "VM", "pidVisto": "libre"}
+    r1 = ka.ingreso(libre, ahora=AHORA)
+    assert r1["estado"] == "ingresado"
+    r2 = ka.ingreso(libre, ahora=AHORA)
+    assert r2["estado"] == "sin_cambios" and r2["pid"] == r1["pid"]
+    r3 = ka.ingreso({**libre, "nombre": "Paciente Ficticia Cuatro", "rut": "21.555.666-2"}, ahora=AHORA)
+    assert r3["estado"] == "completado" and r3["pid"] == r1["pid"] and cama(4)["NOMBRE"] == "Paciente Ficticia Cuatro"
+    assert ka.ingreso({**libre, "ts": "2026-07-01 09:31", "codHospital": "X"}, ahora=AHORA)["error"] == OTRO_5
+
+
+@con_base
+def test_el_rut_no_salva_a_un_paciente_a_la_vista_que_es_otro():
+    """Revisión del PR #112: el formulario precargaba el RUT de la cama, así que un RUT que calza no prueba nada si el
+    pid (o pidVisto) que viene es de otro. Con la cama vista libre el RUT lo tecleó el kine: ahí sí vale."""
+    sembrar()
+    antes = cama(3)
+    base = {"cama": 3, "rut": "20.111.222-2", "codHospital": "HOSP-INV-0003"}
+    for extra in ({"pid": "pid-de-otro-0001"}, {"pidVisto": "pid-de-otro-0001"},
+                  {"pid": "pid-inventado-0003", "pidVisto": "pid-de-otro-0001"},
+                  {"pid": "pid-de-otro-0001", "pidVisto": "pid-inventado-0003"}):
+        assert ka.ingreso({**base, **extra}, ahora=AHORA)["error"] == OTRO_5, extra
+    assert cama(3) == antes and audit() == []
+    r = ka.ingreso({**base, "ts": "2026-07-01 09:50", "pidVisto": "libre"}, ahora=AHORA)
+    assert r["estado"] == "completado" and r["pid"] == "pid-inventado-0003"
+
+
+@con_base
+def test_primer_ingreso_en_cama_libre_no_exige_nada():
+    sembrar()
+    for n, extra in ((4, {}), (6, {"pidVisto": "libre"})):
+        assert ka.ingreso({"cama": n, "ts": "2026-07-01 09:30", **extra}, ahora=AHORA)["estado"] == "ingresado"
+
+
+@con_base
+def test_si_la_cama_cambia_entre_la_comparacion_y_el_guardado_no_escribe(monkeypatch):
+    sembrar()
+    real = ka.camas.guardar_identificacion
+
+    def cambia_y_guarda(datos, ctx, **k):
+        repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "5", {"PATIENT_ID": "pid-inventado-9999"})
+        return real(datos, ctx, **k)
+
+    monkeypatch.setattr(ka.camas, "guardar_identificacion", cambia_y_guarda)
+    r = ka.ingreso({"cama": 5, "pid": "pid-inventado-0005", "codHospital": "HOSP-INV-0005"}, ahora=AHORA)
+    assert r["error"] == OTRO_5 and cama(5).get("COD_HOSPITAL", "") in ("", None)
+
+
 @con_base
 def test_guardar_historia():
     sembrar()
-    r = ka.guardar_historia({"autor": ANA, "cama": 3, "texto": " Ficticio Tres evoluciona bien "}, ahora=AHORA)
+    p3 = {"pid": "pid-inventado-0003"}
+    r = ka.guardar_historia({"autor": ANA, "cama": 3, "texto": " Ficticio Tres evoluciona bien ", **p3}, ahora=AHORA)
     assert r == {"ok": True, "cama": 3, "texto": "Paciente evoluciona bien", "firma": "APF", "fecha": "2026-07-01"}
     assert ka.guardar_historia({"cama": 3, "texto": "  "}, ahora=AHORA) == {"ok": False, "error": "HISTORIA_VACIA"}
     assert ka.guardar_historia({"cama": 3, "texto": "x" * 20001}, ahora=AHORA)["error"] == "HISTORIA_LARGA"
-    assert ka.guardar_historia({"cama": 4, "texto": "x"}, ahora=AHORA) == {"ok": False, "error": "CAMA_VACIA"}
+    assert ka.guardar_historia({"cama": 4, "texto": "x", **p3}, ahora=AHORA) == {"ok": False, "error": "CAMA_VACIA"}
+    for sin in ({}, {"pid": ""}, {"pid": None}, {"pid": "  "}):   # fix/celular-manda-pid: sin paciente no se guarda
+        assert ka.guardar_historia({"cama": 3, "texto": "x", **sin}, ahora=AHORA) == {"ok": False, "error": "SIN_VINCULO"}
+    assert ka.guardar_historia({"cama": 3, "texto": "x", "pid": "pid-inventado-0005"}, ahora=AHORA) == \
+        {"ok": False, "error": "OTRO_PACIENTE_EN_CAMA"}
     assert ka.guardar_historia({"cama": 0, "texto": "x"}, ahora=AHORA) == {"ok": False, "error": "CAMA_INVALIDA"}
-    assert ka.guardar_historia({"autor": "carla.demo@inventado.test", "cama": 3, "texto": "Nota"},
+    assert ka.guardar_historia({"autor": "carla.demo@inventado.test", "cama": 3, "texto": "Nota", **p3},
                                ahora=AHORA)["firma"] == "KAPTUS"
     assert audit()[0] == ("KAPTUS_HISTORIA", "cama 3 · APF · 24 letras")
 
@@ -289,11 +370,11 @@ def test_ingreso_respeta_los_interruptores_de_nombre_y_rut(nombres, rut):
     def esperado(nombre, edad, rut_):
         return {"nombre": nombre if con_n else "", "edad": edad if con_n else None, "rut": rut_ if con_r else ""}
 
-    r = ka.ingreso({"cama": 3}, ahora=AHORA)  # sin_cambios: lo que ya tiene la base
+    r = ka.ingreso({"cama": 3, "pidVisto": "pid-inventado-0003"}, ahora=AHORA)  # sin_cambios: lo que ya tiene la base
     assert r["estado"] == "sin_cambios" and r["paciente"] == esperado("Paciente Ficticio Tres", 64, "20111222-2")
     r = ka.ingreso({"cama": 4, "nombre": "Paciente Ficticia Cuatro", "rut": "21.555.666-2", "edad": 58}, ahora=AHORA)
     assert r["estado"] == "ingresado" and r["paciente"] == esperado("Paciente Ficticia Cuatro", 58, "21555666-2")
-    r = ka.ingreso({"cama": 5, "ts": "2026-07-01 09:00", "codHospital": "HOSP-INV-0005"}, ahora=AHORA)
+    r = ka.ingreso({"cama": 5, "pid": "pid-inventado-0005", "codHospital": "HOSP-INV-0005"}, ahora=AHORA)
     assert r["estado"] == "completado" and r["paciente"] == esperado("Paciente Ficticia Cinco", 47, "19333444-K")
     # El nombre provisorio no es identidad: sale siempre.
     assert ka.ingreso({"cama": 6}, ahora=AHORA)["paciente"]["nombre"] == "Sin nombre · cama 6"

@@ -1,10 +1,11 @@
 import { X } from "lucide-react";
 import { useState } from "react";
 import { camaRce, horaLocal, nombreCama, validarRut } from "@core/index";
-import type { Episodio } from "@core/index";
+import type { CamaCensoRce, Episodio } from "@core/index";
 import type { DatosIngresoRce } from "../datos/api";
 import { useServicios } from "../app/contexto";
 import { useApp } from "../app/store";
+import { esElDeLaCama, vistaDeIngreso } from "./pacienteALaVista";
 import { usePacientesRce } from "./pacientesRce";
 
 /** El nombre provisorio que pone el RCE a un ingreso hecho en el celular sin nombre. */
@@ -28,6 +29,12 @@ export function datosIngresoDe(ep: Episodio, edad: number | null = null): DatosI
   };
 }
 
+/** Qué decir si el RCE no aceptó el ingreso o la identificación. */
+export function textoIngresoRechazado(e: string): string {
+  if (/OTRO_PACIENTE_EN_CAMA/.test(e)) return "En esa cama ahora hay otro paciente en el RCE: no se guardó nada. Si el anterior ya se fue, dale el alta en el RCE; cuando aquí la cama se actualice (unos 3 minutos), toca «Completar en el RCE» en la tarjeta para ingresar al tuyo.";
+  return /RUT_INVALIDO/.test(e) ? "El RUT no es válido: revisa el dígito verificador." : /ENLACE_APAGADO/.test(e) ? "El enlace con el RCE está apagado: el ingreso queda solo en Kaptus." : /SOLO_LECTURA/.test(e) ? "Tu perfil es de solo lectura." : `El RCE no lo aceptó (${e}).`;
+}
+
 /** Manda el ingreso (o la identificación) al RCE. Devuelve el texto para avisar. Nada se guarda en el celular. */
 export function useEnviarIngresoRce(): (datos: DatosIngresoRce, ep?: Episodio) => Promise<{ ok: boolean; texto: string }> {
   const { api, repo, db } = useServicios();
@@ -35,11 +42,7 @@ export function useEnviarIngresoRce(): (datos: DatosIngresoRce, ep?: Episodio) =
   return async (datos, ep) => {
     const r = await api.ingresoRce(sesion.rut, { ...datos, ...(ep?.pidRce ? { pid: ep.pidRce } : {}) }).catch(() => null);
     if (!r) return { ok: false, texto: "Sin señal: el RCE no recibió la identificación. Vuelve a intentarlo con señal (botón «Completar en el RCE» de la tarjeta)." };
-    if (!r.ok) {
-      const e = r.error ?? "";
-      if (/OTRO_PACIENTE_EN_CAMA/.test(e)) return { ok: false, texto: "El RCE tiene en esa cama a otro paciente (ingresado antes). Si ya se fue, dale el alta en el RCE y vuelve a intentarlo." };
-      return { ok: false, texto: /RUT_INVALIDO/.test(e) ? "El RUT no es válido: revisa el dígito verificador." : /ENLACE_APAGADO/.test(e) ? "El enlace con el RCE está apagado: el ingreso queda solo en Kaptus." : /SOLO_LECTURA/.test(e) ? "Tu perfil es de solo lectura." : `El RCE no lo aceptó (${e}).` };
-    }
+    if (!r.ok) return { ok: false, texto: textoIngresoRechazado(r.error ?? "") };
     usePacientesRce.getState().ponerUno(r.paciente);
     // Queda vinculado con el episodio del RCE: el alta, el cambio de cama y la vía aérea se reflejan.
     if (ep && r.pid && ep.pidRce !== r.pid) {
@@ -73,10 +76,33 @@ export function CamposIdentidad({ idBase, nombre, rut, diagnostico, onNombre, on
  * «Completar en el RCE» desde la tarjeta de la cama (28-nov-2026): nombre, RUT y diagnóstico cuando faltan.
  * Si el RCE aún no tiene al paciente, lo ingresa con los datos del celular.
  */
-export function CompletarRce({ ep, onCerrar }: { ep: Episodio; onCerrar: () => void }) {
+export function CompletarRce({ ep: epAbierto, onCerrar }: { ep: Episodio; onCerrar: () => void }) {
+  // Fijado al abrir: un censo que llegue con el formulario abierto no cambia a quién se le escribe.
+  const [vista] = useState(() => vistaDeIngreso(epAbierto, usePacientesRce.getState().censo));
+  const [confirmado, setConfirmado] = useState<string | null>(null);
+  const titulo = `Completar en el RCE · ${nombreCama(epAbierto.cama)}`;
+  if ("confirmar" in vista && confirmado === null) {
+    return (
+      <div className="fondo-flotante centrado">
+        <form className="panel-flotante" role="dialog" aria-modal="true" aria-label={titulo} onSubmit={(e) => e.preventDefault()}>
+          <header className="pf-cabeza">
+            <b>{titulo}</b>
+            <button type="button" className="pf-cerrar" aria-label="Cerrar" onClick={onCerrar}><X size={20} aria-hidden /></button>
+          </header>
+          <div className="pf-cuerpo"><PreguntaMismo ep={epAbierto} ingresoRce={vista.confirmar} onVinculada={setConfirmado} /></div>
+        </form>
+      </div>
+    );
+  }
+  const ep = confirmado ? { ...epAbierto, pidRce: confirmado } : epAbierto;
+  return <FormularioCompletar ep={ep} pidVisto={"pidVisto" in vista ? vista.pidVisto : confirmado ?? ""} onCerrar={onCerrar} />;
+}
+
+function FormularioCompletar({ ep, pidVisto, onCerrar }: { ep: Episodio; pidVisto: string; onCerrar: () => void }) {
   const enviar = useEnviarIngresoRce();
   const avisar = useApp((s) => s.avisar);
-  const pac = usePacientesRce((s) => s.porCama.get(Number(camaRce(ep.cama))));
+  // Lo que el RCE sabe de la cama, solo si es del paciente de esta tarjeta (nombre, RUT y edad de otro no se precargan).
+  const [pac] = useState(() => { const s = usePacientesRce.getState(); return esElDeLaCama(ep, s.censo) ? s.porCama.get(Number(camaRce(ep.cama))) : undefined; });
   const [nombre, setNombre] = useState(esNombreProvisorio(pac?.nombre) ? "" : pac?.nombre ?? "");
   const [rut, setRut] = useState(pac?.rut ?? "");
   const [dx, setDx] = useState("");
@@ -88,7 +114,7 @@ export function CompletarRce({ ep, onCerrar }: { ep: Episodio; onCerrar: () => v
     if (rut.trim() && !validarRut(rut)) return setError("Revisa el RUT: el dígito verificador no cuadra.");
     setOcupado(true); setError(null);
     try {
-      const r = await enviar({ ...datosIngresoDe(ep, pac?.edad ?? null), nombre: nombre.trim(), rut: rut.trim(), diagnostico: dx.trim(), codHospital: cod.trim(), residente: res }, ep);
+      const r = await enviar({ ...datosIngresoDe(ep, pac?.edad ?? null), nombre: nombre.trim(), rut: rut.trim(), diagnostico: dx.trim(), codHospital: cod.trim(), residente: res, pidVisto }, ep);
       if (!r.ok) return setError(r.texto);
       avisar(`${nombreCama(ep.cama)}: ${r.texto}`);
       onCerrar();
@@ -119,7 +145,14 @@ export function CompletarRce({ ep, onCerrar }: { ep: Episodio; onCerrar: () => v
  * que no calza con la del celular. Puede ser el mismo (se anotó tarde en uno de los dos) u otro que nadie
  * egresó en el RCE. No se adivina: lo decide quien está en la cama.
  */
-export function PreguntaMismo({ ep, ingresoRce }: { ep: Episodio; ingresoRce: { readonly pid?: string; readonly ingreso?: string } }) {
+export function PreguntaMismo({ ep, ingresoRce: recibido, conRut = false, onVinculada }: {
+  ep: Episodio; ingresoRce: CamaCensoRce;
+  /** Ofrece confirmar comparando el RUT (solo en la tarjeta de Pacientes, donde las horas no calzan). */
+  conRut?: boolean; onVinculada?: (pid: string) => void;
+}) {
+  // Quien responde, responde por el paciente que se le mostró: queda fijo aunque llegue otro censo.
+  const [ingresoRce] = useState(recibido);
+  const [nombre] = useState(() => usePacientesRce.getState().porCama.get(recibido.cama)?.nombre ?? "");
   const { repo, db } = useServicios();
   const avisar = useApp((s) => s.avisar);
   const [no, setNo] = useState(false);
@@ -138,22 +171,23 @@ export function PreguntaMismo({ ep, ingresoRce }: { ep: Episodio; ingresoRce: { 
     } finally { setOcupado(false); }
   };
   const f = ingresoRce.ingreso ? `${ingresoRce.ingreso.slice(8, 10)}-${ingresoRce.ingreso.slice(5, 7)} ${ingresoRce.ingreso.slice(11, 16)}` : "otra fecha";
-  if (no) return <p className="small notice warn" style={{ margin: 0 }}>Si el paciente del RCE ya se fue, dale el alta en el RCE: así esta cama queda vinculada sola.</p>;
+  if (no) return <p className="small notice warn" style={{ margin: 0 }}>Si el paciente del RCE ya se fue, dale el alta en el RCE. Cuando aquí la cama se actualice (unos 3 minutos), toca «Completar en el RCE» en la tarjeta de Pacientes para ingresar al de aquí.</p>;
   return (
     <div className="notice warn small pregunta-mismo" role="group" aria-label={`¿Es el mismo paciente? · ${nombreCama(ep.cama)}`}>
-      El RCE tiene en esta cama un paciente que ingresó el {f}. ¿Es el mismo?
+      El RCE tiene en esta cama a {nombre ? <b>{nombre}</b> : "un paciente"}, que ingresó el {f}{ingresoRce.edad ? ` (${ingresoRce.edad} años)` : ""}. ¿Es el mismo?
       <span className="row" style={{ gap: 6, marginTop: 4 }}>
         <button type="button" className="btn sm primary" onClick={() => void (async () => {
           const actual = await db.episodios.get(ep.id);
           if (actual && ingresoRce.pid) await repo.guardarEpisodio({ ...actual, pidRce: ingresoRce.pid });
           avisar(`${nombreCama(ep.cama)}: vinculada con el RCE.`);
+          if (ingresoRce.pid) onVinculada?.(ingresoRce.pid);
         })()}>Sí, es el mismo</button>
         <button type="button" className="btn sm" onClick={() => setNo(true)}>No</button>
       </span>
-      <span className="row" style={{ gap: 6, marginTop: 6, flexWrap: "nowrap" }}>
+      {conRut && <span className="row" style={{ gap: 6, marginTop: 6, flexWrap: "nowrap" }}>
         <input aria-label="RUT del paciente para confirmar" autoComplete="off" inputMode="text" maxLength={12} placeholder="o confirma con su RUT" value={rut} onChange={(e) => { setRut(e.target.value); setMsg(null); }} style={{ flex: 1, minWidth: 0 }} />
         <button type="button" className="btn sm" disabled={ocupado || !rut.trim()} onClick={() => void porRut()}>Confirmar</button>
-      </span>
+      </span>}
       {msg && <span role="alert" style={{ display: "block", marginTop: 4 }}>{msg}</span>}
     </div>
   );

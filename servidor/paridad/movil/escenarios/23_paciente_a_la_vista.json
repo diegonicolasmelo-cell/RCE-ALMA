@@ -1,0 +1,19 @@
+{
+  "nombre": "23_paciente_a_la_vista",
+  "hereda": "_comun",
+  "descripcion": "Lo que manda la app desde fix/celular-manda-pid: guardarHistoria con el `pid` del paciente que el celular tenía a la vista e ingresoRce con `pidVisto` (el paciente de la cama o «libre»). Diego descarta los dos campos: graba lo mismo que sin ellos. Con el paciente correcto los dos lados coinciden; con el de otro, Diego escribe en el que la cama tiene hoy y Django rechaza (diferencia declarada).",
+  "pasos": [
+    { "nota": "1000 letras exactas, con el paciente de la cama a la vista", "post": { "accion": "guardarHistoria", "token": "@app", "correo": "bruno.ensayo@inventado.test", "cama": 3, "pid": "@pidCama:3", "texto": "@largo:1000" } },
+    { "nota": "cama vacía", "post": { "accion": "guardarHistoria", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 4, "pid": "pid-que-ya-se-fue-01", "texto": "Algo" } },
+    { "nota": "el médico sí puede; correo fuera del RCE firma KAPTUS", "post": { "accion": "guardarHistoria", "token": "@app", "correo": "carla.demo@inventado.test", "cama": 3, "pid": "@pidCama:3", "texto": "Nota del médico (inventada)" } },
+    { "nota": "historia de la cama 3 con nombre del paciente y RUT (lo que en 15 va sin pid)", "post": { "accion": "guardarHistoria", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 3, "pid": "@pidCama:3", "texto": "  Paciente Ficticio Tres (RUT 20.111.222-2), Tres evoluciona bien; Ficticio colabora. 21555666-2  " } },
+    { "nota": "la cama 5 cambió de paciente: el celular todavía mostraba a otro", "post": { "accion": "guardarHistoria", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 5, "pid": "pid-que-ya-se-fue-01", "texto": "Historia del que ya se fue (inventada)" } },
+    { "nota": "primer ingreso en la cama 4, vista libre", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": { "cama": 4, "ts": "2026-07-01 09:30", "via": "TOT", "soporte": "VM", "modo": "VC-AC", "sexo": "F", "talla": 165, "edad": 58, "pidVisto": "libre" } } },
+    { "nota": "reintento tras un corte de señal: el celular la sigue viendo libre, con la misma hora de ingreso", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": { "cama": 4, "ts": "2026-07-01 09:30", "sexo": "F", "edad": 58, "nombre": "Paciente Ficticia Cuatro", "pidVisto": "libre" } } },
+    { "nota": "cama 5 sin vínculo, con el paciente del censo a la vista: se completa", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": { "cama": 5, "ts": "2026-07-01 09:00", "codHospital": "HOSP-INV-0005", "pidVisto": "@pidCama:5" } } },
+    { "nota": "cama 4 con otro paciente a la vista y hora cercana", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": { "cama": 4, "ts": "2026-07-01 09:45", "codHospital": "HOSP-INV-0009", "pidVisto": "pid-que-ya-se-fue-01" } } },
+    { "nota": "cama 4 vista libre por otro celular, con otra hora: ya la ocuparon", "post": { "accion": "ingresoRce", "token": "@app", "correo": "bruno.ensayo@inventado.test", "datos": { "cama": 4, "ts": "2026-07-01 09:50", "diagnostico": "De otro paciente (inventado)", "pidVisto": "libre" } } },
+    { "nota": "cama 3: el RUT calza pero el paciente a la vista es otro (el RUT pudo venir precargado)", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": { "cama": 3, "rut": "20.111.222-2", "codHospital": "HOSP-INV-0003", "pidVisto": "pid-que-ya-se-fue-01" } } },
+    { "nota": "cama 3 vista libre, otro kine ya lo ingresó y el RUT tecleado calza: es el mismo", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": { "cama": 3, "ts": "2026-07-01 09:50", "rut": "20.111.222-2", "codHospital": "HOSP-INV-0003", "pidVisto": "libre" } } }
+  ]
+}

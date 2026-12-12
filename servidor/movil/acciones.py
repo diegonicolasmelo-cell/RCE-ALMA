@@ -276,7 +276,7 @@ def ingreso_rce(correo, datos, ahora: datetime, entregados: "list | None" = None
         return {"ok": False, "error": "RUT_INVALIDO"}
     ts = js.texto(js.o(_g(d, "ts"), ""))
     residente = js.texto(js.o(_g(d, "residente"), ""))
-    pid = js.texto(js.o(_g(d, "pid"), ""))
+    pid, visto = js.texto(js.o(_g(d, "pid"), "")), js.texto(js.o(_g(d, "pidVisto"), ""))
     cuerpo = {
         "autor": dotacion.correo_normal(correo), "cama": n, "ts": ts if _TS.match(ts) else "",
         "via": _t(_g(d, "via"), 10), "soporte": _t(_g(d, "soporte"), 30), "modo": _t(_g(d, "modo"), 30),
@@ -284,6 +284,9 @@ def ingreso_rce(correo, datos, ahora: datetime, entregados: "list | None" = None
         "calibre": _t(_g(d, "calibre"), 6), "fijacionCm": _t(_g(d, "fijacionCm"), 6), "nombre": _t(_g(d, "nombre"), 80),
         "rut": rut, "diagnostico": _t(_g(d, "diagnostico"), 200), "codHospital": _t(_g(d, "codHospital"), 20),
         "residente": residente if _RESIDENTE.match(residente) else "", "pid": pid if _PID.match(pid) else "",
+        # Lo que el celular tenía a la vista al abrir el formulario: el pid de la cama o «libre» (pestaña vieja). Diego
+        # lo descarta; en una cama ocupada y sin pid ni RUT que calce, el RCE de Django lo exige.
+        "pidVisto": visto if visto == "libre" or _PID.match(visto) else "",
     }
     resp = enlace.ingreso_kaptus(_con_firma(cuerpo, correo), ahora)
     error = _respuesta_rce(resp)
@@ -369,8 +372,8 @@ def mis_camas(correo, camas, ahora: datetime) -> dict:
 
 def guardar_historia(correo, cama, texto, ahora: datetime, pid=None) -> dict:
     """Como hoy: sin chequeo de médico y con el tope de 1000 (defectos que se portan tal cual, decisión 8). `pid`
-    (opcional, la app de hoy no lo manda): el del censo que el celular tenía a la vista; el RCE lo compara con el de
-    la cama y rechaza OTRO_PACIENTE_EN_CAMA (barrido de la pestaña vieja, PR #78)."""
+    es el del paciente que el celular tenía a la vista al abrir el editor; el RCE lo compara con el de la cama y
+    rechaza OTRO_PACIENTE_EN_CAMA (pestaña vieja). Diferencia con Diego: sin pid responde SIN_VINCULO y no guarda."""
     if not enlace.activo():
         return dict(APAGADO)
     n = js.entero(cama)
@@ -381,14 +384,11 @@ def guardar_historia(correo, cama, texto, ahora: datetime, pid=None) -> dict:
         return {"ok": False, "error": "HISTORIA_VACIA"}
     if largo_utf16(t) > 1000:
         return {"ok": False, "error": "HISTORIA_LARGA"}
-    cuerpo = {"autor": dotacion.correo_normal(correo), "firma": dotacion.firma_de(correo), "cama": n, "texto": t}
     pid_t = js.recortar(js.texto(js.o(pid, "")))
-    if pid_t:
-        # MENOR de la revisión del PR #79: un pid que viene y no tiene forma de pid se rechaza; descartarlo guardaba la
-        # historia sin comparar (falla abierta). Sin pid (o en blanco) sigue como Diego: por número de cama.
-        if not _PID.match(pid_t):
-            return {"ok": False, "error": "SIN_VINCULO"}
-        cuerpo["pid"] = pid_t
+    if not _PID.match(pid_t):   # sin pid, en blanco o sin forma de pid: no se sabe de quién es la historia
+        return {"ok": False, "error": "SIN_VINCULO"}
+    cuerpo = {"autor": dotacion.correo_normal(correo), "firma": dotacion.firma_de(correo), "cama": n, "texto": t,
+              "pid": pid_t}
     resp = enlace.guardar_historia(cuerpo, ahora)
     error = _respuesta_rce(resp)
     if error:

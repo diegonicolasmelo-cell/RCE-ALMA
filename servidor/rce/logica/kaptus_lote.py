@@ -832,8 +832,13 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
     ocupada = cama_est.get("OCUPADA")
     if not pid or ocupada is False or (ocupada is not None and js.texto(ocupada).upper() == "FALSE"):
         return no("CAMA_VACIA")
+    # 8-dic-2026 (svc_kaptus.gs l. 442-448, 0b22283; Diego: «basta que coincida con el RUT, la hora que vale es la del
+    # celular»): si el celular dice de qué estadía es y es la que el SERVIDOR tiene en esta cama (después de seguir al
+    # episodio a su cama de hoy), entra aunque sea anterior a la hora de ingreso escrita en el PC. Sin estadía, la hora
+    # sigue protegiendo: un control solo con número de cama, anterior al ingreso, puede ser del paciente de antes.
+    por_estadia = bool(pid_cel) and pid == pid_cel
     ingreso = _celda(cama_est, "TS_INGRESO")[:16]
-    if ingreso and _RE_TS.fullmatch(ingreso) and js.menor(ts, ingreso):
+    if not por_estadia and ingreso and _RE_TS.fullmatch(ingreso) and js.menor(ts, ingreso):
         return no("ANTES_DEL_INGRESO")
     firma = firma_de(it, firmas)
     t = fechas.turno_logico(ts[:10], ts[11:16])

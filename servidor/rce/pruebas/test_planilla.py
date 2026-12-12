@@ -381,6 +381,22 @@ def test_reintenta_en_429_y_5xx(tmp_path, llave, credencial):
     assert len(esperas) == 4 and all(0 < s <= 60 for s in esperas)
 
 
+def test_un_429_espera_mas_de_un_minuto_en_total(tmp_path, llave, credencial):
+    """El cupo de Google es por minuto: las esperas ante 429 tienen que cruzar esa ventana (falló en el primer
+    ensayo real, con 41 hojas y esperas de 1+2+4+8 s)."""
+    google = Google(llave, {"A": [["X"], [1]]}, fallas={"A": [429, 429, 429, 429]})
+    esperas = []
+    _exportar(tmp_path / "exportacion", google, credencial, esperas)
+    assert esperas == [15, 30, 60, 60] and sum(esperas) > 60
+
+
+def test_un_5xx_sigue_con_esperas_cortas(tmp_path, llave, credencial):
+    google = Google(llave, {"A": [["X"], [1]]}, fallas={"A": [500, 503]})
+    esperas = []
+    _exportar(tmp_path / "exportacion", google, credencial, esperas)
+    assert esperas == [1, 2]
+
+
 def test_reintentos_acotados(tmp_path, llave, credencial):
     google = Google(llave, {"A": [["X"]]}, fallas={"A": [503] * 50})
     esperas = []

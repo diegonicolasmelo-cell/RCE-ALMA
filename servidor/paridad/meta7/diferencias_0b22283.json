@@ -1,0 +1,123 @@
+{
+ "turno": [
+  {
+   "faceta": "rce",
+   "paso": 14,
+   "ruta": "data[3].CORRECCIONES_JSON",
+   "motivo": "Diego 0b22283 (7.20, ingreso del celular con hora): deja la marca CORRECCIONES_JSON [{c:FECHA_INGRESO, f:CELULAR}]. Django ya lo hace (kaptus_acciones; la grabación del turno con 0b22283 da este mismo valor). Esta grabación es de 499358a porque el celular de Django sigue en 499358a (como paridad/movil). Se quita al regrabar el turno con el celular portado a 0b22283 (PR D).",
+   "leeme": "Diego 0b22283 (7.17-7.31): paridad de las 4 fallas y camas (PR A); Ensayo general: meta 7 y ensayo del corte (bloque 6 de la etapa 4)",
+   "esperadoDjango": "[{\"c\":\"FECHA_INGRESO\",\"a\":\"\",\"n\":\"2026-07-01 10:15\",\"f\":\"CELULAR\",\"ts\":\"2026-07-01 10:20\"}]"
+  },
+  {
+   "faceta": "rce",
+   "paso": 14,
+   "ruta": "data[3].AET_ACTIVA",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, el ingreso y LIMPIAR_CAMA escriben AET_ACTIVA/UPOT_ACTIVO en falso. Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283; la grabación del turno con 0b22283 da este mismo valor). Esta grabación es de 499358a porque el celular de Django sigue en 499358a (como paridad/movil). Se quita al regrabar el turno con el celular portado a 0b22283 (PR D).",
+   "leeme": "Diego 0b22283 (7.17-7.31): paridad de las 4 fallas y camas (PR A); Ensayo general: meta 7 y ensayo del corte (bloque 6 de la etapa 4)",
+   "esperadoDjango": false
+  },
+  {
+   "faceta": "rce",
+   "paso": 14,
+   "ruta": "data[3].UPOT_ACTIVO",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, el ingreso y LIMPIAR_CAMA escriben AET_ACTIVA/UPOT_ACTIVO en falso. Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283; la grabación del turno con 0b22283 da este mismo valor). Esta grabación es de 499358a porque el celular de Django sigue en 499358a (como paridad/movil). Se quita al regrabar el turno con el celular portado a 0b22283 (PR D).",
+   "leeme": "Diego 0b22283 (7.17-7.31): paridad de las 4 fallas y camas (PR A); Ensayo general: meta 7 y ensayo del corte (bloque 6 de la etapa 4)",
+   "esperadoDjango": false
+  },
+  {
+   "faceta": "rce",
+   "paso": 14,
+   "ruta": "data[4].AET_ACTIVA",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, el ingreso y LIMPIAR_CAMA escriben AET_ACTIVA/UPOT_ACTIVO en falso. Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283; la grabación del turno con 0b22283 da este mismo valor). Esta grabación es de 499358a porque el celular de Django sigue en 499358a (como paridad/movil). Se quita al regrabar el turno con el celular portado a 0b22283 (PR D).",
+   "leeme": "Diego 0b22283 (7.17-7.31): paridad de las 4 fallas y camas (PR A); Ensayo general: meta 7 y ensayo del corte (bloque 6 de la etapa 4)",
+   "esperadoDjango": false
+  },
+  {
+   "faceta": "rce",
+   "paso": 14,
+   "ruta": "data[4].UPOT_ACTIVO",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, el ingreso y LIMPIAR_CAMA escriben AET_ACTIVA/UPOT_ACTIVO en falso. Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283; la grabación del turno con 0b22283 da este mismo valor). Esta grabación es de 499358a porque el celular de Django sigue en 499358a (como paridad/movil). Se quita al regrabar el turno con el celular portado a 0b22283 (PR D).",
+   "leeme": "Diego 0b22283 (7.17-7.31): paridad de las 4 fallas y camas (PR A); Ensayo general: meta 7 y ensayo del corte (bloque 6 de la etapa 4)",
+   "esperadoDjango": false
+  },
+  {
+   "faceta": "rce",
+   "paso": 14,
+   "ruta": "data[8].AET_ACTIVA",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, el ingreso y LIMPIAR_CAMA escriben AET_ACTIVA/UPOT_ACTIVO en falso. Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283; la grabación del turno con 0b22283 da este mismo valor). Esta grabación es de 499358a porque el celular de Django sigue en 499358a (como paridad/movil). Se quita al regrabar el turno con el celular portado a 0b22283 (PR D).",
+   "leeme": "Diego 0b22283 (7.17-7.31): paridad de las 4 fallas y camas (PR A); Ensayo general: meta 7 y ensayo del corte (bloque 6 de la etapa 4)",
+   "esperadoDjango": false
+  },
+  {
+   "faceta": "rce",
+   "paso": 14,
+   "ruta": "data[8].UPOT_ACTIVO",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, el ingreso y LIMPIAR_CAMA escriben AET_ACTIVA/UPOT_ACTIVO en falso. Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283; la grabación del turno con 0b22283 da este mismo valor). Esta grabación es de 499358a porque el celular de Django sigue en 499358a (como paridad/movil). Se quita al regrabar el turno con el celular portado a 0b22283 (PR D).",
+   "leeme": "Diego 0b22283 (7.17-7.31): paridad de las 4 fallas y camas (PR A); Ensayo general: meta 7 y ensayo del corte (bloque 6 de la etapa 4)",
+   "esperadoDjango": false
+  },
+  {
+   "faceta": "guardado",
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[3].CORRECCIONES_JSON",
+   "motivo": "Diego 0b22283 (7.20, ingreso del celular con hora): deja la marca CORRECCIONES_JSON [{c:FECHA_INGRESO, f:CELULAR}]. Django ya lo hace (kaptus_acciones; la grabación del turno con 0b22283 da este mismo valor). Esta grabación es de 499358a porque el celular de Django sigue en 499358a (como paridad/movil). Se quita al regrabar el turno con el celular portado a 0b22283 (PR D).",
+   "leeme": "Diego 0b22283 (7.17-7.31): paridad de las 4 fallas y camas (PR A); Ensayo general: meta 7 y ensayo del corte (bloque 6 de la etapa 4)",
+   "esperadoDjango": [
+    {
+     "c": "FECHA_INGRESO",
+     "n": "2026-07-01 10:15",
+     "f": "CELULAR",
+     "ts": "2026-07-01 10:20"
+    }
+   ]
+  },
+  {
+   "faceta": "guardado",
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[3].AET_ACTIVA",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, el ingreso y LIMPIAR_CAMA escriben AET_ACTIVA/UPOT_ACTIVO en falso. Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283; la grabación del turno con 0b22283 da este mismo valor). Esta grabación es de 499358a porque el celular de Django sigue en 499358a (como paridad/movil). Se quita al regrabar el turno con el celular portado a 0b22283 (PR D).",
+   "leeme": "Diego 0b22283 (7.17-7.31): paridad de las 4 fallas y camas (PR A); Ensayo general: meta 7 y ensayo del corte (bloque 6 de la etapa 4)",
+   "esperadoDjango": false
+  },
+  {
+   "faceta": "guardado",
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[3].UPOT_ACTIVO",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, el ingreso y LIMPIAR_CAMA escriben AET_ACTIVA/UPOT_ACTIVO en falso. Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283; la grabación del turno con 0b22283 da este mismo valor). Esta grabación es de 499358a porque el celular de Django sigue en 499358a (como paridad/movil). Se quita al regrabar el turno con el celular portado a 0b22283 (PR D).",
+   "leeme": "Diego 0b22283 (7.17-7.31): paridad de las 4 fallas y camas (PR A); Ensayo general: meta 7 y ensayo del corte (bloque 6 de la etapa 4)",
+   "esperadoDjango": false
+  },
+  {
+   "faceta": "guardado",
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[4].AET_ACTIVA",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, el ingreso y LIMPIAR_CAMA escriben AET_ACTIVA/UPOT_ACTIVO en falso. Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283; la grabación del turno con 0b22283 da este mismo valor). Esta grabación es de 499358a porque el celular de Django sigue en 499358a (como paridad/movil). Se quita al regrabar el turno con el celular portado a 0b22283 (PR D).",
+   "leeme": "Diego 0b22283 (7.17-7.31): paridad de las 4 fallas y camas (PR A); Ensayo general: meta 7 y ensayo del corte (bloque 6 de la etapa 4)",
+   "esperadoDjango": false
+  },
+  {
+   "faceta": "guardado",
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[4].UPOT_ACTIVO",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, el ingreso y LIMPIAR_CAMA escriben AET_ACTIVA/UPOT_ACTIVO en falso. Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283; la grabación del turno con 0b22283 da este mismo valor). Esta grabación es de 499358a porque el celular de Django sigue en 499358a (como paridad/movil). Se quita al regrabar el turno con el celular portado a 0b22283 (PR D).",
+   "leeme": "Diego 0b22283 (7.17-7.31): paridad de las 4 fallas y camas (PR A); Ensayo general: meta 7 y ensayo del corte (bloque 6 de la etapa 4)",
+   "esperadoDjango": false
+  },
+  {
+   "faceta": "guardado",
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[8].AET_ACTIVA",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, el ingreso y LIMPIAR_CAMA escriben AET_ACTIVA/UPOT_ACTIVO en falso. Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283; la grabación del turno con 0b22283 da este mismo valor). Esta grabación es de 499358a porque el celular de Django sigue en 499358a (como paridad/movil). Se quita al regrabar el turno con el celular portado a 0b22283 (PR D).",
+   "leeme": "Diego 0b22283 (7.17-7.31): paridad de las 4 fallas y camas (PR A); Ensayo general: meta 7 y ensayo del corte (bloque 6 de la etapa 4)",
+   "esperadoDjango": false
+  },
+  {
+   "faceta": "guardado",
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[8].UPOT_ACTIVO",
+   "motivo": "Diego 0b22283 (svc_camas.gs, _CAMA_RESTOS_EPISODIO, 10-dic-2026): el alta, el ingreso y LIMPIAR_CAMA escriben AET_ACTIVA/UPOT_ACTIVO en falso. Django ya lo hace (paridad 2c/06_restos_episodio, grabada contra 0b22283; la grabación del turno con 0b22283 da este mismo valor). Esta grabación es de 499358a porque el celular de Django sigue en 499358a (como paridad/movil). Se quita al regrabar el turno con el celular portado a 0b22283 (PR D).",
+   "leeme": "Diego 0b22283 (7.17-7.31): paridad de las 4 fallas y camas (PR A); Ensayo general: meta 7 y ensayo del corte (bloque 6 de la etapa 4)",
+   "esperadoDjango": false
+  }
+ ]
+}

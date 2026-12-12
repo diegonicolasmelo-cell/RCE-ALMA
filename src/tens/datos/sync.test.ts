@@ -252,7 +252,9 @@ describe("SincronizadorTens", () => {
       };
     };
     await sync.ahora();
-    expect((enviadas as { id: string }[]).map((f) => f.id)).toEqual([buena.id, mala.id]);
+    // Las dos se escriben en el mismo milisegundo: el orden entre ellas no está definido (el servidor las reconoce
+    // por id), así que se compara sin orden. Con orden fijo esta prueba fallaba al azar en el CI.
+    expect((enviadas as { id: string }[]).map((f) => f.id).sort()).toEqual([buena.id, mala.id].sort());
     expect(Object.keys((enviadas as object[])[0]!)).not.toContain("estadoLocal");
     expect(await db.pertenencias.get(buena.id)).toMatchObject({ estadoLocal: "subida", version: 1 });
     expect(await db.pertenencias.get(mala.id)).toMatchObject({ estadoLocal: "rechazada", motivo: "VERSION" });

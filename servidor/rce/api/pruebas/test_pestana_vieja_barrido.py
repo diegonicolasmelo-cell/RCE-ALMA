@@ -462,9 +462,12 @@ def test_el_barrido_cubre_todas_las_escrituras():
 # celular «viejo» todavía cree que en la cama 1 está P1: o no manda el pid (a), o lo manda en blanco (b), o manda P1
 # (c), o reenvía un registro de P1 que ya estaba guardado (d).
 def _pid(e, v):
-    # (e) solo para ingresoRce: sin pid pero con la hora de ingreso de P1 en el celular, que la app de hoy siempre
-    # manda (`ts` = ingresadoEn del episodio, src/celular/ingresoRce.tsx).
-    return {"a": {}, "b": {"pid": ""}, "c": {"pid": e.p1}, "d": {"pid": e.p1}, "e": {"ts": "2026-12-09 12:00"}}[v]
+    # (e…) solo para ingresoRce: sin pid pero con la hora de ingreso de P1 en el celular, que la app siempre manda
+    # (`ts` = ingresadoEn del episodio, src/celular/ingresoRce.tsx): (e) una app anterior, sin pidVisto; (ev) con P1 a
+    # la vista; (el) el formulario se abrió con la cama libre; (ex) un pidVisto que no es nada.
+    ts = {"ts": "2026-12-09 12:00"}
+    return {"a": {}, "b": {"pid": ""}, "c": {"pid": e.p1}, "d": {"pid": e.p1}, "e": ts, "ev": {**ts, "pidVisto": e.p1},
+            "el": {**ts, "pidVisto": "libre"}, "ex": {**ts, "pidVisto": "cualquiera"}}[v]
 
 
 def _control_tardio(e, v):
@@ -497,27 +500,17 @@ CELULAR_CLASIFICADAS = {"ingresoRce", "egresoRce", "guardarHistoria", "sincroniz
                         # pautaAnular solo PAUTAS_APLICADAS (pautaGuardar anota el PATIENT_ID que HOY tiene la cama
                         # pedida, como Diego: una pauta tardía queda con el paciente nuevo; ver el PR de la tanda 2).
                         "errorCelular", "pautaGuardar", "pautaAnular"}
-# Cerrados en fix/pestana-vieja-defectos: ingresoRce (a, b) — sin pid, sin hora y sin RUT que calce, el RCE rechaza
-# OTRO_PACIENTE_EN_CAMA si fuera a escribir; cerrado solo para clientes sin ts; la app de hoy siempre manda ts, el caso
-# real (e) sigue en xfail — y guardarHistoria (c) — con pid, el RCE lo compara bajo el candado.
-# Quedan, porque exigen cambiar la app del celular (pregunta para Manuel en el PR):
-DEFECTOS_CELULAR = {
-    ("ingresoRce", "e"): "kaptus_acciones.ingreso sin pid y con la hora de ingreso de P1 (a menos de 36 h del ingreso "
-                         "de P2: la regla de Diego) completa a P2 con el RUT de P1; distinguirlos exige que la app "
-                         "mande el pid del censo que tenía a la vista",
-    ("guardarHistoria", "a"): "la app de hoy manda solo {correo, cama, texto} (EntregaCel.tsx): sin pid ni nada del "
-                              "paciente, la historia de P1 queda en P2; arreglarlo exige que la app mande el pid del "
-                              "censo que descargó",
-    ("guardarHistoria", "b"): "con pid en blanco no hay paciente que comparar (igual que sin pid): la historia de P1 "
-                              "queda en P2; exige que la app mande el pid del censo",
-}
+# Todos cerrados. Los tres últimos —guardarHistoria (a, b) e ingresoRce (e)— en fix/celular-manda-pid: la app manda el
+# paciente que el usuario tenía a la vista (fijado al abrir el formulario) y el RCE rechaza sin él. Un defecto nuevo se
+# anota aquí, {(acción, variante): motivo}, y queda xfail estricto.
+DEFECTOS_CELULAR: dict = {}
 
 
 def _casos_celular():
     for esc in ESCENARIOS:
         for accion in CELULAR:
             for v in ("a", "b", "c") + (("d",) if accion.startswith("sincronizar") else ()) + (
-                    ("e",) if accion == "ingresoRce" else ()):
+                    ("e", "ev", "el", "ex") if accion == "ingresoRce" else ()):
                 marca = DEFECTOS_CELULAR.get((accion, v))
                 marks = [pytest.mark.xfail(strict=True, reason="celular viejo: " + marca)] if marca else []
                 yield pytest.param(esc, accion, v, id=f"{esc}-{accion}-{v}", marks=marks)
@@ -538,6 +531,25 @@ def test_celular_viejo_no_escribe(escenario, accion, variante):
                    if js.texto(f["ID_CONTROL" if h == "KAPTUS_CONTROLES" else "ID_EVENTO"]).endswith("tardio-0001"))
         return
     assert despues == antes, f"{accion} ({variante}) escribió: {_cambio(antes, despues)} — {r}"
+
+
+@con_bases
+@pytest.mark.parametrize("accion,extra", [
+    ("guardarHistoria", lambda e: {"pid": e.p2}),
+    ("ingresoRce", lambda e: {"pid": e.p2}),
+    ("ingresoRce", lambda e: {"pidVisto": e.p2, "ts": "2026-12-10 11:30"}),
+], ids=["historia-pid", "ingreso-pid", "ingreso-pidVisto"])
+def test_celular_con_p2_a_la_vista_si_escribe(escenario, accion, extra):
+    """El control: la misma petición con el paciente que la cama tiene ahora sí escribe, y solo en P2."""
+    e = escenario
+    if accion == "guardarHistoria":
+        r = kaptus_acciones.guardar_historia({"cama": 1, "texto": "Historia de P2", "autor": KINE, **extra(e)}, ahora=AHORA)
+    else:
+        r = kaptus_acciones.ingreso({"cama": 1, "codHospital": "CP-INV-2", "autor": KINE, **extra(e)}, ahora=AHORA)
+    assert r["ok"] is True, r
+    c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "1")
+    assert c["PATIENT_ID"] == e.p2
+    assert (c["HISTORIA_ENTREGA"] if accion == "guardarHistoria" else c["COD_HOSPITAL"]) in ("Historia de P2", "CP-INV-2")
 
 
 # --- Lecturas que precargan un formulario de escritura (pedido de la revisión del PR #77) ----------------------------

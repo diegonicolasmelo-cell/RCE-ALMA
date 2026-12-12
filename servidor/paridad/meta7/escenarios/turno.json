@@ -83,7 +83,7 @@
           { "id": "ctl-m7-0003", "tipo": "CONTROL", "cama": 4, "pid": "@pidCama:4", "horaToma": "2026-07-01 10:28", "autor": "ana.prueba@inventado.test",
             "datos": { "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "VENT_MODO": "VC-AC", "VENT_PEEP": 10, "VENT_FIO2": 60, "KAP_FC": 112 } }
         ] } },
-    { "nota": "historia de entrega de la 4 (el RCE la guarda anónima)", "post": { "accion": "guardarHistoria", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 4,
+    { "nota": "historia de entrega de la 4 (el RCE la guarda anónima)", "post": { "accion": "guardarHistoria", "token": "@app", "correo": "ana.prueba@inventado.test", "cama": 4, "pid": "@pidCama:4",
       "texto": "Paciente Ficticia Cuatro ingresa por shock séptico; RUT 21.555.666-2 (texto inventado)." } },
     { "nota": "traslado: el de la 5 pasa a la 9", "reloj": { "hora": "10:40" },
       "post": { "accion": "sincronizar", "token": "@app",

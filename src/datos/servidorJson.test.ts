@@ -55,9 +55,9 @@ describe("validarServidorJson", () => {
     const texto = readFileSync(new URL("../../public/servidor.json", import.meta.url), "utf8");
     expect(validarServidorJson(texto)).toEqual({ ok: true, eleccion: { tipo: "enlace" } });
   });
-  it("la dirección de Django no cambió: la app publicada sigue hablando con el host de hoy", () => {
-    // Se cambia a propósito, junto con HOST_DJANGO y public/servidor.json, solo cuando el host nuevo responda.
-    expect(DIRECCION_DJANGO).toBe("https://kaptus.ficli.nexsecure.cl/movil/exec");
+  it("la dirección de Django es la del host propio de Kaptus", () => {
+    // Se cambia a propósito, junto con HOST_DJANGO y public/servidor.json (11-dic-2026: kaptus.kaironda.com).
+    expect(DIRECCION_DJANGO).toBe("https://kaptus.kaironda.com/movil/exec");
   });
   it("public/servidor.json trae la misma dirección de Django que la constante", () => {
     const d = JSON.parse(readFileSync(new URL("../../public/servidor.json", import.meta.url), "utf8")) as { direcciones: Record<string, string> };

@@ -219,3 +219,38 @@ def test_solo_lectura_corta_las_escrituras_de_pautas_y_deja_las_lecturas(pedir, 
     # login sigue dando el pase durante el corte (escribe la base default, no la clínica)
     assert "pase" in pedir({"accion": "login", "correo": SUPERV, "pin": PIN})
     assert ("supervision.uno@inventado.test", "pautas_consulta", "2026-12") in auditoria()
+
+
+@con_bases
+def test_si_la_emision_del_pase_falla_el_login_sigue_sin_pase_y_con_sesion(pedir, equipo, monkeypatch, caplog):
+    """Revisión del PR #108: una falla al crear el pase (tabla sin migrar, base) no rompe el login."""
+    from movil import pases as modulo
+    from django.db import DatabaseError
+
+    def revienta(*a, **k):
+        raise DatabaseError("tabla movil_pase inexistente")
+
+    assert pedir({"accion": "definirPin", "correo": SUPERV, "pinNuevo": PIN})["ok"]
+    monkeypatch.setattr(modulo.Pase.objects, "create", revienta)
+    r = pedir({"accion": "login", "correo": SUPERV, "pin": PIN})
+    assert r["ok"] is True and "pase" not in r and "paseVence" not in r
+    assert ingreso.sesion_vigente(r["sesion"], AHORA) == SUPERV
+    assert "DatabaseError" in caplog.text and PIN not in caplog.text and r["sesion"] not in caplog.text
+
+
+@con_bases
+def test_nombre_y_rol_mas_largos_que_el_campo_no_rompen_el_login(pedir, equipo):
+    largo = "SUPERVISION" + "X" * 200
+    repo.insertar("MOVIL_USUARIOS", {"correo": "larga@inventado.test", "nombre": "N" * 500, "rol": largo})
+    r = entrar(pedir, "larga@inventado.test")
+    assert r["ok"] is True and len(r["pase"]) == 64
+    p = Pase.objects.get()
+    assert len(p.rol) <= 100 and len(p.nombre) <= 200
+
+
+@con_bases
+def test_cada_login_deja_otro_pase_vivo_como_diego(pedir, equipo):
+    """pau_crearPase solo borra los vencidos: los pases vigentes anteriores de la misma persona siguen sirviendo."""
+    primero = entrar(pedir, SUPERV)["pase"]
+    segundo = pedir({"accion": "login", "correo": SUPERV, "pin": PIN})["pase"]
+    assert _listar(pedir, primero)["ok"] is True and _listar(pedir, segundo)["ok"] is True

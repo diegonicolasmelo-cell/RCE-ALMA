@@ -16,8 +16,11 @@ Diferencias deliberadas (más estrictas, servidor/LEEME.md): el pase vive en `mo
 Propiedades del script; un pase de más de 200 caracteres no se busca; cambiar el PIN o emitir un PIN temporal de
 coordinación borra los pases del correo (en Diego solo los borra `supervisionCrearUsuarios`); con
 MOVIL_EXIGIR_SESION el pase tiene que ser de la misma persona que la sesión (lo revisa la puerta)."""
+import logging
 import secrets
 from datetime import datetime, timedelta, timezone
+
+from django.db import transaction
 
 from tens.formato import iso
 from tens.servicio import acceso
@@ -26,6 +29,7 @@ from . import dotacion
 from .models import Pase
 
 DIAS_PASE = 90
+registro_log = logging.getLogger("movil")
 SESION_PAUTAS = {"ok": False, "error": "SESION_PAUTAS"}
 NO_AUTORIZADO = {"ok": False, "error": "NO_AUTORIZADO"}
 
@@ -42,13 +46,32 @@ def recibe_pase(ficha: dict) -> bool:
 
 
 def crear(ficha: dict, ahora: datetime) -> dict:
-    """pau_crearPase: {pase, paseVence}. Borra antes los pases vencidos (de cualquiera)."""
-    Pase.objects.filter(vence__lte=ahora).delete()
+    """pau_crearPase: {pase, paseVence}. Borra antes los pases vencidos (de cualquiera; como Diego, en un `try`: la
+    limpieza no bloquea el ingreso). Como Diego, NO revoca los pases vigentes anteriores de la misma persona: cada
+    login deja uno más vivo hasta su vencimiento. Rol y nombre se recortan al largo del modelo (son informativos: en
+    cada uso se releen de la dotación)."""
+    try:
+        with transaction.atomic():
+            Pase.objects.filter(vence__lte=ahora).delete()
+    except Exception as e:  # noqa: BLE001
+        registro_log.warning("movil: no se pudieron limpiar los pases vencidos (%s)", type(e).__name__)
     pase = secrets.token_hex(32)
     vence = ahora.astimezone(timezone.utc) + timedelta(hours=24 * DIAS_PASE)   # ms exactos, como Date.now() + …
-    Pase.objects.create(huella=acceso.sha256(pase), correo=ficha["correo"], rol=ficha["rol"].upper(),
-                        nombre=ficha["nombre"], creado=ahora, vence=vence)
+    Pase.objects.create(huella=acceso.sha256(pase), correo=ficha["correo"][:254], rol=ficha["rol"].upper()[:100],
+                        nombre=(ficha["nombre"] or "")[:200], creado=ahora, vence=vence)
     return {"pase": pase, "paseVence": iso(vence)}
+
+
+def emitir(ficha: dict, ahora: datetime) -> dict:
+    """La emisión del pase en el login: si falla (tabla sin migrar, base caída, dato que no cabe), el login sigue sin
+    pase, en su propio punto de guardado para no romper la transacción de quien llama (la sesión ya abierta queda).
+    Al log va solo el tipo de excepción: nunca el pase, el PIN ni el correo."""
+    try:
+        with transaction.atomic():
+            return crear(ficha, ahora)
+    except Exception as e:  # noqa: BLE001 — el pase no debe romper el ingreso
+        registro_log.warning("movil: no se pudo emitir el pase (%s)", type(e).__name__)
+        return {}
 
 
 def revocar(correo: str) -> None:

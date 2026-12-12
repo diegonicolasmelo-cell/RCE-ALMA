@@ -231,7 +231,7 @@ def login(cuerpo: dict, ahora: datetime, origen: str = "", pantalla: bool = Fals
         # La pantalla del RCE no lo recibe: las pautas y la auditoría son del celular.
         ficha = dotacion.ficha(correo)
         if ficha is not None and pases.recibe_pase(ficha):
-            r.update(pases.crear(ficha, ahora))
+            r.update(pases.emitir(ficha, ahora))   # si falla, login ok sin pase (y la sesión queda)
     if admitir is not None:
         r["admitido"] = admitido   # lo que `admitir` validó (la firma, en la pantalla): no se vuelve a consultar
     return r

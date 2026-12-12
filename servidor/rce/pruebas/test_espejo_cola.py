@@ -46,7 +46,7 @@ def test_cada_escritura_deja_su_tarea_con_la_huella_previa(encendido):
     repo.borrar("CAMAS_ESTADO", "ID_CAMA", "UCI-01")
     assert _tareas() == [("CAMAS_ESTADO", fila, op) for op in ("insertar", "escribir", "escribir", "borrar")]
     previas = list(TareaEspejo.objects.using(ALIAS).values_list("huella_previa", flat=True))
-    assert previas == ["", cola.huella(FILA), cola.huella({**FILA, "EDAD": 70}), cola.huella(FILA)]
+    assert previas == ["", *(cola.huella("CAMAS_ESTADO", c) for c in (FILA, {**FILA, "EDAD": 70}, FILA))]
 
 
 @con_base
@@ -104,6 +104,19 @@ def test_si_quien_llama_deshace_la_tarea_se_va(encendido):
         repo.insertar("CONFIG", {"CLAVE": "A"})
         1 / 0
     assert _tareas() == [] and repo.leer("CONFIG") == []
+
+
+@con_base
+def test_una_fila_indescifrable_se_reescribe_y_se_borra_igual_que_apagado(encendido):
+    """El espejo no frena una escritura clínica: la tarea nace marcada para que alguien la vea."""
+    fila = repo.insertar("CAMAS_ESTADO", FILA)
+    modelo("CAMAS_ESTADO").objects.using(ALIAS).filter(fila=fila).update(NOMBRE="dañado")
+    repo.escribir_fila("CAMAS_ESTADO", fila, {**FILA, "EDAD": 71})
+    assert repo.leer("CAMAS_ESTADO") == [{**FILA, "EDAD": 71}]
+    modelo("CAMAS_ESTADO").objects.using(ALIAS).filter(fila=fila).update(NOMBRE="dañado")
+    assert repo.borrar_filas("CAMAS_ESTADO", [fila]) == 1
+    marcas = list(TareaEspejo.objects.using(ALIAS).values_list("operacion", "error"))
+    assert marcas == [("insertar", ""), ("escribir", "PREVIA_ILEGIBLE"), ("borrar", "PREVIA_ILEGIBLE")]
 
 
 # --- Vigilancia: las hojas se escriben solo en repo.py ---------------------------------------------------------------

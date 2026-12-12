@@ -315,7 +315,7 @@ enciende, se vigila y se usa al volver atrás: `despliegue/GUION.md`, «Espejo h
 
 **Cómo funciona.** `rce/logica/repo.py` es el único que escribe hojas (`insertar`, `escribir_fila`, `borrar_filas`; lo
 vigila `rce/pruebas/test_espejo_cola.py`). Con el espejo encendido cada escritura deja una tarea en `rce_x_tarea_espejo`
-(migración `0007`) **en su misma transacción**, la abra o no quien llama: si la tarea no queda, la escritura tampoco.
+(migración `0007`) **en su misma transacción**, la abra o no quien llama: si la base no acepta la tarea, la escritura tampoco queda.
 `manage.py rce_espejo` (cron de cada minuto) lee esas filas de la base, las escribe **enteras en su mismo número** de
 fila, las relee y borra solo las tareas que había leído. Repetir da lo mismo; lo que llega entremedio queda en la cola.
 
@@ -323,16 +323,22 @@ fila, las relee y borra solo las tareas que había leído. Repetir da lo mismo; 
 |---|---|---|
 | `rce_espejo` | copia lo pendiente, hasta 50 peticiones por corrida; con una corrida en curso, no hace nada | 1 si alguna fila falló o Google no respondió |
 | `rce_espejo --ahora` | ídem, sin esperar el turno de las filas que fallaron | ídem |
-| `rce_espejo --estado` | filas pendientes, antigüedad de la más vieja y errores; no llama a Google | 0 vacía · 1 quedan filas · 2 espejo apagado |
-| `rce_espejo --comprobar` | toda la base contra toda la planilla, celda por celda, con permiso de solo lectura | 1 si hay diferencias |
+| `rce_espejo --estado` | destino, filas pendientes, antigüedad de la más vieja y errores; no llama a Google | 0 vacía y destino real · 1 quedan filas · 2 espejo apagado · 3 el destino no es la planilla real (`RCE_PLANILLA_ID`), no se sabe, o cambió |
+| `rce_espejo --comprobar` | toda la base contra toda la planilla, celda por celda, con permiso de solo lectura; lista además las filas en blanco al medio | 1 si hay diferencias |
 | `rce_espejo --pisar HOJA FILA` | escribe una fila que salió `FILA_AJENA`, después de que una persona la miró | 1 si no se pudo |
+| `rce_espejo --descartar-ensayo FIN_DEL_ID` | borra la cola y el destino que dejó un ensayo | 1 si se niega |
 
 Ninguno muestra valores: hoja, fila, columna, cuentas y códigos.
 
 **Variables:** `RCE_ESPEJO`, `RCE_ESPEJO_PLANILLA_ID` y `RCE_ESPEJO_CREDENCIAL` (JSON de la cuenta de servicio, permisos
 600, fuera del código). Son propias: si faltan se niega, nunca usa las del lector. El lector sigue pidiendo solo lectura.
 
-**Códigos de error de una fila** (espera 2, 4, 8… minutos hasta una hora; las demás siguen):
+**Destino.** `RCE_PLANILLA_ID` es siempre la planilla **real**; el espejo la usa solo para comparar. La corrida,
+`--comprobar` y `--estado` dicen a qué planilla apuntan (título y 6 últimas letras del id) y si es la real.
+`rce_x_destino_espejo` guarda a cuál fue la última escritura confirmada: por eso `--estado` lo sabe sin red, y el
+trabajador se niega a seguir si el id cambió con la misma cola.
+
+**Códigos de error de una fila** (espera 2, 4, 8… minutos hasta una hora, o hasta que llegue otra escritura suya; las demás siguen):
 
 | Código | Qué pasó | Qué se hace |
 |---|---|---|
@@ -342,7 +348,9 @@ Ninguno muestra valores: hoja, fila, columna, cuentas y códigos.
 | `COLUMNA_SIN_LUGAR`, `DATO_SIN_ENCABEZADO` | dato de la base sin columna en la hoja, o al revés | corregir el encabezado |
 | `RECHAZADA` | Google no acepta la fila (p. ej. una celda de más de 50.000 caracteres) | corregir el dato en Django |
 | `NO_QUEDO_IGUAL` | se escribió y al releerla no es lo que se mandó | es un defecto: avisar |
-| `BASE_ILEGIBLE` | la base no se pudo descifrar (llave distinta o dato dañado) | revisar la llave de identidad |
+| `FORMATO_FECHA` | un número cayó en una celda con formato de fecha y se lee como fecha (el Apps Script lo leería igual) | quitarle el formato a esa celda en la planilla; la fila sale sola |
+| `BASE_ILEGIBLE` | la fila de hoy no se pudo leer de la base (llave distinta o dato dañado) | revisar la llave de identidad |
+| `PREVIA_ILEGIBLE` | la fila se reescribió o borró en Django y la de antes no se podía descifrar: no se sabe si la planilla trae la propia | mirar la planilla y `--pisar` |
 
 **Decisiones tomadas sin preguntar:**
 1. **Una tarea por escritura, sin fundirlas.** Quien guarda solo agrega una fila a la cola; no se disputa nada con otro
@@ -356,16 +364,35 @@ Ninguno muestra valores: hoja, fila, columna, cuentas y códigos.
    permite agregar filas físicas en la misma petición y no toca el formato. Diego escribe con `setValues` sobre columnas
    en formato `@` (`_forzarTexto`): texto queda texto y los números y booleanos conservan su tipo. Aquí se manda lo mismo.
 4. **Se relee lo escrito** antes de sacar la tarea: si Google guardara otra cosa, la fila se queda en la cola y se ve.
-5. **Fila borrada = fila en blanco.** `repo.gs` tolera filas en blanco al medio: `repoLeerTodos` las entrega como
-   objetos de puros textos vacíos, que no calzan con ningún filtro por cama, paciente, fecha o id (visto leyendo las
-   lecturas de las hojas donde Django borra: EVOLUCIONES, EVOLUCIONES_ARCHIVO, TIMELINE, PROCEDIMIENTOS, REINTUBACIONES,
-   ARCHIVO_PACIENTES y `MOVIL_*`; no se corrió el código de Diego sobre ellas). `getLastRow` no las cuenta si son las
-   últimas. `mantenimiento.gs` elimina las que quedan entre el encabezado y el primer dato: solo se corre a mano y
-   **nunca con el espejo encendido**, porque corre los números.
+5. **Fila borrada = fila en blanco, y al volver atrás se quita a mano.** Casi todas las lecturas de Diego filtran por
+   cama, paciente, fecha o id y saltan una fila en blanco, pero **no todas**. Visto leyendo el código (0b22283, no
+   corriéndolo) en las hojas donde Django borra:
+   - **`ARCHIVO_PACIENTES`: sí se ve.** `obtenerArchivados` (`svc_camas.gs`) no descarta filas sin id: la pestaña
+     Archivados mostraría un egreso fantasma, vacío, tras deshacer un egreso en Django.
+   - **`REINTUBACIONES`:** la reparación manual de `mantenimiento.gs` que cruza cada reintubación con su evolución la
+     listaría como «no se encuentra su evolución». Los indicadores, el REM y las estadísticas filtran por fecha.
+   - `EVOLUCIONES`, `EVOLUCIONES_ARCHIVO`, `TIMELINE`, `PROCEDIMIENTOS`: no encontré una lectura que la muestre.
+   - `MOVIL_*`: el lector del celular salta la fila cuyo JSON no se deja leer.
+
+   El espejo no elimina filas: correría los números de las de abajo. `--comprobar` las lista (también las que ya estaban
+   en blanco antes) y el guion las quita al final, con Django fuera. `mantenimiento.gs` elimina las que quedan entre el
+   encabezado y el primer dato: **nunca con el espejo encendido**, por lo mismo.
 6. **Las filas físicas nuevas copian el formato de la anterior**, como `insertRowsAfter`. Sin el formato `@`, el Apps
    Script convertiría «08:00» en una hora al volver.
 7. **El orden entre filas no se garantiza, el contenido final sí:** cada fila va con su estado actual a su número.
-8. `rce_trasladar` se niega con el espejo encendido o con cola: cargar la planilla encima borraría lo no copiado.
+8. **Las columnas que el esquema no conoce no se tocan ni se comparan** (Diego escribe solo `TOTAL_COLS`). La excepción
+   es la fila eliminada: su apunte se borra con ella, como con el `deleteRow` de Diego; si quedara, se pegaría al
+   registro que reutilice ese número. Una fila en blanco que solo tiene un apunte no se usa: `FILA_AJENA`.
+9. **El espejo no frena una escritura clínica por no poder leer la fila anterior:** la escritura sigue y la tarea nace
+   `PREVIA_ILEGIBLE`. Lo que sí la frena es que la base no acepte la tarea (p. ej. sin la migración `0007`): ahí la
+   alternativa es perderla para la planilla sin que nadie se entere.
+10. **Un número en una celda con formato de fecha** no se arregla solo (cambiar formatos de la planilla real a ciegas es
+   peor): se nombra con `FORMATO_FECHA`.
+11. **`--descartar-ensayo` se niega** si el espejo está encendido (siguen entrando escrituras), si el destino de ahora
+   o el de la última escritura es `RCE_PLANILLA_ID`, si falta una de las dos variables, si el espejo nunca confirmó una
+   escritura (nada ata la cola a un ensayo), si el destino cambió, o si la confirmación no es el final del id. Lo que
+   **no** puede detectar: un corte hecho con la copia todavía puesta; de eso avisan `--estado` (código 3) y cada corrida.
+12. `rce_trasladar` se niega con el espejo encendido o con cola: cargar la planilla encima borraría lo no copiado.
 
 **Qué NO cubre** (lo repone quien dice el guion de vuelta atrás):
 - **Propiedades del script** (turnos asignados `ASIG_TURNO_*`, claves de coordinación, llaves, época y borrados del

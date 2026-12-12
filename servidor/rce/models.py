@@ -169,3 +169,14 @@ class TareaEspejo(models.Model):
         db_table = "rce_x_tarea_espejo"
         ordering = ["id"]
         indexes = [models.Index(fields=["hoja", "fila"], name="rce_espejo_hoja_fila")]
+
+
+class DestinoEspejo(models.Model):
+    """A qué planilla fue la última escritura confirmada del espejo (una sola fila, id 1). Con ella `--estado` sabe sin
+    red si el destino cambió, y el trabajador se niega a seguir en otra planilla con la misma cola."""
+    planilla_id = models.CharField(max_length=200)
+    titulo = models.CharField(max_length=200, blank=True, default="")
+    confirmado = models.DateTimeField()
+
+    class Meta:
+        db_table = "rce_x_destino_espejo"

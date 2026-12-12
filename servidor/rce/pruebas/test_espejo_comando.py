@@ -11,7 +11,7 @@ from rce import inventados
 from rce.enrutador import ALIAS
 from rce.espejo import trabajador
 from rce.logica import repo
-from rce.models import TareaEspejo
+from rce.models import DestinoEspejo, TareaEspejo, modelo
 from rce.pruebas.conftest import con_base
 from rce.pruebas.planilla_falsa import CENTINELA, ID_PLANILLA, TOKEN, PlanillaFalsa
 from rce.pruebas.test_espejo import _encabezados, credencial, llave_pem  # noqa: F401 (fixtures)
@@ -25,6 +25,7 @@ def entorno(monkeypatch, credencial, settings):  # noqa: F811
     settings.RCE_ESPEJO = True
     monkeypatch.setenv("RCE_ESPEJO_PLANILLA_ID", ID_PLANILLA)
     monkeypatch.setenv("RCE_ESPEJO_CREDENCIAL", str(credencial))
+    monkeypatch.setenv("RCE_PLANILLA_ID", ID_PLANILLA)
     monkeypatch.setattr(planilla, "zonas_prohibidas", lambda: [])
     monkeypatch.setattr(planilla, "esperar", lambda s: None)
 
@@ -66,6 +67,109 @@ def test_copia_y_estado(entorno):
     assert falsa.fila("IMPORTAR", 2)[:2] == ["1", NOMBRE]
     salida, error, codigo = _correr("--estado")
     assert codigo == 0 and "Cola vacía." in salida
+
+
+OTRA = "1CopiaDelEnsayoInventada-zyx987"
+
+
+@con_base
+def test_estado_dice_el_destino_sin_red_y_desconfia_si_no_es_la_real(entorno, monkeypatch):
+    falsa = entorno(PlanillaFalsa(_encabezados("CONFIG")))
+    salida, _, codigo = _correr("--estado")
+    assert codigo == 0 and "Destino: …abcdef (la misma de RCE_PLANILLA_ID)" in salida and "ninguna todavía" in salida
+    repo.insertar("CONFIG", {"CLAVE": "A"})
+    assert "planilla «Planilla inventada» …abcdef (la misma de RCE_PLANILLA_ID)" in _correr()[0]
+    llamadas = len(falsa.llamadas)
+    salida, _, codigo = _correr("--estado")
+    assert codigo == 0 and "confirmada: «Planilla inventada» …abcdef, hace" in salida
+    with monkeypatch.context() as m:      # sigue apuntando a la copia del ensayo
+        m.setenv("RCE_PLANILLA_ID", OTRA)
+        salida, error, codigo = _correr("--estado")
+        assert codigo == 3 and "NO es la de RCE_PLANILLA_ID" in salida and "Cola vacía." not in salida
+        m.delenv("RCE_PLANILLA_ID")
+        assert _correr("--estado")[2] == 3
+    with monkeypatch.context() as m:      # cambió el destino después de escribir en otro
+        m.setenv("RCE_PLANILLA_ID", OTRA)
+        m.setenv("RCE_ESPEJO_PLANILLA_ID", OTRA)
+        salida, error, codigo = _correr("--estado")
+        assert codigo == 3 and "AVISO: el destino cambió" in salida
+        assert "--descartar-ensayo" in _correr()[1]
+    with monkeypatch.context() as m:
+        m.delenv("RCE_ESPEJO_PLANILLA_ID")
+        assert _correr("--estado")[2] == 3
+    assert len(falsa.llamadas) == llamadas
+
+
+@con_base
+def test_la_fila_ilegible_se_ve_en_estado(entorno):
+    entorno(PlanillaFalsa(_encabezados("IMPORTAR")))
+    repo.insertar("IMPORTAR", {"CAMA": "1", "NOMBRE": NOMBRE})
+    assert _correr()[2] == 0
+    modelo("IMPORTAR").objects.using(ALIAS).update(NOMBRE="dañado")
+    repo.borrar_filas("IMPORTAR", [2])
+    salida, _, codigo = _correr("--estado")
+    assert codigo == 1 and "IMPORTAR fila 2: PREVIA_ILEGIBLE" in salida and "Cola vacía" not in salida
+
+
+@con_base
+def test_descartar_la_cola_de_un_ensayo(entorno, settings, monkeypatch):
+    entorno(PlanillaFalsa(_encabezados("CONFIG")))
+    monkeypatch.setenv("RCE_PLANILLA_ID", OTRA)
+    repo.insertar("CONFIG", {"CLAVE": "A"})
+
+    def niega(fragmento, fin="abcdef"):
+        _, error, codigo = _correr("--descartar-ensayo", fin)
+        assert codigo == 1 and fragmento in error and TareaEspejo.objects.using(ALIAS).exists()
+    niega("está encendido")
+    settings.RCE_ESPEJO = False
+    niega("nunca confirmó")
+    settings.RCE_ESPEJO = True
+    assert _correr()[2] == 0
+    repo.insertar("CONFIG", {"CLAVE": "B"})
+    settings.RCE_ESPEJO = False
+    niega("la confirmación", "zyx987")
+    with monkeypatch.context() as m:
+        m.setenv("RCE_PLANILLA_ID", ID_PLANILLA)
+        niega("es la planilla real")
+        m.delenv("RCE_PLANILLA_ID")
+        niega("faltan")
+    with monkeypatch.context() as m:      # ya se puso la real: lo último escrito fue en la copia
+        m.setenv("RCE_ESPEJO_PLANILLA_ID", "1TerceraInventada-qqq")
+        niega("cambió")
+    DestinoEspejo.objects.using(ALIAS).update(planilla_id=OTRA)
+    niega("es la planilla real")          # la última escritura fue en la real
+    DestinoEspejo.objects.using(ALIAS).update(planilla_id=ID_PLANILLA)
+    salida, _, codigo = _correr("--descartar-ensayo", "abcdef")
+    assert codigo == 0 and "1 tarea(s)" in salida and "traslado completo" in salida
+    assert not TareaEspejo.objects.using(ALIAS).exists() and not DestinoEspejo.objects.using(ALIAS).exists()
+
+
+@con_base
+def test_comprobar_lista_las_filas_en_blanco_al_medio(entorno):
+    """Diego las leería como un egreso sin datos: se quitan a mano, de abajo hacia arriba, al volver atrás."""
+    falsa = entorno(PlanillaFalsa(_encabezados("ARCHIVO_PACIENTES", "MOVIL_USUARIOS"), filas_extra=9))
+    for n in range(7):
+        repo.insertar("ARCHIVO_PACIENTES", {"ID_ARCHIVO": f"a{n}"})
+    assert _correr()[2] == 0
+    repo.borrar_filas("ARCHIVO_PACIENTES", [3, 5, 8])      # la 8 es la última: no queda al medio
+    assert _correr()[2] == 0
+    nombres = falsa.filas["MOVIL_USUARIOS"][0]
+    falsa.filas["MOVIL_USUARIOS"][1] = ["x" if n == "sal" else "" for n in nombres]
+    salida, _, codigo = _correr("--comprobar")
+    assert codigo == 0 and "Planilla: «Planilla inventada» …abcdef" in salida
+    lineas = [linea.strip() for linea in salida.splitlines()]
+    desde = lineas.index("Filas en blanco al medio: 3 (no son diferencias; de abajo hacia arriba)")
+    assert lineas[desde + 1:desde + 4] == ["ARCHIVO_PACIENTES fila 5", "ARCHIVO_PACIENTES fila 3",
+                                           "MOVIL_USUARIOS fila 2 (queda PIN)"]
+
+
+@con_base
+def test_comprobar_no_compara_columnas_que_el_esquema_no_conoce(entorno):
+    falsa = entorno(PlanillaFalsa({"CONFIG": [["CLAVE", "VALOR", "Apuntes"]]}, filas_extra=3))
+    repo.insertar("CONFIG", {"CLAVE": "A"})
+    assert _correr()[2] == 0 and _correr("--comprobar")[2] == 0
+    falsa.filas["CONFIG"][1] = ["A", "", "ojo"]
+    assert _correr("--comprobar")[2] == 0
 
 
 @con_base

@@ -164,7 +164,10 @@ def _huellas_previas(hoja: str, filas) -> dict:
     previas = {}
     for i in range(0, len(numeros), 500):
         for objeto in _tabla(hoja).select_for_update().filter(fila__in=numeros[i:i + 500]):
-            previas[objeto.fila] = cola.huella(celdas_de(definicion, objeto))
+            try:
+                previas[objeto.fila] = cola.huella(hoja, celdas_de(definicion, objeto))
+            except Exception:  # noqa: BLE001 — el espejo no puede frenar una escritura que apagado funciona
+                previas[objeto.fila] = cola.ILEGIBLE
     return previas
 
 

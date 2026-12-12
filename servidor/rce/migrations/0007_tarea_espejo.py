@@ -1,11 +1,12 @@
-"""Cola del espejo hacia la planilla, con la colación binaria de las clínicas."""
+"""Cola del espejo hacia la planilla y su destino, con la colación binaria de las clínicas."""
 import importlib
 
 from django.db import migrations, models
 
 
 def colacion_binaria(apps, schema_editor):
-    importlib.import_module("tens.migrations.0004_colacion_mariadb").convertir(schema_editor, ["rce_x_tarea_espejo"])
+    importlib.import_module("tens.migrations.0004_colacion_mariadb").convertir(schema_editor, [
+        "rce_x_tarea_espejo", "rce_x_destino_espejo"])
 
 
 class Migration(migrations.Migration):
@@ -33,6 +34,16 @@ class Migration(migrations.Migration):
                 "ordering": ["id"],
                 "indexes": [models.Index(fields=["hoja", "fila"], name="rce_espejo_hoja_fila")],
             },
+        ),
+        migrations.CreateModel(
+            name="DestinoEspejo",
+            fields=[
+                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                ("planilla_id", models.CharField(max_length=200)),
+                ("titulo", models.CharField(blank=True, default="", max_length=200)),
+                ("confirmado", models.DateTimeField()),
+            ],
+            options={"db_table": "rce_x_destino_espejo"},
         ),
         migrations.RunPython(colacion_binaria, migrations.RunPython.noop, atomic=False),
     ]

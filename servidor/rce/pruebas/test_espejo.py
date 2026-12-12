@@ -12,7 +12,7 @@ from rce.enrutador import ALIAS
 from rce.espejo import google, trabajador
 from rce.espejo.google import ClienteDeEdicion, Libro
 from rce.logica import repo
-from rce.models import TareaEspejo, modelo
+from rce.models import DestinoEspejo, TareaEspejo, modelo
 from rce.pruebas.conftest import con_base
 from rce.pruebas.planilla_falsa import CENTINELA, ID_PLANILLA, PlanillaFalsa
 from rce.traslado import carga, comprobaciones, planilla
@@ -70,6 +70,11 @@ def _exportar(google_, credencial, destino):
     return Exportacion(destino)
 
 
+def _del_esquema(hoja, celdas) -> dict:
+    """Como inserta Diego: lo que el esquema no conoce no se escribe."""
+    return {c: v for c, v in celdas.items() if esquema.hoja(hoja).tiene(c)}
+
+
 def _sin_diferencias(google_, credencial, destino):
     """La planilla que dejó el espejo, exportada y trasladada de nuevo: no cambia ni una fila de la base."""
     exportacion = _exportar(google_, credencial, destino)
@@ -95,7 +100,7 @@ def test_ida_y_vuelta_sobre_la_planilla_trasladada(cargada, credencial, tmp_path
             repo.escribir_fila(nombre, numero, {**celdas, texto: "=1+1 cambiado ñ 🫁"})
         if len(filas) > 4:
             repo.borrar_filas(nombre, [filas[2][0], filas[3][0]])
-            repo.insertar(nombre, filas[2][1])
+            repo.insertar(nombre, _del_esquema(nombre, filas[2][1]))
     for _ in range(20):
         resumen = _copiar(falsa, credencial)
         assert resumen.errores == {}
@@ -116,7 +121,7 @@ def test_ida_y_vuelta_de_cada_tipo_de_celda_desde_hojas_vacias(credencial, tmp_p
     for nombre in esquema.hojas():
         if nombre in origen:
             for _, celdas in interpretar(nombre, origen[nombre]).filas:
-                repo.insertar(nombre, celdas)
+                repo.insertar(nombre, _del_esquema(nombre, celdas))
                 total += 1
     for _ in range(20):
         resumen = _copiar(falsa, credencial)
@@ -321,6 +326,64 @@ def test_reconoce_una_celda_con_formato_de_fecha(credencial):
     assert falsa.fila("CONFIG", 2) == ["B", iso]
 
 
+@con_base
+def test_un_numero_en_una_celda_con_formato_de_fecha_se_nombra(credencial):
+    """Google conserva el formato: el número se lee de vuelta como fecha (y Diego también lo leería así)."""
+    falsa = PlanillaFalsa(_encabezados("CATALOGOS"), filas_extra=2)
+    falsa.fechas[("CATALOGOS", 2, 2)] = "01/12/2026"
+    repo.insertar("CATALOGOS", {"TIPO": "T", "ORDEN": 46357})
+    for _ in range(2):
+        assert _copiar(falsa, credencial, todas=True).errores == {("CATALOGOS", 2): trabajador.FORMATO_FECHA}
+    falsa.fechas.clear()      # una persona le quita el formato
+    assert _copiar(falsa, credencial, todas=True).quedan == 0
+    assert falsa.fila("CATALOGOS", 2)[2] == 46357
+
+
+# --- Columnas que el esquema no conoce -------------------------------------------------------------------------------
+
+def _con_apunte(filas):
+    return PlanillaFalsa({"CONFIG": [["CLAVE", "VALOR", "Apuntes"], *filas]})
+
+
+def _trasladada(celdas, fila=2):
+    modelo("CONFIG").objects.using(ALIAS).create(fila=fila, **campos_de(esquema.hoja("CONFIG"), celdas))
+
+
+@con_base
+def test_no_toca_una_columna_que_el_esquema_no_conoce(credencial):
+    falsa = _con_apunte([["A", "1", "ojo"]])
+    _trasladada({"CLAVE": "A", "VALOR": "1", "Apuntes": "ojo"})
+    repo.upsert("CONFIG", "CLAVE", {"CLAVE": "A", "VALOR": "2"})
+    assert _copiar(falsa, credencial).errores == {}
+    assert falsa.fila("CONFIG", 2) == ["A", "2", "ojo"] and ("CONFIG", 2, 2) not in falsa.celdas_tocadas
+    falsa.filas["CONFIG"][1][2] = "otro apunte"      # cambiarlo a mano no vuelve ajena la fila
+    repo.upsert("CONFIG", "CLAVE", {"CLAVE": "A", "VALOR": "3"})
+    assert _copiar(falsa, credencial).errores == {}
+    assert falsa.fila("CONFIG", 2) == ["A", "3", "otro apunte"]
+
+
+@con_base
+@pytest.mark.parametrize("copiar_entremedio", [True, False])
+def test_al_borrar_la_fila_se_va_su_apunte(credencial, copiar_entremedio):
+    """Como el deleteRow de Diego. Si quedara, se pegaría al registro que reutilice ese número."""
+    falsa = _con_apunte([["A", "1", "ojo"]])
+    _trasladada({"CLAVE": "A", "VALOR": "1", "Apuntes": "ojo"})
+    repo.borrar_filas("CONFIG", [2])
+    if copiar_entremedio:
+        assert _copiar(falsa, credencial).errores == {} and not any(falsa.fila("CONFIG", 2))
+    assert repo.insertar("CONFIG", {"CLAVE": "B"}) == 2
+    assert _copiar(falsa, credencial).errores == {}
+    assert falsa.fila("CONFIG", 2) == ["B", "", ""]
+
+
+@con_base
+def test_no_inserta_en_una_fila_que_solo_tiene_un_apunte(credencial):
+    falsa = _con_apunte([["", "", "suelto"]])
+    repo.insertar("CONFIG", {"CLAVE": "A"})
+    assert _copiar(falsa, credencial).errores == {("CONFIG", 2): trabajador.FILA_AJENA}
+    assert falsa.fila("CONFIG", 2) == ["", "", "suelto"]
+
+
 # --- Filas físicas ---------------------------------------------------------------------------------------------------
 
 @con_base
@@ -423,6 +486,58 @@ def test_una_fila_que_la_base_no_puede_abrir_no_frena_a_las_demas(credencial):
     modelo("IMPORTAR").objects.using(ALIAS).filter(fila=2).update(NOMBRE="dañado")
     assert _copiar(falsa, credencial).errores == {("IMPORTAR", 2): trabajador.BASE_ILEGIBLE}
     assert falsa.fila("IMPORTAR", 3)[0] == "B"
+
+
+@con_base
+@pytest.mark.parametrize("borrar", [True, False])
+def test_fila_anterior_ilegible_espera_a_una_persona(credencial, borrar):
+    falsa = PlanillaFalsa(_encabezados("IMPORTAR"))
+    repo.insertar("IMPORTAR", {"CAMA": "A", "NOMBRE": "Nombre Inventado"})
+    _copiar(falsa, credencial)
+    modelo("IMPORTAR").objects.using(ALIAS).filter(fila=2).update(NOMBRE="dañado")
+    repo.borrar_filas("IMPORTAR", [2]) if borrar else repo.escribir_fila("IMPORTAR", 2, {"CAMA": "B"})
+    assert _copiar(falsa, credencial).errores == {("IMPORTAR", 2): trabajador.PREVIA_ILEGIBLE}
+    assert falsa.fila("IMPORTAR", 2)[0] == "A"
+    assert _copiar(falsa, credencial, pisar=("IMPORTAR", 2)).quedan == 0
+    assert falsa.fila("IMPORTAR", 2)[0] == ("" if borrar else "B")
+
+
+@con_base
+def test_la_correccion_de_una_fila_rechazada_no_hereda_la_espera(credencial):
+    falsa = PlanillaFalsa(_encabezados("CONFIG"))
+    falsa.rechazar = lambda v: v == "malo"
+    repo.insertar("CONFIG", {"CLAVE": "A", "VALOR": "malo"})
+    for minuto in (0, 5, 15, 40):
+        assert _copiar(falsa, credencial, AHORA + timedelta(minutes=minuto)).errores
+    repo.escribir_fila("CONFIG", 2, {"CLAVE": "A", "VALOR": "bueno"})
+    assert _copiar(falsa, credencial, AHORA + timedelta(minutes=41)).quedan == 0
+
+
+@con_base
+def test_la_correccion_que_llega_durante_el_rechazo_tampoco(credencial):
+    falsa = PlanillaFalsa(_encabezados("CONFIG"))
+    falsa.rechazar = lambda v: v == "malo"
+    repo.insertar("CONFIG", {"CLAVE": "A", "VALOR": "malo"})
+    falsa.antes_de["escribir"] = lambda: repo.escribir_fila("CONFIG", 2, {"CLAVE": "A", "VALOR": "bueno"})
+    assert _copiar(falsa, credencial).errores
+    assert _copiar(falsa, credencial, AHORA + timedelta(seconds=5)).quedan == 0
+
+
+# --- Destino ---------------------------------------------------------------------------------------------------------
+
+@con_base
+def test_anota_el_destino_y_se_niega_a_seguir_en_otra_planilla(credencial):
+    falsa = PlanillaFalsa(_encabezados("CONFIG"))
+    repo.insertar("CONFIG", {"CLAVE": "A"})
+    _copiar(falsa, credencial)
+    ultimo = DestinoEspejo.objects.using(ALIAS).get()
+    assert (ultimo.planilla_id, ultimo.titulo) == (ID_PLANILLA, "Planilla inventada")
+    DestinoEspejo.objects.using(ALIAS).update(planilla_id="1OtraPlanillaInventada")
+    repo.insertar("CONFIG", {"CLAVE": "B"})
+    llamadas = len(falsa.llamadas)
+    with pytest.raises(planilla.ErrorDePlanilla, match="otra planilla"):
+        _copiar(falsa, credencial)
+    assert len(falsa.llamadas) == llamadas and _cola() == [("CONFIG", 3, "")]
 
 
 # --- Permisos --------------------------------------------------------------------------------------------------------

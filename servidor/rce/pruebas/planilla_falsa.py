@@ -18,7 +18,8 @@ class PlanillaFalsa:
         self.ids = {titulo: n * 7 for n, titulo in enumerate(hojas)}      # la primera hoja es la 0, como en Google
         self.filas = {t: [list(f) for f in v] + [[] for _ in range(filas_extra)] for t, v in hojas.items()}
         self.formato = {t: ["texto"] * len(v) for t, v in self.filas.items()}
-        self.fechas = {}             # {(hoja, fila, columna): texto} celdas con formato de fecha (guardan la serie)
+        self.fechas = {}             # {(hoja, fila, columna): texto} celdas con FORMATO de fecha: escribir no lo quita
+        self.titulo = "Planilla inventada"
         self.fallas = []             # [(«leer»|«escribir»|«listar»|«token», código HTTP o «red»)], en orden
         self.antes_de = {}           # {«leer»|«escribir»: función que corre una vez antes de atender}
         self.despues_de_escribir = None
@@ -81,7 +82,7 @@ class PlanillaFalsa:
         return {"access_token": TOKEN}
 
     def _listar(self):
-        return {"sheets": [{"properties": {"sheetId": self.ids[t], "title": t, "sheetType": "GRID",
+        return {"properties": {"title": self.titulo}, "sheets": [{"properties": {"sheetId": self.ids[t], "title": t, "sheetType": "GRID",
                                            "gridProperties": {"rowCount": len(self.filas[t])}}} for t in self.filas]}
 
     def _valores(self, hoja, desde, hasta, consulta):
@@ -91,7 +92,8 @@ class PlanillaFalsa:
         for numero in range(desde, hasta + 1):
             fila = self.fila(hoja, numero)
             for columna in range(len(fila)):
-                if con_texto and (hoja, numero, columna) in self.fechas:
+                es_numero = isinstance(fila[columna], (int, float)) and not isinstance(fila[columna], bool)
+                if con_texto and es_numero and (hoja, numero, columna) in self.fechas:
                     fila[columna] = self.fechas[(hoja, numero, columna)]
             while fila and fila[-1] in ("", None):
                 fila.pop()
@@ -137,6 +139,9 @@ class PlanillaFalsa:
         assert de["endRowIndex"] == de["startRowIndex"] + 1 and a["endRowIndex"] <= len(self.filas[hoja])
         for n in range(a["startRowIndex"], a["endRowIndex"]):
             self.formato[hoja][n] = self.formato[hoja][de["startRowIndex"]]
+            for (h, fila, columna), texto in list(self.fechas.items()):
+                if h == hoja and fila == de["endRowIndex"]:
+                    self.fechas[(hoja, n + 1, columna)] = texto
         return True
 
     def _updateCells(self, datos, titulos):
@@ -155,7 +160,6 @@ class PlanillaFalsa:
                 return False
             columna = r["startColumnIndex"] + n
             fila[columna] = self.alterar(valor) if self.alterar else valor
-            self.fechas.pop((hoja, numero, columna), None)
             self.celdas_tocadas.add((hoja, numero, columna))
         return True
 

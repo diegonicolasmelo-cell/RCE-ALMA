@@ -66,11 +66,13 @@ class Encabezado:
         con_nombre = [n for n in self.nombres if n]
         self.calza = (comunes > 0 and self.nombres[:comunes] == propias[:comunes]
                       and len(set(con_nombre)) == len(con_nombre))
+        self.del_esquema = len(propias)
         self.excluidas = {c.nombre for c in definicion.columnas if c.excluida}
 
     def leer(self, celdas: list) -> tuple:
-        """(celdas con dato {columna: celda} sin las excluidas, ¿hay PIN?, ¿hay datos en una columna sin nombre?)."""
-        fila, con_pin, sin_nombre = {}, False, False
+        """(celdas con dato {columna: celda} de las columnas del esquema sin las excluidas, ¿hay PIN?, ¿hay un
+        apunte en una columna que el esquema no conoce?, ¿hay datos en una columna sin nombre?)."""
+        fila, con_pin, con_apunte, sin_nombre = {}, False, False, False
         for posicion, celda in enumerate(celdas):
             if es_vacia(celda):
                 continue
@@ -79,16 +81,19 @@ class Encabezado:
                 sin_nombre = True
             elif nombre in self.excluidas:
                 con_pin = True
+            elif posicion >= self.del_esquema:
+                con_apunte = True
             else:
                 fila[nombre] = celda
-        return fila, con_pin, sin_nombre
+        return fila, con_pin, con_apunte, sin_nombre
 
-    def tramos(self) -> list:
-        """[(primera columna, columna siguiente a la última)] de lo que el espejo puede escribir: nunca una columna
-        excluida (PIN) ni una sin nombre."""
+    def tramos(self, con_apuntes: bool) -> list:
+        """[(primera columna, columna siguiente a la última)] de lo que se escribe: nunca una columna excluida (PIN) ni
+        una sin nombre. Las que el esquema no conoce, solo `con_apuntes` (la fila se eliminó: ver `cuerpo`)."""
         tramos, inicio = [], None
         for posicion, nombre in enumerate(self.nombres + [""]):
-            propia = bool(nombre) and nombre not in self.excluidas
+            propia = (bool(nombre) and nombre not in self.excluidas
+                      and (con_apuntes or posicion < self.del_esquema))
             if propia and inicio is None:
                 inicio = posicion
             elif not propia and inicio is not None:
@@ -100,6 +105,8 @@ class Encabezado:
 class Libro:
     def __init__(self, cliente: ClienteDeEdicion, planilla_id: str):
         self.cliente = cliente
+        self.planilla_id = planilla_id
+        self.titulo = ""      # lo trae `hojas()`
         self.url = planilla.URL_API + planilla_id
         self.peticiones = 0
 
@@ -109,13 +116,14 @@ class Libro:
         self.peticiones += 1
 
     def hojas(self) -> dict:
-        """{título: HojaDelLibro} de las hojas de celdas."""
+        """{título: HojaDelLibro} de las hojas de celdas. Deja además el título de la planilla en `titulo`."""
         self._gastar()
         que = "al listar las hojas"
-        campos = "sheets.properties(sheetId,title,sheetType,gridProperties.rowCount)"
+        campos = "properties.title,sheets.properties(sheetId,title,sheetType,gridProperties.rowCount)"
         datos = self.cliente.get(self.url + "?" + urlencode({"fields": campos}), que)
         resultado = {}
         try:
+            self.titulo = str(datos["properties"]["title"])
             for hoja in datos["sheets"]:
                 p = hoja["properties"]
                 if p.get("sheetType", "GRID") == "GRID":
@@ -158,10 +166,12 @@ class Libro:
 
     def cuerpo(self, filas: list) -> tuple:
         """(cuerpo JSON del batchUpdate, {hoja: filas físicas que va a tener}). `filas` es
-        [(HojaDelLibro, Encabezado, número de fila, celdas)]. Las peticiones de un batchUpdate corren en orden: primero
+        [(HojaDelLibro, Encabezado, número de fila, celdas, ¿borrar también los apuntes?)]. Las columnas que el esquema
+        no conoce no se tocan, igual que en Diego, salvo cuando la fila se eliminó: su deleteRow se lleva el apunte, y
+        dejarlo lo pegaría al registro que reutilice ese número. Las peticiones de un batchUpdate corren en orden: primero
         se agregan las filas físicas que falten."""
         necesarias = {}
-        for hoja, _, fila, _ in filas:
+        for hoja, _, fila, *_ in filas:
             if fila > necesarias.get(hoja.nombre, (hoja, hoja.filas_fisicas))[1]:
                 necesarias[hoja.nombre] = (hoja, fila)
         peticiones, quedan = [], {}
@@ -178,12 +188,13 @@ class Libro:
                     "destination": {"sheetId": hoja.id, "startRowIndex": hoja.filas_fisicas,
                                     "endRowIndex": quedan[hoja.nombre]},
                     "pasteType": "PASTE_FORMAT"}})
-        for hoja, encabezado, fila, celdas in filas:
-            for desde, hasta in encabezado.tramos():
+        for hoja, encabezado, fila, celdas, con_apuntes in filas:
+            for desde, hasta in encabezado.tramos(con_apuntes):
                 peticiones.append({"updateCells": {
                     "range": {"sheetId": hoja.id, "startRowIndex": fila - 1, "endRowIndex": fila,
                               "startColumnIndex": desde, "endColumnIndex": hasta},
-                    "rows": [{"values": [_celda(celdas.get(n)) for n in encabezado.nombres[desde:hasta]]}],
+                    "rows": [{"values": [_celda(celdas.get(n)) if i < encabezado.del_esquema else {}
+                                         for i, n in enumerate(encabezado.nombres[desde:hasta], desde)]}],
                     "fields": "userEnteredValue"}})
         return json.dumps({"requests": peticiones}, ensure_ascii=False).encode("utf-8"), quedan
 

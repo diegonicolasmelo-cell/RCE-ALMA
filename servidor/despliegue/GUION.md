@@ -1129,7 +1129,7 @@ y Vite sale por stderr; al final, salida esperada:
 Paquete: /Users/<usuario>/kaptus-paquetes/kaptus-app-web-<C>.tar.gz
 Suma:    /Users/<usuario>/kaptus-paquetes/kaptus-app-web-<C>.tar.gz.sha256
 Versión: <C>
-Archivos: <unos 28>
+Archivos: <unos 29>
 ```
 
 Si el build no trae `index.html`, `manifest.webmanifest`, `sw.js`, `servidor.json` (y los de `tens/`), o el
@@ -1195,7 +1195,11 @@ curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' https://$D/app/ && cur
 ```
 
 Salida esperada: `200 text/html…` y `1`. Si sale `404` con la página de Django (o cualquier HTML que no sea la app),
-la petición se fue a Passenger: **se detiene** y se vuelve atrás; no se improvisa un `.htaccess`.
+la petición se fue a Passenger: **se detiene** y se vuelve atrás; no se improvisa un `.htaccess`. (Pasó en la
+primera publicación, 12-dic-2026: los archivos salían por su nombre pero `/app/` caía en Django. Desde entonces el
+paquete trae `app/.htaccess`, copia de `servidor/despliegue/app.htaccess`, probado ese día en una carpeta
+desechable: entrega `index.html` en `/app/` y `/app/tens/`, pone el tipo del manifest y quita la caché de `sw.js`,
+`index.html`, `servidor.json`, `VERSION` y el manifest.)
 
 ```bash
 curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://$D/app
@@ -1217,13 +1221,14 @@ for r in app/manifest.webmanifest app/sw.js app/tens/ app/tens/manifest.webmanif
 
 Salida esperada: cinco `200`. Los `sw.js` tienen que venir con un tipo JavaScript (`application/javascript` o
 `text/javascript`): con otro tipo el navegador no registra el service worker y se detiene. El tipo del manifest se
-anota (lo esperable es `application/manifest+json`; si LiteSpeed manda otro, se informa, no detiene).
+anota (con el `.htaccess` del paquete sale `application/manifest+json`; si sale otro, se informa, no detiene).
 
 ```bash
 curl -sSI https://$D/app/sw.js | grep -iE '^(cache-control|expires):' || echo SIN_CABECERAS_DE_CACHE
 ```
 
-Informativo: si `sw.js` o `index.html` vinieran con caché larga, las actualizaciones tardarían en llegar; se anota.
+Salida esperada: `cache-control: no-cache` (lo pone el `.htaccess` del paquete). Si `sw.js` o `index.html`
+vinieran con caché larga (sin el `.htaccess` eran 7 días), las actualizaciones tardarían en llegar: se detiene.
 
 Django sigue igual:
 

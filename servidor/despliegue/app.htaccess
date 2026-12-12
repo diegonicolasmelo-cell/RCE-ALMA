@@ -1,0 +1,24 @@
+# Reglas de la carpeta public_html/app/ (empaquetar-app.sh la copia como app/.htaccess).
+# Probadas en el hosting el 12-dic-2026 en una carpeta desechable. Sin ellas:
+#  - /app/ y /app/tens/ (dirección que termina en carpeta) caen en Django y dan 404;
+#  - el manifest sale como application/octet-stream;
+#  - sw.js e index.html salen con caché de 7 días y las actualizaciones tardan en llegar.
+DirectoryIndex index.html
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule ^$ index.html [L]
+RewriteRule ^tens/$ tens/index.html [L]
+</IfModule>
+<IfModule mod_mime.c>
+AddType application/manifest+json .webmanifest
+</IfModule>
+<IfModule mod_headers.c>
+<FilesMatch "^(index\.html|sw\.js|servidor\.json|VERSION|manifest\.webmanifest)$">
+Header set Cache-Control "no-cache"
+</FilesMatch>
+</IfModule>
+<IfModule mod_expires.c>
+<FilesMatch "^(index\.html|sw\.js|servidor\.json|VERSION|manifest\.webmanifest)$">
+ExpiresActive Off
+</FilesMatch>
+</IfModule>

@@ -88,6 +88,18 @@ def test_lista_vacia_de_origenes_no_da_cabecera(client, settings):
     assert "Access-Control-Allow-Origin" not in r.headers
 
 
+def test_mismo_origen_fuera_de_la_lista_se_atiende_igual(client, llave, db, settings):
+    """La app servida en https://kaptus.kaironda.com/app/ pide a su propio origen: el servidor no rechaza por Origin,
+    solo omite la cabecera CORS (el navegador no la exige en mismo origen). No hace falta tocar KAPTUS_ORIGENES."""
+    settings.KAPTUS_ORIGENES = ["https://tens.ejemplo.cl"]
+    cuerpo = {"llave": llave, "accion": "no-existe"}
+    sin_origen = _post(client, cuerpo)
+    mismo = _post(client, cuerpo, HTTP_ORIGIN="https://kaptus.kaironda.com")
+    assert mismo.status_code == sin_origen.status_code == 200
+    assert mismo.json() == sin_origen.json() == {"ok": False, "error": "ACCION"}
+    assert "Access-Control-Allow-Origin" not in mismo.headers
+
+
 def test_comodin_devuelve_asterisco(client, settings):
     settings.KAPTUS_ORIGENES = ["*"]
     r = _post(client, "x", HTTP_ORIGIN="https://cualquiera.cl")

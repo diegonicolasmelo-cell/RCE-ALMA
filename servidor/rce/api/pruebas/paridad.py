@@ -223,12 +223,13 @@ def secretos_por_forma(r):
     return json.loads(texto)
 
 
-def _token(paso: dict, ctx: Ctx):
-    """Regla token_google_es_sesion."""
+def _token(paso: dict, ctx: Ctx, pantalla: bool = False):
+    """Regla token_google_es_sesion. Con `pantalla` (meta 7), la sesión nace como de la pantalla servida por Django
+    (`ingreso.abrir_sesion(..., pantalla=True)`, Ingreso m4), igual que la abre el ingreso con correo + PIN."""
     t = paso.get("token")
     c = ctx.esc.get("tokens", {}).get(t) if isinstance(t, str) else None
     if c and c.get("aud") == config.valor("OAUTH_CLIENT_ID", "") and c.get("verificado") is not False:
-        sesion, _ = ingreso.abrir_sesion(js.texto(c["email"]).lower(), ctx.ahora())
+        sesion, _ = ingreso.abrir_sesion(js.texto(c["email"]).lower(), ctx.ahora(), pantalla=pantalla)
         return sesion
     return t
 

@@ -38,6 +38,10 @@ const ZONA = "America/Santiago";
 // .gs que el simulador de Diego no carga y que este oráculo necesita. infra_lock.gs e infra_log.gs reemplazan los
 // dobles del simulador (conLock sin candado y auditar con columnas inventadas) por los reales.
 const EXTRA_GS = ["infra_lock.gs", "infra_log.gs", "svc_movil.gs", "webapp.gs"];
+// Diego 0b22283 (7.31): svc_movil.gs llama a pau_esRolPautas (svc_pautas.gs) y a movilReasignar_/movilListaReasignados_
+// (svc_movil_unir.gs), y mira rceSoloLectura (svc_solo_lectura.gs, el interruptor del día del corte: apagado, no cambia
+// nada). 499358a no los trae: se cargan solo si existen, así el oráculo del celular no cambia con 499358a.
+const EXTRA_GS_SI_EXISTE = ["svc_pautas.gs", "svc_movil_unir.gs", "svc_solo_lectura.gs"];
 
 // Hojas del RCE que siempre se vuelcan al final (además, cualquier otra que haya cambiado).
 const HOJAS_RCE = ["KAPTUS_CONTROLES", "KAPTUS_EVENTOS", "CAMAS_ESTADO", "ARCHIVO_PACIENTES", "VENTILADORES",
@@ -224,7 +228,8 @@ function cargar() {
   }, XFrameOptionsMode: {}, SandboxMode: {} };
   global.UrlFetchApp = { fetch: () => { throw new Error("oráculo: UrlFetchApp no está simulado (el enlace es LOCAL)"); } };
   global.Logger = { log: () => {} };
-  const codigo = EXTRA_GS.map((f) => fs.readFileSync(path.join(V2, f), "utf8")).join("\n;\n");
+  const codigo = EXTRA_GS.concat(EXTRA_GS_SI_EXISTE.filter((f) => fs.existsSync(path.join(V2, f))))
+    .map((f) => fs.readFileSync(path.join(V2, f), "utf8")).join("\n;\n");
   (0, eval)(codigo);
   global.uid = (p) => (p || "ID") + "_" + idSim();
   return S;
@@ -622,4 +627,8 @@ function main() {
   if (fallas) process.exit(1);
 }
 
-main();
+// Se puede cargar como módulo (scripts/meta7-guion.cjs reutiliza el cargador y el volcado); como programa, corre main.
+if (require.main === module) main();
+else module.exports = { cargar, fijarReloj, sembrar, sustituir, post, get, ejecutarPaso, vistaRce, volcarHojaRce,
+  volcarHojaMovil, pinesDe, enmascarar, texto, primeraDiferencia, resumenRespuesta, commitKine, esquema, valorCelda,
+  libro: () => LIBRO, CANDADO, HOJAS_MOVIL, HOJAS_RCE, KINE, V2, SIM_PATH, RANDOM_REAL };

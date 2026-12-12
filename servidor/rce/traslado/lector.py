@@ -18,6 +18,34 @@ from .. import esquema
 from .conversion import es_vacia
 
 FORMATO = "rce-exportacion/1"
+MANIFIESTO = "manifiesto.json"
+PROPIEDADES = "PROPIEDADES.json"
+
+
+# --- Escritura del formato: la usan el exportador inventado y el de la planilla real -------------------------------
+
+def archivo_de_hoja(nombre: str) -> str:
+    return f"{nombre}.json"
+
+
+def texto_de_hoja(nombre: str, valores: list) -> str:
+    return json.dumps({"hoja": nombre, "valores": valores}, ensure_ascii=False)
+
+
+def manifiesto_nuevo(origen: str, generado_en: str) -> dict:
+    return {"formato": FORMATO, "generado_en": generado_en, "origen": origen, "hojas": {}}
+
+
+def anotar_hoja(manifiesto: dict, nombre: str, archivo: str, valores: list) -> None:
+    manifiesto["hojas"][nombre] = {"archivo": archivo, "filas": len(valores)}
+
+
+def texto_de_manifiesto(manifiesto: dict) -> str:
+    return json.dumps(manifiesto, ensure_ascii=False, indent=2)
+
+
+def texto_de_propiedades(propiedades: dict) -> str:
+    return json.dumps({"propiedades": propiedades}, ensure_ascii=False)
 
 
 class ErrorDeExportacion(Exception):
@@ -48,7 +76,7 @@ class Exportacion:
         self.carpeta = Path(carpeta)
         if not self.carpeta.is_dir():
             raise ErrorDeExportacion("La carpeta de la exportación no existe.")
-        self.manifiesto = _json(self.carpeta / "manifiesto.json")
+        self.manifiesto = _json(self.carpeta / MANIFIESTO)
         if not isinstance(self.manifiesto, dict) or self.manifiesto.get("formato") != FORMATO:
             raise ErrorDeExportacion(f"El manifiesto no es del formato {FORMATO}.")
         hojas = self.manifiesto.get("hojas")
@@ -129,7 +157,7 @@ class Exportacion:
         return leida
 
     def propiedades(self) -> dict:
-        ruta = self.carpeta / "PROPIEDADES.json"
+        ruta = self.carpeta / PROPIEDADES
         if not ruta.exists():
             return {}
         propiedades = _json(ruta).get("propiedades")

@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from . import esquema
-from .traslado.lector import FORMATO
+from .traslado import lector as formato
 
 SEMILLA = 20261210
 COLUMNA_DESCONOCIDA = "COLUMNA_NUEVA_DE_DIEGO"
@@ -322,14 +322,11 @@ def escribir(carpeta, semilla: int = SEMILLA) -> Path:
     carpeta = Path(carpeta)
     carpeta.mkdir(parents=True, exist_ok=True)
     hojas, propiedades = generar(semilla)
-    manifiesto = {"formato": FORMATO, "generado_en": "2026-12-10T12:00:00.000Z",
-                  "origen": f"datos INVENTADOS (semilla {semilla})", "hojas": {}}
+    manifiesto = formato.manifiesto_nuevo(f"datos INVENTADOS (semilla {semilla})", "2026-12-10T12:00:00.000Z")
     for nombre, valores in hojas.items():
-        archivo = f"{nombre}.json"
-        (carpeta / archivo).write_text(json.dumps({"hoja": nombre, "valores": valores}, ensure_ascii=False),
-                                       encoding="utf-8")
-        manifiesto["hojas"][nombre] = {"archivo": archivo, "filas": len(valores)}
-    (carpeta / "PROPIEDADES.json").write_text(json.dumps({"propiedades": propiedades}, ensure_ascii=False),
-                                              encoding="utf-8")
-    (carpeta / "manifiesto.json").write_text(json.dumps(manifiesto, ensure_ascii=False, indent=2), encoding="utf-8")
+        archivo = formato.archivo_de_hoja(nombre)
+        (carpeta / archivo).write_text(formato.texto_de_hoja(nombre, valores), encoding="utf-8")
+        formato.anotar_hoja(manifiesto, nombre, archivo, valores)
+    (carpeta / formato.PROPIEDADES).write_text(formato.texto_de_propiedades(propiedades), encoding="utf-8")
+    (carpeta / formato.MANIFIESTO).write_text(formato.texto_de_manifiesto(manifiesto), encoding="utf-8")
     return carpeta

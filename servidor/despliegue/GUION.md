@@ -973,6 +973,56 @@ minutos, y en el correo de Manuel tienen que llegar el aviso de caída y el de v
 
 ---
 
+## Ensayo de traslado con copia real
+
+Lee la planilla real del RCE (datos clínicos con nombre y RUT) **solo para el ensayo**: nada se carga en la base
+clínica y la copia se borra al terminar. Portones: la credencial la carga **Manuel**; Diego comparte la planilla
+en **solo lectura** con el correo de la cuenta de servicio (`client_email` del JSON; Manuel se lo pasa, el agente
+no abre el archivo). Requiere `DATABASE_RCE_ENSAYO_URL` (base vacía creada en el panel) o, sin ella, usa un SQLite
+temporal. Ver `servidor/LEEME.md`, «Exportar la planilla real».
+
+1. **Credencial — Manuel.** Sube el JSON a `~/kaptus-respaldo/planilla-lector.json` (fuera de `~/kaptus-app` y de
+   `~/domains`), `chmod 600`, y pone en `~/kaptus-app/.env` `RCE_PLANILLA_ID=` y
+   `RCE_PLANILLA_CREDENCIAL=~/kaptus-respaldo/planilla-lector.json`. El agente solo comprueba los permisos:
+
+   ```bash
+   ssh kaptus-hosting "stat -c '%a %n' ~/kaptus-respaldo/planilla-lector.json"
+   ```
+
+   Salida esperada: `600 /home/kaptus/kaptus-respaldo/planilla-lector.json`.
+
+2. **Exportar — agente con OK.** La carpeta debe ser nueva y su padre (`~/kaptus-data/tmp`, del 0.8) debe
+   existir: el comando no crea padres. Si el comando se corta (incluso por `SIGKILL`), se salta al paso 4 igual:
+
+   ```bash
+   ssh kaptus-hosting 'cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_exportar_planilla ~/kaptus-data/tmp/exportacion-$(date +%F) && stat -c "%a %n" ~/kaptus-data/tmp/exportacion-$(date +%F)'
+   ```
+
+   Salida esperada: una línea por hoja (`HOJA: N filas`), `Total: …`, el aviso de que `PROPIEDADES.json` no se
+   escribe y `700 …/exportacion-<fecha>`. Un `HTTP 403` o `404` es que la planilla no está compartida con la
+   cuenta de servicio o el id está mal: se detiene y se avisa.
+
+3. **Ensayo — agente:**
+
+   ```bash
+   ssh kaptus-hosting 'cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_ensayo_traslado ~/kaptus-data/tmp/exportacion-$(date +%F) --informe ~/kaptus-data/tmp/informe-ensayo-$(date +%F).txt'
+   ```
+
+   Salida esperada: `RESULTADO DEL ENSAYO: LIMPIO`, o las diferencias por hoja, fila y columna (nunca valores).
+
+4. **Borrar la copia y comprobar que no queda — agente, SIEMPRE**, salga como salga el paso 2 o el 3 (un
+   `SIGKILL` o un corte deja la carpeta a medias sin que el comando alcance a borrarla). En el mismo día de la
+   exportación:
+
+   ```bash
+   ssh kaptus-hosting 'rm -rf ~/kaptus-data/tmp/exportacion-$(date +%F) && ls -d ~/kaptus-data/tmp/exportacion-* 2>/dev/null; echo "quedan: $(ls -d ~/kaptus-data/tmp/exportacion-* 2>/dev/null | wc -l)"'
+   ```
+
+   Salida esperada: `quedan: 0`.
+
+5. **El informe no trae valores — agente.** El informe se revisa por su forma (hoja, fila, columna, cuentas): no
+   debe traer nombres, RUT ni texto clínico. Si trae alguno, se borra y se avisa a Manuel antes de seguir.
+
 ## Solo en dispositivo real
 
 Estos ítems no los puede correr el agente. Quedan sin marcar en el PR o en el informe hasta que Manuel (o Diego)

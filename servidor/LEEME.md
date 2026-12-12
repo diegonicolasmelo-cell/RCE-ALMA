@@ -264,7 +264,45 @@ Una carpeta con `manifiesto.json` (`formato`, `generado_en`, `origen`, `hojas: {
 `HOJA.json` por hoja (`{"hoja": …, "valores": [[…], …]}`) y, opcional, `PROPIEDADES.json`. `valores` es lo que
 entrega la API de Google Sheets (`values.get` con `UNFORMATTED_VALUE`): todas las filas con las de encabezado,
 celdas de texto, número o booleano, filas recortadas a la derecha. Las columnas se ubican por el nombre del
-encabezado. El lector con la cuenta de servicio de Google llega en la etapa 3.
+encabezado. La planilla real se exporta con `rce_exportar_planilla` (abajo).
+
+### Exportar la planilla real (`rce_exportar_planilla`)
+
+```bash
+cd servidor
+.venv/bin/python manage.py rce_exportar_planilla ~/kaptus-data/tmp/exportacion-AAAA-MM-DD
+```
+
+Lee la planilla con la API de Google Sheets en **solo lectura** (alcance `spreadsheets.readonly`) con una cuenta de
+servicio, y escribe la carpeta en formato `rce-exportacion/1`: `manifiesto.json` y un `HOJA.json` por hoja
+(`spreadsheets.get` para la lista de hojas, `values.get` con `UNFORMATTED_VALUE` por hoja). Lógica en
+`rce/traslado/planilla.py`; las funciones que escriben el formato están en `rce/traslado/lector.py` y las comparte
+con `rce_exportacion_inventada`. Sin dependencias nuevas: el JWT se firma con `cryptography` y las peticiones van
+con `urllib.request`.
+
+- Variables (`.env`): `RCE_PLANILLA_ID` (el id de la planilla) y `RCE_PLANILLA_CREDENCIAL` (ruta del JSON de la
+  cuenta de servicio). Se niega si falta alguna, si el archivo no existe, si tiene permisos más abiertos que 600 o
+  si está dentro del código. La credencial la carga Manuel; Diego comparte la planilla en **solo lectura** con el
+  correo de la cuenta de servicio.
+- La carpeta de salida nace 700 (puesto antes de la primera escritura) y cada archivo 600. Su carpeta padre debe
+  existir (no se crean padres). Se niega si ya existe y no está vacía, o si cae dentro del código desplegado
+  (BASE_DIR, la raíz de la app si BASE_DIR es `servidor/`, y todo `~/kaptus-app`) o de lo que sirve el sitio
+  (`~/domains`, `~/public_html` y toda ruta con un componente `public`, `public_html`, `htdocs` o `www`).
+- Si algo falla, borra lo que alcanzó a escribir; la carpeta entera solo si la creó este proceso (si otro la crea
+  en el mismo instante, no la usa ni la borra). Un `SIGKILL` (o un corte del servidor) no deja limpiar y puede
+  dejar la carpeta a medias: por eso el guion la borra con `rm -rf` y comprueba que no queda **siempre**, salga
+  como salga el comando.
+- Las hojas que no son de celdas (gráficos, conectores de datos: `sheetType` distinto de `GRID`) se saltan y se
+  nombran en la salida («Hojas saltadas (no son de celdas): …»).
+- No sigue redirecciones (urllib reenviaría la cabecera `Authorization`): un 3xx es un error limpio.
+- Una excepción inesperada sale solo con el nombre de su clase, sin mensaje ni traceback (podrían traer datos).
+- La salida trae solo nombre de hoja, filas y totales: nunca valores de celdas, el token, la credencial ni la URL.
+  Un error de Google sale con su código HTTP y la hoja, sin el cuerpo de la respuesta. Cada petición espera hasta
+  60 s; 429 y 5xx se reintentan hasta 4 veces (1, 2, 4 y 8 s); 403 y 404 fallan de inmediato.
+- `PROPIEDADES.json` **no se escribe**: la API de Sheets no entrega las Propiedades del script (el comando lo dice
+  en su salida y el ensayo las da por vacías).
+- Después: `rce_ensayo_traslado <carpeta>` y borrar la carpeta (ver «Ensayo de traslado con copia real» en
+  `despliegue/GUION.md`).
 
 ### Decisiones tomadas sin preguntar (pendientes de Manuel y Diego)
 
@@ -273,6 +311,22 @@ encabezado. El lector con la cuenta de servicio de Google llega en la etapa 3.
 2. Indicadores y REM no se comparan en esta etapa.
 3. La conversión es estricta: nada se normaliza al trasladar; lo raro queda en `x_crudo` y se cuenta.
 4. `uuid` y `email` se guardan como texto (hay episodios provisorios `rce-<pid>`).
+5. Fechas de la planilla real (`rce_exportar_planilla`): con `UNFORMATTED_VALUE` Google entrega las celdas que
+   guarda como fecha como número de serie, pero el traslado espera `AAAA-MM-DD` para el tipo `fecha`
+   (`rce/traslado/conversion.py`) y eso es lo que da el Apps Script (`valorCelda` de `scripts/rce-oraculo.cjs`, que
+   usa `scripts/ensayo-corte.cjs` al exportar). Cada hoja se lee **dos veces**, con `dateTimeRenderOption`
+   `SERIAL_NUMBER` y `FORMATTED_STRING`: las celdas que difieren tienen formato de fecha, hora o duración. Solo se
+   toma por fecha un número de serie entre **1900-03-01 y 2100-12-31** (revisión del PR #90): un día entero se
+   escribe `AAAA-MM-DD` (exacto, sin pérdida) y uno con hora queda como número de serie. Fuera del rango queda el
+   número y se cuenta aparte («celdas con formato de fecha fuera de rango, dejadas como número»): así una hora
+   `00:00:00` (serie 0) o una duración `24:00:00` (serie 1) no se vuelven «1899-12-30/31». El piso 1900-03-01
+   (serie 61) deja fuera horas y duraciones de hasta 60 días, cubre de sobra las fechas de nacimiento de los
+   pacientes más antiguos (1920 o antes) y es el primer día en que Sheets y Excel numeran igual; el techo 2100 no
+   lo pasa ninguna fecha clínica. Nada se pierde: lo que no es `AAAA-MM-DD` el traslado lo guarda en `x_crudo` y lo
+   cuenta como fuera de tipo. No se usa `FORMATTED_STRING` solo porque depende del formato de cada celda
+   (`01/08/2026`) y puede esconder la hora. Si otra celda difiere entre las dos lecturas, la planilla cambió
+   mientras se leía y el comando se niega. Límite: una duración entera de más de 60 días se escribiría como fecha
+   (no se espera en la planilla; sin verificar contra la real).
 5. Pases del teléfono y claves de coordinación no se trasladan (son credenciales).
 6. También se cifran `COD_HOSPITAL` y `MOVIL_REFERENCIA.dato`.
 7. El ensayo recibe una base vacía y la devuelve vacía; no crea ni elimina la base.

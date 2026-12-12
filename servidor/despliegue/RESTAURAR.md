@@ -183,7 +183,7 @@ Con la opción B, en el servidor y sin dejar la URL en el historial (`read -rs` 
 escribe `mysql://<usuario de ensayo>:<clave>@localhost/kaptus_ensayo` y Enter:
 
 ```bash
-cd ~/kaptus-app && read -rs DATABASE_URL && export DATABASE_URL && ~/virtualenv/kaptus-app/3.12/bin/python manage.py migrate --check && ~/virtualenv/kaptus-app/3.12/bin/python manage.py kaptus_huella > ~/kaptus-data/tmp/huella-restaurada.json; unset DATABASE_URL
+cd ~/kaptus-app && read -rs DATABASE_URL && export DATABASE_URL && ~/virtualenv/kaptus-app/3.13/bin/python manage.py migrate --check && ~/virtualenv/kaptus-app/3.13/bin/python manage.py kaptus_huella > ~/kaptus-data/tmp/huella-restaurada.json; unset DATABASE_URL
 ```
 
 Y se baja al Mac:

@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from movil import enlace
 from rce.logica import camas, equipos, kaptus_lote as kl, repo
 from rce.pruebas.conftest import con_base
 
@@ -201,8 +202,13 @@ def test_escenario_grabado(nombre):
         obtenido = {"enviados": len(items), "rechazados": len(r.get("rechazados", []))}
         if not r.get("ok") or obtenido != {k: rce[k] for k in obtenido}:
             errores.append(f"paso {n}: rce {rce}, obtenido {obtenido} ({r.get('error', '')})")
-        if r.get("rechazados"):
-            rechazos.append(json.dumps(r["rechazados"], ensure_ascii=False, separators=(",", ":"))[:4000])
+        # El lado del celular (movil.enlace, como svc_movil.gs 0b22283): sin los del relleno «de antes» y con el
+        # contexto de mau_conContexto_ sacado de los ítems tal como los mandó el teléfono (firma del cliente).
+        crudos = paso["post"].get("paraRce") or []
+        reales = enlace.rechazos_a_anotar(r.get("rechazados", []), crudos)
+        if reales:
+            rechazos.append(json.dumps(enlace.con_contexto(reales, crudos), ensure_ascii=False,
+                                       separators=(",", ":"))[:45000])
 
     final = grabacion["final"]
     hojas = final["hojas"]

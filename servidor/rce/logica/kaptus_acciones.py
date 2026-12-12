@@ -117,8 +117,20 @@ def censo(camas_pedidas) -> list:
             "talla": _num(c["TALLA_CM"]) or None,
             "edad": edad if edad is not None and 0 <= edad <= 120 else None,
             "filtros": {"hme": dia(c["DISP_HME_FECHA"]), "tc": dia(c["DISP_TC_FECHA"]), "hepa": dia(c["DISP_HEPA_FECHA"])},
+            # 6-dic-2026 (svc_kaptus.gs l. 1131-1132, 0b22283): residente a cargo de ESTE episodio (R1, R2…), para
+            # ordenar las tarjetas del médico. Vacío si no hay o no tiene esa forma.
+            "residente": _residente(c["RESIDENTE"]),
         })
     return out
+
+
+_RE_RESIDENTE = re.compile(r"R[0-9]{1,2}")
+
+
+def _residente(x) -> str:
+    """`/^R\\d{1,2}$/.test(String(c.RESIDENTE || '').trim().toUpperCase())` → ese texto, o ""."""
+    r = js.recortar(s(x)).upper()
+    return r if _RE_RESIDENTE.fullmatch(r) else ""
 
 
 def _interruptor(clave: str, por_defecto: str) -> bool:

@@ -71,6 +71,42 @@ def _id(x):
     return x.get("id") if isinstance(x, dict) else None
 
 
+# Rechazos que, en el RELLENO (cada celular reenvía una vez lo que tiene guardado), solo dicen que el paciente ya
+# se fue: no se anotan como rce_rechazo (svc_movil.gs l. 812-818, 891edfa/0b22283).
+RECHAZOS_DE_ANTES = ("PACIENTE_YA_NO_ESTA", "ANTES_DEL_INGRESO", "CAMA_VACIA")
+
+
+def _por_id(items: list) -> dict:
+    from rce.logica import js
+    return {js.texto(it["id"]): it for it in items if isinstance(it, dict) and js.verdad(it.get("id"))}
+
+
+def rechazos_a_anotar(rech, items: list) -> list:
+    """Los rechazos que sí van a la auditoría: todos menos los del relleno por un motivo «de antes»."""
+    from rce.logica import js
+    por_id = _por_id(items)
+
+    def de_relleno(x):
+        it = por_id.get(js.texto(x.get("id"))) if isinstance(x, dict) else None
+        return bool(it) and js.verdad(it.get("relleno")) and js.texto(x.get("motivo")) in RECHAZOS_DE_ANTES
+
+    return [x for x in (rech if isinstance(rech, list) else []) if not de_relleno(x)]
+
+
+def con_contexto(rech: list, items: list) -> list:
+    """mau_conContexto_ (svc_movil_auditoria.gs l. 70-75): cada rechazo con su cama, tipo, evento, hora y firma (lo
+    que ubica el dato, nada clínico), y `relleno: true` si lo era."""
+    from rce.logica import js
+
+    from .auditoria_admin import resumen_item
+    por_id = _por_id(items)
+    salida = []
+    for r in rech:
+        r = r if isinstance(r, dict) else {}
+        salida.append(resumen_item(por_id.get(js.texto(r.get("id"))), r.get("id"), r.get("motivo")))
+    return salida
+
+
 def reenviar_al_rce(para_rce, ahora: datetime) -> dict:
     """mov_reenviarAlRce_(paraRce): manda al RCE lo nuevo más lo que espera en la cola MOVIL_PENDIENTES_RCE
     (`rce.PendienteRce`), a lo más 200 por envío, y devuelve el campo `rce` de la respuesta de `sincronizar`:
@@ -87,7 +123,7 @@ def reenviar_al_rce(para_rce, ahora: datetime) -> dict:
     from rce.logica import js
     from rce.logica.candado import Ocupado, bajo_candado
     from rce.models import PendienteRce
-    from tens.formato import iso, leer_iso
+    from tens.formato import cortar_utf16, iso, leer_iso
 
     from . import auditoria
 
@@ -132,8 +168,10 @@ def reenviar_al_rce(para_rce, ahora: datetime) -> dict:
                         faltan.append(PendienteRce(id_item=clave, creado=iso(ahora), json=js.stringify(nw)))
                 cola.bulk_create(faltan)
                 rech = js.o(resp.get("rechazados"), [])
-                if rech:
-                    auditoria.registrar(ahora, "", "rce_rechazo", js.stringify(rech)[:4000])
+                rech_real = rechazos_a_anotar(rech, items)
+                if rech_real:
+                    texto = js.stringify(con_contexto(rech_real, items))
+                    auditoria.registrar(ahora, "", "rce_rechazo", cortar_utf16(texto, 45000))
                 return {"estado": "entregado", "enviados": len(items), "rechazados": len(rech), "enEspera": len(faltan)}
             limite = ahora - timedelta(days=MAX_DIAS_PENDIENTE)
             en_espera = {js.texto(_id(it)) for _, it, _ in espera if js.verdad(_id(it))}

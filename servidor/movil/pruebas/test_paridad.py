@@ -14,20 +14,9 @@ PENDIENTES_DEL_ENLACE: dict = {}
 # Campos que una grabación hecha contra un RCE-KINE más nuevo trae y Django todavía NO entrega (porte pendiente de otra
 # tanda, no diferencia deliberada). Solo se excusa la AUSENCIA exacta de esa ruta en Django: si Django diera cualquier
 # valor ahí, se compara igual. escenario → {ruta: motivo}.
-# La columna «admin» de la dotación ya está portada (tanda 2): las grabaciones de 499358a, que no la traen, se comparan
-# con la regla `admin_de_0b22283` de paridad.REGLAS.
-CAMPOS_DE_VERSION_PENDIENTES: dict = {
-    "18_supervision_huella_error": {  # grabado contra RCE-KINE 891edfa; los otros 17, contra 499358a
-        "bajada.leer.reasignados": "`reasignados` de la descarga (svc_movil_unir.gs): pendiente",
-        "bajada.historias.censo[2].residente": "`residente` en el censo de historias: pendiente",
-        "bajada.historias.censo[4].residente": "`residente` en el censo de historias: pendiente",
-    },
-    "19_pase_pautas_auditoria": {  # grabado contra RCE-KINE 0b22283 (tanda 2: pase, pautas y auditoría)
-        "bajada.leer.reasignados": "`reasignados` de la descarga (svc_movil_unir.gs): pendiente",
-        "bajada.historias.censo[2].residente": "`residente` en el censo de historias: pendiente",
-        "bajada.historias.censo[4].residente": "`residente` en el censo de historias: pendiente",
-    },
-}
+# La columna «admin» de la dotación ya está portada (tanda 2); la regla `admin_de_0b22283` de paridad.REGLAS ya no se
+# activa en estas grabaciones (todas la traen) y queda para las de meta7, que siguen en 499358a.
+CAMPOS_DE_VERSION_PENDIENTES: dict = {}  # vacío desde la tanda 3: los 20 escenarios grabados contra 0b22283
 
 
 def _sin_campos_de_version(nombre, errores) -> list:
@@ -60,18 +49,9 @@ def test_paridad(nombre, parte, client, settings):
     assert not errores, f"{len(errores)} diferencias no declaradas:\n" + "\n".join(errores[:40])
 
 
-def diferencias_0b22283(nombre) -> list:
-    """Lo que el RCE de Django ya hace como Diego 0b22283 (PR A de la mudanza: restos del episodio y marca del celular
-    en camas) y estas grabaciones del celular, de 499358a, no traen. Solo lo final del RCE, con valor esperado exacto.
-    Se borra el archivo al regrabar el celular contra 0b22283 (PR D)."""
-    import json
-    archivo = paridad.CARPETA / "diferencias_0b22283.json"
-    return json.loads(archivo.read_text(encoding="utf-8")).get(nombre, []) if archivo.exists() else []
-
-
 def errores_de(nombre, parte, client, settings) -> list:
     grab, obtenidas, final = _correr(nombre, client, settings)
-    declaradas = paridad.diferencias(nombre) + diferencias_0b22283(nombre)
+    declaradas = paridad.diferencias(nombre)
     errores = []
     if parte == "pasos":
         assert len(obtenidas) == len(grab["pasos"])

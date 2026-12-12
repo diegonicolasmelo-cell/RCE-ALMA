@@ -67,7 +67,8 @@ def test_medico_es_solo_lectura(pedir, dotacion):
     for lote in casos:
         assert _sinc(pedir, **lote) == {"ok": False, "error": "SOLO_LECTURA"}
     assert all(f == "[]" for f in (json.dumps(filas(h)) for h in registros.HOJAS.values()))
-    assert auditoria() == [(MEDICO, "rechazo_solo_lectura", "")] * 4
+    # 0b22283: el detalle es la tabla, el tipo del evento o «paraRce <evento>» (regla completa en test_solo_medico.py)
+    assert auditoria() == [(MEDICO, "rechazo_solo_lectura", d) for d in ("controles", "", "apk", "paraRce ")]
     # rutAutor gana sobre autor, como `rutAutor || rutTitular || autor`
     assert _sinc(pedir, controles=[{"id": "c9", "rutAutor": KINE, "autor": MEDICO}])["ok"] is True
 

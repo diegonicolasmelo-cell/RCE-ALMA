@@ -574,7 +574,8 @@ de `paridad/movil/diferencias.json` citan estos números.
 30. guardarHistoria exige el `pid` del paciente que el celular tenía a la vista (sin él, SIN_VINCULO) y lo compara con
     el de la cama (OTRO_PACIENTE_EN_CAMA); ingresoRce en una cama ocupada, sin `pid` ni un RUT que calce, exige
     `pidVisto`: el paciente de la cama, o «libre» si la hora de ingreso es la misma al minuto (reintento tras un
-    corte). Diego guarda por número de cama, completa con la hora a menos de 36 h y descarta los dos campos nuevos.
+    corte). Un `pid` o `pidVisto` de otro paciente se rechaza aunque el RUT calce. Diego guarda por número de cama,
+    completa con la hora a menos de 36 h, deja que el RUT mande sobre el pid y descarta los dos campos nuevos.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
@@ -631,7 +632,7 @@ Parecen defectos, pero se portaron igual (decisión 8 del plan). La lista larga,
 - Los ítems rechazados por el RCE no se reintentan; `rce_sin_candado` deja en la cola ítems ya entregados.
 - `desde` compara texto contra el `registradoEn` que manda el teléfono.
 - `purgarReferencia` puede borrar la fila `_verificacion`.
-- `ingresoRce`: el RUT manda sobre el `pid`; un RUT con dígito malo pasa el celular y lo frena el RCE.
+- `ingresoRce`: un RUT igual vale aunque la hora no calce (ya no sobre el `pid`: diferencia 30); un RUT con dígito malo pasa el celular y lo frena el RCE.
 - Los interruptores `KAPTUS_NOMBRES_CELULAR` y `KAPTUS_RUT_CELULAR` están encendidos con todo valor que no sea
   `FALSE` (también `0`, `NO` o `APAGADO`). Sin la fila, apagados (también en `config.POR_DEFECTO`, revisión m4).
 

@@ -16,27 +16,49 @@ type CensoPorCama = ReadonlyMap<number, CamaCensoRce>;
 type Ep = Pick<Episodio, "id" | "cama" | "pidRce">;
 
 export const porCamaDe = (censo: readonly CamaCensoRce[]): CensoPorCama => new Map(censo.map((c) => [c.cama, c] as const));
-const pidDelCenso = (cama: string, censo: CensoPorCama): string => {
+const delCenso = (cama: string, censo: CensoPorCama): CamaCensoRce | undefined => {
   const n = camaRce(cama);
-  const c = n === null ? undefined : censo.get(n);
-  return c?.ocupada ? c.pid ?? "" : "";
+  return n === null ? undefined : censo.get(n);
 };
 
 /**
- * El paciente de una tarjeta de Entrega. `censo` es el de la MISMA lectura que trajo las historias: si su paciente no
- * es el del episodio, la historia que llegó es de otro y no se muestra ni se edita en esta tarjeta.
+ * El paciente de una tarjeta de Entrega. `censo` es el de la MISMA lectura que trajo las historias.
+ *  · ok: se sabe quién es, por el vínculo del episodio.
+ *  · otro: el episodio es de un paciente y la cama, en el RCE, de otro: la historia que llegó no es de esta tarjeta.
+ *  · confirmar: el episodio no está vinculado y el RCE tiene a alguien en la cama. Que esté ahí no dice que sea el
+ *    mismo (puede ser uno que nadie egresó): no se muestra ni se edita su historia hasta que el kine lo confirme.
+ *  · sin-ingreso: el RCE tiene la cama libre, todavía no conoce a este paciente.
+ *  · desconocido: no llegó el censo de esa cama.
+ * `duda`: la pregunta «¿es el mismo?» que el celular ya tuviera pendiente para el episodio.
  */
-export function pacienteDeEntrega(ep: Ep, censo: CensoPorCama): { readonly estado: "ok"; readonly pid: string } | { readonly estado: "otro" | "desconocido" } {
+export type QuienEntrega =
+  | { readonly estado: "ok"; readonly pid: string }
+  | { readonly estado: "confirmar"; readonly cama: CamaCensoRce }
+  | { readonly estado: "otro" | "sin-ingreso" | "desconocido" };
+export function pacienteDeEntrega(ep: Ep, censo: CensoPorCama, duda?: CamaCensoRce): QuienEntrega {
   const propio = pidRceDe(ep);
-  const leido = pidDelCenso(ep.cama, censo);
-  if (propio && leido && propio !== leido) return { estado: "otro" };
-  const pid = propio || leido;
-  return pid ? { estado: "ok", pid } : { estado: "desconocido" };
+  const c = delCenso(ep.cama, censo);
+  if (propio) return c?.ocupada && c.pid && c.pid !== propio ? { estado: "otro" } : { estado: "ok", pid: propio };
+  if (c && !c.ocupada) return { estado: "sin-ingreso" };
+  const ocupante = c ?? duda;
+  return ocupante?.pid ? { estado: "confirmar", cama: ocupante } : { estado: "desconocido" };
 }
 
-/** Lo que tenía a la vista quien abre «Completar en el RCE»: el paciente del episodio, el de la cama, o la cama libre. */
-export function vistaDeIngreso(ep: Ep, censo: CensoPorCama): string {
-  return pidRceDe(ep) || pidDelCenso(ep.cama, censo) || VISTA_LIBRE;
+/**
+ * Lo que tenía a la vista quien abre «Completar en el RCE»: el paciente del episodio o la cama libre. Si el episodio no
+ * está vinculado y el RCE tiene a alguien en la cama, primero hay que confirmar que es el mismo (`confirmar`).
+ */
+export function vistaDeIngreso(ep: Ep, censo: CensoPorCama): { readonly pidVisto: string } | { readonly confirmar: CamaCensoRce } {
+  const propio = pidRceDe(ep);
+  if (propio) return { pidVisto: propio };
+  const c = delCenso(ep.cama, censo);
+  return c?.ocupada && c.pid ? { confirmar: c } : { pidVisto: VISTA_LIBRE };
+}
+
+/** ¿El nombre y el RUT que el RCE da para esa cama son del paciente de esta tarjeta? Solo así se precargan. */
+export function esElDeLaCama(ep: Ep, censo: CensoPorCama): boolean {
+  const propio = pidRceDe(ep);
+  return propio !== "" && delCenso(ep.cama, censo)?.pid === propio;
 }
 
 /** La historia que se está escribiendo. Vive en la pantalla de Entrega y no en la tarjeta, que puede desaparecer. */

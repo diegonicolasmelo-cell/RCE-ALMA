@@ -6,7 +6,9 @@ import { baseEvento } from "./eventos-ui";
 import { pacienteDeEntrega, porCamaDe, textoSalvado } from "./pacienteALaVista";
 import type { BorradorHistoria } from "./pacienteALaVista";
 import { pidRceDe } from "../datos/sync";
+import { PreguntaMismo } from "./ingresoRce";
 import { usePacientesRce } from "./pacientesRce";
+import { useReflejoRce } from "./reflejoRce";
 import { useServicios } from "../app/contexto";
 import { useApp } from "../app/store";
 import { fichaDe } from "./fichaEntrega";
@@ -143,6 +145,7 @@ export function EntregaCel({ resumen, ahora }: { resumen: readonly ResumenCama[]
   const { api } = useServicios();
   const irA = useApp((s) => s.irA);
   const pacientes = usePacientesRce((s) => s.porCama);
+  const dudas = useReflejoRce((s) => s.dudas);
   const [historias, setHistorias] = useState<EstadoHistorias>("cargando");
   const [vueltas, setVueltas] = useState<ReadonlySet<string>>(new Set());
   // El censo de la misma lectura que las historias: dice de qué paciente es cada una.
@@ -204,8 +207,9 @@ export function EntregaCel({ resumen, ahora }: { resumen: readonly ResumenCama[]
       {orden.map(({ ep, controles, eventos }) => {
         const f = fichaDe(ep, controles, eventos, undefined, ahora);
         const n = camaRce(ep.cama);
-        const quien = pacienteDeEntrega(ep, censo);
-        const otro = quien.estado === "otro";
+        const quien = pacienteDeEntrega(ep, censo, dudas.get(ep.id));
+        // Lo que el RCE tiene en la cama no es (o no se sabe si es) de esta tarjeta: no se muestra ni se edita.
+        const otro = quien.estado === "otro" || quien.estado === "confirmar" || quien.estado === "sin-ingreso";
         const h = historias instanceof Map && n !== null && !otro ? historias.get(n) ?? null : null;
         const hitos = hitosDelEpisodio(ep, eventos);
         const vuelta = vueltas.has(ep.id);
@@ -241,11 +245,19 @@ export function EntregaCel({ resumen, ahora }: { resumen: readonly ResumenCama[]
                 <header className="ent-cab"><b>{nombreCama(ep.cama)} · historia</b></header>
                 {borrador && editando === ep.id && n !== null
                   ? <EditorHistoria cama={n} pid={borrador.pid} texto={borrador.texto} onTexto={(t) => setBorrador((b) => (b ? { ...b, texto: t } : b))} onGuardada={guardada} onCerrar={() => setBorrador(null)} />
-                  : otro ? <p className="small muted" role="status">En esa cama ahora hay otro paciente en el RCE. Esta tarjeta se actualiza sola en unos minutos.</p>
+                  : quien.estado === "otro" ? <p className="small muted" role="status">El RCE tiene ahora a otro paciente en esta cama, así que su historia no se muestra aquí. Revisa la cama en Pacientes y vuelve a abrir Entrega.</p>
+                  : quien.estado === "confirmar" ? (lectura
+                    ? <p className="small muted" role="status">No está confirmado que el paciente que el RCE tiene en esta cama sea este: su historia no se muestra aquí.</p>
+                    : <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                        <p className="small muted" style={{ marginTop: 0 }}>Para ver o escribir la historia, primero confirma de quién es:</p>
+                        <PreguntaMismo key={quien.cama.pid} ep={ep} ingresoRce={quien.cama} />
+                      </div>)
+                  : quien.estado === "sin-ingreso" ? <p className="small muted" role="status">El RCE todavía no tiene a este paciente, así que no hay dónde guardar su historia. {lectura ? "" : "En Pacientes, toca «Completar en el RCE» para ingresarlo y después vuelve a abrir Entrega."}</p>
                   : historias === "cargando" ? <p className="small muted">Buscando la historia…</p>
                     : "error" in historias ? <p className="small muted">{textoSinHistoria((historias as { error: string }).error)}</p>
                       : h && h.texto ? <blockquote className="ent-historia"><b>Historia</b>{h.texto}<small>{h.firma} · {ddmm(h.fecha)}</small></blockquote>
                         : <p className="small muted">Nadie ha escrito la historia de este paciente.</p>}
+                {!lectura && quien.estado === "desconocido" && !borrador && historias !== "cargando" && <p className="small muted" role="status">Aún no se sabe a qué paciente del RCE corresponde esta tarjeta: lo que escribas podría no guardarse. Mejor vuelve a abrir Entrega con señal.</p>}
                 {!lectura && !otro && salvado === null && editando !== ep.id && n !== null && historias !== "cargando" && !(typeof historias === "object" && "error" in historias && (historias as { error: string }).error === "APAGADO") && (
                   <button type="button" className="btn ent-escribir" onClick={(e) => { e.stopPropagation(); abrir(ep, h?.texto ?? "", quien.estado === "ok" ? quien.pid : ""); }}>
                     {h && h.texto ? "Editar historia" : "Escribir o dictar la historia"}

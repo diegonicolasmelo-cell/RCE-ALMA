@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { crearApiHttp } from "../datos/api";
 import { unEpisodio } from "@core/fixtures";
 import type { CamaCensoRce } from "@core/index";
-import { VISTA_LIBRE, pacienteDeEntrega, porCamaDe, textoSalvado, vistaDeIngreso } from "./pacienteALaVista";
+import { VISTA_LIBRE, esElDeLaCama, pacienteDeEntrega, porCamaDe, textoSalvado, vistaDeIngreso } from "./pacienteALaVista";
 import { textoNoGuardada } from "./EntregaCel";
 import { textoIngresoRechazado } from "./ingresoRce";
 
@@ -20,9 +20,17 @@ describe("A quién se le escribe la historia", () => {
   it("la tarjeta es de P1 y la historia leída es de P2 (o al revés): no se edita ni se muestra", () => {
     expect(pacienteDeEntrega(ep1, censo({ cama: 1, ocupada: true, pid: P2 }))).toEqual({ estado: "otro" });
   });
-  it("sin vínculo, el paciente que el RCE mostró en esa lectura; sin ninguno de los dos, no se sabe", () => {
-    expect(pacienteDeEntrega(sinVinculo, censo({ cama: 1, ocupada: true, pid: P2 }))).toEqual({ estado: "ok", pid: P2 });
-    expect(pacienteDeEntrega(sinVinculo, censo({ cama: 1, ocupada: false }))).toEqual({ estado: "desconocido" });
+  it("sin vínculo, el paciente del censo NO es el de la tarjeta hasta que alguien lo confirme, calce o no la hora", () => {
+    for (const ingreso of ["2026-12-07 10:00", "2026-12-12 10:00"]) {
+      const c: CamaCensoRce = { cama: 1, ocupada: true, pid: P2, ingreso };
+      expect(pacienteDeEntrega(sinVinculo, censo(c))).toEqual({ estado: "confirmar", cama: c });
+    }
+  });
+  it("sin vínculo y con la cama libre, el RCE aún no lo tiene; sin censo, no se sabe (o sigue la pregunta pendiente)", () => {
+    expect(pacienteDeEntrega(sinVinculo, censo({ cama: 1, ocupada: false }))).toEqual({ estado: "sin-ingreso" });
+    const duda: CamaCensoRce = { cama: 1, ocupada: true, pid: P2 };
+    expect(pacienteDeEntrega(sinVinculo, censo(), duda)).toEqual({ estado: "confirmar", cama: duda });
+    expect(pacienteDeEntrega(sinVinculo, censo({ cama: 1, ocupada: false }), duda)).toEqual({ estado: "sin-ingreso" });
     expect(pacienteDeEntrega(sinVinculo, censo())).toEqual({ estado: "desconocido" });
   });
   it("sin señal para leer el censo, o con la cama libre, vale el vínculo del episodio", () => {
@@ -33,12 +41,19 @@ describe("A quién se le escribe la historia", () => {
 
 describe("Lo que el ingreso dice que tenía a la vista", () => {
   it("episodio vinculado → su paciente, aunque el censo ya muestre a otro", () => {
-    expect(vistaDeIngreso(ep1, censo({ cama: 1, ocupada: true, pid: P2 }))).toBe(P1);
+    expect(vistaDeIngreso(ep1, censo({ cama: 1, ocupada: true, pid: P2 }))).toEqual({ pidVisto: P1 });
   });
-  it("sin vínculo → el paciente del censo, o «libre»", () => {
-    expect(vistaDeIngreso(sinVinculo, censo({ cama: 1, ocupada: true, pid: P2 }))).toBe(P2);
-    expect(vistaDeIngreso(sinVinculo, censo({ cama: 1, ocupada: false }))).toBe(VISTA_LIBRE);
-    expect(vistaDeIngreso(sinVinculo, censo())).toBe(VISTA_LIBRE);
+  it("sin vínculo y cama ocupada en el RCE → hay que confirmar; libre o sin censo → «libre»", () => {
+    const c: CamaCensoRce = { cama: 1, ocupada: true, pid: P2 };
+    expect(vistaDeIngreso(sinVinculo, censo(c))).toEqual({ confirmar: c });
+    expect(vistaDeIngreso(sinVinculo, censo({ cama: 1, ocupada: false }))).toEqual({ pidVisto: VISTA_LIBRE });
+    expect(vistaDeIngreso(sinVinculo, censo())).toEqual({ pidVisto: VISTA_LIBRE });
+  });
+  it("nombre y RUT de la cama solo se precargan si son del paciente de la tarjeta", () => {
+    expect(esElDeLaCama(ep1, censo({ cama: 1, ocupada: true, pid: P1 }))).toBe(true);
+    expect(esElDeLaCama(ep1, censo({ cama: 1, ocupada: true, pid: P2 }))).toBe(false);
+    expect(esElDeLaCama(sinVinculo, censo({ cama: 1, ocupada: true, pid: P2 }))).toBe(false);
+    expect(esElDeLaCama(ep1, censo())).toBe(false);
   });
 });
 

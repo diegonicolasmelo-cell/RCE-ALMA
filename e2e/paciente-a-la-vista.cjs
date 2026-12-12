@@ -37,33 +37,39 @@ module.exports = async function principal() {
       await new Promise((r) => setTimeout(r, 250));
     }
     navegador = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } : {});
+    const hora = (h) => { const d = new Date(Date.now() - h * 3600000), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+    const P1 = { pid: "pid-uno-inventado", nombre: "Paciente Uno Inventado", ingreso: hora(20), historia: "Historia de P1." };
+    const P2 = { pid: "pid-dos-inventado", nombre: "Paciente Dos Inventado", ingreso: hora(1), historia: "Historia de P2." };
+    /** Un teléfono recién configurado contra un RCE de mentira; `rce.enCama` es quién ocupa la cama 1 (null = libre). */
+    const montar = async (inicial) => {
     const ctx = await navegador.newContext({ viewport: { width: 390, height: 844 } });
     const cel = await ctx.newPage();
     cel.setDefaultTimeout(15000);
     cel.on("pageerror", (e) => errores.push(e.message));
 
-    const hora = (h) => { const d = new Date(Date.now() - h * 3600000), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
-    const P1 = { pid: "pid-uno-inventado", nombre: "Paciente Uno Inventado", ingreso: hora(20), historia: "Historia de P1." };
-    const P2 = { pid: "pid-dos-inventado", nombre: "Paciente Dos Inventado", ingreso: hora(1), historia: "Historia de P2." };
-    let enCama = P1;
+    const rce = { enCama: inicial, caido: false };
     const historias = [], ingresos = [];
     const atender = (c) => {
       switch (c.accion) {
         case "login": return { ok: true, correo: KINE };
-        case "historias": return {
-          ok: true, historias: [{ cama: 1, texto: enCama.historia, firma: "KU1", fecha: enCama.ingreso.slice(0, 10), pendientes: [], plan: "" }],
-          pacientes: [{ cama: 1, nombre: enCama.nombre, edad: 60 }],
-          censo: c.camas.map((n) => (n === 1 ? { cama: 1, ocupada: true, pid: enCama.pid, ingreso: enCama.ingreso, va: "Natural", vaDesde: enCama.ingreso, sexo: "F", talla: 160, edad: 60 } : { cama: n, ocupada: false }))
-        };
+        case "historias": {
+          const p = rce.enCama;
+          return {
+            ok: true, historias: p ? [{ cama: 1, texto: p.historia, firma: "KU1", fecha: p.ingreso.slice(0, 10), pendientes: [], plan: "" }] : [],
+            pacientes: p ? [{ cama: 1, nombre: p.nombre, edad: 60 }] : [],
+            censo: c.camas.map((n) => (n === 1 && p ? { cama: 1, ocupada: true, pid: p.pid, ingreso: p.ingreso, va: "Natural", vaDesde: p.ingreso, sexo: "F", talla: 160, edad: 60 } : { cama: n, ocupada: false }))
+          };
+        }
         case "guardarHistoria":
           historias.push(c);
           if (!c.pid) return { ok: false, error: "SIN_VINCULO" };
-          if (c.pid !== enCama.pid) return { ok: false, error: "RCE_OTRO_PACIENTE_EN_CAMA" };
-          enCama.historia = c.texto;
+          if (c.pid !== rce.enCama?.pid) return { ok: false, error: "RCE_OTRO_PACIENTE_EN_CAMA" };
+          rce.enCama.historia = c.texto;
           return { ok: true, cama: c.cama, texto: c.texto, firma: "KU1", fecha: hora(0).slice(0, 10) };
         case "ingresoRce":
           ingresos.push(c.datos);
-          return c.datos.pid && c.datos.pid !== enCama.pid ? { ok: false, error: "RCE_OTRO_PACIENTE_EN_CAMA" } : { ok: true, estado: "completado", pid: enCama.pid, paciente: { cama: c.datos.cama, nombre: "" }, avisos: [] };
+          if (rce.caido) return { ok: false, error: "RCE_SIN_RESPUESTA" };
+          return (c.datos.pid || c.datos.pidVisto) !== rce.enCama?.pid ? { ok: false, error: "RCE_OTRO_PACIENTE_EN_CAMA" } : { ok: true, estado: "completado", pid: rce.enCama.pid, paciente: { cama: c.datos.cama, nombre: "" }, avisos: [] };
         case "sincronizar": return { ok: true, servidorEn: new Date().toISOString() };
         default: return { ok: true, equipos: [], firma: "KU1", turno: "" };
       }
@@ -93,7 +99,28 @@ module.exports = async function principal() {
     await cel.click('.chip:text-is("Adelante 01–06")');
     await cel.click("#btn-ver-camas");
     await cel.waitForSelector('article[aria-label^="Cama"]');
-    for (let i = 0; i < 20 && !(await cel.locator("text=Paciente Uno Inventado").count()); i++) { await refrescar(); await cel.waitForTimeout(500); }
+    for (let i = 0; i < 20 && inicial && !(await cel.locator(`text=${inicial.nombre}`).count()); i++) { await refrescar(); await cel.waitForTimeout(500); }
+    const ir = (vista) => cel.getByRole("button", { name: new RegExp(`^${vista}`) }).first().click();
+    const voltear = async () => { if (!(await tarjeta.getAttribute("class")).includes("vuelta")) await tarjeta.click({ position: { x: 20, y: 12 } }); };
+    /** Un ingreso hecho en el teléfono sobre la cama 1, que aquí se ve libre. */
+    const ingresar = async () => {
+      await cel.click('button[aria-label="Ingresar Cama 1"]');
+      await cel.locator('[aria-label="Sexo"] button:text-is("Mujer")').click();
+      await cel.fill("#ir-talla", "160");
+      await cel.locator('[aria-label="Vía aérea"] button:text-is("Natural")').click();
+      await cel.fill("#ir-edad", "52");
+      await cel.selectOption("#ir-cat", "Enfermedades respiratorias");
+      await cel.click('form[aria-label="Ingreso Cama 1"] button[type=submit]');
+      await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 1")');
+      for (let i = 0; i < 30 && !ingresos.length; i++) await cel.waitForTimeout(100);
+      assert.equal(ingresos.at(-1)?.pidVisto, "libre");
+      await cel.waitForTimeout(300);
+      await cel.click('button:has-text("‹ Pacientes")');
+    };
+    return { ctx, cel, rce, historias, ingresos, refrescar, tarjeta, editor, abrirEditor, guardar, ir, voltear, ingresar };
+    };
+
+    let { ctx, cel, rce, historias, ingresos, refrescar, tarjeta, editor, abrirEditor, guardar } = await montar(P1);
 
     await prueba("con P1 en la cama, su historia se guarda con su pid", async () => {
       await cel.getByRole("button", { name: /^Entrega/ }).first().click();
@@ -108,7 +135,7 @@ module.exports = async function principal() {
     await prueba("P1 egresa e ingresa P2 con el editor abierto: se avisa, no se guarda y el texto sigue", async () => {
       await abrirEditor();
       await editor.fill("Dictado para P1 (inventado).");
-      enCama = P2;
+      rce.enCama = P2;
       await guardar();
       await cel.getByRole("alert").filter({ hasText: "En esa cama ahora hay otro paciente" }).waitFor();
       assert.equal(historias.at(-1).pid, P1.pid, "viaja el paciente con que se abrió el editor");
@@ -142,13 +169,72 @@ module.exports = async function principal() {
       await cel.getByRole("button", { name: /^Pacientes/ }).first().click();
       await cel.locator(".btn-completar-rce").first().click();
       await cel.fill("#cr-cod", "CP-INV-2");
-      enCama = P1; P1.pid = "pid-tres-inventado";
+      rce.enCama = P1; P1.pid = "pid-tres-inventado";
       await refrescar();
       await cel.waitForTimeout(800);
       await cel.click('form[aria-label^="Completar en el RCE"] button[type=submit]');
       await cel.getByRole("alert").filter({ hasText: "En esa cama ahora hay otro paciente" }).waitFor();
       assert.equal(ingresos.at(-1).pidVisto, P2.pid);
       assert.equal(await cel.inputValue("#cr-cod"), "CP-INV-2");
+    });
+
+    // Revisión del PR #112: en el teléfono la cama es de otro y en el RCE nadie egresó al anterior.
+    for (const [caso, horas] of [["hace 5 días", 120], ["hace 10 horas", 10]]) {
+      const VIEJO = { pid: "pid-viejo-inventado", nombre: "Paciente Viejo Inventado", ingreso: hora(horas), historia: "Historia del viejo." };
+      await ctx.close();
+      const t = await montar(null);
+      ({ ctx, cel, rce, historias, ingresos } = t);
+      await prueba(`el RCE tiene a otro (ingresó ${caso}): Entrega no muestra ni deja editar su historia, y pregunta`, async () => {
+        rce.enCama = VIEJO;
+        await t.ingresar();
+        await t.ir("Entrega");
+        await t.tarjeta.waitFor(); await t.voltear();
+        const pregunta = t.tarjeta.getByRole("group", { name: /¿Es el mismo paciente\?/ });
+        await pregunta.waitFor();
+        assert.match(await pregunta.innerText(), /Paciente Viejo Inventado/);
+        if (process.env.CAPTURA) await cel.screenshot({ path: `${process.env.CAPTURA}.duda.png` });
+        assert.equal(await cel.locator("text=Historia del viejo.").count(), 0);
+        assert.equal(await t.tarjeta.getByRole("button", { name: /Editar historia|Escribir o dictar/ }).count(), 0);
+        assert.equal(await t.tarjeta.locator(".ent-paciente").count(), 0, "el nombre del otro no encabeza la tarjeta");
+      });
+      await prueba(`(${caso}) «Completar en el RCE» muestra a quién tiene y no deja escribir sin confirmar`, async () => {
+        await t.ir("Pacientes");
+        await cel.locator(".btn-completar-rce").first().click();
+        const f = cel.locator('form[aria-label^="Completar en el RCE"]');
+        assert.match(await f.innerText(), /Paciente Viejo Inventado/);
+        assert.equal(await cel.locator("#cr-nom").count(), 0);
+        assert.equal(await f.locator("button[type=submit]").count(), 0);
+        if (process.env.CAPTURA) await cel.screenshot({ path: `${process.env.CAPTURA}.completar.png` });
+        await f.getByRole("button", { name: "No", exact: true }).click();
+        await f.locator("text=dale el alta en el RCE").waitFor();
+        await f.getByRole("button", { name: "Cerrar" }).click();
+        assert.equal(ingresos.length, 1, "solo el ingreso rechazado");
+      });
+      await prueba(`(${caso}) si el kine confirma que es el mismo, queda vinculado y la historia se edita`, async () => {
+        await t.ir("Entrega");
+        await t.tarjeta.waitFor(); await t.voltear();
+        await t.tarjeta.getByRole("button", { name: "Sí, es el mismo" }).click();
+        await cel.locator("blockquote", { hasText: "Historia del viejo." }).waitFor({ state: "attached" });
+        await t.abrirEditor();
+        await t.editor.fill("Confirmada (inventado).");
+        await t.guardar();
+        await t.editor.waitFor({ state: "detached" });
+        assert.deepEqual(historias.map((h) => h.pid), [VIEJO.pid]);
+      });
+    }
+
+    await ctx.close();
+    const s = await montar(null);
+    ({ ctx, cel, rce, historias, ingresos } = s);
+    await prueba("el ingreso no llegó al RCE: Entrega lo dice antes de dictar y remite a Pacientes", async () => {
+      rce.caido = true;
+      await s.ingresar();
+      await s.ir("Entrega");
+      await s.tarjeta.waitFor(); await s.voltear();
+      await s.tarjeta.locator("text=El RCE todavía no tiene a este paciente").waitFor();
+      assert.equal(await s.tarjeta.getByRole("button", { name: /Escribir o dictar/ }).count(), 0);
+      await s.ir("Pacientes");
+      assert.equal(await cel.locator(".btn-completar-rce").count(), 1, "el botón al que remite está ahí");
     });
 
     await prueba("sin errores de JavaScript en la página", async () => assert.deepEqual(errores, []));

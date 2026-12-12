@@ -122,20 +122,26 @@ La app manda el paciente que el usuario **tenía a la vista, fijado al abrir** e
 pacienteALaVista.ts`), no el que el censo diga al guardar: un refresco entremedio lo cambiaría por P2.
 
 7. `guardarHistoria` (a/b): el `pid` es obligatorio; sin él (o en blanco) responde SIN_VINCULO sin escribir, y con el de
-   otro, OTRO_PACIENTE_EN_CAMA bajo el candado. La app lo toma del episodio de la tarjeta o, si no está vinculado, del
-   censo de la misma lectura que trajo las historias. Si los dos dicen pacientes distintos, la tarjeta no muestra esa
-   historia ni deja editarla.
+   otro, OTRO_PACIENTE_EN_CAMA bajo el candado. La app lo toma solo del vínculo del episodio de la tarjeta. Que el censo
+   tenga a alguien en la cama no prueba que sea el mismo (puede ser P1, que nadie egresó, y la tarjeta de P2): sin
+   vínculo, la tarjeta no muestra ni deja editar la historia hasta que el kine responda «¿Es el mismo?» viendo a quién
+   tiene el RCE (revisión del PR #112). Tampoco si el vínculo y el censo dicen pacientes distintos, ni si el RCE tiene
+   la cama libre; en cada caso dice qué hacer antes de dictar. Sin censo (sin señal) deja escribir y lo advierte.
 8. `ingresoRce` (e): en una cama ocupada, sin `pid` del vínculo ni un RUT que calce, se exige `pidVisto`: el paciente que
    la cama tiene ahora (y la regla de 36 h de Diego sigue, sumada), o `libre` si este es el propio ingreso del celular,
    es decir, la hora de ingreso es la misma al minuto (la respuesta se perdió y reintenta). Cualquier otra cosa —una app
    anterior que no manda nada, P1, «libre» con otra hora— rechaza OTRO_PACIENTE_EN_CAMA, también cuando no habría nada que
    escribir: esa respuesta lleva el pid y el celular lo adoptaba como vínculo. El guardado compara otra vez bajo el
-   candado. Un primer ingreso en cama libre no exige nada.
+   candado. Un primer ingreso en cama libre no exige nada. Si `pid` o `pidVisto` nombran a otro paciente, se rechaza
+   aunque el RUT calce (en Diego el RUT manda): el formulario precargaba el RUT de la cama. Con la cama vista libre el
+   RUT lo tecleó el kine y sí vale (otro kine ya lo ingresó). En la app, «Completar en el RCE» de un episodio sin vínculo
+   sobre una cama ocupada pide primero confirmar que es el mismo, mostrando a quién tiene el RCE, y solo precarga nombre y
+   RUT si son del paciente de la tarjeta.
 
 `pidVisto` va aparte de `pid` porque el Apps Script de Diego cambia de regla si le llega un `pid` en ingresoRce
 (`svc_kaptus.gs`, `kaptusIngreso`) y en cambio descarta los campos que no conoce (`svc_movil.gs`, `mov_ingresoHaciaRce`
 arma el cuerpo con una lista fija; `guardarHistoria` pasa solo correo, cama y texto). Mientras la app hable con él, estos
-dos defectos **siguen abiertos allá**. Lo prueba el escenario `23_paciente_a_la_vista` del oráculo.
+dos defectos **siguen abiertos allá** (salvo lo que la app ya no deja mandar). Lo prueba el escenario `23_paciente_a_la_vista` del oráculo.
 
 ### Residuos declarados (no son de la pestaña vieja)
 
@@ -145,7 +151,8 @@ dos defectos **siguen abiertos allá**. Lo prueba el escenario `23_paciente_a_la
   pantalla 0b22283 no manda `idCama` en esa acción.
 - Celular, vínculo automático: un episodio de P1 hecho en el teléfono que **nunca** se vinculó con el RCE se vincula a P2
   si P2 ingresó en esa cama a menos de 36 h (`src/core/reflejo-rce.ts`, VINCULAR, regla de Diego del 28-nov-2026). Desde
-  ahí el pid a la vista es P2 y el servidor no puede distinguirlo. No se tocó: cambiar esa regla es decisión aparte.
+  ahí el pid a la vista es P2 y el servidor no puede distinguirlo. Vale también al revés (P1 sin egresar en el RCE, P2
+  en el teléfono): ocurre en la siguiente lectura del censo, hasta 3 min, y salta la pregunta «¿Es el mismo?». No se tocó: cambiar esa regla es decisión aparte.
 - Celular, cama ya libre: `ingresoRce` de un episodio vinculado con P1 sobre la cama que P1 dejó y nadie ocupó abre una
   estadía nueva con sus datos (como Diego). No toca a otro paciente.
 - Cama ocupada sin PATIENT_ID, o con uno que no tiene forma de pid: el censo del celular no la trae con su pid, así que su

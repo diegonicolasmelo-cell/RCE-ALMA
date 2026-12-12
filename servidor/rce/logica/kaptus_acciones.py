@@ -451,7 +451,12 @@ def ingreso(cuerpo, *, ahora) -> dict:
         lejos = a is not None and b is not None and abs((a - b).total_seconds()) > 36 * 3600
     rut_cama = js.recortar(s(cama["RUT"]))
     por_rut = ("mismo" if camas.rut_normal(rut) == camas.rut_normal(rut_cama) else "otro") if rut and rut_cama else ""
-    if por_rut == "otro" or (por_rut == "" and (pid_c != s(cama["PATIENT_ID"]) if pid_c else lejos)):
+    # Diferencia con Diego (revisión del PR #112): allá un RUT que calza gana aunque el pid sea de otro. Aquí, si el
+    # celular dice a quién tenía a la vista (`pid` o `pidVisto`) y no es el de la cama, se rechaza: el RUT pudo venir
+    # precargado. Con la cama vista libre no hay contradicción: ese RUT lo escribió el kine y sí identifica.
+    visto = s(cuerpo.get("pidVisto"))
+    contradice = any(x and x != s(cama["PATIENT_ID"]) for x in (pid_c, "" if visto == VISTA_LIBRE else visto))
+    if por_rut == "otro" or contradice or (por_rut == "" and not pid_c and lejos):
         return {"ok": False, "error": "OTRO_PACIENTE_EN_CAMA", "ingreso": ing_rce}
     # Pestaña vieja del celular (PESTANA_VIEJA.md; diferencia con Diego): una hora de ingreso a menos de 36 h no dice que
     # el paciente del celular sea el de la cama (P1 egresó, P2 ingresó: lo de P1 completaba a P2). Sin pid del vínculo ni
@@ -460,13 +465,13 @@ def ingreso(cuerpo, *, ahora) -> dict:
     # (la respuesta se perdió y reintenta): entonces la hora que guardó el RCE es la del celular, al minuto. Se rechaza
     # aunque no haya nada que escribir: la respuesta lleva el pid y el celular lo adopta como vínculo.
     if not pid_c and por_rut != "mismo":
-        visto = s(cuerpo.get("pidVisto"))
         propio = visto == VISTA_LIBRE and bool(RE_TS.fullmatch(ts_k)) and ts_k == ing_rce
         if not (propio or (visto and visto == s(cama["PATIENT_ID"]))):
             return {"ok": False, "error": "OTRO_PACIENTE_EN_CAMA", "ingreso": ing_rce}
     avisos = []
     # El paciente recién comparado va en el guardado: si la cama cambia antes de tomar el candado, no se escribe.
-    datos = {"idCama": str(n), "patientId": s(cama["PATIENT_ID"]), "nombre": s(cama["NOMBRE"]), "rut": s(cama["RUT"]), "edad": cama["EDAD"],
+    datos = {"idCama": str(n), "patientId": s(cama["PATIENT_ID"]), "nombre": s(cama["NOMBRE"]),
+             "rut": s(cama["RUT"]), "edad": cama["EDAD"],
              "sexo": s(cama["SEXO"]), "diagnostico": s(cama["DIAGNOSTICO"])}
     cod_k = js.recortar(s(cuerpo.get("codHospital")))[:20]
     res_k = js.recortar(s(cuerpo.get("residente"))).upper()[:6]

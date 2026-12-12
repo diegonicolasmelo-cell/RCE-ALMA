@@ -249,6 +249,22 @@ def test_reintento_del_ingreso_tras_un_corte_de_senal():
 
 
 @con_base
+def test_el_rut_no_salva_a_un_paciente_a_la_vista_que_es_otro():
+    """Revisión del PR #112: el formulario precargaba el RUT de la cama, así que un RUT que calza no prueba nada si el
+    pid (o pidVisto) que viene es de otro. Con la cama vista libre el RUT lo tecleó el kine: ahí sí vale."""
+    sembrar()
+    antes = cama(3)
+    base = {"cama": 3, "rut": "20.111.222-2", "codHospital": "HOSP-INV-0003"}
+    for extra in ({"pid": "pid-de-otro-0001"}, {"pidVisto": "pid-de-otro-0001"},
+                  {"pid": "pid-inventado-0003", "pidVisto": "pid-de-otro-0001"},
+                  {"pid": "pid-de-otro-0001", "pidVisto": "pid-inventado-0003"}):
+        assert ka.ingreso({**base, **extra}, ahora=AHORA)["error"] == OTRO_5, extra
+    assert cama(3) == antes and audit() == []
+    r = ka.ingreso({**base, "ts": "2026-07-01 09:50", "pidVisto": "libre"}, ahora=AHORA)
+    assert r["estado"] == "completado" and r["pid"] == "pid-inventado-0003"
+
+
+@con_base
 def test_primer_ingreso_en_cama_libre_no_exige_nada():
     sembrar()
     for n, extra in ((4, {}), (6, {"pidVisto": "libre"})):

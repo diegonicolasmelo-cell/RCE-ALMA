@@ -70,7 +70,8 @@ DIFERENCIAS = (
     "guardarHistoria exige el `pid` del paciente que el celular tenía a la vista (sin él, SIN_VINCULO) y lo compara con "
     "el de la cama (OTRO_PACIENTE_EN_CAMA); ingresoRce en una cama ocupada, sin `pid` ni un RUT que calce, exige "
     "`pidVisto`: el paciente de la cama, o «libre» si la hora de ingreso es la misma al minuto (reintento tras un "
-    "corte). Diego guarda por número de cama, completa con la hora a menos de 36 h y descarta los dos campos nuevos.",
+    "corte). Un `pid` o `pidVisto` de otro paciente se rechaza aunque el RUT calce. Diego guarda por número de cama, "
+    "completa con la hora a menos de 36 h, deja que el RUT mande sobre el pid y descarta los dos campos nuevos.",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")

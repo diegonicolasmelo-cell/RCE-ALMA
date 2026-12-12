@@ -148,6 +148,15 @@
  ],
  "14_ingreso_egreso_rce": [
   {
+   "paso": 4,
+   "ruta": "",
+   "motivo": "ingresoRce con el pid (o pidVisto) de otro paciente se rechaza aunque el RUT calce; en Diego el RUT manda sobre el pid (diferencia 30).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "RCE_OTRO_PACIENTE_EN_CAMA"
+   }
+  },
+  {
    "paso": 8,
    "ruta": "",
    "motivo": "ingresoRce en una cama ocupada, sin pid ni RUT que calce y sin el paciente a la vista, se rechaza sin escribir; a Diego le basta una hora a menos de 36 h (diferencia 30).",
@@ -472,6 +481,21 @@
    }
   },
   {
+   "paso": 10,
+   "ruta": "",
+   "motivo": "ingresoRce con el pid (o pidVisto) de otro paciente se rechaza aunque el RUT calce; en Diego el RUT manda sobre el pid (diferencia 30).",
+   "esperadoDjango": {
+    "ok": false,
+    "error": "RCE_OTRO_PACIENTE_EN_CAMA"
+   }
+  },
+  {
+   "paso": 11,
+   "ruta": "estado",
+   "motivo": "Diego ya había escrito el código en el paso anterior, que Django rechazó; aquí lo completa (diferencia 30).",
+   "esperadoDjango": "completado"
+  },
+  {
    "paso": "final",
    "ruta": "hojas.CAMAS_ESTADO[3].DIAGNOSTICO",
    "motivo": "Lo que Django rechazó no quedó escrito ni auditado (diferencia 30).",
@@ -571,6 +595,17 @@
      "ID_ENTIDAD": "",
      "PATIENT_ID": "",
      "RESUMEN": "cama 5 completada desde el celular"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-07-01 10:00:00",
+     "USUARIO_EMAIL": "pulse",
+     "FIRMA": "KAPTUS",
+     "ACCION": "KAPTUS_IDENTIFICACION",
+     "ENTIDAD": "PULSE",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "cama 3 completada desde el celular"
     },
     {
      "ID": "«id»",

@@ -551,6 +551,8 @@ de `paridad/movil/diferencias.json` citan estos números.
     OCUPADO_REINTENTAR. Hoy no hay límite.
 22. Con RCE_SOLO_LECTURA=1 (corte, diseño 7.1) las acciones que escriben responden OCUPADO_REINTENTAR sin escribir;
     login, definirPin y las lecturas siguen. Una sesión abierta en la pantalla del RCE no sirve en el celular.
+23. Con MOVIL_EXIGIR_SESION, entradaHuella y errorCelular exigen `correo` y que sea el de la sesión (también un
+    `rut` declarado cuenta como autor): nadie anota en la auditoría a nombre de otro. Sin el ajuste, igual que hoy.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.

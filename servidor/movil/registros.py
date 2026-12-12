@@ -110,13 +110,20 @@ def agregar_registros(hoja: str, registros) -> dict:
 
 
 def sincronizar(cuerpo: dict, ahora: datetime) -> dict:
-    """mov_sincronizar: identidad → médico → candado → las 4 hojas en orden → reenvío al RCE (fuera del candado)."""
+    """mov_sincronizar: identidad → Supervisión → médico → candado → las 4 hojas en orden → reenvío al RCE (fuera
+    del candado)."""
     hallazgos = validar_sin_identidad({"episodios": cuerpo.get("episodios"), "controles": cuerpo.get("controles"),
                                        "eventos": cuerpo.get("eventos"), "apk": cuerpo.get("apk"),
                                        "paraRce": cuerpo.get("paraRce")})
     if hallazgos:
         auditoria.registrar(ahora, js.o(cuerpo.get("rutAutor"), ""), "rechazo_identidad", ",".join(hallazgos))
         return {"ok": False, "error": "PAYLOAD_CON_IDENTIDAD", "llaves": hallazgos}
+    # Supervisión (Enfermería, 9-dic-2026) no sube nada clínico: mov_rechazoPorPerfil_ la revisa antes que al médico
+    # y anota la tabla. El rol sale de MOVIL_USUARIOS del servidor (con MOVIL_EXIGIR_SESION, el autor es la sesión).
+    superv = dotacion.rechazo_supervision(cuerpo)
+    if superv:
+        auditoria.registrar(ahora, superv[0], "rechazo_solo_lectura", superv[1])
+        return {"ok": False, "error": "SOLO_LECTURA"}
     medico = dotacion.autor_solo_lectura(cuerpo)
     if medico:
         auditoria.registrar(ahora, medico, "rechazo_solo_lectura", "")

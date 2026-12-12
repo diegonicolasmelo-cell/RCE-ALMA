@@ -1,6 +1,7 @@
 """La dotación del celular: hoja MOVIL_USUARIOS (`correo | sal | hashPin | nombre | turno | rol | museo | tester |
 admin`; sal y hashPin no se copian a la base). Porta `mov_normalizarCorreo`, `mov_filaUsuario`,
-`mov_leerDotacion`, `mov_autorSoloLectura_` y `mov_inicialesRce_` de svc_movil.gs."""
+`mov_leerDotacion`, `mov_autorSoloLectura_`, el bloque de Supervisión de `mov_rechazoPorPerfil_` y `mov_inicialesRce_`
+de svc_movil.gs (RCE-KINE 891edfa). El rol sale SIEMPRE de esta hoja del servidor, nunca de lo que diga el pedido."""
 import re
 import unicodedata
 
@@ -51,21 +52,51 @@ def medicos() -> set:
     return {u["correo"] for u in leer_dotacion() if u["rol"].startswith("MED") or u["rol"].startswith("MÉD")}
 
 
+def supervision() -> set:
+    """Supervisión (Enfermería, 9-dic-2026): rol SUPERV… de la dotación. Mira el registro y no sube nada clínico."""
+    return {u["correo"] for u in leer_dotacion() if u["rol"].startswith("SUPERV")}
+
+
+def _autor(f: dict) -> str:
+    return correo_normal(js.o(f.get("rutAutor"), f.get("rutTitular"), f.get("autor"), ""))
+
+
+# El orden de `todas` en mov_rechazoPorPerfil_: el detalle de la auditoría es la primera tabla que calza.
+_TABLAS_SUPERVISION = ("episodios", "controles", "apk", "eventos", "paraRce")
+
+
+def rechazo_supervision(cuerpo: dict) -> "tuple | None":
+    """El bloque de Supervisión de mov_rechazoPorPerfil_ (svc_movil.gs l. 603-610): (autor, tabla) del primer registro
+    del lote cuyo `rutAutor || rutTitular || autor` es de Supervisión, recorriendo episodios, controles, apk, eventos
+    y paraRce; o None. Va antes que la regla del médico."""
+    s = supervision()
+    if not s:
+        return None
+    for tabla in _TABLAS_SUPERVISION:
+        for f in _lista(cuerpo.get(tabla)):
+            if isinstance(f, dict):
+                a = _autor(f)
+                if a and a in s:
+                    return a, tabla
+    return None
+
+
 def _lista(x) -> list:
     return x if isinstance(x, list) else []
 
 
 def autor_solo_lectura(cuerpo: dict) -> str:
-    """mov_autorSoloLectura_: el correo del primer autor del lote que es médico (rol MED…/MÉD…), o "".
-    Mira `rutAutor || rutTitular || autor` de cada registro y `autor` de cada ítem de `paraRce`."""
-    m = medicos()
+    """mov_autorSoloLectura_: el correo del primer autor del lote que es médico (rol MED…/MÉD…) o de Supervisión
+    (SUPERV…, 9-dic-2026), o "". Mira `rutAutor || rutTitular || autor` de cada registro y `autor` de cada ítem de
+    `paraRce`."""
+    m = medicos() | supervision()
     if not m:
         return ""
     for tabla in ("episodios", "controles", "eventos", "apk"):
         for f in _lista(cuerpo.get(tabla)):
             if not isinstance(f, dict):
                 continue
-            a = correo_normal(js.o(f.get("rutAutor"), f.get("rutTitular"), f.get("autor"), ""))
+            a = _autor(f)
             if a and a in m:
                 return a
     for it in _lista(cuerpo.get("paraRce")):
@@ -76,7 +107,8 @@ def autor_solo_lectura(cuerpo: dict) -> str:
 
 
 def es_medico(correo) -> bool:
-    """El atajo que usan ingresoRce, egresoRce y altaEquipo: `mov_autorSoloLectura_({eventos:[{autor:correo}]})`."""
+    """El atajo que usan ingresoRce, egresoRce y altaEquipo: `mov_autorSoloLectura_({eventos:[{autor:correo}]})`.
+    Pese al nombre, desde el 9-dic-2026 también es verdadero para Supervisión (como en svc_movil.gs)."""
     return bool(autor_solo_lectura({"eventos": [{"autor": correo}]}))
 
 

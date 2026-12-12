@@ -92,7 +92,7 @@ cual), concurrencia real, cuotas/tiempos de Apps Script, `UrlFetchApp` externo (
 el HTML de la app, la capa `repo*`/`leerConfig` real (se usan los dobles del simulador de Diego: objetos, `repoUpsert`
 reescribe la fila).
 
-## Escenarios (17, 222 pasos)
+## Escenarios (18, 249 pasos)
 
 | Escenario | Cubre |
 |---|---|
@@ -113,6 +113,7 @@ reescribe la fila).
 | 15_mis_camas_historia | misCamas ok, cambio de dueño de cama, FIRMA_DESCONOCIDA, TURNO_LLENO, turno Noche de madrugada; guardarHistoria anonimiza, vacía, solo RUT, 1000/1001, cama vacía/inválida, médico, apagado |
 | 16_referencia | guardarReferencia nueva/upsert/no cifrado (parcial)/no texto/sin episodioId/vacía/>200/candado; purgarReferencia (incluida `_verificacion`), candado, llave de app; GET referencia |
 | 17_lectura_correcciones | `desde` por texto, filas sin registradoEn, JSON roto, época y borrados, correcciones y anulaciones del RCE (invierno y verano), corrección a evento ausente, origen no RCE, caché de 60 s, cursor «<», limpiarTodo |
+| 18_supervision_huella_error | **grabado contra RCE-KINE 891edfa** (los demás, 499358a; los campos que esa versión trae y Django aún no van en `CAMPOS_DE_VERSION_PENDIENTES` de `movil/pruebas/test_paridad.py`; para `comprobar`lo, `RCE_KINE_DIR` debe apuntar a un árbol ≥ 891edfa, p. ej. uno sacado con `git archive origin/main` del clon de RCE-KINE): Supervisión en solo lectura (sincronizar en las 5 tablas, orden de tablas, antes que el médico, rol del pedido ignorado; ingresoRce/egresoRce/altaEquipo), entradaHuella (ok, `rut`, no encontrado, vacío, llave de estación) y errorCelular (dígitos largos → «#», recorte a 200, número/lista/objeto, sin detalle, no encontrado) |
 
 **Sin cubrir** (no se alcanzan sin tocar el código de Diego): `rce.estado:"error"` (excepción dentro del reenvío),
 `RCE_SIN_RESPUESTA` (el enlace local siempre da HTTP 200), `DEMASIADOS` de desdeKaptus (svc_movil topa en 200),

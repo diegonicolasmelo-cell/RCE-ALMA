@@ -32,5 +32,12 @@ class Command(BaseCommand):
             lineas = planilla.exportar(carpeta, planilla_id, credencial)
         except planilla.ErrorDePlanilla as e:
             raise CommandError(str(e)) from None
+        except Exception as e:
+            # Cualquier otra excepción podría traer un valor de celda en su mensaje o en el traceback: sale solo el
+            # nombre de su clase (la carpeta ya la borró `exportar`).
+            nombre = type(e).__name__
+            del e
+            raise CommandError(f"La exportación falló por un error inesperado ({nombre}); no se muestra su "
+                               "mensaje porque podría traer datos. Lo escrito se borró.") from None
         self.stdout.write("\n".join(lineas))
         self.stdout.write("Exportación escrita. Siguiente paso: rce_ensayo_traslado <carpeta>; después, borrar la carpeta.")

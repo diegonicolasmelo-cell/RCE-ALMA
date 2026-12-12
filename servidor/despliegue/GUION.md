@@ -991,7 +991,8 @@ temporal. Ver `servidor/LEEME.md`, «Exportar la planilla real».
 
    Salida esperada: `600 /home/kaptus/kaptus-respaldo/planilla-lector.json`.
 
-2. **Exportar — agente con OK.** La carpeta debe ser nueva:
+2. **Exportar — agente con OK.** La carpeta debe ser nueva y su padre (`~/kaptus-data/tmp`, del 0.8) debe
+   existir: el comando no crea padres. Si el comando se corta (incluso por `SIGKILL`), se salta al paso 4 igual:
 
    ```bash
    ssh kaptus-hosting 'cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_exportar_planilla ~/kaptus-data/tmp/exportacion-$(date +%F) && stat -c "%a %n" ~/kaptus-data/tmp/exportacion-$(date +%F)'
@@ -1009,7 +1010,9 @@ temporal. Ver `servidor/LEEME.md`, «Exportar la planilla real».
 
    Salida esperada: `RESULTADO DEL ENSAYO: LIMPIO`, o las diferencias por hoja, fila y columna (nunca valores).
 
-4. **Borrar la copia y comprobar que no queda — agente** (en el mismo día de la exportación):
+4. **Borrar la copia y comprobar que no queda — agente, SIEMPRE**, salga como salga el paso 2 o el 3 (un
+   `SIGKILL` o un corte deja la carpeta a medias sin que el comando alcance a borrarla). En el mismo día de la
+   exportación:
 
    ```bash
    ssh kaptus-hosting 'rm -rf ~/kaptus-data/tmp/exportacion-$(date +%F) && ls -d ~/kaptus-data/tmp/exportacion-* 2>/dev/null; echo "quedan: $(ls -d ~/kaptus-data/tmp/exportacion-* 2>/dev/null | wc -l)"'

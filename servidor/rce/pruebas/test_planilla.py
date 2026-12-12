@@ -7,6 +7,7 @@ import os
 import stat
 from datetime import date, timedelta
 from io import StringIO
+from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
@@ -50,7 +51,9 @@ class Google:
     """Hace de Google: entrega el token si el JWT está bien firmado y sirve las hojas. `fechas` son las celdas que
     Google guarda como fecha: {(hoja, fila, columna): texto formateado} (en la pasada de serie va el número)."""
 
-    def __init__(self, llave, hojas: dict, fechas: dict = None, fallas: dict = None, cambiar: dict = None):
+    def __init__(self, llave, hojas: dict, fechas: dict = None, fallas: dict = None, cambiar: dict = None,
+                 tipos: dict = None):
+        self.tipos = tipos or {}   # {HOJA: "OBJECT"|"DATA_SOURCE"}; por defecto GRID (una hoja de celdas)
         self.publica = llave.public_key()
         self.hojas = hojas
         self.fechas = fechas or {}
@@ -91,11 +94,14 @@ class Google:
             falla = self._falla("hojas")
             if falla:
                 return falla
-            assert consulta["fields"] == ["sheets.properties.title"]
-            return 200, json.dumps({"sheets": [{"properties": {"title": t}} for t in self.hojas]}).encode()
+            assert consulta["fields"] == ["sheets.properties(title,sheetType)"]
+            return 200, json.dumps({"sheets": [{"properties": {"title": t, "sheetType": self.tipos.get(t, "GRID")}}
+                                               for t in self.hojas]}).encode()
         rango = unquote(partes.path.split("/values/", 1)[1])
         assert rango.startswith("'") and rango.endswith("'")
         hoja = rango[1:-1].replace("''", "'")
+        if self.tipos.get(hoja, "GRID") != "GRID":
+            return 400, b'{"error": "no es una grilla"}'
         falla = self._falla(hoja)
         if falla:
             return falla
@@ -236,10 +242,32 @@ def test_se_niega_dentro_del_codigo_o_de_lo_servido(tmp_path, llave, credencial)
         assert not destino.exists()
 
 
-def test_las_zonas_prohibidas_incluyen_el_codigo_desplegado(settings):
+def test_las_zonas_prohibidas_incluyen_el_codigo_desplegado(tmp_path, settings):
+    """Sin depender de un repositorio al lado (debe valer en el paquete): BASE_DIR, la raíz de la app si BASE_DIR
+    es `servidor/`, y siempre ~/kaptus-app."""
+    raiz = tmp_path / "paquete"
+    (raiz / "servidor").mkdir(parents=True)
+    settings.BASE_DIR = raiz / "servidor"
     zonas = [p.resolve() for p in planilla.zonas_prohibidas()]
     assert settings.BASE_DIR.resolve() in zonas
-    assert settings.BASE_DIR.resolve().parent in zonas   # en el Mac, el repositorio entero (trae .git)
+    assert raiz.resolve() in zonas
+    assert Path("~/kaptus-app").expanduser().resolve() in zonas
+
+
+@pytest.mark.parametrize("componente", ["public", "public_html", "htdocs", "www"])
+def test_se_niega_bajo_carpetas_servidas(tmp_path, llave, credencial, componente):
+    destino = tmp_path / componente / "exp"
+    with pytest.raises(planilla.ErrorDePlanilla, match="dentro del código"):
+        planilla.exportar(destino, ID_PLANILLA, credencial, transporte=Google(llave, {}),
+                          espera=lambda s: None, prohibidas=[])
+    assert not destino.exists()
+
+
+def test_kaptus_app_prohibida_aunque_base_dir_sea_un_subdirectorio(tmp_path, settings, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "casa"))
+    settings.BASE_DIR = tmp_path / "casa" / "kaptus-app" / "otra" / "servidor"
+    zonas = planilla.zonas_prohibidas()
+    assert planilla._dentro((tmp_path / "casa" / "kaptus-app" / "tmp" / "exp").resolve(), zonas)
 
 
 def test_en_el_servidor_kaptus_data_queda_permitido(tmp_path, settings, llave, credencial):
@@ -250,6 +278,7 @@ def test_en_el_servidor_kaptus_data_queda_permitido(tmp_path, settings, llave, c
     zonas = planilla.zonas_prohibidas()
     assert casa.resolve() not in [p.resolve() for p in zonas]
     destino = casa / "kaptus-data" / "tmp" / "exportacion-2026-12-12"
+    destino.parent.mkdir(parents=True, mode=0o700)   # el padre debe existir (lo crea el 0.8 del guion)
     planilla.exportar(destino, ID_PLANILLA, credencial, transporte=Google(llave, {"A": [["X"]]}),
                       espera=lambda s: None, prohibidas=zonas)
     assert (destino / "manifiesto.json").exists()
@@ -377,3 +406,175 @@ def test_error_de_red_sin_detalles(tmp_path, llave, credencial):
         planilla.exportar(tmp_path / "exportacion", ID_PLANILLA, credencial, transporte=transporte,
                           espera=lambda s: None, prohibidas=[])
     assert not (tmp_path / "exportacion").exists()
+
+
+# --- Revisión del PR #90 --------------------------------------------------------------------------------------------
+
+def _serie(dia: date) -> int:
+    return (dia - date(1899, 12, 30)).days
+
+
+def test_rango_de_fechas(tmp_path, llave, credencial):
+    """Hora 00:00:00 (serie 0) y duración 24:00:00 (serie 1) no son fechas: quedan como número y se cuentan aparte.
+    Una fecha de nacimiento antigua (1920) y una normal sí pasan a AAAA-MM-DD."""
+    nacimiento, normal = _serie(date(1920, 5, 3)), _serie(date(2026, 12, 1))
+    hojas = {"H": [["HORA", "DURACION", "NACIMIENTO", "FECHA", "ENORME"], [0, 1, nacimiento, normal, 10 ** 15]]}
+    fechas = {("H", 1, 0): "0:00:00", ("H", 1, 1): "24:00:00", ("H", 1, 2): "03/05/1920",
+              ("H", 1, 3): "01/12/2026", ("H", 1, 4): "1/1/99999"}
+    destino = tmp_path / "exportacion"
+    lineas = _exportar(destino, Google(llave, hojas, fechas), credencial)
+    assert Exportacion(destino).valores("H")[1] == [0, 1, "1920-05-03", "2026-12-01", 10 ** 15]
+    assert any(l.startswith("H: 2 filas") and "2 fechas pasadas a AAAA-MM-DD" in l
+               and "3 celdas con formato de fecha fuera de rango, dejadas como número" in l for l in lineas)
+
+
+def test_bordes_del_rango():
+    assert planilla.FECHA_MIN == date(1900, 3, 1) and planilla.FECHA_MAX == date(2100, 12, 31)
+    dentro = [[_serie(planilla.FECHA_MIN), _serie(planilla.FECHA_MAX)]]
+    fuera = [[_serie(planilla.FECHA_MIN) - 1, _serie(planilla.FECHA_MAX) + 1]]
+    assert planilla.juntar_lecturas("H", dentro, [["a", "b"]])[0] == [["1900-03-01", "2100-12-31"]]
+    assert planilla.juntar_lecturas("H", fuera, [["a", "b"]])[0] == fuera
+
+
+def test_desborde_de_fecha_sin_el_valor(monkeypatch):
+    """Con el rango no debería pasar, pero si la suma de la fecha falla, el mensaje no trae el valor."""
+    def desborda(days):
+        raise OverflowError(f"days={days}; date value out of range")
+
+    monkeypatch.setattr(planilla, "timedelta", desborda)
+    enorme = _serie(date(2026, 8, 1))
+    with pytest.raises(planilla.ErrorDePlanilla) as error:
+        planilla.juntar_lecturas("H", [[1, enorme]], [[1, "x"]])
+    mensaje = str(error.value)
+    assert str(enorme) not in mensaje and "H" in mensaje and "fila 1" in mensaje and "columna 2" in mensaje
+    assert error.value.__cause__ is None and error.value.__suppress_context__
+
+
+def test_excepcion_inesperada_sale_sin_mensaje(tmp_path, monkeypatch, llave, credencial, capsys):
+    def revienta(*args, **kwargs):
+        raise RuntimeError(f"valor {CENTINELA}")
+
+    monkeypatch.setenv("RCE_PLANILLA_ID", ID_PLANILLA)
+    monkeypatch.setenv("RCE_PLANILLA_CREDENCIAL", str(credencial))
+    monkeypatch.setattr(planilla, "transporte_por_defecto", Google(llave, {"A": [["X"], [CENTINELA]]}))
+    monkeypatch.setattr(planilla, "juntar_lecturas", revienta)
+    salida = StringIO()
+    destino = tmp_path / "exportacion"
+    with pytest.raises(CommandError) as error:
+        call_command("rce_exportar_planilla", str(destino), stdout=salida, stderr=salida)
+    assert "RuntimeError" in str(error.value)
+    texto = str(error.value) + salida.getvalue() + "".join(capsys.readouterr())
+    assert CENTINELA not in texto
+    assert error.value.__cause__ is None and error.value.__suppress_context__
+    assert not destino.exists()
+
+
+def test_sin_redirecciones():
+    """urllib seguiría un 3xx reenviando Authorization: el transporte no las sigue y el 3xx es un error limpio."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    vistas = []
+
+    class Manejador(BaseHTTPRequestHandler):
+        def do_GET(self):
+            vistas.append((self.path, self.headers.get("Authorization")))
+            if self.path == "/origen":
+                self.send_response(302)
+                self.send_header("Location", "/destino")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            else:
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+        def log_message(self, *args):
+            pass
+
+    servidor = HTTPServer(("127.0.0.1", 0), Manejador)
+    hilo = threading.Thread(target=servidor.serve_forever, daemon=True)
+    hilo.start()
+    try:
+        url = f"http://127.0.0.1:{servidor.server_port}/origen"
+        codigo, cuerpo = planilla.transporte_urllib("GET", url, None, {"Authorization": f"Bearer {TOKEN}"}, 5)
+    finally:
+        servidor.shutdown()
+        servidor.server_close()
+    assert codigo == 302 and cuerpo == b""
+    assert [p for p, _ in vistas] == ["/origen"]
+
+
+def test_un_3xx_es_error_limpio(tmp_path, llave, credencial):
+    google = Google(llave, {"A": [["X"]]}, fallas={"A": [302]})
+    esperas = []
+    with pytest.raises(planilla.ErrorDePlanilla, match="HTTP 302.*A"):
+        _exportar(tmp_path / "exportacion", google, credencial, esperas)
+    assert esperas == []
+
+
+def test_exige_que_el_padre_exista(tmp_path, llave, credencial):
+    destino = tmp_path / "no-existe" / "exportacion"
+    with pytest.raises(planilla.ErrorDePlanilla, match="carpeta padre"):
+        _exportar(destino, Google(llave, {"A": [["X"]]}), credencial)
+    assert not destino.parent.exists()
+
+
+def test_no_borra_una_carpeta_que_creo_otro(tmp_path, monkeypatch, llave, credencial):
+    """Carrera: otra cosa crea la carpeta entre la revisión y el mkdir. No se usa ni se borra."""
+    destino = tmp_path / "exportacion"
+    real = os.mkdir
+
+    def otro_la_crea(ruta, modo=0o777, *args, **kwargs):
+        if Path(ruta) == destino:
+            real(ruta)
+            (destino / "ajeno.txt").write_text("de otro")
+            raise FileExistsError(ruta)
+        return real(ruta, modo, *args, **kwargs)
+
+    monkeypatch.setattr(planilla.os, "mkdir", otro_la_crea)
+    with pytest.raises(planilla.ErrorDePlanilla, match="apareció"):
+        _exportar(destino, Google(llave, {"A": [["X"]]}), credencial)
+    assert (destino / "ajeno.txt").read_text() == "de otro"
+
+
+def test_salta_las_hojas_que_no_son_de_celdas(tmp_path, llave, credencial):
+    hojas = {"A": [["X"], [1]], "Gráfico 1": [], "Conector": [], "B": [["Y"]]}
+    google = Google(llave, hojas, tipos={"Gráfico 1": "OBJECT", "Conector": "DATA_SOURCE"})
+    destino = tmp_path / "exportacion"
+    lineas = _exportar(destino, google, credencial)
+    assert Exportacion(destino).nombres() == ["A", "B"]
+    assert "Hojas saltadas (no son de celdas): Gráfico 1, Conector" in lineas
+    assert not any("/values/" in url and ("Gr%C3%A1fico" in url or "Conector" in url) for _, url in google.llamadas)
+
+
+def test_nombre_de_respaldo_no_choca(tmp_path, llave, credencial):
+    hojas = {"hoja-002": [["A"]], "../x": [["B"]]}   # la 2.ª caería en hoja-002.json, que ya usa la 1.ª
+    destino = tmp_path / "exportacion"
+    _exportar(destino, Google(llave, hojas), credencial)
+    exportacion = Exportacion(destino)
+    archivos = [exportacion.manifiesto["hojas"][n]["archivo"] for n in hojas]
+    assert len(set(archivos)) == 2
+    for nombre, valores in hojas.items():
+        assert exportacion.valores(nombre) == valores
+
+
+def test_700_antes_de_la_primera_escritura(tmp_path, monkeypatch, llave, credencial):
+    vistos = []
+    real = planilla._escribir
+
+    def mira(carpeta, archivo, texto):
+        vistos.append(stat.S_IMODE(os.stat(carpeta).st_mode))
+        return real(carpeta, archivo, texto)
+
+    monkeypatch.setattr(planilla, "_escribir", mira)
+    viejo = os.umask(0o002)
+    try:
+        _exportar(tmp_path / "exportacion", Google(llave, {"A": [["X"]], "B": [["Y"]]}), credencial)
+        existente = tmp_path / "existente"
+        existente.mkdir(mode=0o775)
+        _exportar(existente, Google(llave, {"A": [["X"]]}), credencial)
+    finally:
+        os.umask(viejo)
+    assert len(vistos) == 5 and all(modo == 0o700 for modo in vistos), vistos

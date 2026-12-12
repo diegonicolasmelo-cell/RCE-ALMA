@@ -11,10 +11,12 @@ Son datos clínicos con nombre y RUT. Por eso:
 
 Fechas (decisión tomada sin preguntar, ver servidor/LEEME.md): cada hoja se lee dos veces con `UNFORMATTED_VALUE`,
 una con `dateTimeRenderOption=SERIAL_NUMBER` y otra con `FORMATTED_STRING`. Las celdas que difieren (número en la
-primera, texto en la segunda) son las que Google guarda como fecha: si el número de serie es un día entero se escribe
-`AAAA-MM-DD` (lo que espera `conversion.py` para el tipo `fecha` y lo que da el Apps Script con `formatDate`); si trae
-hora se deja el número de serie tal cual (no se pierde nada: el traslado lo guarda en `x_crudo` y lo cuenta). Si
-cualquier otra celda difiere entre las dos lecturas, la planilla cambió mientras se leía y la exportación se niega."""
+primera, texto en la segunda) son las que Google guarda con formato de fecha, hora o duración. Si el número de serie
+cae entre FECHA_MIN y FECHA_MAX y es un día entero se escribe `AAAA-MM-DD` (lo que espera `conversion.py` para el
+tipo `fecha` y lo que da el Apps Script con `formatDate`); si trae hora se deja el número de serie tal cual; fuera
+del rango (una hora «00:00:00», una duración «24:00:00») también queda el número y se cuenta aparte. Nada se pierde:
+el traslado guarda lo que no es del tipo en `x_crudo` y lo cuenta. Si cualquier otra celda difiere entre las dos
+lecturas, la planilla cambió mientras se leía y la exportación se niega."""
 import base64
 import json
 import os
@@ -38,6 +40,14 @@ REINTENTOS = 4         # solo para 429 y 5xx
 _ESPERA_MAX = 30
 _ID = re.compile(r"^[A-Za-z0-9_-]{10,200}$")
 _EPOCA_SHEETS = date(1899, 12, 30)
+# Rango en que un número de serie con formato de fecha se toma por fecha (revisión del PR #90). Abajo, 1900-03-01
+# (serie 61): deja fuera horas (0 ≤ serie < 1, «00:00:00» es 0) y duraciones de hasta 60 días («24:00:00» es 1),
+# que no son fechas, y entra holgada la fecha de nacimiento del paciente más antiguo (1920 o antes). Es además el
+# primer día en que Sheets y Excel numeran igual (Excel cuenta un 29-feb-1900 que no existió). Arriba, 2100-12-31:
+# ninguna fecha clínica cae después. Fuera del rango el número queda tal cual y se cuenta aparte.
+FECHA_MIN = date(1900, 3, 1)
+FECHA_MAX = date(2100, 12, 31)
+_SERVIDAS = {"public", "public_html", "htdocs", "www"}   # un componente así en la ruta: lo sirve un sitio
 
 
 class ErrorDePlanilla(Exception):
@@ -50,11 +60,23 @@ class ErrorDeRed(Exception):
 
 # --- Transporte -----------------------------------------------------------------------------------------------------
 
+class _SinRedirecciones(urllib.request.HTTPRedirectHandler):
+    """urllib seguiría un 3xx reenviando `Authorization` a otra dirección: aquí no se sigue ninguno (el 3xx vuelve
+    como su código y la exportación falla limpia)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_abridor = urllib.request.build_opener(_SinRedirecciones())
+
+
 def transporte_urllib(metodo: str, url: str, cuerpo, cabeceras: dict, tiempo: float):
-    """(código HTTP, bytes del cuerpo). Un error de red sale como `ErrorDeRed`, sin la causa (puede traer la URL)."""
+    """(código HTTP, bytes del cuerpo). Un error de red sale como `ErrorDeRed`, sin la causa (puede traer la URL).
+    No sigue redirecciones."""
     peticion = urllib.request.Request(url, data=cuerpo, headers=cabeceras, method=metodo)
     try:
-        with urllib.request.urlopen(peticion, timeout=tiempo) as respuesta:
+        with _abridor.open(peticion, timeout=tiempo) as respuesta:
             return respuesta.status, respuesta.read()
     except urllib.error.HTTPError as e:
         e.close()
@@ -75,15 +97,19 @@ def id_valido(planilla_id: str) -> bool:
 
 
 def zonas_prohibidas() -> list:
-    """Donde nunca se escribe la exportación: el código desplegado (BASE_DIR: `~/kaptus-app` en el servidor, que se
-    extrae con --strip-components=1), el repositorio entero si BASE_DIR vive en uno (en el Mac), lo que sirve el
-    sitio (`~/domains`, `~/public_html`) y las carpetas de estáticos o subidas si están configuradas. El padre de
-    BASE_DIR en el servidor es el HOME, que no se prohíbe: ahí vive `~/kaptus-data`."""
+    """Donde nunca se escribe la exportación (además de toda ruta con un componente `public`, `public_html`, `htdocs`
+    o `www`, ver `_dentro`):
+    - BASE_DIR, y la raíz de la app si BASE_DIR es la carpeta `servidor/` (el repositorio en el Mac): se deduce por
+      el nombre, sin mirar si hay un repositorio al lado, para que valga igual en el paquete;
+    - todo `~/kaptus-app` (la app en el servidor, que se extrae con --strip-components=1), aunque BASE_DIR sea otro;
+    - lo que sirve el sitio (`~/domains`, `~/public_html`) y las carpetas de estáticos o subidas si existen.
+    El padre de `~/kaptus-app` es el HOME, que no se prohíbe: ahí vive `~/kaptus-data`."""
     from django.conf import settings
 
     base = Path(settings.BASE_DIR)
-    zonas = [base, Path("~/domains").expanduser(), Path("~/public_html").expanduser()]
-    if (base.parent / ".git").exists():
+    zonas = [base, Path("~/kaptus-app").expanduser(), Path("~/domains").expanduser(),
+             Path("~/public_html").expanduser()]
+    if base.name == "servidor":
         zonas.append(base.parent)
     for nombre in ("STATIC_ROOT", "MEDIA_ROOT"):
         valor = getattr(settings, nombre, None)
@@ -93,7 +119,7 @@ def zonas_prohibidas() -> list:
 
 
 def _dentro(ruta: Path, zonas) -> bool:
-    if "public_html" in ruta.parts:
+    if any(parte.lower() in _SERVIDAS for parte in ruta.parts):
         return True
     for zona in zonas:
         zona = Path(os.path.expanduser(str(zona))).resolve()
@@ -198,19 +224,23 @@ class _Cliente:
         return self._json(self._pedir("GET", url, None, cabeceras, que), que)
 
 
-def _titulos(cliente, planilla_id) -> list:
+def _titulos(cliente, planilla_id) -> tuple:
+    """(hojas de celdas, hojas saltadas). Una hoja que no es GRID (gráfico, conector de datos) no tiene valores:
+    pedírselos da 400 y abortaría todo, así que se salta y se informa por nombre."""
     que = "al listar las hojas"
-    datos = cliente.get(URL_API + planilla_id + "?" + urlencode({"fields": "sheets.properties.title"}), que)
+    datos = cliente.get(URL_API + planilla_id + "?" + urlencode({"fields": "sheets.properties(title,sheetType)"}),
+                        que)
     hojas = datos.get("sheets") if isinstance(datos, dict) else None
     if not isinstance(hojas, list):
         raise ErrorDePlanilla(f"Google no entregó la lista de hojas {que}.")
-    titulos = []
+    titulos, saltadas = [], []
     for hoja in hojas:
-        titulo = (hoja.get("properties") or {}).get("title") if isinstance(hoja, dict) else None
+        propiedades = (hoja.get("properties") or {}) if isinstance(hoja, dict) else {}
+        titulo = propiedades.get("title")
         if not isinstance(titulo, str) or not titulo:
             raise ErrorDePlanilla(f"Google entregó una hoja sin título {que}.")
-        titulos.append(titulo)
-    return titulos
+        (titulos if propiedades.get("sheetType", "GRID") == "GRID" else saltadas).append(titulo)
+    return titulos, saltadas
 
 
 def _valores(cliente, planilla_id, hoja: str, fechas: str) -> list:
@@ -241,22 +271,36 @@ def _misma(a, b) -> bool:
     return type(a) is type(b) and a == b
 
 
+def _fecha_de_serie(hoja: str, fila: int, columna: int, serie) -> str:
+    try:
+        return (_EPOCA_SHEETS + timedelta(days=int(serie))).isoformat()
+    except (OverflowError, ValueError):
+        # El mensaje de Python trae el valor: se cambia por uno que solo nombra hoja, fila y columna.
+        raise ErrorDePlanilla(f"La hoja {hoja} trae en la fila {fila}, columna {columna}, una fecha que no se puede "
+                              "convertir.") from None
+
+
 def juntar_lecturas(hoja: str, serie: list, texto: list):
-    """(valores, fechas pasadas a AAAA-MM-DD, fecha-hora dejadas como serie). Ver la nota de fechas del módulo."""
+    """(valores, fechas pasadas a AAAA-MM-DD, fecha-hora dejadas como serie, celdas con formato de fecha fuera de
+    rango dejadas como número). Ver la nota de fechas del módulo y FECHA_MIN/FECHA_MAX."""
     cambio = ErrorDePlanilla(f"La hoja {hoja} cambió entre las dos lecturas: repite la exportación.")
     if len(serie) != len(texto):
         raise cambio
-    valores, dias, con_hora = [], 0, 0
-    for fila_s, fila_t in zip(serie, texto):
+    minimo, maximo = (FECHA_MIN - _EPOCA_SHEETS).days, (FECHA_MAX - _EPOCA_SHEETS).days
+    valores, dias, con_hora, fuera = [], 0, 0, 0
+    for numero_fila, (fila_s, fila_t) in enumerate(zip(serie, texto), start=1):
         if len(fila_s) != len(fila_t):
             raise cambio
         fila = []
-        for a, b in zip(fila_s, fila_t):
+        for numero_columna, (a, b) in enumerate(zip(fila_s, fila_t), start=1):
             if _misma(a, b):
                 fila.append(a)
             elif _es_numero(a) and isinstance(b, str):
-                if float(a).is_integer():
-                    fila.append((_EPOCA_SHEETS + timedelta(days=int(a))).isoformat())
+                if not (minimo <= a < maximo + 1):
+                    fila.append(a)
+                    fuera += 1
+                elif float(a).is_integer():
+                    fila.append(_fecha_de_serie(hoja, numero_fila, numero_columna, a))
                     dias += 1
                 else:
                     fila.append(a)
@@ -264,17 +308,22 @@ def juntar_lecturas(hoja: str, serie: list, texto: list):
             else:
                 raise cambio
         valores.append(fila)
-    return valores, dias, con_hora
+    return valores, dias, con_hora, fuera
 
 
 # --- Escritura ------------------------------------------------------------------------------------------------------
 
 def _archivo_seguro(nombre: str, indice: int, usados: set) -> str:
+    """El archivo de la hoja; si el nombre no sirve (o choca), `hoja-NNN.json` con el primer NNN libre. `usados` va
+    en minúsculas: el disco del Mac no distingue mayúsculas."""
     archivo = formato.archivo_de_hoja(nombre)
-    reservados = {formato.MANIFIESTO.lower(), formato.PROPIEDADES.lower()}
+    usados.update({formato.MANIFIESTO.lower(), formato.PROPIEDADES.lower()})
     if (Path(archivo).name != archivo or archivo.startswith(".") or "\\" in archivo or "\0" in archivo
-            or archivo.lower() in reservados or archivo.lower() in usados or len(archivo.encode()) > 200):
-        archivo = f"hoja-{indice:03d}.json"
+            or archivo.lower() in usados or len(archivo.encode()) > 200):
+        numero = indice
+        while f"hoja-{numero:03d}.json" in usados:
+            numero += 1
+        archivo = f"hoja-{numero:03d}.json"
     usados.add(archivo.lower())
     return archivo
 
@@ -310,48 +359,65 @@ def exportar(carpeta, planilla_id: str, ruta_credencial, transporte=None, espera
     transporte = transporte or transporte_por_defecto
     espera = espera or esperar
     zonas = zonas_prohibidas() if prohibidas is None else prohibidas
-    destino, la_crea = _preparar_destino(carpeta, zonas)
+    destino, hay_que_crearla = _preparar_destino(carpeta, zonas)
     credencial = leer_credencial(ruta_credencial, zonas)
     cliente = _Cliente(credencial, transporte, espera, reloj)
     escritos = []
+    la_cree = False   # solo si el os.mkdir de este proceso tuvo éxito: nunca se borra una carpeta ajena
     try:
-        if la_crea:
-            destino.mkdir(mode=0o700, parents=True)
-        os.chmod(destino, 0o700)
-        titulos = _titulos(cliente, planilla_id)
+        if hay_que_crearla:
+            try:
+                os.mkdir(destino, 0o700)   # sin parents: el padre debe existir (y ser privado)
+            except FileNotFoundError:
+                raise ErrorDePlanilla("La carpeta padre de la salida no existe: créala primero "
+                                      "(p. ej. ~/kaptus-data/tmp, con permisos 700).") from None
+            except FileExistsError:
+                raise ErrorDePlanilla("La carpeta de salida apareció mientras se preparaba (la creó otro): "
+                                      "no se usa ni se borra; usa una nueva.") from None
+            la_cree = True
+        os.chmod(destino, 0o700)   # antes de la primera escritura (el mkdir respeta la umask; el chmod no)
+        titulos, saltadas = _titulos(cliente, planilla_id)
         generado = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
         manifiesto = formato.manifiesto_nuevo("API de Google Sheets (cuenta de servicio, solo lectura)", generado)
-        lineas, usados, total_filas, total_dias, total_hora = [], set(), 0, 0, 0
+        lineas, usados = [], set()
+        total_filas = total_dias = total_hora = total_fuera = 0
         for indice, hoja in enumerate(titulos, start=1):
             serie = _valores(cliente, planilla_id, hoja, "SERIAL_NUMBER")
             texto = _valores(cliente, planilla_id, hoja, "FORMATTED_STRING")
-            valores, dias, con_hora = juntar_lecturas(hoja, serie, texto)
+            valores, dias, con_hora, fuera = juntar_lecturas(hoja, serie, texto)
             archivo = _archivo_seguro(hoja, indice, usados)
             escritos.append(archivo)
             _escribir(destino, archivo, formato.texto_de_hoja(hoja, valores))
             formato.anotar_hoja(manifiesto, hoja, archivo, valores)
             linea = f"{hoja}: {len(valores)} filas"
-            if dias or con_hora:
-                linea += f" ({dias} fechas pasadas a AAAA-MM-DD, {con_hora} fecha-hora dejadas como número de serie)"
+            if dias or con_hora or fuera:
+                linea += (f" ({dias} fechas pasadas a AAAA-MM-DD, {con_hora} fecha-hora dejadas como número de serie, "
+                          f"{fuera} celdas con formato de fecha fuera de rango, dejadas como número)")
             lineas.append(linea)
             total_filas += len(valores)
             total_dias += dias
             total_hora += con_hora
+            total_fuera += fuera
         escritos.append(formato.MANIFIESTO)
         _escribir(destino, formato.MANIFIESTO, formato.texto_de_manifiesto(manifiesto))
     except BaseException:
-        _deshacer(destino, la_crea, escritos)
+        _deshacer(destino, la_cree, escritos)
         raise
+    if saltadas:
+        lineas.append("Hojas saltadas (no son de celdas): " + ", ".join(saltadas))
     lineas.append(f"Total: {len(titulos)} hojas, {total_filas} filas (con las de encabezado); "
-                  f"{total_dias} fechas pasadas a AAAA-MM-DD, {total_hora} fecha-hora dejadas como número de serie.")
+                  f"{total_dias} fechas pasadas a AAAA-MM-DD, {total_hora} fecha-hora dejadas como número de serie, "
+                  f"{total_fuera} celdas con formato de fecha fuera de rango, dejadas como número.")
     lineas.append("PROPIEDADES.json no se escribe: la API de Sheets no entrega las Propiedades del script "
                   "(el ensayo las da por vacías).")
     return lineas
 
 
-def _deshacer(destino: Path, la_crea: bool, escritos: list) -> None:
-    """Borra lo que escribió este comando: la carpeta entera si la creó, o solo sus archivos si ya existía vacía."""
-    if la_crea:
+def _deshacer(destino: Path, la_cree: bool, escritos: list) -> None:
+    """Borra lo que escribió este comando: la carpeta entera si la creó este proceso, o solo sus archivos si ya
+    existía vacía. Un SIGKILL no pasa por aquí: por eso el guion borra la carpeta con `rm -rf` y lo comprueba
+    siempre, salga como salga."""
+    if la_cree:
         shutil.rmtree(destino, ignore_errors=True)
         return
     for archivo in escritos:

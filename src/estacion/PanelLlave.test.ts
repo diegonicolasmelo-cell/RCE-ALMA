@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { enlaceCelular, limpiarUrlExec } from "./PanelLlave";
+import { enlaceCelular, limpiarUrlExec, SITIO_PWA } from "./PanelLlave";
 
 const EXEC = "https://script.google.com/macros/s/AKfyc_ABC-123/exec";
 
@@ -18,6 +18,12 @@ describe("dirección /exec pegada desde la barra del navegador", () => {
   it("el enlace del celular lleva la /exec y la llave de la app", () => {
     expect(enlaceCelular("https://diegonicolasmelo-cell.github.io/RCE-ALMA/", EXEC, "LLAVE")).toBe(
       `https://diegonicolasmelo-cell.github.io/RCE-ALMA/#config?u=${encodeURIComponent(EXEC)}&a=LLAVE`
+    );
+  });
+  it("el sitio por defecto es la app en el servidor nuevo", () => {
+    expect(SITIO_PWA).toBe("https://kaptus.kaironda.com/app/");
+    expect(enlaceCelular(SITIO_PWA, EXEC, "LLAVE")).toBe(
+      `https://kaptus.kaironda.com/app/#config?u=${encodeURIComponent(EXEC)}&a=LLAVE`
     );
   });
 });

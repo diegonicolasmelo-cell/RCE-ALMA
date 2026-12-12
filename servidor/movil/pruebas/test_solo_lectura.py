@@ -25,7 +25,7 @@ def test_toda_accion_de_la_puerta_esta_clasificada():
     assert not (solo_lectura.MOVIL_LECTURAS & solo_lectura.MOVIL_ESCRITURAS)
     assert solo_lectura.MOVIL_LECTURAS | solo_lectura.MOVIL_ESCRITURAS == todas
     assert solo_lectura.MOVIL_LECTURAS == {"registrarLlaves", "registrarEstacion", "login", "definirPin", "historias",
-                                           "inventario"}
+                                           "inventario", "entradaHuella", "errorCelular"}
 
 
 @pytest.mark.parametrize("accion", ["accionNuevaDelCelular", "guardarAlgoNuevo", "", None])

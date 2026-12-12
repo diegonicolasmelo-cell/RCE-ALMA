@@ -1,0 +1,39 @@
+{
+  "nombre": "18_supervision_huella_error",
+  "hereda": "_comun",
+  "descripcion": "Supervisión (Enfermería) en solo lectura: sincronizar con un autor SUPERV… en episodios, controles, apk, eventos o paraRce se rechaza (SOLO_LECTURA, auditoría con la tabla), también antes que el médico; ingresoRce, egresoRce y altaEquipo de Supervisión; Supervisión lee la dotación. entradaHuella (ok, rut legado, no encontrado, vacío) y errorCelular (código, dígitos largos, recorte a 200, String de número/lista/objeto, sin detalle, no encontrado). Todo inventado.",
+  "siembra": {
+    "MOVIL_USUARIOS": [
+      { "correo": " Sofia.Superv@Inventado.Test ", "nombre": "Sofia Supervisora Ficticia", "turno": "", "rol": " supervision ", "museo": "", "tester": "" }
+    ]
+  },
+  "pasos": [
+    { "nota": "Supervisión no sube un episodio", "post": { "accion": "sincronizar", "token": "@app", "episodios": [{ "id": "ep-sup-1", "rutAutor": "sofia.superv@inventado.test" }] } },
+    { "nota": "ni un control (rutTitular con mayúsculas)", "post": { "accion": "sincronizar", "token": "@app", "controles": [{ "id": "c-sup-1", "rutTitular": " SOFIA.SUPERV@inventado.test" }] } },
+    { "nota": "ni un APK", "post": { "accion": "sincronizar", "token": "@app", "apk": [{ "id": "a-sup-1", "autor": "sofia.superv@inventado.test" }] } },
+    { "nota": "ni un evento, aunque el resto del lote sea de un kine", "post": { "accion": "sincronizar", "token": "@app", "controles": [{ "id": "c-kin-1", "rutAutor": "ana.prueba@inventado.test" }], "eventos": [{ "id": "e-sup-1", "autor": "sofia.superv@inventado.test", "tipo": "NOTA" }] } },
+    { "nota": "ni un ítem de paraRce", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [{ "id": "p-sup-1", "autor": "sofia.superv@inventado.test", "evento": "NOTA" }] } },
+    { "nota": "el orden de tablas: apk antes que eventos y paraRce", "post": { "accion": "sincronizar", "token": "@app", "paraRce": [{ "id": "p-sup-2", "autor": "sofia.superv@inventado.test" }], "eventos": [{ "id": "e-sup-2", "autor": "sofia.superv@inventado.test" }], "apk": [{ "id": "a-sup-2", "autor": "sofia.superv@inventado.test" }] } },
+    { "nota": "Supervisión se revisa antes que el médico", "post": { "accion": "sincronizar", "token": "@app", "episodios": [{ "id": "ep-med-1", "rutAutor": "carla.demo@inventado.test" }], "paraRce": [{ "id": "p-sup-3", "autor": "sofia.superv@inventado.test" }] } },
+    { "nota": "el rol que diga el pedido no cuenta", "post": { "accion": "sincronizar", "token": "@app", "rol": "KINE", "controles": [{ "id": "c-sup-2", "rutAutor": "sofia.superv@inventado.test", "rol": "KINE" }] } },
+    { "nota": "un kine sí sube", "post": { "accion": "sincronizar", "token": "@app", "controles": [{ "id": "c-kin-2", "rutAutor": "ana.prueba@inventado.test", "registradoEn": "2026-07-01T13:00:00.000Z" }] } },
+    { "nota": "ingresoRce de Supervisión", "post": { "accion": "ingresoRce", "token": "@app", "correo": "sofia.superv@inventado.test", "datos": { "cama": 7 } } },
+    { "nota": "egresoRce de Supervisión", "post": { "accion": "egresoRce", "token": "@app", "correo": "sofia.superv@inventado.test", "cama": 3, "pid": "pid-inventado-0003" } },
+    { "nota": "altaEquipo de Supervisión", "post": { "accion": "altaEquipo", "token": "@app", "correo": "sofia.superv@inventado.test", "nombre": "VM 99" } },
+    { "nota": "huella de un kine", "post": { "accion": "entradaHuella", "token": "@app", "correo": " ANA.Prueba@Inventado.TEST " } },
+    { "nota": "huella de Supervisión por el campo rut legado", "post": { "accion": "entradaHuella", "token": "@app", "rut": "sofia.superv@inventado.test" } },
+    { "nota": "huella de quien no está", "post": { "accion": "entradaHuella", "token": "@app", "correo": "nadie@inventado.test" } },
+    { "nota": "huella sin correo", "post": { "accion": "entradaHuella", "token": "@app" } },
+    { "nota": "huella con la llave de estación", "post": { "accion": "entradaHuella", "token": "@estacion", "correo": "ana.prueba@inventado.test" } },
+    { "nota": "error con un código", "post": { "accion": "errorCelular", "token": "@app", "correo": "ana.prueba@inventado.test", "detalle": "guardar_control: SIN_ESPACIO" } },
+    { "nota": "error con dígitos largos", "post": { "accion": "errorCelular", "token": "@app", "correo": "ana.prueba@inventado.test", "detalle": "rut 12345678 ficha 123456 corto 12345 tel +56912345678" } },
+    { "nota": "error largo: se recorta a 200", "post": { "accion": "errorCelular", "token": "@app", "correo": "bruno.ensayo@inventado.test", "detalle": "@largo:250" } },
+    { "nota": "error: 300 dígitos son un solo #", "post": { "accion": "errorCelular", "token": "@app", "correo": "bruno.ensayo@inventado.test", "detalle": "111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111" } },
+    { "nota": "error: detalle numérico", "post": { "accion": "errorCelular", "token": "@app", "rut": "carla.demo@inventado.test", "detalle": 1234567 } },
+    { "nota": "error: detalle lista", "post": { "accion": "errorCelular", "token": "@app", "correo": "carla.demo@inventado.test", "detalle": ["a", 1] } },
+    { "nota": "error: detalle objeto", "post": { "accion": "errorCelular", "token": "@app", "correo": "carla.demo@inventado.test", "detalle": { "x": 1 } } },
+    { "nota": "error: sin detalle", "post": { "accion": "errorCelular", "token": "@app", "correo": "sofia.superv@inventado.test" } },
+    { "nota": "error: detalle 0", "post": { "accion": "errorCelular", "token": "@app", "correo": "sofia.superv@inventado.test", "detalle": 0 } },
+    { "nota": "error de quien no está", "post": { "accion": "errorCelular", "token": "@app", "correo": "nadie@inventado.test", "detalle": "x" } }
+  ]
+}

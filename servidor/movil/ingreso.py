@@ -281,8 +281,9 @@ def definir_pin(cuerpo: dict, ahora: datetime, origen: str = "", exigir_temporal
 # ---------------------------------------------------------------------------
 
 def _autores_declarados(cuerpo: dict) -> set:
-    """Los correos con que el pedido dice firmar: `correo`, `rutAutor`, los autores de cada registro y de paraRce."""
-    autores = [cuerpo.get("correo"), cuerpo.get("rutAutor")]
+    """Los correos con que el pedido dice firmar: `correo`, `rut` (el campo legado que leen login, entradaHuella y
+    errorCelular como `correo || rut`), `rutAutor`, los autores de cada registro y de paraRce."""
+    autores = [cuerpo.get("correo"), cuerpo.get("rut"), cuerpo.get("rutAutor")]
     for tabla in ("episodios", "controles", "eventos", "apk", "paraRce"):
         filas = cuerpo.get(tabla)
         for f in filas if isinstance(filas, list) else []:
@@ -293,7 +294,7 @@ def _autores_declarados(cuerpo: dict) -> set:
 
 # Acciones que firman con el `correo` del cuerpo: con la sesión exigida, tiene que venir y ser el de la sesión.
 ACCIONES_CON_CORREO = ("ubicarEquipos", "ingresoRce", "egresoRce", "altaEquipo", "fichaEquipo", "misCamas",
-                       "guardarHistoria")
+                       "guardarHistoria", "entradaHuella", "errorCelular")
 
 
 def _falta_autor(cuerpo: dict) -> bool:

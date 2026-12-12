@@ -8,7 +8,7 @@ from django.conf import settings
 from rce.api import solo_lectura
 from rce.logica import js
 
-from . import accesos, acciones, dotacion, ingreso, llaves, registros
+from . import accesos, acciones, avisos, dotacion, ingreso, llaves, registros
 
 # Diferencias deliberadas con svc_movil.gs / webapp.gs (se copian a servidor/LEEME.md).
 DIFERENCIAS = (
@@ -50,6 +50,8 @@ DIFERENCIAS = (
     "OCUPADO_REINTENTAR. Hoy no hay límite.",
     "Con RCE_SOLO_LECTURA=1 (corte, diseño 7.1) las acciones que escriben responden OCUPADO_REINTENTAR sin escribir; "
     "login, definirPin y las lecturas siguen. Una sesión abierta en la pantalla del RCE no sirve en el celular.",
+    "Con MOVIL_EXIGIR_SESION, entradaHuella y errorCelular exigen `correo` y que sea el de la sesión (también un "
+    "`rut` declarado cuenta como autor): nadie anota en la auditoría a nombre de otro. Sin el ajuste, igual que hoy.",
 )
 
 _IDENTIDAD = ("guardarReferencia", "purgarReferencia")
@@ -76,6 +78,8 @@ def _acciones() -> dict:
         "purgarReferencia": lambda c, a, o: registros.purgar_referencia(c.get("episodioIds"), a),
         "login": ingreso.login,
         "definirPin": ingreso.definir_pin,
+        "entradaHuella": avisos.entrada_huella,
+        "errorCelular": avisos.error_celular,
         "registrarEstacion": lambda c, a, o: dict(REGISTRO_CERRADO),
         "sincronizar": lambda c, a, o: registros.sincronizar(c, a),
         "historias": lambda c, a, o: _con_registro("historias", c, a, o,

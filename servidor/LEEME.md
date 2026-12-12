@@ -1982,15 +1982,40 @@ cd servidor && .venv/bin/pytest -q movil/pruebas/test_meta7.py   # lo mismo que 
   `/movil/exec` y `POST /rce/api` con los dos corredores de paridad y compara en tres facetas: **lo que baja al
   teléfono** (respuestas de la puerta y bajada final), **lo que muestra el RCE** (respuestas de `/rce/api` y la vista
   de Kaptus por episodio y turno) y **lo guardado** (hojas y propiedades de datos). La pantalla entra como la
-  servida por Django (bloque 4a): sesión de pantalla solo en la cookie `rce_sesion`, CSRF de verdad, sin `token` en el
-  cuerpo; la prueba apaga `RCE_API_TOKEN_CUERPO` (como en producción) para que no lo tape.
-- Resultado hoy (10-dic-2026): **las tres facetas iguales, 0 diferencias declaradas.** Se compara con las reglas de
+  servida por Django (bloque 4a): sesión de pantalla solo en la cookie `rce_sesion` (abierta como la abre el ingreso,
+  `abrir_sesion(..., pantalla=True)`), CSRF de verdad, `X-RCE-Persona` con el correo de la pestaña (arreglo A4), sin
+  `token` en el cuerpo; la prueba apaga `RCE_API_TOKEN_CUERPO` (como en producción) para que no lo tape.
+- Resultado (10-dic-2026, develop `08bc2a1`): **las tres facetas iguales, 0 diferencias declaradas.** Se compara con las reglas de
   equivalencia ya documentadas de los bloques 1 y 2 (`movil/pruebas/paridad.py` y `rce/api/pruebas/paridad.py`:
   llaves en el `.env`, sesión en `login`, PIN en `Credencial`, ids al azar, filas ralas del simulador…; el informe
   las nombra) y una nueva, `config_espejo_del_simulador` (`movil/pruebas/meta7.py`).
 - Una diferencia deliberada del turno, si aparece, va en `servidor/paridad/meta7/diferencias.json` con `faceta`,
   `paso`, `ruta`, `motivo`, `leeme` (la sección de este archivo que la documenta) y `esperadoDjango`; el informe la
   lista aparte como «declarada», nunca como falla.
+
+#### Junta con develop `221955a` (#68–#87) y Diego 7.31 (11-dic-2026)
+- **Los 8 ERROR de `test_meta7.py`** venían de `rce.pantalla.sesion.marcar_de_pantalla`, que el arreglo Ingreso m4
+  (commit `e126831`) quitó: la sesión de pantalla nace ya marcada. El arnés de la meta 7 (`movil/pruebas/meta7.py`, vía
+  `rce/api/pruebas/paridad._token(..., pantalla=True)`) y `manage.py ensayo_corte` abren ahora la sesión con
+  `ingreso.abrir_sesion(correo, ahora, pantalla=True)`, como el ingreso con correo + PIN. Era también la FALLA 3 del
+  ensayo (el traslado no llegaba a correr la pantalla). No es un defecto de Django.
+- Los dos arneses mandan `X-RCE-Persona` (arreglo A4), como el adaptador: sin ella, la escritura de la pantalla en V1
+  respondía `PERSONA_DISTINTA` antes de llegar al solo lectura (era la FALLA V1). El pedido de pantalla de V1 trae
+  además el `patientId` de la cama (`@pidCama:3`), como lo completa el adaptador (arreglo A2).
+- **Grabación del turno: sigue en Diego `499358a`** y se regenera igual (comprobado). Re-grabada contra `0b22283`
+  (7.31), la faceta del RCE da IGUAL, pero el celular difiere en lo que Django aún no porta de 7.31 (PR D): `admin` en
+  la dotación y en MOVIL_USUARIOS, `residente` en `historias` y `reasignados` en `leer`. Eso no es una diferencia
+  deliberada, así que no se declara; la grabación queda en 499358a, como `paridad/movil`.
+- **Diferencias declaradas nuevas (14), en `paridad/meta7/diferencias_0b22283.json`:** lo que Django ya hace como
+  0b22283 y la grabación de 499358a no ve, con el valor exacto que da la grabación de 0b22283: AET_ACTIVA/UPOT_ACTIVO
+  en falso en las camas 4, 5 y 9 (restos del episodio) y la marca CORRECCIONES_JSON `{c:FECHA_INGRESO, f:CELULAR}` del
+  ingreso del celular en la 4; 7 en lo que muestra el RCE (paso 14, GET_TODAS_CAMAS) y 7 en lo guardado. Las mismas
+  que `paridad/movil/diferencias_0b22283.json` (sección «Diego 0b22283 (7.17-7.31)»). El archivo se borra al regrabar
+  el turno con el celular portado (PR D). `meta7.diferencias()` lee los dos archivos.
+- Cargador del celular (`scripts/movil-oraculo.cjs`): carga `svc_pautas.gs`, `svc_movil_unir.gs` y
+  `svc_solo_lectura.gs` solo si existen. Con 499358a no existen y el oráculo del celular no cambia (17/17 igual); con
+  0b22283, sin ellos `svc_movil.gs` caía en `pau_esRolPautas`/`movilReasignar_ is not defined` (la FALLA 0 del ensayo:
+  pasos 0, 4 y 5).
 
 ### Ensayo del corte y de la vuelta atrás (`scripts/ensayo-corte.cjs`)
 ```bash
@@ -2001,14 +2026,19 @@ node scripts/ensayo-corte.cjs            # código 1 si algún paso FALLA
 La copia inventada es el turno de la meta 7 hasta la historia de la 4, corrido en el Apps Script de Diego (Node);
 Django es `manage.py ensayo_corte <carpeta>` (lo llama el guion; se niega sin DEBUG, bases temporales y llaves de
 identidad de un solo uso que borra). La pantalla entra como la servida por Django (bloque 4a): sesión de pantalla solo
-en la cookie `rce_sesion`, con CSRF de verdad (cliente con `enforce_csrf_checks`); no usa `RCE_API_TOKEN_CUERPO`.
-Cada paso termina en OK, SUSTITUTO, PENDIENTE, FALTA o FALLA (resultado con 4a y 4b en develop, 11-dic-2026:
-OK 10 · SUSTITUTO 1 · FALTA 10):
+en la cookie `rce_sesion`, con CSRF de verdad (cliente con `enforce_csrf_checks`) y `X-RCE-Persona`; no usa
+`RCE_API_TOKEN_CUERPO`. Con Diego 7.31 (`RCE_KINE_DIR=~/Developer/rce-kine-0b22283`) el paso 2 usa el interruptor real
+de Diego (`svc_solo_lectura.gs`: `soloLecturaEncender()` en la hora H, `soloLecturaApagar()` en V4) y comprueba además
+que una escritura de la pantalla responde `SOLO_LECTURA`; con 499358a sigue el sustituto del candado. El paso 4 espera
+la dirección del host nuevo, `https://kaptus.kaironda.com/movil/exec`, y que sea la `DIRECCION_DJANGO` de la app (era
+`kaptus.ficli.nexsecure.cl`: la FALLA 4).
+Cada paso termina en OK, SUSTITUTO, PENDIENTE, FALTA o FALLA (resultado con develop `221955a` y Diego 7.31 `0b22283`,
+11-dic-2026: **OK 11 · FALTA 9 · 0 FALLA**; con 499358a: OK 10 · SUSTITUTO 1 · FALTA 10 · 0 FALLA):
 
 | Paso (7.1) | Qué comprueba | Hoy |
 |---|---|---|
 | 1 respaldo | respaldo de la copia, sha256, releído igual | OK |
-| 2 solo lectura del RCE | teléfono recibe OCUPADO_REINTENTAR, nada se escribe, la pantalla lee | SUSTITUTO: candado de Apps Script tomado |
+| 2 solo lectura del RCE | teléfono recibe OCUPADO_REINTENTAR, la pantalla no escribe (SOLO_LECTURA) y lee, nada se escribe | OK con 7.31 (interruptor de Diego); SUSTITUTO con 499358a (candado tomado) |
 | 3 traslado | exporta la copia (`rce-exportacion/1`), trasladar + comprobaciones LIMPIO + segunda carga sin cambios | OK |
 | 3c censo | GET_TODAS_CAMAS de Django = el del Apps Script | OK |
 | 4 servidor.json | el del corte (`usar: django`) y el de hoy, con el validador real de la app | OK |
@@ -2019,8 +2049,8 @@ OK 10 · SUSTITUTO 1 · FALTA 10):
 | V6 | la planilla conserva todo lo de antes del corte | OK |
 
 **Lo que exige a Diego, al hosting, a datos reales o una pieza por construir (FALTA; no se simula como hecho):**
-1. **Diego:** interruptor de solo lectura en el Apps Script (pantalla, `svc_movil.gs`, `svc_kaptus.gs`) que responda
-   OCUPADO_REINTENTAR a los teléfonos: no existe en `499358a` (el SOLO_LECTURA de `svc_movil.gs` es solo para médicos).
+1. ~~**Diego:** interruptor de solo lectura en el Apps Script~~: **llegó en 7.31** (`svc_solo_lectura.gs`; el ensayo lo
+   usa en el paso 2 con `0b22283`). Queda que la implementación que corre en producción sea 7.31 el día del corte.
 2. **Diego:** la versión del Apps Script que redirige los PC a Django (6.10), y la copia de Google de la planilla el día anterior.
 3. **Hosting:** respaldo de la base antes del corte (guion de `servidor/despliegue`); las tres corridas de traslado sobre
    copias reales en `ficli_rce_ensayo` (etapa 2).

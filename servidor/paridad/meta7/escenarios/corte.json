@@ -7,7 +7,8 @@
     "reloj": { "fecha": "2026-07-01", "hora": "10:35" },
     "telefono": { "accion": "sincronizar", "token": "@app",
       "paraRce": [ { "id": "ctl-corte-0001", "tipo": "CONTROL", "cama": 3, "pid": "pid-inventado-0003", "horaToma": "2026-07-01 10:34", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 101 } } ] },
-    "lectura": { "api": "GET_TODAS_CAMAS", "token": "tok-ana", "datos": {} }
+    "lectura": { "api": "GET_TODAS_CAMAS", "token": "tok-ana", "datos": {} },
+    "pantalla": { "api": "GUARDAR_HISTORIA_ENTREGA", "token": "tok-ana", "datos": { "idCama": "3", "texto": "Texto inventado durante el solo lectura." } }
   },
   "trasCorte": {
     "reloj": { "fecha": "2026-07-01", "hora": "10:45" },
@@ -21,7 +22,7 @@
     "reloj": { "fecha": "2026-07-01", "hora": "10:55" },
     "telefono": { "accion": "sincronizar", "token": "@app",
       "paraRce": [ { "id": "ctl-corte-0003", "tipo": "CONTROL", "cama": 3, "pid": "pid-inventado-0003", "horaToma": "2026-07-01 10:54", "autor": "ana.prueba@inventado.test", "datos": { "KAP_FC": 96 } } ] },
-    "pantalla": { "api": "GUARDAR_HISTORIA_ENTREGA", "datos": { "idCama": "3", "texto": "Texto inventado durante la vuelta atrás." } }
+    "pantalla": { "api": "GUARDAR_HISTORIA_ENTREGA", "datos": { "idCama": "3", "patientId": "@pidCama:3", "texto": "Texto inventado durante la vuelta atrás." } }
   },
   "vueltaAtras": { "reloj": { "fecha": "2026-07-01", "hora": "11:05" } }
 }

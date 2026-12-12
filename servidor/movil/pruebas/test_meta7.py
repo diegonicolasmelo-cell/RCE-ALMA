@@ -72,11 +72,14 @@ def test_una_diferencia_declarada_se_lista_aparte_y_solo_con_el_valor_que_debe_d
     final["hojas"]["KAPTUS_CONTROLES"][0]["KAP_FC"] = "otro"
     declarada = {"faceta": "guardado", "paso": "final", "ruta": "hojas.KAPTUS_CONTROLES[0].KAP_FC",
                  "motivo": "prueba", "leeme": "sección de prueba", "esperadoDjango": "otro"}
-    lista = meta7.comparar(esc, grab, obtenidas, final, [declarada])
-    assert not meta7.fallas(lista) and [d["declarada"] for d in lista] == ["prueba"]
+    # Las del repo (hoy, las de 0b22283) siguen valiendo; la de prueba se suma y es la única sobre KAPTUS_CONTROLES.
+    declaradas = meta7.diferencias() + [declarada]
+    lista = meta7.comparar(esc, grab, obtenidas, final, declaradas)
+    assert not meta7.fallas(lista)
+    assert [d["declarada"] for d in lista if d["ruta"].startswith("hojas.KAPTUS_CONTROLES")] == ["prueba"]
     assert any("declarada" in linea and "LEEME: sección de prueba" in linea for linea in meta7.informe(lista, esc))
     final["hojas"]["KAPTUS_CONTROLES"][0]["KAP_FC"] = "otro más"
-    assert meta7.fallas(meta7.comparar(esc, grab, obtenidas, final, [declarada]))
+    assert meta7.fallas(meta7.comparar(esc, grab, obtenidas, final, declaradas))
 
 
 def test_toda_diferencia_declarada_trae_faceta_motivo_seccion_y_valor():

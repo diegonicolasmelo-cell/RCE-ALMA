@@ -160,24 +160,38 @@ function main() {
     anotar("1b", "Respaldo real: copia de Google de la planilla y respaldo de la base del hosting", "FALTA",
       "lo hacen Diego (copia de la planilla) y el guion de respaldo del hosting (servidor/despliegue): no se simula aquí");
 
-    // 2. Hora H: solo lectura del RCE.
+    // 2. Hora H: solo lectura del RCE. Desde Diego 7.31 existe el interruptor (svc_solo_lectura.gs, Propiedades del
+    // script): se enciende como el día del corte (soloLecturaEncender, desde el editor) y se apaga en V4. En 499358a no
+    // existe y se sustituye por el candado tomado (el código real de Diego responde OCUPADO_REINTENTAR).
     O.fijarReloj(corte.soloLecturaRce.reloj);
+    const interruptor = typeof global.rceSoloLectura === "function" && typeof global.soloLecturaEncender === "function";
     callar();
+    if (interruptor) global.soloLecturaEncender();
     const antes = JSON.stringify(estadoPlanilla(ctx));
     const fallas = Array.from({ length: 200 }, (_, i) => i + 1);
-    const rTel = G.pasoAppsScript({ post: corte.soloLecturaRce.telefono, candadoFalla: fallas }, ctx);
+    const rTel = G.pasoAppsScript(interruptor ? { post: corte.soloLecturaRce.telefono }
+      : { post: corte.soloLecturaRce.telefono, candadoFalla: fallas }, ctx);
+    const rPan = interruptor ? G.pasoAppsScript(corte.soloLecturaRce.pantalla, ctx) : null;
     const despues = JSON.stringify(estadoPlanilla(ctx));
     const rLect = G.pasoAppsScript(corte.soloLecturaRce.lectura, ctx);
     hablar();
     const cola = respuestaDice(rTel, "OCUPADO_REINTENTAR") ? O.sustituir(corte.soloLecturaRce.telefono.paraRce, ctx) : [];
     const sinEscribir = antes === despues;
-    anotar("2", "Solo lectura del RCE: el teléfono recibe OCUPADO_REINTENTAR, nada se escribe, la pantalla sigue leyendo",
-      respuestaDice(rTel, "OCUPADO_REINTENTAR") && sinEscribir && rLect.ok ? "SUSTITUTO" : "FALLA",
-      [`sustituto local: el candado de Apps Script tomado (código real de Diego) → teléfono ${JSON.stringify(rTel).slice(0, 80)}`,
-        `planilla sin cambios: ${sinEscribir ? "sí" : "NO"} · GET_TODAS_CAMAS ok: ${rLect.ok === true} · cola del teléfono: ${cola.length} registro(s)`,
-        "la app deja el registro en su cola y reintenta (bloque 5, src/datos/sync.ts; probado con la e2e contra Django)"]);
-    anotar("2b", "Interruptor de solo lectura del Apps Script (pantalla, svc_movil.gs y svc_kaptus.gs)", "FALTA",
-      "Diego: no existe en RCE-KINE 499358a (SOLO_LECTURA de svc_movil.gs es solo para el rol médico). Debe responder OCUPADO_REINTENTAR a los teléfonos");
+    const base = respuestaDice(rTel, "OCUPADO_REINTENTAR") && sinEscribir && rLect.ok;
+    const comunes = [`planilla sin cambios: ${sinEscribir ? "sí" : "NO"} · GET_TODAS_CAMAS ok: ${rLect.ok === true} · cola del teléfono: ${cola.length} registro(s)`,
+      "la app deja el registro en su cola y reintenta (bloque 5, src/datos/sync.ts; probado con la e2e contra Django)"];
+    if (interruptor) {
+      anotar("2", "Solo lectura del RCE: el teléfono recibe OCUPADO_REINTENTAR, nada se escribe, la pantalla sigue leyendo",
+        base && respuestaDice(rPan, "SOLO_LECTURA") ? "OK" : "FALLA",
+        [`interruptor de Diego (svc_solo_lectura.gs, RCE-KINE ${O.commitKine().slice(0, 7)}) encendido → teléfono ${JSON.stringify(rTel).slice(0, 80)}; ` +
+          `pantalla ${corte.soloLecturaRce.pantalla.api} → ${JSON.stringify(rPan && { ok: rPan.ok, codigo: rPan.codigo })}`].concat(comunes));
+    } else {
+      anotar("2", "Solo lectura del RCE: el teléfono recibe OCUPADO_REINTENTAR, nada se escribe, la pantalla sigue leyendo",
+        base ? "SUSTITUTO" : "FALLA",
+        [`sustituto local: el candado de Apps Script tomado (código real de Diego) → teléfono ${JSON.stringify(rTel).slice(0, 80)}`].concat(comunes));
+      anotar("2b", "Interruptor de solo lectura del Apps Script (pantalla, svc_movil.gs y svc_kaptus.gs)", "FALTA",
+        `Diego: no existe en RCE-KINE ${O.commitKine().slice(0, 7)} (llega en 7.31, svc_solo_lectura.gs). Debe responder OCUPADO_REINTENTAR a los teléfonos`);
+    }
 
     // 3. Traslado final y comprobaciones (Django).
     const exp = exportar(ctx, path.join(tmp, "exportacion"));
@@ -206,7 +220,9 @@ function main() {
     } else {
       const a = V.validarServidorJson(publicado), b = V.validarServidorJson(delCorte);
       const okA = a.ok && a.eleccion.tipo === "enlace";
-      const okB = b.ok && b.eleccion.tipo === "direccion" && b.eleccion.url === "https://kaptus.ficli.nexsecure.cl/movil/exec";
+      // Host propio de Kaptus desde el 11-dic-2026 (PR #83/#85); la misma dirección que fija la app (DIRECCION_DJANGO).
+      const DJANGO_URL = "https://kaptus.kaironda.com/movil/exec";
+      const okB = b.ok && b.eleccion.tipo === "direccion" && b.eleccion.url === DJANGO_URL && V.DIRECCION_DJANGO === DJANGO_URL;
       anotar("4", "servidor.json → django (el PR del corte), revisado con el validador real de la app", okA && okB ? "OK" : "FALLA",
         [`hoy (public/servidor.json): ${JSON.stringify(a.ok ? a.eleccion : a)}`, `el del corte: ${JSON.stringify(b.ok ? b.eleccion : b)}`,
           "el PR que lo cambia y su publicación en GitHub Pages son del día del corte: no se hacen aquí"]);
@@ -231,6 +247,7 @@ function main() {
     }
     // Apagar el solo lectura del RCE: el teléfono vacía su cola en el Apps Script.
     callar();
+    if (interruptor) global.soloLecturaApagar();   // desde el editor, como el día del corte (svc_solo_lectura.gs)
     const colaVuelta = django.colaTelefono || [];
     const rVuelta = colaVuelta.length ? G.pasoAppsScript({ post: { accion: "sincronizar", token: "@app", paraRce: colaVuelta } }, ctx) : null;
     hablar();

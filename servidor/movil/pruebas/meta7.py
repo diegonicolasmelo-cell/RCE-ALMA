@@ -46,8 +46,15 @@ def cargar() -> tuple:
 
 
 def diferencias() -> list:
-    archivo = CARPETA / "diferencias.json"
-    return json.loads(archivo.read_text(encoding="utf-8")).get(ESCENARIO, []) if archivo.exists() else []
+    """Las de `diferencias.json` más las de `diferencias_0b22283.json`: lo que Django ya hace como Diego 0b22283 (7.31)
+    y esta grabación, de 499358a, no ve. La grabación sigue en 499358a porque el celular de Django sigue en 499358a
+    (como `paridad/movil`); ese archivo se borra al regrabar el turno con el celular portado a 0b22283 (PR D)."""
+    salida = []
+    for nombre in ("diferencias.json", "diferencias_0b22283.json"):
+        archivo = CARPETA / nombre
+        if archivo.exists():
+            salida += json.loads(archivo.read_text(encoding="utf-8")).get(ESCENARIO, [])
+    return salida
 
 
 @contextmanager
@@ -71,24 +78,28 @@ def sembrar(ctx) -> None:
 def pantalla(paso: dict, ctx, cliente_pantalla) -> dict:
     """Un paso de la pantalla como la sirve Django (bloque 4a): la sesión de la persona SOLO en la cookie `rce_sesion`
     (regla token_google_es_sesion: el token de Google inventado que el oráculo acepta = una sesión de pantalla abierta en
-    el mismo paso), con CSRF de verdad (cliente con `enforce_csrf_checks`) y sin `token` en el cuerpo. No depende de
-    RCE_API_TOKEN_CUERPO (apagado por defecto)."""
+    el mismo paso), con CSRF de verdad (cliente con `enforce_csrf_checks`), `X-RCE-Persona` (arreglo A4) y sin `token` en el cuerpo. No
+    depende de RCE_API_TOKEN_CUERPO (apagado por defecto)."""
+    from urllib.parse import quote
+
     from django.middleware.csrf import _get_new_csrf_string
 
     from rce.logica import js
     from rce.pantalla import sesion as sesion_pantalla
     if paso.get("reloj"):
         ctx.reloj.update(paso["reloj"])
-    token = p2._token(paso, ctx)
+    token = p2._token(paso, ctx, pantalla=True)
     if not isinstance(token, str) or token == paso.get("token"):
         raise ValueError("meta7: el turno solo usa tokens que el oráculo acepta")
-    sesion_pantalla.marcar_de_pantalla(token, ctx.ahora())
     csrf = _get_new_csrf_string()
     cliente_pantalla.cookies[sesion_pantalla.COOKIE] = token
     cliente_pantalla.cookies["csrftoken"] = csrf
     cuerpo = {"accion": paso["api"], "datos": p1.sustituir(paso.get("datos", {}), ctx)}
+    # Como el adaptador de la pantalla (arreglo A4): quién cree tener la pestaña, con encodeURIComponent.
+    correo = js.texto(ctx.esc["tokens"][paso["token"]]["email"]).lower()
     return cliente_pantalla.post("/rce/api", data=js.stringify(cuerpo), content_type="text/plain;charset=utf-8",
-                                 HTTP_X_CSRFTOKEN=csrf, HTTP_ORIGIN="http://testserver", HTTP_X_RCE_USO="1").json()
+                                 HTTP_X_CSRFTOKEN=csrf, HTTP_ORIGIN="http://testserver", HTTP_X_RCE_USO="1",
+                                 HTTP_X_RCE_PERSONA=quote(correo, safe="")).json()
 
 
 def ejecutar(ctx, cliente) -> list:

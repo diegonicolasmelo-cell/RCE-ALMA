@@ -68,21 +68,24 @@ class _Ensayo:
     def pantalla(self, accion: str, datos: dict) -> dict:
         """Como la pantalla servida por Django (bloque 4a): sesión de pantalla SOLO en la cookie `rce_sesion`, con CSRF
         de verdad (cliente con `enforce_csrf_checks`, cookie `csrftoken` + cabecera + Origin) y nada en el cuerpo.
-        Cada pedido abre su sesión, como quien entra con correo + PIN (el PIN no se prueba aquí: lo cubre 4a)."""
+        Cada pedido abre su sesión, como quien entra con correo + PIN (el PIN no se prueba aquí: lo cubre 4a), y manda
+        `X-RCE-Persona` con ese correo, como el adaptador (arreglo A4: sin ella una escritura se rechaza)."""
+        from urllib.parse import quote
+
         from django.middleware.csrf import _get_new_csrf_string
 
         from movil import ingreso
         from rce.logica import js
         from rce.pantalla import sesion as sesion_pantalla
-        token, _ = ingreso.abrir_sesion(self.datos["correoRce"], self.ahora)
-        sesion_pantalla.marcar_de_pantalla(token, self.ahora)
+        token, _ = ingreso.abrir_sesion(self.datos["correoRce"], self.ahora, pantalla=True)
         csrf = _get_new_csrf_string()
         self.pantalla_cliente.cookies[sesion_pantalla.COOKIE] = token
         self.pantalla_cliente.cookies["csrftoken"] = csrf
         cuerpo = {"accion": accion, "datos": self.sustituir(datos)}
+        # Como el adaptador de la pantalla (arreglo A4): quién cree tener la pestaña, con encodeURIComponent.
         return self.pantalla_cliente.post("/rce/api", data=js.stringify(cuerpo), content_type="text/plain;charset=utf-8",
-                                          HTTP_X_CSRFTOKEN=csrf, HTTP_ORIGIN="http://testserver",
-                                          HTTP_X_RCE_USO="1").json()
+                                          HTTP_X_CSRFTOKEN=csrf, HTTP_ORIGIN="http://testserver", HTTP_X_RCE_USO="1",
+                                          HTTP_X_RCE_PERSONA=quote(self.datos["correoRce"], safe="")).json()
 
     @staticmethod
     def filas_por_hoja() -> dict:

@@ -1,0 +1,243 @@
+{
+ "nombre": "21_ajuste_rce",
+ "hereda": "_comun",
+ "descripcion": "AJUSTE_RCE (svc_movil.gs l. 1367-1398, RCE-KINE 0b22283): lo editado por Coordinación en el PC baja a los teléfonos al leer. Control anulado y restaurado (el episodio sale de MOVIL_CONTROLES; registradoEn = hora del RCE + j ms), evento restaurado, valores corregidos (objeto), valores ilegibles o que no son objeto (se omiten), valores «{}», anulación de evento por la vía de siempre (ANULACION_EVENTO), control que no está en el celular, hora inválida e id que está en eventos y controles (manda el episodio del evento). Todo inventado.",
+ "siembra": {
+  "MOVIL_CONTROLES": [
+   {
+    "registro": {
+     "id": "ctl-aj-0001",
+     "episodioId": "ep-aj-0001",
+     "registradoEn": "2026-07-01T13:00:00.000Z",
+     "datos": {
+      "KAP_FC": 90
+     }
+    }
+   },
+   {
+    "registro": {
+     "id": "ctl-aj-0002",
+     "episodioId": "ep-aj-0001",
+     "registradoEn": "2026-07-01T13:10:00.000Z",
+     "datos": {
+      "KAP_FC": 180
+     }
+    }
+   },
+   {
+    "registro": {
+     "id": "ctl-aj-0003",
+     "episodioId": "ep-aj-0001",
+     "registradoEn": "2026-07-01T13:20:00.000Z"
+    }
+   },
+   {
+    "registro": {
+     "id": "ev-aj-0003",
+     "episodioId": "ep-aj-otro",
+     "registradoEn": "2026-07-01T12:50:00.000Z"
+    }
+   }
+  ],
+  "MOVIL_EVENTOS": [
+   {
+    "registro": {
+     "id": "ev-aj-0001",
+     "episodioId": "ep-aj-0001",
+     "registradoEn": "2026-07-01T12:30:00.000Z",
+     "tipo": "PRONO"
+    }
+   },
+   {
+    "registro": {
+     "id": "ev-aj-0002",
+     "episodioId": "ep-aj-0001",
+     "registradoEn": "2026-07-01T12:45:00.000Z",
+     "tipo": "KTM"
+    }
+   },
+   {
+    "registro": {
+     "id": "ev-aj-0003",
+     "episodioId": "ep-aj-0001",
+     "registradoEn": "2026-07-01T12:50:00.000Z",
+     "tipo": "NOTA"
+    }
+   }
+  ],
+  "KAPTUS_EVENTOS": [
+   {
+    "ID_EVENTO": "corr-aj-0001",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-0003",
+    "FECHA": "2026-07-01",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-07-01-Dia",
+    "HORA": "2026-07-01 09:00",
+    "CODIGO": "CORRECCION",
+    "FIRMA": "ZZQ",
+    "ESTADO": "anulado",
+    "DATOS_JSON": "{\"corrige\":\"ctl-aj-0001\",\"objeto\":\"control\",\"anula\":true,\"en\":\"2026-07-01 09:00\",\"motivo\":\"Duplicado\",\"origen\":\"RCE\"}",
+    "RECIBIDO_EN": "2026-07-01 09:40:00"
+   },
+   {
+    "ID_EVENTO": "corr-aj-0002",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-0003",
+    "FECHA": "2026-07-01",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-07-01-Dia",
+    "HORA": "2026-07-01 09:00",
+    "CODIGO": "CORRECCION",
+    "FIRMA": "ZZQ",
+    "ESTADO": "anulado",
+    "DATOS_JSON": "{\"corrige\":\"ctl-aj-0001\",\"objeto\":\"control\",\"restaura\":true,\"en\":\"2026-07-01 09:00\",\"motivo\":\"Restaurado\",\"origen\":\"RCE\"}",
+    "RECIBIDO_EN": "2026-07-01 09:41:00"
+   },
+   {
+    "ID_EVENTO": "corr-aj-0003",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-0003",
+    "FECHA": "2026-07-01",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-07-01-Dia",
+    "HORA": "2026-07-01 08:30",
+    "CODIGO": "CORRECCION",
+    "FIRMA": "ZZQ",
+    "ESTADO": "anulado",
+    "DATOS_JSON": "{\"corrige\":\"ev-aj-0001\",\"objeto\":\"evento\",\"restaura\":true,\"en\":\"2026-07-01 08:30\",\"motivo\":\"Restaurado\",\"origen\":\"RCE\"}",
+    "RECIBIDO_EN": "2026-07-01 09:42:00"
+   },
+   {
+    "ID_EVENTO": "corr-aj-0004",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-0003",
+    "FECHA": "2026-07-01",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-07-01-Dia",
+    "HORA": "2026-07-01 09:10",
+    "CODIGO": "CORRECCION",
+    "FIRMA": "ZZQ",
+    "ESTADO": "anulado",
+    "DATOS_JSON": "{\"corrige\":\"ctl-aj-0002\",\"objeto\":\"control\",\"valores\":\"{\\\"KAP_FC\\\":88,\\\"VENT_PEEP\\\":8}\",\"antes\":\"{\\\"KAP_FC\\\":180}\",\"en\":\"2026-07-01 09:10\",\"motivo\":\"Corrección de valor\",\"origen\":\"RCE\"}",
+    "RECIBIDO_EN": "2026-07-01 09:43:00"
+   },
+   {
+    "ID_EVENTO": "corr-aj-0005",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-0003",
+    "FECHA": "2026-07-01",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-07-01-Dia",
+    "HORA": "2026-07-01 09:10",
+    "CODIGO": "CORRECCION",
+    "FIRMA": "ZZQ",
+    "ESTADO": "anulado",
+    "DATOS_JSON": "{\"corrige\":\"ctl-aj-0002\",\"objeto\":\"control\",\"valores\":\"{roto\",\"en\":\"2026-07-01 09:10\",\"motivo\":\"Corrección de valor\",\"origen\":\"RCE\"}",
+    "RECIBIDO_EN": "2026-07-01 09:44:00"
+   },
+   {
+    "ID_EVENTO": "corr-aj-0006",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-0003",
+    "FECHA": "2026-07-01",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-07-01-Dia",
+    "HORA": "2026-07-01 09:10",
+    "CODIGO": "CORRECCION",
+    "FIRMA": "ZZQ",
+    "ESTADO": "anulado",
+    "DATOS_JSON": "{\"corrige\":\"ctl-aj-0002\",\"objeto\":\"control\",\"valores\":\"123\",\"en\":\"2026-07-01 09:10\",\"motivo\":\"Corrección de valor\",\"origen\":\"RCE\"}",
+    "RECIBIDO_EN": "2026-07-01 09:45:00"
+   },
+   {
+    "ID_EVENTO": "corr-aj-0007",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-0003",
+    "FECHA": "2026-07-01",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-07-01-Dia",
+    "HORA": "2026-07-01 08:45",
+    "CODIGO": "CORRECCION",
+    "FIRMA": "ZZQ",
+    "ESTADO": "anulado",
+    "DATOS_JSON": "{\"corrige\":\"ev-aj-0002\",\"anula\":true,\"en\":\"2026-07-01 08:45\",\"motivo\":\"Paciente equivocado\",\"origen\":\"RCE\"}",
+    "RECIBIDO_EN": "2026-07-01 09:46:00"
+   },
+   {
+    "ID_EVENTO": "corr-aj-0008",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-0003",
+    "FECHA": "2026-07-01",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-07-01-Dia",
+    "HORA": "2026-07-01 09:20",
+    "CODIGO": "CORRECCION",
+    "FIRMA": "ZZQ",
+    "ESTADO": "anulado",
+    "DATOS_JSON": "{\"corrige\":\"ctl-aj-0009\",\"objeto\":\"control\",\"anula\":true,\"en\":\"2026-07-01 09:20\",\"motivo\":\"No está en el celular\",\"origen\":\"RCE\"}",
+    "RECIBIDO_EN": "2026-07-01 09:47:00"
+   },
+   {
+    "ID_EVENTO": "corr-aj-0009",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-0003",
+    "FECHA": "2026-07-01",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-07-01-Dia",
+    "HORA": "9:20",
+    "CODIGO": "CORRECCION",
+    "FIRMA": "ZZQ",
+    "ESTADO": "anulado",
+    "DATOS_JSON": "{\"corrige\":\"ctl-aj-0003\",\"objeto\":\"control\",\"anula\":true,\"en\":\"9:20\",\"motivo\":\"Hora rara\",\"origen\":\"RCE\"}",
+    "RECIBIDO_EN": "2026-07-01 09:48:00"
+   },
+   {
+    "ID_EVENTO": "corr-aj-0010",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-0003",
+    "FECHA": "2026-07-01",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-07-01-Dia",
+    "HORA": "2026-07-01 08:30",
+    "CODIGO": "CORRECCION",
+    "FIRMA": "ZZQ",
+    "ESTADO": "anulado",
+    "DATOS_JSON": "{\"corrige\":\"ev-aj-0001\",\"objeto\":\"evento\",\"valores\":\"{}\",\"en\":\"2026-07-01 08:30\",\"motivo\":\"Valores vacíos\",\"origen\":\"RCE\"}",
+    "RECIBIDO_EN": "2026-07-01 09:49:00"
+   },
+   {
+    "ID_EVENTO": "corr-aj-0011",
+    "ID_CAMA": "3",
+    "PATIENT_ID": "pid-inventado-0003",
+    "FECHA": "2026-07-01",
+    "TURNO": "Dia",
+    "TURNO_KEY": "2026-07-01-Dia",
+    "HORA": "2026-07-01 08:50",
+    "CODIGO": "CORRECCION",
+    "FIRMA": "ZZQ",
+    "ESTADO": "anulado",
+    "DATOS_JSON": "{\"corrige\":\"ev-aj-0003\",\"objeto\":\"control\",\"anula\":true,\"en\":\"2026-07-01 08:50\",\"motivo\":\"Id en eventos y controles: manda el evento\",\"origen\":\"RCE\"}",
+    "RECIBIDO_EN": "2026-07-01 09:50:00"
+   }
+  ]
+ },
+ "pasos": [
+  {
+   "nota": "lectura completa: trae los ajustes del RCE y los agrega a MOVIL_EVENTOS",
+   "get": {
+    "token": "@app"
+   }
+  },
+  {
+   "nota": "pasado el minuto: el cursor «<» vuelve a traer el último, que se descarta por id",
+   "reloj": {
+    "hora": "10:01:30"
+   },
+   "get": {
+    "token": "@app",
+    "desde": "2026-07-01T13:59:00.000Z"
+   }
+  }
+ ]
+}

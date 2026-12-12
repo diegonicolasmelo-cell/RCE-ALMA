@@ -117,8 +117,20 @@ def censo(camas_pedidas) -> list:
             "talla": _num(c["TALLA_CM"]) or None,
             "edad": edad if edad is not None and 0 <= edad <= 120 else None,
             "filtros": {"hme": dia(c["DISP_HME_FECHA"]), "tc": dia(c["DISP_TC_FECHA"]), "hepa": dia(c["DISP_HEPA_FECHA"])},
+            # 6-dic-2026 (svc_kaptus.gs l. 1131-1132, 0b22283): residente a cargo de ESTE episodio (R1, R2…), para
+            # ordenar las tarjetas del médico. Vacío si no hay o no tiene esa forma.
+            "residente": _residente(c["RESIDENTE"]),
         })
     return out
+
+
+_RE_RESIDENTE = re.compile(r"R[0-9]{1,2}")
+
+
+def _residente(x) -> str:
+    """`/^R\\d{1,2}$/.test(String(c.RESIDENTE || '').trim().toUpperCase())` → ese texto, o ""."""
+    r = js.recortar(s(x)).upper()
+    return r if _RE_RESIDENTE.fullmatch(r) else ""
 
 
 def _interruptor(clave: str, por_defecto: str) -> bool:
@@ -612,8 +624,10 @@ def correcciones_eventos(cuerpo, *, ahora) -> dict:
         rec = s(f["RECIBIDO_EN"])
         if d.get("origen") != "RCE" or (desde and js.menor(rec, desde)):
             continue
+        # 8-dic-2026 (modo edición, svc_kaptus.gs l. 613-615): también controles, restauraciones y valores corregidos.
         out.append({"id": js.texto(f["ID_EVENTO"]), "corrige": s(d.get("corrige")), "en": s(d.get("en")),
                     "anula": d.get("anula") is True, "motivo": s(d.get("motivo")), "firma": s(f["FIRMA"]),
-                    "recibido": rec})
+                    "recibido": rec, "objeto": js.texto(js.o(d.get("objeto"), "evento")),
+                    "restaura": d.get("restaura") is True, "valores": s(d.get("valores")), "antes": s(d.get("antes"))})
     out.sort(key=lambda x: x["recibido"])
     return {"ok": True, "correcciones": out[:100]}

@@ -60,7 +60,7 @@ def test_historias_sin_fila_en_config_no_manda_nombres_ni_rut():
     assert r["censo"][0] == {"cama": 3, "ocupada": True, "pid": "pid-inventado-0003", "ingreso": "2026-06-28 15:00",
                              "va": "TOT", "calibre": "7.5", "cm": "22", "vaDesde": "2026-06-28 15:00", "tqtTipo": "",
                              "vaPrevDias": 0, "tsDatosVa": "", "metas": None, "tsMetas": "", "sexo": "M", "talla": 170,
-                             "edad": 64, "filtros": {"hme": "", "tc": "", "hepa": ""}}
+                             "edad": 64, "filtros": {"hme": "", "tc": "", "hepa": ""}, "residente": ""}
     assert audit() == [("KAPTUS_HISTORIAS", "1 historias leídas (4 camas pedidas)")]
 
 
@@ -234,13 +234,31 @@ def test_correcciones_eventos():
                                          "ESTADO": "anulado", "DATOS_JSON": json.dumps(datos), "RECIBIDO_EN": rec})
     repo.insertar("KAPTUS_EVENTOS", {"ID_EVENTO": "roto", "CODIGO": "CORRECCION", "DATOS_JSON": "{roto"})
     r = ka.correcciones_eventos({"desde": ""}, ahora=AHORA)
+    sin_edicion = {"objeto": "evento", "restaura": False, "valores": "", "antes": ""}  # campos del modo edición (0b22283)
     assert r["correcciones"] == [
         {"id": "corr-1", "corrige": "ev-1", "en": "2026-07-01 09:30", "anula": True, "motivo": "", "firma": "APF",
-         "recibido": "2026-07-01 10:00:00"},
+         "recibido": "2026-07-01 10:00:00", **sin_edicion},
         {"id": "corr-0", "corrige": "ev-2", "en": "2026-07-01 09:40", "anula": False, "motivo": "hora", "firma": "APF",
-         "recibido": "2026-07-01 10:05:00"}]
+         "recibido": "2026-07-01 10:05:00", **sin_edicion}]
     assert [c["id"] for c in ka.correcciones_eventos({"desde": "2026-07-01 10:05:00"}, ahora=AHORA)["correcciones"]] \
         == ["corr-0"]
+
+
+@con_base
+def test_correcciones_eventos_del_modo_edicion():
+    """svc_kaptus.gs l. 613-615 (0b22283): objeto (por defecto «evento»), restaura (solo true estricto), valores y antes
+    como texto."""
+    sembrar()
+    datos = {"corrige": "ctl-1", "objeto": "control", "restaura": "true", "valores": '{"KAP_FC":88}',
+             "antes": '{"KAP_FC":180}', "en": "2026-07-01 09:10", "origen": "RCE"}
+    repo.insertar("KAPTUS_EVENTOS", {"ID_EVENTO": "corr-v", "CODIGO": "CORRECCION", "FIRMA": "ZZQ", "ESTADO": "anulado",
+                                     "DATOS_JSON": json.dumps(datos), "RECIBIDO_EN": "2026-07-01 10:00:00"})
+    repo.insertar("KAPTUS_EVENTOS", {"ID_EVENTO": "corr-r", "CODIGO": "CORRECCION", "FIRMA": "ZZQ", "ESTADO": "anulado",
+                                     "DATOS_JSON": json.dumps({"corrige": "ev-1", "restaura": True, "origen": "RCE"}),
+                                     "RECIBIDO_EN": "2026-07-01 10:01:00"})
+    c = ka.correcciones_eventos({"desde": ""}, ahora=AHORA)["correcciones"]
+    assert [(x["objeto"], x["restaura"], x["valores"], x["antes"]) for x in c] == [
+        ("control", False, '{"KAP_FC":88}', '{"KAP_FC":180}'), ("evento", True, "", "")]
 
 
 def test_una_sola_copia_de_firma_y_clave_de_equipo():

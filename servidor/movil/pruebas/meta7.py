@@ -36,7 +36,8 @@ REGLAS = {
 REGLAS_USADAS = ("llaves_en_el_env", "enlace_sin_llave", "secretos_no_son_propiedades", "pin_en_credencial",
                  "login_con_sesion", "ids_al_azar", "config_sembrada", "json_ralo_del_simulador", "primer_pin_libre",
                  "limite_de_peticiones", "reloj_fijo", "token_google_es_sesion", "semillas_del_simulador",
-                 "filas_ralas_del_simulador", "hoja_movil_ausente", "config_espejo_del_simulador", "admin_de_0b22283")
+                 "filas_ralas_del_simulador", "hoja_movil_ausente", "config_espejo_del_simulador", "admin_de_0b22283",
+                 "residente_y_reasignados_de_0b22283")
 
 
 def cargar() -> tuple:

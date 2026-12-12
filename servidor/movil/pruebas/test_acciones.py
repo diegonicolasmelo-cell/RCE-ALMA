@@ -103,7 +103,8 @@ def test_historias_filtra_rut_y_campos(pedir, dotacion, encendido, monkeypatch):
         "pacientes": [{"cama": 1, "nombre": "Paciente Inventado", "edad": 130, "rut": "99.990.001-K",
                        "diagnostico": "no viaja"}, {"cama": 2, "nombre": "", "rut": "malo"}],
         "censo": [{"cama": 1, "ocupada": True, "pid": "pid-inventado-1", "ingreso": "2026-12-09 10:00", "sexo": "X",
-                   "talla": 170, "edad": 70, "filtros": {"hme": "2026-12-09", "tc": "ayer"}, "metas": "no viaja"},
+                   "talla": 170, "edad": 70, "filtros": {"hme": "2026-12-09", "tc": "ayer"}, "metas": "no viaja",
+                   "residente": "R3"},
                   {"cama": 2, "ocupada": False}, {"cama": 3, "ocupada": True, "pid": "corto"}],
         "enlaces": {"synapse": "https://synapse.inventado.test/x", "lis": "javascript:alert(1)"},
     })
@@ -114,7 +115,7 @@ def test_historias_filtra_rut_y_campos(pedir, dotacion, encendido, monkeypatch):
         "pacientes": [{"cama": 1, "nombre": "Paciente Inventado", "edad": None, "rut": "99.990.001-K"}],
         "censo": [{"cama": 1, "ocupada": True, "pid": "pid-inventado-1", "ingreso": "2026-12-09 10:00", "va": "",
                    "calibre": "", "cm": "", "vaDesde": "", "sexo": "", "talla": 170, "edad": 70,
-                   "filtros": {"hme": "2026-12-09", "tc": "", "hepa": ""}},
+                   "filtros": {"hme": "2026-12-09", "tc": "", "hepa": ""}, "residente": "R3"},
                   {"cama": 2, "ocupada": False}],
         "enlaces": {"synapse": "https://synapse.inventado.test/x", "lis": ""},
     }

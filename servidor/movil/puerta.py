@@ -64,6 +64,9 @@ DIFERENCIAS = (
     "accesos cuando la entrega.",
     "auditoriaLeer entrega vacío el `detalle` de las filas del RCE (AUDIT_LOG.RESUMEN es columna de identidad: Diego "
     "deja ahí nombre y RUT en algunas acciones).",
+    "errorCelular, antes de cambiar por «#» las corridas de 6 o más dígitos, cambia por «#» todo RUT con o sin puntos "
+    "y guion («12.345.678-9», «9.876.543-k», también pegado a letras): en Diego un RUT con puntos o guion no tiene 6 "
+    "dígitos seguidos y queda entero en la auditoría.",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")

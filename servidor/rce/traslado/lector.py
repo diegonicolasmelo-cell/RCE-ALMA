@@ -71,6 +71,40 @@ def _json(ruta: Path):
         raise ErrorDeExportacion(f"El archivo {ruta.name} no es JSON válido.") from None
 
 
+def interpretar(nombre: str, valores: list) -> HojaLeida:
+    """Las filas crudas de una hoja del esquema (con encabezados), cada una como {columna: celda}. Las columnas
+    excluidas no se leen."""
+    definicion = esquema.hoja(nombre)
+    if len(valores) <= definicion.fila_nombres:
+        raise ErrorDeExportacion(f"La hoja {nombre} no trae su fila de encabezados.")
+    encabezados = [c if isinstance(c, str) else "" for c in valores[definicion.fila_nombres]]
+    con_nombre = [e for e in encabezados if e]
+    if len(set(con_nombre)) != len(con_nombre):
+        raise ErrorDeExportacion(f"La hoja {nombre} trae un encabezado repetido.")
+    excluidas = {c.nombre for c in definicion.columnas if c.excluida}
+    conocidas = {c.nombre for c in definicion.columnas}
+    leida = HojaLeida(
+        nombre=nombre, encabezados=encabezados, filas=[],
+        desconocidas=[e for e in con_nombre if e not in conocidas],
+        faltantes=[c.nombre for c in definicion.columnas if c.nombre not in con_nombre],
+    )
+    for indice in range(definicion.filas_encabezado, len(valores)):
+        celdas = {}
+        for posicion, celda in enumerate(valores[indice]):
+            if es_vacia(celda):
+                continue
+            columna = encabezados[posicion] if posicion < len(encabezados) else ""
+            if not columna:
+                raise ErrorDeExportacion(f"La hoja {nombre} trae datos en una columna sin encabezado.")
+            if columna not in excluidas:
+                celdas[columna] = celda
+        if celdas:
+            leida.filas.append((indice + 1, celdas))
+        else:
+            leida.filas_vacias += 1
+    return leida
+
+
 class Exportacion:
     def __init__(self, carpeta):
         self.carpeta = Path(carpeta)
@@ -124,35 +158,7 @@ class Exportacion:
         """Una hoja del esquema, con cada fila como {columna: celda}. Las columnas excluidas no se leen."""
         if nombre in self._leidas:
             return self._leidas[nombre]
-        definicion = esquema.hoja(nombre)
-        valores = self.valores(nombre)
-        if len(valores) <= definicion.fila_nombres:
-            raise ErrorDeExportacion(f"La hoja {nombre} no trae su fila de encabezados.")
-        encabezados = [c if isinstance(c, str) else "" for c in valores[definicion.fila_nombres]]
-        con_nombre = [e for e in encabezados if e]
-        if len(set(con_nombre)) != len(con_nombre):
-            raise ErrorDeExportacion(f"La hoja {nombre} trae un encabezado repetido.")
-        excluidas = {c.nombre for c in definicion.columnas if c.excluida}
-        conocidas = {c.nombre for c in definicion.columnas}
-        leida = HojaLeida(
-            nombre=nombre, encabezados=encabezados, filas=[],
-            desconocidas=[e for e in con_nombre if e not in conocidas],
-            faltantes=[c.nombre for c in definicion.columnas if c.nombre not in con_nombre],
-        )
-        for indice in range(definicion.filas_encabezado, len(valores)):
-            celdas = {}
-            for posicion, celda in enumerate(valores[indice]):
-                if es_vacia(celda):
-                    continue
-                columna = encabezados[posicion] if posicion < len(encabezados) else ""
-                if not columna:
-                    raise ErrorDeExportacion(f"La hoja {nombre} trae datos en una columna sin encabezado.")
-                if columna not in excluidas:
-                    celdas[columna] = celda
-            if celdas:
-                leida.filas.append((indice + 1, celdas))
-            else:
-                leida.filas_vacias += 1
+        leida = interpretar(nombre, self.valores(nombre))
         self._leidas[nombre] = leida
         return leida
 

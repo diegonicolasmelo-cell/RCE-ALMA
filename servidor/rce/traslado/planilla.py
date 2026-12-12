@@ -53,7 +53,12 @@ _SERVIDAS = {"public", "public_html", "htdocs", "www"}   # un componente así en
 
 
 class ErrorDePlanilla(Exception):
-    """No se pudo exportar. El mensaje nunca trae valores de celdas, el token ni la credencial."""
+    """No se pudo exportar. El mensaje nunca trae valores de celdas, el token ni la credencial. `codigo` es el código
+    HTTP con que respondió Google, si hubo respuesta."""
+
+    def __init__(self, mensaje: str, codigo: "int | None" = None):
+        super().__init__(mensaje)
+        self.codigo = codigo
 
 
 class ErrorDeRed(Exception):
@@ -130,16 +135,16 @@ def _dentro(ruta: Path, zonas) -> bool:
     return False
 
 
-def leer_credencial(ruta, zonas) -> dict:
+def leer_credencial(ruta, zonas, variable: str = "RCE_PLANILLA_CREDENCIAL") -> dict:
     ruta = Path(os.path.expanduser(str(ruta)))
     try:
         info = os.stat(ruta)
     except FileNotFoundError:
-        raise ErrorDePlanilla("El archivo de la credencial (RCE_PLANILLA_CREDENCIAL) no existe.") from None
+        raise ErrorDePlanilla(f"El archivo de la credencial ({variable}) no existe.") from None
     except OSError:
-        raise ErrorDePlanilla("No se pudo leer el archivo de la credencial (RCE_PLANILLA_CREDENCIAL).") from None
+        raise ErrorDePlanilla(f"No se pudo leer el archivo de la credencial ({variable}).") from None
     if not stat.S_ISREG(info.st_mode):
-        raise ErrorDePlanilla("La credencial (RCE_PLANILLA_CREDENCIAL) no es un archivo.")
+        raise ErrorDePlanilla(f"La credencial ({variable}) no es un archivo.")
     if stat.S_IMODE(info.st_mode) & 0o077:
         raise ErrorDePlanilla(f"La credencial tiene permisos {stat.S_IMODE(info.st_mode):o}, más abiertos que 600: "
                               "corrígelo con chmod 600.")
@@ -159,7 +164,7 @@ def _b64url(crudo: bytes) -> str:
     return base64.urlsafe_b64encode(crudo).rstrip(b"=").decode("ascii")
 
 
-def jwt_firmado(credencial: dict, ahora: float) -> str:
+def jwt_firmado(credencial: dict, ahora: float, alcance: str = ALCANCE) -> str:
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
@@ -171,7 +176,7 @@ def jwt_firmado(credencial: dict, ahora: float) -> str:
         raise ErrorDePlanilla("La llave privada de la credencial no es RSA.")
     iat = int(ahora)
     cabeza = _b64url(json.dumps({"alg": "RS256", "typ": "JWT"}, separators=(",", ":")).encode())
-    carga = _b64url(json.dumps({"iss": credencial["client_email"], "scope": ALCANCE, "aud": URL_TOKEN,
+    carga = _b64url(json.dumps({"iss": credencial["client_email"], "scope": alcance, "aud": URL_TOKEN,
                                 "iat": iat, "exp": iat + 3600}, separators=(",", ":")).encode())
     firma = llave.sign(f"{cabeza}.{carga}".encode(), padding.PKCS1v15(), hashes.SHA256())
     return f"{cabeza}.{carga}.{_b64url(firma)}"
@@ -180,6 +185,8 @@ def jwt_firmado(credencial: dict, ahora: float) -> str:
 # --- Cliente de la API ----------------------------------------------------------------------------------------------
 
 class _Cliente:
+    alcance = ALCANCE   # solo lectura; el único que pide más es el espejo (rce/espejo/google.py), en su propia clase
+
     def __init__(self, credencial, transporte, espera, reloj=time.time):
         self.credencial = credencial
         self.transporte = transporte
@@ -200,7 +207,7 @@ class _Cliente:
                 base = _ESPERA_CUPO if codigo == 429 else 1
                 self.espera(min(_ESPERA_MAX, base * 2 ** intento))
                 continue
-            raise ErrorDePlanilla(f"Google respondió HTTP {codigo} {que}.")
+            raise ErrorDePlanilla(f"Google respondió HTTP {codigo} {que}.", codigo)
         raise AssertionError("inalcanzable")
 
     def _json(self, respuesta: bytes, que: str):
@@ -212,7 +219,7 @@ class _Cliente:
     def token(self) -> str:
         if self._token is None:
             cuerpo = urlencode({"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
-                                "assertion": jwt_firmado(self.credencial, self.reloj())}).encode()
+                                "assertion": jwt_firmado(self.credencial, self.reloj(), self.alcance)}).encode()
             que = "al pedir el token de la cuenta de servicio"
             datos = self._json(self._pedir("POST", URL_TOKEN, cuerpo,
                                            {"Content-Type": "application/x-www-form-urlencoded"}, que), que)
@@ -246,13 +253,8 @@ def _titulos(cliente, planilla_id) -> tuple:
     return titulos, saltadas
 
 
-def _valores(cliente, planilla_id, hoja: str, fechas: str) -> list:
-    rango = quote("'" + hoja.replace("'", "''") + "'", safe="")
-    consulta = urlencode({"valueRenderOption": "UNFORMATTED_VALUE", "dateTimeRenderOption": fechas,
-                          "majorDimension": "ROWS"})
-    que = f"al leer la hoja {hoja}"
-    datos = cliente.get(f"{URL_API}{planilla_id}/values/{rango}?{consulta}", que)
-    valores = datos.get("values", []) if isinstance(datos, dict) else None
+def filas_validas(valores, que: str) -> list:
+    """Lo que Google entregó, si es una lista de filas con celdas de texto, número o booleano."""
     if not isinstance(valores, list) or not all(isinstance(fila, list) for fila in valores):
         raise ErrorDePlanilla(f"Google no entregó una lista de filas {que}.")
     for fila in valores:
@@ -260,6 +262,16 @@ def _valores(cliente, planilla_id, hoja: str, fechas: str) -> list:
             if not isinstance(celda, (str, int, float, bool)):
                 raise ErrorDePlanilla(f"Google entregó una celda que no es texto, número ni booleano {que}.")
     return valores
+
+
+def _valores(cliente, planilla_id, hoja: str, fechas: str) -> list:
+    rango = quote("'" + hoja.replace("'", "''") + "'", safe="")
+    consulta = urlencode({"valueRenderOption": "UNFORMATTED_VALUE", "dateTimeRenderOption": fechas,
+                          "majorDimension": "ROWS"})
+    que = f"al leer la hoja {hoja}"
+    datos = cliente.get(f"{URL_API}{planilla_id}/values/{rango}?{consulta}", que)
+    valores = datos.get("values", []) if isinstance(datos, dict) else None
+    return filas_validas(valores, que)
 
 
 def _es_numero(celda) -> bool:

@@ -204,6 +204,9 @@ MOVIL_PRIMER_PIN = "libre" if os.environ.get("MOVIL_PRIMER_PIN", "").strip().low
 RCE_SOLO_LECTURA = _bool("RCE_SOLO_LECTURA", False)
 RCE_API_TOKEN_CUERPO = _bool("RCE_API_TOKEN_CUERPO", False)
 RCE_PANTALLA_INDEX = os.environ.get("RCE_PANTALLA_INDEX", "") or str(BASE_DIR / "rce" / "pantalla" / "diego" / "index.html")
+# Espejo hacia la planilla (diseño 6.8, `rce/espejo/`): encendido, cada escritura de una hoja deja su tarea en la cola
+# que vacía `manage.py rce_espejo`. APAGADO por defecto; se enciende en el corte (despliegue/GUION.md).
+RCE_ESPEJO = _bool("RCE_ESPEJO", False)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 USE_TZ = True

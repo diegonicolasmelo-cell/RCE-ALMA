@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="defs_3-primera-clave" targetNamespace="https://kaptus.local/bpmn">
+<bpmn:collaboration id="colab">
+<bpmn:participant id="pool" name="Crear o recuperar la clave del celular" processRef="proc"/>
+<bpmn:participant id="ext" name="Servidor de correo (SMTP)"/>
+<bpmn:messageFlow id="m0" name="código" sourceRef="manda" targetRef="ext"/>
+</bpmn:collaboration><bpmn:process id="proc" name="Crear o recuperar la clave del celular" isExecutable="false"><bpmn:laneSet id="ls">
+<bpmn:lane id="lane_p" name="Persona de la dotación"><bpmn:flowNodeRef>ini</bpmn:flowNodeRef><bpmn:flowNodeRef>g1</bpmn:flowNodeRef><bpmn:flowNodeRef>pide</bpmn:flowNodeRef><bpmn:flowNodeRef>nueva</bpmn:flowNodeRef><bpmn:flowNodeRef>entra</bpmn:flowNodeRef></bpmn:lane>
+<bpmn:lane id="lane_c" name="Coordinación"><bpmn:flowNodeRef>tmp</bpmn:flowNodeRef></bpmn:lane>
+<bpmn:lane id="lane_s" name="Servidor"><bpmn:flowNodeRef>pend</bpmn:flowNodeRef><bpmn:flowNodeRef>min</bpmn:flowNodeRef><bpmn:flowNodeRef>g2</bpmn:flowNodeRef><bpmn:flowNodeRef>nada</bpmn:flowNodeRef><bpmn:flowNodeRef>manda</bpmn:flowNodeRef><bpmn:flowNodeRef>ver</bpmn:flowNodeRef><bpmn:flowNodeRef>g3</bpmn:flowNodeRef><bpmn:flowNodeRef>ses</bpmn:flowNodeRef><bpmn:flowNodeRef>fin</bpmn:flowNodeRef></bpmn:lane>
+</bpmn:laneSet>
+<bpmn:startEvent id="ini" name="No tiene clave o la olvidó"><bpmn:outgoing>f0</bpmn:outgoing></bpmn:startEvent>
+<bpmn:exclusiveGateway id="g1" name="¿Códigos por correo activos?"><bpmn:incoming>f0</bpmn:incoming><bpmn:outgoing>f1</bpmn:outgoing><bpmn:outgoing>f2</bpmn:outgoing></bpmn:exclusiveGateway>
+<bpmn:userTask id="pide" name="Pedir código con su correo"><bpmn:incoming>f1</bpmn:incoming><bpmn:incoming>f13</bpmn:incoming><bpmn:outgoing>f4</bpmn:outgoing></bpmn:userTask>
+<bpmn:serviceTask id="pend" name="Dejar el pedido pendiente"><bpmn:incoming>f4</bpmn:incoming><bpmn:outgoing>f5</bpmn:outgoing></bpmn:serviceTask>
+<bpmn:intermediateCatchEvent id="min" name="Cron del minuto"><bpmn:incoming>f5</bpmn:incoming><bpmn:outgoing>f6</bpmn:outgoing><bpmn:timerEventDefinition id="t_min"/></bpmn:intermediateCatchEvent>
+<bpmn:exclusiveGateway id="g2" name="¿En la dotación y a tiempo?"><bpmn:incoming>f6</bpmn:incoming><bpmn:outgoing>f7</bpmn:outgoing><bpmn:outgoing>f8</bpmn:outgoing></bpmn:exclusiveGateway>
+<bpmn:endEvent id="nada" name="No se envía nada"><bpmn:incoming>f7</bpmn:incoming></bpmn:endEvent>
+<bpmn:sendTask id="manda" name="Enviar código de 8 dígitos"><bpmn:incoming>f8</bpmn:incoming><bpmn:outgoing>f9</bpmn:outgoing></bpmn:sendTask>
+<bpmn:userTask id="tmp" name="Emitir PIN temporal (24 h)"><bpmn:incoming>f2</bpmn:incoming><bpmn:outgoing>f3</bpmn:outgoing></bpmn:userTask>
+<bpmn:userTask id="nueva" name="Escribir código o PIN y clave nueva"><bpmn:incoming>f3</bpmn:incoming><bpmn:incoming>f9</bpmn:incoming><bpmn:incoming>f12</bpmn:incoming><bpmn:outgoing>f10</bpmn:outgoing></bpmn:userTask>
+<bpmn:serviceTask id="ver" name="Verificar y guardar la clave"><bpmn:incoming>f10</bpmn:incoming><bpmn:outgoing>f11</bpmn:outgoing></bpmn:serviceTask>
+<bpmn:exclusiveGateway id="g3" name="¿Correcto y vigente?"><bpmn:incoming>f11</bpmn:incoming><bpmn:outgoing>f12</bpmn:outgoing><bpmn:outgoing>f13</bpmn:outgoing><bpmn:outgoing>f14</bpmn:outgoing></bpmn:exclusiveGateway>
+<bpmn:userTask id="entra" name="Ingresar con correo y clave"><bpmn:incoming>f14</bpmn:incoming><bpmn:outgoing>f15</bpmn:outgoing></bpmn:userTask>
+<bpmn:serviceTask id="ses" name="Abrir sesión hasta el fin del turno"><bpmn:incoming>f15</bpmn:incoming><bpmn:outgoing>f16</bpmn:outgoing></bpmn:serviceTask>
+<bpmn:endEvent id="fin" name="Dentro de la app"><bpmn:incoming>f16</bpmn:incoming></bpmn:endEvent>
+<bpmn:sequenceFlow id="f0" sourceRef="ini" targetRef="g1"/>
+<bpmn:sequenceFlow id="f1" name="sí" sourceRef="g1" targetRef="pide"/>
+<bpmn:sequenceFlow id="f2" name="no" sourceRef="g1" targetRef="tmp"/>
+<bpmn:sequenceFlow id="f3" sourceRef="tmp" targetRef="nueva"/>
+<bpmn:sequenceFlow id="f4" sourceRef="pide" targetRef="pend"/>
+<bpmn:sequenceFlow id="f5" sourceRef="pend" targetRef="min"/>
+<bpmn:sequenceFlow id="f6" sourceRef="min" targetRef="g2"/>
+<bpmn:sequenceFlow id="f7" name="no" sourceRef="g2" targetRef="nada"/>
+<bpmn:sequenceFlow id="f8" name="sí" sourceRef="g2" targetRef="manda"/>
+<bpmn:sequenceFlow id="f9" sourceRef="manda" targetRef="nueva"/>
+<bpmn:sequenceFlow id="f10" sourceRef="nueva" targetRef="ver"/>
+<bpmn:sequenceFlow id="f11" sourceRef="ver" targetRef="g3"/>
+<bpmn:sequenceFlow id="f12" name="no: reintentar" sourceRef="g3" targetRef="nueva"/>
+<bpmn:sequenceFlow id="f13" name="vencido: pedir otro" sourceRef="g3" targetRef="pide"/>
+<bpmn:sequenceFlow id="f14" name="sí" sourceRef="g3" targetRef="entra"/>
+<bpmn:sequenceFlow id="f15" sourceRef="entra" targetRef="ses"/>
+<bpmn:sequenceFlow id="f16" sourceRef="ses" targetRef="fin"/>
+</bpmn:process><bpmndi:BPMNDiagram id="dg"><bpmndi:BPMNPlane id="pl" bpmnElement="colab">
+<bpmndi:BPMNShape id="pool_di" bpmnElement="pool" isHorizontal="true"><dc:Bounds x="0" y="0" width="2408" height="624"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="lane_p_di" bpmnElement="lane_p" isHorizontal="true"><dc:Bounds x="30" y="0" width="2378" height="166"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="lane_c_di" bpmnElement="lane_c" isHorizontal="true"><dc:Bounds x="30" y="166" width="2378" height="166"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="lane_s_di" bpmnElement="lane_s" isHorizontal="true"><dc:Bounds x="30" y="332" width="2378" height="292"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="ext_di" bpmnElement="ext" isHorizontal="true"><dc:Bounds x="970" y="674" width="704" height="60"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="ini_di" bpmnElement="ini"><dc:Bounds x="160" y="65" width="36" height="36"/><bpmndi:BPMNLabel><dc:Bounds x="126" y="105" width="104" height="28"/></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="g1_di" bpmnElement="g1" isMarkerVisible="true"><dc:Bounds x="329" y="58" width="50" height="50"/><bpmndi:BPMNLabel><dc:Bounds x="292" y="25" width="124" height="28"/></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="pide_di" bpmnElement="pide"><dc:Bounds x="463" y="38" width="134" height="90"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="pend_di" bpmnElement="pend"><dc:Bounds x="639" y="370" width="134" height="90"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="min_di" bpmnElement="min"><dc:Bounds x="864" y="397" width="36" height="36"/><bpmndi:BPMNLabel><dc:Bounds x="830" y="437" width="104" height="14"/></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="g2_di" bpmnElement="g2" isMarkerVisible="true"><dc:Bounds x="1033" y="390" width="50" height="50"/><bpmndi:BPMNLabel><dc:Bounds x="996" y="357" width="124" height="28"/></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="nada_di" bpmnElement="nada"><dc:Bounds x="1040" y="523" width="36" height="36"/><bpmndi:BPMNLabel><dc:Bounds x="1006" y="563" width="104" height="14"/></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="manda_di" bpmnElement="manda"><dc:Bounds x="1167" y="370" width="134" height="90"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="tmp_di" bpmnElement="tmp"><dc:Bounds x="639" y="204" width="134" height="90"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="nueva_di" bpmnElement="nueva"><dc:Bounds x="1343" y="38" width="134" height="90"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="ver_di" bpmnElement="ver"><dc:Bounds x="1519" y="370" width="134" height="90"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="g3_di" bpmnElement="g3" isMarkerVisible="true"><dc:Bounds x="1737" y="390" width="50" height="50"/><bpmndi:BPMNLabel><dc:Bounds x="1670" y="368" width="84" height="28"/></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="entra_di" bpmnElement="entra"><dc:Bounds x="1871" y="38" width="134" height="90"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="ses_di" bpmnElement="ses"><dc:Bounds x="2047" y="370" width="134" height="90"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="fin_di" bpmnElement="fin"><dc:Bounds x="2272" y="397" width="36" height="36"/><bpmndi:BPMNLabel><dc:Bounds x="2238" y="437" width="104" height="14"/></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+<bpmndi:BPMNEdge id="f0_di" bpmnElement="f0"><di:waypoint x="196" y="83"/><di:waypoint x="329" y="83"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f1_di" bpmnElement="f1"><di:waypoint x="379" y="83"/><di:waypoint x="463" y="83"/><bpmndi:BPMNLabel><dc:Bounds x="383" y="66" width="22" height="14"/></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f2_di" bpmnElement="f2"><di:waypoint x="354" y="108"/><di:waypoint x="354" y="249"/><di:waypoint x="639" y="249"/><bpmndi:BPMNLabel><dc:Bounds x="360" y="120" width="22" height="14"/></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f3_di" bpmnElement="f3"><di:waypoint x="773" y="249"/><di:waypoint x="1325" y="249"/><di:waypoint x="1325" y="83"/><di:waypoint x="1343" y="83"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f4_di" bpmnElement="f4"><di:waypoint x="597" y="83"/><di:waypoint x="621" y="83"/><di:waypoint x="621" y="415"/><di:waypoint x="639" y="415"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f5_di" bpmnElement="f5"><di:waypoint x="773" y="415"/><di:waypoint x="864" y="415"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f6_di" bpmnElement="f6"><di:waypoint x="900" y="415"/><di:waypoint x="1033" y="415"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f7_di" bpmnElement="f7"><di:waypoint x="1058" y="440"/><di:waypoint x="1058" y="523"/><bpmndi:BPMNLabel><dc:Bounds x="1064" y="452" width="22" height="14"/></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f8_di" bpmnElement="f8"><di:waypoint x="1083" y="415"/><di:waypoint x="1167" y="415"/><bpmndi:BPMNLabel><dc:Bounds x="1087" y="398" width="22" height="14"/></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f9_di" bpmnElement="f9"><di:waypoint x="1301" y="415"/><di:waypoint x="1325" y="415"/><di:waypoint x="1325" y="83"/><di:waypoint x="1343" y="83"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f10_di" bpmnElement="f10"><di:waypoint x="1477" y="83"/><di:waypoint x="1501" y="83"/><di:waypoint x="1501" y="415"/><di:waypoint x="1519" y="415"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f11_di" bpmnElement="f11"><di:waypoint x="1653" y="415"/><di:waypoint x="1737" y="415"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f12_di" bpmnElement="f12"><di:waypoint x="1762" y="440"/><di:waypoint x="1762" y="484"/><di:waypoint x="1410" y="484"/><di:waypoint x="1410" y="128"/><bpmndi:BPMNLabel><dc:Bounds x="1768" y="452" width="88.2" height="14"/></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f13_di" bpmnElement="f13"><di:waypoint x="1787" y="415"/><di:waypoint x="1869" y="415"/><di:waypoint x="1869" y="610"/><di:waypoint x="530" y="610"/><di:waypoint x="530" y="128"/><bpmndi:BPMNLabel><dc:Bounds x="1791" y="384" width="96" height="28"/></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f14_di" bpmnElement="f14"><di:waypoint x="1762" y="390"/><di:waypoint x="1762" y="83"/><di:waypoint x="1871" y="83"/><bpmndi:BPMNLabel><dc:Bounds x="1768" y="364" width="22" height="14"/></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f15_di" bpmnElement="f15"><di:waypoint x="2005" y="83"/><di:waypoint x="2029" y="83"/><di:waypoint x="2029" y="415"/><di:waypoint x="2047" y="415"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f16_di" bpmnElement="f16"><di:waypoint x="2181" y="415"/><di:waypoint x="2272" y="415"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="m0_di" bpmnElement="m0"><di:waypoint x="1259" y="460"/><di:waypoint x="1259" y="674"/><bpmndi:BPMNLabel><dc:Bounds x="1265" y="642" width="70" height="14"/></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+</bpmndi:BPMNPlane></bpmndi:BPMNDiagram></bpmn:definitions>

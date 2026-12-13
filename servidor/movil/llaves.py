@@ -24,5 +24,16 @@ def de_estacion(token) -> bool:
     return _vale(token, getattr(settings, "MOVIL_LLAVE_ESTACION_HASH", ""))
 
 
+def modo_sin_llave() -> bool:
+    """MOVIL_SIN_LLAVE: la app entra sin la llave del enlace, solo con correo y clave (apagado por defecto)."""
+    return bool(getattr(settings, "MOVIL_SIN_LLAVE", False))
+
+
+def atiende_app(token) -> bool:
+    """¿La petición se atiende como de la app? Con su llave; o, con MOVIL_SIN_LLAVE, sin ninguna (ausente, nula o
+    vacía). Una llave presente pero inválida no pasa nunca."""
+    return de_app(token) or (modo_sin_llave() and (token is None or token == ""))
+
+
 def puerta_configurada() -> bool:
-    return bool(getattr(settings, "MOVIL_LLAVE_HASH", "") or getattr(settings, "MOVIL_LLAVE_ESTACION_HASH", ""))
+    return modo_sin_llave() or bool(getattr(settings, "MOVIL_LLAVE_HASH", "") or getattr(settings, "MOVIL_LLAVE_ESTACION_HASH", ""))

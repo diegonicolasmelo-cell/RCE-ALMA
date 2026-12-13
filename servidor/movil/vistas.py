@@ -32,13 +32,11 @@ def exec_(request):
     if request.method not in ("GET", "POST"):
         return _con_cors(request, HttpResponse(status=405, headers={"Allow": "GET, POST, OPTIONS"}))
     if not puerta.hay_base_clinica():
-        # Revisión m3: solo quien trae una llave válida sabe que falta la base clínica.
-        if request.method == "GET":
-            token = request.GET.get("token")
-        else:
-            cuerpo = _leer_cuerpo(request)
-            token = cuerpo.get("token") if isinstance(cuerpo, dict) else None
-        con_llave = llaves.de_app(token) or llaves.de_estacion(token)
+        # Revisión m3: solo quien trae una llave válida (o, con MOVIL_SIN_LLAVE, la app sin llave) sabe que falta la
+        # base clínica.
+        cuerpo = request.GET if request.method == "GET" else _leer_cuerpo(request)
+        token = cuerpo.get("token") if hasattr(cuerpo, "get") else False   # un cuerpo ilegible no es «sin llave»
+        con_llave = llaves.atiende_app(token) or llaves.de_estacion(token)
         return _json(request, {"ok": False, "error": "SIN_BASE_CLINICA" if con_llave else "PUERTA_CERRADA"})
     accion = "GET"
     try:

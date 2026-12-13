@@ -231,6 +231,7 @@ class Command(BaseCommand):
             settings.MOVIL_LLAVE_HASH = _sha(datos["llaves"]["app"])
             settings.MOVIL_LLAVE_ESTACION_HASH = _sha(datos["llaves"]["estacion"])
             settings.MOVIL_EXIGIR_SESION = False
+            settings.MOVIL_SIN_LLAVE = False
             settings.MOVIL_LIMITE_PETICIONES_ORIGEN = (10 ** 6, settings.MOVIL_LIMITE_PETICIONES_ORIGEN[1])
             settings.RCE_LIMITE_PETICIONES_ORIGEN = (10 ** 6, settings.RCE_LIMITE_PETICIONES_ORIGEN[1])
             # Llaves de identidad de un solo uso: lo cifrado en el ensayo no se puede abrir después.

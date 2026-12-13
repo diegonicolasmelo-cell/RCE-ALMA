@@ -52,6 +52,7 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH` | SHA-256 (hex) de la llave de la app del celular de kinesiología y de la de estación; vacías = `/movil/exec` responde `PUERTA_CERRADA` |
 | `MOVIL_PIMIENTA` | pimienta del PIN del celular (propia, no la de TENS); obligatoria si hay llave y `DEBUG` está apagado |
 | `MOVIL_EXIGIR_SESION` | `1` = toda acción del celular exige la sesión de `login`; apagado por defecto (la app de hoy no la manda) |
+| `MOVIL_SIN_LLAVE` | `1` = la app del celular entra sin enlace, solo con correo y clave, y todo lo demás exige sesión; apagado por defecto (ver «Ingreso sin enlace»); exige `MOVIL_PIMIENTA` y no admite `MOVIL_PRIMER_PIN=libre` |
 | `RCE_ESPEJO` | `1` = cada escritura de una hoja del RCE deja su tarea para copiarla a la planilla (`manage.py rce_espejo`); apagado por defecto |
 | `RCE_ESPEJO_PLANILLA_ID`, `RCE_ESPEJO_CREDENCIAL` | la planilla que escribe el espejo y la ruta de su credencial de edición (600, fuera del código); distintas de las del lector |
 | `MOVIL_PRIMER_PIN` | `temporal` (por defecto: el primer PIN exige el PIN temporal de `manage.py movil_pin_temporal`) o `libre` (como hoy) |
@@ -506,7 +507,7 @@ cd servidor
 
 ### Variables nuevas
 Solo los nombres (los valores los carga quien despliega; ver la tabla de variables y `.env.example`):
-`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`. Usa además las que ya
+`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`, `MOVIL_SIN_LLAVE`. Usa además las que ya
 existían: `DATABASE_RCE_URL`, `KAPTUS_ORIGENES`, `KAPTUS_IP_CABECERA`. `RCE_KINE_DIR` es solo del oráculo.
 
 ### Registro de accesos (diseño 6.3)
@@ -577,7 +578,7 @@ Las que tomaron los agentes al construir:
     que no los siembra, no cambia). El nombre provisorio sale siempre. Con ambos apagados no hay fila de accesos.
 22. **Revisión G2: primer PIN con PIN temporal.** Ajuste `MOVIL_PRIMER_PIN`: `temporal` (por defecto) o `libre`
     (como hoy). Con `temporal`, una cuenta sin PIN define el primero solo si `pinActual` es un PIN temporal vigente.
-    Lo emite coordinación con `manage.py movil_pin_temporal <correo>`: 6 dígitos al azar, se muestra UNA vez por la
+    Lo emite coordinación con `manage.py movil_pin_temporal <correo>`: 8 dígitos al azar, se muestra UNA vez por la
     salida, vale 24 h, en la base queda solo su hash con la pimienta, cierra las sesiones del correo y deja
     `pin_temporal` en `MOVIL_AUDITORIA` (sin el PIN). Sirve también para un PIN olvidado. El temporal no sirve para
     `login` (`PIN_NO_DEFINIDO`); los fallos contra él cuentan para el bloqueo. Sin temporal vigente, `definirPin`
@@ -677,6 +678,20 @@ de `paridad/movil/diferencias.json` citan estos números.
     `pidVisto`: el paciente de la cama, o «libre» si la hora de ingreso es la misma al minuto (reintento tras un
     corte). Un `pid` o `pidVisto` de otro paciente se rechaza aunque el RUT calce. Diego guarda por número de cama,
     completa con la hora a menos de 36 h, deja que el RUT mande sobre el pid y descarta los dos campos nuevos.
+31. Con MOVIL_SIN_LLAVE=1 (ingreso sin enlace, apagado por defecto) una petición sin llave se atiende como la app:
+    login y definirPin van sin sesión y todo lo demás (POST y GET, con o sin llave) la exige con las reglas de
+    MOVIL_EXIGIR_SESION; una llave inválida se rechaza y lo de estación sigue con la suya. Todo rechazo de login es
+    PIN_INCORRECTO y todo rechazo de definirPin es PIN_ACTUAL_INCORRECTO (también bloqueado o con un correo que no
+    existe), y la clave nueva lleva 8 caracteres o más.
+32. Con la sesión exigida, el titular de un episodio no cuenta como autor: el servidor le pone `rutAutor` = quien lo
+    sube, sin tocar `rutTitular`, y el perfil que se revisa es el de quien sube. La fecha de filtro que la app copia
+    del RCE (origen RCE, sin autor) se acepta y queda con `subidoPor`. En Diego se guardan tal como llegan.
+33. Con la sesión exigida, `leer` y `dotacion` también se piden por POST, para que la sesión no quede en la URL; sin
+    el ajuste responden ACCION_DESCONOCIDA, como en Diego.
+34. Con MOVIL_SIN_LLAVE los fallos de ingreso del celular tienen su propio tope por origen
+    (MOVIL_LIMITE_FALLOS_ORIGEN, 300 en 15 minutos), aparte del de la pantalla del RCE.
+35. El PIN temporal es de 8 dígitos (en Diego, 6) y emitirlo borra el bloqueo y los fallos de esa persona, incluido el
+    tope por correo: rige también con MOVIL_SIN_LLAVE y MOVIL_EXIGIR_SESION apagados.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
@@ -926,7 +941,7 @@ Decisiones tomadas sin preguntar (2b):
    `recuperaCorreo:false`, aunque CONFIG COORD_RECUPERA_CORREO esté en TRUE (escenario 2b/02_claves).
 5. **COORD_PIN_RESTABLECER restablece el PIN del celular** (`movil.ingreso.emitir_pin_temporal`, dotación unificada,
    6.5): el EMAIL de la firma tiene que estar en MOVIL_USUARIOS; no se escriben las columnas PIN_* de KINESIOLOGOS
-   (escenario 2b/05_pin).
+   (escenario 2b/05_pin). El PIN temporal que devuelve es de 8 dígitos (en Diego, 6).
 6. Registro de accesos (6.3): COORD_FICHA y COORD_CORREGIR dejan el episodio (o `sin-pid:cama:<n>`);
    COORD_SUPERVISIONES, los episodios cuyas filas salen con RUT.
 7. Candado: COORD_CORREGIR y COORD_CORREGIR_EVENTO corren bajo el candado de escritura del RCE (`conLock` de
@@ -2152,6 +2167,74 @@ Sigue **apagado** (decisión 1 del plan). Se enciende cuando todos los teléfono
 4. Manuel pone `MOVIL_EXIGIR_SESION=1` en el `.env` y reinicia. Lo que un teléfono sin sesión mande queda en su cola
    (no se pierde) hasta que la persona vuelva a entrar con su contraseña. Volver atrás: quitar la variable y reiniciar.
 
+### Ingreso sin enlace (`MOVIL_SIN_LLAVE`)
+Aprobado por Manuel; **apagado** hasta el corte. La app de los teléfonos entra a Django solo con correo y contraseña, sin
+el enlace `#config?u=…&a=…`. Contra el Apps Script el enlace sigue siendo obligatorio: su llave nunca va en la app.
+
+**En el servidor** (`movil/llaves.py::atiende_app`, `movil/ingreso.py::sesion_exigida`; pruebas en
+`movil/pruebas/test_sin_llave.py`, que recorre `puerta.ACCIONES`):
+- Apagado, `/movil/exec` responde igual que antes, `PUERTA_CERRADA` incluido.
+- Encendido, una petición sin `token` (ausente, nulo o vacío) se atiende como la app. `login` y `definirPin` van sin
+  sesión; todo lo demás, también la dotación y las lecturas, exige una sesión vigente y las reglas de autor y de pase de
+  `MOVIL_EXIGIR_SESION`, aunque ese ajuste esté apagado y aunque la petición traiga la llave. Una llave presente pero
+  inválida se rechaza. `guardarReferencia`, `purgarReferencia` y `?recurso=referencia` siguen con la llave de estación.
+- **No se sabe qué correos existen:** correo inexistente, sin contraseña, contraseña errada, PIN temporal vencido y
+  cuenta bloqueada responden lo mismo (`PIN_INCORRECTO` en `login`, `PIN_ACTUAL_INCORRECTO` en `definirPin`), calculan
+  los mismos hash y suman igual a los límites. El bloqueo al 5.º fallo sigue, pero ya no se anuncia: la app dice siempre
+  «Después de 5 intentos fallidos hay que esperar 15 minutos».
+- La contraseña nueva lleva 8 caracteres o más. Una más corta definida antes sigue sirviendo hasta que se cambie.
+- `/rce/ingreso` y `/rce/pin` (pantalla del RCE) usan la misma clave y siguen las mismas dos reglas: si aceptaran 4
+  caracteres o anunciaran el bloqueo, serían la puerta de atrás.
+
+**En la app** (`src/datos/servicios.ts`, `src/datos/conexionServidor.ts`, `src/celular/Login.tsx`, `PrimeraVez.tsx`):
+- Sin enlace guardado, lee `servidor.json` antes de decidir. Django: muestra el ingreso. «enlace», o sin archivo ni
+  elección guardada: «Falta conectar este celular a la unidad», como siempre; si el archivo pasa a Django, parte sola.
+- Si vuelve a «enlace» y no hay llave: la pantalla de conectar. Nunca la demostración ni una petición sin llave al
+  Apps Script. Lo anotado queda en el equipo.
+- Un teléfono ya enlazado sigue entrando: a Django le habla primero sin la llave (es la de Google) y solo si la exige, porque
+  el modo está apagado, repite con ella. Así el corte no obliga a que `MOVIL_LLAVE_HASH` sea la de hoy ni a repartir enlaces.
+- La dotación se pide después de entrar. «Es mi primera vez» pide correo, PIN temporal de Coordinación y la contraseña
+  nueva dos veces; sirve también para una contraseña olvidada. El código por correo iría en el lugar del PIN temporal
+  (anotado en `PrimeraVez.tsx`; no está programado).
+- Si el servidor rechaza la sesión en una lectura, el ingreso aparece **encima** de lo abierto: la misma persona entra y
+  sigue donde estaba; los borradores y la cola no se tocan. Sin señal no se saca a nadie, y un código PCR en curso no se
+  interrumpe.
+
+**Riesgo aceptado: un tercero puede bloquear a alguien.** Sin la llave, basta saber el correo de una persona para mandar 5
+contraseñas erradas y dejarla 15 minutos fuera, y repetirlo. Antes hacía falta además la llave del enlace (decisión 27).
+También puede agotar el tope por correo (10 fallos en 15 min) desde cualquier red. Lo mitigan:
+- el tope por origen (300 fallos en 15 min) y el de peticiones (1200 por minuto), que frenan a un solo atacante;
+- quien ya entró no se ve afectado: el bloqueo no cierra sesiones, así que solo pega al entrar (una vez por turno);
+- `login_fallido`, `login_bloqueado`, `pin_fallido` y `pin_bloqueado` en `MOVIL_AUDITORIA` dejan ver el ataque;
+- la vuelta atrás: `servidor.json` a «enlace» y `MOVIL_SIN_LLAVE` apagado.
+
+**Con la sesión exigida, quién firma y quién sube** (`movil/ingreso.py::marcar_quien_sube`, `src/datos/sync.ts`):
+- Controles, eventos, APK y `paraRce` siguen siendo de quien los firma: uno de otra persona, o sin autor, se rechaza.
+- El titular de un episodio no es su autor. Lo sube cualquiera que escriba; el servidor guarda `rutAutor` = quien lo subió y
+  no toca `rutTitular`. El perfil que se revisa es el de quien sube: médico y Supervisión no suben episodios.
+- La fecha de filtro que la app copia sola del RCE se acepta sin autor solo con `origen: "RCE"`, tipo `CAMBIO_HMEF` o
+  `CAMBIO_FILTRO` e id `rce-f-…`, y queda con `subidoPor`.
+- Teléfono compartido: la app manda solo lo de quien entró. Lo de otra persona sigue en la cola, con el aviso «Hay N registros
+  de otra persona por subir», y sube cuando ella entra. Los borradores también son de quien los escribió.
+- La sesión va solo a la dirección que la entregó. Si `servidor.json` cambia a mitad de un ingreso, ese ingreso se descarta.
+- Las lecturas van por POST (`leer`, `dotacion`): la sesión no queda en la URL. La app cae al GET solo si el servidor no las
+  conoce así (sesión no exigida), donde la sesión en la URL no abre nada que la llave no abriera ya.
+
+**Topes de ingreso:** con el modo encendido el celular tiene 300 fallos por origen en 15 minutos (`MOVIL_LIMITE_FALLOS_ORIGEN`),
+porque el hospital sale por una sola IP. Es un contador aparte del de `/rce/ingreso`, que sigue en 20; ninguno gasta el del
+otro. El bloqueo al 5.º fallo y los 10 por correo son por cuenta y valen para las dos puertas.
+
+**Falta resolver ANTES de encenderlo: el PC de estación** (`#estacion`, pantalla «Kaptus · Administración») no tiene ingreso, y lee
+sin sesión. Si habla con Django con el modo encendido, deja de recibir los episodios, controles, eventos, APK, borrados y
+estadías unidas, y la dotación: el respaldo de las hojas APK en ese PC se queda con lo que tenía, y lo que tenga en cola no
+sube. Siguen funcionando los nombres cifrados (`?recurso=referencia`), la clave de la unidad, las llaves y el enlace. El arreglo
+más chico es de la app: mostrar ahí el mismo ingreso del celular (`src/app/App.tsx` lo omite en la ruta de estación). No está
+hecho.
+
+**Hallazgo aparte, sin tocar (viene de antes, también con el Apps Script):** `src/datos/sync.ts` busca el episodio de un alta por
+`registroId` (`<id>#<versión>`) y no lo encuentra, así que el `EGRESO` de la cola nunca sale hacia el RCE; solo va el aviso directo
+`egresoRce`. Si se arregla, ese ítem tiene que llevar `autor`, o con la sesión exigida se rechaza el lote.
+
 ### `OCUPADO_REINTENTAR` (7.1, paso 2): comprobado
 `src/datos/sync.ts` no descarta el registro: cualquier error que no sea `SOLO_LECTURA`, `SOLO_MEDICO` o
 `PAYLOAD_CON_IDENTIDAD` lo deja pendiente con `intentos + 1` y espera creciente (2 s, 4 s, 8 s… tope 5 min). No hizo
@@ -2171,28 +2254,31 @@ probar lo más estricto) y recorre: el enlace apunta a una dirección que no res
 teléfono a Django; entrar sin dotación guardada; la sesión en lecturas y `sincronizar`; un ingreso que llega a Django
 pese a un `OCUPADO_REINTENTAR`; un `servidor.json` con otro dominio que se ignora. `movil_ensayo` se niega sin `DEBUG`.
 
+`npm run e2e:django` corre después `e2e/ingreso-sin-enlace.cjs` (`MOVIL_SIN_LLAVE=1`, `MOVIL_EXIGIR_SESION` apagado): conectar
+→ ingreso → «Es mi primera vez» con un PIN temporal de verdad → sesión cerrada por el servidor con un ingreso a medio
+escribir → vuelta a «enlace» → un teléfono enlazado con una llave que Django no conoce.
+
 ### Decisiones tomadas sin preguntar (bloque 5)
 1. `servidor.json` elige **una** dirección (`usar`); no hay cambio automático a otra si la elegida no responde (dos
    servidores recibiendo a la vez partirían los datos). El Apps Script es «el del enlace», no una dirección del archivo.
 2. Si el archivo no sirve, la app no vuelve sola al enlace: sigue con la última elección buena (diseño: «si falla,
    la última dirección buena»).
 3. Con un servidor que emite sesiones, la huella pide la contraseña una vez por turno (ver arriba).
-4. La sesión va en la URL de los GET (lectura y dotación), como ya va la llave: el servidor la lee de los parámetros.
-   Moverla a un POST o a una cabecera es un cambio del servidor y de la app; queda para la revisión de seguridad.
+4. La sesión iba en la URL de los GET (lectura y dotación). **Cambiado:** con la sesión exigida la app lee por POST.
 
 ### Hallazgos para Manuel y Diego
 - **La llave de la app y el corte por `servidor.json`.** `servidor.json` solo mueve la dirección; la llave que manda
   el teléfono sigue siendo la de su enlace (la de hoy). El diseño (6.6) dice que Django tiene una llave nueva y que la
   de hoy no se reutiliza. Las dos cosas no caben juntas: o `MOVIL_LLAVE_HASH` es la huella de la llave de hoy durante
   la transición (contra 6.6), o el corte reparte un enlace nuevo a cada teléfono (y `servidor.json` sirve solo para la
-  vuelta atrás). Lo deciden Manuel y Diego antes del corte.
+  vuelta atrás). Lo deciden Manuel y Diego antes del corte. **Resuelto con «Ingreso sin enlace»** (`MOVIL_SIN_LLAVE`).
 - **PIN temporal (decisión 22 del bloque 1): la app de hoy NO lo deja usar.** Al definir el primer PIN manda siempre
   `pinActual: ""` (`src/celular/Login.tsx`, `definir`). Con `MOVIL_PRIMER_PIN=temporal` el primer ingreso responde
   `PIN_ACTUAL_INCORRECTO`. Opciones: el corte usa `libre` durante el enrolamiento, o la app pide el PIN temporal en
-  esa pantalla (cambio chico, no hecho aquí).
+  esa pantalla (cambio chico, no hecho aquí). **Resuelto:** «Es mi primera vez» lo pide (solo contra Django).
 
 - **Antes de encender `MOVIL_EXIGIR_SESION`** (revisión de seguridad del PR #62, 10-dic-2026; los tres MEDIO solo
-  pesan con la sesión exigida): (1) en los GET la sesión viaja en la URL y el access log del hosting la guarda:
+  pesan con la sesión exigida): (1) **resuelto** (van por POST): en los GET la sesión viaja en la URL y el access log del hosting la guarda:
   aceptarla por cabecera o POST también en lecturas, o quitar la consulta del log de `/movil/exec`; (2) «Salir» en
   `src/celular/Celular.tsx` solo hace `setSesion(null)`: debe llamar `api.olvidarSesion()` para que el token de una
   persona no siga en el teléfono compartido; (3) mientras esté apagado, «contraseña una vez por turno» lo hace solo

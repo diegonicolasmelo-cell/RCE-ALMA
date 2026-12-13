@@ -60,7 +60,7 @@ ESCRITURAS = frozenset((
 # errorCelular se corta como en Diego (no está en su lista). login, definirPin y los registros cerrados siguen (Django).
 # pautaGuardar y pautaAnular escriben PAUTAS_APLICADAS: se cortan.
 MOVIL_LECTURAS = frozenset(("registrarLlaves", "registrarEstacion", "login", "definirPin", "historias", "inventario",
-                            "entradaHuella", "pautaListar", "auditoriaLeer"))
+                            "entradaHuella", "pautaListar", "auditoriaLeer", "leer", "dotacion"))
 MOVIL_ESCRITURAS = frozenset((
     "sincronizar", "guardarReferencia", "purgarReferencia", "ubicarEquipos", "ingresoRce", "egresoRce",
     "altaEquipo", "fichaEquipo", "misCamas", "guardarHistoria", "errorCelular", "pautaGuardar", "pautaAnular",

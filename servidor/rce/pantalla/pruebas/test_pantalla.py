@@ -287,6 +287,7 @@ def test_primer_pin_solo_con_temporal_de_coordinacion(client, equipo, reloj_fijo
     sin = _post(client, "/rce/pin", {"correo": OTRA, "pinTemporal": "", "pinNuevo": "5678"})
     assert sin["codigo"] == "CREDENCIALES" and not Credencial.objects.filter(correo=OTRA, pin_hash__gt="").exists()
     temporal = ingreso.emitir_pin_temporal(OTRA, AHORA)
+    assert len(temporal) == 8
     assert _entrar(client, correo=OTRA, pin=temporal)["codigo"] == "CREDENCIALES"   # el temporal no sirve para entrar
     assert _post(client, "/rce/pin", {"correo": OTRA, "pinTemporal": temporal, "pinNuevo": "5678"}) == {"ok": True}
     assert _entrar(client, correo=OTRA, pin="5678")["ok"] is True

@@ -8,6 +8,9 @@ con claves propias `m…`), y sesión hasta el próximo corte de turno (decision
 - `login` devuelve además `sesion` (64 hex) y `vence` (ISO). En la base solo queda la huella SHA-256 del token.
 - `definirPin` respeta el bloqueo y un PIN actual errado cuenta como fallo (si no, sería una puerta trasera para
   probar PIN); cerrar las sesiones del correo al cambiarlo.
+- Con MOVIL_SIN_LLAVE (ingreso sin enlace) el correo y la clave son la única puerta: todo rechazo de `login` es
+  PIN_INCORRECTO y todo rechazo de `definirPin` es PIN_ACTUAL_INCORRECTO (correo inexistente, sin PIN, errado,
+  temporal vencido o bloqueado), con los mismos hash y sumando igual a los límites; la clave nueva lleva 8 caracteres.
 Nunca se registra un PIN ni un token."""
 import math
 import secrets
@@ -20,15 +23,28 @@ from django.db import transaction
 from rce.logica import fechas, js
 from rce.logica.candado import bajo_candado
 from tens.formato import iso, largo_utf16
+from tens.models import Intento
 from tens.servicio import acceso, limite
 
-from . import auditoria, dotacion, pases
+from . import auditoria, dotacion, llaves, pases
 from .models import Credencial, Sesion
 
 MAX_FALLOS = 5
 MINUTOS_BLOQUEO = 15
 HORAS_PURGA = 24
 HORAS_TEMPORAL = 24
+LARGO_MINIMO = 4
+LARGO_MINIMO_SIN_LLAVE = 8
+
+
+def largo_minimo() -> int:
+    """Caracteres de una clave nueva: 4 como hoy; 8 cuando la clave es lo único que protege la puerta."""
+    return LARGO_MINIMO_SIN_LLAVE if llaves.modo_sin_llave() else LARGO_MINIMO
+
+
+def sesion_exigida() -> bool:
+    """El único lugar que decide si se exige la sesión: MOVIL_EXIGIR_SESION, o MOVIL_SIN_LLAVE (siempre)."""
+    return bool(getattr(settings, "MOVIL_EXIGIR_SESION", False)) or llaves.modo_sin_llave()
 
 
 def _primer_pin() -> str:
@@ -36,20 +52,23 @@ def _primer_pin() -> str:
 
 
 def emitir_pin_temporal(correo_pedido: str, ahora: datetime) -> "str | None":
-    """PIN temporal de 6 dígitos para definir el primer PIN (o uno olvidado), válido 24 h. Guarda solo su hash con la
-    pimienta, cierra las sesiones del correo y audita sin el PIN. None si el correo no está en la dotación."""
+    """PIN temporal de 8 dígitos para definir el primer PIN (o uno olvidado), válido 24 h. Guarda solo su hash con la
+    pimienta, cierra las sesiones del correo, borra su bloqueo y sus fallos (el PIN sirve de inmediato) y audita sin el
+    PIN. None si el correo no está en la dotación."""
     correo = dotacion.fila_usuario(dotacion.correo_normal(correo_pedido))
     if correo is None:
         return None
-    pin = f"{secrets.randbelow(10 ** 6):06d}"
+    pin = f"{secrets.randbelow(10 ** 8):08d}"
     codificado = make_password(pin + _pimienta())
     with transaction.atomic():
         cred, _ = Credencial.objects.select_for_update().get_or_create(correo=correo)
         cred.pin_hash, cred.temporal = codificado, True
         cred.temporal_vence, cred.actualizado = ahora + timedelta(hours=HORAS_TEMPORAL), ahora
+        cred.fallos, cred.bloqueado_hasta = 0, None   # si no, quien llama porque quedó bloqueado seguiría 15 min fuera
         cred.save()
         cerrar_sesiones(correo)
         pases.revocar(correo)   # como pau_revocarPases de supervisionCrearUsuarios: la clave nueva corta el pase
+        Intento.objects.filter(clave=_clave_correo(correo)).delete()
     auditoria.registrar(ahora, correo, "pin_temporal", "")
     return pin
 
@@ -92,31 +111,44 @@ def _gastar_hash_de_relleno(pin) -> None:
 # Límite de intentos (tens.limite, con claves propias)
 # ---------------------------------------------------------------------------
 
-def _claves(origen: str, correo: str) -> list:
-    claves = [limite.clave("mf:o:", origen)]
+def _cupo_origen(pantalla: bool) -> tuple:
+    """(prefijo, tope) del contador de fallos por origen. Con MOVIL_SIN_LLAVE el celular tiene el suyo y uno más alto: el
+    hospital sale por una sola IP y 20 errores entre todos dejarían a todos fuera. La pantalla del RCE sigue con el de
+    siempre, y ninguno gasta el cupo del otro. Apagado, los dos comparten el de siempre."""
+    if llaves.modo_sin_llave() and not pantalla:
+        return "mf:m:", settings.MOVIL_LIMITE_FALLOS_ORIGEN
+    return "mf:o:", settings.KAPTUS_LIMITE_FALLOS_ORIGEN
+
+
+def _clave_correo(correo: str) -> str:
+    return "mf:c:#" + acceso.sha256(correo)
+
+
+def _claves(origen: str, correo: str, pantalla: bool) -> list:
+    claves = [limite.clave(_cupo_origen(pantalla)[0], origen)]
     if correo:
-        claves.append("mf:c:#" + acceso.sha256(correo))
+        claves.append(_clave_correo(correo))
     return claves
 
 
-def _limite_excedido(origen: str, correo: str, ahora: datetime) -> bool:
+def _limite_excedido(origen: str, correo: str, ahora: datetime, pantalla: bool) -> bool:
     if not origen:
         return False
-    maximo_o, ventana_o = settings.KAPTUS_LIMITE_FALLOS_ORIGEN
+    maximo_o, ventana_o = _cupo_origen(pantalla)[1]
     maximo_c, ventana_c = settings.KAPTUS_LIMITE_FALLOS_CORREO
-    por_origen, *por_correo = _claves(origen, correo)
+    por_origen, *por_correo = _claves(origen, correo, pantalla)
     if limite.excedido(por_origen, ahora, maximo_o, ventana_o):
         return True
     return bool(por_correo) and limite.excedido(por_correo[0], ahora, maximo_c, ventana_c)
 
 
-def _contar_fallo(origen: str, correo: str, ahora: datetime) -> None:
+def _contar_fallo(origen: str, correo: str, ahora: datetime, pantalla: bool) -> None:
     if not origen:
         return
 
     def dentro():
         limite.limpiar(ahora)
-        for clave in _claves(origen, correo):
+        for clave in _claves(origen, correo, pantalla):
             limite.anotar(clave, ahora)
 
     acceso.bajo_candado(dentro)
@@ -195,27 +227,36 @@ def login(cuerpo: dict, ahora: datetime, origen: str = "", pantalla: bool = Fals
     falso responde SIN_PERMISO sin abrir sesión (y lo anota como `login_sin_permiso`); si no, la sesión nace marcada
     como de pantalla y la respuesta trae en `admitido` lo que `admitir` devolvió."""
     correo_pedido = dotacion.correo_normal(js.o(cuerpo.get("correo"), cuerpo.get("rut")))
-    if _limite_excedido(origen, correo_pedido, ahora):
+    if _limite_excedido(origen, correo_pedido, ahora, pantalla):
         return acceso.error("OCUPADO_REINTENTAR")
     correo = dotacion.fila_usuario(correo_pedido)
+    parejo = llaves.modo_sin_llave()   # sin llave: todo rechazo se ve, se cuenta y tarda igual (no delata el correo)
+
+    def rechazo(respuesta: dict) -> dict:
+        return {"ok": False, "error": "PIN_INCORRECTO"} if parejo else respuesta
+
     if correo is None:
         _gastar_hash_de_relleno(cuerpo.get("pin"))
-        _contar_fallo(origen, "", ahora)
-        return {"ok": False, "error": "USUARIO_NO_ENCONTRADO"}
+        _contar_fallo(origen, correo_pedido if parejo else "", ahora, pantalla)
+        return rechazo({"ok": False, "error": "USUARIO_NO_ENCONTRADO"})
     cred = Credencial.objects.filter(correo=correo).first()
     espera = _bloqueo_restante(cred, ahora)
     if espera:
         _gastar_hash_de_relleno(cuerpo.get("pin"))
+        if parejo:
+            _contar_fallo(origen, correo, ahora, pantalla)
         auditoria.registrar(ahora, correo, "login_bloqueado", "")
-        return _bloqueado(espera)
+        return rechazo(_bloqueado(espera))
     if cred is None or not cred.pin_hash or cred.temporal:  # un PIN temporal no sirve para entrar (G2)
         _gastar_hash_de_relleno(cuerpo.get("pin"))
-        return {"ok": False, "error": "PIN_NO_DEFINIDO"}
+        if parejo:
+            _contar_fallo(origen, correo, ahora, pantalla)
+        return rechazo({"ok": False, "error": "PIN_NO_DEFINIDO"})
     if not _pin_correcto(cuerpo.get("pin"), cred.pin_hash):
-        _contar_fallo(origen, correo, ahora)
+        _contar_fallo(origen, correo, ahora, pantalla)
         if _sumar_fallo(correo, ahora):
             auditoria.registrar(ahora, correo, "login_fallido", f"bloqueo {MINUTOS_BLOQUEO} min")
-            return _bloqueado(MINUTOS_BLOQUEO)
+            return rechazo(_bloqueado(MINUTOS_BLOQUEO))
         auditoria.registrar(ahora, correo, "login_fallido", "")
         return {"ok": False, "error": "PIN_INCORRECTO"}
     Credencial.objects.filter(pk=cred.pk).update(fallos=0, bloqueado_hasta=None, actualizado=ahora)
@@ -241,15 +282,27 @@ def definir_pin(cuerpo: dict, ahora: datetime, origen: str = "", exigir_temporal
     """`exigir_temporal` (pantalla del RCE, bloque 4a): el primer PIN exige el temporal de coordinación sea cual sea
     MOVIL_PRIMER_PIN (la pantalla no tiene la llave de la app)."""
     pin_nuevo = cuerpo.get("pinNuevo")
-    if not js.verdad(pin_nuevo) or largo_utf16(js.texto(pin_nuevo)) < 4:
+    if not js.verdad(pin_nuevo) or largo_utf16(js.texto(pin_nuevo)) < largo_minimo():
         return {"ok": False, "error": "PIN_DEMASIADO_CORTO"}
+    parejo = llaves.modo_sin_llave()   # como en login: ni la respuesta ni el costo delatan si el correo existe
+    if parejo and _texto_pin(pin_nuevo) is None:
+        return {"ok": False, "error": "PIN_DEMASIADO_CORTO"}
+
+    def rechazo(respuesta: dict) -> dict:
+        return {"ok": False, "error": "PIN_ACTUAL_INCORRECTO"} if parejo else respuesta
+
     correo_pedido = dotacion.correo_normal(js.o(cuerpo.get("correo"), cuerpo.get("rut")))
-    if _limite_excedido(origen, correo_pedido, ahora):
+    if _limite_excedido(origen, correo_pedido, ahora, exigir_temporal):
         return acceso.error("OCUPADO_REINTENTAR")
     correo = dotacion.fila_usuario(correo_pedido)
     if correo is None:
-        _contar_fallo(origen, "", ahora)
-        return {"ok": False, "error": "USUARIO_NO_ENCONTRADO"}
+        if parejo:   # lo mismo que hace un correo que existe: crear un hash, tomar el candado y verificar otro
+            make_password(_texto_pin(pin_nuevo) + _pimienta())
+            with bajo_candado("movil", 20):
+                pass
+            _gastar_hash_de_relleno(cuerpo.get("pinActual"))
+        _contar_fallo(origen, correo_pedido if parejo else "", ahora, exigir_temporal)
+        return rechazo({"ok": False, "error": "USUARIO_NO_ENCONTRADO"})
     texto_nuevo = _texto_pin(pin_nuevo)
     if texto_nuevo is None:
         return {"ok": False, "error": "PIN_DEMASIADO_CORTO"}
@@ -263,29 +316,36 @@ def definir_pin(cuerpo: dict, ahora: datetime, origen: str = "", exigir_temporal
         # Revisión G2: sin PIN, con MOVIL_PRIMER_PIN=temporal, el primero exige un temporal (no hay nada que adivinar:
         # no cuenta como fallo).
         sin_temporal = not cred.pin_hash and (exigir_temporal or _primer_pin() == "temporal")
+        sin_verificar = not cred.pin_hash or not vigente   # no llegó a verificar ningún hash
         if not espera and not actual_errado and not sin_temporal:
             cred.pin_hash, cred.fallos, cred.bloqueado_hasta, cred.actualizado = nuevo_hash, 0, None, ahora
             cred.temporal, cred.temporal_vence = False, None
             cred.save()
             cerrar_sesiones(correo)
             pases.revocar(correo)   # diferencia deliberada: cambiar el PIN corta también el pase de 90 días
+    if parejo and sin_verificar:
+        _gastar_hash_de_relleno(cuerpo.get("pinActual"))
     if espera:
+        if parejo:
+            _contar_fallo(origen, correo, ahora, exigir_temporal)
         auditoria.registrar(ahora, correo, "pin_bloqueado", "")
-        return _bloqueado(espera)
+        return rechazo(_bloqueado(espera))
     if sin_temporal:
+        if parejo:
+            _contar_fallo(origen, correo, ahora, exigir_temporal)
         return {"ok": False, "error": "PIN_ACTUAL_INCORRECTO"}
     if actual_errado:
-        _contar_fallo(origen, correo, ahora)
+        _contar_fallo(origen, correo, ahora, exigir_temporal)
         if _sumar_fallo(correo, ahora):
             auditoria.registrar(ahora, correo, "pin_fallido", f"bloqueo {MINUTOS_BLOQUEO} min")
-            return _bloqueado(MINUTOS_BLOQUEO)
+            return rechazo(_bloqueado(MINUTOS_BLOQUEO))
         return {"ok": False, "error": "PIN_ACTUAL_INCORRECTO"}
     auditoria.registrar(ahora, correo, "pin_definido", "")
     return {"ok": True}
 
 
 # ---------------------------------------------------------------------------
-# Sesión exigida (MOVIL_EXIGIR_SESION)
+# Sesión exigida (MOVIL_EXIGIR_SESION o MOVIL_SIN_LLAVE)
 # ---------------------------------------------------------------------------
 
 def _autores_declarados(cuerpo: dict) -> set:
@@ -296,8 +356,10 @@ def _autores_declarados(cuerpo: dict) -> set:
         filas = cuerpo.get(tabla)
         for f in filas if isinstance(filas, list) else []:
             if isinstance(f, dict):
-                autores += [f.get("rutAutor"), f.get("rutTitular"), f.get("autor")]
-    return {dotacion.correo_normal(a) for a in autores if js.verdad(a)} - {""}
+                # El titular de un episodio es de quién es la cama, no quién lo sube (marcar_quien_sube pone a ese).
+                autores += [f.get("rutAutor"), f.get("autor"), None if tabla == "episodios" else f.get("rutTitular")]
+    # Uno en blanco (« », []) cuenta como «»: no es el de la sesión, y el lote se rechaza.
+    return {dotacion.correo_normal(a) for a in autores if js.verdad(a)}
 
 
 # Acciones que firman con el `correo` del cuerpo: con la sesión exigida, tiene que venir y ser el de la sesión.
@@ -305,29 +367,59 @@ ACCIONES_CON_CORREO = ("ubicarEquipos", "ingresoRce", "egresoRce", "altaEquipo",
                        "guardarHistoria", "entradaHuella", "errorCelular")
 
 
+def _reflejo_del_rce(f) -> bool:
+    """La fecha de etiqueta de un filtro que la app copió sola del RCE (`src/celular/reflejoRce.ts`, FILTRO): sin autor, con
+    su origen, su tipo y su id. Es lo único que se acepta sin firma, y queda anotado quién lo subió."""
+    return (isinstance(f, dict) and f.get("origen") == "RCE" and f.get("tipo") in ("CAMBIO_HMEF", "CAMBIO_FILTRO")
+            and js.texto(js.o(f.get("id"), "")).startswith("rce-f-")
+            and not any(js.verdad(f.get(c)) for c in ("rutAutor", "rutTitular", "autor")))
+
+
 def _falta_autor(cuerpo: dict) -> bool:
     """Revisión M1: con la sesión exigida, todo ítem de paraRce trae `autor`, todo registro trae algún autor
-    (`rutAutor`, `rutTitular` o `autor`) y las acciones que firman traen `correo`."""
+    (`rutAutor`, `rutTitular` o `autor`) y las acciones que firman traen `correo`. Dos excepciones, en que el servidor
+    anota quién sube (`marcar_quien_sube`): los episodios y lo que la app refleja sola del RCE."""
     if cuerpo.get("accion") in ACCIONES_CON_CORREO and not js.verdad(cuerpo.get("correo")):
         return True
     for tabla in ("episodios", "controles", "eventos", "apk", "paraRce"):
         filas = cuerpo.get(tabla)
         for f in filas if isinstance(filas, list) else []:
             campos = ("autor",) if tabla == "paraRce" else ("rutAutor", "rutTitular", "autor")
+            if isinstance(f, dict) and (tabla == "episodios" or (tabla == "eventos" and _reflejo_del_rce(f))):
+                continue
             if not isinstance(f, dict) or not any(js.verdad(f.get(c)) for c in campos):
                 return True
     return False
 
 
 def revisar_sesion(cuerpo: dict, ahora: datetime) -> "dict | None":
-    """Con MOVIL_EXIGIR_SESION: None si la sesión vale, no falta ningún autor y todo autor declarado es el de la
-    sesión; si no, SESION_INVALIDA. Sin el ajuste no revisa nada (la app de hoy no manda sesión)."""
-    if not getattr(settings, "MOVIL_EXIGIR_SESION", False):
+    """Con la sesión exigida (`sesion_exigida`): None si la sesión vale, no falta ningún autor y todo autor declarado es
+    el de la sesión; si no, SESION_INVALIDA. Sin el ajuste no revisa nada (la app de hoy no manda sesión)."""
+    if not sesion_exigida():
         return None
     correo = sesion_vigente(cuerpo.get("sesion"), ahora)
     if correo is None or _falta_autor(cuerpo) or any(a != correo for a in _autores_declarados(cuerpo)):
         return acceso.error("SESION_INVALIDA")
     quitar_firmas(cuerpo)
+    return marcar_quien_sube(cuerpo, correo)
+
+
+def marcar_quien_sube(cuerpo: dict, correo: str) -> "dict | None":
+    """Deja constancia de quién subió lo que no va firmado: `rutAutor` en cada episodio (el titular no se toca) y
+    `subidoPor` en cada reflejo del RCE. Con ese `rutAutor` el control por perfil mira a quien sube y no al titular; un
+    reflejo no lleva autor, así que su perfil se revisa aquí."""
+    def filas(tabla):
+        return [f for f in (cuerpo.get(tabla) if isinstance(cuerpo.get(tabla), list) else []) if isinstance(f, dict)]
+
+    for f in filas("episodios"):
+        f["rutAutor"] = correo
+    reflejos = [f for f in filas("eventos") if _reflejo_del_rce(f)]
+    for f in filas("eventos"):
+        f.pop("subidoPor", None)   # lo pone el servidor
+    for f in reflejos:
+        f["subidoPor"] = correo
+    if reflejos and dotacion.es_medico(correo):   # también Supervisión
+        return acceso.error("SOLO_LECTURA")
     return None
 
 

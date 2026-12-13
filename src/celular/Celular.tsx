@@ -40,7 +40,7 @@ import { leerMeta } from "../datos/db";
 import { CLAVE_ERROR_SYNC, textoErrorSync } from "../datos/sync";
 import type { ErrorSync } from "../datos/sync";
 import { ReconectarCelular } from "../app/ConectarCelular";
-import { temaEfectivo, useApp } from "../app/store";
+import { temaEfectivo, useApp, claveBorrador } from "../app/store";
 import { AZUL_MARINO, CabeceraMarca, PaisajeCoquimbo, FONDO_DIA, FONDO_NOCHE, useColorBarras } from "../app/Marca";
 import { Ayuda, EVENTO_ATRAS, BarraInferior, CabeceraInicio, HojaMas, MisControles, PanelAvisos, PanelCuenta, TituloVista, avisosDe, avisosMedico, useBarraOculta } from "./Inicio";
 import type { AccionMas, EstadoSync, ResumenCama } from "./Inicio";
@@ -171,8 +171,14 @@ export function Celular() {
   const sincronizarAhora = async (): Promise<void> => {
     const r = await sync.ciclo({ forzar: true });
     const error = r.empuje.error ?? r.lectura.error;
-    avisar(error ? `No se pudo sincronizar. ${textoErrorSync(error)}` : r.empuje.pendientes > 0 ? `Quedan ${r.empuje.pendientes} por subir: se siguen enviando.` : "Sincronizado.");
+    avisar(error ? `No se pudo sincronizar. ${textoErrorSync(error)}` : r.empuje.pendientes > (await sync.deOtraPersona()) ? `Quedan ${r.empuje.pendientes} por subir: se siguen enviando.` : "Sincronizado.");
   };
+  const deOtra = useConsulta(() => sync.deOtraPersona(), [sync, sesion.rut], 0);
+  const avisoDeOtra = deOtra > 0 ? (
+    <div style={{ padding: "8px 14px 0" }}><div className="notice new small" role="status" aria-label="Registros de otra persona">
+      {deOtra === 1 ? "Hay 1 registro de otra persona por subir" : `Hay ${deOtra} registros de otra persona por subir`} en este celular. {deOtra === 1 ? "Sigue guardado y sube" : "Siguen guardados y suben"} cuando ella entre con su contraseña.
+    </div></div>
+  ) : null;
   const avisoLlave = errorSync?.error === "TOKEN_INVALIDO" ? <div style={{ padding: "8px 14px 0" }}><ReconectarCelular /></div> : null;
 
   // --- Inicio: resumen de las camas (avisos y «Controles»), apariencia y paneles ---
@@ -369,7 +375,7 @@ export function Celular() {
   }, [ep, camaId, buscandoElegido]);
 
   const turno = turnoDe(ahora);
-  const estadoSync: EstadoSync = { online, pendientes, noSube: Boolean(errorSync) && pendientes > 0, sincronizar: () => void sincronizarAhora() };
+  const estadoSync: EstadoSync = { online, pendientes, noSube: Boolean(errorSync) && pendientes > deOtra, sincronizar: () => void sincronizarAhora() };
   // El médico no tiene tareas de kinesiología: sin campana de pendientes.
   const avisos = lectura ? avisosMedico(resumen, (rut) => buscarProfesional(rut)?.rol === "MEDICO", ahora) : avisosDe(resumen, estadoSync, esMia, ahora);
   /** Franja fina de las vistas de un paciente: quien registra, el turno y la conexion. */
@@ -397,6 +403,7 @@ export function Celular() {
         </div>
       ) : cabeceraInicio}
       {avisoLlave}
+      {avisoDeOtra}
       {contenido}
       {!lectura && <BarraInferior vista={v} oculta={barraOculta} soloLectura={lectura} onIr={(x) => irA(x)} onMas={() => setHojaMas("menu")} onEvaluar={() => setHojaMas("evaluacion")} />}
       {hojaMas && !lectura && <HojaMas key={hojaMas} accionInicial={hojaMas === "menu" ? null : hojaMas} episodios={episodios} esMia={esMia} onCerrar={() => setHojaMas(null)} />}
@@ -431,7 +438,7 @@ export function Celular() {
   if (!ep || !base || vista === "camas") return marcoInicio(<ListaCamas />, "camas");
 
   // Un borrador de una version anterior de la app se completa con los campos nuevos.
-  const b = completarBorrador(borradores[ep.id], base);
+  const b = completarBorrador(borradores[claveBorrador(ep.id, sesion.rut)], base);
   const editar = (fn: (x: BorradorControl) => BorradorControl): void => useApp.getState().editar(ep.id, base, (x) => fn(completarBorrador(x, base)));
   const pbw = calcularPbw(ep.tallaCm, ep.sexo);
   const ctx: ContextoCama = { ep, ultimo, controles, eventos, apks, b, editar, pbw, ahora, rutAutor: sesion.rut };

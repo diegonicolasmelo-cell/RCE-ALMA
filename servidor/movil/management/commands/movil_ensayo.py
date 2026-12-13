@@ -4,7 +4,9 @@
 
 Dos bases SQLite temporales nuevas (la de siempre y la clínica `rce`), migradas y sembradas: llave de la app
 «ensayo-movil», dotación inventada (kine.uno@ensayo.test con PIN 1234; kine.dos@ensayo.test sin PIN) y orígenes "*".
-`MOVIL_EXIGIR_SESION` se toma del entorno, como en producción. Solo datos ficticios; se apaga limpio con SIGTERM o
+`MOVIL_EXIGIR_SESION` y `MOVIL_SIN_LLAVE` se toman del entorno, como en producción. Con MOVIL_SIN_LLAVE=1 (exige una
+MOVIL_PIMIENTA cualquiera en el entorno) kine.uno entra con «clave-ensayo-1» y kine.dos trae un PIN temporal de
+coordinación, que se imprime al arrancar. Solo datos ficticios; se apaga limpio con SIGTERM o
 SIGINT y borra sus bases. Se niega sin DEBUG: no es para un servidor de verdad.
 """
 import hashlib
@@ -21,6 +23,7 @@ from django.db import connections
 
 LLAVE_ENSAYO = "ensayo-movil"
 PIN_ENSAYO = "1234"
+CLAVE_ENSAYO = "clave-ensayo-1"   # con MOVIL_SIN_LLAVE la clave lleva 8 caracteres
 DOTACION_ENSAYO = (
     {"correo": "kine.uno@ensayo.test", "nombre": "Kine Uno Ensayo", "turno": "T1", "rol": "KINE_CLINICO"},
     {"correo": "kine.dos@ensayo.test", "nombre": "Kine Dos Ensayo", "turno": "T2", "rol": "KINE_CLINICO"},
@@ -56,16 +59,19 @@ class Command(BaseCommand):
             self._configurar(carpeta)
             call_command("migrate", verbosity=0, interactive=False)
             call_command("migrate", database="rce", verbosity=0, interactive=False)
-            self._sembrar()
+            from movil import ingreso
+            temporal = self._sembrar()
             connections.close_all()
 
             from django.core.wsgi import get_wsgi_application
 
             servidor = make_server(host, puerto, get_wsgi_application(), server_class=_Servidor,
                                    handler_class=_Silencioso)
-            exigida = "exigida" if settings.MOVIL_EXIGIR_SESION else "no exigida"
+            exigida = "exigida" if ingreso.sesion_exigida() else "no exigida"
             self.stdout.write(f"[movil-ensayo] http://{host}:{puerto}/movil/exec  llave «{LLAVE_ENSAYO}» · "
-                              f"kine.uno@ensayo.test PIN {PIN_ENSAYO} · sesión {exigida}")
+                              f"kine.uno@ensayo.test PIN {CLAVE_ENSAYO if settings.MOVIL_SIN_LLAVE else PIN_ENSAYO} · sesión {exigida}")
+            if temporal:
+                self.stdout.write(f"[movil-ensayo] PIN temporal de kine.dos@ensayo.test: {temporal}")
             self.stdout.flush()
             servidor.serve_forever()
         except KeyboardInterrupt:
@@ -82,7 +88,7 @@ class Command(BaseCommand):
         settings.MOVIL_LLAVE_HASH = hashlib.sha256(LLAVE_ENSAYO.encode()).hexdigest()
         settings.MOVIL_LLAVE_ESTACION_HASH = hashlib.sha256(b"ensayo-movil-estacion").hexdigest()
         settings.MOVIL_PIMIENTA = "pimienta-de-ensayo-movil"
-        settings.MOVIL_PRIMER_PIN = "libre"
+        settings.MOVIL_PRIMER_PIN = "temporal" if settings.MOVIL_SIN_LLAVE else "libre"
         connections.close_all()
         for alias, nombre in (("default", "ensayo.sqlite3"), ("rce", "ensayo_rce.sqlite3")):
             base = connections.settings.get(alias)
@@ -96,14 +102,19 @@ class Command(BaseCommand):
             base.setdefault("OPTIONS", {})["transaction_mode"] = "IMMEDIATE"
             connections[alias].settings_dict["NAME"] = base["NAME"]
 
-    def _sembrar(self) -> None:
+    def _sembrar(self) -> "str | None":
+        """Dotación y PIN de kine.uno. Con MOVIL_SIN_LLAVE devuelve el PIN temporal de kine.dos."""
         from movil import ingreso
         from rce.logica import repo
         from tens import reloj
 
         for fila in DOTACION_ENSAYO:
             repo.insertar("MOVIL_USUARIOS", dict(fila))
-        r = ingreso.definir_pin({"correo": DOTACION_ENSAYO[0]["correo"], "pinActual": "", "pinNuevo": PIN_ENSAYO},
-                                reloj.ahora())
+        uno, dos = (f["correo"] for f in DOTACION_ENSAYO)
+        sin_llave = settings.MOVIL_SIN_LLAVE
+        r = ingreso.definir_pin({"correo": uno,
+                                 "pinActual": ingreso.emitir_pin_temporal(uno, reloj.ahora()) if sin_llave else "",
+                                 "pinNuevo": CLAVE_ENSAYO if sin_llave else PIN_ENSAYO}, reloj.ahora())
         if not r.get("ok"):
             raise CommandError("No se pudo sembrar el PIN de ensayo.")
+        return ingreso.emitir_pin_temporal(dos, reloj.ahora()) if sin_llave else None

@@ -94,7 +94,7 @@ def _rechazo_de_ingreso(r: dict) -> JsonResponse:
     if codigo == "OCUPADO_REINTENTAR":
         return _err("Demasiados intentos desde esta red: espera unos minutos.", "OCUPADO_REINTENTAR")
     if codigo == "PIN_DEMASIADO_CORTO":
-        return _err("El PIN nuevo tiene que tener al menos 4 caracteres.", "VALIDACION")
+        return _err(f"El PIN nuevo tiene que tener al menos {ingreso.largo_minimo()} caracteres.", "VALIDACION")
     # USUARIO_NO_ENCONTRADO, PIN_INCORRECTO, PIN_NO_DEFINIDO y PIN_ACTUAL_INCORRECTO dicen lo mismo: la pantalla no
     # revela qué correos existen ni cuáles tienen PIN.
     return _err(CREDENCIALES, "CREDENCIALES")

@@ -284,6 +284,7 @@ def sembrar(ctx: Ctx) -> None:
     ctx.ajustes.MOVIL_LLAVE_ESTACION_HASH = ""
     ctx.ajustes.MOVIL_PIMIENTA = ""
     ctx.ajustes.MOVIL_EXIGIR_SESION = False
+    ctx.ajustes.MOVIL_SIN_LLAVE = False
     for i in range(1, (esc.get("camas") or int(ctx.config["NUM_CAMAS"])) + 1):
         repo.insertar("CAMAS_ESTADO", {"ID_CAMA": str(i), "OCUPADA": False})
     _propiedades(esc.get("propiedades", {}), ctx)

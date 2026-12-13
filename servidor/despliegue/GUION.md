@@ -1174,6 +1174,66 @@ diferencia esperable es `CONFIG` en la fila de `ULTIMO_BACKUP`, que escribe el r
 
 ---
 
+## Ingreso sin enlace (corte y vuelta atrás)
+
+Que los teléfonos entren a Django solo con correo y contraseña (`servidor/LEEME.md`, «Ingreso sin enlace»). **Está construido
+y apagado.** El orden importa: primero el servidor acepta entrar sin llave, después `servidor.json` manda a los teléfonos.
+
+### Antes del corte
+
+1. Decidir el PC de estación («Falta resolver ANTES de encenderlo» del LEEME): si se sigue usando, la app tiene que pedirle
+   ingreso; si no, se avisa que su respaldo de hojas APK se queda detenido.
+2. La app con «Es mi primera vez» ya publicada (GitHub Pages y `/app/`), con `"usar": "enlace"`, y los teléfonos con esa
+   versión: una app vieja sin enlace no sabe entrar.
+3. En el `.env`: `MOVIL_PIMIENTA` cargada y `MOVIL_PRIMER_PIN` vacío o `temporal` — Manuel. Con `libre`, o sin pimienta, el
+   servidor **no arranca** con el modo encendido.
+4. La dotación (`MOVIL_USUARIOS`) al día: solo entra quien está en ella.
+
+### Encenderlo
+
+Después de abrir las escrituras (paso 6 de «Encenderlo» del espejo) y **antes** de publicar `servidor.json`:
+
+1. `MOVIL_SIN_LLAVE=1` en el `.env` — Manuel — y reiniciar — agente: `ssh kaptus-hosting "touch ~/kaptus-app/tmp/restart.txt"`.
+2. Comprobar — agente. No manda ningún dato y tiene que decir `SESION_INVALIDA` (con el modo apagado dice `PUERTA_CERRADA`):
+
+   ```bash
+   curl -sS "https://$D/movil/exec"
+   ```
+
+   Salida esperada: `{"ok": false, "error": "SESION_INVALIDA"}`. Si no responde JSON, la app no arrancó: casi siempre falta
+   la pimienta o quedó `MOVIL_PRIMER_PIN=libre`. Se quita `MOVIL_SIN_LLAVE`, se reinicia y se revisa.
+3. PIN temporales de 8 dígitos — agente con OK de Manuel, uno por persona, el mismo día (duran 24 horas). Se entregan en persona o por
+   un canal privado, nunca en un grupo; se imprimen una sola vez:
+
+   ```bash
+   ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py movil_pin_temporal <correo>"
+   ```
+
+   Emitir otro para la misma persona anula su contraseña y cierra sus sesiones: solo si lo pide.
+4. Recién ahora, el PR que cambia `"usar": "enlace"` por `"usar": "django"` en `public/servidor.json`, publicado en **cada**
+   lugar donde vive la app. Los teléfonos lo toman en 10 minutos o al volver a abrirla. Al revés (primero el archivo), un
+   teléfono sin enlace vería el ingreso y el servidor le respondería «todavía no deja entrar».
+5. Efecto: un teléfono sin enlace muestra «Acceso al sistema» con «Es mi primera vez», alguien crea su contraseña, entra y su
+   primer registro se ve en la pantalla del RCE.
+6. El primer día, mirar `login_bloqueado`, `login_fallido` y `pin_fallido` en `MOVIL_AUDITORIA`. Todo el hospital sale por una
+   IP: 300 errores entre todos en 15 minutos frenan a todos hasta que pase la ventana. A quien quedó bloqueado, un PIN
+   temporal nuevo lo desbloquea.
+
+### Volver atrás
+
+En el orden contrario, para no dejar teléfonos golpeando una puerta cerrada:
+
+1. Si hay registros en Django, primero lo de «Volver atrás» del espejo.
+2. Revertir el PR de `servidor.json` (`"usar": "enlace"`). Un teléfono con enlace vuelve solo al Apps Script. Uno **sin** enlace
+   muestra «Falta conectar este celular a la unidad»: hay que mandarle el enlace para celulares. Lo que no alcanzó a subir
+   sigue guardado en él y sube al conectarlo.
+3. Pasados los 10 minutos, `MOVIL_SIN_LLAVE=` vacío — Manuel — y reiniciar. El `curl` de arriba vuelve a decir `PUERTA_CERRADA`.
+
+Si el problema es solo de seguridad (un ataque a las cuentas), el paso 3 se puede hacer primero: corta la entrada sin llave
+de inmediato, y los teléfonos sin enlace quedan sin servidor hasta el paso 2.
+
+---
+
 ## Solo en dispositivo real
 
 Estos ítems no los puede correr el agente. Quedan sin marcar en el PR o en el informe hasta que Manuel (o Diego)

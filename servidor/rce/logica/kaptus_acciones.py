@@ -534,7 +534,7 @@ def egreso(cuerpo, *, ahora) -> dict:
     motivo = _KAPTUS_DEST_MOTIVO.get(destino, "Traslado a sala")
     firma = firma_de({"autor": cuerpo.get("autor"), "firma": cuerpo.get("firma")}, firmas_por_correo())
     turno = fechas.turno_logico(fechas.hoy(ahora), fechas.hora(ahora))["TURNO"]
-    r = camas.dar_alta_paciente({"idCama": n, "motivoEgreso": motivo, "destinoEgreso": dest_rce, "firmaKine": firma,
+    r = camas.dar_alta_paciente({"idCama": n, "patientId": pid, "motivoEgreso": motivo, "destinoEgreso": dest_rce, "firmaKine": firma,
                                  "observaciones": "Alta registrada desde Kaptus", "turno": turno},
                                 {"firma": firma, "email": ""}, ahora=ahora)
     if not r or r.get("ok") is False:

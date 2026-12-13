@@ -60,6 +60,7 @@ export function ListaCamas() {
   const pacientesRce = usePacientesRce((s) => s.porCama);
   const enlacesRce = usePacientesRce((s) => s.enlaces);
   const dudasRce = useReflejoRce((s) => s.dudas);
+  const altasSinRce = useReflejoRce((s) => s.altas);
   const misCamas = useApp((s) => s.misCamas);
   const ahora = useAhora(30_000);
   const [ingresando, setIngresando] = useState<string | null>(null);
@@ -158,6 +159,9 @@ export function ListaCamas() {
                   <b className="cama-num">{nombreCama(cama)}</b>
                 </header>
                 <div className="small ink2">Sin ingreso</div>
+                {altasSinRce.has(cama) && (
+                  <div className="small" role="status">El RCE todavía muestra aquí al paciente dado de alta en Kaptus el {new Date(altasSinRce.get(cama)!).toLocaleString("es-CL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}. Si sigue así en unos minutos, dalo de alta en el PC.</div>
+                )}
                 {!lectura && <button type="button" className="btn primary" aria-label={`Ingresar ${nombreCama(cama)}`} onClick={() => setIngresando(cama)}>Ingresar</button>}
               </article>
             </Fragment>

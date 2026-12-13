@@ -53,7 +53,7 @@ import { CorregirVia } from "./CorregirVia";
 import { useAtras } from "./Inicio";
 import { iniciarCodigoPcr } from "./CodigoPcr";
 import { pidRceDe } from "../datos/sync";
-import { avisoAltaRce } from "./avisoAltaRce";
+import { altaEnRce, avisoAltaRce } from "./avisoAltaRce";
 
 type Base = ReturnType<typeof baseEvento>;
 /** `grupo`: las opciones seguidas con el mismo grupo van juntas bajo su título (p. ej. los dos niveles del protocolo). */
@@ -434,10 +434,7 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
       // y sale sola al volver la red (13-dic-2026).
       const nRce = camaRce(ep.cama);
       if (pid && nRce !== null) {
-        void api.egresoRce(sesionRut, nRce, pid, destino).catch(() => ({ ok: false as const, error: "SIN_CONEXION" })).then(async (r) => {
-          avisar(avisoAltaRce(nombreCama(ep.cama), r));
-          if (r.ok) await repo.sync.altaConfirmada(ep.id);
-        });
+        void altaEnRce(repo.sync, ep.id, () => api.egresoRce(sesionRut, nRce, pid, destino)).then((r) => avisar(avisoAltaRce(nombreCama(ep.cama), r)));
       }
       return;
     }

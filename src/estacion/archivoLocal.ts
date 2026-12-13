@@ -95,13 +95,27 @@ export async function borrarHojaPropia(h: CarpetaHandle, nombre: string, episodi
   if ((await duenoDeHoja(h, nombre)) === episodioId) await borrarArchivos(h, [`${nombreSeguro(nombre)}.html`]);
 }
 
-/** Los episodios que tienen alguna hoja (con marca) en la carpeta. */
-export async function episodiosEnCarpeta(h: CarpetaHandle): Promise<ReadonlySet<string>> {
-  const ids = new Set<string>();
+export interface HojaEnCarpeta {
+  /** Sin la extensión. */
+  readonly nombre: string;
+  /** De qué episodio es, o "" si es anterior a la marca. */
+  readonly dueno: string;
+  leer(): Promise<string>;
+}
+
+/** Qué hojas hay y de quién, leyendo solo el comienzo de cada archivo. */
+export async function indiceDeHojas(h: CarpetaHandle): Promise<readonly HojaEnCarpeta[]> {
+  const out: HojaEnCarpeta[] = [];
   for await (const e of h.values()) {
-    if (e.kind === "file" && e.name.toLowerCase().endsWith(".html") && e.getFile) ids.add(await leerMarca(await e.getFile()));
+    if (e.kind !== "file" || !e.name.toLowerCase().endsWith(".html") || !e.getFile) continue;
+    try {
+      const f = await e.getFile();
+      out.push({ nombre: e.name.slice(0, -5), dueno: await leerMarca(f), leer: () => f.text() });
+    } catch (x) {
+      if (!noExiste(x)) throw x;   // la borraron mientras se leía
+    }
   }
-  return ids;
+  return out;
 }
 
 /** Las hojas APK (.html) que hay en la carpeta, para armar el respaldo. */

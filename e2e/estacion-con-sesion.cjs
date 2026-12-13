@@ -257,7 +257,13 @@ async function principal() {
       return out;
     });
 
-    await prueba("el respaldo: la APK firmada en el celular queda en la carpeta del PC con el RUN, y el celular se entera", async () => {
+    /** Las firmas de la hoja terminada que este PC tiene anotada, o null. Es solo de este PC: no se sube. */
+    const selladoEnElPc = async (id) => {
+      const v = (await tabla(pc, "meta")).find((m) => m.clave === `apkLocal:${id}`)?.valor;
+      return v?.completa ? v.firma : null;
+    };
+
+    await prueba("el respaldo: la APK firmada en el celular queda en la carpeta del PC con el RUN, sin reguardar la ficha del paciente", async () => {
       // La identidad cifrada la deja la clave instalada en el PC; aquí se sube como lo haría la estación.
       const dato = await pc.evaluate(async () => {
         const req = indexedDB.open("upc-pulse");
@@ -281,14 +287,9 @@ async function principal() {
       }, 90000, "la hoja APK en la carpeta, con el RUN");
       assert.equal(hojas.length, 1);
       assert.ok(hojas[0].nombre.includes("UCI-02") && hojas[0].html.includes("11.111.111-1"), hojas[0].nombre);
-      await hasta(async () => {
-        await volver(pc);
-        await volver(cel);
-        return (await tabla(cel, "episodios")).find((e) => e.id === episodioId)?.apkArchivada === "apk-inventada-1";
-      }, 60000, "la constancia del PC llega al celular");
+      await hasta(async () => (await selladoEnElPc(episodioId)) === "apk-inventada-1", 10000, "queda anotada en el PC");
       const s = (await post({ accion: "login", correo: UNO.correo, pin: UNO.clave })).sesion;
-      const version = (await post({ accion: "leer", sesion: s })).episodios.filter((e) => e.episodioId === episodioId && e.apkArchivada).at(-1);
-      assert.equal(version.rutAutor, DOS.correo, "la constancia queda a nombre de quien tiene la sesión del PC");
+      assert.ok((await post({ accion: "leer", sesion: s })).episodios.every((e) => !e.apkArchivada), "en cama no se reguarda su ficha: no hay identidad que borrar todavía");
       await foto(pc, "pc-con-llave");
     });
 
@@ -309,7 +310,6 @@ async function principal() {
       const h = (await carpeta()).filter((x) => x.nombre.includes(cama));
       return h.length === 1 && listo(h[0]) ? h[0] : null;
     }, 90000, `la hoja de ${cama}`);
-    const selladoEnElPc = async (id) => (await tabla(pc, "episodios")).find((e) => e.id === id)?.apkArchivada ?? null;
     const historias = () => pedidos.filter((x) => x.cuerpo.accion === "historias");
     /** Un RUN inventado no aparece en la base del PC ni en nada de lo que salió de él. */
     const sinRastro = async (run) => {
@@ -387,6 +387,22 @@ async function principal() {
       await li.waitFor({ state: "detached" });
       await sinRastro("16452891K");
       await sinRastro("112223339");
+    });
+
+    await prueba("tras recargar se puede decir que el RUN estaba mal; y un paciente sin RUN se cierra como documento extranjero", async () => {
+      await pc.reload();
+      await abierta(pc, DOS);
+      await pc.click('p:has-text("Última terminada a mano: UCI-06") button:text-is("El RUN estaba mal")');
+      assert.match((await hojaDe("UCI-06", (x) => x.nombre.includes("FALTA RUN"))).html, /HOJA INCOMPLETA/);
+      const li = pc.locator('li[aria-label="Hoja sin RUN UCI-06"]');
+      await li.locator('button:text-is("No tiene RUN (documento extranjero)")').click();
+      await foto(pc, "pc-extranjero");
+      await li.locator('button:text-is("Sí, cerrar sin RUN")').click();
+      const h = await hojaDe("UCI-06", (x) => !x.nombre.includes("FALTA RUN"));
+      assert.ok(h.nombre.includes("SIN RUN doc extranjero") && h.html.includes("Sin RUN (documento extranjero)"), h.nombre);
+      await pc.waitForSelector('[aria-label="Avisos de las hojas APK"]', { state: "detached" });
+      const s = (await post({ accion: "login", correo: UNO.correo, pin: UNO.clave })).sesion;
+      assert.ok((await post({ accion: "leer", sesion: s })).episodios.every((e) => !e.apkArchivada), "ninguna hoja reguardó la ficha de un paciente");
     });
 
     await prueba("cada cosa sube con la sesión de quien la firma: lo de otra persona espera, se avisa y sube al cambiar de persona", async () => {

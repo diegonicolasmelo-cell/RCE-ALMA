@@ -37,7 +37,9 @@ export function Estado({ datos, hojas }: { datos: DatosUnidad; hojas: EstadoHoja
     if (nombre !== null) avisar(`Las hojas APK se copiarán en la carpeta «${nombre}» de este equipo.`);
   };
   const rehacer = async (): Promise<void> => {
-    avisar((await hojas.rehacer()) ? "Hojas APK revisadas." : "No se pudo leer la carpeta. Revisa que siga en su lugar y el permiso.");
+    const sin = await hojas.rehacer();
+    avisar(sin === null ? "No se pudo leer la carpeta. Revisa que siga en su lugar y el permiso."
+      : sin.length > 0 ? `Hojas APK revisadas. No están en la carpeta y el RCE no entregó su RUN para rehacerlas: ${sin.join(", ")}.` : "Hojas APK revisadas.");
   };
 
   const sincronizar = async (): Promise<void> => {
@@ -104,10 +106,8 @@ export function Estado({ datos, hojas }: { datos: DatosUnidad; hojas: EstadoHoja
               {carpeta !== null && <button type="button" className="btn sm" onClick={() => void hojas.revisar()}>Comprobar</button>}
               {carpeta !== null && permiso && !local && <button type="button" className="btn" disabled={hojas.ocupado} onClick={() => void rehacer()}>Rehacer hojas faltantes</button>}
             </div>
-            {!local && carpeta === null && !hojas.deRespaldo && hojas.faltan > 0 && (
-              <p className="small ink2">
-                Este PC no es el de respaldo, así que no guarda hojas. {hojas.faltan === 1 ? "Hay 1 paciente con pautas firmadas" : `Hay ${hojas.faltan} pacientes con pautas firmadas`} cuya hoja todavía no confirma ningún PC. Si este es el que debe guardarlas, elige la carpeta.
-              </p>
+            {!local && carpeta === null && !hojas.deRespaldo && (
+              <p className="small ink2">Este PC no guarda hojas. Lo hace un solo PC de la unidad: si es este, elige la carpeta.</p>
             )}
             <HojasSinRun hojas={hojas} />
           </>

@@ -59,13 +59,12 @@ export function PanelRespaldo() {
   const vaciar = async (): Promise<void> => {
     if (!carpeta) return;
     await borrarArchivos(carpeta, incluidos);
-    // Las hojas de pacientes aun en la unidad se vuelven a escribir con su proxima firma.
-    // De una hoja incompleta que no iba en el respaldo se conserva la nota: si no, nadie la borraría al completarse.
-    const quedan = (v: unknown): boolean => {
-      const a = v as Partial<AnotacionHoja> | null;
-      return [a?.archivo, ...(a?.porBorrar ?? [])].some((n) => n && !incluidos.includes(`${n}.html`));
-    };
-    await db.meta.where("clave").startsWith(PREFIJO_HOJA).filter((m) => !quedan(m.valor)).delete();
+    // Las hojas terminadas siguen anotadas: ya van en el respaldo, y se vuelven a escribir enteras con su próxima firma.
+    // Las «FALTA RUN» que se borraron se escriben de nuevo: siguen pendientes.
+    await db.meta.where("clave").startsWith(PREFIJO_HOJA).filter((m) => {
+      const a = m.valor as Partial<AnotacionHoja>;
+      return typeof m.valor === "object" && !a.completa && !a.equivocada && incluidos.includes(`${a.archivo}.html`);
+    }).modify((m) => { (m.valor as { firma: string }).firma = ""; });
     setIncluidos([]);
     setConfirmando(false);
     avisar("Carpeta vaciada.");

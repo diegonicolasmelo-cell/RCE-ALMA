@@ -7,36 +7,37 @@ import { CLAVE_CARPETA_APK, archivoLocalSoportado, elegirCarpeta, leerCarpeta, p
 import type { CarpetaHandle } from "./archivoLocal";
 import { leerClaveUnidad } from "./claveUnidad";
 import type { DatosUnidad } from "./datos";
-import { HojasApk } from "./hojasApk";
-import type { HojaSinRun, OpcionesBarrido, ResultadoBarrido, ResultadoCompletar } from "./hojasApk";
+import { HojasApk, SIN_NOVEDAD } from "./hojasApk";
+import type { OpcionesBarrido, ResultadoBarrido, ResultadoCompletar } from "./hojasApk";
 
 /** Cada cuánto se reintenta aunque no llegue nada nuevo. No pregunta por RUN cada vez: eso tiene su propia espera. */
 const CADA_MS = 60_000;
 
-export interface EstadoHojas {
+export interface EstadoHojas extends Omit<ResultadoBarrido, "sinRehacer"> {
   /** El nombre de la carpeta elegida, o null. */
   readonly carpeta: string | null;
   /** null: todavía no se sabe. */
   readonly permiso: boolean | null;
   /** ¿Este PC guarda (o guardó) las hojas? Los demás no se llenan de avisos. */
   readonly deRespaldo: boolean;
-  /** Pacientes con firmas cuya hoja completa no ha confirmado ningún PC. */
+  /** Pacientes con firmas cuya hoja completa no está anotada en este PC. */
   readonly faltan: number;
-  readonly sinRun: readonly HojaSinRun[];
-  readonly errores: readonly string[];
   readonly ocupado: boolean;
   /** El nombre de la carpeta elegida, o null si se canceló. */
   elegir(): Promise<string | null>;
   confirmarPermiso(): Promise<void>;
   revisar(): Promise<void>;
-  /** false: no se pudo leer la carpeta. */
-  rehacer(): Promise<boolean>;
-  completar(episodioId: string, run: string): Promise<ResultadoCompletar>;
-  corregir(episodioId: string, archivo: string): Promise<boolean>;
+  /** Las camas cuya hoja no está en la carpeta y no se pudo rehacer; null si no se pudo leer la carpeta. */
+  rehacer(): Promise<readonly string[] | null>;
+  /** `run` null: documento extranjero. */
+  completar(episodioId: string, run: string | null): Promise<ResultadoCompletar>;
+  /** `queda`: la hoja equivocada que hay que borrar a mano. */
+  corregir(episodioId: string): Promise<{ readonly ok: boolean; readonly queda: string | null }>;
 }
 
-type Foto = Pick<EstadoHojas, "carpeta" | "permiso" | "deRespaldo" | "faltan" | "sinRun" | "errores">;
-const INICIAL: Foto = { carpeta: null, permiso: null, deRespaldo: false, faltan: 0, sinRun: [], errores: [] };
+type Foto = Pick<EstadoHojas, "carpeta" | "permiso" | "deRespaldo" | "faltan"> & ResultadoBarrido;
+const INICIAL: Foto = { carpeta: null, permiso: null, deRespaldo: false, faltan: 0, ...SIN_NOVEDAD };
+const aLaVista = (): boolean => document.visibilityState === "visible";
 
 /**
  * Copia de las hojas APK en la carpeta de ESTE PC (el PC de respaldo). Es el unico archivo: ya no hay copia en la nube.
@@ -54,22 +55,26 @@ export function useArchivoApkLocal(datos: DatosUnidad, identidadesLeidas: boolea
   const [foto, setFoto] = useState<Foto>(INICIAL);
   const [ocupado, setOcupado] = useState(false);
 
-  const ahora = useRef({ identidades: datos.identidades, puedePedir, local, esperarIdentidades: false });
-  ahora.current = { identidades: datos.identidades, puedePedir, local, esperarIdentidades: !local && tokenEstacion !== null && !identidadesLeidas };
+  const ahora = useRef({ identidades: datos.identidades, puedePedir, local, visible: aLaVista, esperarIdentidades: false });
+  ahora.current = { identidades: datos.identidades, puedePedir, local, visible: aLaVista, esperarIdentidades: !local && tokenEstacion !== null && !identidadesLeidas };
 
   /** Con `accion` corre eso en vez del barrido. */
-  const pasada = useCallback(async (accion?: (c: CarpetaHandle, op: OpcionesBarrido) => Promise<ResultadoBarrido>): Promise<void> => {
+  const pasada = useCallback(async (accion?: (c: CarpetaHandle, op: OpcionesBarrido) => Promise<ResultadoBarrido>): Promise<ResultadoBarrido> => {
     const { esperarIdentidades, ...op } = ahora.current;
     const c = await leerCarpeta(db);
     const permiso = c ? await permisoConcedido(c) : null;
-    let r: ResultadoBarrido = { sinRun: [], errores: [] };
+    let r: ResultadoBarrido = SIN_NOVEDAD;
     if (c && permiso) {
       // Las identidades que ya estaban guardadas llegan primero: si no, se escribirían hojas sin RUN que sí lo tienen.
-      if (esperarIdentidades && (await leerClaveUnidad(db))) return setFoto((f) => ({ ...f, carpeta: c.name, permiso, deRespaldo: true }));
+      if (esperarIdentidades && (await leerClaveUnidad(db))) {
+        setFoto((f) => ({ ...f, carpeta: c.name, permiso, deRespaldo: true }));
+        return r;
+      }
       r = await (accion ?? ((x, o) => hojas.barrer(x, o)))(c, op);
     }
     const { faltan, guardoAntes } = await hojas.porHacer(op);
     setFoto({ carpeta: c?.name ?? null, permiso, deRespaldo: c !== undefined || guardoAntes, faltan, ...r });
+    return r;
   }, [db, hojas]);
 
   /** Una a la vez: lo que se pida mientras corre, se junta en una sola pasada más. */
@@ -92,7 +97,12 @@ export function useArchivoApkLocal(datos: DatosUnidad, identidadesLeidas: boolea
   useEffect(() => { void revisar(); }, [revisar, carpeta, datos.todosEpisodios, datos.apks, datos.identidades, identidadesLeidas, puedePedir]);
   useEffect(() => {
     const t = setInterval(() => void revisar(), CADA_MS);
-    return () => clearInterval(t);
+    const alVolver = (): void => { if (aLaVista()) void revisar(); };
+    document.addEventListener("visibilitychange", alVolver);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", alVolver);
+    };
   }, [revisar]);
 
   const conCarpeta = async <T,>(fn: (c: CarpetaHandle) => Promise<T>, si_no: T): Promise<T> => {
@@ -121,16 +131,15 @@ export function useArchivoApkLocal(datos: DatosUnidad, identidadesLeidas: boolea
     async rehacer() {
       setOcupado(true);
       try {
-        await pasada((c, op) => hojas.rehacer(c, op));
-        return true;
+        return (await pasada((c, op) => hojas.rehacer(c, op))).sinRehacer;
       } catch {
         await revisar();
-        return false;
+        return null;
       } finally {
         setOcupado(false);
       }
     },
     completar: (id, run) => conCarpeta((c) => hojas.completar(c, id, run), { ok: false, error: "NO_SE_PUDO" }),
-    corregir: (id, archivo) => conCarpeta((c) => hojas.corregir(c, id, archivo), false)
+    corregir: (id) => conCarpeta((c) => hojas.corregir(c, id), { ok: false, queda: null })
   };
 }

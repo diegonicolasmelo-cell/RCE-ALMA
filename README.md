@@ -82,7 +82,9 @@ punta hay que hacerlo con datos ficticios.
   lo toma del RCE (acción `historias`) solo si en esa misma respuesta la cama tiene el
   mismo episodio (`pid`), y pregunta solo cuando hay una hoja por escribir. Sin RUN, la
   hoja se guarda como «FALTA RUN», no cuenta como guardada y se rehace sola al conocerlo;
-  la de un egresado se completa a mano en Estado. El RUN queda solo en la hoja: ni en la
+  la de un egresado se completa a mano en Estado (o se cierra como documento extranjero).
+  Qué hojas están listas lo anota solo ese PC: subir `apkArchivada` reguarda la ficha entera,
+  así que va solo para un egresado con identidad por borrar y recién leído el servidor. El RUN queda solo en la hoja: ni en la
   base del PC ni en el servidor. Necesita en el RCE `KAPTUS_RUT_CELULAR` encendido y
   `SYNAPSE_URL` o `LIS_URL`. Reglas en `src/estacion/hojasApk.ts`.
 - **Respaldo mensual cifrado**: Estado → «Generar el respaldo de la carpeta» arma un

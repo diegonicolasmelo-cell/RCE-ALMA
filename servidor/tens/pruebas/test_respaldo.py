@@ -264,7 +264,7 @@ def test_respaldo_sube_cifrado_con_huella_y_marca_respaldo_en(programas_falsos, 
 def test_volcado_usa_defaults_extra_file_y_el_nombre_de_la_base(programas_falsos, settings):
     call_command("kaptus_respaldo")
     (args,) = programas_falsos.volcado_prog.llamadas
-    assert args[0] == f"--defaults-extra-file={programas_falsos.mycnf}"
+    assert args[0] == f"--defaults-file={programas_falsos.mycnf}"
     assert {"--single-transaction", "--routines", "--default-character-set=utf8mb4"} <= set(args)
     assert args[-1] == str(settings.DATABASES["default"]["NAME"])
 

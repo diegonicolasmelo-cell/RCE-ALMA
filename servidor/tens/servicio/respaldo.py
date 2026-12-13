@@ -6,7 +6,7 @@ clínica (`rce`, propiedad RESPALDO_RCE_EN). Si una falla, la otra se respalda i
 
 Foco 4 del plan: un respaldo vacío, cortado o mal cifrado falla en voz alta (FallaRespaldo → CommandError, salida
 ≠ 0, stderr al correo del cron) y nunca sube ni rota. Las credenciales de la base van solo en el archivo de
-opciones (`--defaults-extra-file`, permisos 600): nunca en la línea de comandos ni en el entorno de los programas.
+opciones (`--defaults-file`, permisos 600): nunca en la línea de comandos ni en el entorno de los programas.
 Junto a cada respaldo sube `<fecha>.huella.json` sin cifrar: solo conteos y sha256 de los pk, nunca valores."""
 import fcntl
 import gzip
@@ -272,7 +272,9 @@ def _revisar_mycnf(base: Base) -> Path:
 def _volcar_mysql(destino: Path, base: Base) -> None:
     mycnf = _revisar_mycnf(base)
     nombre = str(settings.DATABASES[base.alias]["NAME"])
-    args = [_programa("KAPTUS_RESPALDO_VOLCADO"), f"--defaults-extra-file={mycnf}", "--single-transaction",
+    # No `--defaults-extra-file`: ese lee DESPUÉS `~/.my.cnf`, que le pisa el usuario a la credencial de la clínica y el
+    # servidor la rechaza (1044, visto en el hosting el 13-dic-2026).
+    args = [_programa("KAPTUS_RESPALDO_VOLCADO"), f"--defaults-file={mycnf}", "--single-transaction",
             "--routines", "--default-character-set=utf8mb4", nombre]
     with open(destino, "wb") as salida:
         _ejecutar(args, "El volcado (mariadb-dump)", stdout=salida)

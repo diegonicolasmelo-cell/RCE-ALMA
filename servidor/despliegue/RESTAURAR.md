@@ -158,13 +158,13 @@ Antes de cargar nada, comprueba a qué base y con qué usuario apunta ese archiv
 `kaptus_ensayo` y el usuario de ensayo; si muestra otra cosa, no sigas:
 
 ```bash
-ssh <usuario>@<servidor> "mariadb --defaults-extra-file=~/.my-ensayo.cnf -e 'SELECT DATABASE(), CURRENT_USER()'"
+ssh <usuario>@<servidor> "mariadb --defaults-file=~/.my-ensayo.cnf -e 'SELECT DATABASE(), CURRENT_USER()'"
 ```
 
 El archivo descifrado no se copia al servidor: se manda por la tubería de ssh y entra directo a la base.
 
 ```bash
-ssh <usuario>@<servidor> "mariadb --defaults-extra-file=~/.my-ensayo.cnf kaptus_ensayo" < ~/kaptus-ensayo/respaldo.sql
+ssh <usuario>@<servidor> "mariadb --defaults-file=~/.my-ensayo.cnf kaptus_ensayo" < ~/kaptus-ensayo/respaldo.sql
 ```
 
 ## 4. Migraciones y huella contra la base de prueba

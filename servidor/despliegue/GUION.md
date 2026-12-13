@@ -150,7 +150,7 @@ La comprobación se hace después del 0.5, cuando ya existe `~/.my.cnf`. Es de s
 contraseña:
 
 ```bash
-ssh kaptus-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf $B -N -e 'SELECT VERSION(), DATABASE(), CURRENT_USER(), @@collation_database'"
+ssh kaptus-hosting "mariadb --defaults-file=\$HOME/.my.cnf $B -N -e 'SELECT VERSION(), DATABASE(), CURRENT_USER(), @@collation_database'"
 ```
 
 Salida esperada: una línea con la versión (`11.4.x-MariaDB…` en la cuenta vieja), `$B`, `$B@localhost` y la
@@ -299,7 +299,7 @@ versión que trae este paso.
 (a) Comprobación de solo lectura: cuántas tablas de la clínica ve el usuario de siempre.
 
 ```bash
-ssh kaptus-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf -N -e \"SELECT CURRENT_USER(), COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='kaptus_rce'\""
+ssh kaptus-hosting "mariadb --defaults-file=\$HOME/.my.cnf -N -e \"SELECT CURRENT_USER(), COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='kaptus_rce'\""
 ```
 
 El 13-dic-2026 dio `0`: toca (b). Si algún día el número es mayor que 0 (la base tiene 47 tablas), ese usuario sirve para las dos:
@@ -323,10 +323,12 @@ Si el `.env` ya traía la variable vacía (copiada de `.env.example`), la comple
 lectura, sin mostrar la contraseña:
 
 ```bash
-ssh kaptus-hosting "stat -c '%a %n' ~/kaptus-respaldo/my-rce.cnf; grep '^KAPTUS_RESPALDO_MYCNF_RCE=' ~/kaptus-app/.env; mariadb --defaults-extra-file=\$HOME/kaptus-respaldo/my-rce.cnf kaptus_rce -N -e 'SELECT DATABASE(), CURRENT_USER(), COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()'"
+ssh kaptus-hosting "stat -c '%a %n' ~/kaptus-respaldo/my-rce.cnf; grep '^KAPTUS_RESPALDO_MYCNF_RCE=' ~/kaptus-app/.env; mariadb --defaults-file=\$HOME/kaptus-respaldo/my-rce.cnf kaptus_rce -N -e 'SELECT DATABASE(), CURRENT_USER(), COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()'"
 ```
 
 Salida esperada: `600 …/my-rce.cnf`, la línea del ajuste con esa ruta, y `kaptus_rce`, su usuario y un número mayor que 0.
+Siempre con `--defaults-file`: con `--defaults-extra-file` el programa lee después `~/.my.cnf`, que le pisa el usuario, y
+responde `Access denied for user 'kaptus_kaptus'` aunque la credencial esté bien. Comprobado el 13-dic-2026: 47 tablas.
 
 (c) Con la versión nueva ya desplegada, `kaptus_respaldo --solo-local` (Paso 1a) debe imprimir **dos** líneas.
 
@@ -470,13 +472,13 @@ Por qué `utf8mb4_unicode_520_ci`: es estable, existe también en MySQL y no ata
 tablas `tens_*` pasan igual a la binaria en sus migraciones.
 
 Si el 0.5 dejó la credencial en `~/kaptus-respaldo/my.cnf` (porque ya existía un `~/.my.cnf`), aquí se usa ese
-archivo en `--defaults-extra-file`, igual que deberían usarlo el 0.1 y el 0.9. El archivo lo crea Manuel (600) y
+archivo en `--defaults-file`, igual que deberían usarlo el 0.1 y el 0.9. El archivo lo crea Manuel (600) y
 nunca se muestra.
 
 (a) Comprobación de solo lectura, la base no tiene tablas:
 
 ```bash
-ssh kaptus-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf $B -N -e 'SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()'"
+ssh kaptus-hosting "mariadb --defaults-file=\$HOME/.my.cnf $B -N -e 'SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()'"
 ```
 
 Salida esperada: `0`. Si sale otro número, se detiene: la base ya tiene tablas y el cambio no se hace a ciegas.
@@ -484,11 +486,11 @@ Salida esperada: `0`. Si sale otro número, se detiene: la base ya tiene tablas 
 (b) Con OK de Manuel, el cambio y su verificación:
 
 ```bash
-ssh kaptus-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf $B -e 'ALTER DATABASE $B CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci'"
+ssh kaptus-hosting "mariadb --defaults-file=\$HOME/.my.cnf $B -e 'ALTER DATABASE $B CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci'"
 ```
 
 ```bash
-ssh kaptus-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf $B -N -e 'SELECT @@character_set_database, @@collation_database'"
+ssh kaptus-hosting "mariadb --defaults-file=\$HOME/.my.cnf $B -N -e 'SELECT @@character_set_database, @@collation_database'"
 ```
 
 Salida esperada: `utf8mb4	utf8mb4_unicode_520_ci`. Si sale otra cosa, se detiene y no se corre el Paso 6.
@@ -675,7 +677,7 @@ Mientras falte una tabla, `kaptus_respaldo` sale con error para la clínica y la
 Comprobación de solo lectura después del `migrate`, ninguna tabla fuera de `utf8mb4`:
 
 ```bash
-ssh kaptus-hosting "n=\$(mariadb --defaults-extra-file=\$HOME/.my.cnf $B -N -e \"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_COLLATION NOT LIKE 'utf8mb4%'\") && test \"\$n\" = 0 && echo SIN_TABLAS_FUERA_DE_UTF8MB4 || { echo \"DETENER: \$n tablas fuera de utf8mb4\"; mariadb --defaults-extra-file=\$HOME/.my.cnf $B -N -e \"SELECT TABLE_NAME, TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_COLLATION NOT LIKE 'utf8mb4%'\"; false; }"
+ssh kaptus-hosting "n=\$(mariadb --defaults-file=\$HOME/.my.cnf $B -N -e \"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_COLLATION NOT LIKE 'utf8mb4%'\") && test \"\$n\" = 0 && echo SIN_TABLAS_FUERA_DE_UTF8MB4 || { echo \"DETENER: \$n tablas fuera de utf8mb4\"; mariadb --defaults-file=\$HOME/.my.cnf $B -N -e \"SELECT TABLE_NAME, TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_COLLATION NOT LIKE 'utf8mb4%'\"; false; }"
 ```
 
 Salida esperada: `SIN_TABLAS_FUERA_DE_UTF8MB4`. Si dice `DETENER`, lista las tablas, sale con error y se detiene el

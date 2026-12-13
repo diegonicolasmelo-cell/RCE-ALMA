@@ -15,11 +15,14 @@ nombre y el RUT en LIMPIAR_CAMA_ARCHIVA y COORD_CORRIGE_FICHA, entre otras). Las
 import re
 from datetime import datetime, timedelta, timezone
 
+from django.db.models import Q
+
+from rce import esquema
 from rce.enrutador import ALIAS
 from rce.logica import fechas, js, repo
 from tens.formato import cortar_utf16, iso, leer_iso
 
-from . import auditoria, pases
+from . import auditoria, pases, rastro
 
 DIAS = 7
 MAX_FILAS = 6000
@@ -28,6 +31,8 @@ MAX_REGISTRO = 1500
 MOTIVOS_VINCULO = frozenset(("PACIENTE_YA_NO_ESTA", "CAMA_VACIA", "ANTES_DEL_INGRESO", "CAMA_INVALIDA"))
 EVENTOS_VM = frozenset(("DESVINCULACION", "RECONEXION"))
 _CAMBIOS = re.compile(r"^limpieza|^llaves|^referencia_purgada")
+RUTINA_RCE = ("KAPTUS_REGISTROS", "KAPTUS_UBICAR_DETALLE")
+RUTINA = frozenset((*rastro.RUTINA, *RUTINA_RCE))
 _LISTAS = ("rce_rechazo", "rce_perdido", "rce_sin_candado")
 _SOLO_FECHA = re.compile(r"\d{4}-\d{2}-\d{2}")
 _LOCAL = re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3})\d*)?)?")
@@ -109,6 +114,13 @@ def detalle_corto(accion: str, detalle) -> str:
     return cortar_utf16(s, 160)
 
 
+def _ultimas(hoja: str, columna: str, rutina: tuple) -> list:
+    """Las últimas filas de la hoja; las líneas de rutina (Django; Diego no las tiene) tienen su propio tope, para que no
+    saquen de la ventana un rechazo o un cambio de Coordinación."""
+    es_rutina = Q(**{esquema.hoja(hoja).columna(columna).atributo + "__in": rutina})
+    return repo.ultimas(hoja, MAX_FILAS, filtro=~es_rutina) + repo.ultimas(hoja, MAX_REGISTRO, filtro=es_rutina)
+
+
 def _de(x, clave):
     """`x && x[clave]`."""
     if not js.verdad(x):
@@ -125,7 +137,7 @@ def leer(pase, ahora: datetime) -> dict:
     no_llego, vinculo, en_espera, identidad, claves, cambios, vm, registro = [], [], [], [], [], [], [], []
 
     # 1 · Auditoría del celular
-    for f in repo.ultimas("MOVIL_AUDITORIA", MAX_FILAS):
+    for f in _ultimas("MOVIL_AUDITORIA", "accion", rastro.RUTINA):
         ts = _ts(f.get("registradoEn", ""))
         if not _vigente(ts, corte):
             continue
@@ -166,7 +178,7 @@ def leer(pase, ahora: datetime) -> dict:
         en_espera.append(r)
 
     # 3 · Registro del RCE (PC): cambios de Coordinación. RESUMEN no sale (identidad): ver el docstring.
-    for f in repo.ultimas("AUDIT_LOG", MAX_FILAS):
+    for f in _ultimas("AUDIT_LOG", "ACCION", RUTINA_RCE):
         ts = _ts(f.get("TIMESTAMP"))
         if not _vigente(ts, corte):
             continue
@@ -193,9 +205,14 @@ def leer(pase, ahora: datetime) -> dict:
     def clave(x):
         return js.texto(js.o(x.get("ts"), x.get("creado"), x.get("recibido"), "")).encode("utf-16-be", "surrogatepass")
 
+    # La rutina ocupa solo lo que dejan libre las demás: no acorta los días que se alcanzan a ver.
+    registro.sort(key=clave, reverse=True)
+    rutina = [f for f in registro if f["accion"] in RUTINA]
+    otras = [f for f in registro if f["accion"] not in RUTINA][:MAX_REGISTRO]
+    registro = otras + rutina[:MAX_REGISTRO - len(otras)]
     for lista in (no_llego, vinculo, en_espera, identidad, claves, cambios, vm, registro):
         lista.sort(key=clave, reverse=True)   # lo más nuevo primero; estable, como Array.prototype.sort
     return {"ok": True, "dias": DIAS, "generado": iso(ahora), "noLlego": no_llego, "vinculo": vinculo,
             "enEspera": en_espera, "identidad": identidad, "claves": claves, "cambios": cambios, "vm": vm,
-            "registro": registro[:MAX_REGISTRO]}
+            "registro": registro}
 

@@ -140,6 +140,11 @@ def _validar(reg: dict):
                   "observacion": _texto(reg.get("observacion"), 300)}
 
 
+def _del_paciente(cama: str, pid: str) -> str:
+    """Lo que la línea agrega a la de Diego (algunas pautas no son de un paciente)."""
+    return "".join(x for x in (cama and f" · cama {cama}", pid and f" · paciente {pid}") if x)
+
+
 def guardar(pase, reg, ahora: datetime) -> dict:
     s = pases.sesion_pautas(pase, ahora)
     if s is None:
@@ -164,7 +169,7 @@ def guardar(pase, reg, ahora: datetime) -> dict:
             "RESPUESTAS": ",".join(d["resp"]), "CUMPLE": veredicto, "OBSERVACION": d["observacion"],
             "ESTADO": "vigente", "ANULADA_POR": "", "TS_ANULACION": "",
         })
-        auditoria.registrar(ahora, s["correo"], "pauta_guardada", f"p.{d['pag']} {d['id']}")
+        auditoria.registrar(ahora, s["correo"], "pauta_guardada", f"p.{d['pag']} {d['id']}" + _del_paciente(d["cama"], pid))
     return {"ok": True, "id": d["id"], "cumple": veredicto}
 
 
@@ -282,5 +287,6 @@ def anular(pase, id_, ahora: datetime) -> dict:
         if not es_coord and not (propia and reciente):
             return _error("NO_PUEDE_ANULAR")
         repo.escribir_fila(HOJA, n, {**f, "ESTADO": "anulada", "ANULADA_POR": s["correo"], "TS_ANULACION": iso(ahora)})
-        auditoria.registrar(ahora, s["correo"], "pauta_anulada", buscado)
+        auditoria.registrar(ahora, s["correo"], "pauta_anulada",
+                            buscado + _del_paciente(_s(f.get("ID_CAMA")), _s(f.get("PATIENT_ID"))))
     return {"ok": True, "id": buscado}

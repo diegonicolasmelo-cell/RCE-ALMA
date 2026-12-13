@@ -21,6 +21,7 @@ from django.db.models import F, Q
 from rce.enrutador import ALIAS
 from rce.logica import js
 from rce.logica.candado import Ocupado, bajo_candado
+from rce.logica.indivisible import BitacoraFallo
 from tens.formato import largo_utf16
 from tens.models import Intento
 from tens.servicio import acceso, limite
@@ -95,7 +96,7 @@ def definir_con_codigo(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
         return acceso.error("PIN_DEMASIADO_CORTO")
     try:
         return _definir(correo_valido(cuerpo.get("correo")), cuerpo.get("codigo"), texto, ahora, origen)
-    except Ocupado:
+    except (Ocupado, BitacoraFallo):
         return acceso.error("OCUPADO_REINTENTAR")
     except OperationalError as e:
         if acceso.base_ocupada(e):
@@ -123,13 +124,13 @@ def _definir(correo: str, codigo, texto: str, ahora: datetime, origen: str) -> d
         # Un correo ajeno a la unidad también deja su fila (mismo trabajo), pero sin la dirección.
         auditoria.registrar(ahora, correo if en_dotacion else "", "codigo_fallido", "")
         return acceso.error("CODIGO_INCORRECTO")
-    auditoria.registrar(ahora, correo, "pin_definido", "codigo")
     return {"ok": True}
 
 
 def _consumir(fila: CodigoCorreo, correo: str, nuevo_hash: str, ahora: datetime) -> bool:
-    """Gasta el código y guarda la clave, todo o nada. False si otro lo gastó o lo anuló primero."""
-    with bajo_candado("movil", 20), transaction.atomic():
+    """Gasta el código y guarda la clave, todo o nada. False si otro lo gastó o lo anuló primero. La línea, que vive en la
+    base clínica, se confirma antes que la clave: sin ella no hay clave nueva ni código gastado (como `definir_pin`)."""
+    with transaction.atomic(), bajo_candado("movil", 20):
         cred, _ = Credencial.objects.select_for_update().get_or_create(correo=correo)
         gastado = CodigoCorreo.objects.filter(
             pk=fila.pk, estado__in=(CodigoCorreo.TOMADO, CodigoCorreo.ENVIADO), codigo_hash=fila.codigo_hash,
@@ -142,6 +143,7 @@ def _consumir(fila: CodigoCorreo, correo: str, nuevo_hash: str, ahora: datetime)
             pases.revocar(correo)
             ingreso.anular_codigos(correo)
             Intento.objects.filter(clave=ingreso._clave_correo(correo)).delete()   # si no, la clave nueva no entraría
+            auditoria.registrar(ahora, correo, "pin_definido", "codigo", obligatoria=True)
     return bool(gastado)
 
 

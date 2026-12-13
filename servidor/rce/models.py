@@ -146,6 +146,9 @@ class PendienteRce(models.Model):
     id_item = models.CharField(max_length=200, unique=True)
     creado = models.CharField(max_length=40)
     json = models.TextField()
+    # Quién lo subió y si lo respaldaba su sesión (rce.logica.autoria): puede entregarlo al RCE la petición de otra persona.
+    subio = models.CharField(max_length=254, null=True)
+    con_sesion = models.BooleanField(null=True)
 
     class Meta:
         db_table = "rce_x_pendiente_rce"

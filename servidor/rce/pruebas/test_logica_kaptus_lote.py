@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from rce.logica import candado, kaptus_lote as kl, repo
+from rce.logica import autoria, candado, kaptus_lote as kl, repo
 from rce.pruebas.conftest import con_base
 
 SCL = ZoneInfo("America/Santiago")
@@ -130,7 +130,8 @@ def eventos():
 
 
 def auditorias(accion):
-    return [f["RESUMEN"] for f in repo.leer("AUDIT_LOG") if f.get("ACCION") == accion]
+    """Sin lo que Django agrega a la línea (quién y de qué paciente: movil/pruebas/test_bitacora_autor.py)."""
+    return [f["RESUMEN"].split(autoria.CORTE)[0] for f in repo.leer("AUDIT_LOG") if f.get("ACCION") == accion]
 
 
 # ---------------------------------------------------------------------------

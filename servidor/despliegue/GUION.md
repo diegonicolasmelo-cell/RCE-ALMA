@@ -727,6 +727,7 @@ nuevo. Revertirla (`manage.py migrate tens <anterior>`) cambia datos en la base 
 Manuel. Si no hay OK, se informa el estado exacto y se espera. En la base clínica es `manage.py migrate rce <anterior>
 --database rce`, con el mismo OK, y **antes** de volver al código viejo (que no trae la migración). La `rce.0008` solo
 agrega la tabla `rce_x_egreso_aplicado`: el código anterior funciona con ella puesta, así que no hace falta revertirla.
+La `rce.0009` agrega dos columnas que admiten vacío a `rce_x_pendiente_rce` (quién subió lo que espera): tampoco.
 
 **Base.** Se restaura **solo con el OK explícito de Manuel**, y antes se ensaya sobre una copia siguiendo
 `RESTAURAR.md` (opción A en el Mac, u opción B en una base `kaptus_ensayo` con un usuario propio). El

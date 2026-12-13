@@ -10,7 +10,7 @@ import copy
 import logging
 from datetime import datetime
 
-from rce.logica import auditoria, candado, indivisible, js
+from rce.logica import auditoria, candado, indivisible, js, repo
 from tens.formato import cortar_utf16
 
 from . import pid_pantalla, registro, solo_lectura, topes
@@ -25,6 +25,9 @@ VALIDACION, INTERNO, LOCK_TIMEOUT = "VALIDACION", "INTERNO", "LOCK_TIMEOUT"
 EN_LA_OTRA_BASE = frozenset(("COORD_CAMBIAR_CLAVE", "COORD_RESTABLECER", "COORD_PIN_RESTABLECER"))
 # Lee y calcula largo antes de escribir una fila: toma el candado solo, al final, para no frenar a la unidad.
 SIN_CANDADO_AL_EMPEZAR = frozenset(("GENERAR_REM",))
+# Escriben en el paciente que está en `idCama` y su respuesta, como la de Diego, no dice cuál es.
+DEL_PACIENTE_EN_LA_CAMA = frozenset(("CONFIRMAR_DISPOSITIVOS", "EQUIPO_CHECK", "EQUIPO_FILTRO_FECHA", "GSA_PEGAR",
+                                     "GUARDAR_HISTORIA_ENTREGA", "GUARDAR_IDENTIFICACION", "GUARDAR_METAS"))
 SIN_BITACORA = ("No se pudo dejar registro de este cambio. No se guardó nada: vuelve a intentarlo. Si se repite, avisa a "
                 "coordinación.")
 OCUPADO = "Sistema ocupado (otra escritura en curso). Reintenta."
@@ -43,16 +46,26 @@ def err(msg: str, codigo: str) -> dict:
     return {"ok": False, "error": msg, "codigo": codigo}
 
 
-def _auditar(ctx: dict, accion: str, r: dict, datos: dict, ahora: datetime, extra: "dict | None" = None) -> dict:
+def _en_la_cama(datos: dict) -> dict:
+    """{idCama, patientId} de quien está ahora en la cama del pedido."""
+    cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", js.texto(js.o(datos.get("idCama"), ""))) or {}
+    return {"idCama": cama.get("ID_CAMA", ""), "patientId": js.texto(js.o(cama.get("PATIENT_ID"), ""))}
+
+
+def _auditar(ctx: dict, accion: str, r: dict, datos: dict, ahora: datetime, extra=None) -> dict:
     """`extra` = {idCama, patientId} que la acción pasa aparte (`_auditoria`, fuera de la respuesta) cuando su
-    respuesta, como la de Diego, no los trae (familia 2e, revisión del PR #52)."""
-    extra = extra if isinstance(extra, dict) else {}
+    respuesta, como la de Diego, no los trae (familia 2e, revisión del PR #52). Una lista, si son varios pacientes: una
+    línea por cada uno."""
     if isinstance(r, dict) and r.get("ok"):
         d = r.get("data") if isinstance(r.get("data"), dict) else {}
-        auditoria.auditar(ahora, email=ctx["email"], firma=ctx["firma"], accion=accion, entidad=js.o(d.get("entidad"), ""),
-                          id_entidad=js.o(d.get("idCama"), d.get("idEvolucion"), d.get("id"), extra.get("idCama"), ""),
-                          patient_id=js.o(d.get("patientId"), extra.get("patientId"), ""),
-                          resumen=js.o(d.get("accion"), accion))
+        if extra is None and accion in DEL_PACIENTE_EN_LA_CAMA:
+            extra = _en_la_cama(datos)
+        for x in extra if isinstance(extra, list) else [extra if isinstance(extra, dict) else {}]:
+            auditoria.auditar(ahora, email=ctx["email"], firma=ctx["firma"], accion=accion,
+                              entidad=js.o(d.get("entidad"), ""),
+                              id_entidad=js.o(d.get("idCama"), d.get("idEvolucion"), d.get("id"), x.get("idCama"), ""),
+                              patient_id=js.o(d.get("patientId"), x.get("patientId"), ""),
+                              resumen=js.o(d.get("accion"), accion) + js.o(x.get("detalle"), ""))
     elif isinstance(r, dict) and r.get("ok") is False and r.get("codigo") == VALIDACION:
         auditoria.auditar(ahora, email=ctx["email"], firma=ctx["firma"], accion=accion + "_RECHAZADO", entidad="",
                           id_entidad=js.o(datos.get("idCama"), datos.get("idEvolucion"), datos.get("id"), ""),

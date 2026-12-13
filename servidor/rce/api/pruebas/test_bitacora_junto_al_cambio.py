@@ -26,13 +26,11 @@ from rce.logica import candado, equipos, indivisible, repo
 from rce.models import RegistroAcceso, TareaEspejo
 
 BITACORAS = ("AUDIT_LOG", "MOVIL_AUDITORIA")
-# Escrituras que hoy no dejan línea (queda para otra rama): corren en la misma transacción, pero no hay qué perder.
-SIN_LINEA = {"COORD_AVISO"}
 # Desactivadas en Django: siempre responden error y no escriben.
 DESACTIVADAS = {"COORD_PEDIR_CODIGO", "COORD_RECUPERAR"}
 # Sin un paso que salga bien en los escenarios: abajo, test_foto_se_borra_si_la_bitacora_falla y test_claves_….
 CON_PRUEBA_PROPIA = {"REGISTRAR_FALLA_VM", "COORD_RESTABLECER"}
-ESCRIBEN = (solo_lectura.ESCRITURAS - DESACTIVADAS - SIN_LINEA) | {"GENERAR_REM"}
+ESCRIBEN = (solo_lectura.ESCRITURAS - DESACTIVADAS) | {"GENERAR_REM"}
 
 
 def foto() -> dict:

@@ -6,7 +6,7 @@ from datetime import datetime
 from django.conf import settings
 
 from rce.api import solo_lectura
-from rce.logica import indivisible, js
+from rce.logica import autoria, indivisible, js
 from rce.logica.candado import Ocupado
 
 from . import accesos, acciones, auditoria_admin, avisos, codigo, dotacion, ingreso, llaves, pases, pautas, registros
@@ -105,6 +105,12 @@ DIFERENCIAS = (
     "y hora. Un egreso con hora anterior (o del mismo minuto) al último desegreso de ese episodio se rechaza "
     "EGRESO_DESHECHO, sin dar el alta. Un ítem que hace fallar el lote se aparta con ERROR_INTERNO si lo demás entra."
     " En Diego, si no se obtiene el candado, lo nuevo que no llegó al RCE se pierde.",
+    "Lo que escribe el celular se anota con su autor, la cama y el paciente: en AUDIT_LOG (KAPTUS_*; en Diego, «pulse» y "
+    "KAPTUS sin paciente) y en MOVIL_AUDITORIA lo que entra a las hojas del celular (`registros_guardados`) y las "
+    "correcciones del RCE que baja `leer` (`correcciones_rce`), que en Diego no dejan línea. El correo va tal cual si lo "
+    "respalda la sesión y como `declarado:<correo>` si solo lo dice el teléfono; si quien sube no es quien firma, se "
+    "nombran los dos. Es una línea por paciente y autor en cada lote, con tipos, conteos e ids, y a lo más 30 por lote. "
+    "`rce_perdido` ya no copia los registros enteros, solo lo que los ubica. Las columnas son las de Diego.",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")
@@ -230,11 +236,20 @@ def procesar_post(cuerpo, ahora: datetime, origen: str = "") -> dict:
     if accion in solo_lectura.MOVIL_LECTURAS:
         return hacer(cuerpo, ahora, origen)
     try:
-        if accion in ESCRIBEN_POR_SU_CUENTA:
-            return hacer(cuerpo, ahora, origen)
-        return indivisible.todo_o_nada(lambda: hacer(cuerpo, ahora, origen), espera_s=ESPERA_CANDADO_S)
+        with autoria.subiendo(_quien_sube(cuerpo, ahora)):
+            if accion in ESCRIBEN_POR_SU_CUENTA:
+                return hacer(cuerpo, ahora, origen)
+            return indivisible.todo_o_nada(lambda: hacer(cuerpo, ahora, origen), espera_s=ESPERA_CANDADO_S)
     except (Ocupado, indivisible.BitacoraFallo):   # no quedó nada: el celular lo vuelve a mandar
         return {"ok": False, "error": "OCUPADO_REINTENTAR"}
+
+
+def _quien_sube(cuerpo: dict, ahora: datetime) -> autoria.Sube:
+    """La persona de la sesión, si el pedido trae una que vale (se exija o no); si no, lo que declara el teléfono."""
+    con_sesion = ingreso.sesion_vigente(cuerpo.get("sesion"), ahora)
+    if con_sesion:
+        return autoria.Sube(con_sesion, True)
+    return autoria.Sube(autoria.correo(js.o(cuerpo.get("correo"), cuerpo.get("rutAutor"))), False)
 
 
 def _pase_ajeno(cuerpo: dict, ahora: datetime) -> bool:

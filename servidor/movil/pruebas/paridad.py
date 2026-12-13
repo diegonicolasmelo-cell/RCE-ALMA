@@ -18,10 +18,10 @@ from zoneinfo import ZoneInfo
 from django.contrib.auth.hashers import check_password, make_password
 from django.db import OperationalError
 
-from movil import editor
+from movil import auditoria_admin, editor, rastro
 from movil.models import Credencial
 from rce import esquema
-from rce.logica import candado, ids, js, repo
+from rce.logica import autoria, candado, ids, js, repo
 from rce.traslado.conversion import es_vacia
 from tens import reloj
 
@@ -71,6 +71,9 @@ REGLAS = {
     "residente_y_reasignados_de_0b22283": "la grabación del turno de meta7 es de 499358a y no trae `residente` en el "
                                           "censo ni `reasignados` en la descarga (0b22283, tanda 3): si falta, Django "
                                           "tiene que dar ahí exactamente \"\" o [] y se quita antes de comparar.",
+    "lineas_con_autor_y_paciente": "Django anota lo del celular con su autor, cama y paciente (diferencia 40): antes de "
+                                   "comparar se quita lo agregado, exigiendo que esté el autor, y las líneas que Diego no "
+                                   "tiene. El contenido lo fijan test_bitacora_autor.py (aquí y en rce/api/pruebas).",
     "pase_al_azar": "el pase del login es azar en los dos lados («id»«id» en el oráculo, 64 hex en Django): si los dos "
                     "lo traen se compara solo que exista; `paseVence` sí se compara. Los pasos que lo usan lo piden "
                     "con el marcador \"@pase:<correo>\" (el último pase que recibió ese correo en la corrida).",
@@ -422,7 +425,7 @@ def volcar_final(ctx: Ctx, cliente) -> dict:
     iniciales = {k: sustituir(v, ctx) for k, v in esc.get("propiedades", {}).items() if esquema.propiedad_se_traslada(k)}
     actuales = dict(PropiedadScript.objects.using("rce").values_list("clave", "valor"))
     propiedades = {k: actuales.get(k) for k in sorted(set(iniciales) | set(actuales)) if actuales.get(k) != iniciales.get(k)}
-    return {"hojas": hojas, "propiedades": propiedades, "vistaRce": vista_rce(ctx), "bajada": bajada}
+    return {"hojas": lineas_como_diego(hojas), "propiedades": propiedades, "vistaRce": vista_rce(ctx), "bajada": bajada}
 
 
 def vista_rce(ctx: Ctx) -> "dict | None":
@@ -473,6 +476,43 @@ def enmascarar(v):
     texto = _AUD.sub("«id»", json.dumps(v, ensure_ascii=False))
     texto = re.sub(r"_\d{10,}_(IDSIM\d{4,}Z)", r"_\1", texto)
     return json.loads(_ID.sub("«id»", texto))
+
+
+def _dice_autor(x) -> bool:
+    return "@" in x or x in (autoria.SIN_AUTOR, autoria.VARIOS, "estacion")
+
+
+def lineas_como_diego(hojas: dict) -> dict:
+    """Regla lineas_con_autor_y_paciente, sobre las hojas de Django."""
+    salida = dict(hojas)
+    if "AUDIT_LOG" in hojas:
+        salida["AUDIT_LOG"] = filas = []
+        for f in hojas["AUDIT_LOG"]:
+            if f["ACCION"] in auditoria_admin.RUTINA_RCE:
+                continue
+            if autoria.CORTE in f.get("RESUMEN", ""):
+                assert _dice_autor(f["USUARIO_EMAIL"]), f
+                f = {**f, "USUARIO_EMAIL": "pulse", "FIRMA": "KAPTUS", "ID_ENTIDAD": "", "PATIENT_ID": "",
+                     "RESUMEN": f["RESUMEN"].split(autoria.CORTE)[0]}
+            filas.append(f)
+    if "MOVIL_AUDITORIA" in hojas:
+        salida["MOVIL_AUDITORIA"] = filas = []
+        for f in hojas["MOVIL_AUDITORIA"]:
+            accion, detalle = f["accion"], f.get("detalle", "")
+            if accion in rastro.RUTINA:
+                continue
+            if accion in ("rce_rechazo", "rce_perdido", "rce_sin_candado", "referencia_guardada", "referencia_purgada"):
+                f = {**f, "usuario": ""}
+            if accion in ("rce_rechazo", "rce_perdido"):
+                i = detalle.index("[")
+                lista = json.loads(detalle[i:])
+                assert all(_dice_autor(x["autor"]) for x in lista), f
+                f["detalle"] = detalle[:i] + js.stringify(
+                    [{k: v for k, v in x.items() if k not in ("autor", "pid", "subio")} for x in lista])
+            elif accion.startswith(("referencia_", "pauta_")):
+                f = {**f, "detalle": re.split(" · (?:ids:|cama|paciente) ", detalle)[0]}
+            filas.append(f)
+    return salida
 
 
 def admin_de_version(grabado, obtenido) -> None:

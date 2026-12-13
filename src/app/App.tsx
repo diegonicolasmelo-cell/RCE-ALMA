@@ -17,13 +17,14 @@ import { CLAVE_BORRADORES, borradoresDeOtros, persistirBorradores, restaurarBorr
 import { Resguardo } from "./Resguardo";
 import { useApp } from "./store";
 import { useConexionServidor } from "../datos/conexionServidor";
+import { seguirCierres } from "./cerrarSesion";
 import { Toast } from "./Toast";
 import { ConectarCelular } from "./ConectarCelular";
 import { repetirMientrasVisible } from "./hooks";
 
 // Pantallas que el celular no abre al iniciar: se cargan bajo demanda (chunk aparte, precacheado por el
 // service worker, asi que tambien abren sin señal). El celular parte mas liviano.
-const Estacion = lazy(() => import("../estacion/Estacion").then((m) => ({ default: m.Estacion })));
+const PuertaEstacion = lazy(() => import("../estacion/PuertaEstacion").then((m) => ({ default: m.PuertaEstacion })));
 const SinConfigurar = lazy(() => import("../estacion/PrimerPc").then((m) => ({ default: m.SinConfigurar })));
 const cargando = <div className="login"><p className="muted">Cargando…</p></div>;
 
@@ -125,6 +126,8 @@ export function App() {
     return persistirBorradores(servicios.db);
   }, [servicios, setSesion]);
 
+  useEffect(() => (servicios ? seguirCierres(servicios) : undefined), [servicios]);
+
   useCicloDeSincronia(servicios);
 
   if (error === MENSAJE_SIN_CONFIGURAR && esAppsScript()) return <Suspense fallback={cargando}><SinConfigurar mensaje={error} /></Suspense>;
@@ -138,7 +141,7 @@ export function App() {
   return (
     <ServiciosContext.Provider value={servicios}>
       {ruta === "estacion" ? (
-        <Suspense fallback={cargando}><Estacion /></Suspense>
+        <Suspense fallback={cargando}><PuertaEstacion /></Suspense>
       ) : sesion?.rol === "SUPERVISION" && !verRegistro ? (
         // 9-dic-2026 (Manuel): Supervisión conserva sus pautas y además abre el registro de los pacientes, en solo
         // lectura: la misma vista del médico, sin historia ni escalas (no registra nada clínico).

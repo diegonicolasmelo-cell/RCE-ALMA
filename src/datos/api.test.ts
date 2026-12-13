@@ -152,7 +152,7 @@ describe("sesión de turno que entrega el login de Django (mudanza, bloque 5)", 
     expect(cuerpoDe(llamadas.at(-1))["sesion"]).toBeUndefined();
   });
 
-  it("vencida no se manda, y entonces hace falta la contraseña (la huella no basta)", async () => {
+  it("vencida según este equipo hace falta la contraseña (la huella no basta), pero se manda igual: decide el servidor", async () => {
     const llamadas: Llamada[] = [];
     let ahora = AHORA;
     const api = crearApiHttp({ ...cfg, ahora: () => ahora }, servidor(true, llamadas));
@@ -162,7 +162,7 @@ describe("sesión de turno que entrega el login de Django (mudanza, bloque 5)", 
     ahora = Date.parse(VENCE) + 1;
     expect(api.necesitaPin("kine.uno@inventado.test")).toBe(true);
     await api.sincronizar(lote);
-    expect(cuerpoDe(llamadas.at(-1))["sesion"]).toBeUndefined();
+    expect(cuerpoDe(llamadas.at(-1))["sesion"]).toBe(TOKEN);
   });
 
   it("con el Apps Script de hoy (login sin sesión) no cambia nada: ni sesión ni contraseña extra", async () => {

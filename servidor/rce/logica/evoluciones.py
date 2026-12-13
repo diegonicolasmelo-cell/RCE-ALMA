@@ -13,7 +13,8 @@ _CAMPOS = ("PAC_NOMBRE", "PAC_EDAD", "PAC_SEXO", "PAC_DIAGNOSTICO", "VENT_SOPORT
 def _del_dia(hoja: str, f: str) -> list:
     """repoLeerFiltrado(hoja, 'TURNO_KEY', k => String(k).indexOf(f) === 0), con las filas completas."""
     filas = [fila for fila, celda in repo.columna(hoja, "TURNO_KEY") if js.texto(celda).startswith(f)]
-    return [completa(hoja, repo.leer_fila(hoja, fila)) for fila in filas]
+    leidas = repo.leer_filas(hoja, filas)   # de una vez: una consulta por fila crecía con el turno
+    return [completa(hoja, leidas.get(fila)) for fila in filas]
 
 
 def obtener_evos_del_dia(fecha, ahora) -> dict:

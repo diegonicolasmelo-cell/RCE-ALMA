@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { useServicios } from "../app/contexto";
+import { useLlaveEstacion, useServicios } from "../app/contexto";
 import { useConsulta, useOnline } from "../app/hooks";
 import { useApp } from "../app/store";
 import { leerMeta } from "../datos/db";
-import { CLAVE_CONEXION, CLAVE_TOKEN_ESTACION } from "../datos/servicios";
+import { useConexionServidor } from "../datos/conexionServidor";
+import { CLAVE_CONEXION, CLAVE_SESION_SERVIDOR, CLAVE_TOKEN_ESTACION, CLAVE_TOKEN_ESTACION_DJANGO } from "../datos/servicios";
 import { CLAVE_ERROR_SYNC, textoErrorSync } from "../datos/sync";
 import type { ErrorSync } from "../datos/sync";
 import { Aviso, Pildora } from "../celular/componentes";
@@ -16,12 +17,17 @@ import { archivoLocalSoportado, elegirCarpeta, leerCarpeta, pedirPermiso, permis
 
 /** Estado de la sincronizacion y de la identidad en este equipo. */
 export function Estado({ datos }: { datos: DatosUnidad }) {
-  const { sync, db, config, local, tokenEstacion } = useServicios();
+  const { sync, db, config, local } = useServicios();
+  const tokenEstacion = useLlaveEstacion();
+  const django = useConexionServidor((c) => c.django);
+  const quien = useApp((s) => s.sesion?.rut);
   const avisar = useApp((s) => s.avisar);
   const online = useOnline();
   const pendientes = useConsulta(() => sync.pendientes(), [sync], 0);
   const errorSync = useConsulta(() => leerMeta<ErrorSync>(db, CLAVE_ERROR_SYNC), [db], undefined);
   const bloqueadas = useConsulta(() => sync.bloqueadas(), [sync], []);
+  // Contra Django cada registro sube con la sesión de quien lo firma (0 sin sesión: con el Apps Script, siempre).
+  const deOtra = useConsulta(() => sync.deOtraPersona(), [sync, quien], 0);
   const ultima = useConsulta(() => leerMeta<number>(db, "ultimaSubida"), [db], undefined);
 
   const carpeta = useConsulta(() => leerCarpeta(db), [db], undefined);
@@ -42,11 +48,11 @@ export function Estado({ datos }: { datos: DatosUnidad }) {
     // No espera el reintento programado: sube ya lo pendiente.
     const r = await sync.ciclo({ forzar: true });
     const error = r.empuje.error ?? r.lectura.error;
-    avisar(error ? `No se pudo sincronizar. ${textoErrorSync(error)}` : r.empuje.pendientes > 0 ? `Quedan ${r.empuje.pendientes} por subir: se siguen enviando.` : "Sincronizado.");
+    avisar(error ? `No se pudo sincronizar. ${textoErrorSync(error)}` : r.empuje.pendientes > (await sync.deOtraPersona()) ? `Quedan ${r.empuje.pendientes} por subir: se siguen enviando.` : "Sincronizado.");
   };
 
   const olvidar = async (): Promise<void> => {
-    await db.meta.bulkDelete([CLAVE_CONEXION, CLAVE_TOKEN_ESTACION, "sesion", "claveUnidad"]);
+    await db.meta.bulkDelete([CLAVE_CONEXION, CLAVE_TOKEN_ESTACION, CLAVE_TOKEN_ESTACION_DJANGO, CLAVE_SESION_SERVIDOR, "sesion", "claveUnidad"]);
     await db.identidades.clear();
     useIdentidadesEnMemoria.getState().vaciar();
     window.location.reload();
@@ -67,6 +73,11 @@ export function Estado({ datos }: { datos: DatosUnidad }) {
           <Aviso tipo="crit" pequeno>
             No sube desde las {new Date(errorSync.en).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" })}. {textoErrorSync(errorSync.error)}
             {errorSync.error === "TOKEN_INVALIDO" ? " En este PC: abre el enlace para otro PC que se copia desde el PC que creó las llaves." : ""}
+          </Aviso>
+        )}
+        {deOtra > 0 && (
+          <Aviso tipo="warn" pequeno>
+            Hay {deOtra} por subir que esta sesión no puede enviar. {deOtra === 1 ? "Sigue guardado" : "Siguen guardados"} en este PC: lo que firmó otra persona sube cuando ella entre aquí, y los cambios del propio PC, cuando entre cualquier kinesiólogo.
           </Aviso>
         )}
         {bloqueadas.length > 0 && (
@@ -108,13 +119,13 @@ export function Estado({ datos }: { datos: DatosUnidad }) {
       <div className="card stack">
         <h2>Este equipo</h2>
         <div className="row">
-          <Pildora tipo={local ? "new" : "acc"}>{local ? "Modo demostración (sin servidor)" : "Conectado a Apps Script"}</Pildora>
+          <Pildora tipo={local ? "new" : "acc"}>{local ? "Modo demostración (sin servidor)" : django ? "Conectado al servidor de Kaptus" : "Conectado a Apps Script"}</Pildora>
           <Pildora tipo={tokenEstacion || local ? "good" : "warn"}>{tokenEstacion || local ? "Con llave de estación" : "Sin llave de estación"}</Pildora>
           <Pildora>{datos.identidades.size} identidades locales</Pildora>
         </div>
         {!local && !tokenEstacion && (
           <Aviso tipo="warn" pequeno>
-            Este equipo no tiene la llave de estación, así que ve la unidad sin nombres. Si otro PC ya la tiene, abre aquí el enlace que muestra ese PC en «Llaves de la unidad» una vez; si es el primer PC, créala en «Llaves de la unidad».
+            {django ? <>Este PC recibe y sube los datos de la unidad, pero no tiene la llave de estación de este servidor: no ve nombres y <b>no guarda la copia de las hojas APK</b>. Mira «Llaves de la unidad».</> : <>Este equipo no tiene la llave de estación, así que ve la unidad sin nombres. Si otro PC ya la tiene, abre aquí el enlace que muestra ese PC en «Llaves de la unidad» una vez; si es el primer PC, créala en «Llaves de la unidad».</>}
           </Aviso>
         )}
         {!local && (

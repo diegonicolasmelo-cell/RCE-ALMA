@@ -25,7 +25,7 @@ function textoComun(codigo: string): string {
       return "Hubo demasiados intentos fallidos. Espera 15 minutos y vuelve a intentar.";
     case "PUERTA_CERRADA":
     case "TOKEN_INVALIDO":
-      return "El servidor todavía no deja entrar a este celular. Avísale a Coordinación.";
+      return "El servidor todavía no deja entrar a este equipo. Avísale a Coordinación.";
     case "SERVIDOR_CAMBIO":
       return "La app cambió de servidor mientras entrabas. Vuelve a intentar.";
     case "FALTA_ENLACE":

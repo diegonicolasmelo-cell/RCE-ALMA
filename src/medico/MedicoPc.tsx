@@ -19,6 +19,7 @@ import {
 } from "@core/index";
 import type { Episodio, ValidacionApk } from "@core/index";
 import { useAhora } from "../app/hooks";
+import { cerrarSesionServidor } from "../app/cerrarSesion";
 import { useApp } from "../app/store";
 import { useServicios } from "../app/contexto";
 import { CLAVE_SESION } from "../celular/Login";
@@ -57,7 +58,8 @@ function PildoraApk({ a }: { a: ValidacionApk | null }) {
 }
 
 export function MedicoPc() {
-  const { db } = useServicios();
+  const servicios = useServicios();
+  const { db } = servicios;
   const sesion = useApp((s) => s.sesion)!;
   const setSesion = useApp((s) => s.setSesion);
   const ahora = useAhora(30_000);
@@ -108,6 +110,7 @@ export function MedicoPc() {
   }, [actual, camas]);
 
   const salir = async (): Promise<void> => {
+    void cerrarSesionServidor(servicios, sesion.rut);
     await db.meta.delete(CLAVE_SESION);
     setSesion(null);
   };

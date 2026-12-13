@@ -10,6 +10,7 @@ import { nombreCama, sinAnulados, turnoDe } from "@core/index";
 import type { EventoClinico } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { useAhora, useConsulta, useOnline } from "../app/hooks";
+import { cerrarSesionServidor } from "../app/cerrarSesion";
 import { temaEfectivo, useApp } from "../app/store";
 import { FONDO_DIA, FONDO_NOCHE, useColorBarras } from "../app/Marca";
 import { CabeceraInicio, PanelCuenta } from "../celular/Inicio";
@@ -51,7 +52,8 @@ const errorTexto = (e: string): string =>
 interface AvisoEA { readonly id: string; readonly cama: string; readonly hora: string }
 
 export function Supervision({ onVolver, onRegistro }: { readonly onVolver?: () => void; readonly onRegistro?: () => void }) {
-  const { api, db } = useServicios();
+  const servicios = useServicios();
+  const { api, db } = servicios;
   const sesion = useApp((s) => s.sesion)!;
   const setSesion = useApp((s) => s.setSesion);
   const avisar = useApp((s) => s.avisar);
@@ -122,6 +124,7 @@ export function Supervision({ onVolver, onRegistro }: { readonly onVolver?: () =
   const salir = async (): Promise<void> => {
     if (onVolver) return onVolver();
     // 8-dic-2026 (Diego): el pase NO se borra al salir, para que al volver con la huella no pida la clave.
+    void cerrarSesionServidor(servicios, sesion.rut);
     await db.meta.delete(CLAVE_SESION);
     setSesion(null);
   };

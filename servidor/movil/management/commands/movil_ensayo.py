@@ -7,7 +7,7 @@ Dos bases SQLite temporales nuevas (la de siempre y la clínica `rce`), migradas
 `MOVIL_EXIGIR_SESION` y `MOVIL_SIN_LLAVE` se toman del entorno, como en producción. Con MOVIL_SIN_LLAVE=1 (exige una
 MOVIL_PIMIENTA cualquiera en el entorno) kine.uno entra con «clave-ensayo-1» y kine.dos trae un PIN temporal de
 coordinación, que se imprime al arrancar. Solo datos ficticios; se apaga limpio con SIGTERM o
-SIGINT y borra sus bases. Se niega sin DEBUG: no es para un servidor de verdad.
+SIGINT y borra sus bases. SIGUSR1 adelanta su reloj 13 horas: vence el turno de verdad. Se niega sin DEBUG: no es para un servidor de verdad.
 """
 import hashlib
 import os
@@ -43,6 +43,15 @@ def _apagar(numero, marco):
     raise SystemExit(0)
 
 
+def _adelantar(numero, marco):
+    """El reloj del servidor pasa al turno siguiente: las sesiones abiertas vencen como a las 09:00 o a las 21:00."""
+    from datetime import timedelta
+
+    from tens import reloj
+    from tens.formato import iso
+    reloj.fijar(iso(reloj.ahora() + timedelta(hours=13)))
+
+
 class Command(BaseCommand):
     help = "Levanta /movil/exec de ensayo (bases temporales, datos ficticios) para la e2e de la app Kaptus."
     requires_system_checks = []
@@ -55,6 +64,7 @@ class Command(BaseCommand):
         carpeta = tempfile.mkdtemp(prefix="movil-ensayo-")
         servidor = None
         signal.signal(signal.SIGTERM, _apagar)
+        signal.signal(signal.SIGUSR1, _adelantar)
         try:
             self._configurar(carpeta)
             call_command("migrate", verbosity=0, interactive=False)

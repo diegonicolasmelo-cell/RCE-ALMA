@@ -311,8 +311,8 @@ con `urllib.request`.
 
 Después del corte el equipo escribe en Django; el espejo copia cada fila escrita a la planilla de Google, para poder
 volver al Apps Script de Diego sin perder nada. **Nace apagado** (`RCE_ESPEJO` vacío: ni una consulta de más) y **nunca
-corrió contra Google**: lo probado es contra una planilla en memoria (`rce/pruebas/planilla_falsa.py`). Cómo se
-enciende, se vigila y se usa al volver atrás: `despliegue/GUION.md`, «Espejo hacia la planilla».
+escribió en la planilla real**. Pasó dos ensayos contra Google el 12-dic-2026 (tabla del GUION), además de las pruebas
+contra una planilla en memoria (`rce/pruebas/planilla_falsa.py`). Cómo se enciende, se vigila y se usa al volver atrás: `despliegue/GUION.md`, «Espejo hacia la planilla».
 
 **Cómo funciona.** `rce/logica/repo.py` es el único que escribe hojas (`insertar`, `escribir_fila`, `borrar_filas`; lo
 vigila `rce/pruebas/test_espejo_cola.py`). Con el espejo encendido cada escritura deja una tarea en `rce_x_tarea_espejo`
@@ -402,9 +402,11 @@ trabajador se niega a seguir si el id cambió con la misma cola.
 - **`MOVIL_PENDIENTES_RCE`:** la cola del enlace del celular vive en `rce_x_pendiente_rce`, no es una hoja del esquema.
 - **Fotos** de fallas de ventiladores guardadas en el servidor, y las sesiones.
 
-**Sin verificar contra Google:** que una celda numérica en una columna con formato `@` siga siendo número; que no
-normalice saltos de línea; que el cupo alcance en un cambio de turno. El ensayo del guion lo muestra (`NO_QUEDO_IGUAL` o
-`--comprobar`) antes del corte.
+**Visto contra Google (12-dic-2026, planilla con pacientes inventados):** los números en columnas con formato `@` siguen
+siendo números, los saltos de línea se conservan y 2.400 escrituras seguidas (1.819 filas) salieron en 2 corridas, 112 s,
+sin 429 al escribir. Lo único que no queda igual es un entero que Google no guarda exacto (2^53+1): `NO_QUEDO_IGUAL`.
+Dos veces una lectura no respondió en 60 s y la corrida salió con código 1; la siguiente la recuperó (causa sin
+identificar). `--comprobar` tarda de 1 a 3 minutos. **Sin verificar:** lo que falta de la tabla del GUION.
 
 ### Decisiones tomadas sin preguntar (pendientes de Manuel y Diego)
 
@@ -477,7 +479,8 @@ contrato: `docs/superpowers/specs/2026-12-10-inventario-acciones-rce/A-celular.m
 - Con la llave de la app y además el **pase** del login (tanda 2 del porte de Diego, 0b22283): las pautas IAAS
   (`pautaGuardar`, `pautaListar`, `pautaAnular`; tabla `PAUTAS_APLICADAS`) y la 🛡️ auditoría de administradores
   (`auditoriaLeer`). Ver «Pase, pautas y auditoría (tanda 2)» más abajo.
-- Con la llave de estación (el PC): `guardarReferencia`, `purgarReferencia` y `GET ?recurso=referencia`.
+- Con la llave de estación (el PC): `guardarReferencia`, `purgarReferencia`, `GET ?recurso=referencia` y, con la sesión exigida,
+  `leerReferencia` (lo mismo por POST).
 - `registrarLlaves` y `registrarEstacion` responden siempre `REGISTRO_CERRADO`.
 - El enlace con el RCE es interno (no hay HTTP entre los dos). Lo enciende la fila de CONFIG `KAPTUS_ENLACE_ACTIVO`.
   `sincronizar` pasa `paraRce` a `rce/logica/kaptus_lote.py` (`desdeKaptus`); las acciones sueltas van a
@@ -692,6 +695,9 @@ de `paridad/movil/diferencias.json` citan estos números.
     (MOVIL_LIMITE_FALLOS_ORIGEN, 300 en 15 minutos), aparte del de la pantalla del RCE.
 35. El PIN temporal es de 8 dígitos (en Diego, 6) y emitirlo borra el bloqueo y los fallos de esa persona, incluido el
     tope por correo: rige también con MOVIL_SIN_LLAVE y MOVIL_EXIGIR_SESION apagados.
+36. Con la sesión exigida, `cerrarSesion` borra la sesión que se presenta, y solo esa, y `leerReferencia` entrega por
+    POST, con la llave de estación, lo mismo que `?recurso=referencia`, para que esa llave no quede en la URL; sin el
+    ajuste ninguna hace nada: ACCION_DESCONOCIDA, o TOKEN_INVALIDO si `leerReferencia` llega con la llave de la app.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
@@ -2200,6 +2206,14 @@ el enlace `#config?u=…&a=…`. Contra el Apps Script el enlace sigue siendo ob
   sigue donde estaba; los borradores y la cola no se tocan. Sin señal no se saca a nadie, y un código PCR en curso no se
   interrumpe.
 
+**Cerrar sesión y reloj** (`src/app/cerrarSesion.ts`, `src/datos/api.ts`), celular y PC, solo contra Django:
+- «Cerrar sesión» borra la sesión guardada de esa persona, avisa a las otras pestañas y la cierra en el servidor (`cerrarSesion`:
+  solo la que se presenta). Sin red se cierra igual en el equipo; la del servidor vence sola en el cambio de turno. Nunca se le
+  manda al Apps Script. Después de cerrar hace falta la contraseña: la huella no abre una sesión nueva.
+- Una pestaña rechazada no borra la sesión que otra persona dejó guardada desde otra pestaña.
+- Si la sesión venció lo dice el servidor, no el reloj del equipo: uno mal puesto ya no deja a nadie afuera. Al reabrir la app se
+  usa la hora corregida con la del servidor (`servidorEn`).
+
 **Riesgo aceptado: un tercero puede bloquear a alguien.** Sin la llave, basta saber el correo de una persona para mandar 5
 contraseñas erradas y dejarla 15 minutos fuera, y repetirlo. Antes hacía falta además la llave del enlace (decisión 27).
 También puede agotar el tope por correo (10 fallos en 15 min) desde cualquier red. Lo mitigan:
@@ -2224,12 +2238,34 @@ También puede agotar el tope por correo (10 fallos en 15 min) desde cualquier r
 porque el hospital sale por una sola IP. Es un contador aparte del de `/rce/ingreso`, que sigue en 20; ninguno gasta el del
 otro. El bloqueo al 5.º fallo y los 10 por correo son por cuenta y valen para las dos puertas.
 
-**Falta resolver ANTES de encenderlo: el PC de estación** (`#estacion`, pantalla «Kaptus · Administración») no tiene ingreso, y lee
-sin sesión. Si habla con Django con el modo encendido, deja de recibir los episodios, controles, eventos, APK, borrados y
-estadías unidas, y la dotación: el respaldo de las hojas APK en ese PC se queda con lo que tenía, y lo que tenga en cola no
-sube. Siguen funcionando los nombres cifrados (`?recurso=referencia`), la clave de la unidad, las llaves y el enlace. El arreglo
-más chico es de la app: mostrar ahí el mismo ingreso del celular (`src/app/App.tsx` lo omite en la ruta de estación). No está
-hecho.
+**El PC de estación** (`#estacion`, pantalla «Kaptus · Administración») — **resuelto**, solo en la app (`src/estacion/PuertaEstacion.tsx`,
+e2e `estacion-con-sesion.cjs`). Contra Django pide correo y contraseña con el mismo ingreso del celular; con el Apps Script
+(enlace o `google.script.run`) es la pantalla de siempre, sin ingreso y con los mismos pedidos.
+- Sin sesión no muestra nada de la estación ni recibe ni sube. Al entrar corre un ciclo enseguida y sin esperar reintentos:
+  llegan episodios, controles, eventos, APK, borrados, estadías unidas y dotación, sube la cola y se pone al día el respaldo.
+- **La sesión vence a las 09:00 y a las 21:00, y desde ahí el PC no recibe APK nuevas hasta que alguien entre.** El respaldo
+  depende de que una persona entre en ese PC en cada turno. El ingreso aparece encima y la estación no queda a la vista. Si
+  vuelve la misma persona, sigue lo que tenía abierto; si entra otra, la estación parte de nuevo (lo abierto puede mostrar el RUN
+  de las hojas). La cola se conserva siempre. Sin señal no se expulsa a nadie.
+- «Cerrar sesión o cambiar de persona», arriba: la sesión se borra del PC, de sus otras pestañas y del servidor. Lo que firmó otra
+  persona espera en la cola y se avisa. La huella no se ofrece ahí: la del PC no dice quién es.
+- Los cambios que hace el propio PC (la constancia `apkArchivada`) suben a nombre de quien tiene la sesión. Con un médico o
+  Supervisión en el PC, recibe y guarda las hojas, pero esa constancia espera a un kinesiólogo.
+- **La llave de estación sigue haciendo falta**, además de la sesión, para los nombres cifrados y por eso para el respaldo
+  (la hoja lleva el RUN). Cada servidor tiene la suya: la de Google queda en `tokenEstacion` y la de Django en `tokenEstacionDjango`,
+  y ninguna se manda al otro. El enlace de Django lleva la dirección: `…/app/#estacion?u=<dirección de /movil/exec>&t=<llave>`
+  (el que arma «Copiar enlace para otro PC»); cada PC lo abre una vez, antes o después del corte. Una llave sola (`#estacion?t=…`,
+  un marcador antiguo) es siempre de Google: se guarda como tal, aunque `servidor.json` no cargue, y nunca pisa la de Django. A Django va por POST
+  (`leerReferencia`), no en la URL.
+- **Un PC nuevo, sin esa llave:** entra con correo y contraseña, recibe y sube, pero no ve nombres ni guarda las hojas APK, y la
+  pantalla lo dice. No puede crear la llave (`registrarLlaves` está cerrado): la trae el enlace de Coordinación o el de otro PC.
+- **El PC abierto en la dirección de Apps Script (`script.google.com/…/exec#estacion`) no lee `servidor.json`:** sigue con Google
+  después del corte. Hay que cambiarlo a `…/app/#estacion` (`despliegue/GUION.md`, «El PC de estación el día del corte»).
+
+**Hallazgo aparte, sin tocar (viene de antes): el respaldo APK no alcanza a los pacientes nuevos.** La hoja solo se escribe si el
+episodio tiene su identidad cifrada (`MOVIL_REFERENCIA`), y hoy ninguna pantalla de la app la crea: `cifrarIdentidad`
+(`src/core/referencias.ts`) no se llama desde ninguna parte, desde que el nombre y el RUT van directo al RCE. Solo se respaldan
+los episodios que ya la tenían. Hay que decidir de dónde sale el RUN de la hoja, o si el respaldo se retira.
 
 **Hallazgo aparte, sin tocar (viene de antes, también con el Apps Script):** `src/datos/sync.ts` busca el episodio de un alta por
 `registroId` (`<id>#<versión>`) y no lo encuentra, así que el `EGRESO` de la cola nunca sale hacia el RCE; solo va el aviso directo
@@ -2256,7 +2292,10 @@ pese a un `OCUPADO_REINTENTAR`; un `servidor.json` con otro dominio que se ignor
 
 `npm run e2e:django` corre después `e2e/ingreso-sin-enlace.cjs` (`MOVIL_SIN_LLAVE=1`, `MOVIL_EXIGIR_SESION` apagado): conectar
 → ingreso → «Es mi primera vez» con un PIN temporal de verdad → sesión cerrada por el servidor con un ingreso a medio
-escribir → vuelta a «enlace» → un teléfono enlazado con una llave que Django no conoce.
+escribir → vuelta a «enlace» → un teléfono enlazado con una llave que Django no conoce. Y al final `e2e/estacion-con-sesion.cjs`:
+PC de estación y celular a la vez (ingreso y APK del celular → carpeta del PC → constancia de vuelta en el celular), sesión
+cerrada y vencida (SIGUSR1 adelanta el reloj del servidor de ensayo), cambio de persona, dos pestañas, reloj del equipo
+adelantado, y un PC conectado a Apps Script que pasa a Django y vuelve.
 
 ### Decisiones tomadas sin preguntar (bloque 5)
 1. `servidor.json` elige **una** dirección (`usar`); no hay cambio automático a otra si la elegida no responde (dos
@@ -2281,7 +2320,7 @@ escribir → vuelta a «enlace» → un teléfono enlazado con una llave que Dja
   pesan con la sesión exigida): (1) **resuelto** (van por POST): en los GET la sesión viaja en la URL y el access log del hosting la guarda:
   aceptarla por cabecera o POST también en lecturas, o quitar la consulta del log de `/movil/exec`; (2) «Salir» en
   `src/celular/Celular.tsx` solo hace `setSesion(null)`: debe llamar `api.olvidarSesion()` para que el token de una
-  persona no siga en el teléfono compartido; (3) mientras esté apagado, «contraseña una vez por turno» lo hace solo
+  persona no siga en el teléfono compartido (**resuelto**, ver «Cerrar sesión y reloj»); (3) mientras esté apagado, «contraseña una vez por turno» lo hace solo
   el cliente. Menor: el tope de 4 KB de `servidor.json` se aplica después de descargarlo.
 
 ## Pulse: retirado (bloque 3 de la etapa 4)
@@ -2395,8 +2434,8 @@ Cada paso termina en OK, SUSTITUTO, PENDIENTE, FALTA o FALLA (resultado con deve
 3. **Hosting:** respaldo de la base antes del corte (guion de `servidor/despliegue`); las tres corridas de traslado sobre
    copias reales en `ficli_rce_ensayo` (etapa 2).
 4. **Espejo hacia la planilla (6.8): construido y APAGADO** (sección «Espejo hacia la planilla»). **Sigue bloqueando el
-   corte:** falta la credencial de edición (Manuel y Diego) y el ensayo contra una copia de Google; nunca corrió contra
-   Google, solo contra una planilla en memoria.
+   corte:** la credencial de edición ya está y el ensayo contra una copia de la planilla real pasó la parte técnica
+   (12-dic-2026); falta que Diego abra esa copia con su Apps Script y el resto de la tabla del GUION.
 5. **Propiedades del script** (turnos asignados `ASIG_TURNO_*`, claves de coordinación, llaves): no vuelven solas;
    el guion de vuelta atrás tiene que decir quién las repone.
 6. **PIN:** no se trasladan; tras el corte `login` responde `PIN_NO_DEFINIDO` y cada persona define el suyo. Ligado al

@@ -543,7 +543,10 @@ def datos_pivot(desde, hasta, entregados: "list | None" = None) -> dict:
         return bool(f) and (not d0 or not js.menor(f, d0)) and (not d1 or not js.menor(d1, f))
 
     todas = [e for e in _leer_evos(CAMPOS_PIVOT) if en_rango(e)]
-    todas.sort(key=lambda e: _clave_locale(js.texto(e.get("TURNO_KEY"))))
+    # El turno se repite en muchas filas: su clave se calcula una vez. Solo dura esta llamada (no es una caché del proceso).
+    turnos = [js.texto(e.get("TURNO_KEY")) for e in todas]
+    claves = {t: _clave_locale(t) for t in set(turnos)}
+    todas = [e for _, e in sorted(zip(turnos, todas), key=lambda par: claves[par[0]])]
     filas = []
     for e in todas[:PIVOT_TOPE]:
         f = stat_iso(e.get("FECHA"))

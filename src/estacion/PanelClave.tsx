@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useServicios } from "../app/contexto";
+import { useLlaveEstacion, useServicios } from "../app/contexto";
 import { useApp } from "../app/store";
 import { Aviso, Pildora } from "../celular/componentes";
 import type { DatosUnidad } from "./datos";
@@ -8,7 +8,8 @@ import { borrarIdentidad } from "./purga";
 
 /** Contrasena de la unidad en este PC, y las identidades que esperan la hoja APK final. */
 export function PanelClave({ datos }: { datos: DatosUnidad }) {
-  const { api, db, local, tokenEstacion } = useServicios();
+  const { api, db, local } = useServicios();
+  const tokenEstacion = useLlaveEstacion();
   const avisar = useApp((s) => s.avisar);
   const clave = useClaveUnidad();
   const [texto, setTexto] = useState("");

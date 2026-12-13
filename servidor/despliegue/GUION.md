@@ -1044,8 +1044,8 @@ temporal. Ver `servidor/LEEME.md`, «Exportar la planilla real».
 ## Espejo hacia la planilla (corte y vuelta atrás)
 
 Copia a la planilla de Google cada fila que Django escribe después del corte (`servidor/LEEME.md`, «Espejo hacia la
-planilla»). **Está construido y apagado; nunca corrió contra Google.** No se enciende sobre la planilla real sin el
-ensayo de abajo limpio y el OK de Manuel y Diego. Los comandos del servidor usan:
+planilla»). **Está construido y apagado; nunca escribió en la planilla real.** No se enciende sobre ella sin el
+ensayo de abajo limpio y completo y el OK de Manuel y Diego. Los comandos del servidor usan:
 
 ```bash
 E='cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_espejo'
@@ -1072,7 +1072,22 @@ E='cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_espe
    `--comprobar` otra vez: debe dar `Base y planilla iguales`. `--estado` sale con **código 3** y dice `NO es la de
    RCE_PLANILLA_ID`: en el ensayo es lo correcto. Después Diego quita de la copia las filas en blanco que liste
    `--comprobar`, la abre con su Apps Script y mira que las camas, la sábana, la línea de tiempo y Archivados digan lo
-   mismo. Hasta que esto pase, el espejo **no está probado**.
+   mismo. Hasta que esto pase, el espejo **no está probado**. En la copia no se publica la aplicación web (queda abierta
+   a cualquiera con el enlace): Diego la mira solo con la implementación de prueba (`/dev`). La copia tiene datos reales:
+   Manuel la borra cuando Diego termine.
+
+   **Otra forma, la usada el 12-dic-2026 (no toca la base clínica ni el `.env`):** un proceso aparte con
+   `DATABASE_RCE_URL` igual a `DATABASE_RCE_ENSAYO_URL` y las variables `RCE_ESPEJO*` puestas solo en él. Al terminar
+   se vacía esa base entera, así que el paso 4 no hace falta.
+
+   | Fecha | Ensayo | Resultado |
+   |---|---|---|
+   | 12-dic-2026 | Planilla con pacientes inventados, desde el Mac (SQLite) | Pasó: 2.869 filas iguales al final |
+   | 12-dic-2026 | Copia de la planilla real, en el hosting (MariaDB, base de ensayo) | Pasó la parte técnica: 42.438 filas iguales al cargar; 40 inventadas agregadas en 5 hojas, 10 corregidas y 10 borradas; 42.468 iguales al final; dos corridas a la vez sin duplicar |
+
+   **Falta:** la revisión de Diego; corregir y borrar filas que ya existían; escrituras desde la pantalla (sin montar);
+   el cron y el reinicio de Passenger. La planilla real ya trae filas en blanco al medio (5.787 ese día, 5.748 en
+   `AUDIT_LOG`): no son del espejo; falta preguntarle a Diego de dónde salen.
 4. **Cerrar el ensayo — agente con OK de Manuel (borra datos: la cola del ensayo).** `RCE_ESPEJO=` vacío, reiniciar, y
    con las 6 últimas letras del id de la copia:
 
@@ -1181,8 +1196,9 @@ y apagado.** El orden importa: primero el servidor acepta entrar sin llave, desp
 
 ### Antes del corte
 
-1. Decidir el PC de estación («Falta resolver ANTES de encenderlo» del LEEME): si se sigue usando, la app tiene que pedirle
-   ingreso; si no, se avisa que su respaldo de hojas APK se queda detenido.
+1. PC de estación: **resuelto**, la app le pide ingreso (LEEME, «Ingreso sin enlace»). Antes del corte, saber cuántos PC lo
+   usan, cuál guarda las hojas APK y con qué dirección abre cada uno (`script.google.com/…`, GitHub Pages o `/app/`), y tener en
+   el `.env` la huella de su llave (abajo, «El PC de estación el día del corte»).
 2. La app con «Es mi primera vez» ya publicada (GitHub Pages y `/app/`), con `"usar": "enlace"`, y los teléfonos con esa
    versión: una app vieja sin enlace no sabe entrar.
 3. En el `.env`: `MOVIL_PIMIENTA` cargada y `MOVIL_PRIMER_PIN` vacío o `temporal` — Manuel. Con `libre`, o sin pimienta, el
@@ -1218,6 +1234,50 @@ Después de abrir las escrituras (paso 6 de «Encenderlo» del espejo) y **antes
 6. El primer día, mirar `login_bloqueado`, `login_fallido` y `pin_fallido` en `MOVIL_AUDITORIA`. Todo el hospital sale por una
    IP: 300 errores entre todos en 15 minutos frenan a todos hasta que pase la ventana. A quien quedó bloqueado, un PIN
    temporal nuevo lo desbloquea.
+
+### El PC de estación el día del corte
+
+**Antes** (Manuel): la llave de estación de Django es nueva, no la de Google. Se crea en el Mac, se guarda fuera del repo y del
+chat, y en el `.env` va solo su huella, `MOVIL_LLAVE_ESTACION_HASH`:
+
+```bash
+L=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '='); printf '%s' "$L" | pbcopy; printf '%s' "$L" | shasum -a 256 | cut -d' ' -f1; unset L
+```
+
+Imprime la huella (va en el `.env`) y deja la llave en el portapapeles (va en un gestor de contraseñas). Reiniciar.
+
+**Con el Apps Script todavía abierto a escrituras** (antes de `soloLecturaEncender()` y del traslado final), en cada PC: «Sincronizar ahora»
+hasta que diga «0 por subir».
+
+**Después del paso 4**, en cada PC, con Chrome o Edge:
+
+1. Abrir este enlace, con la llave al final (por un canal privado, no por un grupo). La dirección va dentro a propósito: dice de qué
+   servidor es la llave. Se puede abrir también antes del corte. La llave desaparece de la barra.
+
+   ```text
+   https://kaptus.kaironda.com/app/#estacion?u=https%3A%2F%2Fkaptus.kaironda.com%2Fmovil%2Fexec&t=<llave de estación>
+   ```
+
+   Para los demás PC sirve «Copiar enlace para otro PC» del primero. Los marcadores antiguos con `?t=` no sirven para Django.
+   **Aunque el PC ya usara otra dirección:** la de `script.google.com` sigue con Google después del corte, y la de
+   GitHub Pages sirve igual, pero con la llave nueva en su propio enlace.
+2. «Acceso al sistema»: una persona de la dotación entra con su correo y su contraseña.
+3. Si la dirección es nueva para ese PC, parte de cero: «Contraseña de la unidad» (la misma de siempre, **sin** marcar «Es el
+   primer PC») y, en el PC del respaldo, «Elegir carpeta» con la **misma** carpeta. Si ahí dice que todavía no hay una
+   contraseña, la referencia no llegó en el traslado: no crear otra, avisar.
+4. Comprobar: «Este equipo» dice «Conectado al servidor de Kaptus» y «Con llave de estación»; «Sincronización», «0 por subir» y sin
+   aviso rojo; un registro hecho en un celular llega al minuto.
+5. Cambiar el acceso directo del escritorio a `https://kaptus.kaironda.com/app/#estacion` y cerrar la pestaña antigua.
+
+**Todos los días:** la sesión vence a las 09:00 y a las 21:00. En el PC del respaldo alguien entra en cada turno; si nadie entra,
+las hojas APK de ese turno no se guardan hasta que entre alguien, y ahí se ponen al día solas. Al irse, «Cerrar sesión o cambiar
+de persona».
+
+**Orden obligatorio:** primero esta versión desplegada en el servidor **y** `MOVIL_SIN_LLAVE` encendida; después `servidor.json`.
+Sin eso el PC entra y recibe datos, pero no lee los nombres ni guarda las hojas APK (la acción `leerReferencia` no existe).
+
+**Vuelta atrás:** el PC que tenía enlace de Google vuelve solo, sin ingreso, al revertirse `servidor.json`. Uno que nació con Django
+muestra «Falta conectar este celular a la unidad»: se usa la dirección de `script.google.com` con su enlace de antes.
 
 ### Volver atrás
 

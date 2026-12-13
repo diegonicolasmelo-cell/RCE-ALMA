@@ -397,6 +397,7 @@ def test_en_la_linea_que_junta_a_muchos_estan_todos_los_pacientes_y_cabe():
     assert "x@inventado.test" in texto   # y el detalle de los que alcanzan
 
 
+@con_bases
 @pytest.mark.solo_ids_de_la_app
 def test_el_id_de_un_episodio_trae_la_hora_en_milisegundos():
     """`filaDeEpisodio(e, t.getTime(), t)` (src/datos/repositorio.ts): «<episodio>#<13 cifras>»."""

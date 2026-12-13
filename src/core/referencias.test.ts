@@ -17,8 +17,11 @@ describe("referencias cifradas (identidad en la nube)", () => {
     const k = await clave("contraseña-de-la-unidad");
     const ref = await cifrarIdentidad(k, identidad, new Date());
     expect(Object.keys(ref).sort()).toEqual(["dato", "episodioId", "registradoEn"]);
-    const texto = JSON.stringify(ref);
-    expect(texto).not.toMatch(/Rojas|Pedro|12345678|nombre|rut/i);
+    // 13-dic-2026: «nombre» y «rut» se buscan en las llaves y valores en claro, no dentro del cifrado: un
+    // bloque al azar trae a veces esas letras (p. ej. «rUt») y la prueba fallaba sin que nada se filtrara.
+    const enClaro = JSON.stringify({ ...ref, dato: "" });
+    expect(enClaro).not.toMatch(/Rojas|Pedro|12345678|nombre|rut/i);
+    expect(ref.dato).not.toMatch(/Rojas|Pedro|12345678|12345678-5/);
     expect(contieneDatoIdentificable(ref)).toEqual([]);
     expect(() => asegurarPayloadSinIdentidad(ref)).not.toThrow();
   });

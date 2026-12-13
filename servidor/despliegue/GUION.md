@@ -719,7 +719,7 @@ curl -sS https://$D/salud
 Salida esperada (las horas varían):
 
 ```json
-{"ok": true, "base": "ok", "version": "<C>", "censoEn": null, "respaldoEn": null, "respaldo": "falta", "servidorEn": "2026-12-…Z"}
+{"ok": true, "base": "ok", "version": "<C>", "censoEn": null, "respaldoEn": null, "respaldo": "falta", "servidorEn": "2026-12-…Z", "bitacora": "ok"}
 ```
 
 `respaldoEn` es la hora del respaldo **más viejo** entre las bases (TENS y clínica), y `null` si a alguna le falta.
@@ -800,7 +800,9 @@ Salida esperada: `version` igual a la versión anterior y `ok: true`.
 
 **Migraciones.** Si el despliegue fallido ya aplicó una migración nueva, el código viejo corre sobre el esquema
 nuevo. Revertirla (`manage.py migrate tens <anterior>`) cambia datos en la base viva, así que necesita el OK de
-Manuel. Si no hay OK, se informa el estado exacto y se espera.
+Manuel. Si no hay OK, se informa el estado exacto y se espera. En la base clínica es `manage.py migrate rce <anterior>
+--database rce`, con el mismo OK, y **antes** de volver al código viejo (que no trae la migración). La `rce.0008` solo
+agrega la tabla `rce_x_egreso_aplicado`: el código anterior funciona con ella puesta, así que no hace falta revertirla.
 
 **Base.** Se restaura **solo con el OK explícito de Manuel**, y antes se ensaya sobre una copia siguiendo
 `RESTAURAR.md` (opción A en el Mac, u opción B en una base `kaptus_ensayo` con un usuario propio). El
@@ -1003,6 +1005,34 @@ manda otro correo. No guarda datos de pacientes.
    vez; si se corre de nuevo, no duplica el disparador.
 7. Comprobar: en **Activadores** (reloj) aparece `vigiaSondear` cada 5 minutos, y a los 5 a 10 minutos hay una
    fila en la hoja «Sondas».
+
+---
+
+## Si `/salud` dice `bitacora: falla`
+
+Significa que no se puede escribir la bitácora del RCE (`AUDIT_LOG`, `MOVIL_AUDITORIA` o el registro de accesos). Como cada
+cambio se guarda junto con su línea, **nadie puede guardar** en la pantalla ni en el celular. Se puede entrar y mirar, salvo
+lo que entrega nombre o RUT si lo que falla es el registro de accesos. `/salud` responde 503 con `ok: false`, y el vigía
+manda el correo de caída aunque el servidor conteste. `bitacora: null` es que no hay base clínica configurada.
+
+1. Mirar qué falla (solo lectura; el log trae la acción y el tipo de error, sin datos). El nombre del log no se verificó:
+
+```bash
+ssh kaptus-hosting "grep -E 'BITACORA_FALLA|AUDIT_LOG_FALLO|MOVIL_AUDITORIA_FALLO' ~/kaptus-app/stderr.log | tail -20"
+```
+
+```bash
+ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py migrate --check --database rce && echo AL_DIA"
+```
+
+2. Según el tipo: `OperationalError` suele ser la base (caída, sin espacio, usuario sin permiso de escribir: se mira en el
+   panel); `ProgrammingError`, una tabla o columna que falta (si no salió `AL_DIA`, quedó una migración sin correr);
+   `DataError`, un valor que no cabe. Nada se repara ni se borra a mano: un cambio de datos necesita el OK de Manuel.
+3. Avisar a la unidad que anote en papel. Lo del celular queda en su cola y se reintenta solo; lo de la pantalla no se
+   guardó y hay que repetirlo.
+4. Se recupera solo: `/salud` prueba a escribir (y lo deshace) a lo más una vez por minuto en cada proceso; corregida la
+   causa, en un minuto vuelve a `"bitacora": "ok"`. Un choque de candado pasajero no da `falla`; uno de más de dos minutos
+   y medio, sí.
 
 ---
 

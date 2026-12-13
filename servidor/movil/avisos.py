@@ -49,5 +49,6 @@ def error_celular(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
     correo = _correo(cuerpo)
     if correo is None:
         return dict(NO_ENCONTRADO)
-    auditoria.registrar(ahora, correo, "error_celular", limpiar_detalle(cuerpo.get("detalle")))
+    auditoria.registrar(ahora, correo, "error_celular", limpiar_detalle(cuerpo.get("detalle")),
+                        obligatoria=True)   # la línea es todo lo que guarda: sin ella no hay ok
     return {"ok": True}

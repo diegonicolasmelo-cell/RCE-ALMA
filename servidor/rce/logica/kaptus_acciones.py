@@ -39,10 +39,10 @@ _KAPTUS_DEST_MOTIVO = {
 # Firma y auditoría
 # ---------------------------------------------------------------------------
 
-def pulse_auditar(firma, accion, resumen, *, ahora) -> None:
-    """_pulseAuditar: AUDIT_LOG con usuario 'pulse' y entidad 'PULSE'."""
+def pulse_auditar(firma, accion, resumen, *, ahora, tolerante=False) -> None:
+    """_pulseAuditar: AUDIT_LOG con usuario 'pulse' y entidad 'PULSE'. `tolerante`: las lecturas."""
     auditoria.auditar(ahora, email="pulse", firma=firma or "", accion=accion, entidad="PULSE",
-                      resumen=s(resumen)[:300])
+                      resumen=s(resumen)[:300], tolerante=tolerante)
 
 
 def _campo(x, clave):
@@ -224,7 +224,7 @@ def historias_entrega(cuerpo, *, ahora) -> dict:
     pulse_auditar("KAPTUS", "KAPTUS_HISTORIAS",
                   f"{len(historias)} historias leídas ({len(pedidas)} camas pedidas)"
                   + (f" · {len(pacientes)} nombres" if pacientes else "")
-                  + (" · con RUT para Synapse/cobas" if con_rut else ""), ahora=ahora)
+                  + (" · con RUT para Synapse/cobas" if con_rut else ""), ahora=ahora, tolerante=True)
     res = {"ok": True, "historias": historias, "pacientes": pacientes, "censo": censo(pedidas)}
     if con_rut:
         res["enlaces"] = enlaces
@@ -259,7 +259,7 @@ def inventario_equipos(cuerpo, *, ahora) -> dict:
     except Exception:  # noqa: BLE001
         return {"ok": False, "error": "SIN_INVENTARIO"}
     lista.sort(key=lambda e: _clave_es(e["nombre"]))
-    pulse_auditar("KAPTUS", "KAPTUS_INVENTARIO", f"{len(lista)} equipos leídos", ahora=ahora)
+    pulse_auditar("KAPTUS", "KAPTUS_INVENTARIO", f"{len(lista)} equipos leídos", ahora=ahora, tolerante=True)
     return {"ok": True, "equipos": lista}
 
 

@@ -51,18 +51,20 @@ def _respaldo(ahora: datetime) -> "tuple[str | None, str]":
 
 
 def estado(ahora: datetime) -> dict:
-    """{ok, base, version, censoEn, respaldoEn, respaldo, servidorEn}; con la base caída, ok False y lo que sale de la
-    base en None. Un respaldo que falta o está viejo se ve en `respaldo`, nunca en `ok`: el vigía toma `ok` falso como
-    una caída del servidor."""
+    """{ok, base, version, censoEn, respaldoEn, respaldo, servidorEn, bitacora}; con la base caída, ok False y lo que sale
+    de la base en None. Un respaldo que falta o está viejo se ve en `respaldo`, nunca en `ok`: el vigía toma `ok` falso
+    como una caída del servidor. Una bitácora que no se puede escribir sí cuenta: nadie puede guardar."""
     base_ok = _base_responde()
-    censo_en = respaldo_en = respaldo_estado = None
+    censo_en = respaldo_en = respaldo_estado = bitacora = None
     if base_ok:
         try:
+            from rce.logica import bitacora_estado
+            bitacora = bitacora_estado.estado(ahora)
             censo_en = config.prop("CENSO_EN") or None
             respaldo_en, respaldo_estado = _respaldo(ahora)
         except ErrorDeBase:
             base_ok = False
             censo_en = respaldo_en = respaldo_estado = None
-    return {"ok": base_ok, "base": "ok" if base_ok else "falla", "version": _version(),
-            "censoEn": censo_en, "respaldoEn": respaldo_en, "respaldo": respaldo_estado,
+    return {"ok": base_ok and bitacora != "falla", "bitacora": bitacora, "base": "ok" if base_ok else "falla",
+            "version": _version(), "censoEn": censo_en, "respaldoEn": respaldo_en, "respaldo": respaldo_estado,
             "servidorEn": iso(ahora)}

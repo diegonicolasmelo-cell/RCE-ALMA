@@ -146,6 +146,41 @@
    ]
   }
  ],
+ "09_efectos_egreso": [
+  {
+   "paso": 3,
+   "ruta": "rce.rechazados",
+   "motivo": "El reenvío de un egreso que ya dio el alta se confirma, no se rechaza: Django lo recuerda por id y hora (diferencia 39).",
+   "esperadoDjango": 0
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.MOVIL_AUDITORIA",
+   "motivo": "El reenvío de un egreso que ya dio el alta se confirma, no se rechaza: Django lo recuerda por id y hora (diferencia 39).",
+   "esperadoDjango": [
+    {
+     "registradoEn": "2026-07-01T14:00:00.000Z",
+     "usuario": "",
+     "accion": "rce_rechazo",
+     "detalle": "[{\"id\":\"ev-egr-0005\",\"cama\":\"5\",\"tipo\":\"EVENTO\",\"evento\":\"EGRESO\",\"hora\":\"2026-07-01 09:44\",\"firma\":\"\",\"motivo\":\"PACIENTE_YA_NO_ESTA\"}]"
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[6].RESUMEN",
+   "motivo": "El reenvío de un egreso que ya dio el alta se confirma, no se rechaza: Django lo recuerda por id y hora (diferencia 39).",
+   "esperadoDjango": "1 recibidos, 0 rechazados"
+  }
+ ],
+ "11_cola_pendientes": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[2].RESUMEN",
+   "motivo": "El cierre de la cola no obtuvo el candado: lo que ese pedido ya había entregado quedó en la cola y se reenvía una vez más (se confirma por id, no se repite) (diferencia 39).",
+   "esperadoDjango": "2 recibidos, 0 rechazados"
+  }
+ ],
  "14_ingreso_egreso_rce": [
   {
    "paso": 4,

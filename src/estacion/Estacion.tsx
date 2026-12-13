@@ -1,22 +1,25 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Logo } from "../app/Logo";
 import { useLlaveEstacion, useServicios } from "../app/contexto";
 import { descifrarIdentidad, huellaPersona, soloEpisodios } from "@core/index";
+import { AvisoHojas } from "./AvisoHojas";
 import { useArchivoApkLocal } from "./apkDocumento";
 import { useClaveUnidad } from "./claveUnidad";
 import { useIdentidadesEnMemoria } from "./identidades";
 import { usePurgasPendientes } from "./purga";
 import { useDatosUnidad } from "./datos";
+import { reguardarEgresados } from "./reguardar";
 import { Estado } from "./Estado";
 
 /**
  * Trae las referencias cifradas, las descifra con la clave de este PC y las refresca
- * cada minuto, solo en memoria. Sin la clave, no se ve ningun nombre.
+ * cada minuto, solo en memoria. Sin la clave, no se ve ningun nombre. Devuelve si la primera lectura ya termino (bien o mal).
  */
-function useIdentidades(): void {
+function useIdentidades(): boolean {
   const { api, db, local, repo } = useServicios();
   const tokenEstacion = useLlaveEstacion();
   const clave = useClaveUnidad();
+  const [leidas, setLeidas] = useState(false);
   useEffect(() => {
     // En modo local la tabla ya esta sembrada y la API local no guarda nada: no se pisa.
     if (local || !tokenEstacion || !clave) return;
@@ -27,18 +30,19 @@ function useIdentidades(): void {
       // Solo en memoria: nada legible queda en el disco de este PC.
       const validas = leidas.filter((x): x is NonNullable<typeof x> => x !== null);
       useIdentidadesEnMemoria.getState().reemplazar(validas);
-      // Reingresos: los episodios con RUT que aun no tienen su huella la reciben aqui.
+      // Reingresos: los egresados con RUT que aun no tienen su huella la reciben aqui (nunca uno en cama: ver reguardar.ts).
+      const huellas = new Map<string, string>();
       for (const i of validas) {
-        if (!i.rut) continue;
-        const ep = await db.episodios.get(i.episodioId);
-        if (!ep || ep.huellaPersona) continue;
-        await repo.guardarEpisodio({ ...ep, huellaPersona: await huellaPersona(clave, i.rut) });
+        const ep = i.rut ? await db.episodios.get(i.episodioId) : undefined;
+        if (ep && !ep.activo && !ep.huellaPersona) huellas.set(ep.id, await huellaPersona(clave, i.rut!));
       }
+      await reguardarEgresados(db, repo, [...huellas.keys()], (ep) => (ep.huellaPersona ? null : { ...ep, huellaPersona: huellas.get(ep.id)! }));
     };
-    void traer();
+    void traer().catch(() => undefined).finally(() => setLeidas(true));
     const t = setInterval(() => void traer(), 60_000);
     return () => clearInterval(t);
   }, [api, db, repo, local, tokenEstacion, clave]);
+  return leidas;
 }
 
 /**
@@ -50,8 +54,8 @@ function useIdentidades(): void {
 export function Estacion({ quien, onSalir }: { /** Contra Django: quién tiene la sesión, y cómo salir. */ readonly quien?: string; readonly onSalir?: () => void } = {}) {
   const { local } = useServicios();
   const datos = useDatosUnidad();
-  useIdentidades();
-  useArchivoApkLocal(datos.episodios, datos.pendientesPurga, datos.apks, datos.identidades);
+  const identidadesLeidas = useIdentidades();
+  const hojas = useArchivoApkLocal(datos, identidadesLeidas);
   usePurgasPendientes(datos.pendientesPurga, datos.apks);
 
   return (
@@ -75,7 +79,8 @@ export function Estacion({ quien, onSalir }: { /** Contra Django: quién tiene l
         )}
       </div>
       <main>
-        <Estado datos={datos} />
+        <AvisoHojas hojas={hojas} />
+        <Estado datos={datos} hojas={hojas} />
       </main>
     </div>
   );

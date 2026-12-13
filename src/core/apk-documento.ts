@@ -18,6 +18,8 @@ export interface DatosDocumentoApk {
   readonly apks: readonly ValidacionApk[];
   /** Ficha o RUN del paciente, tal como se escribe a mano. */
   readonly runPaciente: string;
+  /** La hoja se guarda para no perder las firmas, pero no es la definitiva: lo dice en grande en cada página. */
+  readonly faltaRun?: boolean;
   readonly servicio: string;
   /** Imagenes como data URI (logo Gobierno de Chile y acreditacion). Opcionales. */
   readonly logoIzquierdo?: string;
@@ -45,7 +47,7 @@ function pagina(datos: DatosDocumentoApk, lote: readonly ValidacionApk[], ultima
   const img = (src: string | undefined, lado: string): string =>
     src ? `<img class="logo ${lado}" src="${src}" alt="">` : `<span class="logo ${lado}"></span>`;
   return `<section class="hoja${ultima ? " ultima" : ""}">
-<div class="cab">${img(datos.logoIzquierdo, "izq")}${img(datos.logoDerecho, "der")}</div>
+<div class="cab">${img(datos.logoIzquierdo, "izq")}${img(datos.logoDerecho, "der")}${datos.faltaRun ? '<p class="falta">FALTA RUN · HOJA INCOMPLETA</p>' : ""}</div>
 <h1>${esc(TITULO_APK)}</h1>
 <p class="ident"><b>Ficha o RUN del paciente:</b> <span class="sub">${esc(datos.runPaciente)}</span> &nbsp; <b>Servicio:</b> <span class="sub">${esc(datos.servicio)}</span></p>
 <table>
@@ -66,7 +68,7 @@ export function documentoApkHtml(datos: DatosDocumentoApk): string {
   const paginas = lotes.map((l, i) => pagina(datos, l, i === lotes.length - 1)).join("\n");
   return `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><title>APK ${esc(datos.runPaciente)}</title>
-<style>
+<style>${datos.faltaRun ? "\n.falta{position:absolute;left:2in;right:2in;top:.2in;margin:0;padding:.08in;border:3px solid #b00020;color:#b00020;font-size:20px;font-weight:700;text-align:center}" : ""}
 /* 1-dic-2026 (Diego: «copia fiel de la hoja original»): medidas calibradas contra el PDF APK 1.2 del hospital. */
 @page{size:letter landscape;margin:.14in .4in .2in}
 *{box-sizing:border-box}

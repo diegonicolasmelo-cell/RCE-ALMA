@@ -156,7 +156,7 @@ configuración y los guarda en su navegador. Pasos y enlaces en
 |---|---|
 | Backend | Apps Script sobre una hoja de Google, ver `backend/apps-script/` |
 | Conexión de un dispositivo | `#config?u=<URL codificada>&a=<APP_TOKEN>` |
-| Llave de estación (solo PC) | `#estacion?t=<STATION_TOKEN>` |
+| Llave de estación (solo PC, la de Google) | `#estacion?t=<STATION_TOKEN>`. La de Django lleva siempre su dirección: ver `servidor/despliegue/GUION.md`, «El PC de estación el día del corte» |
 | Enlace a Sinapse | variable `VITE_SINAPSE_URL` con `{rut}`, `{rutPuntos}`, `{cuerpo}`, `{dv}` |
 
 ## Arquitectura

@@ -9,7 +9,7 @@ import { aplicarEventoAEpisodio, usoPorModo, equiposDeLaCama, equiposDelTraslado
 import { camasPruebaVisibles, esCamaPrueba, juntarPorCama, normalizarControl, esControlRepetido, sinControlesRepetidos, conAjustesRce } from "@core/index";
 import type { CamaJuntada } from "@core/index";
 import type { Control, Episodio, EventoClinico, MotivoEgreso, ValidacionApk } from "@core/index";
-import type { BaseLocal } from "./db";
+import type { AltaEnCola, BaseLocal } from "./db";
 import { filaDeApk, filaDeControl, filaDeEpisodio, filaDeEvento } from "./nube";
 import type { FilaNube } from "./nube";
 import type { Sincronizador } from "./sync";
@@ -120,11 +120,16 @@ export class Repositorio {
     });
   }
 
-  async darAlta(episodioId: string, motivo: MotivoEgreso, destino?: string): Promise<void> {
+  /**
+   * `rce`: el paciente del RCE que se tenia a la vista y quien da el alta. Con eso el egreso sale tambien por la cola, y
+   * llega al RCE aunque ahora no haya senal. Sin eso (altas que vienen del RCE, duplicados cerrados) no se manda nada.
+   */
+  async darAlta(episodioId: string, motivo: MotivoEgreso, destino?: string, rce?: AltaEnCola): Promise<void> {
     await this.db.transaction("rw", this.tablas(), async () => {
       const ep = await this.db.episodios.get(episodioId);
       if (!ep) return;
-      await this.sync.encolar([await this.poner({ ...ep, activo: false, egreso: { motivo, en: this.ahora().toISOString(), ...(destino ? { destino } : {}) } })]);
+      const fila = await this.poner({ ...ep, activo: false, egreso: { motivo, en: this.ahora().toISOString(), ...(destino ? { destino } : {}) } });
+      await this.sync.encolar([rce?.pid ? { ...fila, alta: rce } : fila]);
     });
   }
 

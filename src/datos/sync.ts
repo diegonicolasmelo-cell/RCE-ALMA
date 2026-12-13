@@ -14,7 +14,7 @@ import type { BaseLocal, EntradaCola } from "./db";
 import type { ClienteApi, LoteSync } from "./api";
 import { apkParaRce, controlParaRce, conViaDe, egresoParaRce, eventoParaRce, normalizarControl, viaMasReciente } from "@core/index";
 import { buscarProfesional, soloLectura } from "@core/index";
-import type { ItemParaRce } from "@core/index";
+import type { Episodio, ItemParaRce } from "@core/index";
 import {
   apkDeNube,
   controlDeNube,
@@ -133,6 +133,22 @@ function loSube(e: EntradaCola, correo: string): boolean {
   return rol !== undefined && !soloLectura(rol);
 }
 
+const episodioDe = (e: EntradaCola): string => String(e.payload["episodioId"] ?? "");
+
+/**
+ * El EGRESO que le toca a una version de episodio en la cola, o null. Solo lo lleva la version que DIO el alta (un cambio
+ * posterior a la ficha de un egresado no la repite), solo si esa alta sigue en pie, y siempre con el paciente que se tenia
+ * a la vista: si en el RCE ya no esta, el RCE la rechaza y no toca a quien ocupe hoy la cama.
+ */
+function egresoDeLaCola(e: EntradaCola, ep: Episodio | undefined, correoSesion: string | null): (ItemParaRce & { pid: string }) | null {
+  const dada = (e.payload["egreso"] as Episodio["egreso"] | undefined)?.en;
+  if (!e.alta || !ep || ep.egreso?.en !== dada) return null;
+  const it = egresoParaRce(ep);
+  if (!it) return null;
+  // Con sesion, el servidor exige que todo lo del RCE venga firmado por ella; sin sesion, firma quien dio el alta.
+  return { ...it, autor: correoSesion ?? e.alta.autor, pid: e.alta.pid };
+}
+
 export class Sincronizador {
   constructor(
     private readonly db: BaseLocal,
@@ -155,6 +171,7 @@ export class Sincronizador {
         tipo: f.tipo,
         registroId: f.registroId,
         payload: f.payload,
+        ...(f.alta ? { alta: f.alta } : {}),
         intentos: 0,
         creadoEn: t,
         proximoIntento: 0,
@@ -162,6 +179,11 @@ export class Sincronizador {
         estado: "pendiente"
       }))
     );
+  }
+
+  /** El RCE ya confirmo el alta por la via directa: la cola sube la ficha, pero no vuelve a pedir el egreso. */
+  async altaConfirmada(episodioId: string): Promise<void> {
+    await this.db.cola.filter((e) => !!e.alta && episodioDe(e) === episodioId).modify((e) => { delete e.alta; });
   }
 
   async pendientes(): Promise<number> {
@@ -177,10 +199,13 @@ export class Sincronizador {
     const t = this.ahora();
     // Con sesion, el servidor solo acepta lo de esa persona: lo de otra queda en la cola hasta que entre ella.
     const correo = this.api.correoSesion();
-    const lista = (await this.db.cola.where("estado").equals("pendiente").sortBy("id"))
+    const mias = (await this.db.cola.where("estado").equals("pendiente").sortBy("id")).filter((e) => correo === null || loSube(e, correo));
+    // Un alta lista para salir se lleva por delante lo anterior de ese paciente aunque espere su reintento: despues del
+    // egreso el RCE lo rechazaria.
+    const conAlta = new Map(mias.filter((e) => e.alta && e.proximoIntento <= t).map((e) => [episodioDe(e), e.id!] as const));
+    const lista = mias
       // «Sincronizar ahora» no espera el reintento programado.
-      .filter((e) => opciones.forzar || e.proximoIntento <= t)
-      .filter((e) => correo === null || loSube(e, correo))
+      .filter((e) => opciones.forzar || e.proximoIntento <= t || e.id! < (conAlta.get(episodioDe(e)) ?? 0))
       .slice(0, this.tamLote);
 
     if (lista.length === 0) return this.resumen(0, null);
@@ -206,9 +231,9 @@ export class Sincronizador {
         }
         if (e.tipo === "episodio") {
           // 2-dic-2026: el alta dada en el celular va al RCE, que da el alta oficial y archiva el episodio.
-          const ep = await this.db.episodios.get(e.registroId);
-          const it = ep && ep.pidRce ? egresoParaRce(ep) : null;
-          if (it && ep && ep.pidRce) paraRce.push({ ...it, pid: ep.pidRce });
+          // 13-dic-2026: se buscaba por `registroId`, que aqui es «id#version»: no aparecia nunca y el alta no salia.
+          const it = egresoDeLaCola(e, await this.db.episodios.get(episodioDe(e)), correo);
+          if (it) paraRce.push(it);
           continue;
         }
         if (e.tipo !== "control" && e.tipo !== "evento") continue;

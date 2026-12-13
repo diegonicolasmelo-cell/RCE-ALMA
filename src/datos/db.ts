@@ -13,6 +13,12 @@ import type { Control, Episodio, EventoClinico, IdentidadPaciente, ValidacionApk
 export type TipoRegistro = "episodio" | "control" | "evento" | "apk";
 
 /** Registro pendiente de subir. El payload ya esta serializado para la nube. */
+/** El alta dada en el celular: el paciente del RCE que se tenia a la vista y quien la dio. */
+export interface AltaEnCola {
+  readonly pid: string;
+  readonly autor: string;
+}
+
 export interface EntradaCola {
   id?: number;
   tipo: TipoRegistro;
@@ -24,6 +30,8 @@ export interface EntradaCola {
   /** Epoch ms a partir del cual se puede reintentar. */
   proximoIntento: number;
   ultimoError: string | null;
+  /** Solo en la version de episodio que da un alta en ESTE celular (13-dic-2026): con esto sale su egreso al RCE. */
+  alta?: AltaEnCola;
   /** `bloqueada`: el servidor la rechazo por contener identidad; no se reintenta. */
   estado: "pendiente" | "bloqueada";
 }

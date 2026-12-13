@@ -11,11 +11,11 @@ import logging
 import re
 from datetime import datetime
 
-from rce.logica import config, indivisible, js, repo
+from rce.logica import autoria, config, indivisible, js, repo
 from rce.logica.candado import Ocupado, bajo_candado
 from tens.formato import iso
 
-from . import auditoria, dotacion, enlace
+from . import auditoria, dotacion, enlace, rastro
 
 registro_log = logging.getLogger("movil")
 
@@ -128,8 +128,9 @@ def reasignar(hoja: str, registros: list) -> list:
     return salida
 
 
-def agregar_registros(hoja: str, registros) -> dict:
-    """mov_agregarRegistros: agrega los que no están (el primero gana, también dentro del lote).
+def agregar_registros(hoja: str, registros, agregados: "list | None" = None) -> dict:
+    """mov_agregarRegistros: agrega los que no están (el primero gana, también dentro del lote). `agregados`, si se pasa,
+    recibe los que entraron (para la bitácora).
     Lanza LoteInvalido con más de 200 registros o con un registro sin id."""
     if not js.verdad(registros) or (isinstance(registros, list) and len(registros) == 0):
         return {"insertados": 0, "duplicados": 0}
@@ -150,6 +151,8 @@ def agregar_registros(hoja: str, registros) -> dict:
             duplicados += 1
             continue
         existentes.add(clave)
+        if agregados is not None:
+            agregados.append(r)
         filas.append({"id": _celda(r["id"]), "episodioId": _celda(js.o(r.get("episodioId"), "")),
                       "registradoEn": _celda(js.o(r.get("registradoEn"), "")), "json": js.stringify(r)})
     for celdas in filas:
@@ -179,9 +182,10 @@ def sincronizar(cuerpo: dict, ahora: datetime) -> dict:
 
     def guardar() -> dict:
         with bajo_candado("movil", ESPERA_CANDADO_S):
-            resultado = {"ok": True}
+            resultado, guardados = {"ok": True}, {}
             for llave, hoja in HOJAS.items():
-                resultado[llave] = agregar_registros(hoja, cuerpo.get(llave))
+                resultado[llave] = agregar_registros(hoja, cuerpo.get(llave), guardados.setdefault(llave, []))
+            rastro.anotar(ahora, rastro.GUARDADOS, guardados)
             # El celular borra su cola con este ok: lo que va al RCE queda en la del servidor en la misma transacción,
             # antes de intentar la entrega. Lo entregado sale de ahí; lo que falle, espera.
             enlace.encolar(cuerpo.get("paraRce"), ahora)
@@ -247,6 +251,13 @@ def _filas_por_episodio() -> dict:
     return {js.texto(celda): fila for fila, celda in repo.columna(REFERENCIA, "id")}
 
 
+def _anotar_referencia(ahora: datetime, accion: str, cuantas: int, episodios: list) -> None:
+    """Diego anota solo el conteo, sin nadie. La llave de estación es del equipo, no de una persona: si el pedido no dice
+    quién es, la línea lo dice así."""
+    auditoria.registrar(ahora, autoria.marca(autoria.quien_sube()) or "estacion", accion, " · ".join(
+        x for x in (js.texto(cuantas), autoria.lista_de_ids([autoria.id_seguro(e) for e in episodios])) if x))
+
+
 def guardar_referencia(referencias, ahora: datetime) -> dict:
     """mov_guardarReferencia: upsert por episodioId, solo bloques `v1.<iv>.<datos>`; tope 200."""
     if not js.verdad(referencias) or (isinstance(referencias, list) and len(referencias) == 0):
@@ -277,7 +288,7 @@ def guardar_referencia(referencias, ahora: datetime) -> dict:
                     nuevas.append(celdas)
             for celdas in nuevas:
                 repo.insertar(REFERENCIA, celdas)
-            auditoria.registrar(ahora, "", "referencia_guardada", js.texto(len(lista)))
+            _anotar_referencia(ahora, "referencia_guardada", len(lista), [d["episodioId"] for d in lista])
     except Ocupado:
         return dict(OCUPADO)
     except _Rechazo as r:
@@ -296,7 +307,7 @@ def purgar_referencia(episodio_ids, ahora: datetime) -> dict:
             ids = {js.texto(e) for e in lista}
             a_borrar = {fila for fila, celda in repo.columna(REFERENCIA, "id") if js.texto(celda) in ids}
             repo.borrar_filas(REFERENCIA, a_borrar)
-            auditoria.registrar(ahora, "", "referencia_purgada", js.texto(len(a_borrar)))
+            _anotar_referencia(ahora, "referencia_purgada", len(a_borrar), sorted(ids))
     except Ocupado:
         return dict(OCUPADO)
     return {"ok": True, "purgadas": len(a_borrar)}

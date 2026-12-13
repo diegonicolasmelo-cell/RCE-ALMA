@@ -13,6 +13,12 @@
    "ruta": "hojas.AUDIT_LOG[5].RESUMEN",
    "motivo": "La misma regla filas_ralas_del_simulador de 02_ingreso_alta: el respaldo DESEGRESO_RESPALDO es JSON.stringify de la fila de archivo; en Apps Script trae todas las columnas, también CORRECCIONES_JSON vacía (el alta no la copia al archivo); el simulador la omite. Django da lo de Apps Script.",
    "esperadoDjango": "{\"ID_ARCHIVO\":\"ARCH_«id»\",\"PATIENT_ID\":\"pid-inventado-1\",\"CAMA_ORIGEN\":\"1\",\"COD_PACIENTE\":\"051226Xinventado70\",\"FECHA_INGRESO\":\"2026-12-05\",\"FECHA_EGRESO\":\"2026-12-10\",\"DIAS_TOTAL\":5,\"DIAS_VM_TOTAL\":5,\"DIAS_VA_TOTAL\":5,\"EDAD\":70,\"SEXO\":\"M\",\"DIAGNOSTICO\":\"Neumonía inventada\",\"DIAG_REM\":\"\",\"MOTIVO_EGRESO\":\"Alta\",\"DESTINO_EGRESO\":\"\",\"KTR_TOTAL\":0,\"TURNOS_VM\":0,\"TURNOS_KTM\":0,\"TURNOS_KTMC\":0,\"EXTUBACION_OK\":false,\"REINTUBACION\":false,\"BARTHEL_INGRESO\":\"\",\"BARTHEL_EGRESO\":\"\",\"FSS_EGRESO\":\"\",\"MRC_SS_EGRESO\":\"\",\"FIRMA_RESPONSABLE\":\"KU1\",\"AUTOR_EMAIL\":\"kine.uno@inventado.test\",\"OBSERVACIONES\":\"\",\"APNEA_JSON\":\"\",\"BDT_JSON\":\"\",\"FASE_FINAL\":\"\",\"DAUCI\":\"\",\"MRC_INTERP\":\"\",\"FSS_INTERP\":\"\",\"DINAMO_INTERP\":\"\",\"DINAMO_EGRESO\":\"\",\"CPAX_EGRESO\":\"\",\"APACHE2\":22,\"TS_INGRESO\":\"2026-12-05 08:00\",\"CORRECCIONES_JSON\":\"\"}"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[4].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-4"
   }
  ],
  "05_revision": [
@@ -120,6 +126,193 @@
    "ruta": "hojas.TIMELINE",
    "motivo": "Diferencia deliberada (revisión 2 de seguridad del PR #72, M2-a; servidor/LEEME.md): Diego 0b22283 guarda fechaIngreso tal cual («no-es-fecha» queda en FECHA_INGRESO, FECHA_INICIO_* y el hito, e infla o traba los días de estadía, VM y VA). Django rechaza toda fechaIngreso no vacía que no sea exactamente AAAA-MM-DD válida, sin escribir: la cama 3 sigue libre, no hay hito y AUDIT_LOG registra INGRESAR_PACIENTE_RECHAZADO.",
    "esperadoDjango": null
+  }
+ ],
+ "03_traslados": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "INTERCAMBIAR_CAMAS",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-A",
+     "RESUMEN": "intercambio · cama 1 → 2"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "INTERCAMBIAR_CAMAS",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "1",
+     "PATIENT_ID": "pid-B",
+     "RESUMEN": "intercambio · cama 2 → 1"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "MOVER_A_CAMA_VACIA_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "La cama origen está libre."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "MOVER_A_CAMA_VACIA_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "La cama destino no está libre."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "MOVER_A_CAMA_VACIA",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "pid-B",
+     "RESUMEN": "mover_cama_vacia"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "LIMPIAR_CAMA_ARCHIVA",
+     "ENTIDAD": "EVOLUCIONES_ARCHIVO",
+     "ID_ENTIDAD": "6",
+     "PATIENT_ID": "pid-C",
+     "RESUMEN": "2 evolucion(es) de pid-C archivadas al liberar la cama 6 sin alta formal"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "LIMPIAR_CAMA",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "6",
+     "PATIENT_ID": "pid-C",
+     "RESUMEN": "limpiar"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "LIMPIAR_CAMA",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "6",
+     "PATIENT_ID": "",
+     "RESUMEN": "limpiar"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "LIMPIAR_CAMA",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "99",
+     "PATIENT_ID": "",
+     "RESUMEN": "limpiar"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "INTERCAMBIAR_CAMAS",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "3",
+     "PATIENT_ID": "pid-A",
+     "RESUMEN": "intercambio · cama 2 → 3"
+    }
+   ]
+  }
+ ],
+ "04_identificacion": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[5].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-3"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[6].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-3"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[8].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-3"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[9].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-3"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[11].ID_ENTIDAD",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "3"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[11].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-3"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[12].ID_ENTIDAD",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "3"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[12].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-3"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[14].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-3"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[15].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-3"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[16].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-3"
   }
  ]
 }

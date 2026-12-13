@@ -13,7 +13,7 @@ import re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from rce.logica import config
+from rce.logica import autoria, config
 
 _APAGADO = {"ok": False, "error": "ENLACE_APAGADO"}
 
@@ -41,15 +41,17 @@ def _lote():
 
 
 def pendientes() -> list:
-    """mov_pendientesRce_: [(pk, item, creado)] de la cola, en orden; un JSON ilegible se salta."""
+    """mov_pendientesRce_: [(pk, item, creado)] de la cola, en orden; un JSON ilegible se salta. Cada ítem trae en `_sube`
+    a quien lo subió."""
     from rce.enrutador import ALIAS
     from rce.logica import js
     from rce.models import PendienteRce
 
     salida = []
-    for pk, texto, creado in PendienteRce.objects.using(ALIAS).order_by("id").values_list("id", "json", "creado"):
+    for pk, texto, creado, subio, sesion in PendienteRce.objects.using(ALIAS).order_by("id").values_list(
+            "id", "json", "creado", "subio", "con_sesion"):
         try:
-            salida.append((pk, js.parse(texto), creado))
+            salida.append((pk, autoria.con_sube(js.parse(texto), autoria.Sube(subio or "", bool(sesion))), creado))
         except ValueError:
             continue
     return salida
@@ -73,6 +75,9 @@ def _id(x):
 
 # Rechazos que, en el RELLENO (cada celular reenvía una vez lo que tiene guardado), solo dicen que el paciente ya
 # se fue: no se anotan como rce_rechazo (svc_movil.gs l. 812-818, 891edfa/0b22283).
+_FORMAS = {"cama": re.compile(r"(?:UCI-)?[0-9]{1,3}"), "tipo": re.compile(r"CONTROL|EVENTO"),
+           "hora": re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,3})?)?Z?)?"),
+           "firma": re.compile(r"[A-Za-zÑñ]{1,4}")}
 RECHAZOS_DE_ANTES = ("PACIENTE_YA_NO_ESTA", "ANTES_DEL_INGRESO", "CAMA_VACIA")
 
 
@@ -95,7 +100,8 @@ def rechazos_a_anotar(rech, items: list) -> list:
 
 def con_contexto(rech: list, items: list) -> list:
     """mau_conContexto_ (svc_movil_auditoria.gs l. 70-75): cada rechazo con su cama, tipo, evento, hora y firma (lo
-    que ubica el dato, nada clínico), y `relleno: true` si lo era."""
+    que ubica el dato, nada clínico), y `relleno: true` si lo era. Además de Diego, el paciente y el autor; y lo que no
+    tenga la forma de lo que dice ser no se copia (lo manda el teléfono: podría ser un nombre o un RUT)."""
     from rce.logica import js
 
     from .auditoria_admin import resumen_item
@@ -103,8 +109,40 @@ def con_contexto(rech: list, items: list) -> list:
     salida = []
     for r in rech:
         r = r if isinstance(r, dict) else {}
-        salida.append(resumen_item(por_id.get(js.texto(r.get("id"))), r.get("id"), r.get("motivo")))
+        it = por_id.get(js.texto(r.get("id")))
+        o = resumen_item(it, r.get("id"), r.get("motivo"))
+        o["id"] = autoria.id_seguro(o["id"])
+        for campo, forma in _FORMAS.items():
+            if o[campo] and not forma.fullmatch(o[campo]):
+                o[campo] = "?"
+        if o["evento"] and o["evento"].upper() not in _lote().KAPTUS_EVENTOS:
+            o["evento"] = "desconocido"
+        it = it or {}
+        if pid := autoria.pid_seguro(it.get("pid")):
+            o["pid"] = pid
+        o["autor"] = autoria.persona(it.get("autor"), autoria.sube_de(it))[0]
+        if (sube := autoria.sube_de(it)).correo not in ("", autoria.correo(it.get("autor"))):
+            o["subio"] = autoria.marca(sube)
+        salida.append(o)
     return salida
+
+
+def _anotar_lista(ahora: datetime, accion: str, lista: list, items: list, texto: str = "") -> None:
+    """`lista` con su contexto, en las líneas que hagan falta: una lista cortada a la mitad no se puede leer."""
+    from rce.logica import js
+
+    from . import auditoria
+    partes, largo = [], 0
+    for o in con_contexto(lista, items):
+        n = len(js.stringify(o)) + 1
+        if not partes or largo + n > autoria.MAX_IDS:
+            partes.append([])
+            largo = 0
+        partes[-1].append(o)
+        largo += n
+    for parte in partes:
+        personas = {o.get("subio") or o.get("autor", "") for o in parte}
+        auditoria.registrar(ahora, personas.pop() if len(personas) == 1 else autoria.VARIOS, accion, texto + js.stringify(parte))
 
 
 def _id_valido(x) -> bool:
@@ -170,12 +208,14 @@ def encolar(para_rce, ahora: datetime) -> int:
     if not nuevos or _lote() is None or not activo():
         return 0
     en_espera = {js.texto(_id(it)) for _, it, _ in pendientes() if js.verdad(_id(it))}
+    sube = autoria.quien_sube()
     filas = []
     for x in nuevos:
         clave = js.texto(_id(x))
         if _id_valido(x) and clave not in en_espera:
             en_espera.add(clave)
-            filas.append(PendienteRce(id_item=clave, creado=iso(ahora), json=js.stringify(x)))
+            filas.append(PendienteRce(id_item=clave, creado=iso(ahora), json=js.stringify(x),
+                                      subio=sube.correo or None, con_sesion=sube.sesion))
     PendienteRce.objects.using(ALIAS).bulk_create(filas)
     return len(filas)
 
@@ -197,14 +237,14 @@ def reenviar_al_rce(para_rce, ahora: datetime) -> dict:
     from rce.logica import indivisible, js
     from rce.logica.candado import Ocupado, bajo_candado
     from rce.models import PendienteRce
-    from tens.formato import cortar_utf16, leer_iso
+    from tens.formato import leer_iso
 
     from . import auditoria
 
     nuevos = para_rce if isinstance(para_rce, list) else []
     espera = pendientes()
     candidatos, ya = [], set()
-    for x in nuevos + [it for _, it, _ in espera]:
+    for x in [autoria.con_sube(x, autoria.quien_sube()) for x in nuevos] + [it for _, it, _ in espera]:
         if js.verdad(_id(x)) and js.texto(_id(x)) not in ya:
             ya.add(js.texto(_id(x)))
             candidatos.append(x)
@@ -232,9 +272,7 @@ def reenviar_al_rce(para_rce, ahora: datetime) -> dict:
                 encolar(faltan, ahora)
                 rech = js.o(resp.get("rechazados"), [])
                 rech_real = rechazos_a_anotar(rech, items)
-                if rech_real:
-                    texto = js.stringify(con_contexto(rech_real, items))
-                    auditoria.registrar(ahora, "", "rce_rechazo", cortar_utf16(texto, 45000))
+                _anotar_lista(ahora, "rce_rechazo", rech_real, items)
                 return {"estado": "entregado", "enviados": len(items), "rechazados": len(rech),
                         "enEspera": len({js.texto(_id(x)) for x in faltan if _id_valido(x)})}
             limite = ahora - timedelta(days=MAX_DIAS_PENDIENTE)
@@ -242,20 +280,20 @@ def reenviar_al_rce(para_rce, ahora: datetime) -> dict:
             agregadas = encolar(nuevos, ahora)
             malos = [{"id": js.texto(_id(x))[:80], "motivo": "ID_INVALIDO"} for x in nuevos
                      if js.verdad(_id(x)) and not _id_valido(x)]
-            if malos:   # no esperan: su único rastro es esta línea
-                auditoria.registrar(ahora, "", "rce_rechazo", js.stringify(con_contexto(malos, items))[:45000])
-            if viejas:
-                texto = (f"{len(viejas)} items con mas de {MAX_DIAS_PENDIENTE} dias sin entregarse: "
-                         + js.stringify([it for _, it in viejas]))
-                auditoria.registrar(ahora, "", "rce_perdido", texto[:45000])
+            _anotar_lista(ahora, "rce_rechazo", malos, items)   # no esperan: su único rastro es esta línea
+            if viejas:   # Diego copia aquí los registros enteros; siguen guardados en las hojas MOVIL_*
+                perdidas = [it for _, it in viejas]
+                _anotar_lista(ahora, "rce_perdido", [{"id": _id(it)} for it in perdidas], perdidas,
+                              f"{len(viejas)} items con mas de {MAX_DIAS_PENDIENTE} dias sin entregarse: ")
                 cola.filter(pk__in=[pk for pk, _ in viejas]).delete()
             return {"estado": "en_espera", "pendientes": len(espera) - len(viejas) + agregadas}
 
     try:
         return indivisible.todo_o_nada(cerrar, con_candado=False)
     except Ocupado:
-        ids_nuevos = [_id(x) if isinstance(x, dict) else None for x in nuevos]
-        auditoria.registrar(ahora, "", "rce_sin_candado", js.stringify(ids_nuevos)[:4000])
+        ids_nuevos = [autoria.id_seguro(_id(x)) if isinstance(x, dict) else None for x in nuevos]
+        auditoria.registrar(ahora, autoria.marca(autoria.quien_sube()) or autoria.SIN_AUTOR, "rce_sin_candado",
+                            js.stringify(ids_nuevos)[:45000])
         return {"estado": "entregado" if entregado else "en_espera"}
 
 
@@ -299,11 +337,11 @@ def traer_correcciones_rce(ahora: datetime) -> int:
         return 0
     from django.core.cache import cache
 
-    from rce.logica import js, repo
-    from rce.logica.candado import Ocupado, bajo_candado
+    from rce.logica import indivisible, js, repo
+    from rce.logica.candado import Ocupado
     from tens.formato import iso
 
-    from . import registros
+    from . import rastro, registros
 
     # La marca guarda hasta cuándo vale, medido con `ahora` (el reloj del servidor, que las pruebas fijan).
     hasta = cache.get(_MARCA_CORRECCIONES)
@@ -368,12 +406,15 @@ def traer_correcciones_rce(ahora: datetime) -> int:
         local = datetime.strptime(en, "%Y-%m-%d %H:%M").replace(tzinfo=ZoneInfo("America/Santiago"))
         nuevos.append({"id": "corr-rce-" + base, "episodioId": ep, "tipo": "CORRECCION_EVENTO",
                        "corrigeId": js.texto(c.get("corrige")), "en": iso(local), **comunes})
+    def guardar():
+        agregados: list = []
+        registros.agregar_registros("MOVIL_EVENTOS", nuevos, agregados)
+        rastro.anotar(ahora, rastro.CORRECCIONES, {"eventos": agregados}, quien=js.texto)
+        if cursor:
+            config.fijar_propiedad("MOVIL_RCE_CORR_DESDE", cursor, ahora)
+
     try:
-        with bajo_candado("movil", 10):
-            if nuevos:
-                registros.agregar_registros("MOVIL_EVENTOS", nuevos)
-            if cursor:
-                config.fijar_propiedad("MOVIL_RCE_CORR_DESDE", cursor, ahora)
+        indivisible.todo_o_nada(guardar, espera_s=10)   # sin su línea no bajan: se vuelven a pedir al minuto
     except Ocupado:
         return 0
     return len(nuevos)

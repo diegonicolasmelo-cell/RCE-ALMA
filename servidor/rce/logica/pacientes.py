@@ -384,15 +384,22 @@ def intercambiar_camas(id_a, id_b, ctx: "dict | None" = None, *, ahora, pid_a=No
                                   "texto": f"Traslado a Cama {js.texto(cama)} (desde {js.texto(desde)})",
                                   "autor": js.o(ctx.get("firma"), ""), "autorEmail": js.o(ctx.get("email"), "")},
                                  ahora=ahora)
-        return ok({"accion": "intercambio", "camaA": id_a, "camaB": id_b})
+        # Fuera de la respuesta (la de Diego no los trae): una línea de bitácora por paciente, con la cama donde quedó.
+        movidos = [{"idCama": js.texto(hacia), "patientId": pid, "detalle": f" · cama {js.texto(desde)} → {js.texto(hacia)}"}
+                   for pid, desde, hacia in ((pid_a_, id_a, id_b), (pid_b_, id_b, id_a)) if pid]
+        if js.texto(id_a) == js.texto(id_b):   # una cama consigo misma: Diego también responde ok
+            movidos = movidos[:1]
+        return {**ok({"accion": "intercambio", "camaA": id_a, "camaB": id_b}),
+                "_auditoria": movidos or {"idCama": js.texto(id_a), "detalle": f" · camas {js.texto(id_a)} y "
+                                                                               f"{js.texto(id_b)}, sin pacientes"}}
 
     return con_candado("intercambiarCamas", hacer)
 
 
-def limpiar_cama(id_cama, *, ahora, pid=None) -> dict:
+def limpiar_cama(id_cama, ctx: "dict | None" = None, *, ahora, pid=None) -> dict:
     """limpiarCama(idCama): libera la cama y archiva TODAS sus evoluciones (sin fila en ARCHIVO_PACIENTES). `pid` (A2):
     el paciente que la pantalla vio en la cama."""
-    pid_cliente = pid
+    pid_cliente, ctx = pid, ctx or {}
 
     def hacer():
         id_ = js.texto(id_cama)
@@ -401,14 +408,14 @@ def limpiar_cama(id_cama, *, ahora, pid=None) -> dict:
         if distinto:
             return distinto
         pid = s(c["PATIENT_ID"]) if c else ""
-        nombre = s(c["NOMBRE"]) if c else ""
         archivadas = _archivar_evoluciones_de_cama(id_)
         limpiar_cama_interno(id_)
-        if archivadas:   # Diego: sin email ni firma, y con el nombre en el resumen (portado; RESUMEN va cifrado)
-            auditoria.auditar(ahora, accion="LIMPIAR_CAMA_ARCHIVA", entidad="EVOLUCIONES_ARCHIVO", id_entidad=id_,
-                              patient_id=pid, resumen=f"{archivadas} evolucion(es) de {nombre or pid} archivadas al "
-                                                      f"liberar la cama {id_} sin alta formal")
-        return ok({"idCama": id_, "accion": "limpiar", "archivadas": archivadas})
+        if archivadas:   # Diego: sin correo ni firma, y con el nombre del paciente en el resumen
+            auditoria.auditar(ahora, email=js.o(ctx.get("email"), ""), firma=js.o(ctx.get("firma"), ""),
+                              accion="LIMPIAR_CAMA_ARCHIVA", entidad="EVOLUCIONES_ARCHIVO", id_entidad=id_,
+                              patient_id=pid, resumen=f"{archivadas} evolucion(es) de {pid or 'sin paciente'} archivadas "
+                                                      f"al liberar la cama {id_} sin alta formal")
+        return {**ok({"idCama": id_, "accion": "limpiar", "archivadas": archivadas}), "_auditoria": {"patientId": pid}}
 
     return con_candado("limpiarCama", hacer)
 

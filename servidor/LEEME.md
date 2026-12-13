@@ -730,6 +730,12 @@ de `paridad/movil/diferencias.json` citan estos números.
    egreso con hora anterior (o del mismo minuto) al último desegreso de ese episodio se rechaza EGRESO_DESHECHO, sin
    dar el alta. Un ítem que hace fallar el lote se aparta con ERROR_INTERNO si lo demás entra. En Diego, si no se
    obtiene el candado, lo nuevo que no llegó al RCE se pierde.
+40. Lo que escribe el celular se anota con su autor, la cama y el paciente: en AUDIT_LOG (KAPTUS_*; en Diego, «pulse»
+   y KAPTUS sin paciente) y en MOVIL_AUDITORIA lo que entra a las hojas del celular (`registros_guardados`) y las
+   correcciones del RCE que baja `leer` (`correcciones_rce`), que en Diego no dejan línea. El correo va tal cual si lo
+   respalda la sesión y como `declarado:<correo>` si solo lo dice el teléfono; si quien sube no es quien firma, se
+   nombran los dos. Es una línea por paciente y autor en cada lote, con tipos, conteos e ids, y a lo más 30 por lote.
+   `rce_perdido` ya no copia los registros enteros, solo lo que los ubica. Las columnas son las de Diego.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
@@ -769,6 +775,9 @@ Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equi
 - `residente_y_reasignados_de_0b22283`: solo afecta a la grabación del turno de meta7 (499358a), que no trae
   `residente` en el censo ni `reasignados` en la descarga: si faltan, Django tiene que dar ahí exactamente "" y [] y se
   quitan antes de comparar; las 22 grabaciones de `paridad/movil` (0b22283) los traen y se comparan.
+- `lineas_con_autor_y_paciente`: Django anota lo del celular con su autor, cama y paciente (diferencia 40): antes de
+  comparar se quita lo agregado, exigiendo que esté el autor, y las líneas que Diego no tiene. El contenido lo fijan
+  `test_bitacora_autor.py` (en `movil/pruebas` y en `rce/api/pruebas`).
 - `pase_al_azar`: el pase del login es azar en los dos lados («id»«id» en el oráculo, 64 hex en Django): si los dos
   lo traen se compara solo que exista; `paseVence` sí se compara. Los pasos que lo usan lo piden con el marcador
   "@pase:<correo>" (el último pase que recibió ese correo en la corrida).
@@ -866,7 +875,6 @@ No se alcanzan sin tocar el código de Diego; los cubren pruebas propias o queda
 ### Pendientes menores de la revisión
 Hallazgos menores de la revisión independiente del bloque 1 que no se arreglaron (los arreglados: m2, m3, m4, m6):
 - m1: con la sesión exigida, los GET llevan `?sesion=…` en la URL y queda en los logs del hosting (pide cambiar la app).
-- m5: `rce_perdido` vuelca en `MOVIL_AUDITORIA` el JSON completo de los ítems perdidos (texto libre clínico); es paridad.
 - m7: la nota del paso 4 de `09_efectos_egreso.json` dice «confirmado sin efecto», pero se graba `PACIENTE_YA_NO_ESTA`
   (corregirla obliga a regrabar con el clon de RCE-KINE).
 - m8: el alta del lote (`kaptus_lote._alta`) mira `PATIENT_ID` y egresa en pasos sin un candado común (igual que Diego).
@@ -973,9 +981,33 @@ bitácora caída.
 - **Siguen aunque la línea falle** (no hay cambio que deshacer): entrar y salir, intentos fallidos, rechazos, y las
   lecturas historias, inventario y auditoriaLeer. Toda lectura que entrega nombre o RUT sigue exigiendo su fila en el
   registro de accesos: sin ella no sale nada.
-- **Todavía sin línea propia** (igual que en Diego; pendiente de otra rama): COORD_AVISO, las hojas MOVIL_* de
-  `sincronizar` y las correcciones del RCE que baja `leer`. `definirConCodigo` (apagado) cambia la clave y anota
-  después.
+- **definirConCodigo** (apagado): como las demás claves, confirma su línea primero; sin ella el código sigue sirviendo.
+
+### Quién y de qué paciente (13-dic-2026)
+
+Decisión de Manuel: que la bitácora diga quién hizo cada cambio y en qué paciente, también lo que llega del celular.
+**Diferencia deliberada con Diego** en el contenido de las líneas; las columnas de AUDIT_LOG y MOVIL_AUDITORIA son las
+mismas. Código: `rce/logica/autoria.py` y `movil/rastro.py`. Pruebas: `rce/api/pruebas/test_bitacora_autor.py` (recorre
+todas las acciones que escriben y exige el PATIENT_ID de cada fila que tocaron) y `movil/pruebas/test_bitacora_autor.py`.
+
+- **Quién:** el correo, si lo respalda la sesión; `declarado:<correo>` si solo lo dice el teléfono; `no declarado` si
+  nadie. Si quien sube no es quien firma, la línea nombra a los dos. La cola del servidor guarda quién subió cada ítem
+  (`PendienteRce.subio`, `con_sesion`): puede entregarlo al RCE la petición de otra persona.
+- **Qué no lleva:** nombre, RUT ni texto clínico. Lo que escribe el teléfono se copia solo si tiene la forma que le da
+  la app: id (los de `autoria._FORMAS_DE_ID`; si la app estrena otra forma hay que agregarla ahí o saldrá «(id no
+  válido)»), correo, cama, hora o evento del catálogo. Ningún id que traiga un RUT, ni el nombre de un equipo que no está
+  en el inventario. `rce_perdido` guarda lo que ubica cada registro, no el registro (que sigue en las hojas MOVIL_*).
+- **Cuántas líneas:** una por paciente y autor en cada lote, con tipos, conteos e ids. Si todo es de un paciente y un
+  autor va en la misma KAPTUS_ENLACE; si no, KAPTUS_ENLACE lleva el total y cada grupo una KAPTUS_REGISTROS. Tope: 30 por
+  lote (`autoria.MAX_LINEAS`); lo que pase va resumido en la última, que nombra a todos sus pacientes. Un reenvío que no cambia nada no agrega líneas.
+- **Pantalla de administración del celular:** las líneas de rutina tienen su propio tope y ocupan solo el espacio que dejan
+  las demás: no sacan de la vista un rechazo ni un cambio de Coordinación.
+- **En la pantalla del RCE:** COORD_AVISO deja línea (sin el texto del aviso); INTERCAMBIAR_CAMAS, una por paciente (también si se rechaza);
+  LIMPIAR_CAMA dice el paciente, y LIMPIAR_CAMA_ARCHIVA quién la hizo, sin el nombre; las correcciones de Coordinación,
+  metas, identificación, historia, dispositivos, filtros y laboratorio pegado dicen cama y paciente.
+- **Límites:** sin MOVIL_EXIGIR_SESION ni MOVIL_SIN_LLAVE el autor es lo que declara el teléfono. Las líneas anteriores no
+  se completan. Las lecturas (KAPTUS_HISTORIAS, KAPTUS_INVENTARIO) siguen como «pulse»: quién vio un nombre está en el
+  registro de accesos.
 
 ### Diferencias deliberadas con `api.gs` (bloque 2a)
 

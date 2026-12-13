@@ -606,8 +606,10 @@ def _id_evento(prefijo: str, ahora: datetime) -> str:
     return prefijo + _base36(int(ahora.timestamp() * 1000)) + _base36(secrets.randbelow(10 ** 6))
 
 
-def _pulse_auditar(ahora, quien, firma, accion, resumen):
-    _auditar(ahora, quien, firma, accion, "", js.texto(resumen)[:300], entidad="PULSE")
+def _pulse_auditar(ahora, quien, firma, accion, resumen, fila: dict):
+    """`fila`: el control, evento o gasometría que se corrige; de ahí salen la cama y el paciente (Diego no los anota)."""
+    _auditar(ahora, quien, firma, accion, js.texto(js.o(fila.get("ID_CAMA"), "")), js.texto(resumen)[:300],
+             entidad="PULSE", patient_id=js.texto(js.o(fila.get("PATIENT_ID"), "")))
 
 
 def _aplicar_correccion(id_evento, en, motivo, firma) -> bool:
@@ -665,7 +667,7 @@ def _corregir_evento(datos: dict, ahora: datetime, quien: str) -> dict:
             "DATOS_JSON": js.stringify({"corrige": id_ev, "anula": True, "en": hora_fila[:16], "motivo": motivo_a[:200],
                                         "origen": "RCE"}),
             "RECIBIDO_EN": fechas.ahora_ts(ahora)})
-        _pulse_auditar(ahora, quien, g["firma"], "COORD_ANULAR_EVENTO", id_ev + " · " + motivo_a[:80])
+        _pulse_auditar(ahora, quien, g["firma"], "COORD_ANULAR_EVENTO", id_ev + " · " + motivo_a[:80], fila)
         return ok({"idEvento": id_ev, "anulado": True, "firma": g["firma"]})
     hora = s(datos.get("hora"))
     fecha = s(datos.get("fecha")) if js.verdad(datos.get("fecha")) else hora_fila[:10]
@@ -687,7 +689,7 @@ def _corregir_evento(datos: dict, ahora: datetime, quien: str) -> dict:
         "DATOS_JSON": js.stringify({"corrige": id_ev, "en": en, "motivo": motivo[:200], "origen": "RCE"}),
         "RECIBIDO_EN": fechas.ahora_ts(ahora)})
     _pulse_auditar(ahora, quien, g["firma"], "COORD_CORREGIR_EVENTO",
-                   f"{id_ev} · {hora_fila[:16]} → {en} · {motivo[:80]}")
+                   f"{id_ev} · {hora_fila[:16]} → {en} · {motivo[:80]}", fila)
     return ok({"idEvento": id_ev, "hora": en, "firma": g["firma"]})
 
 

@@ -10,7 +10,7 @@ import math
 import re
 from datetime import datetime
 
-from . import auditoria, camas, config, equipos, fechas, ids, js, repo, turnos
+from . import auditoria, autoria, camas, config, equipos, fechas, ids, js, repo, turnos
 from .camas import completa, con_candado, leer_donde, leer_todos, s, stat_iso, v
 from .kaptus_lote import firma_de, firmas_por_correo  # la única copia de _kaptusFirmaDe y _kaptusFirmasPorCorreo
 
@@ -39,14 +39,29 @@ _KAPTUS_DEST_MOTIVO = {
 # Firma y auditoría
 # ---------------------------------------------------------------------------
 
-def pulse_auditar(firma, accion, resumen, *, ahora, tolerante=False) -> None:
-    """_pulseAuditar: AUDIT_LOG con usuario 'pulse' y entidad 'PULSE'. `tolerante`: las lecturas."""
-    auditoria.auditar(ahora, email="pulse", firma=firma or "", accion=accion, entidad="PULSE",
-                      resumen=s(resumen)[:300], tolerante=tolerante)
+def _auditar_lectura(accion, resumen, *, ahora) -> None:
+    """_pulseAuditar: AUDIT_LOG con usuario 'pulse', firma 'KAPTUS' y entidad 'PULSE', como Diego. Solo las lecturas: quién
+    vio un nombre queda en el registro de accesos. Las escrituras, con su autor y su paciente: `rce.logica.autoria`."""
+    auditoria.auditar(ahora, email="pulse", firma="KAPTUS", accion=accion, entidad="PULSE", resumen=s(resumen)[:300],
+                      tolerante=True)
 
 
 def _campo(x, clave):
     return x.get(clave) if isinstance(x, dict) else None
+
+
+def _hechos_de_equipos(movidos: list, cuerpo, firma) -> list:
+    """Lo que se movió, por cada paciente al que se le puso o sacó un equipo. `movidos`: [(vm, cama de destino o "")]."""
+    ocupadas = {js.texto(c["ID_CAMA"]): s(c["PATIENT_ID"]) for c in leer_todos("CAMAS_ESTADO")
+                if config.es_verdadero(c["OCUPADA"])}
+    comun = {"autor": _campo(cuerpo, "autor"), "sube": autoria.quien_sube(), "firma": firma, "tipo": "equipo",
+             "id_del_rce": True}
+    hechos = []
+    for vm, destino in movidos:
+        origen = s(vm["UBIC_DETALLE"]) if vm["UBIC_TIPO"] == "CAMA" else ""
+        camas_ = dict.fromkeys(x for x in (origen, destino) if x) or [""]
+        hechos += [{**comun, "cama": x, "pid": ocupadas.get(x, ""), "id": vm["ID_VM"]} for x in camas_]
+    return hechos
 
 
 def _num(x):
@@ -221,10 +236,9 @@ def historias_entrega(cuerpo, *, ahora) -> dict:
             if rut:
                 p["rut"] = rut
             pacientes.append(p)
-    pulse_auditar("KAPTUS", "KAPTUS_HISTORIAS",
-                  f"{len(historias)} historias leídas ({len(pedidas)} camas pedidas)"
-                  + (f" · {len(pacientes)} nombres" if pacientes else "")
-                  + (" · con RUT para Synapse/cobas" if con_rut else ""), ahora=ahora, tolerante=True)
+    _auditar_lectura("KAPTUS_HISTORIAS", f"{len(historias)} historias leídas ({len(pedidas)} camas pedidas)"
+                     + (f" · {len(pacientes)} nombres" if pacientes else "")
+                     + (" · con RUT para Synapse/cobas" if con_rut else ""), ahora=ahora)
     res = {"ok": True, "historias": historias, "pacientes": pacientes, "censo": censo(pedidas)}
     if con_rut:
         res["enlaces"] = enlaces
@@ -259,7 +273,7 @@ def inventario_equipos(cuerpo, *, ahora) -> dict:
     except Exception:  # noqa: BLE001
         return {"ok": False, "error": "SIN_INVENTARIO"}
     lista.sort(key=lambda e: _clave_es(e["nombre"]))
-    pulse_auditar("KAPTUS", "KAPTUS_INVENTARIO", f"{len(lista)} equipos leídos", ahora=ahora, tolerante=True)
+    _auditar_lectura("KAPTUS_INVENTARIO", f"{len(lista)} equipos leídos", ahora=ahora)
     return {"ok": True, "equipos": lista}
 
 
@@ -279,12 +293,12 @@ def ubicar_equipos(cuerpo, *, ahora) -> dict:
         _, por_clave = _activos_por_clave()
     except Exception:  # noqa: BLE001
         return {"ok": False, "error": "SIN_INVENTARIO"}
-    avisos, movs, usos = [], [], []
+    avisos, movs, usos, movidos = [], [], [], []
     for m in lista:
         vm = por_clave.get(equipos.eq_clave(_campo(m, "equipo")))
         tipo = s(_campo(m, "tipo")).upper()
         if not vm:
-            avisos.append("«" + s(_campo(m, "equipo")) + "» no está en el inventario del RCE")
+            avisos.append("«" + s(_campo(m, "equipo")) + "»" + autoria.FUERA_DEL_INVENTARIO)
             continue
         nombre = js.texto(vm["NOMBRE"])
         if tipo not in equipos.TIPOS_UBICACION:
@@ -303,16 +317,20 @@ def ubicar_equipos(cuerpo, *, ahora) -> dict:
         if not (vm["UBIC_TIPO"] == tipo and s(vm["UBIC_DETALLE"]) == detalle):
             movs.append({"idVm": vm["ID_VM"], "tipo": tipo, "detalle": detalle, "enUso": tipo == "CAMA" and en_uso,
                          "motivo": "Kaptus · ronda"})
+            movidos.append((vm, detalle if tipo == "CAMA" else ""))
         elif tipo == "CAMA" and config.es_verdadero(vm["EN_USO"]) != en_uso:
             usos.append({"id": vm["ID_VM"], "enUso": en_uso})
+            movidos.append((vm, detalle))
     if movs:
         r = equipos.mover_ventiladores_lote({"movimientos": movs}, {"firma": firma, "email": ""}, ahora=ahora)
         if not r or r.get("ok") is False:
             return {"ok": False, "error": "NO_SE_PUDO_MOVER", "avisos": avisos + [s((r or {}).get("error"))]}
     for u in usos:
         repo.actualizar("VENTILADORES", "ID_VM", u["id"], {"EN_USO": u["enUso"]})
-    pulse_auditar("KAPTUS", "KAPTUS_UBICAR", f"{len(movs) + len(usos)} equipos ubicados"
-                  + (" · " + " | ".join(avisos) if avisos else ""), ahora=ahora)
+    autoria.anotar_grupos(ahora, "KAPTUS_UBICAR", "KAPTUS_UBICAR_DETALLE", f"{len(movs) + len(usos)} equipos ubicados"
+                          + (" · " + " | ".join(map(autoria.aviso_de_equipo, avisos)) if avisos else ""),
+                          _hechos_de_equipos(movidos, cuerpo, firma),
+                          autor=_campo(cuerpo, "autor"), firma=firma)
     return {"ok": True, "movidos": len(movs) + len(usos), "avisos": avisos}
 
 
@@ -338,7 +356,7 @@ def alta_equipo(cuerpo, *, ahora) -> dict:
                                    {"firma": firma, "email": ""}, ahora=ahora)
     if not r or r.get("ok") is False:
         return {"ok": False, "error": "NO_SE_CREO", "detalle": s((r or {}).get("error"))[:200]}
-    pulse_auditar("KAPTUS", "KAPTUS_ALTA_EQUIPO", nombre + " a bodega", ahora=ahora)
+    autoria.anotar(ahora, "KAPTUS_ALTA_EQUIPO", nombre + " a bodega", autor=_campo(cuerpo, "autor"), firma=firma)
     return {"ok": True, "estado": "creado", "equipo": nombre, "ubicacion": "BODEGA"}
 
 
@@ -370,8 +388,10 @@ def ficha_equipo(cuerpo, *, ahora) -> dict:
                 "FIRMA": firma, "AUTOR_EMAIL": "",
             })
             confirmado = True
-        pulse_auditar("KAPTUS", "KAPTUS_FICHA_EQUIPO", js.texto(vm["NOMBRE"]) + (" · n.º de serie" if cambia_serie else "")
-                      + (" · ubicación confirmada" if confirmado else ""), ahora=ahora)
+        h = _hechos_de_equipos([(vm, "")], cuerpo, firma)[0]
+        autoria.anotar(ahora, "KAPTUS_FICHA_EQUIPO", js.texto(vm["NOMBRE"]) + (" · n.º de serie" if cambia_serie else "")
+                       + (" · ubicación confirmada" if confirmado else ""), autor=h["autor"], firma=firma,
+                       cama=h["cama"], pid=h["pid"])
         return {"ok": True, "equipo": js.texto(vm["NOMBRE"]), "serie": serie if cambia_serie else s(vm["NUM_SERIE"]),
                 "confirmado": confirmado}
 
@@ -436,9 +456,10 @@ def ingreso(cuerpo, *, ahora) -> dict:
         }, {"firma": firma, "email": ""}, ahora=ahora, origen_celular=ts_ok)   # Diego 7.20: la hora del celular manda
         if not r or r.get("ok") is False:
             return {"ok": False, "error": "NO_SE_INGRESO", "detalle": s((r or {}).get("error"))[:200]}
-        pulse_auditar("KAPTUS", "KAPTUS_INGRESO", f"cama {n} ingresada desde el celular" + ("" if nombre else " (sin nombre)"),
-                      ahora=ahora)
-        return {"ok": True, "estado": "ingresado", "pid": s((r.get("data") or {}).get("patientId")),
+        pid_nuevo = s((r.get("data") or {}).get("patientId"))
+        autoria.anotar(ahora, "KAPTUS_INGRESO", f"cama {n} ingresada desde el celular" + ("" if nombre else " (sin nombre)"),
+                       autor=cuerpo.get("autor"), firma=firma, cama=str(n), pid=pid_nuevo)
+        return {"ok": True, "estado": "ingresado", "pid": pid_nuevo,
                 "paciente": _paciente_al_celular(provisorio, None if edad == "" else edad,
                                                  camas.rut_normal(rut) if rut else ""), "avisos": []}
 
@@ -505,7 +526,8 @@ def ingreso(cuerpo, *, ahora) -> dict:
         if re.search("otro paciente", s((g or {}).get("error")), re.IGNORECASE):
             return {"ok": False, "error": "OTRO_PACIENTE_EN_CAMA"}
         return {"ok": False, "error": "NO_SE_GUARDO", "detalle": s((g or {}).get("error"))[:200]}
-    pulse_auditar("KAPTUS", "KAPTUS_IDENTIFICACION", f"cama {n} completada desde el celular", ahora=ahora)
+    autoria.anotar(ahora, "KAPTUS_IDENTIFICACION", f"cama {n} completada desde el celular", autor=cuerpo.get("autor"),
+                   firma=firma, cama=str(n), pid=s(cama["PATIENT_ID"]))
     return {"ok": True, "estado": "completado", "pid": s(cama["PATIENT_ID"]),
             "paciente": _paciente_al_celular(datos["nombre"], js.o(datos["edad"], None),
                                              camas.rut_normal(datos["rut"]) if datos["rut"] else ""), "avisos": avisos}
@@ -539,7 +561,9 @@ def egreso(cuerpo, *, ahora) -> dict:
                                 {"firma": firma, "email": ""}, ahora=ahora)
     if not r or r.get("ok") is False:
         return {"ok": False, "error": "NO_SE_EGRESO", "detalle": s((r or {}).get("error"))[:200]}
-    pulse_auditar("KAPTUS", "KAPTUS_EGRESO", f"cama {n} egresada desde el celular · {dest_rce}", ahora=ahora)
+    donde = dest_rce if destino in _KAPTUS_DEST_MOTIVO else "otro destino"   # fuera del catálogo es texto libre
+    autoria.anotar(ahora, "KAPTUS_EGRESO", f"cama {n} egresada desde el celular · {donde}", autor=cuerpo.get("autor"),
+                   firma=firma, cama=n, pid=pid)
     return {"ok": True, "estado": "egresado"}
 
 
@@ -585,8 +609,8 @@ def mis_camas(cuerpo, *, ahora) -> dict:
         config.fijar_propiedad(clave, js.stringify({"team": team, "assign": assign}), ahora)
         turnos.asig_podar_viejas()
         tk = clave[len(turnos.ASIG_PREFIX):]
-        pulse_auditar("KAPTUS", "KAPTUS_MIS_CAMAS", f"{firma} · {tk} · camas " + (",".join(map(str, elegidas)) or "ninguna")
-                      + (f" · {quitadas} cambiaron de firma" if quitadas else ""), ahora=ahora)
+        autoria.anotar(ahora, "KAPTUS_MIS_CAMAS", f"{firma} · {tk} · camas " + (",".join(map(str, elegidas)) or "ninguna")
+                       + (f" · {quitadas} cambiaron de firma" if quitadas else ""), autor=cuerpo.get("autor"), firma=firma)
         return {"ok": True, "firma": firma, "turno": tk, "camas": elegidas}
 
     return con_candado("kaptusMisCamas", hacer)
@@ -619,7 +643,8 @@ def guardar_historia(cuerpo, *, ahora) -> dict:
         return {"ok": False, "error": "CAMA_VACIA" if re.search("no tiene paciente", e, re.IGNORECASE)
                 else "NO_SE_GUARDO"}
     d = r["data"]
-    pulse_auditar("KAPTUS", "KAPTUS_HISTORIA", f"cama {n} · {firma} · {len(d['texto'])} letras", ahora=ahora)
+    autoria.anotar(ahora, "KAPTUS_HISTORIA", f"cama {n} · {firma} · {len(d['texto'])} letras", autor=cuerpo.get("autor"),
+                   firma=firma, cama=str(n), pid=pid_c)
     return {"ok": True, "cama": n, "texto": d["texto"], "firma": d["firma"], "fecha": d["fecha"]}
 
 

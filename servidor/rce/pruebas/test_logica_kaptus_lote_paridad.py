@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from movil import enlace
+from movil.pruebas.paridad import lineas_como_diego
 from rce.logica import camas, equipos, kaptus_lote as kl, repo
 from rce.pruebas.conftest import con_base
 
@@ -178,6 +179,14 @@ def test_usa_los_modulos_reales():
     assert not any(n.startswith("Dobles") or n == "_modulos_reales" for n in globals())
 
 
+def _bitacora_declarada(nombre: str, grabacion: dict) -> None:
+    """Las líneas cuyo texto difiere a propósito (diferencia 40): se espera lo declarado en diferencias.json."""
+    for d in json.loads((PARIDAD / "diferencias.json").read_text(encoding="utf-8")).get(nombre, []):
+        m = re.fullmatch(r"hojas\.(AUDIT_LOG|MOVIL_AUDITORIA)\[(\d+)\]\.(RESUMEN|detalle)", d["ruta"])
+        if m and "diferencia 40" in d["motivo"]:
+            grabacion["final"]["hojas"][m[1]][int(m[2])][m[3]] = d["esperadoDjango"]
+
+
 def _egreso_reenviado_se_confirma(grabacion: dict) -> None:
     """Diferencia 39 de la puerta: el último paso de 09_efectos_egreso reenvía un egreso que ya dio el alta. Diego lo
     rechaza (PACIENTE_YA_NO_ESTA, con su `rce_rechazo`); Django lo confirma."""
@@ -197,6 +206,7 @@ def test_escenario_grabado(nombre):
     grabacion = json.loads((PARIDAD / "grabaciones" / f"{nombre}.json").read_text(encoding="utf-8"))
     if nombre == "09_efectos_egreso":
         _egreso_reenviado_se_confirma(grabacion)
+    _bitacora_declarada(nombre, grabacion)
     iniciales = sembrar(e)
     ahora = _momento(e["reloj"])
     errores, rechazos = [], []
@@ -221,8 +231,9 @@ def test_escenario_grabado(nombre):
         crudos = paso["post"].get("paraRce") or []
         reales = enlace.rechazos_a_anotar(r.get("rechazados", []), crudos)
         if reales:
-            rechazos.append(json.dumps(enlace.con_contexto(reales, crudos), ensure_ascii=False,
-                                       separators=(",", ":"))[:45000])
+            contexto = [{k: v for k, v in x.items() if k not in ("autor", "pid", "subio")}   # regla lineas_con_autor_…
+                        for x in enlace.con_contexto(reales, crudos)]
+            rechazos.append(json.dumps(contexto, ensure_ascii=False, separators=(",", ":"))[:45000])
 
     final = grabacion["final"]
     hojas = final["hojas"]
@@ -235,9 +246,10 @@ def test_escenario_grabado(nombre):
     def auditoria(filas):
         return [(f.get("TIMESTAMP"), f.get("FIRMA"), f.get("ACCION"), f.get("RESUMEN")) for f in filas
                 if f.get("ACCION") in ("KAPTUS_ENLACE", "KAPTUS_EGRESO")]
-    if auditoria(hojas["AUDIT_LOG"]) != auditoria(repo.leer("AUDIT_LOG")):
+    propias = lineas_como_diego({"AUDIT_LOG": repo.leer("AUDIT_LOG")})["AUDIT_LOG"]
+    if auditoria(hojas["AUDIT_LOG"]) != auditoria(propias):
         errores.append(f"AUDIT_LOG: grabado {auditoria(hojas['AUDIT_LOG'])}, "
-                       f"obtenido {auditoria(repo.leer('AUDIT_LOG'))}")
+                       f"obtenido {auditoria(propias)}")
 
     declaradas = declaradas_finales(nombre)
     for hoja in HOJAS_DE_OTROS:

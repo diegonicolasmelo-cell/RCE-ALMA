@@ -60,8 +60,8 @@ def test_limpiar_cama_no_deja_el_nombre_en_claro(pedir, sesion, unidad):
                                   "PATIENT_ID": "pid-inventado-1", "TURNO_KEY": "2026-12-10-Dia"})
     assert pedir("LIMPIAR_CAMA", {"idCama": "1"}, token=sesion)["ok"]
     archiva = [f for f in repo.leer("AUDIT_LOG") if f["ACCION"] == "LIMPIAR_CAMA_ARCHIVA"]
-    assert NOMBRE in archiva[0]["RESUMEN"]          # lo de Diego, igual al leer…
-    assert NOMBRE not in _crudo("AUDIT_LOG", "RESUMEN")   # …pero cifrado en la base
+    assert NOMBRE not in archiva[0]["RESUMEN"] and archiva[0]["PATIENT_ID"] in archiva[0]["RESUMEN"]   # Diego, el nombre
+    assert archiva[0]["RESUMEN"] not in _crudo("AUDIT_LOG", "RESUMEN")   # y cifrado en la base
 
 
 @con_bases

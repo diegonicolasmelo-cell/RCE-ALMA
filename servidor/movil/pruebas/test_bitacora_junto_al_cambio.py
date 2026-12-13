@@ -148,7 +148,8 @@ def test_un_id_invalido_se_rechaza_solo_y_no_tranca_al_celular(pedir, rce, monke
     r = _sinc(pedir, controles=[{"id": "c-1"}], paraRce=[control(malo), control("ctl-bit-0040")])
     assert r["ok"] is True and len(filas("MOVIL_CONTROLES")) == 1
     assert cola() == (["ctl-bit-0040"] if rce_caido else [])
-    detalle = filas("MOVIL_AUDITORIA")[0]
+    guardados, detalle = filas("MOVIL_AUDITORIA")
+    assert guardados["accion"] == "registros_guardados"
     assert detalle["accion"] == "rce_rechazo" and "ID_INVALIDO" in detalle["detalle"]
 
 

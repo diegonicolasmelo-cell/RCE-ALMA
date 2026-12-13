@@ -236,7 +236,7 @@ def unir(datos: dict, ahora: datetime, quien: str = "") -> dict:
                 return rechazo
             _mover(origen, destino, True, resumen, ahora, g["firma"], o, d)
             po, pd = pid_de(o), pid_de(d)
-            movil_auditoria.registrar(ahora, "", "union_estadias", js.stringify(resumen))
+            movil_auditoria.registrar(ahora, quien, "union_estadias", js.stringify(resumen))
             _auditar(ahora, quien, g["firma"], "COORD_MOVIL_UNIR", destino,
                      f"{g['firma']} unió la estadía {origen} en {destino} ({resumen['controles']} controles, "
                      f"{resumen['eventos']} eventos, {resumen['apk']} APK)", entidad="MOVIL",

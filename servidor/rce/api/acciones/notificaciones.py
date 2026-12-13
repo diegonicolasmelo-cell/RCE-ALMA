@@ -5,7 +5,7 @@ SET_SUGERENCIA_ESTADO.
 La campana (`alertas_unidad`) y el buzón (`notif_listar`) ya estaban portados en 2a para GET_BOOT
 (`rce/logica/notificaciones.py`): aquí se reutilizan. Lo nuevo: `coord_aviso` (mismo módulo) y
 `rce/logica/sugerencias.py`. Como en Diego, GUARDAR_SUGERENCIA y SET_SUGERENCIA_ESTADO pasan por `_auditar`;
-COORD_AVISO exige la sesión de coordinación dentro de la acción y no se audita.
+COORD_AVISO exige la sesión de coordinación dentro de la acción. Se audita sin el texto del aviso (Diego no lo hace).
 
 Además de Diego (reglas de la casa; detalle en servidor/LEEME.md, familia 2f):
 - Entradas con `topes` (largo, tipo); la fecha de GET_ALERTAS, si viene, es `AAAA-MM-DD` ASCII, existe y no pasa de un
@@ -94,7 +94,7 @@ def get_notificaciones(datos, ctx, ahora, entregados):
     return r
 
 
-@accion("COORD_AVISO")
+@accion("COORD_AVISO", auditada=True)
 @_con_topes
 def coord_aviso(datos, ctx, ahora):
     return notificaciones.coord_aviso(datos, ahora)

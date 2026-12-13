@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from rce.logica import candado, kaptus_lote as kl, repo
+from rce.logica import autoria, candado, kaptus_lote as kl, repo
 from rce.pruebas.conftest import con_base
 
 SCL = ZoneInfo("America/Santiago")
@@ -130,7 +130,8 @@ def eventos():
 
 
 def auditorias(accion):
-    return [f["RESUMEN"] for f in repo.leer("AUDIT_LOG") if f.get("ACCION") == accion]
+    """Sin lo que Django agrega a la línea (quién y de qué paciente: movil/pruebas/test_bitacora_autor.py)."""
+    return [f["RESUMEN"].split(autoria.CORTE)[0] for f in repo.leer("AUDIT_LOG") if f.get("ACCION") == accion]
 
 
 # ---------------------------------------------------------------------------
@@ -520,8 +521,8 @@ def test_equipos_manda_la_lista_mas_reciente_y_entra_otro_vm(sala):
     assert r["avisosEquipos"] == ["Cama 3: «Equipo Fantasma 9» no está en el inventario del RCE",
                                   "Cama 3: «PB 840 7» no está en el inventario del RCE"]
     assert auditorias("KAPTUS_ENLACE") == [
-        "3 recibidos, 0 rechazados · equipos: Cama 3: «Equipo Fantasma 9» no está en el inventario del RCE | "
-        "Cama 3: «PB 840 7» no está en el inventario del RCE"]
+        "3 recibidos, 0 rechazados · equipos: Cama 3: un equipo que no está en el inventario del RCE | "
+        "Cama 3: un equipo que no está en el inventario del RCE"]
 
 
 @con_base

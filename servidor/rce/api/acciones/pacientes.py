@@ -146,7 +146,7 @@ def mover_a_cama_vacia(datos, ctx, ahora):
 @accion("LIMPIAR_CAMA", auditada=True)
 @_con_topes
 def limpiar_cama(datos, ctx, ahora):
-    return pacientes.limpiar_cama(datos.get("idCama"), ahora=ahora, pid=datos.get("patientId"))
+    return pacientes.limpiar_cama(datos.get("idCama"), ctx, ahora=ahora, pid=datos.get("patientId"))
 
 
 @accion("GUARDAR_IDENTIFICACION", auditada=True, identidad=True)

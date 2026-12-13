@@ -21,6 +21,7 @@ class Migration(migrations.Migration):
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
                 ("id_item", models.CharField(max_length=64)),
                 ("hora_toma", models.CharField(max_length=16)),
+                ("patient_id", models.CharField(max_length=200)),
                 ("en", models.DateTimeField()),
             ],
             options={

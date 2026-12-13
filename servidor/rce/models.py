@@ -155,9 +155,10 @@ class PendienteRce(models.Model):
 class EgresoAplicado(models.Model):
     """Un EGRESO del lote del celular que ya dio el alta, anotado en su misma transacción. KAPTUS_EVENTOS no guarda los
     egresos (como en Diego), así que sin esto un reenvío no se reconoce y repetiría un alta que Coordinación deshizo.
-    Lleva la hora porque la app reusa el id (`alta-<episodio>`): un alta nueva del mismo episodio trae otra hora."""
+    Lleva la hora porque la app reusa el id (`alta-<episodio>`), y el episodio para saber si después lo desegresaron."""
     id_item = models.CharField(max_length=64)
     hora_toma = models.CharField(max_length=16)
+    patient_id = models.CharField(max_length=200)
     en = models.DateTimeField()
 
     class Meta:

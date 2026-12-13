@@ -1,84 +1,80 @@
 """¿Se puede escribir la bitácora? Lo muestra GET /salud: si no se puede, nadie puede guardar (`rce.logica.indivisible`).
 
-Quien no pudo anotar deja una MARCA en la base `default` (la clínica puede ser la que falla). Sin marca, /salud solo lee
-la última fila de cada tabla. Con marca, prueba a escribir una línea en cada una y la deshace: si puede, borra la marca
-y vuelve a «ok» solo; si no, «falla». Mientras falla, la prueba se repite a lo más cada SEGUNDOS_ENTRE_PRUEBAS por
-proceso: /salud es pública."""
+Se prueba de verdad: una línea en cada tabla (AUDIT_LOG, MOVIL_AUDITORIA y el registro de accesos) que se deshace siempre.
+Así se ve también un disco lleno o una base en solo lectura, sin que nadie haya intentado guardar. La prueba corre a lo
+más una vez por SEGUNDOS_ENTRE_PRUEBAS en cada proceso, por muchas consultas que lleguen (/salud es pública): entre
+medio se repite el último resultado. Un choque de candado no es una falla: se conserva el resultado anterior, salvo que
+dure SEGUNDOS_OCUPADA. Límite: como se deshace, no ve un error que aparezca recién al confirmar."""
 import logging
+import time
 from datetime import datetime
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db import transaction
+from django.db import OperationalError, connections, transaction
 
 from rce.enrutador import ALIAS
+from tens.servicio.acceso import base_ocupada
 
 registro_log = logging.getLogger("rce")
 
-MARCA = "BITACORA_FALLA"
-SEGUNDOS_ENTRE_PRUEBAS = 30
-_RECIEN = "rce:bitacora_falla_reciente"
+SEGUNDOS_ENTRE_PRUEBAS = 60
+SEGUNDOS_OCUPADA = 150
+ESPERA_FILA_S = 1     # una consulta de salud no puede quedarse los 10 s de una escritura
+_ULTIMO = "rce:bitacora_estado"
+_reloj = time.monotonic
 
 
 def hay_base() -> bool:
     return ALIAS in settings.DATABASES
 
 
-def marcar() -> None:
-    """Nunca lanza: quien llama ya está respondiendo por la falla de la bitácora."""
-    from tens.servicio import config
-    try:
-        with transaction.atomic():
-            if not config.prop(MARCA):
-                config.poner_prop(MARCA, "1")
-    except Exception as e:  # noqa: BLE001
-        registro_log.error("BITACORA_FALLA sin marcar (%s)", type(e).__name__)
-
-
-def _se_puede_leer() -> bool:
-    from rce.models import RegistroAcceso
-
-    from . import repo
-    try:
-        for hoja in ("AUDIT_LOG", "MOVIL_AUDITORIA"):
-            repo._siguiente_fila(hoja)
-        RegistroAcceso.objects.using(ALIAS).order_by("-pk").values_list("pk", flat=True).first()
-        return True
-    except Exception as e:  # noqa: BLE001
-        registro_log.error("BITACORA_FALLA al leer (%s)", type(e).__name__)
-        return False
-
-
-def _se_puede_escribir(ahora: datetime) -> bool:
+def _escribir_y_deshacer(ahora: datetime) -> None:
     from rce.models import RegistroAcceso
     from tens.formato import iso
 
     from . import fechas, ids, repo
+    with transaction.atomic(using=ALIAS):
+        repo.insertar("AUDIT_LOG", {"ID": ids.nuevo_uid("AUD", ahora), "TIMESTAMP": fechas.ahora_ts(ahora),
+                                    "ACCION": "PRUEBA_SALUD", "RESUMEN": "prueba"})
+        repo.insertar("MOVIL_AUDITORIA", {"registradoEn": iso(ahora), "accion": "prueba_salud"})
+        RegistroAcceso.objects.using(ALIAS).create(en=ahora, quien="", accion="prueba_salud", episodios=["prueba"])
+        transaction.set_rollback(True, using=ALIAS)
+
+
+def _probar(ahora: datetime) -> str:
+    """«ok», «falla» u «ocupada»."""
     try:
-        with transaction.atomic(using=ALIAS):
-            repo.insertar("AUDIT_LOG", {"ID": ids.nuevo_uid("AUD", ahora), "TIMESTAMP": fechas.ahora_ts(ahora),
-                                        "ACCION": "PRUEBA_SALUD", "RESUMEN": "prueba"})
-            repo.insertar("MOVIL_AUDITORIA", {"registradoEn": iso(ahora), "accion": "prueba_salud"})
-            RegistroAcceso.objects.using(ALIAS).create(en=ahora, quien="", accion="prueba_salud", episodios=["prueba"])
-            transaction.set_rollback(True, using=ALIAS)
-        return True
-    except Exception as e:  # noqa: BLE001
-        registro_log.error("BITACORA_FALLA al escribir (%s)", type(e).__name__)
-        return False
+        if connections[ALIAS].vendor != "mysql":
+            _escribir_y_deshacer(ahora)
+            return "ok"
+        with connections[ALIAS].cursor() as c:
+            c.execute("SELECT @@SESSION.innodb_lock_wait_timeout")
+            anterior = c.fetchone()[0]
+            c.execute("SET SESSION innodb_lock_wait_timeout = %s", [ESPERA_FILA_S])
+        try:
+            _escribir_y_deshacer(ahora)
+        finally:
+            with connections[ALIAS].cursor() as c:
+                c.execute("SET SESSION innodb_lock_wait_timeout = %s", [anterior])
+        return "ok"
+    except Exception as e:  # noqa: BLE001 — sin el mensaje: basta el tipo
+        if isinstance(e, OperationalError) and base_ocupada(e):
+            return "ocupada"
+        registro_log.error("BITACORA_FALLA: no se puede escribir (%s)", type(e).__name__)
+        return "falla"
 
 
 def estado(ahora: datetime) -> "str | None":
-    """«ok», «falla», o None sin base clínica. Un error de la base `default` sube: /salud ya lo informa."""
-    from tens.servicio import config
+    """«ok», «falla», o None sin base clínica."""
     if not hay_base():
         return None
-    if config.prop(MARCA):
-        if cache.get(_RECIEN):
-            return "falla"
-        if not _se_puede_escribir(ahora):
-            if SEGUNDOS_ENTRE_PRUEBAS:
-                cache.set(_RECIEN, 1, SEGUNDOS_ENTRE_PRUEBAS)
-            return "falla"
-        config.poner_prop(MARCA, "")
-        return "ok"
-    return "ok" if _se_puede_leer() else "falla"
+    antes, t = cache.get(_ULTIMO) or {}, _reloj()
+    if antes and 0 <= t - antes["t"] < SEGUNDOS_ENTRE_PRUEBAS:
+        return antes["r"]
+    r, ocupada_desde = _probar(ahora), None
+    if r == "ocupada":
+        ocupada_desde = antes.get("ocupada_desde") or t
+        r = "falla" if t - ocupada_desde >= SEGUNDOS_OCUPADA else antes.get("r", "ok")
+    cache.set(_ULTIMO, {"t": t, "r": r, "ocupada_desde": ocupada_desde}, None)
+    return r

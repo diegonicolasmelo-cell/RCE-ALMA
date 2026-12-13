@@ -326,6 +326,27 @@ def test_transaccion_marcada_para_deshacer_nunca_responde_ok(db):
     assert repo.leer("CONFIG") == []
 
 
+@con_bases
+def test_una_escritura_dentro_de_otra_que_falla_no_deja_restos(db):
+    """El alta directa entrega antes la cola, en su misma transacción: si esa entrega lanza o dice que no, lo que
+    alcanzó a escribir no puede irse con el alta."""
+    def adentro(fin):
+        def hacer():
+            repo.insertar("CONFIG", {"CLAVE": "A", "VALOR": "1"})
+            return fin()
+        return hacer
+
+    def afuera():
+        with pytest.raises(ValueError):
+            indivisible.todo_o_nada(adentro(lambda: int("x")))
+        assert indivisible.todo_o_nada(adentro(lambda: {"ok": False})) == {"ok": False}
+        repo.insertar("CONFIG", {"CLAVE": "B", "VALOR": "1"})
+        return {"ok": True}
+
+    assert indivisible.todo_o_nada(afuera) == {"ok": True}
+    assert [f["CLAVE"] for f in repo.leer("CONFIG")] == ["B"]
+
+
 # --- 5. Candados con nombre ------------------------------------------------------------------------------------------
 
 @con_bases

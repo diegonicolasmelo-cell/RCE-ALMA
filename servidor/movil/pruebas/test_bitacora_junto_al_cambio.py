@@ -1,13 +1,15 @@
 """`sincronizar` y lo que el celular escribe en las dos bases, con la bitácora rota: el teléfono borra de su cola lo
 que el servidor dio por bueno, así que nada puede darse por bueno sin estar guardado (o en la cola del servidor).
 El resto de las acciones del celular se recorre en rce/api/pruebas/test_bitacora_junto_al_cambio.py. Todo inventado."""
+import json
 from datetime import timedelta
 
 import pytest
+from django.db import OperationalError
 
 from movil import enlace, ingreso
 from movil.models import Credencial
-from movil.pruebas.conftest import AHORA, KINE, con_bases, filas
+from movil.pruebas.conftest import AHORA, KINE, LLAVE_APP, con_bases, filas
 from movil.pruebas.test_revision import ANA, RCE_AHORA, _sinc, control, rce  # noqa: F401 — fixture
 from rce.api.pruebas.test_bitacora_junto_al_cambio import (bitacora_rota, distintas, foto, interbloqueo_al_insertar)
 from rce.enrutador import ALIAS
@@ -120,8 +122,8 @@ def test_un_egreso_ya_aplicado_no_vuelve_a_dar_el_alta(pedir, rce, monkeypatch):
         assert _sinc(pedir, paraRce=[egreso("alta-ep-0003")])["rce"] == {"estado": "error"}
     assert cola() == ["alta-ep-0003"] and len(repo.leer("ARCHIVO_PACIENTES")) == 1
     _desegresar(RCE_AHORA + timedelta(minutes=1))
-    r = _sinc(pedir, ahora=DESPUES)
-    assert r["rce"]["rechazados"] == 0 and cola() == [] and repo.leer("ARCHIVO_PACIENTES") == []
+    r = _sinc(pedir, ahora=DESPUES)   # deshecho: se rechaza a la vista, no se confirma
+    assert r["rce"]["rechazados"] == 1 and cola() == [] and repo.leer("ARCHIVO_PACIENTES") == []
     assert repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3")["PATIENT_ID"] == "pid-inventado-0003"
     # El alta nueva del mismo episodio trae el MISMO id (la app lo arma con el episodio) y otra hora de egreso.
     r = _sinc(pedir, ahora=DESPUES + timedelta(minutes=5), paraRce=[egreso("alta-ep-0003", hora="2026-07-01 10:04")])
@@ -148,6 +150,122 @@ def test_un_id_invalido_se_rechaza_solo_y_no_tranca_al_celular(pedir, rce, monke
     assert cola() == (["ctl-bit-0040"] if rce_caido else [])
     detalle = filas("MOVIL_AUDITORIA")[0]
     assert detalle["accion"] == "rce_rechazo" and "ID_INVALIDO" in detalle["detalle"]
+
+
+# --- Segunda revisión del PR #128 ------------------------------------------------------------------------------------
+
+@con_bases
+def test_un_emoji_partido_no_tranca_al_celular(pedir, rce):
+    """La app corta textos con `slice` y puede dejar medio emoji: la base no lo acepta."""
+    it = control("ctl-emo-0001", datos={"KAP_OBS": "bien \ud83d", "lista": ["\ude00", {"llave\ud83d": "😀"}]})
+    r = pedir(None, ahora=RCE_AHORA, crudo=json.dumps({
+        "accion": "sincronizar", "token": LLAVE_APP, "paraRce": [it],
+        "eventos": [{"id": "ev-emo-1", "texto": "nota \ud83d"}]}))
+    assert r["ok"] is True and r["rce"]["estado"] == "entregado" and r["rce"]["rechazados"] == 0
+    assert json.loads(repo.leer("KAPTUS_CONTROLES")[0]["DATOS_JSON"])["KAP_OBS"] == "bien \ufffd"
+    assert json.loads(filas("MOVIL_EVENTOS")[0]["json"])["texto"] == "nota \ufffd"
+    assert enlace.sin_sustitutos(it)["datos"] == {"KAP_OBS": "bien \ufffd", "lista": ["\ufffd", {"llave\ufffd": "😀"}]}
+
+
+@pytest.fixture
+def revienta(monkeypatch):
+    """Los ítems con «malo» en el id hacen lanzar al lote."""
+    from rce.logica import kaptus_lote
+    real, error = kaptus_lote._uno, [ValueError("Paciente Inventado")]
+
+    def uno(it, **kw):
+        if "malo" in it["id"]:
+            raise error[0]
+        return real(it, **kw)
+    monkeypatch.setattr(kaptus_lote, "_uno", uno)
+    return error
+
+
+@con_bases
+def test_un_item_que_revienta_se_aparta_y_lo_demas_entra(pedir, rce, revienta):
+    items = [control(f"ctl-iso-{i:04d}") for i in range(5)] + [control("ctl-malo-001"), control("ctl-malo-002"),
+                                                             egreso("alta-ep-iso1")]
+    r = _sinc(pedir, paraRce=items)
+    assert (r["rce"]["estado"], r["rce"]["enviados"], r["rce"]["rechazados"]) == ("entregado", 8, 2) and cola() == []
+    assert len(repo.leer("KAPTUS_CONTROLES")) == 5 and len(repo.leer("ARCHIVO_PACIENTES")) == 1
+    assert len(lineas("KAPTUS_ENLACE")) == len(lineas("KAPTUS_EGRESO")) == 1   # las pruebas de descarte no dejan rastro
+    (f,) = filas("MOVIL_AUDITORIA")
+    assert [x["motivo"] for x in json.loads(f["detalle"])] == ["ERROR_INTERNO"] * 2 and "Inventado" not in f["detalle"]
+
+
+@con_bases
+def test_si_falla_todo_o_falla_la_base_nada_se_aparta(pedir, rce, revienta):
+    """Sin nada que sí entre no se sabe si el malo es el ítem o el servidor: espera."""
+    assert _sinc(pedir, paraRce=[control("ctl-malo-010")])["rce"]["estado"] == "en_espera"
+    assert _sinc(pedir, paraRce=[control("ctl-malo-011")])["rce"]["estado"] == "en_espera"
+    revienta[0] = OperationalError(1114, "The table is full")
+    assert _sinc(pedir, paraRce=[control("ctl-iso-0010")])["rce"]["estado"] == "en_espera"
+    assert cola() == ["ctl-malo-010", "ctl-malo-011", "ctl-iso-0010"] and filas("MOVIL_AUDITORIA") == []
+
+
+@con_bases
+def test_un_item_malo_no_traba_el_alta(pedir, rce, revienta):
+    _sinc(pedir, paraRce=[control("ctl-malo-020")])
+    directa = {"accion": "egresoRce", "correo": ANA, "cama": 3, "pid": "pid-inventado-0003", "destino": "Medicina"}
+    # Solo él en la cola: no hay con qué saber si es el ítem o el servidor. La app deja el alta en su cola y la manda
+    # en la siguiente subida: con ella sí entra algo, y el malo se aparta.
+    assert pedir(directa, ahora=RCE_AHORA) == {"ok": False, "error": "OCUPADO_REINTENTAR"}
+    r = _sinc(pedir, paraRce=[egreso("alta-ep-iso2")])
+    assert r["rce"]["rechazados"] == 1 and len(repo.leer("ARCHIVO_PACIENTES")) == 1
+    assert cola() == [] and [f["accion"] for f in filas("MOVIL_AUDITORIA")] == ["rce_rechazo"]
+    _sinc(pedir, paraRce=[control("ctl-malo-021", cama=5), control("ctl-iso-0021", cama=5)])   # con algo sano, al tiro
+    assert cola() == [] and len(repo.leer("KAPTUS_CONTROLES")) == 1
+
+
+# Egresos con un desegreso entre medio: Coordinación devolvió al paciente a su cama y ahí se queda.
+
+def _alta_directa(pedir, ahora):
+    assert pedir({"accion": "egresoRce", "correo": ANA, "cama": 3, "pid": "pid-inventado-0003", "destino": "Medicina"},
+                 ahora=ahora) == {"ok": True, "estado": "egresado"}
+
+
+def _sigue_en_su_cama():
+    return repo.buscar("CAMAS_ESTADO", "ID_CAMA", "3")["PATIENT_ID"] == "pid-inventado-0003" \
+        and repo.leer("ARCHIVO_PACIENTES") == []
+
+
+def _motivos():
+    return [x["motivo"] for f in filas("MOVIL_AUDITORIA") for x in json.loads(f["detalle"])]
+
+
+@con_bases
+@pytest.mark.parametrize("hora", ["2026-07-01 09:55", "2026-07-01 09:20"])
+def test_alta_directa_sin_respuesta_desegreso_y_egreso_por_la_cola(pedir, rce, hora):
+    _alta_directa(pedir, RCE_AHORA)
+    _desegresar(RCE_AHORA + timedelta(minutes=1))
+    _sinc(pedir, ahora=DESPUES, paraRce=[egreso("alta-ep-dsg1", hora=hora)])
+    assert _sigue_en_su_cama() and _motivos() == ["EGRESO_DESHECHO"] and cola() == []
+
+
+@con_bases
+def test_egreso_aplicado_con_la_hora_corregida_no_repite_el_alta(pedir, rce):
+    _sinc(pedir, paraRce=[egreso("alta-ep-dsg2")])
+    _desegresar(RCE_AHORA + timedelta(minutes=1))
+    _sinc(pedir, ahora=DESPUES, paraRce=[egreso("alta-ep-dsg2", hora="2026-07-01 09:58")])
+    assert _sigue_en_su_cama() and _motivos() == ["EGRESO_DESHECHO"]
+
+
+@con_bases
+def test_alta_nueva_en_el_mismo_minuto_nunca_se_confirma_sin_darla(pedir, rce):
+    """Con la hora al minuto no se distingue del reenvío del alta deshecha: se rechaza y queda a la vista."""
+    _sinc(pedir, paraRce=[egreso("alta-ep-dsg3", hora="2026-07-01 10:00")])
+    _desegresar(RCE_AHORA + timedelta(seconds=20))
+    r = _sinc(pedir, ahora=RCE_AHORA + timedelta(seconds=40), paraRce=[egreso("alta-ep-dsg3", hora="2026-07-01 10:00")])
+    assert r["rce"]["rechazados"] == 1 and _sigue_en_su_cama() and _motivos() == ["EGRESO_DESHECHO"]
+
+
+@con_bases
+def test_reloj_adelantado_del_celular_no_repite_el_alta(pedir, rce):
+    """La hora del egreso puede ir hasta 10 minutos adelantada: queda después del desegreso, pero ya se había aplicado."""
+    _sinc(pedir, paraRce=[egreso("alta-ep-dsg4", hora="2026-07-01 10:08")])
+    _desegresar(RCE_AHORA + timedelta(minutes=1))
+    _sinc(pedir, ahora=DESPUES, paraRce=[egreso("alta-ep-dsg4", hora="2026-07-01 10:08")])
+    assert _sigue_en_su_cama() and _motivos() == ["EGRESO_DESHECHO"]
 
 
 @con_bases

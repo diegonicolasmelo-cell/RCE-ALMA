@@ -102,8 +102,9 @@ DIFERENCIAS = (
     " se rechaza solo. El lote entero del RCE es otra transacción con su línea KAPTUS_ENLACE. Lo que espera de un "
     "paciente se entrega antes que su egreso. Si el cierre de la cola no obtiene el candado, lo ya entregado se "
     "reenvía y se confirma sin repetirlo: controles y eventos por id; los egresos, que no quedan como evento, por id "
-    "y hora (un alta nueva del mismo episodio trae otra hora). En Diego, en ese caso, lo nuevo que no llegó al RCE se"
-    " pierde.",
+    "y hora. Un egreso con hora anterior (o del mismo minuto) al último desegreso de ese episodio se rechaza "
+    "EGRESO_DESHECHO, sin dar el alta. Un ítem que hace fallar el lote se aparta con ERROR_INTERNO si lo demás entra."
+    " En Diego, si no se obtiene el candado, lo nuevo que no llegó al RCE se pierde.",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")

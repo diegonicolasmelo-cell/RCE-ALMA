@@ -16,7 +16,7 @@ from django.db import transaction
 from rce.enrutador import ALIAS
 from tens.formato import cortar_utf16
 
-from . import bitacora_estado, fechas, ids, indivisible, repo
+from . import fechas, ids, indivisible, repo
 
 registro_log = logging.getLogger("rce")
 
@@ -39,7 +39,6 @@ def auditar(ahora: datetime, *, email="", firma="", accion="", entidad="", id_en
     except Exception as e:  # noqa: BLE001 — sin el mensaje original: puede traer datos
         registro_log.error("AUDIT_LOG_FALLO: no se pudo auditar %s (%s)", cortar_utf16(str(accion or ""), 60),
                            type(e).__name__)
-        bitacora_estado.marcar()
         if not tolerante:
             fallo = indivisible.BitacoraFallo("AUDIT_LOG")
             indivisible.marcar_fallo(fallo)

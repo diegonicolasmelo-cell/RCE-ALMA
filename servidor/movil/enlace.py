@@ -132,7 +132,7 @@ def _elegir(candidatos: list) -> list:
     if len(candidatos) <= MAX_POR_ENVIO:
         return candidatos
     otros = [x for x in candidatos if not _es_egreso(x)]
-    van, quedan = otros[:MAX_POR_ENVIO], [x for x in otros[MAX_POR_ENVIO:] if isinstance(x, dict)]
+    van, quedan = otros[:MAX_POR_ENVIO], otros[MAX_POR_ENVIO:]
     egresos = [x for x in candidatos if _es_egreso(x) and not any(_mismo_paciente(x, q) for q in quedan)]
     return van + egresos[:MAX_POR_ENVIO - len(van)]
 
@@ -141,6 +141,21 @@ def espera_algo_de(pid: str, cama: int) -> bool:
     """¿Hay en la cola algo de este paciente que no sea su egreso?"""
     quien = {"pid": pid, "cama": cama}
     return any(isinstance(it, dict) and _mismo_paciente(it, quien) and not _es_egreso(it) for _, it, _ in pendientes())
+
+
+_SUSTITUTO = re.compile("[\ud800-\udfff]")
+
+
+def sin_sustitutos(x):
+    """`x` (lo que llegó de un JSON) con todo sustituto UTF-16 suelto cambiado por U+FFFD, también en las llaves. La app
+    corta textos con `slice` y puede partir un emoji; la base no acepta esa mitad y el lote entero fallaría."""
+    if isinstance(x, str):
+        return _SUSTITUTO.sub("\ufffd", x)
+    if isinstance(x, list):
+        return [sin_sustitutos(v) for v in x]
+    if isinstance(x, dict):
+        return {sin_sustitutos(k): sin_sustitutos(v) for k, v in x.items()}
+    return x
 
 
 def encolar(para_rce, ahora: datetime) -> int:
@@ -198,7 +213,7 @@ def reenviar_al_rce(para_rce, ahora: datetime) -> dict:
     if not items:
         return {"estado": "nada"}
     try:
-        resp = lote.desde_servidor(con_firma(items), ahora=ahora)
+        resp = lote.entregar(con_firma(items), ahora=ahora)
     except Exception:  # noqa: BLE001 — como el enlace local de hoy: una falla del RCE es «sin respuesta»
         resp = None
     entregado = isinstance(resp, dict) and resp.get("ok") is True

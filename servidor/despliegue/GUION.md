@@ -579,6 +579,27 @@ Se detiene, **no se reintenta**, y antes de volver a migrar se deja la base como
 restaurándola con el respaldo del Paso 1a; en el primero (que se salta el 1a y la base estaba vacía), o en
 cualquiera de los dos si basta con eso, borrando la tabla a medias con OK de Manuel.
 
+**La base clínica se migra aparte:** el comando de arriba no la toca. Primero, solo lectura, qué falta aplicar:
+
+```bash
+ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py migrate rce --database rce --plan"
+```
+
+Salida esperada: `No planned migration operations.` (no hay nada que hacer, se sigue), o la lista de las migraciones
+`rce.000N_…` que trae el commit. Si lista otra cosa, o una que el commit no trae, se detiene.
+
+Si hay pendientes, valen los mismos portones que para la otra base: el respaldo del Paso 1a **con su línea `rce-…`**, el
+ensayo de esa migración antes, sobre una copia restaurada (`RESTAURAR.md`, «La base clínica», con el código nuevo), y el
+OK de Manuel. Si el ensayo falla, no toca producción. Recién entonces:
+
+```bash
+ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py migrate rce --database rce --noinput"
+```
+
+Salida esperada: un `Applying rce.000N_… OK` por cada una de la lista, y el `--plan` repetido dice `No planned migration
+operations.` Si falla a medias, no se reintenta: MariaDB no deshace el DDL. Se detiene y se avisa, igual que arriba.
+Mientras falte una tabla, `kaptus_respaldo` sale con error para la clínica y la nombra.
+
 Comprobación de solo lectura después del `migrate`, ninguna tabla fuera de `utf8mb4`:
 
 ```bash
@@ -703,7 +724,9 @@ Salida esperada: `version` igual a la versión anterior y `ok: true`.
 
 **Migraciones.** Si el despliegue fallido ya aplicó una migración nueva, el código viejo corre sobre el esquema
 nuevo. Revertirla (`manage.py migrate tens <anterior>`) cambia datos en la base viva, así que necesita el OK de
-Manuel. Si no hay OK, se informa el estado exacto y se espera.
+Manuel. Si no hay OK, se informa el estado exacto y se espera. En la base clínica es `manage.py migrate rce <anterior>
+--database rce`, con el mismo OK, y **antes** de volver al código viejo (que no trae la migración). La `rce.0008` solo
+agrega la tabla `rce_x_egreso_aplicado`: el código anterior funciona con ella puesta, así que no hace falta revertirla.
 
 **Base.** Se restaura **solo con el OK explícito de Manuel**, y antes se ensaya sobre una copia siguiendo
 `RESTAURAR.md` (opción A en el Mac, u opción B en una base `kaptus_ensayo` con un usuario propio). El
@@ -930,8 +953,9 @@ ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python m
    `DataError`, un valor que no cabe. Nada se repara ni se borra a mano: un cambio de datos necesita el OK de Manuel.
 3. Avisar a la unidad que anote en papel. Lo del celular queda en su cola y se reintenta solo; lo de la pantalla no se
    guardó y hay que repetirlo.
-4. Se recupera solo: corregida la causa, la siguiente consulta a `/salud` prueba a escribir (y lo deshace) y vuelve a
-   `"bitacora": "ok"`. Mientras falla, prueba a lo más cada 30 segundos por proceso.
+4. Se recupera solo: `/salud` prueba a escribir (y lo deshace) a lo más una vez por minuto en cada proceso; corregida la
+   causa, en un minuto vuelve a `"bitacora": "ok"`. Un choque de candado pasajero no da `falla`; uno de más de dos minutos
+   y medio, sí.
 
 ---
 

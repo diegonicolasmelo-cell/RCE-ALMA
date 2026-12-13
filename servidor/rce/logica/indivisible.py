@@ -99,13 +99,14 @@ def al_deshacer(fn) -> None:
 
 
 def todo_o_nada(hacer, *, con_candado: bool = True, espera_s: int = ESPERA_CANDADO_S):
-    """`hacer()` en una transacción de la base clínica. Dentro de otra ya abierta, es parte de ella.
+    """`hacer()` en una transacción de la base clínica. Dentro de otra ya abierta, es parte de ella
+    (con su punto de guardado).
 
     Lanza `candado.Ocupado` (no se obtuvo el candado, o el interbloqueo no cedió) o `BitacoraFallo`; cualquier otra
     excepción de `hacer` sube tal cual. En todos esos casos no queda nada escrito."""
     from .candado import Ocupado
     if abierta():
-        return hacer()
+        return _dentro(hacer)
     for intento in range(1, INTENTOS + 1):
         try:
             return _una_vuelta(hacer, con_candado, espera_s)
@@ -114,6 +115,18 @@ def todo_o_nada(hacer, *, con_candado: bool = True, espera_s: int = ESPERA_CANDA
             if intento < INTENTOS:
                 time.sleep(random.uniform(0, PAUSA_S * intento))
     raise Ocupado(CANDADO)
+
+
+def _dentro(hacer):
+    """Parte de una escritura ya abierta: si lanza o dice que no, lo suyo se deshace y la de afuera decide."""
+    try:
+        with transaction.atomic(using=ALIAS):
+            r = hacer()
+            if isinstance(r, dict) and r.get("ok") is False:
+                raise _Rechazo(r)
+            return r
+    except _Rechazo as e:
+        return e.respuesta
 
 
 def _una_vuelta(hacer, con_candado: bool, espera_s: int):

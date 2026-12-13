@@ -711,8 +711,10 @@ de `paridad/movil/diferencias.json` citan estos números.
    celular, antes de intentar la entrega, y sale al confirmarse; un ítem con un id que el RCE no acepta no entra y se
    rechaza solo. El lote entero del RCE es otra transacción con su línea KAPTUS_ENLACE. Lo que espera de un paciente
    se entrega antes que su egreso. Si el cierre de la cola no obtiene el candado, lo ya entregado se reenvía y se
-   confirma sin repetirlo: controles y eventos por id; los egresos, que no quedan como evento, por id y hora (un alta
-   nueva del mismo episodio trae otra hora). En Diego, en ese caso, lo nuevo que no llegó al RCE se pierde.
+   confirma sin repetirlo: controles y eventos por id; los egresos, que no quedan como evento, por id y hora. Un
+   egreso con hora anterior (o del mismo minuto) al último desegreso de ese episodio se rechaza EGRESO_DESHECHO, sin
+   dar el alta. Un ítem que hace fallar el lote se aparta con ERROR_INTERNO si lo demás entra. En Diego, si no se
+   obtiene el candado, lo nuevo que no llegó al RCE se pierde.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
@@ -944,7 +946,10 @@ bitácora caída.
 - **sincronizar:** son dos transacciones. La primera guarda las hojas MOVIL_* y deja lo que va al RCE en la cola del
   servidor; la segunda aplica el lote entero en el RCE con su línea KAPTUS_ENLACE. Si la segunda falla, el celular recibe
   ok (lo suyo quedó) con `rce.estado` «en_espera» y el servidor lo reenvía; todo se reconoce por id. Un egreso
-  aplicado queda en `rce_x_egreso_aplicado` (id y hora) y va siempre después de lo que espera de su paciente.
+  aplicado queda en `rce_x_egreso_aplicado` (id y hora) y va siempre después de lo que espera de su paciente. Si
+  Coordinación lo deshizo, un reenvío (o un egreso con hora de ese minuto o anterior) se rechaza `EGRESO_DESHECHO`: el
+  paciente sigue en su cama y el rechazo queda a la vista. Un ítem que hace fallar el lote se aparta (`ERROR_INTERNO`)
+  solo si lo demás entra; si no entra nada, todo espera.
 - **REGISTRAR_FALLA_VM:** si la transacción no se confirma, la foto se borra; si no se puede saber (un corte justo al
   confirmar), se conserva. Límite: si el proceso muere entre escribir la foto y confirmar, queda una foto sin fila.
 - **Claves y PIN** (COORD_CAMBIAR_CLAVE, COORD_RESTABLECER, COORD_PIN_RESTABLECER, definirPin y `movil_pin_temporal`): la

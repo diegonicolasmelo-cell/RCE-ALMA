@@ -160,6 +160,8 @@ def agregar_registros(hoja: str, registros) -> dict:
 def sincronizar(cuerpo: dict, ahora: datetime) -> dict:
     """mov_sincronizar: identidad → Supervisión → médico → candado → las 4 hojas en orden → reenvío al RCE (fuera
     del candado)."""
+    # Las cinco listas, no solo `paraRce`: el mismo texto cortado viaja también en el registro.
+    cuerpo = {**cuerpo, **{k: enlace.sin_sustitutos(cuerpo[k]) for k in (*HOJAS, "paraRce") if k in cuerpo}}
     hallazgos = validar_sin_identidad({"episodios": cuerpo.get("episodios"), "controles": cuerpo.get("controles"),
                                        "eventos": cuerpo.get("eventos"), "apk": cuerpo.get("apk"),
                                        "paraRce": cuerpo.get("paraRce")})

@@ -10,7 +10,7 @@ from datetime import datetime
 from django.db import transaction
 
 from rce.enrutador import ALIAS
-from rce.logica import bitacora_estado, indivisible, repo
+from rce.logica import indivisible, repo
 from tens.formato import iso
 
 registro_log = logging.getLogger("movil")
@@ -27,7 +27,6 @@ def registrar(ahora: datetime, usuario, accion: str, detalle, *, obligatoria: bo
                                               "accion": accion, "detalle": _celda(detalle)})
     except Exception as e:  # noqa: BLE001 — sin el mensaje original: puede traer datos
         registro_log.error("MOVIL_AUDITORIA_FALLO: no se pudo anotar %s (%s)", accion, type(e).__name__)
-        bitacora_estado.marcar()
         if obligatoria or indivisible.abierta():
             fallo = indivisible.BitacoraFallo("MOVIL_AUDITORIA")
             indivisible.marcar_fallo(fallo)

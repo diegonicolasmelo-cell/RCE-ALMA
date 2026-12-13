@@ -36,5 +36,37 @@
    "motivo": "Diego retiró GSA_DESCARTAR en la 7.29 y responde «Acción desconocida» (VALIDACION, sin escribir). La pantalla congelada (499358a) todavía la llama: Django responde el mismo VALIDACION sin escribir, con un mensaje que dice qué hacer en vez de «Acción desconocida». Se cierra al subir la pantalla (PR D).",
    "esperadoDjango": "La importación de gases por PDF se retiró (RCE 7.29): ya no hay bandeja de gases sin emparejar. Pega el informe del laboratorio desde la tarjeta de la cama. No se guardó nada."
   }
+ ],
+ "03_pegar": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[5].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-1"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[6].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-1"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[7].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-1"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[8].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-2"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[9].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-3"
+  }
  ]
 }

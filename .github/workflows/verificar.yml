@@ -1,11 +1,12 @@
 name: Verificar
 
+# Ahorro de minutos (13-dic-2026): en borrador no corre nada; corre al marcar el PR «listo para revisar». Tampoco corre al
+# llegar a develop: el PR develop → main prueba esos mismos commits antes de publicar. A mano: «Run workflow».
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths-ignore: ["**/*.md", "docs/**"]
-  push:
-    branches-ignore: [main]
-    paths-ignore: ["**/*.md", "docs/**"]
+  workflow_dispatch:
 
 # Un solo run por rama o PR: el anterior se corta al llegar uno nuevo.
 concurrency:
@@ -14,6 +15,7 @@ concurrency:
 
 jobs:
   verificar:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

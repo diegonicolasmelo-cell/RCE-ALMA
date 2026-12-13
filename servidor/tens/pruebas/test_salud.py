@@ -1,5 +1,5 @@
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -10,8 +10,16 @@ from django.db import OperationalError, connection
 from tens.formato import iso
 from tens.models import Ajuste, Intento, Paciente, Registro
 from tens.pruebas.fabrica import AHORA
+from tens.pruebas.test_respaldo import sin_base_clinica
 
-CAMPOS = {"ok", "base", "version", "censoEn", "respaldoEn", "servidorEn"}
+CAMPOS = {"ok", "base", "version", "censoEn", "respaldoEn", "respaldo", "servidorEn", "bitacora"}
+
+
+@pytest.fixture(autouse=True)
+def bitacora_aparte(monkeypatch):
+    """Estas pruebas son de la base de TENS; el campo `bitacora` se prueba en rce/pruebas/test_bitacora_estado.py."""
+    from rce.logica import bitacora_estado
+    monkeypatch.setattr(bitacora_estado, "hay_base", lambda: False)
 
 
 def test_salud_responde_campos_sin_datos_de_pacientes(client, censo_de_seis):
@@ -34,11 +42,41 @@ def test_salud_sin_censo_ni_respaldo(client, db):
     assert d["ok"] is True
 
 
-def test_salud_lee_el_respaldo_de_las_propiedades(client, db):
-    from tens.servicio import config
+TENS_EN, CLINICA_EN = "2026-12-08T06:45:00.000Z", "2026-12-08T06:45:30.000Z"
 
-    config.poner_prop("RESPALDO_EN", "2026-12-08T06:45:00.000Z")
-    assert client.get("/salud").json()["respaldoEn"] == "2026-12-08T06:45:00.000Z"
+
+def _respaldo(horas_despues=1, **props):
+    """(respaldoEn, respaldo) de /salud `horas_despues` del respaldo de las 03:45, con esas propiedades."""
+    from tens.servicio import config, salud
+
+    for clave, valor in props.items():
+        config.poner_prop(clave, valor)
+    d = salud.estado(datetime(2026, 12, 8, 6, 45, tzinfo=timezone.utc) + timedelta(hours=horas_despues))
+    assert d["ok"] is True  # un respaldo viejo no es una caída: el vigía solo mira `ok`
+    return d["respaldoEn"], d["respaldo"]
+
+
+def test_salud_sin_base_clinica_mira_solo_el_de_siempre(db, monkeypatch):
+    sin_base_clinica(monkeypatch)
+    assert _respaldo() == (None, "falta")
+    assert _respaldo(RESPALDO_EN=TENS_EN) == (TENS_EN, "ok")
+    assert _respaldo(horas_despues=27) == (TENS_EN, "viejo")
+
+
+def test_salud_con_base_clinica_no_dice_ok_si_falta_el_suyo(db):
+    assert _respaldo(RESPALDO_EN=TENS_EN) == (None, "falta")
+
+
+def test_salud_con_base_clinica_muestra_el_mas_viejo_de_los_dos(db):
+    assert _respaldo(RESPALDO_EN=TENS_EN, RESPALDO_RCE_EN=CLINICA_EN) == (TENS_EN, "ok")
+    assert _respaldo(RESPALDO_RCE_EN="2026-12-06T06:45:00.000Z") == ("2026-12-06T06:45:00.000Z", "viejo")
+    assert _respaldo(RESPALDO_RCE_EN=CLINICA_EN, RESPALDO_EN="2026-12-06T06:45:00.000Z") \
+        == ("2026-12-06T06:45:00.000Z", "viejo")
+
+
+@pytest.mark.parametrize("hora", ["", "ayer", "2026-12-08"])
+def test_salud_con_una_hora_ilegible_dice_que_falta(db, hora):
+    assert _respaldo(RESPALDO_EN=TENS_EN, RESPALDO_RCE_EN=hora) == (None, "falta")
 
 
 def test_salud_version_desde_archivo(db, tmp_path, monkeypatch):

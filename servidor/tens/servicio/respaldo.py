@@ -1,6 +1,9 @@
 """Respaldo diario cifrado fuera del servidor (Tarea 7): volcado → comprobación → gzip → `age -R` → `rclone copyto`
 → verificación → rotación (30 diarios, 12 mensuales) → propiedad RESPALDO_EN.
 
+Son dos bases y cada una hace ese camino entero por su cuenta: la de TENS (`default`) y, si está configurada, la
+clínica (`rce`, propiedad RESPALDO_RCE_EN). Si una falla, la otra se respalda igual y la corrida sale con error.
+
 Foco 4 del plan: un respaldo vacío, cortado o mal cifrado falla en voz alta (FallaRespaldo → CommandError, salida
 ≠ 0, stderr al correo del cron) y nunca sube ni rota. Las credenciales de la base van solo en el archivo de
 opciones (`--defaults-extra-file`, permisos 600): nunca en la línea de comandos ni en el entorno de los programas.
@@ -17,14 +20,16 @@ import stat
 import subprocess
 import tempfile
 import zlib
+from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from django.apps import apps
 from django.conf import settings
-from django.db import connection, transaction
+from django.db import Error as ErrorDeBase, connections, transaction
 
+from rce.enrutador import ALIAS as ALIAS_CLINICA
 from tens.formato import iso
 from tens.servicio import config
 
@@ -40,25 +45,57 @@ MARCA_FIN_SQLITE = "COMMIT;"
 # Tablas fuera de la huella: Intento cambia con cada petición (límite de intentos) y se borra a las 24 h, así que
 # no sirve para comparar una restauración. Tablas con solo el conteo: su pk puede ser un dato personal (pid viene
 # del censo real en la etapa 5), y un sha256 sin sal de pocos valores se puede adivinar.
-TABLAS_FUERA_DE_LA_HUELLA = {"tens_intento"}
+# De la clínica salen las que crecen solas mientras hay gente mirando (una fila por lectura con nombre, una por tarea
+# del espejo): con ellas, casi todo respaldo de día fallaría por «la base cambió». En el volcado van igual.
+TABLAS_FUERA_DE_LA_HUELLA = {"tens_intento", "rce_x_registro_acceso", "rce_x_tarea_espejo"}
 TABLAS_SOLO_CONTEO = {"tens_paciente"}
+# En vez del contenido de una hoja que alguien corrigió mientras se volcaba: no se sabe cuál de las dos versiones trae
+# el volcado.
+CONTENIDO_EN_MOVIMIENTO = "cambió durante el volcado"
 
 # Programas: solo este entorno mínimo pasa a mariadb-dump, age y rclone (nada de DATABASE_URL, MYSQL_PWD ni secretos).
 _ENTORNO_PERMITIDO = {"PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR",
                       "XDG_CONFIG_HOME", "XDG_CACHE_HOME"}
 
-_NOMBRE = re.compile(r"(?:(diarios)/(\d{4}-\d{2}-\d{2})|(mensuales)/(\d{4}-\d{2}))\.(?:sql\.gz\.age|huella\.json)")
+
+@dataclass(frozen=True)
+class Base:
+    """Una base que se respalda. `carpeta` y `antepone` distinguen sus archivos de los de la otra, también una vez
+    bajados. Los de TENS no llevan nada: los respaldos de antes se siguen leyendo, rotando y restaurando igual."""
+    alias: str
+    nombre: str  # para los mensajes
+    aplicacion: str  # la app cuyas tablas van en la huella
+    propiedad: str  # la hora del último respaldo completo; siempre en la base `default`
+    ajuste_mycnf: str
+    carpeta: str = ""
+    antepone: str = ""
+
+
+TENS = Base("default", "base TENS (default)", "tens", "RESPALDO_EN", "KAPTUS_RESPALDO_MYCNF")
+CLINICA = Base(ALIAS_CLINICA, "base clínica (rce)", "rce", "RESPALDO_RCE_EN", "KAPTUS_RESPALDO_MYCNF_RCE",
+               carpeta="rce/", antepone="rce-")
+
+
+def bases() -> "list[Base]":
+    """Las que hay que respaldar: la clínica solo cuenta si está configurada (DATABASE_RCE_URL)."""
+    return [b for b in (TENS, CLINICA) if b.alias in settings.DATABASES]
 
 
 class FallaRespaldo(Exception):
-    """Falla del respaldo con un mensaje para el correo del cron (sin secretos)."""
+    """Falla del respaldo con un mensaje para el correo del cron (sin secretos). `hechos`: las bases que sí quedaron."""
+
+    def __init__(self, mensaje: str, hechos=()):
+        super().__init__(mensaje)
+        self.hechos = list(hechos)
 
 
 # --------------------------------------------------------------------------------------------- rotación (pura)
 
-def _clave(nombre: str) -> "tuple[str, str] | None":
-    """("diarios", "AAAA-MM-DD") o ("mensuales", "AAAA-MM") si el nombre calza con el formato y la fecha existe."""
-    m = _NOMBRE.fullmatch(nombre)
+def _clave(nombre: str, base: Base) -> "tuple[str, str] | None":
+    """("diarios", "AAAA-MM-DD") o ("mensuales", "AAAA-MM") si el nombre es de esa base y la fecha existe."""
+    antepone = re.escape(base.antepone)
+    m = re.fullmatch(rf"{re.escape(base.carpeta)}(?:(diarios)/{antepone}(\d{{4}}-\d{{2}}-\d{{2}})"
+                     rf"|(mensuales)/{antepone}(\d{{4}}-\d{{2}}))\.(?:sql\.gz\.age|huella\.json)", nombre)
     if not m:
         return None
     carpeta, fecha = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
@@ -69,13 +106,15 @@ def _clave(nombre: str) -> "tuple[str, str] | None":
     return carpeta, fecha
 
 
-def que_borrar(nombres: "list[str]", hoy: date, diarios: int = DIARIOS, mensuales: int = MENSUALES) -> "list[str]":
-    """Nombres a borrar: de `diarios/AAAA-MM-DD.*` se quedan las `diarios` fechas más nuevas y de
+def que_borrar(nombres: "list[str]", hoy: date, diarios: int = DIARIOS, mensuales: int = MENSUALES,
+               base: Base = TENS) -> "list[str]":
+    """Nombres a borrar de una base: de `diarios/AAAA-MM-DD.*` se quedan las `diarios` fechas más nuevas y de
     `mensuales/AAAA-MM.*` los `mensuales` meses más nuevos (el respaldo y su huella van juntos). Nunca devuelve
-    el de hoy, el del mes en curso ni un nombre que no calce con el formato."""
+    el de hoy, el del mes en curso ni un nombre que no calce con el formato (los de la otra base tampoco calzan, así
+    que ninguna le quita cupo a la otra)."""
     por_carpeta: "dict[str, dict[str, list[str]]]" = {"diarios": {}, "mensuales": {}}
     for nombre in nombres:
-        clave = _clave(nombre)
+        clave = _clave(nombre, base)
         if clave:
             por_carpeta[clave[0]].setdefault(clave[1], []).append(nombre)
     protegidas = {"diarios": hoy.isoformat(), "mensuales": hoy.isoformat()[:7]}
@@ -91,20 +130,76 @@ def que_borrar(nombres: "list[str]", hoy: date, diarios: int = DIARIOS, mensuale
 
 # --------------------------------------------------------------------------------------------- huella
 
-def huella() -> dict:
-    """Por tabla de `tens`: número de filas y sha256 de sus pk ordenados (uno por línea). Nunca valores de un
-    registro ni pk sueltos; las tablas de TABLAS_SOLO_CONTEO van solo con su conteo."""
-    tablas = {}
-    for modelo in apps.get_app_config("tens").get_models():
+def _modelos(alias: str) -> list:
+    aplicacion = CLINICA.aplicacion if alias == CLINICA.alias else TENS.aplicacion
+    return list(apps.get_app_config(aplicacion).get_models())
+
+
+def _sha256(lineas) -> str:
+    return hashlib.sha256("\n".join(str(x) for x in lineas).encode("utf-8")).hexdigest()
+
+
+def huella(alias: str = "default") -> dict:
+    """Por tabla de `tens` (o de `rce`, con su alias): número de filas y sha256 de sus pk ordenados (uno por línea).
+    Nunca valores de un registro ni pk sueltos; las tablas de TABLAS_SOLO_CONTEO van solo con su conteo.
+
+    En las hojas clínicas el pk es el número de fila y no dice nada de lo que hay en ella: llevan además `contenido`, el
+    sha256 de las `x_huella` (la huella con llave de cada fila, que cambia con cualquier celda). Las clínicas que quedan
+    fuera van en `aparte`, solo con su conteo y solo para informar."""
+    tablas, aparte = {}, {}
+    for modelo in _modelos(alias):
         tabla = modelo._meta.db_table
         if tabla in TABLAS_FUERA_DE_LA_HUELLA:
+            if alias == CLINICA.alias:
+                aparte[tabla] = modelo.objects.using(alias).count()
             continue
-        pks = sorted(modelo.objects.values_list("pk", flat=True))
+        if "x_huella" in {c.name for c in modelo._meta.fields}:
+            # De una sola consulta, para que pk y contenido sean del mismo momento.
+            filas = sorted(modelo.objects.using(alias).values_list("pk", "x_huella"))
+            tablas[tabla] = {"filas": len(filas), "sha256": _sha256(pk for pk, _ in filas),
+                             "contenido": _sha256(f"{pk}:{h}" for pk, h in filas)}
+            continue
+        pks = sorted(modelo.objects.using(alias).values_list("pk", flat=True))
         entrada = {"filas": len(pks)}
         if tabla not in TABLAS_SOLO_CONTEO:
-            entrada["sha256"] = hashlib.sha256("\n".join(str(pk) for pk in pks).encode("utf-8")).hexdigest()
+            entrada["sha256"] = _sha256(pks)
         tablas[tabla] = entrada
-    return {"version": 1, "tablas": tablas}
+    return {"version": 1, "tablas": tablas, **({"aparte": aparte} if aparte else {})}
+
+
+def _sin_contenido(h: dict) -> dict:
+    """Lo que tiene que ser igual antes y después del volcado: las filas que hay, no lo que dicen."""
+    return {t: {k: v for k, v in datos.items() if k != "contenido"} for t, datos in h["tablas"].items()}
+
+
+def _huella_del_volcado(antes: dict, despues: dict) -> dict:
+    """La de antes, sin el contenido de las tablas corregidas entre medio: una corrección simultánea no hace fallar el
+    respaldo, pero tampoco se promete un contenido que el volcado quizá no trae."""
+    tablas = {t: {**datos, "contenido": CONTENIDO_EN_MOVIMIENTO}
+              if datos.get("contenido") != despues["tablas"][t].get("contenido") else datos
+              for t, datos in antes["tablas"].items()}
+    return {**antes, "tablas": tablas}
+
+
+def comparar(guardada: dict, ahora: dict) -> "tuple[list[str], list[str]]":
+    """(diferencias, avisos) entre la huella que subió con un respaldo y la de la base restaurada. Los avisos son lo que
+    no se puede exigir: las tablas `aparte` y el contenido que cambió durante el volcado."""
+    diferencias, avisos = [], []
+    for tabla in sorted(set(guardada["tablas"]) | set(ahora["tablas"])):
+        antes, despues = guardada["tablas"].get(tabla), ahora["tablas"].get(tabla)
+        if antes is None or despues is None:
+            diferencias.append(f"{tabla} (falta en {'el respaldo' if antes is None else 'la base'})")
+            continue
+        if antes.get("contenido") == CONTENIDO_EN_MOVIMIENTO:
+            avisos.append(f"{tabla}: su contenido cambió durante el volcado; se comparan solo las filas.")
+            despues = {**despues, "contenido": CONTENIDO_EN_MOVIMIENTO}
+        distintos = sorted(k for k in set(antes) | set(despues) if antes.get(k) != despues.get(k))
+        if distintos:
+            diferencias.append(f"{tabla} ({', '.join(distintos)})")
+    for tabla, filas in sorted(guardada.get("aparte", {}).items()):
+        avisos.append(f"{tabla}: {filas} al respaldar, {ahora.get('aparte', {}).get(tabla, 'ninguna')} ahora "
+                      "(crece sola: solo informa).")
+    return diferencias, avisos
 
 
 def huella_json(h: dict) -> str:
@@ -127,9 +222,10 @@ def _entorno() -> dict:
 
 
 def _sin_secretos(texto: str) -> str:
-    clave = str(settings.DATABASES["default"].get("PASSWORD") or "")
-    if clave:
-        texto = texto.replace(clave, "***")
+    for ajustes in settings.DATABASES.values():
+        clave = str(ajustes.get("PASSWORD") or "")
+        if clave:
+            texto = texto.replace(clave, "***")
     return texto.strip()[-400:]
 
 
@@ -150,41 +246,46 @@ def _ejecutar(args: "list[str]", que: str, stdout=None) -> str:
 
 # --------------------------------------------------------------------------------------------- volcado
 
-def _motor() -> str:
-    if connection.vendor in ("mysql", "sqlite"):
-        return connection.vendor
-    raise FallaRespaldo(f"El respaldo no sabe volcar una base {connection.vendor}.")
+def _motor(alias: str) -> str:
+    motor = connections[alias].vendor
+    if motor in ("mysql", "sqlite"):
+        return motor
+    raise FallaRespaldo(f"El respaldo no sabe volcar una base {motor}.")
 
 
-def _revisar_mycnf() -> Path:
-    mycnf = _ruta("KAPTUS_RESPALDO_MYCNF")
+def _revisar_mycnf(base: Base) -> Path:
+    """El archivo de opciones de esa base. La clínica puede tener otro usuario de MariaDB y por eso otro archivo; sin
+    KAPTUS_RESPALDO_MYCNF_RCE se usa el de siempre (sirve si ese usuario también lee la clínica; si no, falla)."""
+    ajuste = base.ajuste_mycnf if getattr(settings, base.ajuste_mycnf) else TENS.ajuste_mycnf
+    mycnf = _ruta(ajuste)
     try:
         modo = mycnf.stat().st_mode
     except OSError:
-        raise FallaRespaldo(f"Falta el archivo de opciones de MariaDB {mycnf} (KAPTUS_RESPALDO_MYCNF).") from None
+        raise FallaRespaldo(f"Falta el archivo de opciones de MariaDB {mycnf} ({ajuste}).") from None
     if not stat.S_ISREG(modo):
-        raise FallaRespaldo(f"{mycnf} (KAPTUS_RESPALDO_MYCNF) no es un archivo.")
+        raise FallaRespaldo(f"{mycnf} ({ajuste}) no es un archivo.")
     if stat.S_IMODE(modo) & 0o077:
-        raise FallaRespaldo(f"{mycnf} (KAPTUS_RESPALDO_MYCNF) debe tener permisos 600: otros pueden leerlo.")
+        raise FallaRespaldo(f"{mycnf} ({ajuste}) debe tener permisos 600: otros pueden leerlo.")
     return mycnf
 
 
-def _volcar_mysql(destino: Path) -> None:
-    mycnf = _revisar_mycnf()
-    nombre = str(settings.DATABASES["default"]["NAME"])
+def _volcar_mysql(destino: Path, base: Base) -> None:
+    mycnf = _revisar_mycnf(base)
+    nombre = str(settings.DATABASES[base.alias]["NAME"])
     args = [_programa("KAPTUS_RESPALDO_VOLCADO"), f"--defaults-extra-file={mycnf}", "--single-transaction",
             "--routines", "--default-character-set=utf8mb4", nombre]
     with open(destino, "wb") as salida:
         _ejecutar(args, "El volcado (mariadb-dump)", stdout=salida)
 
 
-def _volcar_sqlite(destino: Path) -> None:
+def _volcar_sqlite(destino: Path, alias: str = "default") -> None:
     """Alternativa B: vuelca la base como SQL (iterdump) dentro de una transacción, para leer una foto consistente."""
+    conexion = connections[alias]
     try:
-        with transaction.atomic():
-            connection.ensure_connection()
+        with transaction.atomic(using=alias):
+            conexion.ensure_connection()
             with open(destino, "w", encoding="utf-8") as salida:
-                for linea in connection.connection.iterdump():
+                for linea in conexion.connection.iterdump():
                     salida.write(linea + "\n")
     except (sqlite3.Error, OSError) as e:
         raise FallaRespaldo(f"El volcado de SQLite falló: {e}") from None
@@ -206,9 +307,13 @@ def _comprobar_volcado(ruta: Path, motor: str) -> None:
         raise FallaRespaldo(f"El volcado no termina con «{marca}» (quedó cortado): no se sube ni se rota nada.")
 
 
-def _comprobar_tablas(ruta: Path, h: dict) -> None:
-    """Cada tabla de la huella debe tener su CREATE TABLE en el volcado (un `.my.cnf` que apunta a otra base o a
-    una vacía también termina con la marca de fin)."""
+def _tablas_en_la_base(alias: str) -> "set[str]":
+    return set(connections[alias].introspection.table_names())
+
+
+def _comprobar_tablas(ruta: Path, base: Base) -> None:
+    """Cada tabla de la aplicación (también las que no van en la huella) debe tener su CREATE TABLE en el volcado (un
+    `.my.cnf` que apunta a otra base o a una vacía también termina con la marca de fin)."""
     creadas = set()
     patron = re.compile(r'CREATE TABLE (?:IF NOT EXISTS )?[`"]?([^`"\s(]+)')
     with open(ruta, encoding="utf-8", errors="replace") as f:
@@ -217,26 +322,44 @@ def _comprobar_tablas(ruta: Path, h: dict) -> None:
                 m = patron.match(linea)
                 if m:
                     creadas.add(m.group(1))
-    faltan = sorted(set(h.get("tablas", {})) - creadas)
+    faltan = sorted({m._meta.db_table for m in _modelos(base.alias)} - creadas)
     if faltan:
         raise FallaRespaldo(f"El volcado no trae CREATE TABLE de {', '.join(faltan)}: ¿el .my.cnf apunta a otra base? "
                             "No se sube ni se rota nada.")
 
 
-def _volcar_consistente(destino: Path) -> dict:
+def _reabrir(alias: str) -> None:
+    """Cierra la conexión que quedó ociosa mientras corría un programa; la consulta que sigue abre otra. Si no, un
+    wait_timeout corto del hosting la corta y un respaldo bueno sale informado como falla."""
+    conexion = connections[alias]
+    if not conexion.in_atomic_block:
+        conexion.close()
+
+
+def _volcar_consistente(destino: Path, base: Base) -> dict:
     """Vuelca y devuelve la huella de la base, que debe ser la misma antes y después del volcado; si la base
     cambió entre medio (alguien sincronizó), reintenta hasta INTENTOS_VOLCADO veces."""
-    motor = _motor()
+    motor = _motor(base.alias)
+    _reabrir(base.alias)   # pudo quedar ociosa mientras se subía la otra base
+    tablas = _tablas_en_la_base(base.alias)
+    if not tablas:
+        raise FallaRespaldo(f"La base no tiene tablas: falta `manage.py migrate --database {base.alias}`, o se vació.")
+    faltan = sorted({m._meta.db_table for m in _modelos(base.alias)} - tablas)
+    if faltan:
+        raise FallaRespaldo(f"A la base le faltan tablas ({', '.join(faltan)}): falta "
+                            f"`manage.py migrate --database {base.alias}`, o se borraron.")
     for _ in range(INTENTOS_VOLCADO):
-        antes = huella()
+        antes = huella(base.alias)
         if motor == "mysql":
-            _volcar_mysql(destino)
+            _volcar_mysql(destino, base)
         else:
-            _volcar_sqlite(destino)
+            _volcar_sqlite(destino, base.alias)
         _comprobar_volcado(destino, motor)
-        if huella() == antes:
-            _comprobar_tablas(destino, antes)
-            return antes
+        _reabrir(base.alias)
+        despues = huella(base.alias)
+        if _sin_contenido(despues) == _sin_contenido(antes):
+            _comprobar_tablas(destino, base)
+            return _huella_del_volcado(antes, despues)
     raise FallaRespaldo(f"La base cambió durante el volcado en {INTENTOS_VOLCADO} intentos seguidos: la huella "
                         "no calzaría con el respaldo. Reintenta más tarde.")
 
@@ -354,16 +477,15 @@ def _carpeta_privada(ruta: Path) -> Path:
     return ruta
 
 
-def respaldar(ahora: datetime, solo_local: bool = False) -> dict:
-    """Respaldo completo (o solo local, para antes de un despliegue). Devuelve un resumen sin datos; cualquier
-    falla levanta FallaRespaldo antes de subir o rotar lo que no corresponde."""
+def respaldar(ahora: datetime, solo_local: bool = False) -> "list[dict]":
+    """Respaldo completo (o solo local, para antes de un despliegue) de cada base. Devuelve un resumen por base, sin
+    datos. Lo que es común (remoto, llave, candado) falla antes de empezar; lo de una base no detiene a la otra, pero
+    al final levanta FallaRespaldo, con las que sí quedaron en `hechos`. Nunca sube ni rota lo que no corresponde."""
     local = ahora.astimezone(ZoneInfo(settings.KAPTUS_ZONA))
     hoy = local.date()
     if not solo_local and not str(settings.KAPTUS_RESPALDO_REMOTO).strip():
         raise FallaRespaldo("Falta KAPTUS_RESPALDO_REMOTO (p. ej. drive-kaptus:kaptus-respaldos) en el .env.")
     destinatario = _revisar_destinatario()
-    if _motor() == "mysql":
-        _revisar_mycnf()
 
     carpeta_tmp = _carpeta_privada(_ruta("KAPTUS_RESPALDO_TMP"))
     candado = os.open(carpeta_tmp / CANDADO, os.O_WRONLY | os.O_CREAT, 0o600)
@@ -373,9 +495,25 @@ def respaldar(ahora: datetime, solo_local: bool = False) -> dict:
         except OSError:
             raise FallaRespaldo("Hay otro respaldo en curso (candado tomado): no se corre otro a la vez.") from None
         _borrar_restos(carpeta_tmp)
-        return _respaldar_con_candado(ahora, local, hoy, solo_local, destinatario, carpeta_tmp)
+        hechos, fallas = [], []
+        for base in bases():
+            try:
+                hechos.append(_respaldar_base(base, ahora, local, hoy, solo_local, destinatario, carpeta_tmp))
+            except FallaRespaldo as e:
+                fallas.append(f"{base.nombre}: {e}")
+            except Exception as e:  # cualquier otra cosa tampoco puede dejar a la otra base sin respaldo
+                fallas.append(f"{base.nombre}: {_tipo_de_error(e)}")
+        if fallas:
+            raise FallaRespaldo(" | ".join(fallas), hechos)
+        return hechos
     finally:
         os.close(candado)  # cierra y suelta el candado
+
+
+def _tipo_de_error(e: Exception) -> str:
+    """Solo el tipo y, si lo trae, el código del motor: el mensaje de la base puede citar un dato o una credencial."""
+    codigo = e.args[0] if e.args and isinstance(e.args[0], int) else ""
+    return f"error inesperado {type(e).__name__} {codigo}".strip() + "."
 
 
 def _borrar_restos(carpeta: Path) -> None:
@@ -388,13 +526,13 @@ def _borrar_restos(carpeta: Path) -> None:
             resto.unlink(missing_ok=True)
 
 
-def _respaldar_con_candado(ahora, local, hoy, solo_local, destinatario, carpeta_tmp) -> dict:
+def _respaldar_base(base: Base, ahora, local, hoy, solo_local, destinatario, carpeta_tmp) -> dict:
     trabajo = Path(tempfile.mkdtemp(prefix="respaldo-", dir=carpeta_tmp))
     try:
         sql, comprimido, cifrado, archivo_huella = (trabajo / n for n in
                                                     ("volcado.sql", "volcado.sql.gz", "volcado.sql.gz.age", "huella.json"))
         os.close(os.open(sql, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
-        h = _volcar_consistente(sql)
+        h = _volcar_consistente(sql, base)
         os.close(os.open(comprimido, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
         _comprimir(sql, comprimido)
         _cifrar(comprimido, cifrado, destinatario)
@@ -403,28 +541,33 @@ def _respaldar_con_candado(ahora, local, hoy, solo_local, destinatario, carpeta_
 
         if solo_local:
             carpeta = _carpeta_privada(_ruta("KAPTUS_RESPALDO_PREDEPLOY"))
-            sello = local.strftime("%Y-%m-%d_%H%M%S")
+            sello = base.antepone + local.strftime("%Y-%m-%d_%H%M%S")
             destino = carpeta / f"{sello}.sql.gz.age"
             shutil.move(str(cifrado), destino)
             os.chmod(destino, 0o600)
             shutil.move(str(archivo_huella), carpeta / f"{sello}.huella.json")
             return {"archivo": str(destino), "bytes": bytes_cifrados}
 
-        diario = f"diarios/{hoy.isoformat()}"
+        diario = f"{base.carpeta}diarios/{base.antepone}{hoy.isoformat()}"
         _subir(cifrado, diario + ".sql.gz.age")
         _subir(archivo_huella, diario + ".huella.json")
         subidos = [diario + ".sql.gz.age", diario + ".huella.json"]
         nombres = _listar()
-        mensual = f"mensuales/{hoy.isoformat()[:7]}"
+        mensual = f"{base.carpeta}mensuales/{base.antepone}{hoy.isoformat()[:7]}"
         sube_mensual = hoy.day == 1 or mensual + ".sql.gz.age" not in nombres
         if sube_mensual:
             _subir(cifrado, mensual + ".sql.gz.age")
             _subir(archivo_huella, mensual + ".huella.json")
             subidos += [mensual + ".sql.gz.age", mensual + ".huella.json"]
-        borrar = que_borrar(sorted(set(nombres) | set(subidos)), hoy)
+        borrar = que_borrar(sorted(set(nombres) | set(subidos)), hoy, base=base)
         for nombre in borrar:
             _rclone("deletefile", _remoto(nombre), que=f"La rotación de {nombre} (rclone deletefile)")
-        config.poner_prop("RESPALDO_EN", iso(ahora))
+        _reabrir("default")
+        try:
+            config.poner_prop(base.propiedad, iso(ahora))
+        except ErrorDeBase as e:
+            raise FallaRespaldo(f"el respaldo sí quedó subido ({diario}.sql.gz.age), pero no se pudo anotar su hora, y "
+                                f"/salud lo dará por viejo: {_tipo_de_error(e)}") from None
         return {"archivo": diario + ".sql.gz.age", "bytes": bytes_cifrados, "mensual": sube_mensual,
                 "borrados": len(borrar)}
     finally:

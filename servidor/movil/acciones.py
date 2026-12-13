@@ -311,6 +311,10 @@ def egreso_rce(correo, cama, pid, destino, ahora: datetime) -> dict:
     pid_t = js.texto(js.o(pid, ""))
     if n is None or not _PID.match(pid_t):
         return {"ok": False, "error": "SIN_VINCULO"}
+    if enlace.espera_algo_de(pid_t, n):   # después del alta el RCE lo rechazaría: primero lo suyo, en esta transacción
+        enlace.reenviar_al_rce([], ahora)
+        if enlace.espera_algo_de(pid_t, n):
+            return {"ok": False, "error": "OCUPADO_REINTENTAR"}   # la app deja el alta en su cola y reintenta
     cuerpo = {"autor": dotacion.correo_normal(correo), "cama": n, "pid": pid_t, "destino": _t(destino, 60)}
     resp = enlace.egreso_kaptus(_con_firma(cuerpo, correo), ahora)
     error = _respuesta_rce(resp)

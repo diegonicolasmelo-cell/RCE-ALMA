@@ -183,8 +183,8 @@ def test_referencia_guardar_leer_actualizar_y_purgar(pedir, leer, dotacion):
     assert pedir({"accion": "purgarReferencia", "episodioIds": ["ep-1", "ep-1", "no-esta"]},
                  token=LLAVE_ESTACION) == {"ok": True, "purgadas": 1}
     assert [x["episodioId"] for x in leer(token=LLAVE_ESTACION, recurso="referencia")["referencias"]] == ["ep-2"]
-    assert [a[1:] for a in auditoria()] == [("referencia_guardada", "2"), ("referencia_guardada", "1"),
-                                            ("referencia_purgada", "1")]
+    assert [a[1:] for a in auditoria()] == [("referencia_guardada", "2 · ids: ep-1,ep-2"), ("referencia_guardada", "1 · ids: ep-1"),
+                                            ("referencia_purgada", "1 · ids: ep-1,no-esta")]
 
 
 @con_bases

@@ -146,10 +146,27 @@ class PendienteRce(models.Model):
     id_item = models.CharField(max_length=200, unique=True)
     creado = models.CharField(max_length=40)
     json = models.TextField()
+    # Quién lo subió y si lo respaldaba su sesión (rce.logica.autoria): puede entregarlo al RCE la petición de otra persona.
+    subio = models.CharField(max_length=254, null=True)
+    con_sesion = models.BooleanField(null=True)
 
     class Meta:
         db_table = "rce_x_pendiente_rce"
         ordering = ["id"]
+
+
+class EgresoAplicado(models.Model):
+    """Un EGRESO del lote del celular que ya dio el alta, anotado en su misma transacción. KAPTUS_EVENTOS no guarda los
+    egresos (como en Diego), así que sin esto un reenvío no se reconoce y repetiría un alta que Coordinación deshizo.
+    Lleva la hora porque la app reusa el id (`alta-<episodio>`), y el episodio para saber si después lo desegresaron."""
+    id_item = models.CharField(max_length=64)
+    hora_toma = models.CharField(max_length=16)
+    patient_id = models.CharField(max_length=200)
+    en = models.DateTimeField()
+
+    class Meta:
+        db_table = "rce_x_egreso_aplicado"
+        constraints = [models.UniqueConstraint(fields=["id_item", "hora_toma"], name="rce_egreso_id_hora")]
 
 
 class TareaEspejo(models.Model):

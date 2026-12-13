@@ -7,14 +7,19 @@ modo, anulación y corrección, egreso) en el MISMO orden; y las lecturas `kaptu
 
 Orden de los pasos (como en Diego):
 1. ids ya guardados (`vistos`): un reenvío confirma y no reescribe ni repite efectos; `relleno` tampoco tiene efectos.
-2. TRASLADO primero, fuera del candado del lote (mover la cama toma el suyo).
+2. TRASLADO primero.
 3. Equipos de la sala: por cama, la lista más reciente del lote.
 4. FILTRO y RONDA, por hora de toma; un error no tumba el lote.
-5. El lote bajo candado, en orden de llegada (en Django: una transacción; si no se obtiene → OCUPADO).
-6. Las altas (EGRESO) al final, fuera del candado.
+5. El lote, en orden de llegada.
+6. Las altas (EGRESO) al final.
 
 Diferencias deliberadas (documentadas en las pruebas):
-- El lote bajo candado es una transacción: si algo revienta adentro no queda escrito a medias (Diego sí).
+- Los seis pasos y la línea KAPTUS_ENLACE van en UNA transacción bajo un solo candado (`rce.logica.indivisible`): si algo
+  revienta, o si la bitácora no se puede escribir, no queda nada y el lote entero espera en la cola del servidor (se
+  reenvía por id, sin repetir). Diego toma y suelta su candado en cada paso y puede quedar a medias.
+- Un egreso que ya dio el alta queda anotado (`EgresoAplicado`, id y hora) y su reenvío se confirma sin repetirla. Si
+  Coordinación lo deshizo después, o la hora es anterior al último desegreso del episodio, se rechaza EGRESO_DESHECHO.
+- Un ítem que hace lanzar al lote se aparta (ERROR_INTERNO) si con lo demás el lote entra (`entregar`).
 - Recortes de texto por unidades UTF-16 como `slice` de JS, pero sin dejar medio carácter (un sustituto suelto).
 - El error inesperado de un alta se audita con el tipo de la excepción, no con su mensaje (podría traer datos).
 
@@ -27,11 +32,13 @@ import re
 import unicodedata
 from datetime import date, datetime
 
-from django.db import transaction
+from django.db import (InterfaceError, InternalError, NotSupportedError, OperationalError, ProgrammingError,
+                       transaction)
+from django.db.models import Q
 
 from rce.enrutador import ALIAS
 
-from . import auditoria, candado, config, fechas, js, repo
+from . import autoria, candado, config, fechas, indivisible, js, repo
 from .equipos import eq_clave  # noqa: F401 — la única copia de _eqClave; se usa aquí y se reexporta
 
 registro_log = logging.getLogger("rce")
@@ -297,12 +304,6 @@ def _filas_donde(hoja: str, columna: str, valor) -> list:
 
 def _buscar_cama(id_cama) -> dict:
     return repo.buscar("CAMAS_ESTADO", "ID_CAMA", id_cama) or {}
-
-
-def _auditar(ahora, firma, accion, resumen) -> None:
-    """_pulseAuditar (svc_pulse.gs:199)."""
-    auditoria.auditar(ahora, email="pulse", firma=firma or "", accion=accion, entidad="PULSE", id_entidad="",
-                      patient_id="", resumen=_cortar(js.texto(resumen or ""), 300))
 
 
 # ---------------------------------------------------------------------------
@@ -609,7 +610,7 @@ def aplicar_equipos(id_cama, lista, firma, *, ahora) -> dict:
     for q in lista[:8]:
         v = por_clave.get(eq_clave(_campo(q, "equipo")))
         if not v:
-            avisos.append("«" + _t(_campo(q, "equipo")) + "» no está en el inventario del RCE")
+            avisos.append("«" + _t(_campo(q, "equipo")) + "»" + autoria.FUERA_DEL_INVENTARIO)
             continue
         quiero.append({"v": v, "enUso": js.verdad(_campo(q, "enUso"))})
 
@@ -668,7 +669,88 @@ def desde_servidor(items, *, ahora: datetime) -> dict:
         return {"ok": False, "error": "DEMASIADOS"}
     if not lista:
         return {"ok": True, "recibidos": [], "rechazados": [], "enlace": "listo"}
+    try:
+        return indivisible.todo_o_nada(lambda: _lote(lista, ahora=ahora), espera_s=ESPERA_CANDADO_S)
+    except candado.Ocupado:
+        return {"ok": False, "error": "OCUPADO"}
 
+
+# Un valor que la columna no acepta (1264, 1265, 1292, 1366, 1406) es del ítem; cualquier otro error de éstos, del servidor.
+_ERRORES_DE_LA_BASE = (OperationalError, ProgrammingError, InterfaceError, InternalError, NotSupportedError)
+_CODIGOS_DE_VALOR = (1264, 1265, 1292, 1366, 1406)
+MAX_APARTADOS = 20
+MAX_APARTADOS_DENTRO = 2   # dentro de otra escritura (el alta directa) todos los ensayos son bajo un mismo candado
+
+
+class _Ensayo(Exception):
+    """Deshace un lote que se corrió solo para ver si lanza."""
+
+
+def _es_del_item(e: Exception) -> bool:
+    if isinstance(e, (indivisible.BitacoraFallo, candado.Ocupado)):
+        return False
+    return not isinstance(e, _ERRORES_DE_LA_BASE) or bool(e.args and e.args[0] in _CODIGOS_DE_VALOR)
+
+
+def _revienta(lista: list, *, ahora: datetime) -> bool:
+    def hacer():
+        _lote(lista, ahora=ahora)
+        raise _Ensayo
+    try:
+        indivisible.todo_o_nada(hacer, espera_s=ESPERA_CANDADO_S)
+    except _Ensayo:
+        return False
+    except Exception as e:  # noqa: BLE001
+        if not _es_del_item(e):
+            raise
+        return True
+    return False
+
+
+def _culpable(lista: list, *, ahora: datetime) -> dict:
+    """Un ítem que hace lanzar a `lista`, partiéndola por la mitad (8 ensayos para 200 ítems)."""
+    while len(lista) > 1:
+        mitad = len(lista) // 2
+        lista = lista[:mitad] if _revienta(lista[:mitad], ahora=ahora) else lista[mitad:]
+    return lista[0]
+
+
+def entregar(items: list, *, ahora: datetime) -> dict:
+    """`desde_servidor`, sin que un ítem que lo hace lanzar trabe a los demás: se busca cuál es, se entrega el resto
+    entero (en un solo lote: el orden entre traslados, controles y altas importa) y el malo vuelve como rechazado con
+    ERROR_INTERNO. Solo se aparta si algo de lo demás sí entró: si no entra nada, el problema puede ser del servidor y
+    todo sigue esperando. Lo apartado no se pierde: está en las hojas MOVIL_* del celular."""
+    try:
+        return desde_servidor(items, ahora=ahora)
+    except Exception as e:  # noqa: BLE001
+        if not _es_del_item(e):
+            raise
+        original = e
+    van, malos = list(items), []
+    tope = MAX_APARTADOS_DENTRO if indivisible.abierta() else MAX_APARTADOS
+    while len(van) > 1 and len(malos) < tope:
+        malo = _culpable(van, ahora=ahora)
+        malos.append(malo)
+        van = [x for x in van if x is not malo]
+        try:
+            r = desde_servidor(van, ahora=ahora)
+        except Exception as e:  # noqa: BLE001
+            if not _es_del_item(e):
+                raise
+            continue
+        if not isinstance(r, dict) or not r.get("ok"):
+            return r
+        if not r["recibidos"]:
+            break
+        for m in malos:
+            if _revienta([m], ahora=ahora):   # uno que solo falla acompañado no se condena: sigue esperando
+                registro_log.error("Kaptus: ítem apartado del lote (%s)", type(original).__name__)
+                r["rechazados"].append({"id": _t(_campo(m, "id")), "motivo": "ERROR_INTERNO"})
+        return r
+    raise original
+
+
+def _lote(lista: list, *, ahora: datetime) -> dict:
     ahora_ts = fechas.ts(ahora)
     n_camas = js.entero(config.valor("NUM_CAMAS", "18")) or 18
     firmas = firmas_por_correo()
@@ -698,6 +780,12 @@ def desde_servidor(items, *, ahora: datetime) -> dict:
 
     # 1. Cambios de cama primero: los controles que vienen detrás ya traen la cama nueva.
     ya_movidos = {}
+    efectos = []   # lo que movió algo antes del paso 5: queda en la bitácora aunque el ítem se rechace después
+
+    def anotar_efecto(it, tipo, cama, pid):
+        efectos.append({"id": _t(_campo(it, "id")), "tipo": tipo, "cama": cama, "pid": pid, "firma": firma_de(it, firmas),
+                        "autor": _campo(it, "autor"), "sube": autoria.sube_de(it)})
+
     for it in lista:
         if not js.verdad(it) or not es_evento(it, "TRASLADO"):
             continue
@@ -708,6 +796,9 @@ def desde_servidor(items, *, ahora: datetime) -> dict:
         r = aplicar_traslado(it, n_camas, firmas, ahora=ahora)
         if not r["ok"]:
             rechazados.append({"id": id_, "motivo": r["motivo"]})
+        elif not r.get("yaEstaba"):
+            hasta = str(num_cama(_obj(_campo(it, "datos")).get("hasta")))
+            anotar_efecto(it, "TRASLADO", hasta, _celda(_buscar_cama(hasta), "PATIENT_ID"))
         ya_movidos[id_] = r
 
     # 2. Equipos de la sala: por cama, la lista MÁS RECIENTE del lote.
@@ -729,14 +820,17 @@ def desde_servidor(items, *, ahora: datetime) -> dict:
                 c = js.entero(d.get("ID_CAMA", ""))
         clave = _num_txt(c)
         if clave not in ult_equipos or not js.menor(ts, ult_equipos[clave]["ts"]):
-            ult_equipos[clave] = {"ts": ts, "equipos": equipos_it, "autor": _campo(it, "autor")}
-    avisos_equipos = []
+            ult_equipos[clave] = {"ts": ts, "equipos": equipos_it, "autor": _campo(it, "autor"), "it": it}
+    avisos_equipos, avisos_bitacora = [], []
     for c in js.claves(ult_equipos):
-        if not config.es_verdadero(_buscar_cama(c).get("OCUPADA")):
+        cama_est = _buscar_cama(c)
+        if not config.es_verdadero(cama_est.get("OCUPADA")):
             continue
         u = ult_equipos[c]
+        anotar_efecto(u["it"], "EQUIPOS", c, _celda(cama_est, "PATIENT_ID"))
         rr = aplicar_equipos(c, u["equipos"], firma_de(u, firmas), ahora=ahora)  # sin `firma`: solo el correo
         avisos_equipos += ["Cama " + c + ": " + a for a in rr.get("avisos") or []]
+        avisos_bitacora += ["Cama " + c + ": " + autoria.aviso_de_equipo(a) for a in rr.get("avisos") or []]
 
     # 3. Ronda y filtros, por hora de toma (manda la última edición).
     rondas = sorted((it for it in lista if con_efecto(it) and es_evento(it, "FILTRO", "RONDA")),
@@ -752,6 +846,7 @@ def desde_servidor(items, *, ahora: datetime) -> dict:
             cama_est, c = d, js.texto(d.get("ID_CAMA", ""))
         if not config.es_verdadero(cama_est.get("OCUPADA")):
             continue
+        anotar_efecto(it, _arriba(_t(_campo(it, "evento"))), c, _celda(cama_est, "PATIENT_ID"))
         ctx = {"firma": firma_de(it, firmas), "email": ""}
         datos = _obj(_campo(it, "datos"))
         try:  # una cama de prueba o un dato raro no puede tumbar el lote entero
@@ -780,27 +875,38 @@ def desde_servidor(items, *, ahora: datetime) -> dict:
                                                    "pid": _celda(f, "PATIENT_ID"), "datos": d,
                                                    "firma": _celda(f, "FIRMA"), "en": _celda(f, "RECIBIDO_EN")})
 
-    # 5. El lote, bajo candado y en orden de llegada.
-    altas = []
-    try:
-        with candado.bajo_candado(CANDADO, ESPERA_CANDADO_S):
-            for it in lista:
-                _uno(it, ahora=ahora, ahora_ts=ahora_ts, n_camas=n_camas, firmas=firmas, vistos=vistos,
-                     ya_movidos=ya_movidos, marcas=marcas, altas=altas, recibidos=recibidos, rechazados=rechazados)
-    except candado.Ocupado:
-        return {"ok": False, "error": "OCUPADO"}
+    # 5. El lote, en orden de llegada.
+    altas, hechos = [], []
+    with candado.bajo_candado(CANDADO, ESPERA_CANDADO_S):
+        for it in lista:
+            _uno(it, ahora=ahora, ahora_ts=ahora_ts, n_camas=n_camas, firmas=firmas, vistos=vistos,
+                 ya_movidos=ya_movidos, marcas=marcas, altas=altas, recibidos=recibidos, rechazados=rechazados, hechos=hechos)
+
+    anotados = {h["id"] for h in hechos}
+    hechos += [e for e in efectos if e["id"] not in anotados]
 
     # 6. El alta oficial de cada egreso del celular, solo si la cama SIGUE con ese mismo episodio.
     for a in altas:
         _alta(a, ahora=ahora)
-    _auditar(ahora, "KAPTUS", "KAPTUS_ENLACE", f"{len(recibidos)} recibidos, {len(rechazados)} rechazados"
-             + (" · equipos: " + " | ".join(avisos_equipos) if avisos_equipos else ""))
+    autores = {(autoria.correo(_campo(it, "autor")), autoria.sube_de(it)) for it in lista}
+    autor, sube = autores.pop() if len(autores) == 1 else (autoria.VARIOS, None)
+    autoria.anotar_grupos(ahora, "KAPTUS_ENLACE", "KAPTUS_REGISTROS",
+                          f"{len(recibidos)} recibidos, {len(rechazados)} rechazados"
+                          + (" · equipos: " + " | ".join(avisos_bitacora) if avisos_bitacora else ""), hechos,
+                          autor=autor, sube=sube)
     return {"ok": True, "recibidos": recibidos, "rechazados": rechazados, "avisosEquipos": avisos_equipos}
 
 
-def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, altas, recibidos, rechazados):
-    """Un ítem del lote (el cuerpo del forEach bajo `_pulseConLock`)."""
+def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, altas, recibidos, rechazados, hechos):
+    """Un ítem del lote (el cuerpo del forEach bajo `_pulseConLock`). `hechos`: lo que cambió algo, para la bitácora."""
     id_ = _t(_campo(it, "id"))
+    if _campo(it, "tipo") == "EVENTO" and _arriba(_t(_campo(it, "evento"))) == "EGRESO" and _RE_ID.fullmatch(id_) \
+            and (aplicado := _egreso_aplicado(id_, _t(_campo(it, "horaToma")))):   # ya dio el alta: no se repite
+        if _ultimo_desegreso(aplicado.patient_id) >= fechas.ahora_ts(aplicado.en):
+            rechazados.append({"id": id_, "motivo": "EGRESO_DESHECHO"})
+        else:
+            recibidos.append(id_)
+        return
     if id_ in ya_movidos and not ya_movidos[id_]["ok"]:
         return
     if id_ in vistos:  # lo ya guardado NO se reescribe: un reenvío confirma y nada más
@@ -845,6 +951,8 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
     id_cama = _num_txt(cama)
     datos = _campo(it, "datos")
     tipo = _campo(it, "tipo")
+    hecho = {"id": id_, "tipo": "CONTROL", "cama": id_cama, "pid": pid, "firma": firma, "autor": _campo(it, "autor"),
+             "sube": autoria.sube_de(it)}
     if tipo == "CONTROL":
         repo.upsert("KAPTUS_CONTROLES", "ID_CONTROL", {
             "ID_CONTROL": id_, "ID_CAMA": id_cama, "PATIENT_ID": pid,
@@ -862,10 +970,14 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
             return no("EVENTO_DESCONOCIDO")
         if cod == "EGRESO":  # no se guarda como evento: el RCE da el alta oficial al soltar el candado
             if not js.verdad(_campo(it, "relleno")):
+                if _ultimo_desegreso(pid)[:16] >= ts[:16]:
+                    return no("EGRESO_DESHECHO")
                 altas.append({"id": id_, "cama": id_cama, "pid": pid, "datos": _obj(datos), "firma": firma,
-                              "turno": t["TURNO"]})
+                              "turno": t["TURNO"], "hora": ts, "hecho": {**hecho, "tipo": cod}})
+                hechos.append({**hecho, "tipo": cod})
             recibidos.append(id_)
             return
+        hecho["tipo"] = cod
         marca = cod in ("ANULACION", "CORRECCION")
         if marca:  # solo dentro del MISMO episodio (28-nov-2026)
             objetivo = _t(_obj(datos).get("anula" if cod == "ANULACION" else "corrige"))
@@ -900,10 +1012,29 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
                 aplicar_correccion(id_, js.texto(c["datos"]["en"]), _t(c["datos"].get("motivo")), c["firma"])
     else:
         return no("TIPO_INVALIDO")
+    hechos.append(hecho)
     recibidos.append(id_)
 
 
+def _egreso_aplicado(id_: str, hora: str):
+    from rce.models import EgresoAplicado
+    return EgresoAplicado.objects.using(ALIAS).filter(id_item=id_, hora_toma=hora[:16]).first()
+
+
+def _ultimo_desegreso(pid: str) -> str:
+    """Cuándo Coordinación deshizo por última vez el egreso de este episodio («yyyy-MM-dd HH:mm:ss»), o "".
+
+    Un egreso del celular con hora anterior (o del mismo minuto: no se distinguen) es de antes de deshacerlo, aunque
+    venga con la hora corregida o el alta haya entrado por otra vía: se rechaza EGRESO_DESHECHO, sin dar el alta ni
+    confirmarla. Sale de AUDIT_LOG, que se escribe en la misma transacción que el desegreso."""
+    filas = repo.leer_columnas("AUDIT_LOG", ["TIMESTAMP"], filtro=Q(ACCION="DESEGRESO", PATIENT_ID=pid))
+    return max((t for t in (js.texto(c["TIMESTAMP"]) for _, c in filas) if _RE_TS.fullmatch(t[:16])), default="")
+
+
 def _alta(a: dict, *, ahora) -> None:
+    def anotar(texto):
+        autoria.anotar_grupos(ahora, "KAPTUS_EGRESO", "KAPTUS_EGRESO", "cama " + a["cama"] + texto, [a["hecho"]])
+
     try:
         with transaction.atomic(using=ALIAS):
             c = _buscar_cama(a["cama"])
@@ -921,11 +1052,14 @@ def _alta(a: dict, *, ahora) -> None:
                 "firmaKine": firma, "turno": a["turno"] or "Dia",
                 "observaciones": "Alta registrada desde Kaptus (celular)"}, {"firma": firma, "email": ""}, ahora=ahora)
             bien = js.verdad(rr) and _campo(rr, "ok") is not False
-            _auditar(ahora, "KAPTUS", "KAPTUS_EGRESO", "cama " + a["cama"] + (
-                " egresada desde el celular" if bien
-                else " · no se pudo egresar: " + _cortar(_t(_campo(rr, "error")), 120)))
+            if bien:
+                from rce.models import EgresoAplicado
+                EgresoAplicado.objects.using(ALIAS).create(id_item=a["id"], hora_toma=a["hora"][:16],
+                                                           patient_id=a["pid"], en=ahora)
+            anotar(" egresada desde el celular" if bien
+                   else " · no se pudo egresar: " + _cortar(_t(_campo(rr, "error")), 120))
     except Exception as e:  # noqa: BLE001 — como el try/catch de Diego
-        _auditar(ahora, "KAPTUS", "KAPTUS_EGRESO", "cama " + a["cama"] + " · error: " + type(e).__name__)
+        anotar(" · error: " + type(e).__name__)
 
 
 # ---------------------------------------------------------------------------

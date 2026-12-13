@@ -23,7 +23,7 @@ import stat
 import unicodedata
 from pathlib import Path
 
-from . import config, dispositivos, fechas, ids, js, repo
+from . import config, dispositivos, fechas, ids, indivisible, js, repo
 from .camas import (VALIDACION, completa, con_candado, err, leer_donde, leer_todos, ok, pid_coincide, s, stat_iso)
 
 registro_log = logging.getLogger(__name__)
@@ -779,6 +779,19 @@ def _borrar_sin_tapar(ruta) -> None:
         registro_log.warning("foto de falla sin borrar: %s", type(e).__name__)
 
 
+def borrar_foto_si_no_quedo(ruta, id_falla: str) -> None:
+    """La transacción de la falla no se confirmó: borra su foto, salvo que la fila sí haya quedado o no se pueda saber
+    (un corte justo al confirmar no dice cuál de las dos). Una foto de más no daña; una de menos deja una referencia
+    rota."""
+    try:
+        quedo = repo.buscar_fila("FALLAS_VM", "ID_FALLA", id_falla) is not None
+    except Exception as e:  # noqa: BLE001 — limpieza: no tapa el error original
+        registro_log.warning("foto de falla sin comprobar, se conserva: %s (%s)", id_falla, type(e).__name__)
+        return
+    if not quedo:
+        _borrar_sin_tapar(ruta)
+
+
 def _guardar_foto(carpeta: str, id_falla: str, mime: str, crudo: bytes) -> Path:
     """Escribe la foto en la carpeta privada; nunca se ejecuta ni se sirve desde aquí. El nombre lo arma el servidor
     (el id de la falla), nunca el cliente. Revisión del PR #57: la carpeta queda en 700 (si ya existía más abierta se
@@ -840,7 +853,10 @@ def registrar_falla_vm(d: dict, ctx: "dict | None" = None, *, ahora, carpeta_fot
                 return err("Este servidor no tiene dónde guardar fotos: registra la falla sin foto.", VALIDACION)
         id_falla = ids.nuevo_uid("FALLA", ahora)
         ruta = _guardar_foto(carpeta, id_falla, mime, crudo) if crudo is not None else None
-        escrita.append(ruta)
+        if ruta:
+            escrita.append((ruta, id_falla))
+            # En la pantalla la falla se confirma después, junto con su línea de bitácora.
+            indivisible.al_deshacer(lambda: borrar_foto_si_no_quedo(ruta, id_falla))
         foto_url = FOTO_PREFIJO + ruta.name if ruta else ""
         try:
             repo.insertar("FALLAS_VM", {
@@ -859,9 +875,9 @@ def registrar_falla_vm(d: dict, ctx: "dict | None" = None, *, ahora, carpeta_fot
     carpeta = _carpeta_fotos(carpeta_fotos)
     escrita = []
     r = con_candado("registrarFallaVM", hacer)
-    if not r.get("ok") and escrita and escrita[0]:
+    if not r.get("ok") and escrita:
         # La transacción no confirmó (p. ej. el COMMIT al salir del candado): la foto ya escrita no queda huérfana.
-        _borrar_sin_tapar(escrita[0])
+        borrar_foto_si_no_quedo(*escrita[0])
     return r
 
 

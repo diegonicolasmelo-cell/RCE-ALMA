@@ -27,6 +27,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import F
 
+from rce.enrutador import ALIAS
+
 from . import auditoria, camas, config, fechas, js, kinesiologos, repo
 from .camas import err, ok
 
@@ -71,11 +73,13 @@ def s(x) -> str:
     return js.texto(js.o(x, ""))
 
 
-def _auditar(ahora, quien, firma, accion, id_entidad, resumen, entidad="COORDINACION", patient_id=""):
+def _auditar(ahora, quien, firma, accion, id_entidad, resumen, entidad="COORDINACION", patient_id="",
+             tolerante=False):
     """`quien` es el correo de la sesión de persona (el kine que actuó); Diego escribe «coordinacion» o «pulse».
-    La cuenta de coordinación queda en FIRMA (y en ID_ENTIDAD en las de sesión y clave)."""
+    La cuenta de coordinación queda en FIRMA (y en ID_ENTIDAD en las de sesión y clave). `tolerante`: entradas,
+    salidas e intentos fallidos, que no cambian ningún dato."""
     auditoria.auditar(ahora, email=quien or "", firma=firma, accion=accion, entidad=entidad, id_entidad=id_entidad,
-                      patient_id=patient_id, resumen=resumen)
+                      patient_id=patient_id, resumen=resumen, tolerante=tolerante)
 
 
 # ---------------------------------------------------------------------------
@@ -142,12 +146,12 @@ def _limpiar_fallos_persona(quien: str, usuario: str) -> None:
 
 
 def _auditar_fallo(ahora, quien, firma, usuario, motivo, bloqueos) -> None:
-    _auditar(ahora, quien, firma, "COORD_INTENTO_FALLIDO", usuario, motivo)
+    _auditar(ahora, quien, firma, "COORD_INTENTO_FALLIDO", usuario, motivo, tolerante=True)
     for tipo in bloqueos:
         n = MAX_INTENTOS if tipo == "persona" else TOPE_CUENTA
         quien_cuenta = "de esta persona con esta cuenta" if tipo == "persona" else "contra esta cuenta (tope global)"
         _auditar(ahora, quien, firma, "COORD_BLOQUEO", usuario,
-                 f"{n} intentos fallidos {quien_cuenta}: espera de {ESPERA_MIN} minutos")
+                 f"{n} intentos fallidos {quien_cuenta}: espera de {ESPERA_MIN} minutos", tolerante=True)
 
 
 def _demasiados(espera: int) -> dict:
@@ -246,7 +250,7 @@ def entrar(datos: dict, ahora: datetime, quien: str = "") -> dict:
         return err(INCORRECTO, NO_AUTORIZADO)
     _limpiar_fallos_persona(quien, usuario)
     token = abrir_sesion(cuenta, firma, ahora)
-    _auditar(ahora, quien, firma, "COORD_ENTRADA", usuario, "entró al modo coordinación")
+    _auditar(ahora, quien, firma, "COORD_ENTRADA", usuario, "entró al modo coordinación", tolerante=True)
     return ok({"token": token, "firma": firma, "minutos": MINUTOS_SESION, "debeCambiarClave": _temporal(cuenta)})
 
 
@@ -259,7 +263,8 @@ def cerrar(datos: dict, ahora: datetime, quien: str = "") -> dict:
     if ses is None:
         return ok({"cerrada": False, "motivo": "la sesión ya no estaba abierta"})
     SesionRce.objects.filter(pk=ses["id"]).delete()
-    _auditar(ahora, quien, ses["firma"], "COORD_SALIDA", ses["usuario"], "cerró la sesión de coordinación")
+    _auditar(ahora, quien, ses["firma"], "COORD_SALIDA", ses["usuario"], "cerró la sesión de coordinación",
+             tolerante=True)
     return ok({"cerrada": True, "firma": ses["firma"]})
 
 
@@ -295,7 +300,12 @@ def _guardar_clave(cuenta, clave: str, temporal: bool) -> None:
 def cambiar_clave(datos: dict, ahora: datetime, quien: str = "") -> dict:
     """coordCambiarClave. Además de Diego (revisión del PR #46): la clave actual errada cuenta como intento fallido
     (el mismo contador de COORD_ENTRAR, persona + cuenta) y se respeta su espera; cambiarla cierra las OTRAS sesiones
-    de la cuenta. Es la única acción que admite una sesión con clave temporal."""
+    de la cuenta. Es la única acción que admite una sesión con clave temporal.
+
+    La clave vive en la base `default` y la línea en la clínica: no hay transacción común. Orden elegido (también en
+    `restablecer` y `pin_restablecer`): dentro de la transacción de la clave se escribe y confirma la línea, y recién
+    entonces se confirma la clave. Si la línea falla, la clave no cambia. Límite: si la base `default` cae justo al
+    confirmar, queda una línea de un cambio que no ocurrió (y la respuesta es error); nunca un cambio sin línea."""
     from coordinacion.models import SesionRce
     g = exigir_sesion(datos.get("token"), ahora, permitir_temporal=True)
     if not g["ok"]:
@@ -316,9 +326,10 @@ def cambiar_clave(datos: dict, ahora: datetime, quien: str = "") -> dict:
         validate_password(nueva, cuenta)
     except ValidationError as e:
         return err(" ".join(e.messages), VALIDACION)
-    _guardar_clave(cuenta, nueva, temporal=False)
-    SesionRce.objects.filter(usuario=cuenta).exclude(pk=g["id"]).delete()
-    _auditar(ahora, quien, g["firma"], "COORD_CAMBIO_CLAVE", g["usuario"], "cambió su clave")
+    with transaction.atomic():
+        _guardar_clave(cuenta, nueva, temporal=False)
+        SesionRce.objects.filter(usuario=cuenta).exclude(pk=g["id"]).delete()
+        _auditar(ahora, quien, g["firma"], "COORD_CAMBIO_CLAVE", g["usuario"], "cambió su clave")
     return ok({"firma": g["firma"]})
 
 
@@ -340,10 +351,11 @@ def restablecer(datos: dict, ahora: datetime, quien: str = "") -> dict:
     if destino == g["usuario"]:
         return err("Para cambiar tu propia clave usa «Cambiar mi clave».", VALIDACION)
     temporal = clave_temporal()
-    _guardar_clave(cuenta, temporal, temporal=True)
-    SesionRce.objects.filter(usuario=cuenta).delete()   # decisión 2b: la clave nueva cierra sus sesiones del RCE
-    _auditar(ahora, quien, g["firma"], "COORD_RESTABLECE_CLAVE", destino,
-             f"{g['firma']} le restableció la clave a {firma_destino} ({destino})")
+    with transaction.atomic():   # la línea se confirma antes que la clave (ver cambiar_clave)
+        _guardar_clave(cuenta, temporal, temporal=True)
+        SesionRce.objects.filter(usuario=cuenta).delete()   # decisión 2b: la clave nueva cierra sus sesiones del RCE
+        _auditar(ahora, quien, g["firma"], "COORD_RESTABLECE_CLAVE", destino,
+                 f"{g['firma']} le restableció la clave a {firma_destino} ({destino})")
     return ok({"usuario": destino, "firma": firma_destino, "temporal": temporal})
 
 
@@ -594,8 +606,10 @@ def _id_evento(prefijo: str, ahora: datetime) -> str:
     return prefijo + _base36(int(ahora.timestamp() * 1000)) + _base36(secrets.randbelow(10 ** 6))
 
 
-def _pulse_auditar(ahora, quien, firma, accion, resumen):
-    _auditar(ahora, quien, firma, accion, "", js.texto(resumen)[:300], entidad="PULSE")
+def _pulse_auditar(ahora, quien, firma, accion, resumen, fila: dict):
+    """`fila`: el control, evento o gasometría que se corrige; de ahí salen la cama y el paciente (Diego no los anota)."""
+    _auditar(ahora, quien, firma, accion, js.texto(js.o(fila.get("ID_CAMA"), "")), js.texto(resumen)[:300],
+             entidad="PULSE", patient_id=js.texto(js.o(fila.get("PATIENT_ID"), "")))
 
 
 def _aplicar_correccion(id_evento, en, motivo, firma) -> bool:
@@ -653,7 +667,7 @@ def _corregir_evento(datos: dict, ahora: datetime, quien: str) -> dict:
             "DATOS_JSON": js.stringify({"corrige": id_ev, "anula": True, "en": hora_fila[:16], "motivo": motivo_a[:200],
                                         "origen": "RCE"}),
             "RECIBIDO_EN": fechas.ahora_ts(ahora)})
-        _pulse_auditar(ahora, quien, g["firma"], "COORD_ANULAR_EVENTO", id_ev + " · " + motivo_a[:80])
+        _pulse_auditar(ahora, quien, g["firma"], "COORD_ANULAR_EVENTO", id_ev + " · " + motivo_a[:80], fila)
         return ok({"idEvento": id_ev, "anulado": True, "firma": g["firma"]})
     hora = s(datos.get("hora"))
     fecha = s(datos.get("fecha")) if js.verdad(datos.get("fecha")) else hora_fila[:10]
@@ -675,7 +689,7 @@ def _corregir_evento(datos: dict, ahora: datetime, quien: str) -> dict:
         "DATOS_JSON": js.stringify({"corrige": id_ev, "en": en, "motivo": motivo[:200], "origen": "RCE"}),
         "RECIBIDO_EN": fechas.ahora_ts(ahora)})
     _pulse_auditar(ahora, quien, g["firma"], "COORD_CORREGIR_EVENTO",
-                   f"{id_ev} · {hora_fila[:16]} → {en} · {motivo[:80]}")
+                   f"{id_ev} · {hora_fila[:16]} → {en} · {motivo[:80]}", fila)
     return ok({"idEvento": id_ev, "hora": en, "firma": g["firma"]})
 
 
@@ -692,9 +706,12 @@ def pin_restablecer(datos: dict, ahora: datetime, quien: str = "") -> dict:
     if k is None:
         return err("Esa firma no existe en KINESIOLOGOS.", VALIDACION)
     firma = js.recortar(s(k.get("FIRMA"))).upper()
-    pin = ingreso.emitir_pin_temporal(s(k.get("EMAIL")), ahora)
-    if pin is None:
-        return err("Esa firma no tiene un correo de la dotación del celular (MOVIL_USUARIOS).", VALIDACION)
-    _auditar(ahora, quien, g["firma"], "COORD_PIN_RESTABLECER", firma,
-             f"{g['firma']} restableció el PIN de Pulse de {firma} (temporal entregado en persona)", entidad="PULSE")
+    # Las dos líneas (`pin_temporal` y esta) se confirman juntas, y antes que el PIN (ver cambiar_clave).
+    with transaction.atomic(), transaction.atomic(using=ALIAS):
+        pin = ingreso.emitir_pin_temporal(s(k.get("EMAIL")), ahora)
+        if pin is None:
+            return err("Esa firma no tiene un correo de la dotación del celular (MOVIL_USUARIOS).", VALIDACION)
+        _auditar(ahora, quien, g["firma"], "COORD_PIN_RESTABLECER", firma,
+                 f"{g['firma']} restableció el PIN de Pulse de {firma} (temporal entregado en persona)",
+                 entidad="PULSE")
     return ok({"firma": firma, "accion": "pin_restablecido", "pinTemporal": pin})

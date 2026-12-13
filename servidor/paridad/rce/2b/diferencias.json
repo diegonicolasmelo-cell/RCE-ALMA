@@ -398,7 +398,7 @@
   {
    "paso": "final",
    "ruta": "hojas.AUDIT_LOG",
-   "motivo": "Revisión de seguridad del PR #46: la auditoría de coordinación registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion»/«pulse»; la cuenta de coordinación sigue en FIRMA e ID_ENTIDAD.",
+   "motivo": "Revisión de seguridad del PR #46: la auditoría de coordinación registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion»/«pulse»; la cuenta de coordinación sigue en FIRMA e ID_ENTIDAD. AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
    "esperadoDjango": [
     {
      "ID": "«id»",
@@ -418,8 +418,8 @@
      "FIRMA": "MCC",
      "ACCION": "COORD_CORREGIR_EVENTO",
      "ENTIDAD": "PULSE",
-     "ID_ENTIDAD": "",
-     "PATIENT_ID": "",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
      "RESUMEN": "ev-inv-5 · 2026-12-10 10:00 → 2026-12-10 08:30 · Hora real según enfermería"
     },
     {
@@ -429,8 +429,8 @@
      "FIRMA": "MCC",
      "ACCION": "COORD_CORREGIR_EVENTO",
      "ENTIDAD": "PULSE",
-     "ID_ENTIDAD": "",
-     "PATIENT_ID": "",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
      "RESUMEN": "ev-inv-5 · 2026-12-10 08:30 → 2026-12-10 11:15 · Segunda corrección inventada"
     },
     {
@@ -440,8 +440,8 @@
      "FIRMA": "MCC",
      "ACCION": "COORD_ANULAR_EVENTO",
      "ENTIDAD": "PULSE",
-     "ID_ENTIDAD": "",
-     "PATIENT_ID": "",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
      "RESUMEN": "ev-inv-6 · No ocurrió (inventado)"
     }
    ]
@@ -451,7 +451,7 @@
   {
    "paso": "final",
    "ruta": "hojas.AUDIT_LOG",
-   "motivo": "Revisión de seguridad del PR #46: la auditoría de coordinación registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion»/«pulse»; la cuenta de coordinación sigue en FIRMA e ID_ENTIDAD. Vale también para el modo edición y unir estadías (0b22283): Diego escribe «pulse» (_pulseAuditar) o «coordinacion».",
+   "motivo": "Revisión de seguridad del PR #46: la auditoría de coordinación registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion»/«pulse»; la cuenta de coordinación sigue en FIRMA e ID_ENTIDAD. Vale también para el modo edición y unir estadías (0b22283): Diego escribe «pulse» (_pulseAuditar) o «coordinacion». AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
    "esperadoDjango": [
     {
      "ID": "«id»",
@@ -471,8 +471,8 @@
      "FIRMA": "MCC",
      "ACCION": "COORD_ANULAR_CONTROL",
      "ENTIDAD": "PULSE",
-     "ID_ENTIDAD": "",
-     "PATIENT_ID": "",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
      "RESUMEN": "ctl-inv-1 · 2026-12-10 10:00 · cama 2 · Duplicado"
     },
     {
@@ -482,8 +482,8 @@
      "FIRMA": "MCC",
      "ACCION": "COORD_ANULAR_CONTROL",
      "ENTIDAD": "PULSE",
-     "ID_ENTIDAD": "",
-     "PATIENT_ID": "",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
      "RESUMEN": "ctl-inv-2 · 2026-12-10 11:00 · cama 2 · Paciente equivocado"
     },
     {
@@ -493,8 +493,8 @@
      "FIRMA": "MCC",
      "ACCION": "COORD_RESTAURAR_CONTROL",
      "ENTIDAD": "PULSE",
-     "ID_ENTIDAD": "",
-     "PATIENT_ID": "",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
      "RESUMEN": "ctl-inv-2 · 2026-12-10 11:00 · cama 2"
     },
     {
@@ -504,8 +504,8 @@
      "FIRMA": "MCC",
      "ACCION": "COORD_CORREGIR_VALOR",
      "ENTIDAD": "PULSE",
-     "ID_ENTIDAD": "",
-     "PATIENT_ID": "",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
      "RESUMEN": "ctl-inv-2 · 2026-12-10 11:00 · cama 2 · KAP_PAS 120→150, VENT_VT 450→500, VENT_FR 18→20, RESP_SECR_QTY escasa→abundante, VENT_MODO ACVC→PSV, VENT_PEEP 8→10.5"
     },
     {
@@ -515,8 +515,8 @@
      "FIRMA": "MCC",
      "ACCION": "COORD_CORREGIR_VALOR",
      "ENTIDAD": "PULSE",
-     "ID_ENTIDAD": "",
-     "PATIENT_ID": "",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
      "RESUMEN": "ctl-inv-2 · 2026-12-10 11:00 · cama 2 · KAP_PAS 150→120, VENT_PPL 22→null"
     },
     {
@@ -526,8 +526,8 @@
      "FIRMA": "MCC",
      "ACCION": "COORD_CORREGIR_VALOR",
      "ENTIDAD": "PULSE",
-     "ID_ENTIDAD": "",
-     "PATIENT_ID": "",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
      "RESUMEN": "ctl-inv-3 · 2026-12-10 09:30 · cama 2 · KAP_FC 90→95"
     },
     {
@@ -537,8 +537,8 @@
      "FIRMA": "MCC",
      "ACCION": "COORD_RESTAURAR_EVENTO",
      "ENTIDAD": "PULSE",
-     "ID_ENTIDAD": "",
-     "PATIENT_ID": "",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
      "RESUMEN": "ev-inv-5 · PRONO · 2026-12-10 10:15"
     },
     {
@@ -548,8 +548,8 @@
      "FIRMA": "MCC",
      "ACCION": "COORD_ANULAR_GSA",
      "ENTIDAD": "PULSE",
-     "ID_ENTIDAD": "",
-     "PATIENT_ID": "",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
      "RESUMEN": "gsa-inv-1 · 2026-12-10 09:00 · Duplicado"
     },
     {
@@ -559,8 +559,8 @@
      "FIRMA": "MCC",
      "ACCION": "COORD_RESTAURAR_GSA",
      "ENTIDAD": "PULSE",
-     "ID_ENTIDAD": "",
-     "PATIENT_ID": "",
+     "ID_ENTIDAD": "2",
+     "PATIENT_ID": "pid-inventado-2",
      "RESUMEN": "gsa-inv-1 · 2026-12-10 09:00 · Era otro gas (inventado)"
     }
    ]
@@ -605,6 +605,12 @@
      "RESUMEN": "MCC unió la estadía ep-inv-a en rce-pid-inventado-2 (2 controles, 1 eventos, 0 APK)"
     }
    ]
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.MOVIL_AUDITORIA[0].usuario",
+   "motivo": "MOVIL_AUDITORIA dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "kine.uno@inventado.test"
   }
  ]
 }

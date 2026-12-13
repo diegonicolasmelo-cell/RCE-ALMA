@@ -119,7 +119,7 @@ def _anular_control(datos: dict, ahora: datetime, quien: str) -> dict:
         _marca(fila, fila.get("HORA_TOMA"), g["firma"], {"corrige": id_, "objeto": "control", "restaura": True,
                                                          "en": hora[:16], "motivo": motivo}, ahora)
         _pulse_auditar(ahora, quien, g["firma"], "COORD_RESTAURAR_CONTROL",
-                       f"{id_} · {hora} · cama {js.texto(fila.get('ID_CAMA'))}")
+                       f"{id_} · {hora} · cama {js.texto(fila.get('ID_CAMA'))}", fila)
         return ok({"idControl": id_, "estado": nuevo, "firma": g["firma"]})
     if estado == "anulado":
         return ok({"idControl": id_, "estado": "anulado"})
@@ -131,7 +131,7 @@ def _anular_control(datos: dict, ahora: datetime, quien: str) -> dict:
                                                      "previo": estado or "vigente", "en": hora[:16],
                                                      "motivo": motivo}, ahora)
     _pulse_auditar(ahora, quien, g["firma"], "COORD_ANULAR_CONTROL",
-                   f"{id_} · {hora} · cama {js.texto(fila.get('ID_CAMA'))} · {motivo[:80]}")
+                   f"{id_} · {hora} · cama {js.texto(fila.get('ID_CAMA'))} · {motivo[:80]}", fila)
     return ok({"idControl": id_, "estado": "anulado", "firma": g["firma"]})
 
 
@@ -161,7 +161,8 @@ def _restaurar_evento(datos: dict, ahora: datetime, quien: str) -> dict:
     _marca(fila, fila.get("HORA"), g["firma"], {"corrige": id_, "objeto": "evento", "restaura": True,
                                                 "en": s(fila.get("HORA"))[:16],
                                                 "motivo": _motivo(datos.get("motivo")) or "Restaurado"}, ahora)
-    _pulse_auditar(ahora, quien, g["firma"], "COORD_RESTAURAR_EVENTO", f"{id_} · {cod} · {s(fila.get('HORA'))}")
+    _pulse_auditar(ahora, quien, g["firma"], "COORD_RESTAURAR_EVENTO", f"{id_} · {cod} · {s(fila.get('HORA'))}",
+                   fila)
     return ok({"idEvento": id_, "estado": "vigente", "firma": g["firma"]})
 
 
@@ -195,7 +196,7 @@ def _anular_gsa(datos: dict, ahora: datetime, quien: str) -> dict:
     det = (previo + (" · " if js.verdad(fila.get("DETALLE")) else "") + sello)[-480:]
     repo.actualizar("GSA_IMPORTADAS", "ID_GSA", id_, {"ESTADO": "ok" if restaurar else "anulado", "DETALLE": det})
     _pulse_auditar(ahora, quien, g["firma"], "COORD_RESTAURAR_GSA" if restaurar else "COORD_ANULAR_GSA",
-                   f"{id_} · {s(fila.get('FECHA'))[:10]} {s(fila.get('HORA'))} · {motivo[:80]}")
+                   f"{id_} · {s(fila.get('FECHA'))[:10]} {s(fila.get('HORA'))} · {motivo[:80]}", fila)
     return ok({"idGsa": id_, "estado": "ok" if restaurar else "anulado", "firma": g["firma"]})
 
 
@@ -331,7 +332,7 @@ def _corregir_valor(datos: dict, ahora: datetime, quien: str) -> dict:
         "antes": js.stringify(previos)[:300], "en": hora[:16], "motivo": "Corrección de valor"}, ahora)
     detalle = ", ".join(f"{k} {js.texto(previos[k])}→{js.texto(nuevos[k])}" for k in nuevos)[:200]
     _pulse_auditar(ahora, quien, g["firma"], "COORD_CORREGIR_VALOR",
-                   f"{id_} · {hora} · cama {js.texto(fila.get('ID_CAMA'))} · {detalle}")
+                   f"{id_} · {hora} · cama {js.texto(fila.get('ID_CAMA'))} · {detalle}", fila)
     out = kaptus_lote.controles_de_filas([{**fila, "DATOS_JSON": nuevo_json}])[0]
     return ok({"idControl": id_, "control": out, "firma": g["firma"]})
 

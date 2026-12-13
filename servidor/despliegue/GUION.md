@@ -45,7 +45,7 @@ API del panel, el certificado) va marcado **por comprobar**; no se inventa.
 | Respaldos previos a cada despliegue | `~/kaptus-data/predeploy/` (700): base cifrada y `codigo-<fecha>.tar.gz` |
 | Paquetes subidos | `~/kaptus-data/paquetes/` |
 | Llave pública de age y `rclone.conf` | `~/kaptus-respaldo/` (700) |
-| Credencial de MariaDB para el respaldo | `~/.my.cnf` (600) |
+| Credencial de MariaDB para el respaldo | `~/.my.cnf` (600); la de la base clínica, si su usuario es otro, `~/kaptus-respaldo/my-rce.cnf` (600, ver 0.5.1) |
 | `age` y `rclone` | `~/gestor-offsite/bin/` (fuera del PATH del cron) — **no están** en la cuenta nueva (visto el 11-dic-2026; en la vieja los dejó Kaironda): hay que instalarlos ahí antes del 0.7 (cómo, **por comprobar**) |
 | MariaDB 11.4.13 (cliente, visto el 11-dic-2026) | socket `/var/lib/mysql/mysql.sock`; base y usuario `$B` = `kaptus_kaptus` (ver 0.0) |
 
@@ -66,7 +66,7 @@ terminal, o se reemplazan por su valor. `$D`, `$B` y `$P` son los valores del ho
 | DNS | registro A `kaptus` → `147.124.195.34` en Cloudflare (zona `kaironda.com`), **DNS only** (sin proxy) | visto (11-dic-2026) |
 | Certificado | automático por ACME, sin botón en el panel (DirectAdmin Evolution) | **aún no emitido** al 11-dic-2026 |
 | `$B`: base y usuario de MariaDB de Kaptus | `kaptus_kaptus` (el panel sí antepone `kaptus_`); nació en `latin1` y se pasó a `utf8mb4_unicode_520_ci` | visto (11-dic-2026) |
-| Bases del RCE (etapa 2) | `kaptus_rce` y `kaptus_rce_ensayo` (prefijo `kaptus_` confirmado; aún no se crean) | por crear |
+| Bases del RCE (etapa 2) | `kaptus_rce` y `kaptus_rce_ensayo` (prefijo `kaptus_` confirmado) | creadas el 12-dic-2026; `kaptus_rce` migrada hasta `rce.0007` (47 tablas, según el HANDOFF del 13-dic-2026) y sin datos |
 | Versión de Python del selector | **3.13** (`/opt/alt/python313`, 3.13.18; hay de 3.3 a 3.13, no hay 3.14). El CI de `servidor.yml` corre con 3.13 | visto (11-dic-2026) |
 | Raíz de la app y virtualenv de CloudLinux | `kaptus-app` y `~/virtualenv/kaptus-app/3.13` (Python 3.13.18) | visto (11-dic-2026) |
 | `$P`: tareas que ya tiene el crontab de la cuenta | `0` (sin crontab, 11-dic-2026) | visto; se vuelve a contar el día del despliegue |
@@ -250,6 +250,7 @@ Los nombres son los de `servidor/.env.example`. Así se llenan en producción:
 | `KAPTUS_RESPALDO_DESTINATARIO_FIJADO` | vacío (usa `despliegue/kaptus-respaldo.age.pub` del código) |
 | `KAPTUS_RESPALDO_REMOTO` | `drive-kaptus:kaptus-respaldos` |
 | `KAPTUS_RESPALDO_MYCNF` | `~/.my.cnf` |
+| `KAPTUS_RESPALDO_MYCNF_RCE` | vacío si el usuario de `~/.my.cnf` también lee `kaptus_rce`; si no, `~/kaptus-respaldo/my-rce.cnf` (0.5.1) |
 | `KAPTUS_RESPALDO_TMP` | `~/kaptus-data/tmp` |
 | `KAPTUS_RESPALDO_PREDEPLOY` | `~/kaptus-data/predeploy` |
 
@@ -286,6 +287,74 @@ Manuel, en su terminal, pega una sección `[client]` con `user=<B>` y `password=
 
 ```bash
 ssh -t kaptus-hosting 'umask 077 && cat > ~/.my.cnf'
+```
+
+#### 0.5.1 La base clínica (`kaptus_rce`) en el respaldo — comprobar (agente) y, si falta, cargar (Manuel)
+
+`kaptus_respaldo` vuelca también la base clínica en cuanto existe `DATABASE_RCE_URL`. El panel crea un usuario por
+base, y el de `~/.my.cnf` **no** alcanza a `kaptus_rce`: ve 0 tablas (comprobado el 13-dic-2026, solo lectura). Hasta
+resolverlo con (b) la corrida respalda la de TENS y sale con error, nombrando la clínica. Se hace **antes de desplegar** la
+versión que trae este paso.
+
+(a) Comprobación de solo lectura: cuántas tablas de la clínica ve el usuario de siempre.
+
+```bash
+ssh kaptus-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf -N -e \"SELECT CURRENT_USER(), COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='kaptus_rce'\""
+```
+
+El 13-dic-2026 dio `0`: toca (b). Si algún día el número es mayor que 0 (la base tiene 47 tablas), ese usuario sirve para las dos:
+`KAPTUS_RESPALDO_MYCNF_RCE` queda vacío y se salta a (c). Si es `0`, sigue (b).
+
+(b) **Manuel**, en su terminal, pega una sección `[client]` con `user=` y `password=` del usuario de `kaptus_rce` (los
+de `DATABASE_RCE_URL`; ahí la clave va url-encoded y aquí va tal cual, entre comillas dobles si trae `#`) y termina con
+`Ctrl-D`:
+
+```bash
+ssh -t kaptus-hosting 'umask 077 && cat > ~/kaptus-respaldo/my-rce.cnf'
+```
+
+Después agrega el ajuste al `.env` (es una ruta, no un secreto; el comando no hace nada si ya estaba):
+
+```bash
+ssh kaptus-hosting "grep -q '^KAPTUS_RESPALDO_MYCNF_RCE=' ~/kaptus-app/.env || printf '\nKAPTUS_RESPALDO_MYCNF_RCE=~/kaptus-respaldo/my-rce.cnf\n' >> ~/kaptus-app/.env"
+```
+
+Si el `.env` ya traía la variable vacía (copiada de `.env.example`), la completa Manuel a mano. Comprobación de solo
+lectura, sin mostrar la contraseña:
+
+```bash
+ssh kaptus-hosting "stat -c '%a %n' ~/kaptus-respaldo/my-rce.cnf; grep '^KAPTUS_RESPALDO_MYCNF_RCE=' ~/kaptus-app/.env; mariadb --defaults-extra-file=\$HOME/kaptus-respaldo/my-rce.cnf kaptus_rce -N -e 'SELECT DATABASE(), CURRENT_USER(), COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()'"
+```
+
+Salida esperada: `600 …/my-rce.cnf`, la línea del ajuste con esa ruta, y `kaptus_rce`, su usuario y un número mayor que 0.
+
+(c) Con la versión nueva ya desplegada, `kaptus_respaldo --solo-local` (Paso 1a) debe imprimir **dos** líneas.
+
+#### 0.5.2 Copia de las llaves de identidad — Manuel
+
+> ⚠️ En la base clínica el nombre, el RUT y el número de ficha van cifrados con `RCE_LLAVE_IDENTIDAD`, y los reingresos
+> se buscan con `RCE_LLAVE_HUELLA_RUT`. Las dos viven solo en el `.env`, y **ningún respaldo las incluye** (el 1b deja
+> el `.env` fuera a propósito). Si se pierde el servidor y no hay copia, el respaldo se restaura pero **los nombres y
+> RUT no se recuperan**. No hay comando para cambiarlas.
+
+Dónde está la copia: según Manuel (12-dic-2026), en su gestor de contraseñas. **HUECO, lo completa Manuel** (sin
+escribir aquí ningún valor):
+
+- Gestor y nombre de la entrada: `________`
+- Quién más puede abrirla si él no está: `________`
+- Fecha en que se abrió la copia y se comparó con el `.env`: `________`
+
+Para comparar sin mostrar los valores, cada lado imprime solo el comienzo de su sha256. En el servidor:
+
+```bash
+ssh kaptus-hosting "for v in RCE_LLAVE_IDENTIDAD RCE_LLAVE_HUELLA_RUT; do echo \$v \$(sed -n \"s/^\$v=//p\" ~/kaptus-app/.env | tr -d '\n' | sha256sum | cut -c1-12); done"
+```
+
+En el Mac, una vez por llave: se pega la copia del gestor y se aprieta Enter (no se ve ni queda en el historial). Debe
+dar lo mismo; si en el `.env` el valor va entre comillas, se pega con ellas:
+
+```bash
+read -rs L && printf '%s' "$L" | shasum -a 256 | cut -c1-12; unset L
 ```
 
 ### 0.6 Llave pública de age — Manuel
@@ -473,8 +542,11 @@ en `~/kaptus-data/predeploy/`, sin subir ni rotar nada):
 ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py kaptus_respaldo --solo-local"
 ```
 
-Salida esperada: `Respaldo local: /home/kaptus/kaptus-data/predeploy/AAAA-MM-DD_HHMMSS.sql.gz.age (N bytes cifrados).`
-Si sale con error, se detiene: sin respaldo no se despliega.
+Salida esperada, una línea por base: `Respaldo local: /home/kaptus/kaptus-data/predeploy/AAAA-MM-DD_HHMMSS.sql.gz.age (N
+bytes cifrados).` y, con `DATABASE_RCE_URL` cargada, la de la clínica: `…/predeploy/rce-AAAA-MM-DD_HHMMSS.sql.gz.age`.
+Si sale con error, se detiene: sin respaldo **de las dos** no se despliega (el error dice cuál falló; la otra queda
+igual). Este paso lo corre el código **ya instalado**: si es anterior al respaldo de la clínica, imprime solo la primera
+línea, y el de la clínica se toma apenas termine ese despliegue, con el mismo comando.
 
 **En el primer despliegue se salta el 1a.** La base está vacía (sin tablas, no hay nada que respaldar), y
 `kaptus_respaldo` fallaría porque todavía no hay código instalado ni tablas. Se dice en el informe que se saltó.
@@ -564,6 +636,11 @@ muestra `pip show mysqlclient`.
 
 ### Paso 6. Migraciones y chequeo de despliegue
 
+**Extraer (Paso 4), dependencias y migrar las dos bases van seguidos, sin pausa.** Entre medio, todo proceso que arranque
+corre el código nuevo sobre la base vieja: sin la `rce.0009`, todo `sincronizar` del celular responde error y no guarda nada (la app lo deja en su cola y lo
+reintenta). Si va a haber una pausa (p. ej. por el ensayo de la migración), antes de extraer se enciende `RCE_SOLO_LECTURA=1` en el `.env`
+(Manuel) y se reinicia, y se apaga después del Paso 6: así el celular recibe OCUPADO_REINTENTAR.
+
 ```bash
 ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py migrate --noinput"
 ```
@@ -578,6 +655,27 @@ Si falla una de las migraciones con conversión de colación (`0004`, `0005`, `0
 Se detiene, **no se reintenta**, y antes de volver a migrar se deja la base como estaba: desde el segundo despliegue,
 restaurándola con el respaldo del Paso 1a; en el primero (que se salta el 1a y la base estaba vacía), o en
 cualquiera de los dos si basta con eso, borrando la tabla a medias con OK de Manuel.
+
+**La base clínica se migra aparte:** el comando de arriba no la toca. Primero, solo lectura, qué falta aplicar:
+
+```bash
+ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py migrate rce --database rce --plan"
+```
+
+Salida esperada: `No planned migration operations.` (no hay nada que hacer, se sigue), o la lista de las migraciones
+`rce.000N_…` que trae el commit. Si lista otra cosa, o una que el commit no trae, se detiene.
+
+Si hay pendientes, valen los mismos portones que para la otra base: el respaldo del Paso 1a **con su línea `rce-…`**, el
+ensayo de esa migración antes, sobre una copia restaurada (`RESTAURAR.md`, «La base clínica», con el código nuevo), y el
+OK de Manuel. Si el ensayo falla, no toca producción. Recién entonces:
+
+```bash
+ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py migrate rce --database rce --noinput"
+```
+
+Salida esperada: un `Applying rce.000N_… OK` por cada una de la lista, y el `--plan` repetido dice `No planned migration
+operations.` Si falla a medias, no se reintenta: MariaDB no deshace el DDL. Se detiene y se avisa, igual que arriba.
+Mientras falte una tabla, `kaptus_respaldo` sale con error para la clínica y la nombra.
 
 Comprobación de solo lectura después del `migrate`, ninguna tabla fuera de `utf8mb4`:
 
@@ -626,8 +724,12 @@ curl -sS https://$D/salud
 Salida esperada (las horas varían):
 
 ```json
-{"ok": true, "base": "ok", "version": "<C>", "censoEn": null, "respaldoEn": null, "servidorEn": "2026-12-…Z"}
+{"ok": true, "base": "ok", "version": "<C>", "censoEn": null, "respaldoEn": null, "respaldo": "falta", "servidorEn": "2026-12-…Z", "bitacora": "ok"}
 ```
+
+`respaldoEn` es la hora del respaldo **más viejo** entre las bases (TENS y clínica), y `null` si a alguna le falta.
+`respaldo` dice `ok`, `falta` o `viejo` (más de 26 horas). Recién montada la base clínica dice `falta` hasta el primer
+respaldo nocturno. Ninguno de los dos cambia `ok`: el vigía solo mira `ok`, y un respaldo atrasado no es una caída.
 
 `version` tiene que ser igual a `$C`, y `ok` tiene que ser `true`. Si sale `"version": "desconocida"`, falta
 `VERSION`. Si sale `503` o `"base": "falla"`, la base no contesta. En los dos casos se detiene.
@@ -703,12 +805,16 @@ Salida esperada: `version` igual a la versión anterior y `ok: true`.
 
 **Migraciones.** Si el despliegue fallido ya aplicó una migración nueva, el código viejo corre sobre el esquema
 nuevo. Revertirla (`manage.py migrate tens <anterior>`) cambia datos en la base viva, así que necesita el OK de
-Manuel. Si no hay OK, se informa el estado exacto y se espera.
+Manuel. Si no hay OK, se informa el estado exacto y se espera. En la base clínica es `manage.py migrate rce <anterior>
+--database rce`, con el mismo OK, y **antes** de volver al código viejo (que no trae la migración). La `rce.0008` solo
+agrega la tabla `rce_x_egreso_aplicado`: el código anterior funciona con ella puesta, así que no hace falta revertirla.
+La `rce.0009` agrega dos columnas que admiten vacío a `rce_x_pendiente_rce` (quién subió lo que espera): tampoco.
 
 **Base.** Se restaura **solo con el OK explícito de Manuel**, y antes se ensaya sobre una copia siguiendo
 `RESTAURAR.md` (opción A en el Mac, u opción B en una base `kaptus_ensayo` con un usuario propio). El
 respaldo que se usa es el del Paso 1a (`~/kaptus-data/predeploy/AAAA-MM-DD_HHMMSS.sql.gz.age`, se baja con `scp`
-y se descifra en el Mac, donde está la llave privada). Si el ensayo falla, ese respaldo no toca producción. La
+y se descifra en el Mac, donde está la llave privada); el de la base clínica es el mismo nombre con `rce-` adelante y se
+restaura aparte («La base clínica» en `RESTAURAR.md`), solo la base que haga falta. Si el ensayo falla, ese respaldo no toca producción. La
 carga sobre la base viva se hace después de un nuevo OK, con el comando que se acuerde en el chat. Al terminar se
 borran las copias descifradas.
 
@@ -908,6 +1014,34 @@ manda otro correo. No guarda datos de pacientes.
 
 ---
 
+## Si `/salud` dice `bitacora: falla`
+
+Significa que no se puede escribir la bitácora del RCE (`AUDIT_LOG`, `MOVIL_AUDITORIA` o el registro de accesos). Como cada
+cambio se guarda junto con su línea, **nadie puede guardar** en la pantalla ni en el celular. Se puede entrar y mirar, salvo
+lo que entrega nombre o RUT si lo que falla es el registro de accesos. `/salud` responde 503 con `ok: false`, y el vigía
+manda el correo de caída aunque el servidor conteste. `bitacora: null` es que no hay base clínica configurada.
+
+1. Mirar qué falla (solo lectura; el log trae la acción y el tipo de error, sin datos). El nombre del log no se verificó:
+
+```bash
+ssh kaptus-hosting "grep -E 'BITACORA_FALLA|AUDIT_LOG_FALLO|MOVIL_AUDITORIA_FALLO' ~/kaptus-app/stderr.log | tail -20"
+```
+
+```bash
+ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py migrate --check --database rce && echo AL_DIA"
+```
+
+2. Según el tipo: `OperationalError` suele ser la base (caída, sin espacio, usuario sin permiso de escribir: se mira en el
+   panel); `ProgrammingError`, una tabla o columna que falta (si no salió `AL_DIA`, quedó una migración sin correr);
+   `DataError`, un valor que no cabe. Nada se repara ni se borra a mano: un cambio de datos necesita el OK de Manuel.
+3. Avisar a la unidad que anote en papel. Lo del celular queda en su cola y se reintenta solo; lo de la pantalla no se
+   guardó y hay que repetirlo.
+4. Se recupera solo: `/salud` prueba a escribir (y lo deshace) a lo más una vez por minuto en cada proceso; corregida la
+   causa, en un minuto vuelve a `"bitacora": "ok"`. Un choque de candado pasajero no da `falla`; uno de más de dos minutos
+   y medio, sí.
+
+---
+
 ## Criterio de la etapa (Pasos 8 a 10 del brief)
 
 ### Paso 8. Un control de ensayo, de punta a punta
@@ -935,7 +1069,9 @@ ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python m
 ```
 
 Salida esperada: `Respaldo: diarios/AAAA-MM-DD.sql.gz.age (N bytes cifrados), mensual sí, 0 archivos rotados.`
-(el primero del mes sube también el mensual), con código de salida 0.
+(el primero del mes sube también el mensual), y otra igual para la clínica, `Respaldo:
+rce/diarios/rce-AAAA-MM-DD.sql.gz.age …`, con código de salida 0. Si falla una, la otra se sube igual, el código es
+distinto de 0 y el error dice cuál falló.
 
 ```bash
 ssh kaptus-hosting "~/gestor-offsite/bin/rclone --config ~/kaptus-respaldo/rclone.conf lsf drive-kaptus:kaptus-respaldos/diarios"
@@ -946,7 +1082,13 @@ https://$D/salud` muestra `respaldoEn` con la hora del respaldo.
 
 Manuel hace el ensayo completo de `RESTAURAR.md` en su Mac: la huella restaurada tiene que coincidir
 (`HUELLA IGUAL`). Al terminar se borran las copias descifradas (paso 6 de `RESTAURAR.md`). Hasta que el ensayo dé
-`HUELLA IGUAL`, el respaldo no se da por bueno.
+`HUELLA IGUAL`, el respaldo no se da por bueno. La base clínica tiene su propio ensayo en el mismo archivo.
+
+```bash
+ssh kaptus-hosting "~/gestor-offsite/bin/rclone --config ~/kaptus-respaldo/rclone.conf lsf \$(sed -n 's/^KAPTUS_RESPALDO_REMOTO=//p' ~/kaptus-app/.env)/rce/diarios"
+```
+
+Salida esperada: `rce-AAAA-MM-DD.huella.json` y `rce-AAAA-MM-DD.sql.gz.age`.
 
 ### Paso 10. El vigía detecta una caída (portón: OK de Manuel para detener la app)
 
@@ -1091,9 +1233,10 @@ E='cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_espe
    |---|---|---|
    | 12-dic-2026 | Planilla con pacientes inventados, desde el Mac (SQLite) | Pasó: 2.869 filas iguales al final |
    | 12-dic-2026 | Copia de la planilla real, en el hosting (MariaDB, base de ensayo) | Pasó la parte técnica: 42.438 filas iguales al cargar; 40 inventadas agregadas en 5 hojas, 10 corregidas y 10 borradas; 42.468 iguales al final; dos corridas a la vez sin duplicar |
+   | 13-dic-2026 | La misma copia, en el hosting: filas que ya existían | Pasó: 10 corregidas (2 en cada una de 5 hojas) y 2 borradas, copiadas en 3 s y sin `FILA_AJENA`; 42.466 iguales al final |
+   | 13-dic-2026 | La copia abierta con el Apps Script en `/dev` | Manuel miró las camas 7 y 8 y los archivados del día 9: se ve bien |
 
-   **Falta:** la revisión de Diego; corregir y borrar filas que ya existían; escrituras desde la pantalla (sin montar);
-   el cron y el reinicio de Passenger. La planilla real ya trae filas en blanco al medio (5.787 ese día, 5.748 en
+   **Falta:** escrituras desde la pantalla (sin montar); el cron y el reinicio de Passenger. La planilla real ya trae filas en blanco al medio (5.787 ese día, 5.748 en
    `AUDIT_LOG`): no son del espejo; falta preguntarle a Diego de dónde salen.
 4. **Cerrar el ensayo — agente con OK de Manuel (borra datos: la cola del ensayo).** `RCE_ESPEJO=` vacío, reiniciar, y
    con las 6 últimas letras del id de la copia:

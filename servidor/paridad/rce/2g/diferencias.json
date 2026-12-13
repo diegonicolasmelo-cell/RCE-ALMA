@@ -315,7 +315,7 @@
   {
    "paso": "final",
    "ruta": "hojas.AUDIT_LOG",
-   "motivo": "Las escrituras rechazadas por los endurecimientos se auditan como <ACCION>_RECHAZADO con el mensaje (Diego las auditaba como hechas); el lote con movimientos que no son lista también (en Diego fue INTERNO, que no se audita). Incluye el GUARDAR_STOCK rechazado sobre STK-3 (revisión del PR #57).",
+   "motivo": "Las escrituras rechazadas por los endurecimientos se auditan como <ACCION>_RECHAZADO con el mensaje (Diego las auditaba como hechas); el lote con movimientos que no son lista también (en Diego fue INTERNO, que no se audita). Incluye el GUARDAR_STOCK rechazado sobre STK-3 (revisión del PR #57). AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
    "esperadoDjango": [
     {
      "ID": "«id»",
@@ -457,7 +457,7 @@
      "ACCION": "EQUIPO_FILTRO_FECHA",
      "ENTIDAD": "CAMAS_ESTADO",
      "ID_ENTIDAD": "3",
-     "PATIENT_ID": "",
+     "PATIENT_ID": "pid-inventado-3",
      "RESUMEN": "HME cama 3: 2026-12-10"
     },
     {
@@ -714,6 +714,44 @@
    "ruta": "hojas.MOVIMIENTOS_STOCK",
    "motivo": "Sin los ajustes y asignaciones rechazados la hoja no cambia (el volcado de Django no la trae).",
    "esperadoDjango": null
+  }
+ ],
+ "03_camas_stock": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[4].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-3"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[5].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-3"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[6].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-5"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[10].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-3"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[12].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-3"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[13].PATIENT_ID",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
+   "esperadoDjango": "pid-inventado-5"
   }
  ]
 }

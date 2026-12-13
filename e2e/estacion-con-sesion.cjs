@@ -401,6 +401,8 @@ async function principal() {
       assert.match((await hojaDe("UCI-06", (x) => x.nombre.includes("FALTA RUN"))).html, /HOJA INCOMPLETA/);
       assert.equal(await pc.locator('li[aria-label="Hoja sin RUN UCI-06"] button:has-text("documento extranjero")').count(), 0, "su episodio trae la huella de un RUT");
       await subir("ep-egresado-once", "UCI-11", { pidRce: "pid-once", activo: false, ingresadoEn: "2026-12-01T15:00:00.000Z", egreso: { motivo: "ALTA", en: "2026-12-05T15:00:00.000Z" } }, "apk-once");
+      // Lo que sube un celular llega al PC en su próxima lectura (cada 30 s, o al volver a la app, que es lo que hace `hojaDe`).
+      await hojaDe("UCI-11", (x) => x.nombre.includes("FALTA RUN"));
       const li = pc.locator('li[aria-label="Hoja sin RUN UCI-11"]');
       await li.locator('button:text-is("No tiene RUN (documento extranjero)")').click();
       await foto(pc, "pc-extranjero");
@@ -416,6 +418,30 @@ async function principal() {
       await pc.waitForSelector('[aria-label="Avisos de las hojas APK"]', { state: "detached" });
       const s = (await post({ accion: "login", correo: UNO.correo, pin: UNO.clave })).sesion;
       assert.ok((await post({ accion: "leer", sesion: s })).episodios.every((e) => !e.apkArchivada), "ninguna hoja reguardó la ficha de un paciente");
+    });
+
+    await prueba("en reposo el panel no trabaja de más: ni barridos encadenados, ni redibujos, ni pedidos fuera de la lectura de cada 30 s", async () => {
+      const antes = pedidos.length;
+      const r = await pc.evaluate(async () => {
+        let barridos = 0, cambios = 0;
+        const pedir = navigator.locks.request;
+        navigator.locks.request = function (...a) { if (a[0] === "kaptus-hojas-apk") barridos += 1; return pedir.apply(this, a); };
+        const o = new MutationObserver((l) => { cambios += l.length; });
+        o.observe(document.getElementById("hojas-apk"), { subtree: true, childList: true, attributes: true, characterData: true });
+        await new Promise((ok) => setTimeout(ok, 35_000));
+        o.disconnect();
+        const enReposo = barridos;
+        // El contador sirve: al volver a la app sí barre.
+        document.dispatchEvent(new Event("visibilitychange"));
+        await new Promise((ok) => setTimeout(ok, 1500));
+        navigator.locks.request = pedir;
+        return { barridos: enReposo, alVolver: barridos - enReposo, cambios };
+      });
+      const acciones = pedidos.slice(antes).map((x) => x.cuerpo.accion);
+      if (process.env.E2E_MEDIR) console.log("      ", JSON.stringify({ ...r, acciones }));
+      assert.equal(r.cambios, 0, "el panel no se redibuja");
+      assert.ok(r.barridos <= 2 && r.alVolver >= 1 && r.alVolver <= 6, JSON.stringify(r));
+      assert.ok(acciones.length <= 6 && !acciones.includes("historias"), acciones.join());
     });
 
     await prueba("respaldo y vaciado: lo respaldado se borra; la hoja que cambió entremedio se queda y se dice", async () => {

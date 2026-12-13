@@ -489,6 +489,14 @@ describe("lo que ya había en el PC", () => {
     expect((await t.barrer()).sinRun).toEqual([]);
   });
 
+  it("tampoco si el otro paciente con las mismas firmas figura en otra cama: pudo moverse él también", async () => {
+    await t.poner(egresado({ cama: "UCI-09" }), apk("a1"));
+    await antigua(COMPLETA.slice(0, -5), CON_FORMATO);
+    await t.poner(egresado({ id: "ep-bbbb2222", cama: "UCI-05", apkArchivada: "b1" }), apk("b1", "ep-bbbb2222"));
+    expect((await t.barrer()).sinRun.map((h) => h.ep.id)).toEqual(["ep-aaaa1111"]);
+    expect(t.c.nombres()).toContain(COMPLETA);
+  });
+
   it("el nombre solo no prueba nada: si la hoja antigua muestra otras firmas, es de otra estadía y no se pisa", async () => {
     await t.poner(egresado(), apk("a1"));
     const html = await antigua(COMPLETA.slice(0, -5), CON_FORMATO, [{ ...apk("a1"), siglas: "ZZ" }]);

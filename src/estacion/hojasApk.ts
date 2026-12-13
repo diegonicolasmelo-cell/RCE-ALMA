@@ -456,11 +456,12 @@ export class HojasApk {
     const camas = await this.camasDe(c.ep);
     const suyas = hay.filter((x) => camas.has(x.cama));
     if (suyas.length > 0) return unRun(suyas);
-    // En otra cama (el RCE lo movió sin dejar evento): vale si es una sola y no puede ser de otro paciente con las mismas firmas.
+    // En otra cama (el RCE lo movió sin dejar evento): vale si es una sola y ningún otro paciente tiene las mismas firmas,
+    // esté en la cama que esté: él también pudo moverse.
     for (const otro of todas) {
-      if (otro.ep.id === c.ep.id || firmasDe(otro).length === 0) continue;
-      const deOtro = await this.camasDe(otro.ep);
-      for (const x of hay) if (deOtro.has(x.cama) && (await tieneLoFirmado(x.h, otro.ep, firmasDe(otro)))) return false;
+      if (otro.ep.id === c.ep.id) continue;
+      const suyasDeOtro = firmasDe(otro).length > 0 ? firmasDe(otro) : otro.firmas;
+      for (const x of hay) if (await tieneLoFirmado(x.h, otro.ep, suyasDeOtro)) return false;
     }
     return unRun(hay);
   }

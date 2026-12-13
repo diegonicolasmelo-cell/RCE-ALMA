@@ -1176,9 +1176,10 @@ E='cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_espe
    |---|---|---|
    | 12-dic-2026 | Planilla con pacientes inventados, desde el Mac (SQLite) | Pasó: 2.869 filas iguales al final |
    | 12-dic-2026 | Copia de la planilla real, en el hosting (MariaDB, base de ensayo) | Pasó la parte técnica: 42.438 filas iguales al cargar; 40 inventadas agregadas en 5 hojas, 10 corregidas y 10 borradas; 42.468 iguales al final; dos corridas a la vez sin duplicar |
+   | 13-dic-2026 | La misma copia, en el hosting: filas que ya existían | Pasó: 10 corregidas (2 en cada una de 5 hojas) y 2 borradas, copiadas en 3 s y sin `FILA_AJENA`; 42.466 iguales al final |
+   | 13-dic-2026 | La copia abierta con el Apps Script en `/dev` | Manuel miró las camas 7 y 8 y los archivados del día 9: se ve bien |
 
-   **Falta:** la revisión de Diego; corregir y borrar filas que ya existían; escrituras desde la pantalla (sin montar);
-   el cron y el reinicio de Passenger. La planilla real ya trae filas en blanco al medio (5.787 ese día, 5.748 en
+   **Falta:** escrituras desde la pantalla (sin montar); el cron y el reinicio de Passenger. La planilla real ya trae filas en blanco al medio (5.787 ese día, 5.748 en
    `AUDIT_LOG`): no son del espejo; falta preguntarle a Diego de dónde salen.
 4. **Cerrar el ensayo — agente con OK de Manuel (borra datos: la cola del ensayo).** `RCE_ESPEJO=` vacío, reiniciar, y
    con las 6 últimas letras del id de la copia:

@@ -171,6 +171,7 @@ module.exports = async function principal() {
       await cel.locator('[aria-label="Vía aérea"] button:text-is("Natural")').click();
       await cel.fill("#ir-edad", "52");
       await cel.selectOption("#ir-cat", "Enfermedades respiratorias");
+      await cel.fill("#ir-cod", "CP-E2E-1"); // 13-dic-2026: sin RUT, el ingreso pide un código o ficha
       await cel.click(`${f} button[type=submit]`);
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 2")', { timeout: 15000 }).catch(async (e) => {
         throw new Error(`${e.message}\nPantalla: ${(await cel.textContent("body")).slice(0, 800)}`);

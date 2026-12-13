@@ -194,6 +194,7 @@ async function principal() {
       assert.equal(await cel.inputValue("#ir-edad"), "52");
       await cel.locator('[aria-label="Vía aérea"] button:text-is("Natural")').click();
       await cel.selectOption("#ir-cat", "Enfermedades respiratorias");
+      await cel.fill("#ir-cod", "CP-E2E-1"); // 13-dic-2026: sin RUT, el ingreso pide un código o ficha
       await cel.click(`${f} button[type=submit]`);
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 2")', { timeout: 15000 });
       const s = (await post({ accion: "login", correo: UNO.correo, pin: UNO.clave })).sesion;

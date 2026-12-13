@@ -16,6 +16,7 @@ const APP = `http://127.0.0.1:${PUERTO}/`;
 const EXEC = "http://127.0.0.1:9/movil/exec"; // nadie escucha ahí: todo lo responde la prueba
 const SALIDA = "dist-e2e-django";
 const KINE = "kine.uno@ensayo.test";
+const RUT = "21.555.666-2"; // inventado
 
 let pasadas = 0;
 const prueba = async (nombre, fn) => {
@@ -57,7 +58,7 @@ module.exports = async function principal() {
           return {
             ok: true, historias: p ? [{ cama: 1, texto: p.historia, firma: "KU1", fecha: p.ingreso.slice(0, 10), pendientes: [], plan: "" }] : [],
             pacientes: p ? [{ cama: 1, nombre: p.nombre, edad: 60 }] : [],
-            censo: c.camas.map((n) => (n === 1 && p ? { cama: 1, ocupada: true, pid: p.pid, ingreso: p.ingreso, va: "Natural", vaDesde: p.ingreso, sexo: "F", talla: 160, edad: 60 } : { cama: n, ocupada: false }))
+            censo: c.camas.map((n) => (n === 1 && p ? { cama: 1, ocupada: true, pid: p.pid, ingreso: p.ingreso, va: "Natural", vaDesde: p.ingreso, sexo: "F", talla: 160, edad: 60, ...(p.faltaRut ? { faltaRut: true } : {}) } : { cama: n, ocupada: false }))
           };
         }
         case "guardarHistoria":
@@ -69,6 +70,11 @@ module.exports = async function principal() {
         case "ingresoRce":
           ingresos.push(c.datos);
           if (rce.caido) return { ok: false, error: "RCE_SIN_RESPUESTA" };
+          if (!rce.enCama) {
+            rce.enCama = { pid: "pid-nuevo-inventado", nombre: "Sin nombre · cama 1", ingreso: c.datos.ts, historia: "", faltaRut: !c.datos.rut };
+            return { ok: true, estado: "ingresado", pid: rce.enCama.pid, paciente: { cama: 1, nombre: rce.enCama.nombre }, avisos: [] };
+          }
+          if (c.datos.pid === rce.enCama.pid && c.datos.rut) rce.enCama.faltaRut = false;
           return (c.datos.pid || c.datos.pidVisto) !== rce.enCama?.pid ? { ok: false, error: "RCE_OTRO_PACIENTE_EN_CAMA" } : { ok: true, estado: "completado", pid: rce.enCama.pid, paciente: { cama: c.datos.cama, nombre: "" }, avisos: [] };
         // Como Django sin la sesión exigida: las lecturas van por GET.
         case "leer": case "dotacion": return { ok: false, error: "ACCION_DESCONOCIDA" };
@@ -105,13 +111,20 @@ module.exports = async function principal() {
     const ir = (vista) => cel.getByRole("button", { name: new RegExp(`^${vista}`) }).first().click();
     const voltear = async () => { if (!(await tarjeta.getAttribute("class")).includes("vuelta")) await tarjeta.click({ position: { x: 20, y: 12 } }); };
     /** Un ingreso hecho en el teléfono sobre la cama 1, que aquí se ve libre. */
-    const ingresar = async () => {
+    const ingresar = async (codigo) => {
       await cel.click('button[aria-label="Ingresar Cama 1"]');
       await cel.locator('[aria-label="Sexo"] button:text-is("Mujer")').click();
       await cel.fill("#ir-talla", "160");
       await cel.locator('[aria-label="Vía aérea"] button:text-is("Natural")').click();
       await cel.fill("#ir-edad", "52");
       await cel.selectOption("#ir-cat", "Enfermedades respiratorias");
+      await cel.click('form[aria-label="Ingreso Cama 1"] button[type=submit]');
+      await cel.getByRole("alert").filter({ hasText: "Falta el RUT" }).waitFor();
+      await cel.fill("#ir-cod", "NN");
+      await cel.click('form[aria-label="Ingreso Cama 1"] button[type=submit]');
+      await cel.getByRole("alert").filter({ hasText: "tiene que llevar números" }).waitFor();
+      if (codigo) await cel.fill("#ir-cod", codigo);
+      else { await cel.fill("#ir-cod", ""); await cel.fill("#ir-rut", RUT); }
       await cel.click('form[aria-label="Ingreso Cama 1"] button[type=submit]');
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 1")');
       for (let i = 0; i < 30 && !ingresos.length; i++) await cel.waitForTimeout(100);
@@ -211,6 +224,15 @@ module.exports = async function principal() {
         await f.locator("text=dale el alta en el RCE").waitFor();
         await f.getByRole("button", { name: "Cerrar" }).click();
         assert.equal(ingresos.length, 1, "solo el ingreso rechazado");
+        // El «No» no se convierte en una unión en las pasadas siguientes, y la respuesta se recuerda.
+        for (let i = 0; i < 3; i++) { await t.refrescar(); await cel.waitForTimeout(300); }
+        const tarjeta = cel.locator('article[aria-label="Cama UCI-01"]');
+        await tarjeta.locator("text=Son pacientes distintos: no se unen").waitFor();
+        assert.equal(await tarjeta.locator("text=Paciente Viejo Inventado").count(), 0, "el nombre del otro no aparece en la tarjeta");
+        await t.ir("Entrega"); await t.tarjeta.waitFor(); await t.voltear();
+        assert.equal(await cel.locator("text=Historia del viejo.").count(), 0);
+        await t.tarjeta.getByRole("button", { name: "Cambiar la respuesta" }).click();
+        await t.tarjeta.getByRole("button", { name: "Sí, es el mismo" }).waitFor();
       });
       await prueba(`(${caso}) si el kine confirma que es el mismo, queda vinculado y la historia se edita`, async () => {
         await t.ir("Entrega");
@@ -239,6 +261,41 @@ module.exports = async function principal() {
       assert.equal(await cel.locator(".btn-completar-rce").count(), 1, "el botón al que remite está ahí");
     });
 
+    const enDisco = () => cel.evaluate(async () => {
+      const req = indexedDB.open("upc-pulse");
+      const db = await new Promise((si) => { req.onsuccess = () => si(req.result); });
+      const g = db.transaction("meta", "readonly").objectStore("meta").getAll();
+      return new Promise((si) => { g.onsuccess = () => si(g.result.filter((m) => m.clave.startsWith("ingresoRcePendiente:"))); });
+    });
+    const deLaCama = () => cel.locator('article[aria-label="Cama UCI-01"]');
+    await prueba("el RUT de ese ingreso espera en el celular, sale solo cuando el RCE vuelve y se borra", async () => {
+      await deLaCama().locator("text=espera en este celular").waitFor();
+      assert.deepEqual((await enDisco()).map((m) => m.valor.rut), [RUT]);
+      rce.caido = false;
+      await ctx.setOffline(true); await cel.waitForTimeout(500); await ctx.setOffline(false);
+      await deLaCama().locator("text=espera en este celular").waitFor({ state: "detached" });
+      assert.equal(ingresos.at(-1).rut, RUT);
+      assert.deepEqual(await enDisco(), []);
+      assert.equal(await deLaCama().locator("text=Falta RUT").count(), 0);
+    });
+
+    await ctx.close();
+    const nn = await montar(null);
+    ({ ctx, cel, rce, historias, ingresos } = nn);
+    await prueba("un NN entra con su código, la tarjeta dice «Falta RUT» y se va al completarlo", async () => {
+      await nn.ingresar("CP-4821");
+      assert.equal(ingresos.at(-1).codHospital, "CP-4821");
+      await nn.refrescar();
+      await deLaCama().locator("text=Falta RUT").waitFor();
+      if (process.env.CAPTURA) await deLaCama().screenshot({ path: `${process.env.CAPTURA}.falta-rut.png` });
+      await deLaCama().locator(".btn-completar-rce").click();
+      await cel.fill("#cr-rut", RUT);
+      await cel.click('form[aria-label^="Completar en el RCE"] button[type=submit]');
+      await deLaCama().locator("text=Falta RUT").waitFor({ state: "detached" });
+      assert.equal(ingresos.at(-1).pid, "pid-nuevo-inventado");
+      await nn.refrescar(); await cel.waitForTimeout(500);
+      assert.equal(await deLaCama().locator("text=Falta RUT").count(), 0);
+    });
     await prueba("sin errores de JavaScript en la página", async () => assert.deepEqual(errores, []));
     console.log(`\n${pasadas} pruebas ok.`);
   } catch (e) {

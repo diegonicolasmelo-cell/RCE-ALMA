@@ -88,7 +88,7 @@ DIFERENCIAS = (
     "tope por correo: rige también con MOVIL_SIN_LLAVE y MOVIL_EXIGIR_SESION apagados.",
     "Con la sesión exigida, `cerrarSesion` borra la sesión que se presenta, y solo esa, y `leerReferencia` entrega por "
     "POST, con la llave de estación, lo mismo que `?recurso=referencia`, para que esa llave no quede en la URL; sin el "
-    "ajuste responden ACCION_DESCONOCIDA, como en Diego.",
+    "ajuste ninguna hace nada: ACCION_DESCONOCIDA, o TOKEN_INVALIDO si `leerReferencia` llega con la llave de la app.",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")

@@ -697,7 +697,7 @@ de `paridad/movil/diferencias.json` citan estos números.
     tope por correo: rige también con MOVIL_SIN_LLAVE y MOVIL_EXIGIR_SESION apagados.
 36. Con la sesión exigida, `cerrarSesion` borra la sesión que se presenta, y solo esa, y `leerReferencia` entrega por
     POST, con la llave de estación, lo mismo que `?recurso=referencia`, para que esa llave no quede en la URL; sin el
-    ajuste responden ACCION_DESCONOCIDA, como en Diego.
+    ajuste ninguna hace nada: ACCION_DESCONOCIDA, o TOKEN_INVALIDO si `leerReferencia` llega con la llave de la app.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
@@ -2255,7 +2255,7 @@ e2e `estacion-con-sesion.cjs`). Contra Django pide correo y contraseña con el m
   (la hoja lleva el RUN). Cada servidor tiene la suya: la de Google queda en `tokenEstacion` y la de Django en `tokenEstacionDjango`,
   y ninguna se manda al otro. El enlace de Django lleva la dirección: `…/app/#estacion?u=<dirección de /movil/exec>&t=<llave>`
   (el que arma «Copiar enlace para otro PC»); cada PC lo abre una vez, antes o después del corte. Una llave sola (`#estacion?t=…`,
-  un marcador antiguo) es de Google: solo se guarda si `servidor.json` se pudo leer y dice «enlace». A Django va por POST
+  un marcador antiguo) es siempre de Google: se guarda como tal, aunque `servidor.json` no cargue, y nunca pisa la de Django. A Django va por POST
   (`leerReferencia`), no en la URL.
 - **Un PC nuevo, sin esa llave:** entra con correo y contraseña, recibe y sube, pero no ve nombres ni guarda las hojas APK, y la
   pantalla lo dice. No puede crear la llave (`registrarLlaves` está cerrado): la trae el enlace de Coordinación o el de otro PC.

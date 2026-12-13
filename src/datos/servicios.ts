@@ -56,13 +56,12 @@ async function crear(): Promise<Servicios> {
   const h = parsearHash(window.location.hash);
   // La llave de estacion es de un servidor, el que dice la direccion del enlace: la de Django va siempre con
   // `#estacion?u=<direccion>&t=<llave>`. Sin `u` es la de Google (el enlace del panel con Apps Script, `a` y `t`, o un
-  // marcador antiguo con solo `t`). Una que no se sabe de quien es no se guarda: iria al servidor equivocado.
+  // marcador antiguo con solo `t`). Con una direccion ajena no se guarda: iria al servidor equivocado.
   const guardarLlaveEstacion = async (clave: string): Promise<void> => {
     if (h.token) await guardarMeta(db, clave, h.token);
   };
-  const llaveSola = !gas && h.token !== null && !h.apiUrl && !h.appToken;
   if (direccionPermitida(h.apiUrl, { permitirLocal })) await guardarLlaveEstacion(CLAVE_TOKEN_ESTACION_DJANGO);
-  else if (h.appToken || (gas && !h.apiUrl)) await guardarLlaveEstacion(CLAVE_TOKEN_ESTACION);
+  else if (!h.apiUrl || h.appToken) await guardarLlaveEstacion(CLAVE_TOKEN_ESTACION);
   const apiUrlEnlace = gs ? URL_APPS_SCRIPT : h.apiUrl;
   if (apiUrlEnlace && h.appToken) {
     const conexion: ConexionDispositivo = { apiUrl: apiUrlEnlace, appToken: h.appToken, ...(h.sinapseUrl ? { sinapseUrl: h.sinapseUrl } : {}) };
@@ -90,12 +89,6 @@ async function crear(): Promise<Servicios> {
   const sinEnlace = !gas && modoLocal(config) && import.meta.env.VITE_EXIGIR_CONFIG === "1" && !demoPedida();
   const local = gas ? gas.demo : !sinEnlace && modoLocal(config);
   if (gs && !local && !config.appToken) throw new Error(MENSAJE_SIN_CONFIGURAR);
-  let tokenEstacion: string | null = null;
-  let tokenEstacionDjango: string | null = null;
-  const leerLlavesEstacion = async (): Promise<void> => {
-    tokenEstacion = (await leerMeta<string>(db, CLAVE_TOKEN_ESTACION)) ?? null;
-    tokenEstacionDjango = (await leerMeta<string>(db, CLAVE_TOKEN_ESTACION_DJANGO)) ?? null;
-  };
   const sesion = {
     sesionInicial: (await leerMeta<EstadoSesionServidor>(db, CLAVE_SESION_SERVIDOR)) ?? { emite: false, sesion: null },
     alCambiarSesion: (e: EstadoSesionServidor, anterior: EstadoSesionServidor): void => {
@@ -110,9 +103,8 @@ async function crear(): Promise<Servicios> {
     alRechazarSesion: (): void => useConexionServidor.setState({ sesionRechazada: true })
   };
 
-  const conHttp = !local && !gs && (sinEnlace || (config.apiUrl !== null && config.appToken !== null));
-  if (llaveSola && !conHttp) await guardarLlaveEstacion(CLAVE_TOKEN_ESTACION);
-  await leerLlavesEstacion();
+  const tokenEstacion = (await leerMeta<string>(db, CLAVE_TOKEN_ESTACION)) ?? null;
+  const tokenEstacionDjango = (await leerMeta<string>(db, CLAVE_TOKEN_ESTACION_DJANGO)) ?? null;
 
   let api: ClienteApi;
   if (local) api = crearApiLocal();
@@ -127,12 +119,7 @@ async function crear(): Promise<Servicios> {
       stationToken: (url) => (direccionPermitida(url, { permitirLocal }) ? tokenEstacionDjango : tokenEstacion)
     });
     api = http;
-    await vigilarServidorJson(enlace, http, llaveSola);
-    // Solo con «enlace» leido ahora del archivo se sabe que una llave sola es para el servidor de este PC.
-    if (llaveSola && ultimaLectura?.fuente === "archivo" && !useConexionServidor.getState().django) {
-      await guardarLlaveEstacion(CLAVE_TOKEN_ESTACION);
-      await leerLlavesEstacion();
-    }
+    await vigilarServidorJson(enlace, http);
     useConexionServidor.setState({ correoSesion: sesionAlArrancar(http) });
     if (useConexionServidor.getState().faltaEnlace) {
       // Pantalla de conectar, igual que siempre. Si mientras tanto servidor.json pasa a Django, la app parte de nuevo.
@@ -175,9 +162,8 @@ export function estadoServidor(): { readonly eleccion: EleccionServidor | null; 
  * Lee `servidor.json` ahora (espera a lo sumo 3 s para no frenar el arranque) y despues cada 10 minutos y al volver
  * a la app. Si el archivo no sirve, sigue la ultima direccion buena; si nunca hubo una, la del enlace. Un telefono sin
  * enlace ni una direccion guardada espera la lectura completa: de ella depende si entra o si hay que conectarlo.
- * `esperar`: tambien, al abrir el enlace con solo la llave de estacion: la lectura dice de que servidor es.
  */
-async function vigilarServidorJson(enlace: string | null, api: ClienteApi, esperar: boolean): Promise<void> {
+async function vigilarServidorJson(enlace: string | null, api: ClienteApi): Promise<void> {
   const publicar = (): void => {
     const url = direccionEfectiva(eleccionServidor, enlace);
     useConexionServidor.setState({ django: url !== null && direccionPermitida(url, { permitirLocal }), faltaEnlace: url === null });
@@ -196,7 +182,7 @@ async function vigilarServidorJson(enlace: string | null, api: ClienteApi, esper
     publicar();
   };
   const lectura = refrescar();
-  await (esperar || direccionEfectiva(eleccionServidor, enlace) === null ? lectura : Promise.race([lectura, new Promise((r) => setTimeout(r, 3000))]));
+  await (direccionEfectiva(eleccionServidor, enlace) === null ? lectura : Promise.race([lectura, new Promise((r) => setTimeout(r, 3000))]));
   if (typeof window === "undefined") return;
   window.setInterval(() => void refrescar(), CADA_SERVIDOR_MS);
   document.addEventListener("visibilitychange", () => {

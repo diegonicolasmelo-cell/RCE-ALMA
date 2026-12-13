@@ -1273,8 +1273,8 @@ hasta que diga «0 por subir».
 las hojas APK de ese turno no se guardan hasta que entre alguien, y ahí se ponen al día solas. Al irse, «Cerrar sesión o cambiar
 de persona».
 
-El servidor tiene que tener esta versión desplegada **antes** de que los PC usen la app nueva contra Django: sin la acción
-`leerReferencia` no llegan los nombres.
+**Orden obligatorio:** primero esta versión desplegada en el servidor **y** `MOVIL_SIN_LLAVE` encendida; después `servidor.json`.
+Sin eso el PC entra y recibe datos, pero no lee los nombres ni guarda las hojas APK (la acción `leerReferencia` no existe).
 
 **Vuelta atrás:** el PC que tenía enlace de Google vuelve solo, sin ingreso, al revertirse `servidor.json`. Uno que nació con Django
 muestra «Falta conectar este celular a la unidad»: se usa la dirección de `script.google.com` con su enlace de antes.

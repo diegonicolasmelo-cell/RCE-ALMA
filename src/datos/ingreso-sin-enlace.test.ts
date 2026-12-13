@@ -465,18 +465,22 @@ describe("arranque de la app publicada según servidor.json", () => {
       expect(s).toMatchObject({ tokenEstacion: DE_GOOGLE, tokenEstacionDjango: DE_DJANGO });
     });
 
-    it("una llave sola solo se guarda con «enlace» leído del archivo, y nunca como la de Django", async () => {
-      // Con «enlace», como siempre: es la de Google.
+    it("una llave sola es siempre la de Google: se guarda aunque servidor.json no cargue, y nunca pisa la de Django", async () => {
       expect(await llavesTras(enlaceGoogle, "#estacion?t=google-nueva", () => {})).toEqual({ google: "google-nueva", django: null });
       vi.resetModules();
-      // Un marcador viejo después del corte, o sin poder leer el archivo: no cambia ninguna.
+      // El PC de hoy con el archivo caído: la llave ya salió de la barra, así que descartarla la perdería sin aviso.
+      servidor = null;
+      expect((await arrancar("#estacion?t=google-otra")).s).toMatchObject({ tokenEstacion: "google-otra", tokenEstacionDjango: null });
+      vi.resetModules();
+      // Un marcador viejo después del corte: la de Django no cambia, y la del marcador no viaja a Django.
       servidor = archivo("django");
       await arrancar(enlaceDjango);
-      for (const estado of [archivo("django"), null]) {
-        vi.resetModules();
-        servidor = estado;
-        expect((await arrancar("#estacion?t=marcador-viejo")).s).toMatchObject({ tokenEstacion: "google-nueva", tokenEstacionDjango: DE_DJANGO });
-      }
+      vi.resetModules();
+      const { s } = await arrancar("#estacion?t=marcador-viejo");
+      if (typeof s === "string") throw new Error(s);
+      expect(s).toMatchObject({ tokenEstacion: "marcador-viejo", tokenEstacionDjango: DE_DJANGO });
+      await s.api.leerReferencias();
+      expect(llavesDeEstacion(DIRECCION_DJANGO)).toEqual([DE_DJANGO]);
     });
 
     it("con una dirección que no está permitida ni es la de este PC, la llave no se guarda", async () => {

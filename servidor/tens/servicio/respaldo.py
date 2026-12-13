@@ -340,6 +340,7 @@ def _volcar_consistente(destino: Path, base: Base) -> dict:
     """Vuelca y devuelve la huella de la base, que debe ser la misma antes y después del volcado; si la base
     cambió entre medio (alguien sincronizó), reintenta hasta INTENTOS_VOLCADO veces."""
     motor = _motor(base.alias)
+    _reabrir(base.alias)   # pudo quedar ociosa mientras se subía la otra base
     tablas = _tablas_en_la_base(base.alias)
     if not tablas:
         raise FallaRespaldo(f"La base no tiene tablas: falta `manage.py migrate --database {base.alias}`, o se vació.")

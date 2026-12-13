@@ -8,7 +8,7 @@ from django.conf import settings
 from rce.api import solo_lectura
 from rce.logica import js
 
-from . import accesos, acciones, auditoria_admin, avisos, dotacion, ingreso, llaves, pases, pautas, registros
+from . import accesos, acciones, auditoria_admin, avisos, codigo, dotacion, ingreso, llaves, pases, pautas, registros
 
 # Diferencias deliberadas con svc_movil.gs / webapp.gs (se copian a servidor/LEEME.md).
 DIFERENCIAS = (
@@ -89,14 +89,18 @@ DIFERENCIAS = (
     "Con la sesión exigida, `cerrarSesion` borra la sesión que se presenta, y solo esa, y `leerReferencia` entrega por "
     "POST, con la llave de estación, lo mismo que `?recurso=referencia`, para que esa llave no quede en la URL; sin el "
     "ajuste ninguna hace nada: ACCION_DESCONOCIDA, o TOKEN_INVALIDO si `leerReferencia` llega con la llave de la app.",
+    "Con MOVIL_CODIGO_CORREO=1 (apagado por defecto; además exige MOVIL_SIN_LLAVE) `pedirCodigo` y `definirConCodigo` "
+    "dejan crear o recuperar la clave con un código de un solo uso que llega al correo de la dotación; ninguna dice si el "
+    "correo existe. Sin el ajuste responden ACCION_DESCONOCIDA, como en Diego.",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")
 
 _IDENTIDAD = ("guardarReferencia", "purgarReferencia", "leerReferencia")
-_SIN_SESION = ("login", "definirPin")
+_SIN_SESION = ("login", "definirPin", "pedirCodigo", "definirConCodigo")
 # Acciones que Diego no tiene: solo existen con la sesión exigida.
 _SOLO_CON_SESION_EXIGIDA = ("leer", "dotacion", "leerReferencia", "cerrarSesion")
+_SOLO_CON_CODIGO = ("pedirCodigo", "definirConCodigo")
 PUERTA_CERRADA = {"ok": False, "error": "PUERTA_CERRADA"}
 TOKEN_INVALIDO = {"ok": False, "error": "TOKEN_INVALIDO"}
 REGISTRO_CERRADO = {"ok": False, "error": "REGISTRO_CERRADO"}
@@ -122,6 +126,8 @@ def _acciones() -> dict:
         "login": ingreso.login,
         "cerrarSesion": lambda c, a, o: ingreso.cerrar_sesion(c),
         "definirPin": ingreso.definir_pin,
+        "pedirCodigo": codigo.pedir_codigo,
+        "definirConCodigo": codigo.definir_con_codigo,
         "entradaHuella": avisos.entrada_huella,
         "errorCelular": avisos.error_celular,
         "registrarEstacion": lambda c, a, o: dict(REGISTRO_CERRADO),
@@ -191,7 +197,8 @@ def procesar_post(cuerpo, ahora: datetime, origen: str = "") -> dict:
     if not (llaves.de_estacion(token) if identidad else llaves.atiende_app(token)):
         return dict(TOKEN_INVALIDO)
     hacer = _acciones().get(accion) if isinstance(accion, str) else None
-    if hacer is None or (accion in _SOLO_CON_SESION_EXIGIDA and not ingreso.sesion_exigida()):
+    if (hacer is None or (accion in _SOLO_CON_SESION_EXIGIDA and not ingreso.sesion_exigida())
+            or (accion in _SOLO_CON_CODIGO and not codigo.activo())):
         return {"ok": False, "error": "ACCION_DESCONOCIDA"}
     cortada = solo_lectura.corta_movil(accion)   # interruptor de solo lectura (bloque 4a; diseño 7.1, paso 2)
     if cortada:

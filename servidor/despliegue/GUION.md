@@ -1235,6 +1235,52 @@ Después de abrir las escrituras (paso 6 de «Encenderlo» del espejo) y **antes
    IP: 300 errores entre todos en 15 minutos frenan a todos hasta que pase la ventana. A quien quedó bloqueado, un PIN
    temporal nuevo lo desbloquea.
 
+### Código por correo (opcional, cualquier día después de encender el ingreso sin enlace)
+
+Para que cada persona cree o recupere su contraseña sin pedir un PIN (`servidor/LEEME.md`, «Código por correo»). **Está
+construido y apagado.** Mientras no se encienda, sigue el PIN temporal.
+
+**Antes** — Manuel:
+
+1. Una casilla propia en la cuenta `kaptus` de DirectAdmin, solo para esto.
+2. El DNS del subdominio de esa casilla: SPF, DKIM y MX. `kaironda.com` tiene DMARC `reject` y alcanza a sus subdominios: sin
+   SPF o DKIM alineados, los correos **se rechazan** sin aviso.
+3. En el `.env`, sin encender todavía: `MOVIL_SMTP_HOST` (el nombre que figura en el certificado del servidor de correo, no
+   `localhost`), `MOVIL_SMTP_PUERTO` (465 o 587), `MOVIL_SMTP_USUARIO`, `MOVIL_SMTP_CLAVE` y `MOVIL_CORREO_REMITENTE` (la misma casilla).
+
+Comprobar el DNS y los correos de la dotación — agente. El segundo comando muestra solo conteos; lo que no esté en cero se
+corrige en la dotación antes de encender (con `--filas` dice en qué filas):
+
+```bash
+for t in TXT MX; do dig +short $t <dominio de la casilla>; done; dig +short TXT <selector>._domainkey.<dominio de la casilla>; dig +short TXT _dmarc.kaironda.com
+```
+
+```bash
+ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py movil_correos_revisar"
+```
+
+**Encender:**
+
+1. La versión con la migración `movil 0005` ya desplegada y migrada — agente.
+2. `MOVIL_CODIGO_CORREO=1` en el `.env` — Manuel — y reiniciar — agente. Si el sitio no arranca, falta una variable: el error dice
+   cuál. Se vacía `MOVIL_CODIGO_CORREO`, se reinicia y se revisa.
+3. Comprobar — agente. Sin correo no envía nada y tiene que decir `CORREO_INVALIDO` (apagado dice `ACCION_DESCONOCIDA`):
+
+   ```bash
+   curl -sS -H 'Content-Type: text/plain' -d '{"accion":"pedirCodigo","correo":""}' "https://$D/movil/exec"
+   ```
+
+4. Efecto — Manuel, con **su** correo: «Olvidé mi contraseña» → el código llega en menos de 2 minutos, no cae en correo no
+   deseado, y con él entra. Cierra sus otras sesiones. Probarlo con una casilla de Gmail y una de Outlook, si hay.
+5. Mirar que salió — agente: la línea dice cuántos, nunca a quién.
+
+   ```bash
+   ssh kaptus-hosting "grep 'Códigos por correo' ~/kaptus-data/cron.log | tail -5"
+   ```
+
+**Apagar:** `MOVIL_CODIGO_CORREO=` vacío — Manuel — y reiniciar. La app vuelve sola al formulario del PIN; las contraseñas ya
+creadas siguen. La migración se puede dejar; para deshacerla, con el ajuste apagado: `manage.py migrate movil 0004`.
+
 ### El PC de estación el día del corte
 
 **Antes** (Manuel): la llave de estación de Django es nueva, no la de Google. Se crea en el Mac, se guarda fuera del repo y del

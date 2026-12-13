@@ -81,7 +81,7 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
     // Django entrega una sesión por turno (mudanza, bloque 5): la huella no la renueva, la contraseña sí.
     if (api.necesitaPin(prof.correo)) {
       setRut(prof.correo);
-      return setError("Empieza un turno nuevo: entra una vez con tu contraseña. Después la huella vuelve a servir hasta el cambio de turno.");
+      return setError("Para abrir tu sesión del turno hace falta la contraseña: entra con ella.");
     }
     setCargando(true);
     const r = await verificarHuella(h);
@@ -257,7 +257,7 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
         <span className="ico"><UserRound size={28} aria-hidden /></span>
         <div>
           <h1>Acceso al sistema</h1>
-          <p>{renovar && pc ? "La sesión de este PC terminó: entra con tu usuario para seguir. Lo que estaba abierto sigue ahí." : renovar ? "Tu sesión terminó: vuelve a entrar para seguir. Lo que anotaste sigue guardado." : "Ingresa con tu usuario y contraseña"}</p>
+          <p>{renovar && pc ? "La sesión de este PC terminó: entra con tu usuario para seguir. Si eres la misma persona, lo que tenías abierto sigue ahí." : renovar ? "Tu sesión terminó: vuelve a entrar para seguir. Lo que anotaste sigue guardado." : "Ingresa con tu usuario y contraseña"}</p>
         </div>
       </div>
 

@@ -83,6 +83,8 @@ export interface SesionServidor {
 export interface EstadoSesionServidor {
   readonly emite: boolean;
   readonly sesion: SesionServidor | null;
+  /** Hora del servidor menos la de este equipo (ms), si difieren: un reloj mal puesto no decide si la sesion vencio. */
+  readonly desfase?: number;
 }
 
 export const sesionValida = (s: unknown): s is SesionServidor =>
@@ -103,7 +105,12 @@ export interface ClienteApi {
   necesitaPin(correo: string, ahora?: number): boolean;
   /** Deja de mandar la sesion guardada (otra persona entro en el equipo, o cambio la direccion del servidor). */
   olvidarSesion(opciones?: { readonly tambienEmite?: boolean }): void;
-  /** El correo de la sesion vigente en el servidor, o null (no hay, vencio, o este servidor no emite). */
+  /**
+   * Cierra en el servidor la sesion de este equipo (u `otra` guardada en el) y deja de mandarla enseguida, haya red o no.
+   * Solo a la direccion que la entrego, y nunca al Apps Script.
+   */
+  cerrarSesion(otra?: SesionServidor): Promise<void>;
+  /** El correo de la sesion de este equipo en el servidor, o null. Si vencio, lo dice el servidor al rechazarla. */
   correoSesion(): string | null;
   /** La direccion a la que se habla ahora (`servidor.json` puede cambiarla), o null. */
   destino(): string | null;
@@ -174,8 +181,6 @@ export interface ConfigHttp extends ConfigRemota {
    * a quien hablarle (sin enlace y `servidor.json` dice «enlace»): se responde FALTA_ENLACE y no sale ninguna peticion.
    */
   readonly url: string | (() => string | null);
-  /** ¿Esa direccion puede atender a la app sin llave (Django con MOVIL_SIN_LLAVE)? Nunca el Apps Script. */
-  readonly admiteSinLlave?: (url: string) => boolean;
   readonly timeoutMs?: number;
 }
 
@@ -265,12 +270,14 @@ export function crearApiHttp(cfg: ConfigHttp, fetchImpl: typeof fetch = fetch): 
 
   /**
    * Una lectura de la app va a Django por POST, para que la sesion no quede en la URL (ni en el registro de accesos del
-   * hosting). Si no la atiende asi (sin la sesion exigida), y siempre contra el Apps Script, por GET. Lo de estacion, por GET.
+   * hosting). Si no la atiende asi (sin la sesion exigida), y siempre contra el Apps Script, por GET. Lo de
+   * estacion va a Django solo por POST: su llave no puede quedar en la URL.
    */
   async function get(params: Record<string, string>): Promise<Obj> {
     const url = direccion();
     const { recurso, ...resto } = params;
-    if (url === null || !cfg.admiteSinLlave?.(url) || soloGet.has(url) || recurso === "referencia") return porUrl(params);
+    if (url === null || !cfg.admiteSinLlave?.(url) || (soloGet.has(url) && recurso !== "referencia")) return porUrl(params);
+    if (recurso === "referencia") return post({ ...resto, accion: "leerReferencia" });
     const r = await post({ ...resto, accion: recurso === "dotacion" ? "dotacion" : "leer" });
     if (r["error"] !== "ACCION_DESCONOCIDA") return r;
     soloGet.add(url);
@@ -300,10 +307,12 @@ export interface ConfigRemota {
   readonly appToken: string | null;
   /** La llave de estacion, o cual corresponde a esa direccion: la de Google no va a Django ni al reves. */
   readonly stationToken: string | null | ((destino: string | null) => string | null);
+  /** ¿Esa direccion puede atender a la app sin llave (Django con MOVIL_SIN_LLAVE)? Nunca el Apps Script. */
+  readonly admiteSinLlave?: (url: string) => boolean;
   /** La sesion guardada en el equipo al arrancar. */
   readonly sesionInicial?: EstadoSesionServidor;
   /** Se llama cada vez que cambia la sesion, para guardarla en el equipo. */
-  readonly alCambiarSesion?: (estado: EstadoSesionServidor) => void;
+  readonly alCambiarSesion?: (estado: EstadoSesionServidor, anterior: EstadoSesionServidor) => void;
   /** El servidor dijo que la sesion de este equipo no vale (vencio, la cerraron o falta): hay que volver a entrar. */
   readonly alRechazarSesion?: () => void;
   readonly ahora?: () => number;
@@ -322,17 +331,27 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
   const llave: { token?: string } = cfg.appToken ? { token: cfg.appToken } : {};
   let estado: EstadoSesionServidor = {
     emite: cfg.sesionInicial?.emite === true,
-    sesion: sesionValida(cfg.sesionInicial?.sesion) ? cfg.sesionInicial.sesion : null
+    sesion: sesionValida(cfg.sesionInicial?.sesion) ? cfg.sesionInicial.sesion : null,
+    ...(typeof cfg.sesionInicial?.desfase === "number" ? { desfase: cfg.sesionInicial.desfase } : {})
   };
-  const cambiar = (nuevo: EstadoSesionServidor): void => {
-    estado = nuevo;
-    cfg.alCambiarSesion?.(nuevo);
+  const cambiar = (cambios: Partial<EstadoSesionServidor>): void => {
+    const anterior = estado;
+    estado = { ...estado, ...cambios };
+    cfg.alCambiarSesion?.(estado, anterior);
   };
-  // La sesion va con la llave de la app y solo mientras no vence. Nunca con la llave de estacion.
+  /** Con cada respuesta que trae la hora del servidor se corrige el desfase (solo importa si este servidor emite sesiones). */
+  const ajustarReloj = (r: Obj): void => {
+    const hora = typeof r["servidorEn"] === "string" ? Date.parse(r["servidorEn"]) : NaN;
+    if (!estado.sesion || !Number.isFinite(hora)) return;
+    const desfase = hora - reloj();
+    if (Math.abs(desfase - (estado.desfase ?? 0)) > 60_000) cambiar({ desfase });
+  };
+  // La sesion va con la llave de la app, nunca con la de estacion. Si ya vencio lo dice el servidor, no el reloj de este
+  // equipo: uno adelantado dejaba a todos afuera.
   const destino = (): string | null => (t.destino ? t.destino() : "");
   const sesionAqui = (): SesionServidor | null => {
     const s = estado.sesion;
-    return s && Date.parse(s.vence) > reloj() && (s.url === undefined || s.url === destino()) ? s : null;
+    return s && (s.url === undefined || s.url === destino()) ? s : null;
   };
   const llaveEstacion = (): string | null => (typeof cfg.stationToken === "function" ? cfg.stationToken(destino()) : cfg.stationToken);
   const tokenVigente = (): string | undefined => sesionAqui()?.token;
@@ -346,6 +365,7 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     const aqui = destino();
     const enviados = conSesion(params);
     const r = vigilar(await t.get(enviados));
+    if (enviados["sesion"] !== undefined && enviados["sesion"] === tokenVigente() && aqui === destino()) ajustarReloj(r);
     // Una lectura no firma nada: si responde SESION_INVALIDA, la sesion no vale (en un POST podria ser otro autor). Si
     // mientras tanto alguien entro, la respuesta es de la sesion anterior y no cuenta.
     if (r["error"] === "SESION_INVALIDA" && enviados["sesion"] === tokenVigente() && aqui === destino()) {
@@ -360,11 +380,19 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
 
     necesitaPin(correo, ahora = reloj()) {
       const s = estado.sesion;
-      return estado.emite && !(s && s.correo === correo.trim().toLowerCase() && Date.parse(s.vence) > ahora);
+      return estado.emite && !(s && s.correo === correo.trim().toLowerCase() && Date.parse(s.vence) > ahora + (estado.desfase ?? 0));
     },
 
     olvidarSesion(opciones = {}) {
-      cambiar({ emite: opciones.tambienEmite ? false : estado.emite, sesion: null });
+      cambiar({ emite: opciones.tambienEmite ? false : estado.emite, sesion: null, ...(opciones.tambienEmite ? { desfase: 0 } : {}) });
+    },
+
+    async cerrarSesion(otra) {
+      const s = otra ?? estado.sesion;
+      if (!otra && s) cambiar({ sesion: null });
+      const aqui = destino();
+      if (!s || !aqui || s.url !== aqui || !cfg.admiteSinLlave?.(aqui)) return;
+      await t.post({ ...llave, accion: "cerrarSesion", sesion: s.token });
     },
 
     correoSesion: () => sesionAqui()?.correo ?? null,
@@ -629,6 +657,7 @@ export function crearApiLocal(): ClienteApi {
       return false;
     },
     olvidarSesion() {},
+    async cerrarSesion() {},
     correoSesion: () => null,
     destino: () => "",
     async entradaHuella(correo) {

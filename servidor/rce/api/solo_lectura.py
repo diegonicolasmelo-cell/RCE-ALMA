@@ -58,9 +58,11 @@ ESCRITURAS = frozenset((
 # Como `_MOV_ACCIONES_LECTURA` de Diego (svc_solo_lectura.gs, 8e73e64): entradaHuella, pautaListar y auditoriaLeer
 # escriben solo MOVIL_AUDITORIA (y pautaListar el registro de accesos), no dato clínico: siguen en el corte.
 # errorCelular se corta como en Diego (no está en su lista). login, definirPin y los registros cerrados siguen (Django).
+# cerrarSesion solo borra una sesión de la base default.
 # pautaGuardar y pautaAnular escriben PAUTAS_APLICADAS: se cortan.
 MOVIL_LECTURAS = frozenset(("registrarLlaves", "registrarEstacion", "login", "definirPin", "historias", "inventario",
-                            "entradaHuella", "pautaListar", "auditoriaLeer", "leer", "dotacion"))
+                            "entradaHuella", "pautaListar", "auditoriaLeer", "leer", "dotacion",
+                            "leerReferencia", "cerrarSesion"))
 MOVIL_ESCRITURAS = frozenset((
     "sincronizar", "guardarReferencia", "purgarReferencia", "ubicarEquipos", "ingresoRce", "egresoRce",
     "altaEquipo", "fichaEquipo", "misCamas", "guardarHistoria", "errorCelular", "pautaGuardar", "pautaAnular",

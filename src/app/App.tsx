@@ -17,6 +17,7 @@ import { CLAVE_BORRADORES, borradoresDeOtros, persistirBorradores, restaurarBorr
 import { Resguardo } from "./Resguardo";
 import { useApp } from "./store";
 import { useConexionServidor } from "../datos/conexionServidor";
+import { seguirCierres } from "./cerrarSesion";
 import { Toast } from "./Toast";
 import { ConectarCelular } from "./ConectarCelular";
 import { repetirMientrasVisible } from "./hooks";
@@ -124,6 +125,8 @@ export function App() {
     })();
     return persistirBorradores(servicios.db);
   }, [servicios, setSesion]);
+
+  useEffect(() => (servicios ? seguirCierres(servicios) : undefined), [servicios]);
 
   useCicloDeSincronia(servicios);
 

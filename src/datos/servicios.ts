@@ -5,7 +5,7 @@
 
 import { DOTACION_DEMO, fijarDotacion } from "@core/index";
 import { BaseLocal, guardarMeta, leerMeta } from "./db";
-import { crearApiHttp, crearApiLocal, crearApiRemota, registrarLlavesPor, sesionValida } from "./api";
+import { crearApiHttp, crearApiLocal, crearApiRemota, registrarLlavesPor } from "./api";
 import type { ClienteApi, EstadoSesionServidor } from "./api";
 import { combinarConfig, leerConfigEntorno, modoLocal, parsearHash } from "./config";
 import type { ConexionDispositivo, ConfigApp } from "./config";
@@ -54,13 +54,15 @@ async function crear(): Promise<Servicios> {
   // Llaves y conexion llegan en un enlace (#config?u=..&a=.. / #estacion?t=..), se guardan en
   // este navegador y se borran de la barra. No van en el codigo publicado.
   const h = parsearHash(window.location.hash);
-  // La llave de estacion es de un servidor: el del enlace si trae direccion. Si trae solo la llave (`#estacion?t=..`) es
-  // del que este vigente, que se sabe despues de leer servidor.json. `a` sin `u` es el enlace del Apps Script.
-  const guardarLlaveEstacion = async (deDjango: boolean): Promise<void> => {
-    if (h.token) await guardarMeta(db, deDjango ? CLAVE_TOKEN_ESTACION_DJANGO : CLAVE_TOKEN_ESTACION, h.token);
+  // La llave de estacion es de un servidor, el que dice la direccion del enlace: la de Django va siempre con
+  // `#estacion?u=<direccion>&t=<llave>`. Sin `u` es la de Google (el enlace del panel con Apps Script, `a` y `t`, o un
+  // marcador antiguo con solo `t`). Una que no se sabe de quien es no se guarda: iria al servidor equivocado.
+  const guardarLlaveEstacion = async (clave: string): Promise<void> => {
+    if (h.token) await guardarMeta(db, clave, h.token);
   };
   const llaveSola = !gas && h.token !== null && !h.apiUrl && !h.appToken;
-  if (!llaveSola) await guardarLlaveEstacion(direccionPermitida(h.apiUrl, { permitirLocal }));
+  if (direccionPermitida(h.apiUrl, { permitirLocal })) await guardarLlaveEstacion(CLAVE_TOKEN_ESTACION_DJANGO);
+  else if (h.appToken || (gas && !h.apiUrl)) await guardarLlaveEstacion(CLAVE_TOKEN_ESTACION);
   const apiUrlEnlace = gs ? URL_APPS_SCRIPT : h.apiUrl;
   if (apiUrlEnlace && h.appToken) {
     const conexion: ConexionDispositivo = { apiUrl: apiUrlEnlace, appToken: h.appToken, ...(h.sinapseUrl ? { sinapseUrl: h.sinapseUrl } : {}) };
@@ -78,6 +80,8 @@ async function crear(): Promise<Servicios> {
   }
 
   const guardada = await leerMeta<ConexionDispositivo>(db, CLAVE_CONEXION);
+  // La direccion del enlace es la que este PC ya tenia guardada.
+  if (h.apiUrl && !h.appToken && h.apiUrl === guardada?.apiUrl && !direccionPermitida(h.apiUrl, { permitirLocal })) await guardarLlaveEstacion(CLAVE_TOKEN_ESTACION);
   const config = gs
     ? { apiUrl: URL_APPS_SCRIPT, appToken: guardada?.appToken ?? null, sinapseUrl: guardada?.sinapseUrl ?? leerConfigEntorno().sinapseUrl }
     : combinarConfig(leerConfigEntorno(), guardada);
@@ -94,15 +98,20 @@ async function crear(): Promise<Servicios> {
   };
   const sesion = {
     sesionInicial: (await leerMeta<EstadoSesionServidor>(db, CLAVE_SESION_SERVIDOR)) ?? { emite: false, sesion: null },
-    alCambiarSesion: (e: EstadoSesionServidor): void => {
+    alCambiarSesion: (e: EstadoSesionServidor, anterior: EstadoSesionServidor): void => {
       useConexionServidor.setState({ correoSesion: e.sesion?.correo ?? null });
-      void guardarMeta(db, CLAVE_SESION_SERVIDOR, e);
+      // Otra pestaña pudo guardar la sesion de otra persona: solo se cambia la que esta misma tenia, salvo al entrar.
+      const entro = e.sesion !== null && e.sesion.token !== anterior.sesion?.token;
+      void db.transaction("rw", db.meta, async () => {
+        const guardada = (await db.meta.get(CLAVE_SESION_SERVIDOR))?.valor as EstadoSesionServidor | undefined;
+        if (entro || (guardada?.sesion?.token ?? null) === (anterior.sesion?.token ?? null)) await db.meta.put({ clave: CLAVE_SESION_SERVIDOR, valor: e });
+      });
     },
     alRechazarSesion: (): void => useConexionServidor.setState({ sesionRechazada: true })
   };
 
   const conHttp = !local && !gs && (sinEnlace || (config.apiUrl !== null && config.appToken !== null));
-  if (llaveSola && !conHttp) await guardarLlaveEstacion(false);
+  if (llaveSola && !conHttp) await guardarLlaveEstacion(CLAVE_TOKEN_ESTACION);
   await leerLlavesEstacion();
 
   let api: ClienteApi;
@@ -119,11 +128,12 @@ async function crear(): Promise<Servicios> {
     });
     api = http;
     await vigilarServidorJson(enlace, http, llaveSola);
-    if (llaveSola) {
-      await guardarLlaveEstacion(useConexionServidor.getState().django);
+    // Solo con «enlace» leido ahora del archivo se sabe que una llave sola es para el servidor de este PC.
+    if (llaveSola && ultimaLectura?.fuente === "archivo" && !useConexionServidor.getState().django) {
+      await guardarLlaveEstacion(CLAVE_TOKEN_ESTACION);
       await leerLlavesEstacion();
     }
-    useConexionServidor.setState({ correoSesion: http.correoSesion() });
+    useConexionServidor.setState({ correoSesion: sesionAlArrancar(http) });
     if (useConexionServidor.getState().faltaEnlace) {
       // Pantalla de conectar, igual que siempre. Si mientras tanto servidor.json pasa a Django, la app parte de nuevo.
       const dejar = useConexionServidor.subscribe((c) => {
@@ -140,7 +150,7 @@ async function crear(): Promise<Servicios> {
 
   if (local) fijarDotacion(DOTACION_DEMO);
   // Sin enlace ni sesion el servidor no entrega la dotacion: se pide al entrar (celular/Login.tsx).
-  else await cargarDotacion(db, api, !sinEnlace || sesionSirve(sesion.sesionInicial));
+  else await cargarDotacion(db, api, !sinEnlace || sesionAlArrancar(api) !== null);
 
   if (local) await sembrarSiVacia(db, repo);
   // En produccion ningun nombre se guarda en el disco: se borran restos de versiones anteriores.
@@ -196,7 +206,11 @@ async function vigilarServidorJson(enlace: string | null, api: ClienteApi, esper
   if (enlace === null) window.addEventListener("online", () => void refrescar());
 }
 
-const sesionSirve = (e: EstadoSesionServidor): boolean => sesionValida(e.sesion) && Date.parse(e.sesion.vence) > Date.now();
+/** Al abrir la app, la sesion guardada cuenta solo si no vencio (con la hora corregida): si no, se pide entrar. */
+const sesionAlArrancar = (api: ClienteApi): string | null => {
+  const correo = api.correoSesion();
+  return correo !== null && !api.necesitaPin(correo) ? correo : null;
+};
 
 const demoPedida = (): boolean => new URLSearchParams(window.location.search).get("demo") === "1";
 

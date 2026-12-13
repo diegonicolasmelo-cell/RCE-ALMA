@@ -23,6 +23,7 @@ function django(pedidos: Pedido[], op: { sinLlave: boolean; llave?: string; sinP
     const p = leerPedido(String(url), init);
     pedidos.push(p);
     const { token, accion, sesion } = p.cuerpo;
+    if (accion === "leerReferencia" || p.cuerpo["recurso"] === "referencia") return responder({ ok: true, referencias: [] });
     const pasa = token === undefined ? op.sinLlave : token === op.llave;
     if (!pasa) return responder({ ok: false, error: p.metodo === "GET" ? "TOKEN_INVALIDO" : "PUERTA_CERRADA" });
     if (accion === "login") return responder({ ok: true, correo: KINE, sesion: TOKEN, vence: VENCE });
@@ -199,6 +200,77 @@ describe("sesión rechazada por el servidor", () => {
   });
 });
 
+describe("cerrar la sesión en el servidor", () => {
+  const abrir = async (url: () => string, pedidos: Pedido[], red = true) => {
+    const dj = django(pedidos, { sinLlave: true, llave: LLAVE });
+    let hayRed = true;
+    const api = crearApiHttp({ url, appToken: LLAVE, stationToken: null, admiteSinLlave: admite }, (async (u: string, i?: RequestInit) => {
+      if (!hayRed) throw new Error("sin red");
+      return dj(u, i);
+    }) as unknown as typeof fetch);
+    await api.login(KINE, "clave-inventada");
+    hayRed = red;
+    return api;
+  };
+
+  it("manda la sesión que se cierra, y en el equipo se olvida enseguida aunque no haya red", async () => {
+    for (const red of [true, false]) {
+      const pedidos: Pedido[] = [];
+      const api = await abrir(() => DIRECCION_DJANGO, pedidos, red);
+      const cierre = api.cerrarSesion();
+      expect(api.correoSesion()).toBeNull();
+      await cierre;
+      expect(pedidos.filter((p) => p.cuerpo["accion"] === "cerrarSesion").map((p) => p.cuerpo)).toEqual(red ? [{ accion: "cerrarSesion", sesion: TOKEN }] : []);
+    }
+  });
+
+  it("nunca se manda al Apps Script", async () => {
+    const pedidos: Pedido[] = [];
+    let url = DIRECCION_DJANGO;
+    const api = await abrir(() => url, pedidos);
+    url = GOOGLE;
+    await api.cerrarSesion();
+    // Ni aunque el Apps Script algún día entregara sesiones.
+    const otra = await abrir(() => GOOGLE, pedidos);
+    await otra.cerrarSesion();
+    expect(pedidos.some((p) => p.cuerpo["accion"] === "cerrarSesion")).toBe(false);
+  });
+});
+
+describe("reloj del equipo mal puesto", () => {
+  const VENCE_TURNO = Date.parse("2026-12-13T00:00:00.000Z");
+  it.each([13, -13])("con %i horas de desfase entra, manda la sesión y, al vencer el turno, el servidor la rechaza", async (horas) => {
+    let real = VENCE_TURNO - 2 * 3600_000;
+    const pedidos: Pedido[] = [];
+    let guardado: unknown;
+    let rechazos = 0;
+    const cfg = {
+      url: DIRECCION_DJANGO, appToken: null, stationToken: null, admiteSinLlave: admite, ahora: () => real + horas * 3600_000,
+      alCambiarSesion: (e: unknown) => { guardado = e; }, alRechazarSesion: () => { rechazos += 1; }
+    };
+    const servidorReal = (async (u: string, i?: RequestInit) => {
+      const p = leerPedido(String(u), i);
+      pedidos.push(p);
+      if (p.cuerpo["accion"] === "login") return responder({ ok: true, correo: KINE, sesion: TOKEN, vence: new Date(VENCE_TURNO).toISOString() });
+      if (p.cuerpo["sesion"] !== TOKEN || real >= VENCE_TURNO) return responder({ ok: false, error: "SESION_INVALIDA" });
+      return responder({ ok: true, dotacion: [], servidorEn: new Date(real).toISOString() });
+    }) as unknown as typeof fetch;
+    const api = crearApiHttp(cfg, servidorReal);
+    await api.login(KINE, "x");
+    expect((await api.leerDotacion()).ok).toBe(true);
+    expect((await api.leer(null)).ok).toBe(true);
+    expect(rechazos).toBe(0);
+    // Al reabrir la app, con la hora del servidor ya conocida, la sesión sigue valiendo…
+    const reabierta = crearApiHttp({ ...cfg, sesionInicial: guardado as never }, servidorReal);
+    expect(reabierta.necesitaPin(KINE)).toBe(false);
+    // …y al cambio de turno ya no, ni para el equipo ni para el servidor.
+    real = VENCE_TURNO + 60_000;
+    expect(reabierta.necesitaPin(KINE)).toBe(true);
+    expect(await reabierta.leer(null)).toEqual({ ok: false, error: "SESION_INVALIDA" });
+    expect(rechazos).toBe(1);
+  });
+});
+
 it("sin enlace, la dirección es la de Django o ninguna", () => {
   expect(direccionEfectiva({ tipo: "enlace" }, null)).toBeNull();
   expect(direccionEfectiva(null, null)).toBeNull();
@@ -320,7 +392,8 @@ describe("arranque de la app publicada según servidor.json", () => {
   describe("el PC de estación (#estacion)", () => {
     const DE_GOOGLE = "llave-estacion-google";
     const DE_DJANGO = "llave-estacion-django";
-    const llavesDeEstacion = (url: string): unknown[] => pedidos.filter((p) => p.url === url && p.cuerpo["recurso"] === "referencia").map((p) => p.cuerpo["token"]);
+    const enlaceDjango = `#estacion?u=${encodeURIComponent(DIRECCION_DJANGO)}&t=${DE_DJANGO}`;
+    const llavesDeEstacion = (url: string): unknown[] => pedidos.filter((p) => p.url === url && (p.cuerpo["recurso"] === "referencia" || p.cuerpo["accion"] === "leerReferencia")).map((p) => p.cuerpo["token"]);
 
     it("sin enlace y con Django: parte, para poder pedir correo y contraseña", async () => {
       servidor = archivo("django");
@@ -363,7 +436,7 @@ describe("arranque de la app publicada según servidor.json", () => {
 
       // Se abre el enlace de Django en el mismo PC: las dos quedan, cada una para su servidor.
       vi.resetModules();
-      const otra = await arrancar(`#estacion?t=${DE_DJANGO}`);
+      const otra = await arrancar(enlaceDjango);
       if (typeof otra.s === "string") throw new Error(otra.s);
       expect(otra.s).toMatchObject({ tokenEstacion: DE_GOOGLE, tokenEstacionDjango: DE_DJANGO });
       await otra.s.api.leerReferencias();
@@ -372,6 +445,68 @@ describe("arranque de la app publicada según servidor.json", () => {
       await releer();
       await otra.s.api.leerReferencias();
       expect(llavesDeEstacion(GOOGLE)).toEqual([DE_GOOGLE, DE_GOOGLE]);
+    });
+
+    const llavesTras = async (primero: string, despues: string, antesDeAbrir: () => void): Promise<unknown> => {
+      await arrancar(primero);
+      vi.resetModules();
+      antesDeAbrir();
+      const { s } = await arrancar(despues);
+      if (typeof s === "string") throw new Error(s);
+      return { google: s.tokenEstacion, django: s.tokenEstacionDjango };
+    };
+    const enlaceGoogle = `${ENLACE.replace("#config", "#estacion")}&t=${DE_GOOGLE}`;
+
+    it("el enlace de Django abierto antes del corte, o sin servidor.json, no pisa la llave de Google", async () => {
+      expect(await llavesTras(enlaceGoogle, enlaceDjango, () => {})).toEqual({ google: DE_GOOGLE, django: DE_DJANGO });
+      vi.resetModules();
+      servidor = null;
+      const { s } = await arrancar(enlaceDjango);
+      expect(s).toMatchObject({ tokenEstacion: DE_GOOGLE, tokenEstacionDjango: DE_DJANGO });
+    });
+
+    it("una llave sola solo se guarda con «enlace» leído del archivo, y nunca como la de Django", async () => {
+      // Con «enlace», como siempre: es la de Google.
+      expect(await llavesTras(enlaceGoogle, "#estacion?t=google-nueva", () => {})).toEqual({ google: "google-nueva", django: null });
+      vi.resetModules();
+      // Un marcador viejo después del corte, o sin poder leer el archivo: no cambia ninguna.
+      servidor = archivo("django");
+      await arrancar(enlaceDjango);
+      for (const estado of [archivo("django"), null]) {
+        vi.resetModules();
+        servidor = estado;
+        expect((await arrancar("#estacion?t=marcador-viejo")).s).toMatchObject({ tokenEstacion: "google-nueva", tokenEstacionDjango: DE_DJANGO });
+      }
+    });
+
+    it("con una dirección que no está permitida ni es la de este PC, la llave no se guarda", async () => {
+      const mala = encodeURIComponent("https://kaptus.kaironda.com.malo.test/movil/exec");
+      expect(await llavesTras(enlaceGoogle, `#estacion?u=${mala}&t=${DE_DJANGO}`, () => {})).toEqual({ google: DE_GOOGLE, django: null });
+    });
+
+    it("a Django la llave de estación va en el cuerpo, nunca en la URL; a Google, como siempre", async () => {
+      servidor = archivo("django");
+      const { s } = await arrancar(enlaceDjango);
+      if (typeof s === "string") throw new Error(s);
+      await s.api.leerReferencias();
+      expect(pedidos.at(-1)).toEqual({ url: DIRECCION_DJANGO, metodo: "POST", cuerpo: { accion: "leerReferencia", token: DE_DJANGO } });
+    });
+
+    it("si a esta pestaña la rechazan, no borra la sesión que guardó otra persona en otra pestaña", async () => {
+      servidor = archivo("django");
+      const { s } = await arrancar(enlaceDjango);
+      if (typeof s === "string") throw new Error(s);
+      await s.api.login(KINE, "clave-inventada");
+      const deDos = { emite: true, sesion: { correo: "kine.dos@inventado.test", token: "c".repeat(64), vence: VENCE, url: DIRECCION_DJANGO } };
+      await new Promise((r) => setTimeout(r, 20));
+      await s.db.meta.put({ clave: "sesionServidor", valor: deDos });
+      s.api.olvidarSesion();
+      await new Promise((r) => setTimeout(r, 20));
+      expect((await s.db.meta.get("sesionServidor"))?.valor).toEqual(deDos);
+      // Al entrar sí queda la nueva.
+      await s.api.login(KINE, "clave-inventada");
+      await new Promise((r) => setTimeout(r, 20));
+      expect((await s.db.meta.get("sesionServidor"))?.valor).toMatchObject({ sesion: { correo: KINE } });
     });
 
     it("el enlace de Apps Script (`a` y `t`, sin `u`) abierto contra Django no guarda su llave como si fuera de Django", async () => {

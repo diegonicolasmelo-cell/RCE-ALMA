@@ -23,6 +23,7 @@ const UNO = { correo: "kine.uno@ensayo.test", clave: "clave-ensayo-1", nombre: "
 const DOS = { correo: "kine.dos@ensayo.test", clave: "clave-ensayo-2", nombre: "Dos" };
 const SALIDA = "dist-e2e-django";
 const ENCIMA = ".acceso-encima";
+const ENLACE_DJANGO = `#estacion?u=${encodeURIComponent(DJANGO)}&t=${LLAVE_ESTACION}`; // el que arma «Copiar enlace para otro PC»
 const SALIR = 'button:text-is("Cerrar sesión o cambiar de persona")';
 
 let pasadas = 0;
@@ -58,6 +59,7 @@ const tabla = (p, nombre) => p.evaluate(async (t) => {
   db.close();
   return JSON.parse(JSON.stringify(filas));
 }, nombre);
+const sesionGuardada = async (p) => (await tabla(p, "meta")).find((m) => m.clave === "sesionServidor")?.valor.sesion ?? null;
 /** Como si la app lo hubiera anotado: queda en la base y en la cola. */
 const anotar = (p, tipo, filas) => p.evaluate(async ({ tipo, filas }) => {
   const store = { control: "controles", apk: "apk" }[tipo];
@@ -95,15 +97,18 @@ async function principal() {
     navegador = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } : {});
 
     let archivo = servidorJson("enlace");
-    const equipo = async (viewport) => {
+    const equipo = async (viewport, desfase = 0) => {
       const ctx = await navegador.newContext({ viewport });
       const pedidos = [];
-      await ctx.addInitScript(() => {
-        const real = Date.now.bind(Date);
-        window.__desfase = 0;
-        Date.now = () => real() + window.__desfase;
+      await ctx.addInitScript((ms) => {
+        // El reloj de este equipo, mal puesto.
+        const Real = Date;
+        if (ms) {
+          window.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + ms); } };
+          window.Date.now = () => Real.now() + ms;
+        }
         window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("hojas-apk", { create: true });
-      });
+      }, desfase);
       await ctx.route("**/servidor.json", (r) => r.fulfill({ status: 200, contentType: "application/json", body: archivo }));
       await ctx.route(/\/movil(\/exec|-google)/, (r) => {
         const req = r.request();
@@ -156,30 +161,42 @@ async function principal() {
     });
 
     await prueba("el enlace con la llave de estación la deja en este PC y la borra de la barra; la sesión sigue", async () => {
-      await abrir(pc, `#estacion?t=${LLAVE_ESTACION}`);
+      await abrir(pc, ENLACE_DJANGO);
       await abierta(pc, UNO);
       assert.ok(!pc.url().includes(LLAVE_ESTACION), pc.url());
       assert.ok((await pc.textContent(".estacion")).includes("Con llave de estación"));
     });
 
-    await prueba("cerrada la sesión por el servidor, pide entrar encima, no deja ver la estación y conserva lo escrito aunque entre otra persona", async () => {
-      await pc.fill("#in-contrasena", UNIDAD);
-      const nueva = "clave-ensayo-4";
-      assert.deepEqual(await post({ accion: "definirPin", correo: UNO.correo, pinActual: UNO.clave, pinNuevo: nueva }), { ok: true });
-      UNO.clave = nueva;
+    /** Cambiar la contraseña cierra las sesiones de esa persona en el servidor: es un cierre de verdad. */
+    const cerrarDesdeElServidor = async (quien, nueva) => {
+      assert.deepEqual(await post({ accion: "definirPin", correo: quien.correo, pinActual: quien.clave, pinNuevo: nueva }), { ok: true });
+      quien.clave = nueva;
       await volver(pc);
       await pc.waitForSelector('[role=dialog][aria-label="Vuelve a entrar"] #rut', { timeout: 45000 });
       assert.equal(await pc.locator(".estacion").isVisible(), false);
+    };
+
+    await prueba("cerrada la sesión por el servidor, pide entrar encima, no deja ver la estación y, si vuelve la misma persona, conserva lo abierto", async () => {
+      await pc.fill("#in-contrasena", UNIDAD);
+      await cerrarDesdeElServidor(UNO, "clave-ensayo-4");
       assert.equal(await pc.inputValue("#rut"), "", "no deja escrito el correo de quien estaba");
       await foto(pc, "pc-vuelve-a-entrar");
       // Una contraseña errada no abre nada.
-      await entrar(pc, { ...DOS, clave: "errada-inventada" });
+      await entrar(pc, { ...UNO, clave: "errada-inventada" });
       await pc.waitForSelector("[role=alert]");
       assert.equal(await pc.locator(".estacion").isVisible(), false);
+      await entrar(pc, UNO);
+      await abierta(pc, UNO);
+      await hasta(async () => (await pc.locator(ENCIMA).count()) === 0, 5000, "se va el ingreso");
+      assert.equal(await pc.inputValue("#in-contrasena"), UNIDAD);
+    });
+
+    await prueba("si entra otra persona, la estación parte de nuevo: no ve lo que dejó abierto la anterior", async () => {
+      await cerrarDesdeElServidor(UNO, "clave-ensayo-5");
       await entrar(pc, DOS);
       await abierta(pc, DOS);
-      assert.equal(await pc.locator(ENCIMA).count(), 0);
-      assert.equal(await pc.inputValue("#in-contrasena"), UNIDAD);
+      assert.equal(await pc.inputValue("#in-contrasena"), "");
+      await pc.fill("#in-contrasena", UNIDAD);
       await pc.check('label:has-text("Es el primer PC") input');
       await pc.click('button:text-is("Instalar en este equipo")');
       await pc.waitForSelector("text=Instalada en este equipo", { timeout: 20000 });
@@ -271,17 +288,12 @@ async function principal() {
       await pc.reload(); // la pantalla no se entera de lo escrito por fuera de la app
       await abierta(pc, DOS);
       await pc.waitForSelector("text=Hay 1 por subir que esta sesión no puede enviar", { timeout: 45000 });
+      const tokenDeDos = (await sesionGuardada(pc)).token;
       await pc.click(SALIR);
       await pc.waitForSelector(`${ENCIMA} #rut`);
       assert.equal(await pc.locator(".estacion").count(), 0, "al salir no queda nada debajo");
-      assert.equal(await pc.evaluate(async () => {
-        const req = indexedDB.open("upc-pulse");
-        const db = await new Promise((ok) => { req.onsuccess = () => ok(req.result); });
-        const g = db.transaction("meta", "readonly").objectStore("meta").get("sesionServidor");
-        const v = await new Promise((ok) => { g.onsuccess = () => ok(g.result.valor.sesion); });
-        db.close();
-        return v;
-      }), null, "el token de quien salió no queda en el PC");
+      assert.equal(await sesionGuardada(pc), null, "el token de quien salió no queda en el PC");
+      await hasta(async () => (await post({ accion: "leer", sesion: tokenDeDos })).error === "SESION_INVALIDA", 10000, "ni sirve en el servidor");
       await pc.reload();
       await pc.waitForSelector(`${ENCIMA} #rut`);
       assert.equal(await pc.locator(".estacion").count(), 0, "recargar no devuelve la sesión");
@@ -292,17 +304,66 @@ async function principal() {
       await hasta(async () => (await tabla(pc, "cola")).length === 0, 20000, "la cola del PC queda vacía");
     });
 
+    await prueba("dos pestañas: cerrar en una cierra la otra, y no le quita la sesión a quien entró después", async () => {
+      const otra = await ctxPc.newPage();
+      await abrir(otra, "#estacion");
+      await abierta(otra, UNO);
+      const token = (await sesionGuardada(pc)).token;
+      await pc.click(SALIR);
+      await otra.waitForSelector(`${ENCIMA} #rut`, { timeout: 5000 });
+      assert.equal(await otra.locator(".estacion").count(), 0);
+      await hasta(async () => (await post({ accion: "leer", sesion: token })).error === "SESION_INVALIDA", 10000, "la sesión se cierra en el servidor");
+      await entrar(pc, DOS);
+      await abierta(pc, DOS);
+      const deDos = (await sesionGuardada(pc)).token;
+      await volver(otra);
+      await otra.waitForTimeout(1500);
+      assert.equal((await sesionGuardada(pc))?.token, deDos, "la otra pestaña no la borra");
+      await pc.reload();
+      await abierta(pc, DOS);
+      // La misma persona en las dos pestañas con sesiones distintas: al salir se van las dos.
+      await entrar(otra, DOS);
+      await abierta(otra, DOS);
+      await pc.click(SALIR);
+      await otra.waitForSelector(`${ENCIMA} #rut`, { timeout: 5000 });
+      await hasta(async () => (await sesionGuardada(pc)) === null, 5000, "no queda ninguna guardada");
+      await otra.close();
+      await entrar(pc, UNO);
+      await abierta(pc, UNO);
+    });
+
+    await prueba("«Cerrar sesión» en el celular también borra la sesión del equipo y del servidor", async () => {
+      const token = (await sesionGuardada(cel)).token;
+      if (await cel.locator('button:has-text("‹ Pacientes")').count()) await cel.click('button:has-text("‹ Pacientes")');
+      await cel.click('[aria-label*="uenta"]');
+      await cel.click('button:text-is("Cerrar sesión")');
+      await cel.waitForSelector("#rut");
+      await hasta(async () => (await sesionGuardada(cel)) === null, 5000, "el token no queda en el celular");
+      await hasta(async () => (await post({ accion: "leer", sesion: token })).error === "SESION_INVALIDA", 10000, "ni sirve en el servidor");
+      await cel.reload();
+      await entrar(cel, DOS);
+      await cel.waitForSelector("text=¿Cuáles son tus camas hoy?", { timeout: 15000 });
+    });
+
+    await prueba("con el reloj del equipo 13 horas adelantado se entra igual, en el PC y en el celular, y al recargar sigue adentro", async () => {
+      const { ctx: c1, p: adelantado } = await equipo({ width: 1280, height: 900 }, 13 * 3600_000);
+      await abrir(adelantado, ENLACE_DJANGO);
+      await entrar(adelantado, UNO);
+      await abierta(adelantado, UNO);
+      await hasta(async () => (await tabla(adelantado, "episodios")).length > 0, 20000, "recibe datos");
+      await adelantado.reload();
+      await abierta(adelantado, UNO);
+      await c1.close();
+      const { ctx: c2, p: cel2 } = await equipo({ width: 390, height: 844 }, 13 * 3600_000);
+      await abrir(cel2, "");
+      await entrar(cel2, UNO);
+      await cel2.waitForSelector("text=¿Cuáles son tus camas hoy?", { timeout: 15000 });
+      await c2.close();
+    });
+
     await prueba("al vencer el turno: sin señal no expulsa; con señal pide entrar, y al entrar recibe lo que llegó mientras tanto", async () => {
-      const vence = await pc.evaluate(async () => {
-        const req = indexedDB.open("upc-pulse");
-        const db = await new Promise((ok) => { req.onsuccess = () => ok(req.result); });
-        const g = db.transaction("meta", "readonly").objectStore("meta").get("sesionServidor");
-        const v = await new Promise((ok) => { g.onsuccess = () => ok(g.result.valor.sesion.vence); });
-        db.close();
-        return v;
-      });
       await ctxPc.setOffline(true);
-      await pc.evaluate((v) => { window.__desfase = Date.parse(v) - Date.now() + 60000; }, vence);
+      django.kill("SIGUSR1"); // el reloj del servidor pasa al turno siguiente
       await volver(pc);
       await pc.waitForTimeout(2500);
       assert.ok(await pc.locator(".estacion").isVisible(), "sin señal sigue abierta");
@@ -310,12 +371,15 @@ async function principal() {
       await ctxPc.setOffline(false);
       await pc.waitForSelector('[role=dialog][aria-label="Vuelve a entrar"] #rut', { timeout: 45000 });
       assert.equal(await pc.locator(".estacion").isVisible(), false);
+      await volver(cel);
+      await cel.waitForSelector('[role=dialog][aria-label="Vuelve a entrar"] #rut', { timeout: 45000 });
+      await entrar(cel, DOS);
+      await cel.waitForSelector('[aria-label="Vuelve a entrar"]', { state: "detached", timeout: 15000 });
       await anotar(cel, "apk", [apk("apk-inventada-2", new Date().toISOString())]);
       await volver(cel);
       const s = (await post({ accion: "login", correo: UNO.correo, pin: UNO.clave })).sesion;
       await hasta(async () => { await volver(cel); return (await post({ accion: "leer", sesion: s })).apk.some((a) => a.id === "apk-inventada-2"); }, 60000, "la segunda APK llega a Django");
       assert.ok(!(await tabla(pc, "apk")).some((a) => a.id === "apk-inventada-2"), "sin sesión el PC no recibe");
-      await pc.evaluate(() => { window.__desfase = 0; });
       await entrar(pc, UNO);
       await abierta(pc, UNO);
       await hasta(async () => (await tabla(pc, "apk")).some((a) => a.id === "apk-inventada-2"), 10000, "el PC se pone al día apenas entra");
@@ -324,8 +388,9 @@ async function principal() {
     await prueba("la llave de estación solo va en lo de nombres, sin sesión; lo demás, con sesión y sin llave", async () => {
       const aDjango = pedidos.filter((x) => x.url.startsWith(DJANGO));
       assert.equal(aDjango.length, pedidos.length);
-      const nombres = (x) => x.cuerpo.recurso === "referencia" || ["guardarReferencia", "purgarReferencia"].includes(x.cuerpo.accion);
+      const nombres = (x) => ["leerReferencia", "guardarReferencia", "purgarReferencia"].includes(x.cuerpo.accion);
       assert.ok(aDjango.some(nombres));
+      assert.ok(aDjango.every((x) => !x.url.includes("?")), "nada en la URL");
       assert.ok(aDjango.filter(nombres).every((x) => x.cuerpo.token === LLAVE_ESTACION && !("sesion" in x.cuerpo)));
       assert.ok(aDjango.filter((x) => !nombres(x)).every((x) => !("token" in x.cuerpo) && x.metodo === "POST"));
     });
@@ -340,6 +405,11 @@ async function principal() {
       assert.equal(await viejo.locator(`#rut, ${ENCIMA}, ${SALIR}`).count(), 0);
       assert.ok((await viejo.textContent(".estacion")).includes("Conectado a Apps Script"));
       assert.ok(suyos.every((x) => x.url.startsWith(GOOGLE) && x.metodo === "GET" && x.cuerpo.token === "llave-de-google" && !("sesion" in x.cuerpo)), JSON.stringify(suyos));
+      // El enlace de Django abierto antes del corte no pisa la llave de Google.
+      await abrir(viejo, ENLACE_DJANGO);
+      await viejo.waitForSelector(".estacion");
+      const llaves = async () => Object.fromEntries((await tabla(viejo, "meta")).filter((m) => m.clave.startsWith("tokenEstacion")).map((m) => [m.clave, m.valor]));
+      assert.deepEqual(await llaves(), { tokenEstacion: "estacion-de-google", tokenEstacionDjango: LLAVE_ESTACION });
       await viejo.fill("#in-contrasena", "a-medio-escribir");
       archivo = servidorJson("local");
       await volver(viejo);
@@ -348,10 +418,14 @@ async function principal() {
       await entrar(viejo, UNO);
       await abierta(viejo, UNO);
       assert.equal(await viejo.inputValue("#in-contrasena"), "a-medio-escribir");
-      assert.ok((await viejo.textContent(".estacion")).includes("Sin llave de estación"));
       await viejo.click('button:text-is("Instalar en este equipo")');
-      await viejo.waitForSelector("text=No se pudo comprobar la contraseña");
-      assert.ok(suyos.filter((x) => x.url.startsWith(DJANGO)).every((x) => !("token" in x.cuerpo)));
+      await viejo.waitForSelector("text=Esa no es la contraseña de la unidad");
+      // Un marcador antiguo, con solo la llave de Google, no cambia la de Django.
+      await abrir(viejo, "#estacion?t=estacion-de-google");
+      await abierta(viejo, UNO);
+      assert.deepEqual(await llaves(), { tokenEstacion: "estacion-de-google", tokenEstacionDjango: LLAVE_ESTACION });
+      const cruces = suyos.filter((x) => (x.url.startsWith(GOOGLE) ? x.cuerpo.token === LLAVE_ESTACION || "sesion" in x.cuerpo || "accion" in x.cuerpo : /google/.test(x.cuerpo.token ?? "")));
+      assert.deepEqual(cruces, [], "ninguna llave viaja al otro servidor");
       archivo = servidorJson("enlace");
       await volver(viejo);
       await viejo.waitForSelector("text=Conectado a Apps Script", { timeout: 15000 });

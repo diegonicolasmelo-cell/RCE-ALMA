@@ -40,6 +40,7 @@ import { leerMeta } from "../datos/db";
 import { CLAVE_ERROR_SYNC, textoErrorSync } from "../datos/sync";
 import type { ErrorSync } from "../datos/sync";
 import { ReconectarCelular } from "../app/ConectarCelular";
+import { cerrarSesionServidor } from "../app/cerrarSesion";
 import { temaEfectivo, useApp, claveBorrador } from "../app/store";
 import { AZUL_MARINO, CabeceraMarca, PaisajeCoquimbo, FONDO_DIA, FONDO_NOCHE, useColorBarras } from "../app/Marca";
 import { Ayuda, EVENTO_ATRAS, BarraInferior, CabeceraInicio, HojaMas, MisControles, PanelAvisos, PanelCuenta, TituloVista, avisosDe, avisosMedico, useBarraOculta } from "./Inicio";
@@ -95,7 +96,8 @@ export function motivoErrorGuardado(e: unknown): { codigo: string; texto: string
 }
 
 export function Celular() {
-  const { repo, sync, db, api } = useServicios();
+  const servicios = useServicios();
+  const { repo, sync, db, api } = servicios;
   const sesion = useApp((s) => s.sesion)!;
   const camaId = useApp((s) => s.camaId);
   const vista = useApp((s) => s.vista);
@@ -114,6 +116,7 @@ export function Celular() {
   const borradores = useApp((s) => s.borradores);
   const avisar = useApp((s) => s.avisar);
   const setSesion = useApp((s) => s.setSesion);
+  const salir = (): void => { void cerrarSesionServidor(servicios, sesion.rut); setSesion(null); };
   const franja = useFranja();
   const online = useOnline();
   // Cada 30 s alineado al reloj (cambia justo al cambiar el minuto), no cada segundo: un tic por segundo
@@ -407,7 +410,7 @@ export function Celular() {
       {contenido}
       {!lectura && <BarraInferior vista={v} oculta={barraOculta} soloLectura={lectura} onIr={(x) => irA(x)} onMas={() => setHojaMas("menu")} onEvaluar={() => setHojaMas("evaluacion")} />}
       {hojaMas && !lectura && <HojaMas key={hojaMas} accionInicial={hojaMas === "menu" ? null : hojaMas} episodios={episodios} esMia={esMia} onCerrar={() => setHojaMas(null)} />}
-      {panel === "cuenta" && <PanelCuenta nombre={sesion.nombre} rol={sesion.rol} turno={turno} nMias={mias.length} sync={estadoSync} onCerrar={() => setPanel(null)} onSalir={() => setSesion(null)} />}
+      {panel === "cuenta" && <PanelCuenta nombre={sesion.nombre} rol={sesion.rol} turno={turno} nMias={mias.length} sync={estadoSync} onCerrar={() => setPanel(null)} onSalir={salir} />}
       {panel === "avisos" && <PanelAvisos avisos={avisos} medico={lectura} onCerrar={() => setPanel(null)} />}
       <TecladoPropio />
     </div>
@@ -432,7 +435,7 @@ export function Celular() {
   if (buscandoElegido && vista === "cama") return <div className="app-cel">{cabecera}<p className="muted" style={{ padding: 16 }}>Cargando…</p></div>;
   if (vista === "supervision" && sesion.rol === "COORDINACION") return <Supervision onVolver={() => irA("camas")} />;
   if (vista === "pcr") return <div className="app-cel"><CodigoPcr /><TecladoPropio /></div>;
-  if (vista === "elegir") return <div className="app-cel inicio elegir"><CabeceraMarca mini />{cabeceraInicio}<ElegirCamas /><PaisajeCoquimbo />{panel === "cuenta" && <PanelCuenta nombre={sesion.nombre} rol={sesion.rol} turno={turno} nMias={mias.length} sync={estadoSync} onCerrar={() => setPanel(null)} onSalir={() => setSesion(null)} />}</div>;
+  if (vista === "elegir") return <div className="app-cel inicio elegir"><CabeceraMarca mini />{cabeceraInicio}<ElegirCamas /><PaisajeCoquimbo />{panel === "cuenta" && <PanelCuenta nombre={sesion.nombre} rol={sesion.rol} turno={turno} nMias={mias.length} sync={estadoSync} onCerrar={() => setPanel(null)} onSalir={salir} />}</div>;
   if (vista === "auditoria" && buscarProfesional(sesion.rut)?.admin) return marcoInicio(<><TituloVista>Auditoría</TituloVista><Auditoria /></>);
   if (vistaInicio) return marcoInicio(vistaInicio);
   if (!ep || !base || vista === "camas") return marcoInicio(<ListaCamas />, "camas");

@@ -45,11 +45,13 @@ export function limpiarUrlExec(texto: string): { url: string | null; motivo: str
 /** Enlace para otro PC de la estacion: se agrega al final de la direccion /exec. */
 export const enlacePc = (app: string, estacion: string): string => `#estacion?a=${encodeURIComponent(app)}&t=${encodeURIComponent(estacion)}`;
 
-/** Contra Django, el enlace para otro PC lleva solo la llave de estación: la app entra con correo y contraseña. */
-export const enlacePcDjango = (pagina: string, estacion: string): string => `${pagina.replace(/[?#].*$/, "")}#estacion?t=${encodeURIComponent(estacion)}`;
+/** Contra Django, el enlace para otro PC lleva la dirección (de qué servidor es la llave) y la llave de estación. */
+export const enlacePcDjango = (pagina: string, servidor: string, estacion: string): string =>
+  `${pagina.replace(/[?#].*$/, "")}#estacion?u=${encodeURIComponent(servidor)}&t=${encodeURIComponent(estacion)}`;
 
 /** Contra Django las llaves no se crean aquí (van en el servidor): solo se reparte la de estación a los otros PC. */
 function LlaveDjango() {
+  const { api } = useServicios();
   const estacion = useLlaveEstacion();
   const avisar = useApp((s) => s.avisar);
   return (
@@ -63,7 +65,7 @@ function LlaveDjango() {
           <h3 style={{ margin: 0 }}>Otro PC de la estación</h3>
           <p className="small" style={{ margin: 0 }}>Abre este enlace una vez en el otro PC, nunca en un celular. Igual pedirá correo y contraseña.</p>
           <div className="row">
-            <button type="button" className="btn sm" onClick={() => void copiarTexto(enlacePcDjango(window.location.href, estacion)).then((ok) => avisar(ok ? "Enlace copiado. Ábrelo solo en los PC de la estación, nunca en un celular." : "No se pudo copiar."))}>Copiar enlace para otro PC</button>
+            <button type="button" className="btn sm" onClick={() => void copiarTexto(enlacePcDjango(window.location.href, api.destino() ?? "", estacion)).then((ok) => avisar(ok ? "Enlace copiado. Ábrelo solo en los PC de la estación, nunca en un celular." : "No se pudo copiar."))}>Copiar enlace para otro PC</button>
           </div>
         </div>
       ) : (

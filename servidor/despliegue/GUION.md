@@ -1251,8 +1251,15 @@ hasta que diga «0 por subir».
 
 **Después del paso 4**, en cada PC, con Chrome o Edge:
 
-1. Abrir `https://kaptus.kaironda.com/app/#estacion?t=<llave de estación>` (escrito en el PC, no por un grupo). La llave desaparece
-   de la barra. **Aunque el PC ya usara otra dirección:** la de `script.google.com` sigue con Google después del corte, y la de
+1. Abrir este enlace, con la llave al final (por un canal privado, no por un grupo). La dirección va dentro a propósito: dice de qué
+   servidor es la llave. Se puede abrir también antes del corte. La llave desaparece de la barra.
+
+   ```text
+   https://kaptus.kaironda.com/app/#estacion?u=https%3A%2F%2Fkaptus.kaironda.com%2Fmovil%2Fexec&t=<llave de estación>
+   ```
+
+   Para los demás PC sirve «Copiar enlace para otro PC» del primero. Los marcadores antiguos con `?t=` no sirven para Django.
+   **Aunque el PC ya usara otra dirección:** la de `script.google.com` sigue con Google después del corte, y la de
    GitHub Pages sirve igual, pero con la llave nueva en su propio enlace.
 2. «Acceso al sistema»: una persona de la dotación entra con su correo y su contraseña.
 3. Si la dirección es nueva para ese PC, parte de cero: «Contraseña de la unidad» (la misma de siempre, **sin** marcar «Es el
@@ -1265,6 +1272,9 @@ hasta que diga «0 por subir».
 **Todos los días:** la sesión vence a las 09:00 y a las 21:00. En el PC del respaldo alguien entra en cada turno; si nadie entra,
 las hojas APK de ese turno no se guardan hasta que entre alguien, y ahí se ponen al día solas. Al irse, «Cerrar sesión o cambiar
 de persona».
+
+El servidor tiene que tener esta versión desplegada **antes** de que los PC usen la app nueva contra Django: sin la acción
+`leerReferencia` no llegan los nombres.
 
 **Vuelta atrás:** el PC que tenía enlace de Google vuelve solo, sin ingreso, al revertirse `servidor.json`. Uno que nació con Django
 muestra «Falta conectar este celular a la unidad»: se usa la dirección de `script.google.com` con su enlace de antes.

@@ -41,3 +41,22 @@ class Pase(models.Model):
     nombre = models.CharField(max_length=200, blank=True, default="")
     creado = models.DateTimeField()
     vence = models.DateTimeField(db_index=True)
+
+
+class CodigoCorreo(models.Model):
+    """Un pedido de código por correo para crear o recuperar la clave (`movil/codigo.py`, MOVIL_CODIGO_CORREO). Siempre
+    fila nueva; la petición solo la deja PENDIENTE (también con un correo ajeno a la unidad) y el cron del minuto la
+    toma, guarda el hash del código y lo envía. Nunca el código en claro. Se purga a las 24 h."""
+    PENDIENTE, TOMADO, ENVIADO, USADO, ANULADO, FALLIDO = (
+        "pendiente", "tomado", "enviado", "usado", "anulado", "fallido")
+    ABIERTOS = (PENDIENTE, TOMADO, ENVIADO)
+
+    correo = models.CharField(max_length=254, db_index=True)
+    pedido_en = models.DateTimeField(db_index=True)
+    estado = models.CharField(max_length=12, default=PENDIENTE, db_index=True)
+    tomado_en = models.DateTimeField(null=True, blank=True)
+    envios = models.PositiveIntegerField(default=0)   # intentos de envío; también dice qué tanda la tiene tomada
+    codigo_hash = models.CharField(max_length=256, blank=True, default="")
+    vence = models.DateTimeField(null=True, blank=True)
+    fallos = models.PositiveIntegerField(default=0)   # intentos gastados: se descuentan antes de verificar
+    usado_en = models.DateTimeField(null=True, blank=True)

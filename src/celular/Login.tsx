@@ -1,5 +1,5 @@
 import { guardarPase } from "../supervision/pase";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CORREO_DEMO, buscarProfesional, buscarUsuario, tituloProfesional } from "@core/index";
 import type { Profesional } from "@core/index";
 import { PIN_DEMO } from "../datos/api";
@@ -10,7 +10,7 @@ import type { EstadoDotacion } from "../datos/servicios";
 import { useServicios } from "../app/contexto";
 import { useConexionServidor } from "../datos/conexionServidor";
 import { PrimeraVez } from "./PrimeraVez";
-import { correoEscrito, textoErrorIngreso } from "./ingreso";
+import { CLAVE_CODIGO_PEDIDO, correoEscrito, pedidoVigente, textoErrorIngreso } from "./ingreso";
 import { AZUL_MARINO, CabeceraMarca, PaisajeCoquimbo, useColorBarras } from "../app/Marca";
 import { Lock, Mail, ShieldCheck, UserRound } from "lucide-react";
 import { useApp } from "../app/store";
@@ -62,6 +62,19 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
       if (disponible) setHuellas((await leerHuellas(db)).filter((h) => buscarProfesional(h.correo)));
     })();
   }, [db, pc]);
+
+  // Fue a mirar el código a su correo y el teléfono cerró la app: vuelve directo a escribirlo (una vez por apertura).
+  const reviso = useRef(false);
+  useEffect(() => {
+    if (!django || pc || renovar || reviso.current) return;
+    reviso.current = true;
+    void leerMeta(db, CLAVE_CODIGO_PEDIDO).then((x) => {
+      const pedido = pedidoVigente(x, api.destino(), "");
+      if (!pedido) return;
+      setRut((r) => r || pedido.correo);
+      setFase((f) => (f === "ingreso" ? "primera" : f));
+    }).catch(() => undefined);
+  }, [api, db, django, pc, renovar]);
 
   /** Abre la sesion de esta persona (despues de la contrasena o de la huella). */
   const abrirSesion = async (prof: Profesional): Promise<void> => {
@@ -228,6 +241,7 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
       <div className="acceso">
         <CabeceraMarca />
         <PrimeraVez
+          pc={pc}
           correoInicial={buscarUsuario(rut)?.correo ?? correoEscrito(rut) ?? ""}
           onVolver={() => { setError(null); setFase("ingreso"); }}
           onLista={async (correo, clave, destino) => {
@@ -296,7 +310,9 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
       <button type="submit" className="btn primary grande" disabled={cargando}>
         {fase !== "definir" ? "Ingresar →" : "Guardar contraseña e ingresar"}
       </button>
-      {django && fase !== "definir" && <button type="button" className="btn" disabled={cargando} onClick={() => { setError(null); setFase("primera"); }}>Es mi primera vez</button>}
+      {django && fase !== "definir" && ["Es mi primera vez", "Olvidé mi contraseña"].map((texto) => (
+        <button key={texto} type="button" className="btn" disabled={cargando} onClick={() => { setError(null); setFase("primera"); }}>{texto}</button>
+      ))}
       {fase !== "definir" && huellas.length > 0 && (
         <div className="stack" aria-label="Entrar con huella">
           <div className="o-sep"><span>o</span></div>

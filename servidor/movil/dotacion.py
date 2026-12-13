@@ -29,6 +29,11 @@ def fila_usuario(correo) -> "str | None":
     return None
 
 
+def correos() -> set:
+    """Todos los correos de la hoja, normalizados, en una sola consulta (los mismos que encuentra `fila_usuario`)."""
+    return {correo_normal(celda) for _, celda in repo.columna(HOJA, "correo")} - {""}
+
+
 def es_si(x) -> bool:
     """mov_esSi_ (svc_movil.gs l. 381-385): `true`, o el texto recortado en mayúsculas TRUE, SI, SÍ o 1."""
     if x is True:

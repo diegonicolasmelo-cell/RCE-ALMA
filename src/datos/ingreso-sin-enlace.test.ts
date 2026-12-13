@@ -49,6 +49,31 @@ describe("el cliente sin llave", () => {
     expect(pedidos.slice(2).every((p) => p.cuerpo["sesion"] === TOKEN)).toBe(true);
   });
 
+  it("código por correo: a Django va sin llave ni sesión; a otro servidor no sale nada", async () => {
+    const pedidos: Pedido[] = [];
+    const responde = (async (url: string, init?: RequestInit) => {
+      const p = leerPedido(String(url), init);
+      pedidos.push(p);
+      return responder(p.cuerpo["accion"] === "login" ? { ok: true, correo: KINE, sesion: TOKEN, vence: VENCE } : p.cuerpo["correo"] ? { ok: true } : { ok: false, error: "CORREO_INVALIDO" });
+    }) as unknown as typeof fetch;
+    const api = crearApiHttp({ url: DIRECCION_DJANGO, appToken: LLAVE, stationToken: null, admiteSinLlave: admite }, responde);
+    await api.login(KINE, "x");
+    expect(await api.pedirCodigo("")).toEqual({ ok: false, error: "CORREO_INVALIDO" });
+    expect(await api.pedirCodigo(KINE)).toEqual({ ok: true });
+    expect(await api.definirConCodigo(KINE, "12345678", "clave-inventada")).toEqual({ ok: true });
+    expect(pedidos.slice(1).map((p) => p.cuerpo)).toEqual([
+      { accion: "pedirCodigo", correo: "" }, { accion: "pedirCodigo", correo: KINE },
+      { accion: "definirConCodigo", correo: KINE, codigo: "12345678", pinNuevo: "clave-inventada" }
+    ]);
+    pedidos.length = 0;
+    for (const url of [(): null => null, GOOGLE]) {
+      const otro = crearApiHttp({ url, appToken: LLAVE, stationToken: null, admiteSinLlave: admite }, responde);
+      expect(await otro.pedirCodigo(KINE)).toEqual({ ok: false, error: "ACCION_DESCONOCIDA" });
+      expect(await otro.definirConCodigo(KINE, "12345678", "clave-inventada")).toEqual({ ok: false, error: "ACCION_DESCONOCIDA" });
+    }
+    expect(pedidos).toEqual([]);
+  });
+
   it("sin dirección, o con una que no es Django, no sale ninguna petición", async () => {
     for (const url of [(): null => null, GOOGLE]) {
       const pedidos: Pedido[] = [];

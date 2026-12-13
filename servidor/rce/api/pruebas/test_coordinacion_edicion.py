@@ -385,8 +385,8 @@ def test_unir_revalida_bajo_el_candado_si_otra_union_gano_la_carrera(pedir, sesi
 @con_bases
 def test_unir_si_una_excepcion_escapa_de_la_auditoria_no_queda_la_union_hecha(pedir, sesion, partidas, coord,
                                                                              monkeypatch):
-    # Prueba que la auditoría va dentro de la transacción. Un fallo de base al insertar AUDIT_LOG no llega aquí:
-    # `auditoria.auditar` se lo traga por diseño y la unión queda hecha (2ª revisión del PR #76).
+    # La auditoría va dentro de la transacción. Desde el 13-dic-2026 un fallo de base al insertar AUDIT_LOG también la
+    # deshace (test_bitacora_junto_al_cambio.py).
     from rce.logica import coordinacion_movil
 
     def rota(*a, **k):

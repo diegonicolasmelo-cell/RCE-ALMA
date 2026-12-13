@@ -80,10 +80,12 @@ def leer_columnas(hoja: str, nombres, *, filtro=None, filas=None) -> list:
     return salida
 
 
-def ultimas(hoja: str, maximo: int) -> list:
-    """Las últimas `maximo` filas (lo nuevo está abajo), en el orden de la planilla, como `mau_ultimas_` de Diego."""
+def ultimas(hoja: str, maximo: int, *, filtro=None) -> list:
+    """Las últimas `maximo` filas (lo nuevo está abajo), en el orden de la planilla, como `mau_ultimas_` de Diego.
+    `filtro`: un Q de Django sobre los campos del modelo."""
     definicion = esquema.hoja(hoja)
-    objetos = list(_tabla(hoja).order_by("-fila")[:maximo])
+    consulta = _tabla(hoja) if filtro is None else _tabla(hoja).filter(filtro)
+    objetos = list(consulta.order_by("-fila")[:maximo])
     return [celdas_de(definicion, objeto) for objeto in reversed(objetos)]
 
 

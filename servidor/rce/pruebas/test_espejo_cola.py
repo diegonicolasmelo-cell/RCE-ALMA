@@ -132,7 +132,8 @@ PERMITIDOS = {
     "rce/traslado/comprobaciones.py": "solo lee",
     "rce/espejo/trabajador.py": "solo lee",
 }
-SQL_CRUDO = {"rce/logica/candado.py", "rce/traslado/ensayo.py", "tens/servicio/salud.py"}
+SQL_CRUDO = {"rce/logica/bitacora_estado.py",   # la espera de la sesión en MariaDB, como candado.py
+             "rce/logica/candado.py", "rce/traslado/ensayo.py", "tens/servicio/salud.py"}
 
 
 def _fuentes():

@@ -70,7 +70,9 @@ def emitir_pin_temporal(correo_pedido: str, ahora: datetime) -> "str | None":
         pases.revocar(correo)   # como pau_revocarPases de supervisionCrearUsuarios: la clave nueva corta el pase
         anular_codigos(correo)
         Intento.objects.filter(clave=_clave_correo(correo)).delete()
-    auditoria.registrar(ahora, correo, "pin_temporal", "")
+        # La línea vive en la base clínica y se confirma antes que el PIN: sin ella no hay PIN nuevo (el orden y su
+        # límite, en rce.logica.coordinacion.cambiar_clave).
+        auditoria.registrar(ahora, correo, "pin_temporal", "", obligatoria=True)
     return pin
 
 
@@ -368,7 +370,8 @@ def definir_pin(cuerpo: dict, ahora: datetime, origen: str = "", exigir_temporal
         return {"ok": False, "error": "PIN_DEMASIADO_CORTO"}
     nuevo_hash = make_password(texto_nuevo + _pimienta())  # lento a propósito: fuera de la transacción
     # waitLock(20000) de hoy: sin candado lanza (→ ERROR_INTERNO), igual que en Apps Script.
-    with bajo_candado("movil", 20), transaction.atomic():
+    # El orden de los dos bloques importa: la base clínica (la línea) se confirma antes que el PIN.
+    with transaction.atomic(), bajo_candado("movil", 20):
         cred, _ = Credencial.objects.select_for_update().get_or_create(correo=correo)
         espera = _bloqueo_restante(cred, ahora)
         vigente = not cred.temporal or (cred.temporal_vence is not None and cred.temporal_vence > ahora)
@@ -384,6 +387,7 @@ def definir_pin(cuerpo: dict, ahora: datetime, origen: str = "", exigir_temporal
             cerrar_sesiones(correo)
             pases.revocar(correo)   # diferencia deliberada: cambiar el PIN corta también el pase de 90 días
             anular_codigos(correo)
+            auditoria.registrar(ahora, correo, "pin_definido", "", obligatoria=True)
     if parejo and sin_verificar:
         _gastar_hash_de_relleno(cuerpo.get("pinActual"))
     if espera:
@@ -401,7 +405,6 @@ def definir_pin(cuerpo: dict, ahora: datetime, origen: str = "", exigir_temporal
             auditoria.registrar(ahora, correo, "pin_fallido", f"bloqueo {MINUTOS_BLOQUEO} min")
             return rechazo(_bloqueado(MINUTOS_BLOQUEO))
         return {"ok": False, "error": "PIN_ACTUAL_INCORRECTO"}
-    auditoria.registrar(ahora, correo, "pin_definido", "")
     return {"ok": True}
 
 

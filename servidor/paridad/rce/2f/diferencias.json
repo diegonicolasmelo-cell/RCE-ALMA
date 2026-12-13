@@ -64,12 +64,6 @@
   },
   {
    "paso": "final",
-   "ruta": "hojas.AUDIT_LOG[0].USUARIO_EMAIL",
-   "motivo": "La misma diferencia de 2b (revisión de seguridad del PR #46): la fila COORD_ENTRADA del paso 6 registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion».",
-   "esperadoDjango": "kine.uno@inventado.test"
-  },
-  {
-   "paso": "final",
    "ruta": "hojas.NOTIFICACIONES",
    "motivo": "Familia 2f, regla de la casa (ninguna identidad en claro en NOTIFICACIONES): COORD_AVISO rechaza sin escribir un aviso con algo con forma de RUT, o con el nombre completo o el código de un paciente de una cama ocupada (leídos bajo el candado). Diego lo publica en NOTIFICACIONES.DETALLE en claro. Quedan los 3 sembrados y el aviso bueno del paso 9; faltan los de los pasos 11, 12 y 13.",
    "esperadoDjango": [
@@ -116,6 +110,90 @@
      "REF_CAMA": "",
      "AUTOR": "MCC",
      "ORIGEN_ID": ""
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»). La misma diferencia de 2b (revisión de seguridad del PR #46): la fila COORD_ENTRADA del paso 6 registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion».",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "COORD_AVISO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "Escribe el aviso antes de publicarlo."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "COORD_AVISO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "El aviso es muy largo (máximo 500 caracteres)."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:05:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "COORD_AVISO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "ntf_«id»",
+     "PATIENT_ID": "",
+     "RESUMEN": "COORD_AVISO"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:06:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "COORD_AVISO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "El aviso no puede llevar el nombre, el RUT ni el código de un paciente: el buzón se lee en claro. Nombra la cama."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:07:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "COORD_AVISO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "El aviso no puede llevar el nombre, el RUT ni el código de un paciente: el buzón se lee en claro. Nombra la cama."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:08:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "COORD_AVISO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "El aviso no puede llevar el nombre, el RUT ni el código de un paciente: el buzón se lee en claro. Nombra la cama."
     }
    ]
   }
@@ -419,44 +497,6 @@
   },
   {
    "paso": "final",
-   "ruta": "hojas.AUDIT_LOG[0].USUARIO_EMAIL",
-   "motivo": "La misma diferencia de 2b (revisión de seguridad del PR #46): la fila COORD_ENTRADA del paso 0 registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion».",
-   "esperadoDjango": "kine.uno@inventado.test"
-  },
-  {
-   "paso": "final",
-   "ruta": "hojas.AUDIT_LOG[1]",
-   "motivo": "Revisión de seguridad del PR #54 (regla de la casa: ninguna identidad en claro en NOTIFICACIONES ni en SUGERENCIAS, que el equipo lee en claro): `rce/logica/identidad_texto.py` rechaza sin escribir, con VALIDACION, un texto con forma de RUT (con o sin puntos, espacios, guiones o puntos medios, con o sin DV, de 7 u 8 dígitos, también en dígitos de ancho completo), dos palabras del nombre de un paciente de una cama ocupada o de un egreso de los últimos 30 días (en cualquier orden, sin acentos ni mayúsculas) o su código. Filtro de mejor esfuerzo (servidor/LEEME.md, familia 2f). Diego lo guarda en claro. Por eso NOTIFICACIONES tiene 1 fila (solo el aviso legítimo), SUGERENCIAS 1 (la legítima, con la nota cortada en 500 unidades UTF-16 igual que Diego) y AUDIT_LOG registra los dos rechazos como _RECHAZADO.",
-   "esperadoDjango": {
-    "ID": "«id»",
-    "TIMESTAMP": "2026-12-10 12:05:00",
-    "USUARIO_EMAIL": "kine.uno@inventado.test",
-    "FIRMA": "KU1",
-    "ACCION": "GUARDAR_SUGERENCIA_RECHAZADO",
-    "ENTIDAD": "",
-    "ID_ENTIDAD": "",
-    "PATIENT_ID": "",
-    "RESUMEN": "La sugerencia no puede llevar el nombre, el RUT ni el código de un paciente: el equipo la lee en claro. Nombra la cama."
-   }
-  },
-  {
-   "paso": "final",
-   "ruta": "hojas.AUDIT_LOG[3]",
-   "motivo": "Revisión de seguridad del PR #54 (regla de la casa: ninguna identidad en claro en NOTIFICACIONES ni en SUGERENCIAS, que el equipo lee en claro): `rce/logica/identidad_texto.py` rechaza sin escribir, con VALIDACION, un texto con forma de RUT (con o sin puntos, espacios, guiones o puntos medios, con o sin DV, de 7 u 8 dígitos, también en dígitos de ancho completo), dos palabras del nombre de un paciente de una cama ocupada o de un egreso de los últimos 30 días (en cualquier orden, sin acentos ni mayúsculas) o su código. Filtro de mejor esfuerzo (servidor/LEEME.md, familia 2f). Diego lo guarda en claro. Por eso NOTIFICACIONES tiene 1 fila (solo el aviso legítimo), SUGERENCIAS 1 (la legítima, con la nota cortada en 500 unidades UTF-16 igual que Diego) y AUDIT_LOG registra los dos rechazos como _RECHAZADO.",
-   "esperadoDjango": {
-    "ID": "«id»",
-    "TIMESTAMP": "2026-12-10 12:07:00",
-    "USUARIO_EMAIL": "kine.uno@inventado.test",
-    "FIRMA": "KU1",
-    "ACCION": "SET_SUGERENCIA_ESTADO_RECHAZADO",
-    "ENTIDAD": "",
-    "ID_ENTIDAD": "SUG_1796915160000",
-    "PATIENT_ID": "",
-    "RESUMEN": "La nota no puede llevar el nombre, el RUT ni el código de un paciente: el equipo la lee en claro. Nombra la cama."
-   }
-  },
-  {
-   "paso": "final",
    "ruta": "hojas.NOTIFICACIONES",
    "motivo": "Revisión de seguridad del PR #54 (regla de la casa: ninguna identidad en claro en NOTIFICACIONES ni en SUGERENCIAS, que el equipo lee en claro): `rce/logica/identidad_texto.py` rechaza sin escribir, con VALIDACION, un texto con forma de RUT (con o sin puntos, espacios, guiones o puntos medios, con o sin DV, de 7 u 8 dígitos, también en dígitos de ancho completo), dos palabras del nombre de un paciente de una cama ocupada o de un egreso de los últimos 30 días (en cualquier orden, sin acentos ni mayúsculas) o su código. Filtro de mejor esfuerzo (servidor/LEEME.md, familia 2f). Diego lo guarda en claro. Por eso NOTIFICACIONES tiene 1 fila (solo el aviso legítimo), SUGERENCIAS 1 (la legítima, con la nota cortada en 500 unidades UTF-16 igual que Diego) y AUDIT_LOG registra los dos rechazos como _RECHAZADO.",
    "esperadoDjango": [
@@ -486,6 +526,112 @@
      "TEXTO": "Idea: que la cama 12 muestre a las 08:00 la dosis de 1.000 mg",
      "ESTADO": "considerada",
      "NOTA_COORD": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG",
+   "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»). La misma diferencia de 2b (revisión de seguridad del PR #46): la fila COORD_ENTRADA del paso 0 registra en USUARIO_EMAIL el correo de la sesión de persona (el kine que actuó) en vez de «coordinacion». Revisión de seguridad del PR #54 (regla de la casa: ninguna identidad en claro en NOTIFICACIONES ni en SUGERENCIAS, que el equipo lee en claro): `rce/logica/identidad_texto.py` rechaza sin escribir, con VALIDACION, un texto con forma de RUT (con o sin puntos, espacios, guiones o puntos medios, con o sin DV, de 7 u 8 dígitos, también en dígitos de ancho completo), dos palabras del nombre de un paciente de una cama ocupada o de un egreso de los últimos 30 días (en cualquier orden, sin acentos ni mayúsculas) o su código. Filtro de mejor esfuerzo (servidor/LEEME.md, familia 2f). Diego lo guarda en claro. Por eso NOTIFICACIONES tiene 1 fila (solo el aviso legítimo), SUGERENCIAS 1 (la legítima, con la nota cortada en 500 unidades UTF-16 igual que Diego) y AUDIT_LOG registra los dos rechazos como _RECHAZADO. Revisión de seguridad del PR #54 (regla de la casa: ninguna identidad en claro en NOTIFICACIONES ni en SUGERENCIAS, que el equipo lee en claro): `rce/logica/identidad_texto.py` rechaza sin escribir, con VALIDACION, un texto con forma de RUT (con o sin puntos, espacios, guiones o puntos medios, con o sin DV, de 7 u 8 dígitos, también en dígitos de ancho completo), dos palabras del nombre de un paciente de una cama ocupada o de un egreso de los últimos 30 días (en cualquier orden, sin acentos ni mayúsculas) o su código. Filtro de mejor esfuerzo (servidor/LEEME.md, familia 2f). Diego lo guarda en claro. Por eso NOTIFICACIONES tiene 1 fila (solo el aviso legítimo), SUGERENCIAS 1 (la legítima, con la nota cortada en 500 unidades UTF-16 igual que Diego) y AUDIT_LOG registra los dos rechazos como _RECHAZADO.",
+   "esperadoDjango": [
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:00:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "MCC",
+     "ACCION": "COORD_ENTRADA",
+     "ENTIDAD": "COORDINACION",
+     "ID_ENTIDAD": "coord1",
+     "PATIENT_ID": "",
+     "RESUMEN": "entró al modo coordinación"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:01:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "COORD_AVISO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "El aviso no puede llevar el nombre, el RUT ni el código de un paciente: el buzón se lee en claro. Nombra la cama."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:02:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "COORD_AVISO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "El aviso no puede llevar el nombre, el RUT ni el código de un paciente: el buzón se lee en claro. Nombra la cama."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:03:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "COORD_AVISO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "El aviso no puede llevar el nombre, el RUT ni el código de un paciente: el buzón se lee en claro. Nombra la cama."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:04:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "COORD_AVISO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "ntf_«id»",
+     "PATIENT_ID": "",
+     "RESUMEN": "COORD_AVISO"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:05:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_SUGERENCIA_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "",
+     "PATIENT_ID": "",
+     "RESUMEN": "La sugerencia no puede llevar el nombre, el RUT ni el código de un paciente: el equipo la lee en claro. Nombra la cama."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:06:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "GUARDAR_SUGERENCIA",
+     "ENTIDAD": "SUGERENCIAS",
+     "ID_ENTIDAD": "SUG_1796915160000",
+     "PATIENT_ID": "",
+     "RESUMEN": "sugerencia"
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:07:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "SET_SUGERENCIA_ESTADO_RECHAZADO",
+     "ENTIDAD": "",
+     "ID_ENTIDAD": "SUG_1796915160000",
+     "PATIENT_ID": "",
+     "RESUMEN": "La nota no puede llevar el nombre, el RUT ni el código de un paciente: el equipo la lee en claro. Nombra la cama."
+    },
+    {
+     "ID": "«id»",
+     "TIMESTAMP": "2026-12-10 12:08:00",
+     "USUARIO_EMAIL": "kine.uno@inventado.test",
+     "FIRMA": "KU1",
+     "ACCION": "SET_SUGERENCIA_ESTADO",
+     "ENTIDAD": "SUGERENCIAS",
+     "ID_ENTIDAD": "SUG_1796915160000",
+     "PATIENT_ID": "",
+     "RESUMEN": "estado sugerencia"
     }
    ]
   }

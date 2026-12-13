@@ -98,7 +98,7 @@ def definir_con_codigo(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
         return acceso.error("PIN_DEMASIADO_CORTO")
     try:
         return _definir(correo_valido(cuerpo.get("correo")), cuerpo.get("codigo"), texto, ahora, origen)
-    except Ocupado:
+    except (Ocupado, auditoria.indivisible.BitacoraFallo):
         return acceso.error("OCUPADO_REINTENTAR")
     except OperationalError as e:
         if acceso.base_ocupada(e):
@@ -126,13 +126,13 @@ def _definir(correo: str, codigo, texto: str, ahora: datetime, origen: str) -> d
         limite.anotar(por_origen, acceso.a_ms(ahora))
         limite.anotar(_ERRORES + acceso.sha256(correo), acceso.a_ms(ahora))
         return acceso.error("CODIGO_INCORRECTO")
-    auditoria.registrar(ahora, correo, "pin_definido", "codigo")
     return {"ok": True}
 
 
 def _consumir(fila: CodigoCorreo, correo: str, nuevo_hash: str, ahora: datetime) -> bool:
-    """Gasta el código y guarda la clave, todo o nada. False si otro lo gastó o lo anuló primero."""
-    with bajo_candado("movil", 20), transaction.atomic():
+    """Gasta el código y guarda la clave, todo o nada. False si otro lo gastó o lo anuló primero. La línea, que vive en la
+    base clínica, se confirma antes que la clave: sin ella no hay clave nueva ni código gastado (como `definir_pin`)."""
+    with transaction.atomic(), bajo_candado("movil", 20):
         cred, _ = Credencial.objects.select_for_update().get_or_create(correo=correo)
         gastado = CodigoCorreo.objects.filter(
             pk=fila.pk, estado__in=(CodigoCorreo.TOMADO, CodigoCorreo.ENVIADO), codigo_hash=fila.codigo_hash,
@@ -145,6 +145,7 @@ def _consumir(fila: CodigoCorreo, correo: str, nuevo_hash: str, ahora: datetime)
             pases.revocar(correo)
             ingreso.anular_codigos(correo)
             Intento.objects.filter(clave=ingreso._clave_correo(correo)).delete()   # si no, la clave nueva no entraría
+            auditoria.registrar(ahora, correo, "pin_definido", "codigo", obligatoria=True)
     return bool(gastado)
 
 

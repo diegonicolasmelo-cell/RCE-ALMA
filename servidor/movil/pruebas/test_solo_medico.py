@@ -43,7 +43,7 @@ def test_el_medico_sube_su_historia_y_sus_tres_escalas(pedir, dotacion):
     r = _sinc(pedir, eventos=eventos, paraRce=[{"id": "p1", "autor": MEDICO, "evento": "EVALUACION"}])
     assert r["ok"] is True and r["eventos"] == {"insertados": 4, "duplicados": 0}
     assert [f["id"] for f in filas("MOVIL_EVENTOS")] == ["h1", "s-APACHE_II", "s-SOFA", "s-CHARLSON"]
-    assert auditoria() == []
+    assert [a for _, a, _ in auditoria()] == ["registros_guardados"]
 
 
 @con_bases

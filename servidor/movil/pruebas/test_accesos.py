@@ -137,8 +137,9 @@ def test_si_no_se_puede_registrar_no_sale_la_identidad(pedir, dotacion, monkeypa
     monkeypatch.setattr(RegistroAcceso.objects, "using", falla)
     r = pedir({"accion": "historias", "correo": KINE, "camas": [3]})
     assert r == {"ok": False, "error": "ERROR_INTERNO"}
+    # ingresoRce escribe: sin registro no queda nada y la app lo vuelve a mandar (13-dic-2026).
     r = pedir({"accion": "ingresoRce", "correo": KINE, "datos": {"cama": 3, "pid": "pid-inventado-0003"}})
-    assert r == {"ok": False, "error": "ERROR_INTERNO"}
+    assert r == {"ok": False, "error": "OCUPADO_REINTENTAR"}
 
 
 @con_bases

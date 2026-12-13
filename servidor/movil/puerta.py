@@ -6,7 +6,8 @@ from datetime import datetime
 from django.conf import settings
 
 from rce.api import solo_lectura
-from rce.logica import js
+from rce.logica import autoria, indivisible, js
+from rce.logica.candado import Ocupado
 
 from . import accesos, acciones, auditoria_admin, avisos, codigo, dotacion, ingreso, llaves, pases, pautas, registros
 
@@ -92,6 +93,24 @@ DIFERENCIAS = (
     "Con MOVIL_CODIGO_CORREO=1 (apagado por defecto; además exige MOVIL_SIN_LLAVE) `pedirCodigo` y `definirConCodigo` "
     "dejan crear o recuperar la clave con un código de un solo uso que llega al correo de la dotación; ninguna dice si el "
     "correo existe. Sin el ajuste responden ACCION_DESCONOCIDA, como en Diego.",
+    "Una acción que escribe guarda el cambio, su línea de bitácora y su registro de accesos en una sola transacción, "
+    "o no guarda nada y responde OCUPADO_REINTENTAR (la app lo vuelve a mandar). En Diego la auditoría nunca rompe la"
+    " operación: el cambio queda aunque la línea se pierda. Los ingresos, los rechazos y las lecturas siguen aunque "
+    "la línea falle; el PIN (que vive en otra base) no cambia sin su línea.",
+    "Lo que `sincronizar` manda al RCE entra a la cola de pendientes en la misma transacción que guarda las hojas del"
+    " celular, antes de intentar la entrega, y sale al confirmarse; un ítem con un id que el RCE no acepta no entra y"
+    " se rechaza solo. El lote entero del RCE es otra transacción con su línea KAPTUS_ENLACE. Lo que espera de un "
+    "paciente se entrega antes que su egreso. Si el cierre de la cola no obtiene el candado, lo ya entregado se "
+    "reenvía y se confirma sin repetirlo: controles y eventos por id; los egresos, que no quedan como evento, por id "
+    "y hora. Un egreso con hora anterior (o del mismo minuto) al último desegreso de ese episodio se rechaza "
+    "EGRESO_DESHECHO, sin dar el alta. Un ítem que hace fallar el lote se aparta con ERROR_INTERNO si lo demás entra."
+    " En Diego, si no se obtiene el candado, lo nuevo que no llegó al RCE se pierde.",
+    "Lo que escribe el celular se anota con su autor, la cama y el paciente: en AUDIT_LOG (KAPTUS_*; en Diego, «pulse» y "
+    "KAPTUS sin paciente) y en MOVIL_AUDITORIA lo que entra a las hojas del celular (`registros_guardados`) y las "
+    "correcciones del RCE que baja `leer` (`correcciones_rce`), que en Diego no dejan línea. El correo va tal cual si lo "
+    "respalda la sesión y como `declarado:<correo>` si solo lo dice el teléfono; si quien sube no es quien firma, se "
+    "nombran los dos. Es una línea por paciente y autor en cada lote, con tipos, conteos e ids, y a lo más 30 por lote. "
+    "`rce_perdido` ya no copia los registros enteros, solo lo que los ubica. Las columnas son las de Diego.",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")
@@ -101,6 +120,11 @@ _SIN_SESION = ("login", "definirPin", "pedirCodigo", "definirConCodigo")
 # Acciones que Diego no tiene: solo existen con la sesión exigida.
 _SOLO_CON_SESION_EXIGIDA = ("leer", "dotacion", "leerReferencia", "cerrarSesion")
 _SOLO_CON_CODIGO = ("pedirCodigo", "definirConCodigo")
+# Toda otra acción que no sea lectura corre en una transacción con su línea de bitácora (`rce.logica.indivisible`).
+# `sincronizar` arma las suyas: lo del celular se guarda aunque el RCE no responda. `errorCelular` solo escribe su línea: no
+# espera el candado de las escrituras clínicas.
+ESCRIBEN_POR_SU_CUENTA = ("sincronizar", "errorCelular")
+ESPERA_CANDADO_S = 20
 PUERTA_CERRADA = {"ok": False, "error": "PUERTA_CERRADA"}
 TOKEN_INVALIDO = {"ok": False, "error": "TOKEN_INVALIDO"}
 REGISTRO_CERRADO = {"ok": False, "error": "REGISTRO_CERRADO"}
@@ -209,7 +233,23 @@ def procesar_post(cuerpo, ahora: datetime, origen: str = "") -> dict:
             return falta
         if accion in ACCIONES_CON_PASE and _pase_ajeno(cuerpo, ahora):
             return {"ok": False, "error": "SESION_INVALIDA"}
-    return hacer(cuerpo, ahora, origen)
+    if accion in solo_lectura.MOVIL_LECTURAS:
+        return hacer(cuerpo, ahora, origen)
+    try:
+        with autoria.subiendo(_quien_sube(cuerpo, ahora)):
+            if accion in ESCRIBEN_POR_SU_CUENTA:
+                return hacer(cuerpo, ahora, origen)
+            return indivisible.todo_o_nada(lambda: hacer(cuerpo, ahora, origen), espera_s=ESPERA_CANDADO_S)
+    except (Ocupado, indivisible.BitacoraFallo):   # no quedó nada: el celular lo vuelve a mandar
+        return {"ok": False, "error": "OCUPADO_REINTENTAR"}
+
+
+def _quien_sube(cuerpo: dict, ahora: datetime) -> autoria.Sube:
+    """La persona de la sesión, si el pedido trae una que vale (se exija o no); si no, lo que declara el teléfono."""
+    con_sesion = ingreso.sesion_vigente(cuerpo.get("sesion"), ahora)
+    if con_sesion:
+        return autoria.Sube(con_sesion, True)
+    return autoria.Sube(autoria.correo(js.o(cuerpo.get("correo"), cuerpo.get("rutAutor"))), False)
 
 
 def _pase_ajeno(cuerpo: dict, ahora: datetime) -> bool:

@@ -24,7 +24,12 @@ diarios/AAAA-MM-DD.sql.gz.age      # volcado de MariaDB, gzip y cifrado con age;
 diarios/AAAA-MM-DD.huella.json     # huella de la base volcada, sin cifrar: solo conteos y sha256 de los pk
 mensuales/AAAA-MM.sql.gz.age       # el del día 1 (o el primero que salió bien en el mes); se conservan 12
 mensuales/AAAA-MM.huella.json
+rce/diarios/rce-AAAA-MM-DD.*       # lo mismo para la base clínica (30 y 12 propios); ver «La base clínica»
+rce/mensuales/rce-AAAA-MM.*
 ```
+
+En el host nuevo la carpeta es otra (`drive-kaptus:kaptus-respaldos-host-nuevo`, `GUION.md` 0.7): se usa el valor de
+`KAPTUS_RESPALDO_REMOTO` del `.env` del servidor en todos los comandos de este archivo.
 
 La huella nunca trae valores de registros: por tabla de `tens`, el número de filas y el sha256 de sus pk
 ordenados. `tens_paciente` va solo con su conteo (su pk puede ser un dato personal) y `tens_intento` no va
@@ -230,3 +235,108 @@ rm -f ~/kaptus-ensayo/respaldo.sql ~/kaptus-ensayo/$F.sql.gz.age ~/kaptus-ensayo
 `manage.py kaptus_respaldo --solo-local` hace el mismo volcado comprobado y cifrado, pero lo deja en
 `~/kaptus-data/predeploy/AAAA-MM-DD_HHMMSS.sql.gz.age` (con su `.huella.json`) y no sube ni rota nada. Se abre
 igual que arriba, desde el paso 2, después de bajarlo con `scp`.
+
+## La base clínica
+
+La base clínica (`kaptus_rce`) tiene su propio respaldo y se restaura aparte: nunca se carga un archivo en la base de la
+otra. Los archivos llevan `rce-` en el nombre. Valen todas las reglas de arriba y dos más:
+
+- Trae datos clínicos reales. Se restaura solo en el Mac (opción A) y se borra el mismo día (paso 5 de esta sección). La
+  base `kaptus_rce_ensayo` del servidor no sirve para esto: es la del ensayo de traslado y tiene que estar vacía.
+- El nombre, el RUT y el número de ficha vienen cifrados **dentro** de la base. La llave de age abre el respaldo, pero
+  para leerlos hace falta además `RCE_LLAVE_IDENTIDAD`, que no está en ningún respaldo (`GUION.md`, 0.5.2).
+
+**1. Bajar y descifrar** (con `F` y `~/kaptus-ensayo` como en los pasos 1 y 2):
+
+```bash
+rclone copy drive-kaptus:kaptus-respaldos/rce/diarios ~/kaptus-ensayo --include "rce-$F.*"
+```
+
+```bash
+age -d -i ~/kaptus-llave-privada.txt ~/kaptus-ensayo/rce-$F.sql.gz.age | gunzip > ~/kaptus-ensayo/rce.sql && tail -1 ~/kaptus-ensayo/rce.sql
+```
+
+Debe decir `-- Dump completed on …`.
+
+**2. Cargar en una base de prueba nueva:**
+
+```bash
+mariadb -e "CREATE DATABASE kaptus_rce_restaurada CHARACTER SET utf8mb4" && mariadb kaptus_rce_restaurada < ~/kaptus-ensayo/rce.sql
+```
+
+**3. Migraciones y huella.** Las llaves `x1` y `x2` son de relleno: la huella no abre ni recalcula ningún dato.
+
+```bash
+cd ~/Developer/RCE-ALMA/servidor && export DEBUG=true RCE_LLAVE_IDENTIDAD=x1 RCE_LLAVE_HUELLA_RUT=x2 DATABASE_RCE_URL="mysql://$(whoami)@localhost/kaptus_rce_restaurada" && .venv/bin/python manage.py migrate rce --database rce --check && .venv/bin/python manage.py kaptus_huella --base rce --comparar ~/kaptus-ensayo/rce-$F.huella.json
+```
+
+La última línea debe ser `HUELLA IGUAL`; con `HUELLA DISTINTA en: …` el respaldo no se da por bueno. Aquí no se usa
+`diff`: antes pueden salir avisos que no son una falla.
+
+- Cada hoja compara sus filas y su **contenido** (la huella con llave guardada en cada fila, `x_huella`, que cambia con
+  cualquier celda). Prueba que volvió la misma versión de cada fila; no vuelve a leer celda por celda.
+- `su contenido cambió durante el volcado`: alguien corrigió esa hoja en ese momento, y se comparan solo sus filas.
+- `rce_x_registro_acceso` y `rce_x_tarea_espejo` crecen mientras se usa la pantalla: se informa su conteo, sin exigirlo.
+  Una diferencia de unas pocas filas es normal; muchas de menos, o `0 ahora`, se avisa.
+- Las tablas sin `x_huella` (p. ej. `rce_x_propiedad_script`, los turnos asignados) comparan solo sus filas: un valor
+  cambiado ahí no se vería.
+
+**4. La llave guardada abre los nombres** (Manuel; con la copia de su gestor, no con la del servidor: es esa copia la que
+se está probando). Se pega la llave y Enter; no se ve ni queda en el historial. Imprime solo una cuenta, ningún nombre:
+
+```bash
+read -rs RCE_LLAVE_IDENTIDAD && export RCE_LLAVE_IDENTIDAD && .venv/bin/python manage.py shell -v0 -c "from rce.logica import repo; print('nombres que se abren:', sum(1 for h in ('CAMAS_ESTADO', 'ARCHIVO_PACIENTES') for f in repo.leer(h) if f.get('NOMBRE')))"; unset RCE_LLAVE_IDENTIDAD
+```
+
+Un número mayor que 0 es lo correcto (0 solo si la base todavía no tiene pacientes). Si termina en `ErrorDeIdentidad`,
+la copia guardada **no** es la llave de esa base: se avisa el mismo día, mientras el servidor aún tiene la buena.
+
+**5. Limpiar:**
+
+```bash
+mariadb -e "DROP DATABASE kaptus_rce_restaurada"; rm -f ~/kaptus-ensayo/rce.sql ~/kaptus-ensayo/rce-$F.*; unset DEBUG DATABASE_RCE_URL RCE_LLAVE_HUELLA_RUT
+```
+
+**Sobre la base viva** (portón: OK explícito de Manuel para esa acción, y antes este ensayo en limpio). En orden:
+
+1. **Que nadie escriba.** Detener la app no basta: el cron sigue entrando a la base cada minuto (`kaptus_minuto`, y
+   `rce_espejo` si el espejo está en uso). Se detiene la app (`GUION.md`, Paso 10 del ensayo) y se sacan del crontab las
+   líneas de Kaptus, con su copia. La copia no se pisa: si el archivo ya existe, el comando se niega. Salida esperada: `quedan 0`:
+
+   ```bash
+   ssh kaptus-hosting "umask 077; C=~/kaptus-data/crontab-restaurar.txt; P='manage.py (kaptus_|rce_)'; if [ -e \$C ]; then echo YA_HAY_UNA_COPIA; elif crontab -l > \$C && grep -qE \"\$P\" \$C; then grep -vE \"\$P\" \$C | crontab -; echo quedan \$(crontab -l | grep -cE \"\$P\"); else rm -f \$C; echo NO_HABIA_TAREAS; fi"
+   ```
+
+   `YA_HAY_UNA_COPIA`: se detiene y se mira ese archivo (`grep -cE 'manage.py (kaptus_|rce_)'`) antes de seguir; es la
+   única copia de las tareas.
+
+   Después se espera a que termine lo que ya corría: `ssh kaptus-hosting "ps -u \$USER -o lstart,args | grep '[m]anage.py'"`
+   no debe mostrar nada.
+2. **Respaldo previo** de cómo está ahora: `kaptus_respaldo --solo-local`, con sus dos líneas.
+3. **Cargar**, con el archivo de opciones de la clínica y el nombre de la base escrito. El volcado reemplaza tabla por
+   tabla (`DROP TABLE IF EXISTS`); una tabla que no esté en el volcado queda como estaba.
+4. **Comprobar** en el servidor: `migrate rce --database rce --plan` y `kaptus_huella --base rce --comparar …`.
+5. **Si el espejo está en uso**, antes de volver a encender nada: `rce_espejo --comprobar` (solo lectura). La base volvió a
+   la hora del respaldo y la planilla no, y la cola restaurada también es la de esa hora. Si no dice `Base y planilla
+   iguales`, el espejo queda detenido y Manuel y Diego deciden qué lado vale: correrlo, o usar `--pisar`, podría borrar
+   de la planilla lo único que queda de esas horas.
+6. **Reponer** el crontab, arrancar la app y mirar `/salud`:
+
+   ```bash
+   ssh kaptus-hosting "C=~/kaptus-data/crontab-restaurar.txt; P='manage.py (kaptus_|rce_)'; N=\$(grep -cE \"\$P\" \$C); if [ \"\$N\" -gt 0 ] && crontab \$C && crontab -l | diff - \$C; then echo CRONTAB_REPUESTO con \$N tareas; mv \$C \$C.usado-\$(date +%F_%H%M%S); else echo NO_REPUESTO; fi"
+   ```
+
+   El número debe ser el de tareas que había (3 al 12-dic-2026). Si el paso 5 dejó el espejo detenido, se repone sin su
+   línea.
+
+**Las dos copias no son del mismo instante.** Se toman una después de la otra: primero TENS, y la clínica cuando la primera
+terminó de subir (segundos o minutos). Restaurar las dos deja ese desfase, y restaurar una sola la deja en otra hora que
+la otra: un registro puede estar en una y faltar en la otra. Se dice en el informe y se revisa lo anotado en ese rato.
+
+**Con SQLite** (desarrollo) el volcado no trae `DROP TABLE`: se carga en un archivo nuevo, `sqlite3 nueva.sqlite3 <
+rce.sql`, y después se cambia por el viejo.
+
+**Qué se ensayó (13-dic-2026, datos inventados).** En SQLite, con `age` y `rclone` reales y una carpeta local como
+remoto: respaldar, borrar las dos bases, restaurar y comparar todas las celdas (TENS, 27 tablas y 390 filas; clínica, 47
+tablas y 633 filas; iguales, y `HUELLA IGUAL` en las dos). En MariaDB 11.4 lo repite el CI (`pruebas-mariadb`,
+`test_restaurar_las_dos_en_mariadb`) con `mariadb-dump` y `mariadb`. **Falta** el ensayo con un respaldo del servidor.

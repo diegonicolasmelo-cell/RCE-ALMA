@@ -3,8 +3,9 @@ name: Verificar
 on:
   pull_request:
     paths-ignore: ["**/*.md", "docs/**"]
+  # Solo develop: con un PR abierto, la rama corría lo mismo dos veces (13-dic-2026, minutos de Actions).
   push:
-    branches-ignore: [main]
+    branches: [develop]
     paths-ignore: ["**/*.md", "docs/**"]
 
 # Un solo run por rama o PR: el anterior se corta al llegar uno nuevo.

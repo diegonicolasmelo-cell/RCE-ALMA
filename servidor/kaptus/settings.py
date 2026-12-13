@@ -248,6 +248,8 @@ KAPTUS_RESPALDO_DESTINATARIO_FIJADO = (os.environ.get("KAPTUS_RESPALDO_DESTINATA
 KAPTUS_RESPALDO_RCLONE_CONF = (os.environ.get("KAPTUS_RESPALDO_RCLONE_CONF") or "").strip()
 KAPTUS_RESPALDO_REMOTO = (os.environ.get("KAPTUS_RESPALDO_REMOTO") or "").strip()
 KAPTUS_RESPALDO_MYCNF = os.environ.get("KAPTUS_RESPALDO_MYCNF") or "~/.my.cnf"
+# Archivo de opciones propio de la base clínica, si su usuario de MariaDB es otro (vacío = el mismo de arriba).
+KAPTUS_RESPALDO_MYCNF_RCE = (os.environ.get("KAPTUS_RESPALDO_MYCNF_RCE") or "").strip()
 KAPTUS_RESPALDO_TMP = os.environ.get("KAPTUS_RESPALDO_TMP") or "~/kaptus-data/tmp"
 KAPTUS_RESPALDO_PREDEPLOY = os.environ.get("KAPTUS_RESPALDO_PREDEPLOY") or "~/kaptus-data/predeploy"
 # Límite de la pantalla de coordinación: contraseñas o códigos errados por cuenta y por origen.

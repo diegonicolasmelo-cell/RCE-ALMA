@@ -75,5 +75,14 @@ jobs:
       # (libmysqlclient-dev y pkg-config). Sin apt-get: actualizarlas reconfigura el mysql-server del runner y falla.
       - run: pkg-config --exists mysqlclient || pkg-config --exists libmariadb
       - run: pip install -r requirements-dev.txt
+      # La prueba de restauración usa los programas de verdad: el runner trae los de MySQL, así que se corren los de la
+      # misma imagen del servicio. /tmp va montado porque ahí deja pytest el archivo de opciones.
+      - run: |
+          for p in mariadb-dump mariadb; do
+            printf '#!/bin/sh\nexec docker run --rm -i --network host -v /tmp:/tmp:ro --entrypoint %s mariadb:11.4 "$@"\n' "$p" > "$RUNNER_TEMP/$p"
+            chmod +x "$RUNNER_TEMP/$p"
+          done
+          echo "KAPTUS_PRUEBAS_VOLCADO=$RUNNER_TEMP/mariadb-dump" >> "$GITHUB_ENV"
+          echo "KAPTUS_PRUEBAS_CLIENTE=$RUNNER_TEMP/mariadb" >> "$GITHUB_ENV"
       # -rs muestra las saltadas: en este trabajo no debe saltarse ninguna de test_mariadb.py.
       - run: pytest -q -rs

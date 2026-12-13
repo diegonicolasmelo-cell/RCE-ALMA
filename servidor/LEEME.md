@@ -83,7 +83,8 @@ use: conviene usar el enlace pronto (vence a las 24 h y sirve una sola vez; usad
 
 ## Respaldo diario (etapa 2, Tarea 7)
 
-`manage.py kaptus_respaldo` (cron 03:45, `despliegue/crontab.txt`) vuelca la base (`mariadb-dump
+`manage.py kaptus_respaldo` (cron 03:45, `despliegue/crontab.txt`) respalda **dos bases**, la de TENS (`default`) y, si hay
+`DATABASE_RCE_URL`, la clínica (`rce`), cada una por su cuenta. Vuelca la base (`mariadb-dump
 --defaults-extra-file=~/.my.cnf --single-transaction`; con SQLite, `iterdump`), exige la marca final del volcado,
 lo comprime, lo cifra con `age -R` (solo llave pública en el servidor) y lo sube con `rclone` a
 `KAPTUS_RESPALDO_REMOTO` como `diarios/AAAA-MM-DD.sql.gz.age` (y a `mensuales/AAAA-MM` el día 1 o si falta el del
@@ -93,6 +94,17 @@ al correo del cron, sin subir ni rotar. `--solo-local` cifra a `~/kaptus-data/pr
 despliegue). `manage.py kaptus_huella` imprime la huella de la base en JSON. El ensayo de restauración está en
 `despliegue/RESTAURAR.md`.
 
+- **La base clínica** va a `rce/diarios/rce-AAAA-MM-DD.*`, `rce/mensuales/rce-AAAA-MM.*` y, en predeploy, `rce-<fecha>.*`.
+  Los de TENS conservan su nombre de siempre. Cada base tiene sus 30 diarios y 12 mensuales. Si falla una, la otra se
+  respalda igual, y la corrida sale con código ≠ 0 diciendo cuál.
+- **Credencial de la clínica:** `KAPTUS_RESPALDO_MYCNF_RCE` (600); vacío usa `KAPTUS_RESPALDO_MYCNF`, que solo sirve si ese
+  usuario también lee la base clínica (`GUION.md`, 0.5.1).
+- **`/salud`:** `respaldoEn` es el más viejo de los dos (`RESPALDO_EN` y `RESPALDO_RCE_EN`), o `null` si falta uno, y
+  `respaldo` dice `ok`, `falta` o `viejo` (más de 26 h). No cambian `ok`: el vigía no mira el respaldo.
+- **Huella de la clínica** (`kaptus_huella --base rce`): sin `rce_x_registro_acceso` ni `rce_x_tarea_espejo`, que crecen solas
+  mientras alguien usa la pantalla y harían fallar el respaldo por «la base cambió». En el volcado sí van.
+- **El respaldo no trae las llaves** `RCE_LLAVE_IDENTIDAD` y `RCE_LLAVE_HUELLA_RUT`: sin su copia, los nombres y RUT de un
+  respaldo restaurado no se recuperan (`GUION.md`, 0.5.2).
 - **Llave pública fijada en el repo.** `servidor/despliegue/kaptus-respaldo.age.pub` (ajuste
   `KAPTUS_RESPALDO_DESTINATARIO_FIJADO`) lo agrega **Manuel con un PR**, con su llave pública de age (no es
   secreta). Mientras no exista, `kaptus_respaldo` (también con `--solo-local`) falla sin respaldar nada. El
@@ -127,7 +139,7 @@ dirección de la app» del guion. El paso a paso, con cada comando y su salida e
 | Código (raíz de la app del selector) | `~/kaptus-app`; `VERSION` trae el commit corto que muestra `/salud` |
 | Secretos y ajustes | `~/kaptus-app/.env` (600, lo carga Manuel; ninguna variable en el panel del selector) |
 | Python | virtualenv del selector `~/virtualenv/kaptus-app/3.13` |
-| Base | MariaDB `kaptus_kaptus` (`utf8mb4_unicode_520_ci`) por socket local; credencial del respaldo en `~/.my.cnf` (600) |
+| Base | MariaDB `kaptus_kaptus` (`utf8mb4_unicode_520_ci`) por socket local; credencial del respaldo en `~/.my.cnf` (600). La clínica, `kaptus_rce` (`GUION.md`, 0.5.1) |
 | Datos, log del cron y temporales | `~/kaptus-data` (`cron.log`, `tmp/`, `paquetes/`) |
 | Respaldos previos al despliegue | `~/kaptus-data/predeploy/` (base cifrada y `codigo-<fecha>.tar.gz`) |
 | Llave pública de age y `rclone.conf` | `~/kaptus-respaldo/` |
@@ -2694,7 +2706,7 @@ adaptador y van por `textContent`; no llevan datos.
 4. **Archivo:** el registro lleva `archivado_en` en vez de una hoja aparte; un archivado no cuenta en vigencia, sumas ni novedades, y reenviar su `id` responde «aceptado» sin duplicar.
 5. **Hora sin zona:** `horaControl` (o `ingreso` del censo) sin `Z` ni desfase se rechaza por formato (`Date.parse` la tomaría como hora local del servidor).
 6. **Límite de intentos** (etapa 2, `tens/servicio/limite.py`): con origen (la vista lo pasa siempre; `origen_de` lee `REMOTE_ADDR` o el último valor de `KAPTUS_IP_CABECERA`), toda petición cuenta para `p:o:<origen>` (600 por minuto) y las respuestas `PIN`, `CODIGO` y `SIN_ACTIVAR` de `entrar`/`activar` para `f:o:<origen>` (20 en 15 min) y `f:c:#<sha256 del correo normalizado>` (10 en 15 min; el correo nunca queda en claro en `Intento`). Pasado un límite se responde `OCUPADO_REINTENTAR` sin revisar llave, PIN ni código (no suma a los fallos de la persona) y se audita `limite` (a lo más una vez por minuto por motivo y origen, deduplicado con una fila `a:<motivo>|<origen>` en `Intento`; `quien` solo si el correo es de la dotación). Las filas (`Intento`) viven en la base, se escriben bajo el candado y se borran a las 24 h. `procesar(cuerpo, ahora)` sin origen no cuenta nada (paridad). **El límite es blando:** revisar y contar el fallo van en transacciones distintas, así que con peticiones concurrentes desde el mismo origen o correo se pueden colar unos pocos intentos de más (acotados por los procesos de Passenger), y si la base está ocupada al contar un fallo, ese fallo no se cuenta. La guardia dura sigue siendo el bloqueo de la persona a los 5 PIN errados. Logica.gs no tiene límite.
-7. **Salud ampliada** (etapa 2, Tarea 6): `GET /salud` responde `{ok, base, version, censoEn, respaldoEn, servidorEn}` y `503` si la base no contesta. No es parte del contrato de la app; lo usa el vigía (Tarea 8). Nunca trae pacientes, conteos ni nombres.
+7. **Salud ampliada** (etapa 2, Tarea 6): `GET /salud` responde `{ok, base, version, censoEn, respaldoEn, respaldo, servidorEn}` y `503` si la base no contesta. No es parte del contrato de la app; lo usa el vigía (Tarea 8). Nunca trae pacientes, conteos ni nombres.
 8. **Roles en el servidor** (etapa 2, Tarea 4): `Persona.rol` solo admite `TENS` o `COORDINACION`; ambos anotan desde el teléfono, como hoy. Administrar se hace **solo** en `/coordinacion/`, con una cuenta de Django que tenga el permiso `tens.administrar` y el segundo factor verificado. El menú de la planilla no existe para este servidor.
 9. **Semilla TOTP en claro en la base** (etapa 2, Tarea 4; **aceptada por Manuel el 9-dic-2026**): la clave del segundo factor de cada cuenta de coordinación queda en claro en `otp_totp_totpdevice.key`, como la diseña django-otp (la necesita para verificar el código). Se acepta porque la base vive solo en el servidor, con el `.env` en permisos 600, y el respaldo sale cifrado con `age` (Tarea 7). No hay otra copia: el QR y la clave manual se muestran una sola vez (terminal del comando o página de invitación, con `no-store`).
 

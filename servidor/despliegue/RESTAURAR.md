@@ -24,7 +24,12 @@ diarios/AAAA-MM-DD.sql.gz.age      # volcado de MariaDB, gzip y cifrado con age;
 diarios/AAAA-MM-DD.huella.json     # huella de la base volcada, sin cifrar: solo conteos y sha256 de los pk
 mensuales/AAAA-MM.sql.gz.age       # el del día 1 (o el primero que salió bien en el mes); se conservan 12
 mensuales/AAAA-MM.huella.json
+rce/diarios/rce-AAAA-MM-DD.*       # lo mismo para la base clínica (30 y 12 propios); ver «La base clínica»
+rce/mensuales/rce-AAAA-MM.*
 ```
+
+En el host nuevo la carpeta es otra (`drive-kaptus:kaptus-respaldos-host-nuevo`, `GUION.md` 0.7): se usa el valor de
+`KAPTUS_RESPALDO_REMOTO` del `.env` del servidor en todos los comandos de este archivo.
 
 La huella nunca trae valores de registros: por tabla de `tens`, el número de filas y el sha256 de sus pk
 ordenados. `tens_paciente` va solo con su conteo (su pk puede ser un dato personal) y `tens_intento` no va
@@ -230,3 +235,72 @@ rm -f ~/kaptus-ensayo/respaldo.sql ~/kaptus-ensayo/$F.sql.gz.age ~/kaptus-ensayo
 `manage.py kaptus_respaldo --solo-local` hace el mismo volcado comprobado y cifrado, pero lo deja en
 `~/kaptus-data/predeploy/AAAA-MM-DD_HHMMSS.sql.gz.age` (con su `.huella.json`) y no sube ni rota nada. Se abre
 igual que arriba, desde el paso 2, después de bajarlo con `scp`.
+
+## La base clínica
+
+La base clínica (`kaptus_rce`) tiene su propio respaldo y se restaura aparte: nunca se carga un archivo en la base de la
+otra. Los archivos llevan `rce-` en el nombre. Valen todas las reglas de arriba y dos más:
+
+- Trae datos clínicos reales. Se restaura solo en el Mac (opción A) y se borra el mismo día (paso 5 de esta sección). La
+  base `kaptus_rce_ensayo` del servidor no sirve para esto: es la del ensayo de traslado y tiene que estar vacía.
+- El nombre, el RUT y el número de ficha vienen cifrados **dentro** de la base. La llave de age abre el respaldo, pero
+  para leerlos hace falta además `RCE_LLAVE_IDENTIDAD`, que no está en ningún respaldo (`GUION.md`, 0.5.2).
+
+**1. Bajar y descifrar** (con `F` y `~/kaptus-ensayo` como en los pasos 1 y 2):
+
+```bash
+rclone copy drive-kaptus:kaptus-respaldos/rce/diarios ~/kaptus-ensayo --include "rce-$F.*"
+```
+
+```bash
+age -d -i ~/kaptus-llave-privada.txt ~/kaptus-ensayo/rce-$F.sql.gz.age | gunzip > ~/kaptus-ensayo/rce.sql && tail -1 ~/kaptus-ensayo/rce.sql
+```
+
+Debe decir `-- Dump completed on …`.
+
+**2. Cargar en una base de prueba nueva:**
+
+```bash
+mariadb -e "CREATE DATABASE kaptus_rce_restaurada CHARACTER SET utf8mb4" && mariadb kaptus_rce_restaurada < ~/kaptus-ensayo/rce.sql
+```
+
+**3. Migraciones y huella.** Las llaves `x1` y `x2` son de relleno: la huella no abre ningún dato.
+
+```bash
+cd ~/Developer/RCE-ALMA/servidor && export DEBUG=true RCE_LLAVE_IDENTIDAD=x1 RCE_LLAVE_HUELLA_RUT=x2 DATABASE_RCE_URL="mysql://$(whoami)@localhost/kaptus_rce_restaurada" && .venv/bin/python manage.py migrate --database rce --check && .venv/bin/python manage.py kaptus_huella --base rce > ~/kaptus-ensayo/huella-rce.json
+```
+
+```bash
+diff ~/kaptus-ensayo/huella-rce.json ~/kaptus-ensayo/rce-$F.huella.json && echo "HUELLA IGUAL"
+```
+
+Debe imprimir solo `HUELLA IGUAL`. La huella no cubre `rce_x_registro_acceso` ni `rce_x_tarea_espejo` (crecen mientras se
+usa la pantalla); van en el volcado, y sin su `CREATE TABLE` el respaldo falla.
+
+**4. La llave guardada abre los nombres** (Manuel; con la copia de su gestor, no con la del servidor: es esa copia la que
+se está probando). Se pega la llave y Enter; no se ve ni queda en el historial. Imprime solo una cuenta, ningún nombre:
+
+```bash
+read -rs RCE_LLAVE_IDENTIDAD && export RCE_LLAVE_IDENTIDAD && .venv/bin/python manage.py shell -v0 -c "from rce.logica import repo; print('nombres que se abren:', sum(1 for h in ('CAMAS_ESTADO', 'ARCHIVO_PACIENTES') for f in repo.leer(h) if f['NOMBRE']))"; unset RCE_LLAVE_IDENTIDAD
+```
+
+Un número mayor que 0 es lo correcto (0 solo si la base todavía no tiene pacientes). Si termina en `ErrorDeIdentidad`,
+la copia guardada **no** es la llave de esa base: se avisa el mismo día, mientras el servidor aún tiene la buena.
+
+**5. Limpiar:**
+
+```bash
+mariadb -e "DROP DATABASE kaptus_rce_restaurada"; rm -f ~/kaptus-ensayo/rce.sql ~/kaptus-ensayo/rce-$F.* ~/kaptus-ensayo/huella-rce.json; unset DEBUG DATABASE_RCE_URL RCE_LLAVE_HUELLA_RUT
+```
+
+**Sobre la base viva** (portón: OK explícito de Manuel para esa acción, y antes este ensayo en limpio): app detenida,
+respaldo previo, y la carga con el archivo de opciones de la clínica y el nombre de la base escrito. El volcado reemplaza
+tabla por tabla (`DROP TABLE IF EXISTS`); una tabla que no esté en el volcado queda como estaba.
+
+**Con SQLite** (desarrollo) el volcado no trae `DROP TABLE`: se carga en un archivo nuevo, `sqlite3 nueva.sqlite3 <
+rce.sql`, y después se cambia por el viejo.
+
+**Qué se ensayó (13-dic-2026, datos inventados).** En SQLite, con `age` y `rclone` reales y una carpeta local como
+remoto: respaldar, borrar las dos bases, restaurar y comparar todas las celdas (TENS, 27 tablas y 390 filas; clínica, 47
+tablas y 633 filas; iguales, y `HUELLA IGUAL` en las dos). En MariaDB 11.4 lo repite el CI (`pruebas-mariadb`,
+`test_restaurar_las_dos_en_mariadb`) con `mariadb-dump` y `mariadb`. **Falta** el ensayo con un respaldo del servidor.

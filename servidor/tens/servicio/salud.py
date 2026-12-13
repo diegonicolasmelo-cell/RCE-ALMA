@@ -1,11 +1,11 @@
 """Estado del servidor para GET /salud. Nunca incluye pacientes, conteos, nombres ni datos de la dotación."""
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from django.db import Error as ErrorDeBase, connection
 
 from tens.formato import iso
-from tens.servicio import config
+from tens.servicio import config, respaldo
 
 # Lo escribe empaquetar.sh (commit corto); no se versiona.
 RUTA_VERSION = Path(__file__).resolve().parents[2] / "VERSION"
@@ -29,16 +29,40 @@ def _base_responde() -> bool:
         return False
 
 
+# El respaldo corre cada 24 h (03:45) y toma minutos: pasadas 26 h, el de anoche no salió.
+RESPALDO_VIEJO = timedelta(hours=26)
+
+
+def _respaldo(ahora: datetime) -> "tuple[str | None, str]":
+    """(hora, estado) del respaldo MÁS VIEJO entre las bases que deben tenerlo (la clínica solo si está configurada).
+    Si a una le falta, la hora es None y el estado «falta»: el de una nunca tapa el de la otra."""
+    horas = []
+    for base in respaldo.bases():
+        texto = config.prop(base.propiedad) or ""
+        try:
+            hora = datetime.fromisoformat(texto)
+        except ValueError:
+            hora = None
+        if hora is None or hora.tzinfo is None:  # vacía, ilegible o sin zona
+            return None, "falta"
+        horas.append((hora, texto))
+    en, texto = min(horas)
+    return texto, "viejo" if ahora - en > RESPALDO_VIEJO else "ok"
+
+
 def estado(ahora: datetime) -> dict:
-    """{ok, base, version, censoEn, respaldoEn, servidorEn}; con la base caída, ok False y las horas de la base en None."""
+    """{ok, base, version, censoEn, respaldoEn, respaldo, servidorEn}; con la base caída, ok False y lo que sale de la
+    base en None. Un respaldo que falta o está viejo se ve en `respaldo`, nunca en `ok`: el vigía toma `ok` falso como
+    una caída del servidor."""
     base_ok = _base_responde()
-    censo_en = respaldo_en = None
+    censo_en = respaldo_en = respaldo_estado = None
     if base_ok:
         try:
             censo_en = config.prop("CENSO_EN") or None
-            respaldo_en = config.prop("RESPALDO_EN") or None
+            respaldo_en, respaldo_estado = _respaldo(ahora)
         except ErrorDeBase:
             base_ok = False
-            censo_en = respaldo_en = None
+            censo_en = respaldo_en = respaldo_estado = None
     return {"ok": base_ok, "base": "ok" if base_ok else "falla", "version": _version(),
-            "censoEn": censo_en, "respaldoEn": respaldo_en, "servidorEn": iso(ahora)}
+            "censoEn": censo_en, "respaldoEn": respaldo_en, "respaldo": respaldo_estado,
+            "servidorEn": iso(ahora)}

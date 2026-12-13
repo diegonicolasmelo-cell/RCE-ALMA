@@ -311,8 +311,8 @@ con `urllib.request`.
 
 Después del corte el equipo escribe en Django; el espejo copia cada fila escrita a la planilla de Google, para poder
 volver al Apps Script de Diego sin perder nada. **Nace apagado** (`RCE_ESPEJO` vacío: ni una consulta de más) y **nunca
-corrió contra Google**: lo probado es contra una planilla en memoria (`rce/pruebas/planilla_falsa.py`). Cómo se
-enciende, se vigila y se usa al volver atrás: `despliegue/GUION.md`, «Espejo hacia la planilla».
+escribió en la planilla real**. Pasó dos ensayos contra Google el 12-dic-2026 (tabla del GUION), además de las pruebas
+contra una planilla en memoria (`rce/pruebas/planilla_falsa.py`). Cómo se enciende, se vigila y se usa al volver atrás: `despliegue/GUION.md`, «Espejo hacia la planilla».
 
 **Cómo funciona.** `rce/logica/repo.py` es el único que escribe hojas (`insertar`, `escribir_fila`, `borrar_filas`; lo
 vigila `rce/pruebas/test_espejo_cola.py`). Con el espejo encendido cada escritura deja una tarea en `rce_x_tarea_espejo`
@@ -402,9 +402,11 @@ trabajador se niega a seguir si el id cambió con la misma cola.
 - **`MOVIL_PENDIENTES_RCE`:** la cola del enlace del celular vive en `rce_x_pendiente_rce`, no es una hoja del esquema.
 - **Fotos** de fallas de ventiladores guardadas en el servidor, y las sesiones.
 
-**Sin verificar contra Google:** que una celda numérica en una columna con formato `@` siga siendo número; que no
-normalice saltos de línea; que el cupo alcance en un cambio de turno. El ensayo del guion lo muestra (`NO_QUEDO_IGUAL` o
-`--comprobar`) antes del corte.
+**Visto contra Google (12-dic-2026, planilla con pacientes inventados):** los números en columnas con formato `@` siguen
+siendo números, los saltos de línea se conservan y 2.400 escrituras seguidas (1.819 filas) salieron en 2 corridas, 112 s,
+sin 429 al escribir. Lo único que no queda igual es un entero que Google no guarda exacto (2^53+1): `NO_QUEDO_IGUAL`.
+Dos veces una lectura no respondió en 60 s y la corrida salió con código 1; la siguiente la recuperó (causa sin
+identificar). `--comprobar` tarda de 1 a 3 minutos. **Sin verificar:** lo que falta de la tabla del GUION.
 
 ### Decisiones tomadas sin preguntar (pendientes de Manuel y Diego)
 
@@ -2395,8 +2397,8 @@ Cada paso termina en OK, SUSTITUTO, PENDIENTE, FALTA o FALLA (resultado con deve
 3. **Hosting:** respaldo de la base antes del corte (guion de `servidor/despliegue`); las tres corridas de traslado sobre
    copias reales en `ficli_rce_ensayo` (etapa 2).
 4. **Espejo hacia la planilla (6.8): construido y APAGADO** (sección «Espejo hacia la planilla»). **Sigue bloqueando el
-   corte:** falta la credencial de edición (Manuel y Diego) y el ensayo contra una copia de Google; nunca corrió contra
-   Google, solo contra una planilla en memoria.
+   corte:** la credencial de edición ya está y el ensayo contra una copia de la planilla real pasó la parte técnica
+   (12-dic-2026); falta que Diego abra esa copia con su Apps Script y el resto de la tabla del GUION.
 5. **Propiedades del script** (turnos asignados `ASIG_TURNO_*`, claves de coordinación, llaves): no vuelven solas;
    el guion de vuelta atrás tiene que decir quién las repone.
 6. **PIN:** no se trasladan; tras el corte `login` responde `PIN_NO_DEFINIDO` y cada persona define el suyo. Ligado al

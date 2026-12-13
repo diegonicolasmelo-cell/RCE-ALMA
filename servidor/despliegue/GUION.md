@@ -1044,8 +1044,8 @@ temporal. Ver `servidor/LEEME.md`, «Exportar la planilla real».
 ## Espejo hacia la planilla (corte y vuelta atrás)
 
 Copia a la planilla de Google cada fila que Django escribe después del corte (`servidor/LEEME.md`, «Espejo hacia la
-planilla»). **Está construido y apagado; nunca corrió contra Google.** No se enciende sobre la planilla real sin el
-ensayo de abajo limpio y el OK de Manuel y Diego. Los comandos del servidor usan:
+planilla»). **Está construido y apagado; nunca escribió en la planilla real.** No se enciende sobre ella sin el
+ensayo de abajo limpio y completo y el OK de Manuel y Diego. Los comandos del servidor usan:
 
 ```bash
 E='cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_espejo'
@@ -1072,7 +1072,22 @@ E='cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_espe
    `--comprobar` otra vez: debe dar `Base y planilla iguales`. `--estado` sale con **código 3** y dice `NO es la de
    RCE_PLANILLA_ID`: en el ensayo es lo correcto. Después Diego quita de la copia las filas en blanco que liste
    `--comprobar`, la abre con su Apps Script y mira que las camas, la sábana, la línea de tiempo y Archivados digan lo
-   mismo. Hasta que esto pase, el espejo **no está probado**.
+   mismo. Hasta que esto pase, el espejo **no está probado**. En la copia no se publica la aplicación web (queda abierta
+   a cualquiera con el enlace): Diego la mira solo con la implementación de prueba (`/dev`). La copia tiene datos reales:
+   Manuel la borra cuando Diego termine.
+
+   **Otra forma, la usada el 12-dic-2026 (no toca la base clínica ni el `.env`):** un proceso aparte con
+   `DATABASE_RCE_URL` igual a `DATABASE_RCE_ENSAYO_URL` y las variables `RCE_ESPEJO*` puestas solo en él. Al terminar
+   se vacía esa base entera, así que el paso 4 no hace falta.
+
+   | Fecha | Ensayo | Resultado |
+   |---|---|---|
+   | 12-dic-2026 | Planilla con pacientes inventados, desde el Mac (SQLite) | Pasó: 2.869 filas iguales al final |
+   | 12-dic-2026 | Copia de la planilla real, en el hosting (MariaDB, base de ensayo) | Pasó la parte técnica: 42.438 filas iguales al cargar; 40 inventadas agregadas en 5 hojas, 10 corregidas y 10 borradas; 42.468 iguales al final; dos corridas a la vez sin duplicar |
+
+   **Falta:** la revisión de Diego; corregir y borrar filas que ya existían; escrituras desde la pantalla (sin montar);
+   el cron y el reinicio de Passenger. La planilla real ya trae filas en blanco al medio (5.787 ese día, 5.748 en
+   `AUDIT_LOG`): no son del espejo; falta preguntarle a Diego de dónde salen.
 4. **Cerrar el ensayo — agente con OK de Manuel (borra datos: la cola del ensayo).** `RCE_ESPEJO=` vacío, reiniciar, y
    con las 6 últimas letras del id de la copia:
 

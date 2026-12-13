@@ -395,3 +395,11 @@ def test_en_la_linea_que_junta_a_muchos_estan_todos_los_pacientes_y_cabe():
     texto = autoria.resumen_de_varios(grupos)
     assert all(p in texto for p in pids) and len(texto) < 45_000
     assert "x@inventado.test" in texto   # y el detalle de los que alcanzan
+
+
+@pytest.mark.solo_ids_de_la_app
+def test_el_id_de_un_episodio_trae_la_hora_en_milisegundos():
+    """`filaDeEpisodio(e, t.getTime(), t)` (src/datos/repositorio.ts): «<episodio>#<13 cifras>»."""
+    for base in ("3f2504e0-4f89-41d3-9a0c-0305e82c3301", "rce-3f2504e0-4f89-41d3-9a0c-0305e82c3301"):
+        assert autoria.id_seguro(f"{base}#1797112754312") == f"{base}#1797112754312"
+    assert autoria.id_seguro("3f2504e0-4f89-41d3-9a0c-0305e82c3301#123456785") == autoria.ID_ILEGIBLE   # un RUT tras el #

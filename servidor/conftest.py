@@ -15,6 +15,6 @@ def _ids_inventados(request, monkeypatch):
         return
     from rce.logica import autoria
     if hasattr(autoria, "_FORMAS_DE_ID"):
-        inventado = re.compile(r"[A-Za-z]{1,10}([_-][A-Za-z0-9]{1,14}){0,7}(#[0-9]+)?")
+        inventado = re.compile(r"[A-Za-z]{1,10}([_-][A-Za-z0-9]{1,14}){0,7}(#[0-9]{1,5})?")
         monkeypatch.setattr(autoria, "_FORMAS_DE_ID", (*autoria._FORMAS_DE_ID, inventado))
         monkeypatch.setattr(autoria, "_PID", inventado)

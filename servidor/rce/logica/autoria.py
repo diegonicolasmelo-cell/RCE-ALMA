@@ -34,7 +34,7 @@ ID_ILEGIBLE = "(id no válido)"
 _UUID = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
 _BASE = rf"(?:rce-)?(?:{_UUID}|id-[a-z][0-9a-z]{{7,8}}-[0-9a-z]{{1,8}})"
 _PID = re.compile(_UUID)
-_FORMAS_DE_ID = (re.compile(rf"(?:alta-|auto-eq-)?{_BASE}(?:-(?:sed|dva|bnm))?(?:#[0-9]{{1,5}})?"),
+_FORMAS_DE_ID = (re.compile(rf"(?:alta-|auto-eq-)?{_BASE}(?:-(?:sed|dva|bnm))?(?:#[0-9]{{1,13}})?"),
                  re.compile(rf"rce-f-{_BASE}-(?:HME|HEPA|TRACHCARE)-[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}"),
                  re.compile(r"(?:corr|anul|ajus)-rce-(?:corr|anul)[a-z][0-9a-z]{7,12}"))
 _UN_UUID = re.compile(_UUID)

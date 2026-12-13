@@ -9,7 +9,7 @@ import pytest
 
 from rce.api.pruebas.test_despachador import AHORA, KINE, con_bases, pedir, sesion  # noqa: F401 — fixtures
 from rce.enrutador import ALIAS
-from rce.logica import auditoria, repo
+from rce.logica import auditoria, indivisible, repo
 from rce.models import RegistroAcceso
 
 
@@ -117,10 +117,13 @@ def test_version_con_texto_libre_no_llega_al_buzon(pedir, sesion):
     assert len(repo.leer("NOTIFICACIONES")) == 1
 
 
-# --- 4. Fallo de AUDIT_LOG a nivel ERROR, sin cortar la operación -----------------------------------------------------
+# --- 4. Fallo de AUDIT_LOG a nivel ERROR, y la operación no se guarda ---------------------------------------------------
+# Hasta el 13-dic-2026 estas dos pruebas fijaban lo contrario («como Diego»: la operación seguía y solo quedaba el log).
+# Manuel decidió que cada cambio se guarda junto con su línea o no se guarda: cambian a propósito. El aviso al log sigue
+# igual. El recorrido de todas las acciones está en test_bitacora_junto_al_cambio.py.
 
 @con_bases
-def test_fallo_de_audit_log_va_al_log_de_error_y_sigue(pedir, sesion, monkeypatch, caplog):
+def test_fallo_de_audit_log_va_al_log_de_error_y_no_guarda(pedir, sesion, monkeypatch, caplog):
     real = repo.insertar
 
     def falla(hoja, fila):
@@ -131,7 +134,8 @@ def test_fallo_de_audit_log_va_al_log_de_error_y_sigue(pedir, sesion, monkeypatc
     monkeypatch.setattr(repo, "insertar", falla)
     with caplog.at_level(logging.ERROR, logger="rce"):
         r = pedir("SET_BANNER", {"tab": "G", "valor": "azul"}, token=sesion)
-    assert r["ok"] is True                                     # como Diego: la operación sigue
+    from rce.logica import config
+    assert (r["ok"], r["codigo"]) == (False, "INTERNO") and config.valor("BANNER_G", "") == ""
     errores = [x for x in caplog.records if x.levelno == logging.ERROR and "AUDIT_LOG_FALLO" in x.getMessage()]
     assert len(errores) == 1
     assert "SET_BANNER" in errores[0].getMessage() and "RuntimeError" in errores[0].getMessage()
@@ -143,7 +147,8 @@ def test_fallo_de_audit_log_directo(monkeypatch, caplog):
     monkeypatch.setattr(auditoria.repo, "insertar", lambda h, f: (_ for _ in ()).throw(ValueError("x")))
     monkeypatch.setattr(auditoria.transaction, "atomic", lambda using=None: _Nada())
     with caplog.at_level(logging.ERROR, logger="rce"):
-        auditoria.auditar(datetime(2026, 12, 10, tzinfo=timezone.utc), accion="WHOAMI")
+        with pytest.raises(indivisible.BitacoraFallo):
+            auditoria.auditar(datetime(2026, 12, 10, tzinfo=timezone.utc), accion="WHOAMI")
     assert [r.levelname for r in caplog.records if "AUDIT_LOG_FALLO" in r.getMessage()] == ["ERROR"]
 
 

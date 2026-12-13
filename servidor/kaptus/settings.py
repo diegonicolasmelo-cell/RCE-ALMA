@@ -206,6 +206,22 @@ if MOVIL_SIN_LLAVE:
         raise ImproperlyConfigured("MOVIL_SIN_LLAVE exige MOVIL_PIMIENTA.")
     if MOVIL_PRIMER_PIN == "libre":
         raise ImproperlyConfigured("MOVIL_SIN_LLAVE no admite MOVIL_PRIMER_PIN=libre: el primer PIN exige el temporal.")
+# Código de un solo uso por correo para crear o recuperar la clave (`movil/codigo.py`). APAGADO por defecto. Encendido
+# exige la casilla completa; sin MOVIL_SIN_LLAVE queda inactivo. Los errores nombran la variable, nunca su valor.
+MOVIL_CODIGO_CORREO = _bool("MOVIL_CODIGO_CORREO", False)
+MOVIL_SMTP_HOST = os.environ.get("MOVIL_SMTP_HOST", "").strip()
+_smtp_puerto = os.environ.get("MOVIL_SMTP_PUERTO", "").strip()
+MOVIL_SMTP_PUERTO = int(_smtp_puerto) if re.fullmatch(r"[0-9]{1,5}", _smtp_puerto) else 0
+MOVIL_SMTP_USUARIO = os.environ.get("MOVIL_SMTP_USUARIO", "").strip()
+MOVIL_SMTP_CLAVE = os.environ.get("MOVIL_SMTP_CLAVE", "")
+MOVIL_CORREO_REMITENTE = os.environ.get("MOVIL_CORREO_REMITENTE", "").strip()
+if MOVIL_CODIGO_CORREO:
+    for _nombre, _bien in (("MOVIL_SMTP_HOST", MOVIL_SMTP_HOST), ("MOVIL_SMTP_PUERTO", 0 < MOVIL_SMTP_PUERTO < 65536),
+                           ("MOVIL_SMTP_USUARIO", MOVIL_SMTP_USUARIO), ("MOVIL_SMTP_CLAVE", MOVIL_SMTP_CLAVE),
+                           ("MOVIL_CORREO_REMITENTE", re.fullmatch(r"[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+",
+                                                                   MOVIL_CORREO_REMITENTE))):
+        if not _bien:
+            raise ImproperlyConfigured(f"MOVIL_CODIGO_CORREO exige {_nombre} (falta o está mal escrita).")
 # Bloque 4a (servidor/LEEME.md, «Pantalla del RCE servida por Django»): solo lectura del corte (7.1), `token` de
 # persona en el cuerpo de /rce/api (APAGADO por defecto, revisión del PR #64 M1: vale solo la cookie; las pruebas y
 # la paridad lo encienden en kaptus/settings_pruebas.py) y la copia
@@ -248,6 +264,8 @@ KAPTUS_RESPALDO_DESTINATARIO_FIJADO = (os.environ.get("KAPTUS_RESPALDO_DESTINATA
 KAPTUS_RESPALDO_RCLONE_CONF = (os.environ.get("KAPTUS_RESPALDO_RCLONE_CONF") or "").strip()
 KAPTUS_RESPALDO_REMOTO = (os.environ.get("KAPTUS_RESPALDO_REMOTO") or "").strip()
 KAPTUS_RESPALDO_MYCNF = os.environ.get("KAPTUS_RESPALDO_MYCNF") or "~/.my.cnf"
+# Archivo de opciones propio de la base clínica, si su usuario de MariaDB es otro (vacío = el mismo de arriba).
+KAPTUS_RESPALDO_MYCNF_RCE = (os.environ.get("KAPTUS_RESPALDO_MYCNF_RCE") or "").strip()
 KAPTUS_RESPALDO_TMP = os.environ.get("KAPTUS_RESPALDO_TMP") or "~/kaptus-data/tmp"
 KAPTUS_RESPALDO_PREDEPLOY = os.environ.get("KAPTUS_RESPALDO_PREDEPLOY") or "~/kaptus-data/predeploy"
 # Límite de la pantalla de coordinación: contraseñas o códigos errados por cuenta y por origen.
@@ -278,6 +296,25 @@ KAPTUS_LIMITE_PETICIONES_ORIGEN = (600, timedelta(minutes=1))
 # Fallos de ingreso del celular por origen, solo con MOVIL_SIN_LLAVE: todo el hospital sale por una IP. La pantalla del
 # RCE, TENS y coordinación siguen con los suyos. Por cuenta siguen el bloqueo al 5.º fallo y los 10 por correo.
 MOVIL_LIMITE_FALLOS_ORIGEN = (300, timedelta(minutes=15))
+
+
+def _tope(nombre, defecto):
+    texto = os.environ.get(nombre, "").strip()
+    if not texto:
+        return defecto
+    if not re.fullmatch(r"[0-9]{1,6}", texto) or int(texto) == 0:
+        raise ImproperlyConfigured(f"{nombre} tiene que ser un número entero mayor que cero.")
+    return int(texto)
+
+
+# Pedidos de código por correo (exista o no el correo). Por origen es alto porque todo el hospital sale por una IP: 80
+# personas que piden tres veces en una hora son 240. El total de envíos del día queda sobre lo que pueden gastar esas 80
+# (6 cada una, 480): pedir a nombre de otros no deja a la unidad sin envíos. No debe pasar del tope del hosting.
+MOVIL_CODIGO_LIMITE_ORIGEN = (_tope("MOVIL_CODIGO_TOPE_ORIGEN_HORA", 1000), timedelta(hours=1))
+MOVIL_CODIGO_LIMITES_CORREO = ((1, timedelta(seconds=59)),
+                               (_tope("MOVIL_CODIGO_TOPE_CORREO_HORA", 3), timedelta(hours=1)),
+                               (_tope("MOVIL_CODIGO_TOPE_CORREO_DIA", 6), timedelta(hours=24)))
+MOVIL_CODIGO_LIMITE_TOTAL = (_tope("MOVIL_CODIGO_TOPE_TOTAL_DIA", 1000), timedelta(hours=24))
 # Límite de peticiones por origen de /movil/exec (revisión M3), con clave propia `mp:o:`. Los teléfonos del hospital
 # salen por la misma IP y sincronizan cada 30 s: 1200 por minuto alcanza para 25 teléfonos con 24 peticiones cada uno.
 MOVIL_LIMITE_PETICIONES_ORIGEN = (1200, timedelta(minutes=1))

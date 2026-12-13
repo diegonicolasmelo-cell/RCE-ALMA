@@ -22,7 +22,7 @@ CLAVE = "clave-inventada-1"
 NADIE = "nadie@inventado.test"
 
 DE_ESTACION = ("guardarReferencia", "purgarReferencia", "leerReferencia")
-SIN_SESION = ("login", "definirPin")
+SIN_SESION = ("login", "definirPin", "pedirCodigo", "definirConCodigo")
 CERRADAS = ("registrarLlaves",)   # responde REGISTRO_CERRADO siempre, con o sin llave
 CON_SESION = [a for a in puerta.ACCIONES if a not in DE_ESTACION + SIN_SESION + CERRADAS]
 

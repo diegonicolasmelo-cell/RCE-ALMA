@@ -1,7 +1,10 @@
 name: Servidor Kaptus
 
+# Ahorro de minutos (13-dic-2026): en borrador no corre nada; corre al marcar el PR «listo para revisar». Tampoco corre al
+# llegar a develop: el PR develop → main prueba esos mismos commits antes de publicar. A mano: «Run workflow».
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'servidor/**'
       - 'scripts/tens-paridad.cjs'
@@ -10,16 +13,7 @@ on:
       - '.github/workflows/servidor.yml'
       - '!**/*.md'
       - '!docs/**'
-  push:
-    branches-ignore: [main]
-    paths:
-      - 'servidor/**'
-      - 'scripts/tens-paridad.cjs'
-      - 'scripts/movil-oraculo.cjs'
-      - 'scripts/rce-oraculo.cjs'
-      - '.github/workflows/servidor.yml'
-      - '!**/*.md'
-      - '!docs/**'
+  workflow_dispatch:
 
 concurrency:
   group: servidor-${{ github.ref }}
@@ -27,6 +21,7 @@ concurrency:
 
 jobs:
   pruebas:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -45,7 +40,9 @@ jobs:
       - run: pytest -q
 
   # La misma batería sobre MariaDB 11.4 (la versión del hosting): colación, candado y modo estricto.
+  # Va después: si la batería rápida falla, no gasta los minutos de esta.
   pruebas-mariadb:
+    needs: pruebas
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -75,5 +72,14 @@ jobs:
       # (libmysqlclient-dev y pkg-config). Sin apt-get: actualizarlas reconfigura el mysql-server del runner y falla.
       - run: pkg-config --exists mysqlclient || pkg-config --exists libmariadb
       - run: pip install -r requirements-dev.txt
+      # La prueba de restauración usa los programas de verdad: el runner trae los de MySQL, así que se corren los de la
+      # misma imagen del servicio. /tmp va montado porque ahí deja pytest el archivo de opciones.
+      - run: |
+          for p in mariadb-dump mariadb; do
+            printf '#!/bin/sh\nexec docker run --rm -i --network host -e HOME -v /tmp:/tmp:ro --entrypoint %s mariadb:11.4 "$@"\n' "$p" > "$RUNNER_TEMP/$p"
+            chmod +x "$RUNNER_TEMP/$p"
+          done
+          echo "KAPTUS_PRUEBAS_VOLCADO=$RUNNER_TEMP/mariadb-dump" >> "$GITHUB_ENV"
+          echo "KAPTUS_PRUEBAS_CLIENTE=$RUNNER_TEMP/mariadb" >> "$GITHUB_ENV"
       # -rs muestra las saltadas: en este trabajo no debe saltarse ninguna de test_mariadb.py.
       - run: pytest -q -rs

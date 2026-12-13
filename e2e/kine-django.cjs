@@ -102,10 +102,12 @@ module.exports = async function principal() {
     const pedidos = [];
     let ocupadoPendiente = false;
     let ocupadoDado = 0;
+    let sinRed = false;
     await ctx.route(/\/movil\/exec/, async (r) => {
       const req = r.request();
       const cuerpo = req.method() === "POST" ? JSON.parse(req.postData() || "{}") : Object.fromEntries(new URL(req.url()).searchParams);
-      pedidos.push({ url: req.url(), metodo: req.method(), cuerpo });
+      pedidos.push({ url: req.url(), metodo: req.method(), cuerpo, cortado: sinRed });
+      if (sinRed) return r.abort("internetdisconnected");
       const conDatos = cuerpo.accion === "sincronizar" && (cuerpo.episodios || []).length > 0;
       if (conDatos && ocupadoPendiente) {
         ocupadoPendiente = false;
@@ -189,6 +191,47 @@ module.exports = async function principal() {
       assert.ok(subido.episodios.every((e) => !("nombre" in e) && !("rut" in e)), "sin identidad en la nube");
       const sinc = pedidos.filter((p) => p.cuerpo.accion === "sincronizar");
       assert.ok(sinc.length >= 2 && sinc.every((p) => /^[0-9a-f]{64}$/.test(p.cuerpo.sesion)), "cada sincronizar lleva la sesión");
+    });
+
+    await prueba("un alta dada sin señal queda guardada y, al volver la red, sale sola al RCE con su paciente", async () => {
+      const PID = "pid-inventado-e2e";
+      const deLaCola = () => cel.evaluate(async () => {
+        const req = indexedDB.open("upc-pulse");
+        const db = await new Promise((ok) => { req.onsuccess = () => ok(req.result); });
+        const g = db.transaction("cola", "readonly").objectStore("cola").getAll();
+        return new Promise((ok) => { g.onsuccess = () => ok(g.result.map((e) => e.alta ?? null)); });
+      });
+      // El enlace con el RCE está apagado en este ensayo: se vincula a mano al paciente de la cama 2.
+      await cel.evaluate(async (pid) => {
+        const req = indexedDB.open("upc-pulse");
+        const db = await new Promise((ok) => { req.onsuccess = () => ok(req.result); });
+        const t = db.transaction("episodios", "readwrite").objectStore("episodios");
+        const eps = await new Promise((ok) => { const g = t.getAll(); g.onsuccess = () => ok(g.result); });
+        await new Promise((ok) => { const g = t.put({ ...eps.find((e) => e.activo && e.cama === "UCI-02"), pidRce: pid }); g.onsuccess = ok; });
+        const m = db.transaction("meta", "readwrite").objectStore("meta");
+        await new Promise((ok) => { const g = m.put({ clave: "altaNoEnviada:" + eps.find((e) => e.activo && e.cama === "UCI-02").id, valor: new Date().toISOString() }); g.onsuccess = ok; });
+      }, PID);
+      await cel.reload();
+      await cel.waitForSelector('article[aria-label="Cama UCI-02"] button:has-text("Eventos")', { timeout: 15000 });
+      // Un alta anterior que no se mandó lo dice en la tarjeta, hasta que alguien confirma que sigue en la cama.
+      const aviso = cel.locator('article[aria-label="Cama UCI-02"] >> text=no se envió al RCE');
+      await aviso.waitFor({ timeout: 15000 });
+      await cel.click('article[aria-label="Cama UCI-02"] button:has-text("Sigue en la cama")');
+      await aviso.waitFor({ state: "detached", timeout: 15000 });
+      await cel.click('article[aria-label="Cama UCI-02"] button:has-text("Eventos")');
+      await cel.click('button:has-text("Dar de alta (egreso)")');
+      const desde = pedidos.length;
+      sinRed = true;
+      await cel.locator('select:has(option[value="Medicina"])').selectOption("Medicina");
+      await cel.click('button:has-text("Confirmar egreso")');
+      await cel.waitForSelector("text=se envía sola cuando vuelva la señal", { timeout: 15000 });
+      assert.deepEqual((await deLaCola()).filter(Boolean), [{ pid: PID, autor: KINE }], "el alta espera en la cola");
+      sinRed = false;
+      const egresos = () => pedidos.slice(desde).filter((p) => !p.cortado && p.cuerpo.accion === "sincronizar")
+        .flatMap((p) => p.cuerpo.paraRce || []).filter((i) => i.evento === "EGRESO");
+      await hasta(() => egresos().length > 0, 90000, "el egreso sale al volver la red");
+      await hasta(async () => (await deLaCola()).length === 0, 40000, "la cola queda vacía");
+      assert.deepEqual(egresos().map((i) => [i.pid, i.cama, i.autor, i.datos.destino]), [[PID, 2, KINE, "Medicina"]], "una sola vez y con su paciente");
     });
 
     await prueba("un servidor.json alterado (otro dominio) se ignora: sigue con la última dirección buena", async () => {

@@ -73,9 +73,10 @@ def test_rce_rechazo_sin_relleno_de_antes_y_con_contexto():
     assert [x["id"] for x in reales] == ["b", "c", "z"]
     assert enlace.con_contexto(reales, items) == [
         {"id": "b", "cama": "4", "tipo": "EVENTO", "evento": "NOTA", "hora": "2026-12-10 09:05", "firma": "APF",
-         "motivo": "CAMA_VACIA"},
+         "motivo": "CAMA_VACIA", "autor": "no declarado"},
         {"id": "c", "cama": "5", "tipo": "CONTROL", "evento": "", "hora": "2026-12-10 09:10", "firma": "",
-         "motivo": "HORA_INVALIDA", "relleno": True},
-        {"id": "z", "cama": "", "tipo": "", "evento": "", "hora": "", "firma": "", "motivo": "CAMA_VACIA"}]
+         "motivo": "HORA_INVALIDA", "relleno": True, "autor": "no declarado"},
+        {"id": "z", "cama": "", "tipo": "", "evento": "", "hora": "", "firma": "", "motivo": "CAMA_VACIA",
+         "autor": "no declarado"}]
     # nada clínico en el contexto
     assert "datos" not in json.dumps(enlace.con_contexto(rech, items))

@@ -56,6 +56,9 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `RCE_ESPEJO` | `1` = cada escritura de una hoja del RCE deja su tarea para copiarla a la planilla (`manage.py rce_espejo`); apagado por defecto |
 | `RCE_ESPEJO_PLANILLA_ID`, `RCE_ESPEJO_CREDENCIAL` | la planilla que escribe el espejo y la ruta de su credencial de edición (600, fuera del código); distintas de las del lector |
 | `MOVIL_PRIMER_PIN` | `temporal` (por defecto: el primer PIN exige el PIN temporal de `manage.py movil_pin_temporal`) o `libre` (como hoy) |
+| `MOVIL_CODIGO_CORREO` | `1` = crear o recuperar la clave del celular con un código por correo; apagado por defecto; exige las cinco de abajo y, sin `MOVIL_SIN_LLAVE`, queda inactivo (ver «Código por correo») |
+| `MOVIL_SMTP_HOST`, `MOVIL_SMTP_PUERTO`, `MOVIL_SMTP_USUARIO`, `MOVIL_SMTP_CLAVE`, `MOVIL_CORREO_REMITENTE` | la casilla que envía los códigos; puerto 465 = SSL, cualquier otro = STARTTLS |
+| `MOVIL_CODIGO_TOPE_ORIGEN_HORA`, `MOVIL_CODIGO_TOPE_CORREO_HORA`, `MOVIL_CODIGO_TOPE_CORREO_DIA`, `MOVIL_CODIGO_TOPE_TOTAL_DIA` | topes de los códigos; vacíos = 1000, 3, 6 y 1000 |
 
 ## Cuentas de coordinación (etapa 2, Tarea 4)
 Administrar se hace solo en `/coordinacion/` (diferencia 8), con una cuenta de Django que tenga el permiso
@@ -83,8 +86,9 @@ use: conviene usar el enlace pronto (vence a las 24 h y sirve una sola vez; usad
 
 ## Respaldo diario (etapa 2, Tarea 7)
 
-`manage.py kaptus_respaldo` (cron 03:45, `despliegue/crontab.txt`) vuelca la base (`mariadb-dump
---defaults-extra-file=~/.my.cnf --single-transaction`; con SQLite, `iterdump`), exige la marca final del volcado,
+`manage.py kaptus_respaldo` (cron 03:45, `despliegue/crontab.txt`) respalda **dos bases**, la de TENS (`default`) y, si hay
+`DATABASE_RCE_URL`, la clínica (`rce`), cada una por su cuenta. Vuelca la base (`mariadb-dump
+--defaults-file=~/.my.cnf --single-transaction`; con SQLite, `iterdump`), exige la marca final del volcado,
 lo comprime, lo cifra con `age -R` (solo llave pública en el servidor) y lo sube con `rclone` a
 `KAPTUS_RESPALDO_REMOTO` como `diarios/AAAA-MM-DD.sql.gz.age` (y a `mensuales/AAAA-MM` el día 1 o si falta el del
 mes), con su `.huella.json` sin cifrar (conteos y sha256 de pk). Verifica el tamaño subido, rota (30 diarios, 12
@@ -93,6 +97,20 @@ al correo del cron, sin subir ni rotar. `--solo-local` cifra a `~/kaptus-data/pr
 despliegue). `manage.py kaptus_huella` imprime la huella de la base en JSON. El ensayo de restauración está en
 `despliegue/RESTAURAR.md`.
 
+- **La base clínica** va a `rce/diarios/rce-AAAA-MM-DD.*`, `rce/mensuales/rce-AAAA-MM.*` y, en predeploy, `rce-<fecha>.*`.
+  Los de TENS conservan su nombre de siempre. Cada base tiene sus 30 diarios y 12 mensuales. Si falla una, la otra se
+  respalda igual, y la corrida sale con código ≠ 0 diciendo cuál.
+- **Credencial de la clínica:** `KAPTUS_RESPALDO_MYCNF_RCE` (600); vacío usa `KAPTUS_RESPALDO_MYCNF`, que solo sirve si ese
+  usuario también lee la base clínica (`GUION.md`, 0.5.1).
+- **`/salud`:** `respaldoEn` es el más viejo de los dos (`RESPALDO_EN` y `RESPALDO_RCE_EN`), o `null` si falta uno, y
+  `respaldo` dice `ok`, `falta` o `viejo` (más de 26 h). No cambian `ok`: el vigía no mira el respaldo.
+- **Huella de la clínica** (`kaptus_huella --base rce`): sin `rce_x_registro_acceso` ni `rce_x_tarea_espejo`, que crecen solas
+  mientras alguien usa la pantalla y harían fallar el respaldo por «la base cambió». En el volcado sí van, y
+  su conteo se informa en `aparte`. Cada hoja lleva además `contenido` (sha256 de sus `x_huella`): una corrección durante
+  el volcado no lo hace fallar, pero esa hoja queda marcada y solo se comparan sus filas. `--comparar ARCHIVO` la contrasta
+  con una guardada.
+- **El respaldo no trae las llaves** `RCE_LLAVE_IDENTIDAD` y `RCE_LLAVE_HUELLA_RUT`: sin su copia, los nombres y RUT de un
+  respaldo restaurado no se recuperan (`GUION.md`, 0.5.2).
 - **Llave pública fijada en el repo.** `servidor/despliegue/kaptus-respaldo.age.pub` (ajuste
   `KAPTUS_RESPALDO_DESTINATARIO_FIJADO`) lo agrega **Manuel con un PR**, con su llave pública de age (no es
   secreta). Mientras no exista, `kaptus_respaldo` (también con `--solo-local`) falla sin respaldar nada. El
@@ -127,7 +145,7 @@ dirección de la app» del guion. El paso a paso, con cada comando y su salida e
 | Código (raíz de la app del selector) | `~/kaptus-app`; `VERSION` trae el commit corto que muestra `/salud` |
 | Secretos y ajustes | `~/kaptus-app/.env` (600, lo carga Manuel; ninguna variable en el panel del selector) |
 | Python | virtualenv del selector `~/virtualenv/kaptus-app/3.13` |
-| Base | MariaDB `kaptus_kaptus` (`utf8mb4_unicode_520_ci`) por socket local; credencial del respaldo en `~/.my.cnf` (600) |
+| Base | MariaDB `kaptus_kaptus` (`utf8mb4_unicode_520_ci`) por socket local; credencial del respaldo en `~/.my.cnf` (600). La clínica, `kaptus_rce` (`GUION.md`, 0.5.1) |
 | Datos, log del cron y temporales | `~/kaptus-data` (`cron.log`, `tmp/`, `paquetes/`) |
 | Respaldos previos al despliegue | `~/kaptus-data/predeploy/` (base cifrada y `codigo-<fecha>.tar.gz`) |
 | Llave pública de age y `rclone.conf` | `~/kaptus-respaldo/` |
@@ -510,7 +528,7 @@ cd servidor
 
 ### Variables nuevas
 Solo los nombres (los valores los carga quien despliega; ver la tabla de variables y `.env.example`):
-`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`, `MOVIL_SIN_LLAVE`. Usa además las que ya
+`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`, `MOVIL_SIN_LLAVE`, `MOVIL_CODIGO_CORREO`, `MOVIL_SMTP_*`, `MOVIL_CORREO_REMITENTE`. Usa además las que ya
 existían: `DATABASE_RCE_URL`, `KAPTUS_ORIGENES`, `KAPTUS_IP_CABECERA`. `RCE_KINE_DIR` es solo del oráculo.
 
 ### Registro de accesos (diseño 6.3)
@@ -698,6 +716,27 @@ de `paridad/movil/diferencias.json` citan estos números.
 36. Con la sesión exigida, `cerrarSesion` borra la sesión que se presenta, y solo esa, y `leerReferencia` entrega por
     POST, con la llave de estación, lo mismo que `?recurso=referencia`, para que esa llave no quede en la URL; sin el
     ajuste ninguna hace nada: ACCION_DESCONOCIDA, o TOKEN_INVALIDO si `leerReferencia` llega con la llave de la app.
+37. Con MOVIL_CODIGO_CORREO=1 (apagado por defecto; además exige MOVIL_SIN_LLAVE) `pedirCodigo` y `definirConCodigo`
+    dejan crear o recuperar la clave con un código de un solo uso que llega al correo de la dotación; ninguna dice si el
+    correo existe. Sin el ajuste responden ACCION_DESCONOCIDA, como en Diego.
+38. Una acción que escribe guarda el cambio, su línea de bitácora y su registro de accesos en una sola transacción, o
+   no guarda nada y responde OCUPADO_REINTENTAR (la app lo vuelve a mandar). En Diego la auditoría nunca rompe la
+   operación: el cambio queda aunque la línea se pierda. Los ingresos, los rechazos y las lecturas siguen aunque la
+   línea falle; el PIN (que vive en otra base) no cambia sin su línea.
+39. Lo que `sincronizar` manda al RCE entra a la cola de pendientes en la misma transacción que guarda las hojas del
+   celular, antes de intentar la entrega, y sale al confirmarse; un ítem con un id que el RCE no acepta no entra y se
+   rechaza solo. El lote entero del RCE es otra transacción con su línea KAPTUS_ENLACE. Lo que espera de un paciente
+   se entrega antes que su egreso. Si el cierre de la cola no obtiene el candado, lo ya entregado se reenvía y se
+   confirma sin repetirlo: controles y eventos por id; los egresos, que no quedan como evento, por id y hora. Un
+   egreso con hora anterior (o del mismo minuto) al último desegreso de ese episodio se rechaza EGRESO_DESHECHO, sin
+   dar el alta. Un ítem que hace fallar el lote se aparta con ERROR_INTERNO si lo demás entra. En Diego, si no se
+   obtiene el candado, lo nuevo que no llegó al RCE se pierde.
+40. Lo que escribe el celular se anota con su autor, la cama y el paciente: en AUDIT_LOG (KAPTUS_*; en Diego, «pulse»
+   y KAPTUS sin paciente) y en MOVIL_AUDITORIA lo que entra a las hojas del celular (`registros_guardados`) y las
+   correcciones del RCE que baja `leer` (`correcciones_rce`), que en Diego no dejan línea. El correo va tal cual si lo
+   respalda la sesión y como `declarado:<correo>` si solo lo dice el teléfono; si quien sube no es quien firma, se
+   nombran los dos. Es una línea por paciente y autor en cada lote, con tipos, conteos e ids, y a lo más 30 por lote.
+   `rce_perdido` ya no copia los registros enteros, solo lo que los ubica. Las columnas son las de Diego.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
@@ -737,6 +776,9 @@ Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equi
 - `residente_y_reasignados_de_0b22283`: solo afecta a la grabación del turno de meta7 (499358a), que no trae
   `residente` en el censo ni `reasignados` en la descarga: si faltan, Django tiene que dar ahí exactamente "" y [] y se
   quitan antes de comparar; las 22 grabaciones de `paridad/movil` (0b22283) los traen y se comparan.
+- `lineas_con_autor_y_paciente`: Django anota lo del celular con su autor, cama y paciente (diferencia 40): antes de
+  comparar se quita lo agregado, exigiendo que esté el autor, y las líneas que Diego no tiene. El contenido lo fijan
+  `test_bitacora_autor.py` (en `movil/pruebas` y en `rce/api/pruebas`).
 - `pase_al_azar`: el pase del login es azar en los dos lados («id»«id» en el oráculo, 64 hex en Django): si los dos
   lo traen se compara solo que exista; `paseVence` sí se compara. Los pasos que lo usan lo piden con el marcador
   "@pase:<correo>" (el último pase que recibió ese correo en la corrida).
@@ -834,7 +876,6 @@ No se alcanzan sin tocar el código de Diego; los cubren pruebas propias o queda
 ### Pendientes menores de la revisión
 Hallazgos menores de la revisión independiente del bloque 1 que no se arreglaron (los arreglados: m2, m3, m4, m6):
 - m1: con la sesión exigida, los GET llevan `?sesion=…` en la URL y queda en los logs del hosting (pide cambiar la app).
-- m5: `rce_perdido` vuelca en `MOVIL_AUDITORIA` el JSON completo de los ítems perdidos (texto libre clínico); es paridad.
 - m7: la nota del paso 4 de `09_efectos_egreso.json` dice «confirmado sin efecto», pero se graba `PACIENTE_YA_NO_ESTA`
   (corregirla obliga a regrabar con el clon de RCE-KINE).
 - m8: el alta del lote (`kaptus_lote._alta`) mira `PATIENT_ID` y egresa en pasos sin un candado común (igual que Diego).
@@ -880,7 +921,8 @@ GET_ALERTAS y GET_NOTIFICACIONES.
    (VALIDACION); sin la base clínica → SIN_BASE_CLINICA. Sin CORS (la pantalla se servirá desde el mismo Django,
    bloque 4). Límite por origen y tope de cuerpo: ver «Revisión de seguridad del PR #44».
 9. NOVEDADES (los textos de «Novedades de la versión») se copió tal cual a `rce/logica/novedades.json`.
-10. SET_BANNER, AGREGAR_FASE y la versión vista siguen sin candado, como en Diego.
+10. La versión vista sigue sin candado, como en Diego. SET_BANNER y AGREGAR_FASE lo toman desde el 13-dic-2026, como
+    toda escritura (ver «Cada cambio junto con su línea de bitácora»).
 
 ### Revisión de seguridad del PR #44 (arreglos sobre 2a)
 
@@ -899,8 +941,74 @@ GET_ALERTAS y GET_NOTIFICACIONES.
   largo es VALIDACION (y se audita `_RECHAZADO`). El sello `datos.version` de GET_BOOT, además del tope de 60 de
   Diego, solo admite letras, dígitos, «.», «-» y «_» (como «7.18-ctaf-sin-vol-min»); otro texto no llega al buzón.
   Ningún escenario de paridad cambia.
-- **AUDIT_LOG que falla:** sigue adelante como Diego, pero el log es de nivel ERROR con la marca `AUDIT_LOG_FALLO`
-  (la acción y el tipo de error, sin datos), para poder alertar sobre él.
+- **AUDIT_LOG que falla:** log de nivel ERROR con la marca `AUDIT_LOG_FALLO` (la acción y el tipo de error, sin datos),
+  para poder alertar sobre él. Hasta el 13-dic-2026 la operación seguía, como en Diego; desde entonces no se guarda (ver
+  la sección siguiente).
+
+### Cada cambio junto con su línea de bitácora (13-dic-2026)
+
+Decisión de Manuel: «guardar cada cambio junto con su anotación, o ninguno». **Diferencia deliberada con Diego**, cuya
+auditoría nunca rompe la operación (`auditar`, infra_log.gs). Código: `rce/logica/indivisible.py`. Pruebas:
+`rce/api/pruebas/test_bitacora_junto_al_cambio.py` (recorre el catálogo entero con la bitácora rota),
+`movil/pruebas/test_bitacora_junto_al_cambio.py` y `rce/pruebas/test_indivisible_mariadb.py` (concurrencia real: solo con
+MariaDB). La paridad no cambia salvo una línea (`paridad/movil/diferencias.json`, escenario 11): el oráculo no simula una
+bitácora caída.
+
+- **Qué va junto:** el cambio, su registro de accesos, su tarea del espejo y su línea, en una transacción de la base
+  clínica. Rige para toda acción que no esté declarada lectura (`despachador.modo_de`, y en el celular
+  `solo_lectura.MOVIL_LECTURAS`), así una acción nueva entra sola. Una respuesta `ok:false` deshace todo lo que la acción
+  hubiera escrito; la línea `_RECHAZADO` se anota después, aparte.
+- **Qué ve la persona si falla:** en la pantalla, «No se pudo dejar registro de este cambio. No se guardó nada: vuelve a
+  intentarlo…» (INTERNO); en el celular, OCUPADO_REINTENTAR. **Mientras la bitácora no se pueda escribir, nadie puede
+  guardar**. `/salud` lo muestra (`bitacora: "falla"`, `ok: false`, 503) y vuelve sola a «ok» (`rce/logica/bitacora_estado.py`);
+  en el log, `AUDIT_LOG_FALLO`, `MOVIL_AUDITORIA_FALLO` y `BITACORA_FALLA`. Qué hacer: GUION, «Si `/salud` dice
+  `bitacora: falla`».
+- **Candado:** la escritura toma `movil` al empezar (10 s; 20 s en el celular) y lo suelta al confirmar; los de adentro no
+  lo vuelven a pedir. GENERAR_REM lo toma recién al escribir, después de calcular.
+- **Interbloqueo (MariaDB 1213):** se repite la acción completa hasta 3 veces; después, LOCK_TIMEOUT u
+  OCUPADO_REINTENTAR. Se detecta aunque el código portado se haya tragado el error.
+- **sincronizar:** son dos transacciones. La primera guarda las hojas MOVIL_* y deja lo que va al RCE en la cola del
+  servidor; la segunda aplica el lote entero en el RCE con su línea KAPTUS_ENLACE. Si la segunda falla, el celular recibe
+  ok (lo suyo quedó) con `rce.estado` «en_espera» y el servidor lo reenvía; todo se reconoce por id. Un egreso
+  aplicado queda en `rce_x_egreso_aplicado` (id y hora) y va siempre después de lo que espera de su paciente. Si
+  Coordinación lo deshizo, un reenvío (o un egreso con hora de ese minuto o anterior) se rechaza `EGRESO_DESHECHO`: el
+  paciente sigue en su cama y el rechazo queda a la vista. Un ítem que hace fallar el lote se aparta (`ERROR_INTERNO`)
+  solo si lo demás entra; si no entra nada, todo espera.
+- **REGISTRAR_FALLA_VM:** si la transacción no se confirma, la foto se borra; si no se puede saber (un corte justo al
+  confirmar), se conserva. Límite: si el proceso muere entre escribir la foto y confirmar, queda una foto sin fila.
+- **Claves y PIN** (COORD_CAMBIAR_CLAVE, COORD_RESTABLECER, COORD_PIN_RESTABLECER, definirPin y `movil_pin_temporal`): la
+  clave vive en la base `default` y no hay transacción común. La línea se confirma primero y la clave después. Límite: si
+  `default` cae justo entre las dos, queda una línea de un cambio que no ocurrió; nunca un cambio sin línea.
+- **Siguen aunque la línea falle** (no hay cambio que deshacer): entrar y salir, intentos fallidos, rechazos, y las
+  lecturas historias, inventario y auditoriaLeer. Toda lectura que entrega nombre o RUT sigue exigiendo su fila en el
+  registro de accesos: sin ella no sale nada.
+- **definirConCodigo** (apagado): como las demás claves, confirma su línea primero; sin ella el código sigue sirviendo.
+
+### Quién y de qué paciente (13-dic-2026)
+
+Decisión de Manuel: que la bitácora diga quién hizo cada cambio y en qué paciente, también lo que llega del celular.
+**Diferencia deliberada con Diego** en el contenido de las líneas; las columnas de AUDIT_LOG y MOVIL_AUDITORIA son las
+mismas. Código: `rce/logica/autoria.py` y `movil/rastro.py`. Pruebas: `rce/api/pruebas/test_bitacora_autor.py` (recorre
+todas las acciones que escriben y exige el PATIENT_ID de cada fila que tocaron) y `movil/pruebas/test_bitacora_autor.py`.
+
+- **Quién:** el correo, si lo respalda la sesión; `declarado:<correo>` si solo lo dice el teléfono; `no declarado` si
+  nadie. Si quien sube no es quien firma, la línea nombra a los dos. La cola del servidor guarda quién subió cada ítem
+  (`PendienteRce.subio`, `con_sesion`): puede entregarlo al RCE la petición de otra persona.
+- **Qué no lleva:** nombre, RUT ni texto clínico. Lo que escribe el teléfono se copia solo si tiene la forma que le da
+  la app: id (los de `autoria._FORMAS_DE_ID`; si la app estrena otra forma hay que agregarla ahí o saldrá «(id no
+  válido)»), correo, cama, hora o evento del catálogo. Ningún id que traiga un RUT, ni el nombre de un equipo que no está
+  en el inventario. `rce_perdido` guarda lo que ubica cada registro, no el registro (que sigue en las hojas MOVIL_*).
+- **Cuántas líneas:** una por paciente y autor en cada lote, con tipos, conteos e ids. Si todo es de un paciente y un
+  autor va en la misma KAPTUS_ENLACE; si no, KAPTUS_ENLACE lleva el total y cada grupo una KAPTUS_REGISTROS. Tope: 30 por
+  lote (`autoria.MAX_LINEAS`); lo que pase va resumido en la última, que nombra a todos sus pacientes. Un reenvío que no cambia nada no agrega líneas.
+- **Pantalla de administración del celular:** las líneas de rutina tienen su propio tope y ocupan solo el espacio que dejan
+  las demás: no sacan de la vista un rechazo ni un cambio de Coordinación.
+- **En la pantalla del RCE:** COORD_AVISO deja línea (sin el texto del aviso); INTERCAMBIAR_CAMAS, una por paciente (también si se rechaza);
+  LIMPIAR_CAMA dice el paciente, y LIMPIAR_CAMA_ARCHIVA quién la hizo, sin el nombre; las correcciones de Coordinación,
+  metas, identificación, historia, dispositivos, filtros y laboratorio pegado dicen cama y paciente.
+- **Límites:** sin MOVIL_EXIGIR_SESION ni MOVIL_SIN_LLAVE el autor es lo que declara el teléfono. Las líneas anteriores no
+  se completan. Las lecturas (KAPTUS_HISTORIAS, KAPTUS_INVENTARIO) siguen como «pulse»: quién vio un nombre está en el
+  registro de accesos.
 
 ### Diferencias deliberadas con `api.gs` (bloque 2a)
 
@@ -2200,8 +2308,7 @@ el enlace `#config?u=…&a=…`. Contra el Apps Script el enlace sigue siendo ob
 - Un teléfono ya enlazado sigue entrando: a Django le habla primero sin la llave (es la de Google) y solo si la exige, porque
   el modo está apagado, repite con ella. Así el corte no obliga a que `MOVIL_LLAVE_HASH` sea la de hoy ni a repartir enlaces.
 - La dotación se pide después de entrar. «Es mi primera vez» pide correo, PIN temporal de Coordinación y la contraseña
-  nueva dos veces; sirve también para una contraseña olvidada. El código por correo iría en el lugar del PIN temporal
-  (anotado en `PrimeraVez.tsx`; no está programado).
+  nueva dos veces; «Olvidé mi contraseña» abre la misma pantalla. Con «Código por correo» encendido, la prueba es el código.
 - Si el servidor rechaza la sesión en una lectura, el ingreso aparece **encima** de lo abierto: la misma persona entra y
   sigue donde estaba; los borradores y la cola no se tocan. Sin señal no se saca a nadie, y un código PCR en curso no se
   interrumpe.
@@ -2221,6 +2328,51 @@ También puede agotar el tope por correo (10 fallos en 15 min) desde cualquier r
 - quien ya entró no se ve afectado: el bloqueo no cierra sesiones, así que solo pega al entrar (una vez por turno);
 - `login_fallido`, `login_bloqueado`, `pin_fallido` y `pin_bloqueado` en `MOVIL_AUDITORIA` dejan ver el ataque;
 - la vuelta atrás: `servidor.json` a «enlace» y `MOVIL_SIN_LLAVE` apagado.
+
+#### Código por correo (`MOVIL_CODIGO_CORREO`)
+Aprobado por Manuel el 13-dic-2026; **apagado**. Un código de 8 números, de un solo uso, que llega al correo de la dotación y
+reemplaza al PIN temporal para crear o recuperar la clave. El PIN temporal sigue sirviendo. Código: `movil/codigo.py`,
+`movil/correo.py`; tabla `movil.CodigoCorreo` (base default, migración `0005`); pruebas: `movil/pruebas/test_codigo_correo.py`.
+
+- **Pedir** (`pedirCodigo {correo}`): nunca mira la dotación, así que no hay nada que medir. Cuenta los topes, deja un pedido y
+  responde `{ok:true}` exista o no. Solo rechaza por la forma (`CORREO_INVALIDO`). Topes: por correo, uno por minuto, tres por
+  hora y seis por día (pasado el tope, la misma respuesta y no se encola); por origen, 1000 por hora (`OCUPADO_REINTENTAR`): todo
+  el hospital sale por una IP. Se cambian en el `.env` (`MOVIL_CODIGO_TOPE_*`).
+- **Enviar** (`kaptus_minuto`, aunque falle el censo): toma cada fila con un `UPDATE` condicional, guarda el hash del código,
+  confirma y recién envía. Un correo ajeno a la dotación se borra. Una conexión por tanda, 10 s de espera, 20 correos y
+  40 s por minuto, 1000 pedidos atendidos al día (los reintentos no cuentan). Si falla, hasta 3 intentos en 10 minutos, cada uno con
+  código nuevo. Si el servidor de correo corta (421), la tanda termina sin gastarle un intento a la persona siguiente.
+- **Usar** (`definirConCodigo {correo, codigo, pinNuevo}`): dura 30 minutos, 5 intentos, vale solo el último. El intento se
+  descuenta antes de verificar. Todo rechazo es `CODIGO_INCORRECTO` con los mismos hash y consultas. Guarda la clave, borra
+  bloqueo, fallos y PIN temporal, y cierra **todas** las sesiones y pases. No abre sesión: la app entra después con `login`.
+- Pedir no cambia nada. Errar el código no suma al bloqueo de la clave: tiene su propio tope por origen. Emitir un PIN temporal o
+  cambiar la clave anula los códigos vivos y los pedidos en espera.
+- **Qué queda escrito:** el código, en ninguna parte (solo su hash con la pimienta). En `cron.log`, conteos y tipos de error. En
+  `MOVIL_AUDITORIA`, `codigo_enviado`, `codigo_no_enviado`, `codigo_fallido` (lo escribe el cron, junto: cada
+  15 minutos, una fila por persona y una sola, sin dirección, por todos los correos ajenos; también si ya se apagó) y
+  `pin_definido` con detalle «codigo». Los pedidos se borran a las 24 h. `kaptus_noche` avisa por stderr si alguno no salió.
+- **En la app** (`PrimeraVez.tsx`): al abrir pregunta con `pedirCodigo` sin correo; solo `CORREO_INVALIDO` muestra los pasos
+  nuevos. Con otra respuesta, o sin respuesta en 3 s, queda el formulario del PIN. El celular recuerda 30 minutos el correo
+  y el paso (nunca el código), porque al ir a mirar el correo el teléfono puede cerrar la app; lo borra al entrar por cualquier
+  medio y al vencer. El PC no recuerda nada.
+- `manage.py movil_correos_revisar` cuenta los correos de la dotación a los que no les llegaría (solo conteos; `--filas`, además
+  los números de fila).
+
+- **Nadie queda adentro con la clave anterior** (rige con o sin códigos): `login` verifica el hash y, al abrir la sesión y el pase,
+  vuelve a mirar la clave con la fila bloqueada, en la misma transacción. Si en medio cambió (código, PIN temporal o
+  `definirPin`) o la cuenta se bloqueó, responde `PIN_INCORRECTO`. Si la base está ocupada (1213, 1205), `OCUPADO_REINTENTAR`:
+  nunca «ok» sin la sesión guardada. Pruebas con hilos: `movil/pruebas/test_clave_cambiada_al_entrar.py`
+  (cuatro solo corren en MariaDB o SQLite en archivo).
+- La pantalla dice siempre que hay un máximo de códigos por hora y por día. No dice cuándo se llegó: el servidor delataría que a
+  ese correo ya se le pidieron códigos, y eso solo le pasa a quien es de la unidad.
+
+**Riesgos aceptados.** Quien controla el correo de una persona controla su clave: por eso usar el código cierra todo y queda
+auditado. Con el correo de alguien, un tercero puede gastarle los seis pedidos del día o los cinco intentos del código vigente:
+queda el PIN temporal. Si el proceso muere justo después de enviar, puede llegar un segundo correo: vale el último.
+
+**Decisiones tomadas sin preguntar:** solo cuentan para el tope por correo los pedidos aceptados (insistir no alarga la espera);
+la pregunta inicial de la app no gasta cupo; solo se aceptan correos ASCII (en MariaDB «josé@» calzaría con «jose@»); el asunto
+no lleva el código, porque se ve en la pantalla bloqueada; una fila tomada hace más de 3 minutos es de un cron que murió y se retoma.
 
 **Con la sesión exigida, quién firma y quién sube** (`movil/ingreso.py::marcar_quien_sube`, `src/datos/sync.ts`):
 - Controles, eventos, APK y `paraRce` siguen siendo de quien los firma: uno de otra persona, o sin autor, se rechaza.
@@ -2292,7 +2444,8 @@ pese a un `OCUPADO_REINTENTAR`; un `servidor.json` con otro dominio que se ignor
 
 `npm run e2e:django` corre después `e2e/ingreso-sin-enlace.cjs` (`MOVIL_SIN_LLAVE=1`, `MOVIL_EXIGIR_SESION` apagado): conectar
 → ingreso → «Es mi primera vez» con un PIN temporal de verdad → sesión cerrada por el servidor con un ingreso a medio
-escribir → vuelta a «enlace» → un teléfono enlazado con una llave que Django no conoce. Y al final `e2e/estacion-con-sesion.cjs`:
+escribir → vuelta a «enlace» → un teléfono enlazado con una llave que Django no conoce → con otro `movil_ensayo` y
+`MOVIL_CODIGO_CORREO=1`, el código por correo (simulado: se imprime, no se envía) en el celular y en el PC. Y al final `e2e/estacion-con-sesion.cjs`:
 PC de estación y celular a la vez (ingreso y APK del celular → carpeta del PC → constancia de vuelta en el celular), sesión
 cerrada y vencida (SIGUSR1 adelanta el reloj del servidor de ensayo), cambio de persona, dos pestañas, reloj del equipo
 adelantado, y un PC conectado a Apps Script que pasa a Django y vuelve.
@@ -2694,7 +2847,7 @@ adaptador y van por `textContent`; no llevan datos.
 4. **Archivo:** el registro lleva `archivado_en` en vez de una hoja aparte; un archivado no cuenta en vigencia, sumas ni novedades, y reenviar su `id` responde «aceptado» sin duplicar.
 5. **Hora sin zona:** `horaControl` (o `ingreso` del censo) sin `Z` ni desfase se rechaza por formato (`Date.parse` la tomaría como hora local del servidor).
 6. **Límite de intentos** (etapa 2, `tens/servicio/limite.py`): con origen (la vista lo pasa siempre; `origen_de` lee `REMOTE_ADDR` o el último valor de `KAPTUS_IP_CABECERA`), toda petición cuenta para `p:o:<origen>` (600 por minuto) y las respuestas `PIN`, `CODIGO` y `SIN_ACTIVAR` de `entrar`/`activar` para `f:o:<origen>` (20 en 15 min) y `f:c:#<sha256 del correo normalizado>` (10 en 15 min; el correo nunca queda en claro en `Intento`). Pasado un límite se responde `OCUPADO_REINTENTAR` sin revisar llave, PIN ni código (no suma a los fallos de la persona) y se audita `limite` (a lo más una vez por minuto por motivo y origen, deduplicado con una fila `a:<motivo>|<origen>` en `Intento`; `quien` solo si el correo es de la dotación). Las filas (`Intento`) viven en la base, se escriben bajo el candado y se borran a las 24 h. `procesar(cuerpo, ahora)` sin origen no cuenta nada (paridad). **El límite es blando:** revisar y contar el fallo van en transacciones distintas, así que con peticiones concurrentes desde el mismo origen o correo se pueden colar unos pocos intentos de más (acotados por los procesos de Passenger), y si la base está ocupada al contar un fallo, ese fallo no se cuenta. La guardia dura sigue siendo el bloqueo de la persona a los 5 PIN errados. Logica.gs no tiene límite.
-7. **Salud ampliada** (etapa 2, Tarea 6): `GET /salud` responde `{ok, base, version, censoEn, respaldoEn, servidorEn}` y `503` si la base no contesta. No es parte del contrato de la app; lo usa el vigía (Tarea 8). Nunca trae pacientes, conteos ni nombres.
+7. **Salud ampliada** (etapa 2, Tarea 6): `GET /salud` responde `{ok, base, version, censoEn, respaldoEn, respaldo, servidorEn}` y `503` si la base no contesta. No es parte del contrato de la app; lo usa el vigía (Tarea 8). Nunca trae pacientes, conteos ni nombres.
 8. **Roles en el servidor** (etapa 2, Tarea 4): `Persona.rol` solo admite `TENS` o `COORDINACION`; ambos anotan desde el teléfono, como hoy. Administrar se hace **solo** en `/coordinacion/`, con una cuenta de Django que tenga el permiso `tens.administrar` y el segundo factor verificado. El menú de la planilla no existe para este servidor.
 9. **Semilla TOTP en claro en la base** (etapa 2, Tarea 4; **aceptada por Manuel el 9-dic-2026**): la clave del segundo factor de cada cuenta de coordinación queda en claro en `otp_totp_totpdevice.key`, como la diseña django-otp (la necesita para verificar el código). Se acepta porque la base vive solo en el servidor, con el `.env` en permisos 600, y el respaldo sale cifrado con `age` (Tarea 7). No hay otra copia: el QR y la clave manual se muestran una sola vez (terminal del comando o página de invitación, con `no-store`).
 

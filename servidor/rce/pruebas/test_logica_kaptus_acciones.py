@@ -8,7 +8,7 @@ import json
 import pytest
 from datetime import datetime, timezone
 
-from rce.logica import config, kaptus_acciones as ka, repo
+from rce.logica import autoria, config, kaptus_acciones as ka, repo
 from rce.pruebas.conftest import con_base
 from rce.pruebas.test_logica_camas import AHORA, cama, ids_fijos, sembrar  # noqa: F401 — ids_fijos es autouse
 
@@ -16,7 +16,8 @@ ANA = "ana.prueba@inventado.test"
 
 
 def audit():
-    return [(a["ACCION"], a.get("RESUMEN", "")) for a in repo.leer("AUDIT_LOG")]
+    """Sin lo que Django agrega a la línea (quién y de qué paciente: movil/pruebas/test_bitacora_autor.py)."""
+    return [(a["ACCION"], a.get("RESUMEN", "").split(autoria.CORTE)[0]) for a in repo.leer("AUDIT_LOG")]
 
 
 @con_base

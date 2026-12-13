@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from rce.logica import candado, kaptus_lote as kl, repo
+from rce.logica import autoria, candado, kaptus_lote as kl, repo
 from rce.pruebas.conftest import con_base
 
 SCL = ZoneInfo("America/Santiago")
@@ -130,7 +130,8 @@ def eventos():
 
 
 def auditorias(accion):
-    return [f["RESUMEN"] for f in repo.leer("AUDIT_LOG") if f.get("ACCION") == accion]
+    """Sin lo que Django agrega a la línea (quién y de qué paciente: movil/pruebas/test_bitacora_autor.py)."""
+    return [f["RESUMEN"].split(autoria.CORTE)[0] for f in repo.leer("AUDIT_LOG") if f.get("ACCION") == accion]
 
 
 # ---------------------------------------------------------------------------
@@ -520,8 +521,8 @@ def test_equipos_manda_la_lista_mas_reciente_y_entra_otro_vm(sala):
     assert r["avisosEquipos"] == ["Cama 3: «Equipo Fantasma 9» no está en el inventario del RCE",
                                   "Cama 3: «PB 840 7» no está en el inventario del RCE"]
     assert auditorias("KAPTUS_ENLACE") == [
-        "3 recibidos, 0 rechazados · equipos: Cama 3: «Equipo Fantasma 9» no está en el inventario del RCE | "
-        "Cama 3: «PB 840 7» no está en el inventario del RCE"]
+        "3 recibidos, 0 rechazados · equipos: Cama 3: un equipo que no está en el inventario del RCE | "
+        "Cama 3: un equipo que no está en el inventario del RCE"]
 
 
 @con_base
@@ -648,17 +649,21 @@ def test_egreso_da_el_alta_despues_del_lote_y_no_se_guarda(base):
     assert eventos() == {} and set(controles()) == {"ctl-egr-0002"}
     obs = "Alta registrada desde Kaptus (celular)"
     assert base.de("dar_alta_paciente") == [
-        ({"idCama": "5", "motivoEgreso": "Alta a domicilio", "destinoEgreso": "Domicilio", "firmaKine": "APF",
+        ({"idCama": "5", "patientId": PID5, "motivoEgreso": "Alta a domicilio", "destinoEgreso": "Domicilio", "firmaKine": "APF",
           "turno": "Dia", "observaciones": obs}, {"firma": "APF", "email": ""}),
-        ({"idCama": "7", "motivoEgreso": "Fallecimiento", "destinoEgreso": "Anatomía patológica", "firmaKine": "BES",
+        ({"idCama": "7", "patientId": "pid-inventado-0007", "motivoEgreso": "Fallecimiento", "destinoEgreso": "Anatomía patológica", "firmaKine": "BES",
           "turno": "Dia", "observaciones": obs}, {"firma": "BES", "email": ""}),
-        ({"idCama": "8", "motivoEgreso": "Traslado a otro establecimiento", "destinoEgreso": "Lejos",
+        ({"idCama": "8", "patientId": "pid-inventado-0008", "motivoEgreso": "Traslado a otro establecimiento", "destinoEgreso": "Lejos",
           "firmaKine": "APF", "turno": "Dia", "observaciones": obs}, {"firma": "APF", "email": ""})]
     assert auditorias("KAPTUS_EGRESO") == ["cama 5 egresada desde el celular", "cama 7 egresada desde el celular",
                                           "cama 8 egresada desde el celular"]
-    # El reenvío del egreso vuelve a procesarse (no quedó guardado) y el episodio ya no está.
+    # El reenvío del egreso se reconoce por id y hora (revisión del PR #128): se confirma sin otra alta. Con otra hora es
+    # otra alta, y el episodio ya no está.
     r = correr(ev("ev-egr-0001", "EGRESO", cama_=5, pid=PID5, datos={"destino": "Domicilio"}))
+    assert r["recibidos"] == ["ev-egr-0001"] and r["rechazados"] == []
+    r = correr(ev("ev-egr-0001", "EGRESO", cama_=5, pid=PID5, hora="2026-07-01 09:58", datos={"destino": "Domicilio"}))
     assert r["rechazados"] == [{"id": "ev-egr-0001", "motivo": "PACIENTE_YA_NO_ESTA"}]
+    assert len(base.de("dar_alta_paciente")) == 3
 
 
 @con_base

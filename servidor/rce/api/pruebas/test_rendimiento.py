@@ -7,7 +7,7 @@ from django.test.utils import CaptureQueriesContext
 from rce.api.pruebas.test_despachador import con_bases, pedir, sesion  # noqa: F401 — fixtures
 from rce.enrutador import ALIAS
 from rce.logica import estadisticas, evoluciones, js, repo
-from rce.logica.camas import completa
+from rce.logica.camas import completa, leer_donde
 from rce.logica.pacientes import _clave_locale
 
 DIA = "2026-12-10"
@@ -77,3 +77,28 @@ def test_el_pivot_ordena_igual_y_calcula_una_clave_por_turno(db, monkeypatch):
     filas = r["data"]["filas"] if "data" in r else r["filas"]
     assert [f["CAMA"] for f in filas] == esperado   # incluye los empates: el orden es estable
     assert sorted(vistos) == sorted(set(turnos))
+
+
+@con_bases
+def test_leer_donde_no_consulta_por_fila_y_entrega_lo_mismo(db):
+    """El alta, el historial y las estadísticas leen así todas las evoluciones de un paciente."""
+    def de_uno():
+        return repo.insertar("EVOLUCIONES", {"ID_EVOLUCION": f"inv-{len(filas)}", "ID_CAMA": str(50 - len(filas)),
+                                             "PATIENT_ID": " pid-uno " if len(filas) % 2 else "pid-uno", "TURNO_KEY": f"{DIA}-Dia"})
+
+    def contar():
+        with CaptureQueriesContext(connections[ALIAS]) as q:
+            r = leer_donde("EVOLUCIONES", "PATIENT_ID", "pid-uno")
+        return len(q), r
+
+    filas = []
+    _evo(900)   # de otro paciente: no entra
+    for _ in range(2):
+        filas.append(de_uno())
+    pocas, _r = contar()
+    for _ in range(30):
+        filas.append(de_uno())
+    muchas, r = contar()
+    assert r == [completa("EVOLUCIONES", repo.leer_fila("EVOLUCIONES", f)) for f in filas] and len(r) == 32
+    assert muchas == pocas
+    assert leer_donde("EVOLUCIONES", "PATIENT_ID", "pid-nadie") == []

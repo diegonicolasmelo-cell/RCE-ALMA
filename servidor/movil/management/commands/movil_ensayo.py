@@ -6,7 +6,8 @@ Dos bases SQLite temporales nuevas (la de siempre y la clínica `rce`), migradas
 «ensayo-movil», dotación inventada (kine.uno@ensayo.test con PIN 1234; kine.dos@ensayo.test sin PIN) y orígenes "*".
 `MOVIL_EXIGIR_SESION` y `MOVIL_SIN_LLAVE` se toman del entorno, como en producción. Con MOVIL_SIN_LLAVE=1 (exige una
 MOVIL_PIMIENTA cualquiera en el entorno) kine.uno entra con «clave-ensayo-1» y kine.dos trae un PIN temporal de
-coordinación, que se imprime al arrancar. Solo datos ficticios; se apaga limpio con SIGTERM o
+coordinación, que se imprime al arrancar. Con MOVIL_CODIGO_CORREO=1 (y MOVIL_SMTP_* inventadas) los códigos por correo
+NO salen: la tanda del cron corre cada segundo y el código se imprime aquí en vez de enviarse. Solo datos ficticios; se apaga limpio con SIGTERM o
 SIGINT y borra sus bases. SIGUSR1 adelanta su reloj 13 horas: vence el turno de verdad. Se niega sin DEBUG: no es para un servidor de verdad.
 """
 import hashlib
@@ -14,6 +15,8 @@ import os
 import shutil
 import signal
 import tempfile
+import threading
+import time
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 from django.conf import settings
@@ -69,7 +72,7 @@ class Command(BaseCommand):
             self._configurar(carpeta)
             call_command("migrate", verbosity=0, interactive=False)
             call_command("migrate", database="rce", verbosity=0, interactive=False)
-            from movil import ingreso
+            from movil import codigo, ingreso
             temporal = self._sembrar()
             connections.close_all()
 
@@ -77,6 +80,8 @@ class Command(BaseCommand):
 
             servidor = make_server(host, puerto, get_wsgi_application(), server_class=_Servidor,
                                    handler_class=_Silencioso)
+            if codigo.activo():
+                threading.Thread(target=self._cartero, daemon=True).start()
             exigida = "exigida" if ingreso.sesion_exigida() else "no exigida"
             self.stdout.write(f"[movil-ensayo] http://{host}:{puerto}/movil/exec  llave «{LLAVE_ENSAYO}» · "
                               f"kine.uno@ensayo.test PIN {CLAVE_ENSAYO if settings.MOVIL_SIN_LLAVE else PIN_ENSAYO} · sesión {exigida}")
@@ -91,6 +96,28 @@ class Command(BaseCommand):
                 servidor.server_close()
             connections.close_all()
             shutil.rmtree(carpeta, ignore_errors=True)
+
+    def _cartero(self) -> None:
+        """Hace de cron y de casilla: nunca abre una conexión de correo."""
+        from movil import codigo, correo
+        from tens import reloj
+        salida = self.stdout
+
+        class Simulada:
+            def enviar(self, para, clave):
+                salida.write(f"[movil-ensayo] correo simulado para {para}: código {clave}")
+                salida.flush()
+
+            def cerrar(self):
+                pass
+
+        correo.Conexion = Simulada
+        while True:
+            try:
+                codigo.despachar(reloj.ahora())
+            except Exception as e:  # noqa: BLE001 — la base temporal ocupada: al segundo siguiente
+                salida.write(f"[movil-ensayo] cartero: {type(e).__name__}")
+            time.sleep(1)
 
     def _configurar(self, carpeta: str) -> None:
         """Ajustes de ensayo en tiempo de ejecución; las bases pasan a las temporales antes de abrir conexión."""

@@ -8,6 +8,8 @@ o se deshace entero. Si el candado no llega a tiempo lanza `Ocupado` (la puerta 
   obtiene la fila); error 1205/1213 → `Ocupado`.
 - SQLite: ignora FOR UPDATE, pero la base está en modo IMMEDIATE (settings): la transacción toma el candado de
   escritura de toda la base al empezar y espera el `timeout` de la conexión (10 s), no `espera_s`.
+Dentro de una escritura indivisible (`rce.logica.indivisible`) que ya tiene ese candado no se vuelve a pedir: sigue
+tomado hasta que ella confirme.
 Misma idea que `tens.servicio.acceso.bajo_candado`, para otro alias y con nombre."""
 from contextlib import contextmanager
 
@@ -16,6 +18,8 @@ from django.db import OperationalError, connections, transaction
 from rce.enrutador import ALIAS
 from rce.models import Candado
 from tens.servicio.acceso import base_ocupada
+
+from . import indivisible
 
 
 class Ocupado(Exception):
@@ -38,11 +42,19 @@ def _tomar(nombre: str, espera_s: int) -> None:
             c.execute("SET SESSION innodb_lock_wait_timeout = %s", [anterior])
 
 
+def tomar(nombre: str, espera_s: int) -> None:
+    """Toma el candado en la transacción abierta, una sola vez por escritura indivisible."""
+    if indivisible.tiene_candado(nombre):
+        return
+    _tomar(nombre, espera_s)
+    indivisible.anotar_candado(nombre)
+
+
 @contextmanager
 def bajo_candado(nombre: str, espera_s: int = 30):
     try:
         with transaction.atomic(using=ALIAS):
-            _tomar(nombre, espera_s)
+            tomar(nombre, espera_s)
             yield
     except OperationalError as e:
         if base_ocupada(e):

@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
+from django.conf import settings as ajustes
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection
@@ -126,9 +127,10 @@ class ProgramasFalsos:
         self.volcado(salida=VOLCADO_BUENO)
         self._escribir()
 
-    def volcado(self, salida=VOLCADO_BUENO, codigo=0):
-        (self.bin / "volcado.salida").write_bytes(salida)
-        (self.bin / "volcado.codigo").write_text(str(codigo))
+    def volcado(self, salida=VOLCADO_BUENO, codigo=0, base="default"):
+        """Lo que entrega el volcado falso de cada base («rce» = la clínica, por el nombre que recibe al final)."""
+        (self.bin / f"volcado.salida.{base}").write_bytes(salida)
+        (self.bin / f"volcado.codigo.{base}").write_text(str(codigo))
 
     def falla(self, programa, subcomando="*"):
         """Hace fallar `age` o un subcomando de `rclone` (copyto, lsf, deletefile; «*» = todos)."""
@@ -145,8 +147,11 @@ class ProgramasFalsos:
         scripts = {
             "volcado": f"""\
                 NOMBRE=volcado; anotar "$@"
-                cat "{self.bin}/volcado.salida"
-                exit $(cat "{self.bin}/volcado.codigo")
+                for a in "$@"; do ultimo="$a"; done
+                case "$ultimo" in *rce*) base=rce;; *) base=default;; esac
+                [ -e "{self.bin}/volcado.error" ] && cat "{self.bin}/volcado.error" >&2
+                cat "{self.bin}/volcado.salida.$base"
+                exit $(cat "{self.bin}/volcado.codigo.$base")
                 """,
             "age": f"""\
                 NOMBRE=age; anotar "$@"
@@ -198,9 +203,18 @@ class ProgramasFalsos:
         p.write_bytes(contenido)
 
 
+def sin_base_clinica(monkeypatch):
+    """DATABASES sin el alias `rce`. Otro diccionario, no el mismo cambiado: ese lo comparte `connections` y
+    pytest-django no podría soltar el bloqueo de la base `rce` al terminar la prueba."""
+    monkeypatch.setattr(ajustes, "DATABASES", {"default": ajustes.DATABASES["default"]})
+
+
 @pytest.fixture
 def programas_falsos(db, tmp_path, settings, monkeypatch):
     p = ProgramasFalsos(tmp_path)
+    # Instalación sin base clínica: todo lo de este archivo vale igual que antes de que existiera el alias `rce`.
+    # Con las dos bases: test_respaldo_clinica.py.
+    sin_base_clinica(monkeypatch)
     settings.KAPTUS_RESPALDO_VOLCADO = str(p.bin / "volcado")
     settings.KAPTUS_RESPALDO_AGE = str(p.bin / "age")
     settings.KAPTUS_RESPALDO_RCLONE = str(p.bin / "rclone")
@@ -209,11 +223,12 @@ def programas_falsos(db, tmp_path, settings, monkeypatch):
     settings.KAPTUS_RESPALDO_RCLONE_CONF = ""
     settings.KAPTUS_RESPALDO_REMOTO = "falso:respaldos"
     settings.KAPTUS_RESPALDO_MYCNF = str(p.mycnf)
+    settings.KAPTUS_RESPALDO_MYCNF_RCE = ""
     settings.KAPTUS_RESPALDO_TMP = str(p.tmp)
     settings.KAPTUS_RESPALDO_PREDEPLOY = str(p.predeploy)
     # Las pruebas corren en SQLite: el camino de MariaDB se fuerza. La contraseña también está en DATABASE_URL
     # (como en el .env del servidor) para comprobar que no pasa al entorno de los programas.
-    monkeypatch.setattr(respaldo, "_motor", lambda: "mysql")
+    monkeypatch.setattr(respaldo, "_motor", lambda alias: "mysql")
     monkeypatch.setenv("DATABASE_URL", f"mysql://kaptus:{CLAVE}@localhost/kaptus_kaptus")
     monkeypatch.setenv("MYSQL_PWD", CLAVE)
     reloj.fijar(iso(f(9, 3, 45)))
@@ -249,7 +264,7 @@ def test_respaldo_sube_cifrado_con_huella_y_marca_respaldo_en(programas_falsos, 
 def test_volcado_usa_defaults_extra_file_y_el_nombre_de_la_base(programas_falsos, settings):
     call_command("kaptus_respaldo")
     (args,) = programas_falsos.volcado_prog.llamadas
-    assert args[0] == f"--defaults-extra-file={programas_falsos.mycnf}"
+    assert args[0] == f"--defaults-file={programas_falsos.mycnf}"
     assert {"--single-transaction", "--routines", "--default-character-set=utf8mb4"} <= set(args)
     assert args[-1] == str(settings.DATABASES["default"]["NAME"])
 
@@ -393,7 +408,7 @@ def test_sin_remoto_falla(programas_falsos, settings):
 
 def test_base_que_cambia_durante_el_volcado_reintenta_y_falla(programas_falsos, monkeypatch):
     contador = iter(range(1000))
-    monkeypatch.setattr(respaldo, "huella", lambda: {"tablas": {"x": {"filas": next(contador)}}})
+    monkeypatch.setattr(respaldo, "huella", lambda *a: {"tablas": {"x": {"filas": next(contador)}}})
     _falla_sin_subir_ni_rotar(programas_falsos, "cambió")
     assert len(programas_falsos.volcado_prog.llamadas) == respaldo.INTENTOS_VOLCADO
 
@@ -494,7 +509,7 @@ def test_sqlite_vuelca_sql_completo(db, tmp_path):
 @solo_sqlite
 def test_sqlite_de_punta_a_punta_sin_mariadb_dump(programas_falsos, monkeypatch):
     p = programas_falsos
-    monkeypatch.setattr(respaldo, "_motor", lambda: "sqlite")
+    monkeypatch.setattr(respaldo, "_motor", lambda alias: "sqlite")
     call_command("kaptus_respaldo")
     assert p.volcado_prog.llamadas == []
     cifrado = (p.nube / "diarios/2026-12-09.sql.gz.age").read_bytes()
@@ -540,7 +555,7 @@ def test_ajustes_por_defecto():
 
     assert s.KAPTUS_RESPALDO_VOLCADO == "mariadb-dump"
     assert s.KAPTUS_RESPALDO_AGE == "age" and s.KAPTUS_RESPALDO_RCLONE == "rclone"
-    assert s.KAPTUS_RESPALDO_MYCNF == "~/.my.cnf"
+    assert s.KAPTUS_RESPALDO_MYCNF == "~/.my.cnf" and s.KAPTUS_RESPALDO_MYCNF_RCE == ""
     assert s.KAPTUS_RESPALDO_TMP == "~/kaptus-data/tmp" and s.KAPTUS_RESPALDO_PREDEPLOY == "~/kaptus-data/predeploy"
     assert s.KAPTUS_RESPALDO_DESTINATARIO == "~/kaptus-respaldo/llave-publica.txt"
     assert s.KAPTUS_RESPALDO_DESTINATARIO_FIJADO == str(s.BASE_DIR / "despliegue" / "kaptus-respaldo.age.pub")

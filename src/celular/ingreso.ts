@@ -68,3 +68,66 @@ export function revisarPrimeraVez(d: DatosPrimeraVez): string | null {
   if (d.nueva === d.temporal.trim()) return "La contraseña nueva no puede ser el PIN temporal.";
   return null;
 }
+
+// ---------------------------------------------------------------------------
+// Código por correo (MOVIL_CODIGO_CORREO)
+// ---------------------------------------------------------------------------
+
+export const CODIGO_VIGENCIA_MS = 30 * 60_000;
+/** Cada cuánto se puede pedir otro: antes, el anterior puede venir en camino. */
+export const CODIGO_OTRO_MS = 2 * 60_000;
+/** Cuánto se espera la respuesta del servidor antes de mostrar el formulario del PIN. */
+export const CODIGO_SONDA_MS = 3000;
+/** Dónde se recuerda en el celular el pedido en curso (el correo y la hora; nunca el código). */
+export const CLAVE_CODIGO_PEDIDO = "codigoPedido";
+
+export interface CodigoPedido {
+  readonly correo: string;
+  readonly en: number;
+  /** El servidor al que se le pidió. */
+  readonly destino: string | null;
+}
+
+/** El pedido recordado, si todavía puede servir aquí y es de quien está entrando (`correo` vacío: no lo ha escrito). */
+export function pedidoVigente(x: unknown, destino: string | null, correo: string, ahora = Date.now()): CodigoPedido | null {
+  const p = x as Partial<CodigoPedido> | null | undefined;
+  if (!p || typeof p.correo !== "string" || typeof p.en !== "number" || p.destino !== destino) return null;
+  if (ahora < p.en || ahora - p.en >= CODIGO_VIGENCIA_MS || (correo && correo !== p.correo)) return null;
+  return p as CodigoPedido;
+}
+
+export type PasoPrimeraVez = "pin" | "pedir" | "codigo";
+
+/**
+ * Con qué se abre la pantalla, según lo que respondió `pedirCodigo` con el correo vacío (`null`: no respondió a tiempo):
+ * CORREO_INVALIDO quiere decir que el servidor envía códigos. A quien ya pidió uno solo lo devuelve al PIN un servidor
+ * que dice que no los atiende, no la falta de señal.
+ */
+export function pasoInicial(respuesta: string | null, pedido: CodigoPedido | null): PasoPrimeraVez {
+  if (pedido && respuesta !== "ACCION_DESCONOCIDA") return "codigo";
+  return respuesta === "CORREO_INVALIDO" ? "pedir" : "pin";
+}
+
+/** Lo que falta para pedir otro, como «1:05»; null si ya se puede. */
+export function esperaOtroCodigo(en: number, ahora = Date.now()): string | null {
+  const s = Math.ceil((en + CODIGO_OTRO_MS - ahora) / 1000);
+  return s > 0 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : null;
+}
+
+export const codigoEscrito = (texto: string): string => texto.replace(/\s/g, "");
+
+export function revisarCodigo(d: { readonly codigo: string; readonly nueva: string; readonly repetida: string }): string | null {
+  const codigo = codigoEscrito(d.codigo);
+  if (!/^[0-9]{8}$/.test(codigo)) return "Escribe los 8 números del código que llegó a tu correo.";
+  if (d.nueva.length < LARGO_MINIMO_CLAVE) return `La contraseña debe tener al menos ${LARGO_MINIMO_CLAVE} caracteres.`;
+  if (d.nueva !== d.repetida) return "Las dos contraseñas no coinciden.";
+  if (d.nueva === codigo) return "La contraseña nueva no puede ser el código.";
+  return null;
+}
+
+export function textoErrorCodigo(codigo: string): string {
+  if (codigo === "CODIGO_INCORRECTO") return "El código no es correcto o ya venció. Pide otro.";
+  if (codigo === "CORREO_INVALIDO") return "Escribe tu correo completo.";
+  if (codigo === "PIN_DEMASIADO_CORTO") return `La contraseña debe tener al menos ${LARGO_MINIMO_CLAVE} caracteres.`;
+  return textoComun(codigo);
+}

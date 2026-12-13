@@ -17,9 +17,8 @@ Diferencias con Diego (declaradas en paridad/rce/2b/diferencias.json):
   como dos estadías sin vínculo con el RCE pasan por «misma cama», fusionaba al paciente anterior de esa cama con el
   actual (mezcla controles de dos personas y la fusión le borra el egreso). Si otra unión ganó la carrera entre la
   revisión y el candado, responde NO_ENCONTRADO sin escribir. Las dos auditorías van dentro de la transacción (con el
-  mismo candado y la misma hora que la unión), pero por diseño se tragan sus propios errores de base
-  (`auditoria.auditar` y `movil.auditoria.registrar` solo dejan una línea en el log): un AUDIT_LOG que no se pudo
-  escribir NO deshace la unión. Solo una excepción que escape de ellas (un error de programación) la deshace.
+  mismo candado y la misma hora que la unión): si una no se puede escribir, la unión se deshace (desde el 13-dic-2026,
+  `rce.logica.indivisible`).
 Pendiente (PR D, servidor del celular): que `mov_leer` mande `reasignados` a los teléfonos y que un lote atrasado del
 episodio origen se reasigne al llegar (`movilReasignar_`)."""
 import json
@@ -237,7 +236,7 @@ def unir(datos: dict, ahora: datetime, quien: str = "") -> dict:
                 return rechazo
             _mover(origen, destino, True, resumen, ahora, g["firma"], o, d)
             po, pd = pid_de(o), pid_de(d)
-            movil_auditoria.registrar(ahora, "", "union_estadias", js.stringify(resumen))
+            movil_auditoria.registrar(ahora, quien, "union_estadias", js.stringify(resumen))
             _auditar(ahora, quien, g["firma"], "COORD_MOVIL_UNIR", destino,
                      f"{g['firma']} unió la estadía {origen} en {destino} ({resumen['controles']} controles, "
                      f"{resumen['eventos']} eventos, {resumen['apk']} APK)", entidad="MOVIL",

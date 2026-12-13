@@ -146,6 +146,47 @@
    ]
   }
  ],
+ "09_efectos_egreso": [
+  {
+   "paso": 3,
+   "ruta": "rce.rechazados",
+   "motivo": "El reenvío de un egreso que ya dio el alta se confirma, no se rechaza: Django lo recuerda por id y hora (diferencia 39).",
+   "esperadoDjango": 0
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.MOVIL_AUDITORIA",
+   "motivo": "El reenvío de un egreso que ya dio el alta se confirma, no se rechaza: Django lo recuerda por id y hora (diferencia 39).",
+   "esperadoDjango": [
+    {
+     "registradoEn": "2026-07-01T14:00:00.000Z",
+     "usuario": "",
+     "accion": "rce_rechazo",
+     "detalle": "[{\"id\":\"ev-egr-0005\",\"cama\":\"5\",\"tipo\":\"EVENTO\",\"evento\":\"EGRESO\",\"hora\":\"2026-07-01 09:44\",\"firma\":\"\",\"motivo\":\"PACIENTE_YA_NO_ESTA\"}]"
+    }
+   ]
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[6].RESUMEN",
+   "motivo": "El reenvío de un egreso que ya dio el alta se confirma, no se rechaza: Django lo recuerda por id y hora (diferencia 39).",
+   "esperadoDjango": "1 recibidos, 0 rechazados"
+  }
+ ],
+ "11_cola_pendientes": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[2].RESUMEN",
+   "motivo": "El cierre de la cola no obtuvo el candado: lo que ese pedido ya había entregado quedó en la cola y se reenvía una vez más (se confirma por id, no se repite) (diferencia 39).",
+   "esperadoDjango": "2 recibidos, 0 rechazados"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.MOVIL_AUDITORIA[0].detalle",
+   "motivo": "rce_perdido no copia el registro entero (puede traer texto clínico), solo lo que lo ubica (diferencia 40).",
+   "esperadoDjango": "1 items con mas de 7 dias sin entregarse: [{\"id\":\"ctl-col-000C\",\"cama\":\"3\",\"tipo\":\"CONTROL\",\"evento\":\"\",\"hora\":\"2026-07-01 09:30\",\"firma\":\"\"}]"
+  }
+ ],
  "14_ingreso_egreso_rce": [
   {
    "paso": 4,
@@ -645,6 +686,50 @@
      "plan": ""
     }
    ]
+  }
+ ],
+ "19_pase_pautas_auditoria": [
+  {
+   "paso": 31,
+   "ruta": "registro[0].detalle",
+   "motivo": "La línea de una pauta dice además la cama y el paciente (diferencia 40).",
+   "esperadoDjango": "pauta-inv-0002 · cama 3 · paciente pid-inventado-0003"
+  },
+  {
+   "paso": 31,
+   "ruta": "registro[8].detalle",
+   "motivo": "La línea de una pauta dice además la cama y el paciente (diferencia 40).",
+   "esperadoDjango": "p.21 pauta-inv-0002 · cama 3 · paciente pid-inventado-0003"
+  }
+ ],
+ "05_sincronizar_enlace": [
+  {
+   "paso": "final",
+   "ruta": "hojas.MOVIL_AUDITORIA[0].detalle",
+   "motivo": "Un id, una hora o un evento sin la forma que les da la app no se copian a la bitácora (diferencia 40).",
+   "esperadoDjango": "[{\"id\":\"(id no válido)\",\"cama\":\"3\",\"tipo\":\"CONTROL\",\"evento\":\"\",\"hora\":\"2026-07-01 09:55\",\"firma\":\"\",\"motivo\":\"ID_INVALIDO\"},{\"id\":\"ctl-enl-0102\",\"cama\":\"15\",\"tipo\":\"CONTROL\",\"evento\":\"\",\"hora\":\"2026-07-01 09:55\",\"firma\":\"\",\"motivo\":\"CAMA_INVALIDA\"},{\"id\":\"ctl-enl-0103\",\"cama\":\"3\",\"tipo\":\"CONTROL\",\"evento\":\"\",\"hora\":\"?\",\"firma\":\"\",\"motivo\":\"HORA_INVALIDA\"},{\"id\":\"ctl-enl-0104\",\"cama\":\"3\",\"tipo\":\"CONTROL\",\"evento\":\"\",\"hora\":\"2026-07-01 10:11\",\"firma\":\"\",\"motivo\":\"HORA_FUTURA\"},{\"id\":\"ctl-enl-0105\",\"cama\":\"4\",\"tipo\":\"CONTROL\",\"evento\":\"\",\"hora\":\"2026-07-01 09:55\",\"firma\":\"\",\"motivo\":\"CAMA_VACIA\"},{\"id\":\"ctl-enl-0106\",\"cama\":\"5\",\"tipo\":\"CONTROL\",\"evento\":\"\",\"hora\":\"2026-07-01 07:59\",\"firma\":\"\",\"motivo\":\"ANTES_DEL_INGRESO\"},{\"id\":\"ev-enl-0107\",\"cama\":\"3\",\"tipo\":\"EVENTO\",\"evento\":\"desconocido\",\"hora\":\"2026-07-01 09:55\",\"firma\":\"\",\"motivo\":\"EVENTO_DESCONOCIDO\"},{\"id\":\"ev-enl-0108\",\"cama\":\"3\",\"tipo\":\"?\",\"evento\":\"\",\"hora\":\"2026-07-01 09:55\",\"firma\":\"\",\"motivo\":\"TIPO_INVALIDO\"},{\"id\":\"ctl-enl-0109\",\"cama\":\"3\",\"tipo\":\"CONTROL\",\"evento\":\"\",\"hora\":\"2026-07-01 09:55\",\"firma\":\"\",\"motivo\":\"PACIENTE_YA_NO_ESTA\"},{\"id\":\"ctl-enl-0110\",\"cama\":\"13\",\"tipo\":\"CONTROL\",\"evento\":\"\",\"hora\":\"2026-07-01 09:55\",\"firma\":\"\",\"motivo\":\"CAMA_VACIA\"}]"
+  }
+ ],
+ "07_efectos_equipos": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[0].RESUMEN",
+   "motivo": "El nombre de un equipo que no está en el inventario lo escribió el teléfono: no se copia a la bitácora (diferencia 40).",
+   "esperadoDjango": "3 recibidos, 1 rechazados · equipos: Cama 3: un equipo que no está en el inventario del RCE"
+  }
+ ],
+ "13_equipos_sueltos": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[1].RESUMEN",
+   "motivo": "El nombre de un equipo que no está en el inventario lo escribió el teléfono: no se copia a la bitácora (diferencia 40).",
+   "esperadoDjango": "3 equipos ubicados · un equipo que no está en el inventario del RCE | destino inválido para PB 840 1 | falta la cama para PB 840 1"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[2].RESUMEN",
+   "motivo": "El nombre de un equipo que no está en el inventario lo escribió el teléfono: no se copia a la bitácora (diferencia 40).",
+   "esperadoDjango": "0 equipos ubicados · un equipo que no está en el inventario del RCE | un equipo que no está en el inventario del RCE | un equipo que no está en el inventario del RCE | un equipo que no está en el inventario del RCE | un equipo que no está en el inventario del RCE | un equipo que no está en el invent"
   }
  ]
 }

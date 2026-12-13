@@ -1,5 +1,5 @@
 import { guardarPase } from "../supervision/pase";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CORREO_DEMO, buscarProfesional, buscarUsuario, tituloProfesional } from "@core/index";
 import type { Profesional } from "@core/index";
 import { PIN_DEMO } from "../datos/api";
@@ -10,6 +10,7 @@ import type { EstadoDotacion } from "../datos/servicios";
 import { useServicios } from "../app/contexto";
 import { useConexionServidor } from "../datos/conexionServidor";
 import { PrimeraVez } from "./PrimeraVez";
+import { leerPedido, olvidarPedido } from "./codigoPedido";
 import { correoEscrito, textoErrorIngreso } from "./ingreso";
 import { AZUL_MARINO, CabeceraMarca, PaisajeCoquimbo, useColorBarras } from "../app/Marca";
 import { Lock, Mail, ShieldCheck, UserRound } from "lucide-react";
@@ -63,8 +64,21 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
     })();
   }, [db, pc]);
 
+  // Fue a mirar el código a su correo y el teléfono cerró la app: vuelve directo a escribirlo (una vez por apertura).
+  const reviso = useRef(false);
+  useEffect(() => {
+    if (!django || pc || renovar || reviso.current) return;
+    reviso.current = true;
+    void leerPedido(db, api.destino(), "").then((pedido) => {
+      if (!pedido) return;
+      setRut((r) => r || pedido.correo);
+      setFase((f) => (f === "ingreso" ? "primera" : f));
+    }).catch(() => undefined);
+  }, [api, db, django, pc, renovar]);
+
   /** Abre la sesion de esta persona (despues de la contrasena o de la huella). */
   const abrirSesion = async (prof: Profesional): Promise<void> => {
+    await olvidarPedido(db).catch(() => undefined);   // entró: al volver al ingreso no hay ningún código que escribir
     await guardarMeta(db, CLAVE_SESION, { rut: prof.correo, desde: Date.now() } satisfies SesionGuardada);
     useConexionServidor.setState({ sesionRechazada: false });
     if (prof.correo === renovar) return;
@@ -114,6 +128,7 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
 
   /** La contraseña ya fue aceptada: guarda el pase, ofrece la huella una vez y abre la sesión. */
   const terminarIngreso = async (prof: Profesional, r: Extract<ResultadoLogin, { ok: true }>): Promise<void> => {
+    await olvidarPedido(db).catch(() => undefined);   // aquí también: puede cerrar la app en la pregunta de la huella
     // Supervisión y Coordinación: el pase de las pautas IAAS (12 h) queda en este equipo.
     if (r.pase) await guardarPase(db, { correo: prof.correo, pase: r.pase, vence: r.paseVence ?? "" });
     // En un celular con lector, se ofrece la huella una vez (salvo que ya la tenga o dijo que no).
@@ -228,6 +243,7 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
       <div className="acceso">
         <CabeceraMarca />
         <PrimeraVez
+          pc={pc}
           correoInicial={buscarUsuario(rut)?.correo ?? correoEscrito(rut) ?? ""}
           onVolver={() => { setError(null); setFase("ingreso"); }}
           onLista={async (correo, clave, destino) => {
@@ -296,7 +312,9 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
       <button type="submit" className="btn primary grande" disabled={cargando}>
         {fase !== "definir" ? "Ingresar →" : "Guardar contraseña e ingresar"}
       </button>
-      {django && fase !== "definir" && <button type="button" className="btn" disabled={cargando} onClick={() => { setError(null); setFase("primera"); }}>Es mi primera vez</button>}
+      {django && fase !== "definir" && ["Es mi primera vez", "Olvidé mi contraseña"].map((texto) => (
+        <button key={texto} type="button" className="btn" disabled={cargando} onClick={() => { setError(null); setFase("primera"); }}>{texto}</button>
+      ))}
       {fase !== "definir" && huellas.length > 0 && (
         <div className="stack" aria-label="Entrar con huella">
           <div className="o-sep"><span>o</span></div>

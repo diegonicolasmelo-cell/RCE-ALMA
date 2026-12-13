@@ -6,6 +6,8 @@
  * Arma la app como kine-django.cjs, levanta `movil_ensayo` con MOVIL_SIN_LLAVE=1 y MOVIL_EXIGIR_SESION apagado, y
  * recorre: servidor.json en «enlace» (conectar celular) → Django (login) → primera vez con el PIN temporal → sesión
  * cerrada por el servidor con un control a medio escribir → vuelta a «enlace» → un teléfono ya enlazado con otra llave.
+ * Todo eso con MOVIL_CODIGO_CORREO apagado. Después lo enciende (otro `movil_ensayo`, que imprime los códigos en vez de
+ * enviarlos) y recorre crear y recuperar la contraseña con el código por correo, en el celular y en el PC de estación.
  */
 const { spawn, spawnSync } = require("node:child_process");
 const path = require("node:path");
@@ -53,12 +55,16 @@ async function principal() {
     cwd: RAIZ, stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, VITE_SERVIDOR_LOCAL: "1", VITE_EXIGIR_CONFIG: "1", VITE_BASE: "/" }
   });
   if (armado.status !== 0) throw new Error("vite build falló");
-  const django = spawn(path.join(RAIZ, "servidor", ".venv", "bin", "python"), ["manage.py", "movil_ensayo"], {
-    cwd: path.join(RAIZ, "servidor"), stdio: ["ignore", "pipe", "inherit"],
-    env: { ...process.env, DEBUG: "1", MOVIL_SIN_LLAVE: "1", MOVIL_EXIGIR_SESION: "", MOVIL_PIMIENTA: "pimienta-inventada", MOVIL_PRIMER_PIN: "", PUERTO: String(PUERTO_DJANGO), HOST: "127.0.0.1", TZ: "America/Santiago" }
-  });
   let salida = "";
-  django.stdout.on("data", (d) => { salida += d; });
+  const levantar = (extra) => {
+    const d = spawn(path.join(RAIZ, "servidor", ".venv", "bin", "python"), ["manage.py", "movil_ensayo"], {
+      cwd: path.join(RAIZ, "servidor"), stdio: ["ignore", "pipe", "inherit"],
+      env: { ...process.env, DEBUG: "1", MOVIL_SIN_LLAVE: "1", MOVIL_EXIGIR_SESION: "", MOVIL_PIMIENTA: "pimienta-inventada", MOVIL_PRIMER_PIN: "", MOVIL_CODIGO_CORREO: "", PUERTO: String(PUERTO_DJANGO), HOST: "127.0.0.1", TZ: "America/Santiago", ...extra }
+    });
+    d.stdout.on("data", (x) => { salida += x; });
+    return d;
+  };
+  let django = levantar({});
   const vista = spawn("npx", ["vite", "preview", "--outDir", SALIDA, "--host", "127.0.0.1", "--port", String(PUERTO_APP), "--strictPort"], { cwd: RAIZ, stdio: "ignore" });
   let navegador;
   const errores = [];
@@ -104,7 +110,7 @@ async function principal() {
       await volverALaApp(cel);
       await cel.waitForSelector("#rut", { timeout: 15000 });
       const t = await texto(cel);
-      assert.ok(t.includes("Es mi primera vez") && !t.includes("Modo demostración"), t.slice(0, 400));
+      assert.ok(t.includes("Es mi primera vez") && t.includes("Olvidé mi contraseña") && !t.includes("Modo demostración"), t.slice(0, 400));
     });
 
     await prueba("correo que no existe, sin contraseña y con contraseña errada: la misma respuesta en pantalla", async () => {
@@ -126,6 +132,8 @@ async function principal() {
       await cel.fill("#rut", DOS.correo);
       await cel.click('button:text-is("Es mi primera vez")');
       assert.equal(await cel.inputValue("#pv-correo"), DOS.correo);
+      assert.ok((await texto(cel)).includes("Pide a Coordinación tu PIN temporal")); // sin códigos por correo: lo de siempre
+      assert.deepEqual(pedidos.filter((x) => x.cuerpo.accion === "pedirCodigo").map((x) => x.cuerpo.correo), [""]);
       const llenar = async (pin, a, b) => {
         await cel.fill("#pv-temporal", pin);
         await cel.fill("#pv-nueva", a);
@@ -265,7 +273,8 @@ async function principal() {
       await viejo.goto(`${APP}#config?u=${encodeURIComponent(GOOGLE)}&a=llave-de-google-inventada`);
       await viejo.waitForSelector("#rut");
       assert.ok(suyos.length > 0 && suyos.every((x) => x.url.startsWith(GOOGLE) && x.cuerpo.token === "llave-de-google-inventada"));
-      assert.ok(!(await texto(viejo)).includes("Es mi primera vez"));
+      assert.ok(!/Es mi primera vez|Olvidé mi contraseña/.test(await texto(viejo)));
+      assert.ok(suyos.every((x) => x.cuerpo.accion !== "pedirCodigo"));
       archivo = servidorJson("local");
       await volverALaApp(viejo);
       await viejo.waitForSelector('button:text-is("Es mi primera vez")', { timeout: 15000 });
@@ -275,6 +284,139 @@ async function principal() {
       await viejo.waitForSelector("text=¿Cuáles son tus camas hoy?", { timeout: 15000 });
       assert.ok(suyos.filter((x) => x.url.startsWith(GOOGLE)).every((x) => x.cuerpo.token));
       assert.ok(suyos.filter((x) => x.url.startsWith(DJANGO)).every((x) => !("token" in x.cuerpo)), "la llave de Google no viaja a Django");
+    });
+
+    console.log("Código por correo (MOVIL_CODIGO_CORREO encendido, correo simulado)");
+    django.kill("SIGTERM");
+    await hasta(() => django.exitCode !== null || django.signalCode !== null, 10000, "el primer Django se apaga");
+    salida = "";
+    django = levantar({ MOVIL_CODIGO_CORREO: "1", MOVIL_SMTP_HOST: "smtp.inventado.test", MOVIL_SMTP_PUERTO: "587", MOVIL_SMTP_USUARIO: "casilla@inventado.test", MOVIL_SMTP_CLAVE: "clave-inventada", MOVIL_CORREO_REMITENTE: "casilla@inventado.test" });
+    await esperar(DJANGO);
+    DOS.clave = "clave-ensayo-2";
+    const codigos = (correo) => [...salida.matchAll(/correo simulado para (\S+): código (\d{8})/g)].filter((m) => m[1] === correo).map((m) => m[2]);
+    const guardarCon = async (p, codigo, clave) => {
+      await p.fill("#pv-codigo", codigo);
+      await p.fill("#pv-nueva", clave);
+      await p.fill("#pv-repetida", clave);
+      await p.click('button:text-is("Guardar contraseña e ingresar")');
+    };
+    const foto = async (p, n) => { if (process.env.E2E_FOTOS) await p.screenshot({ path: path.join(process.env.E2E_FOTOS, `${n}.png`), fullPage: true }); };
+
+    const { p: nuevo, pedidos: delNuevo } = await telefono();
+    await prueba("«Es mi primera vez»: pide el código con el correo; uno ajeno a la unidad ve lo mismo y no recibe nada", async () => {
+      await nuevo.goto(APP);
+      await nuevo.waitForSelector("#rut");
+      const vistos = [];
+      for (const correo of ["nadie@ensayo.test", DOS.correo]) {
+        await nuevo.click('button:text-is("Es mi primera vez")');
+        if (vistos.length) {   // recuerda el pedido anterior: es de otra persona
+          await nuevo.waitForSelector("#pv-codigo");
+          await nuevo.click('button:text-is("Volver")');
+          await nuevo.fill("#rut", correo);
+          await nuevo.click('button:text-is("Es mi primera vez")');
+        }
+        await nuevo.waitForSelector("text=Te enviaremos un código a tu correo");
+        await foto(nuevo, "codigo-pedir");
+        await nuevo.fill("#pv-correo", correo);
+        await nuevo.click('button:text-is("Enviarme el código")');
+        await nuevo.waitForSelector("#pv-codigo");
+        vistos.push((await texto(nuevo)).replaceAll(correo, "").replace(/en \d:\d\d/, ""));
+        if (vistos.length === 1) await nuevo.click('button:text-is("Volver")');
+      }
+      await foto(nuevo, "codigo-escribir");
+      assert.equal(vistos[0], vistos[1]);
+      assert.ok(await nuevo.locator('button:has-text("Enviar otro código (en ")').isDisabled());
+      await hasta(() => codigos(DOS.correo).length === 1, 15000, "el código sale");
+      assert.equal(codigos("nadie@ensayo.test").length, 0);
+    });
+
+    await prueba("si el teléfono cierra la app al ir al correo, vuelve a escribir el código; errado avisa y el bueno entra", async () => {
+      await nuevo.goto("about:blank");
+      await nuevo.goto(APP);
+      await nuevo.waitForSelector("#pv-codigo", { timeout: 15000 });
+      assert.ok((await texto(nuevo)).includes(DOS.correo));
+      const [bueno] = codigos(DOS.correo);
+      await guardarCon(nuevo, bueno === "00000000" ? "11111111" : "00000000", DOS.clave);
+      await nuevo.waitForSelector("text=El código no es correcto o ya venció. Pide otro.");
+      await guardarCon(nuevo, `${bueno.slice(0, 4)} ${bueno.slice(4)}`, DOS.clave);
+      await nuevo.waitForSelector("text=¿Cuáles son tus camas hoy?", { timeout: 15000 });
+      const meta = await nuevo.evaluate(async () => {
+        const req = indexedDB.open("upc-pulse");
+        const db = await new Promise((ok) => { req.onsuccess = () => ok(req.result); });
+        const g = db.transaction("meta", "readonly").objectStore("meta").getAllKeys();
+        const claves = await new Promise((ok) => { g.onsuccess = () => ok(g.result); });
+        db.close();
+        return claves;
+      });
+      assert.ok(!meta.includes("codigoPedido"), "usado el código, no se recuerda nada");
+      assert.ok(delNuevo.every((x) => x.metodo === "POST" && !("token" in x.cuerpo)));
+      assert.ok(delNuevo.filter((x) => /odigo/.test(x.cuerpo.accion)).every((x) => !("sesion" in x.cuerpo)));
+      assert.equal((await post({ accion: "definirConCodigo", correo: DOS.correo, codigo: bueno, pinNuevo: "clave-ensayo-9" })).error, "CODIGO_INCORRECTO");
+    });
+
+    await prueba("quien pide un código y al final entra con su contraseña no vuelve a «Escribir código»", async () => {
+      const { p } = await telefono();
+      await p.goto(APP);
+      await p.fill("#rut", DOS.correo);
+      await p.click('button:text-is("Olvidé mi contraseña")');
+      await p.click('button:text-is("Enviarme el código")');
+      await p.waitForSelector("#pv-codigo");
+      assert.ok((await texto(p)).includes("Hay un máximo de códigos por hora"));
+      await p.click('button:text-is("Volver")');
+      await p.fill("#pin", DOS.clave);
+      await p.click("button[type=submit]");
+      await p.waitForSelector("text=¿Cuáles son tus camas hoy?", { timeout: 15000 });
+      // Como cerrar sesión: sin sesión guardada, la app abre en el ingreso.
+      await p.evaluate(async () => {
+        const req = indexedDB.open("upc-pulse");
+        const db = await new Promise((ok) => { req.onsuccess = () => ok(req.result); });
+        const tx = db.transaction("meta", "readwrite");
+        tx.objectStore("meta").delete("sesion");
+        await new Promise((ok) => { tx.oncomplete = ok; });
+        db.close();
+      });
+      await p.reload();
+      await p.waitForSelector("#rut", { timeout: 15000 });
+      await p.waitForTimeout(1000);
+      assert.equal(await p.locator("#pv-codigo").count(), 0);
+    });
+
+    await prueba("«Olvidé mi contraseña» en el PC: cierra la sesión que había, entra con la nueva y no recuerda el correo", async () => {
+      const vieja = (await post({ accion: "login", correo: UNO.correo, pin: UNO.clave })).sesion;
+      const ctx = await navegador.newContext({ viewport: { width: 1280, height: 900 } });
+      await ctx.route("**/servidor.json", (r) => r.fulfill({ status: 200, contentType: "application/json", body: archivo }));
+      const pc = await ctx.newPage();
+      pc.on("pageerror", (e) => errores.push("pageerror: " + e.message));
+      await pc.goto(`${APP}#estacion`);
+      await pc.waitForSelector("#rut", { timeout: 15000 });
+      await pc.fill("#rut", UNO.correo);
+      await pc.click('button:text-is("Olvidé mi contraseña")');
+      await pc.waitForSelector("text=Te enviaremos un código a tu correo");
+      assert.equal(await pc.inputValue("#pv-correo"), UNO.correo);
+      await pc.click('button:text-is("Enviarme el código")');
+      await pc.waitForSelector("#pv-codigo");
+      await pc.reload();
+      await pc.waitForSelector("#rut", { timeout: 15000 });
+      assert.equal(await pc.locator("#pv-codigo").count(), 0);
+      await hasta(() => codigos(UNO.correo).length === 1, 15000, "el código sale");
+      assert.deepEqual(await post({ accion: "leer", sesion: vieja }).then((r) => r.ok), true, "pedirlo no cierra nada");
+      const r = await post({ accion: "definirConCodigo", correo: UNO.correo, codigo: codigos(UNO.correo)[0], pinNuevo: "clave-ensayo-7" });
+      assert.deepEqual(r, { ok: true });
+      assert.equal((await post({ accion: "leer", sesion: vieja })).error, "SESION_INVALIDA");
+      await pc.fill("#rut", UNO.correo);
+      await pc.fill("#pin", "clave-ensayo-7");
+      await pc.click(".acceso button[type=submit]");
+      await pc.waitForSelector('.estacion [aria-label="Sesión"]', { timeout: 15000 });
+    });
+
+    await prueba("«Tengo un PIN de Coordinación» abre el formulario de siempre y se puede volver", async () => {
+      const { p } = await telefono();
+      await p.goto(APP);
+      await p.click('button:text-is("Olvidé mi contraseña")');
+      await p.click('button:text-is("Tengo un PIN de Coordinación")');
+      await p.waitForSelector("#pv-temporal");
+      await p.click('button:text-is("Volver")');
+      await p.waitForSelector('button:text-is("Enviarme el código")');
     });
 
     await prueba("sin errores de JavaScript en la página", async () => assert.deepEqual(errores, []));

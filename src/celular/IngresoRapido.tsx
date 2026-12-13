@@ -11,7 +11,7 @@ import { Seg } from "./componentes";
 import { EditorEquipos } from "./EditorEquipos";
 import { casillaNumerica } from "./TecladoPropio";
 import { CamposIdentidad, datosIngresoDe, useEnviarIngresoRce } from "./ingresoRce";
-import { validarRut } from "@core/index";
+import { faltaIdentificacionIngreso } from "@core/index";
 
 const numero = (v: string): number | null => {
   const n = Number(v.replace(",", "."));
@@ -26,8 +26,9 @@ export function textoPesoIdeal(tallaCm: number | null, sexo: Sexo | null): strin
 }
 
 /**
- * Ingreso a pie de cama desde el celular. El nombre, el RUT y el diagnóstico son opcionales y van directo
- * al RCE, que también abre la cama (28-nov-2026); en el celular no quedan.
+ * Ingreso a pie de cama desde el celular. El RUT es obligatorio (en NN, el código de paciente o el número de
+ * ficha, 13-dic-2026); el nombre y el diagnóstico, opcionales. Van directo al RCE, que también abre la cama
+ * (28-nov-2026); en el celular no quedan.
  * la via aerea con que llega, el tubo, y el sexo y la talla para el peso ideal. Despues
  * se sigue con el control de ingreso.
  */
@@ -44,7 +45,7 @@ export function IngresoRapido({ cama, onCancelar }: { cama: string; onCancelar: 
   const [talla, setTalla] = useState("");
   const [edad, setEdad] = useState("");
   const [categoria, setCategoria] = useState<CategoriaRem | "">("");
-  // Identificación (28-nov-2026): opcional, va directo al RCE y no queda en el celular.
+  // Identificación (28-nov-2026): va directo al RCE y no queda en el celular. RUT o código obligatorio (13-dic-2026).
   const [nombre, setNombre] = useState("");
   const [rut, setRut] = useState("");
   const [dx, setDx] = useState("");
@@ -85,7 +86,9 @@ export function IngresoRapido({ cama, onCancelar }: { cama: string; onCancelar: 
     const e = edadValida(edad);
     if (e === null) return setError("Falta la edad (entre 0 y 120 años): va al REM como tramo de edad.");
     if (categoria === "") return setError("Elige el diagnóstico REM del ingreso.");
-    if (rut.trim() && !validarRut(rut)) return setError("Revisa el RUT: el dígito verificador no cuadra (o déjalo en blanco).");
+    // 13-dic-2026 (Diego): el RUT es obligatorio; en NN, el código de paciente o el número de ficha.
+    const sinIdentificar = faltaIdentificacionIngreso(rut, cod);
+    if (sinIdentificar) return setError(sinIdentificar);
     const ep: Episodio = {
       id: nuevoId(),
       cama,
@@ -149,7 +152,7 @@ export function IngresoRapido({ cama, onCancelar }: { cama: string; onCancelar: 
           )}
           {via === "NATURAL" && <p className="small muted" style={{ margin: 0 }}>Con vía aérea natural se ofrecen oxigenoterapia y VNI.</p>}
           <CamposRem idBase="ir" edad={edad} categoria={categoria} onEdad={setEdad} onCategoria={setCategoria} />
-          <CamposIdentidad idBase="ir" nombre={nombre} rut={rut} diagnostico={dx} onNombre={setNombre} onRut={setRut} onDiagnostico={setDx} codigo={cod} onCodigo={setCod} residente={res} onResidente={setRes} />
+          <CamposIdentidad idBase="ir" nombre={nombre} rut={rut} diagnostico={dx} onNombre={setNombre} onRut={setRut} onDiagnostico={setDx} codigo={cod} onCodigo={setCod} residente={res} onResidente={setRes} obligatoria />
           {error && <div className="notice crit small" role="alert">{error}</div>}
         </div>
         <div className="pie-inf">

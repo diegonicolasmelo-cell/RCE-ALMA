@@ -52,17 +52,19 @@ export function useEnviarIngresoRce(): (datos: DatosIngresoRce, ep?: Episodio) =
 }
 
 /** Campos de identificación (opcionales): van directo al RCE y no quedan en el celular. */
-export function CamposIdentidad({ idBase, nombre, rut, diagnostico, onNombre, onRut, onDiagnostico, codigo = "", onCodigo, residente = "", onResidente }: {
+export function CamposIdentidad({ idBase, nombre, rut, diagnostico, onNombre, onRut, onDiagnostico, codigo = "", onCodigo, residente = "", onResidente, obligatoria = false }: {
   idBase: string; nombre: string; rut: string; diagnostico: string; onNombre: (v: string) => void; onRut: (v: string) => void; onDiagnostico: (v: string) => void;
   codigo?: string; onCodigo?: (v: string) => void; residente?: string; onResidente?: (v: string) => void;
+  /** Ingreso desde el celular (13-dic-2026): RUT obligatorio; en NN, el código de paciente o el número de ficha. */
+  obligatoria?: boolean;
 }) {
   return (
     <fieldset className="ident-rce">
-      <legend>Identificación <span className="muted">· opcional, va al RCE y no queda en el celular</span></legend>
+      <legend>Identificación <span className="muted">· {obligatoria ? "RUT obligatorio; en NN, código de paciente o número de ficha" : "opcional"}; va al RCE y no queda en el celular</span></legend>
       <div className="f"><label htmlFor={`${idBase}-nom`}>Nombre</label><input id={`${idBase}-nom`} autoComplete="off" autoCapitalize="words" maxLength={80} value={nombre} onChange={(e) => onNombre(e.target.value)} /></div>
       <div className="f"><label htmlFor={`${idBase}-rut`}>RUT</label><input id={`${idBase}-rut`} autoComplete="off" inputMode="text" maxLength={12} placeholder="12.345.678-5" value={rut} onChange={(e) => onRut(e.target.value)} /></div>
       {rut.trim() && !validarRut(rut) && <p className="aviso-etiqueta" role="alert">Revisa el RUT: el dígito verificador no cuadra.</p>}
-      {onCodigo && <div className="f"><label htmlFor={`${idBase}-cod`}>Código paciente</label><input id={`${idBase}-cod`} autoComplete="off" maxLength={20} placeholder="CP (también para NN)" value={codigo} onChange={(e) => onCodigo(e.target.value)} /></div>}
+      {onCodigo && <div className="f"><label htmlFor={`${idBase}-cod`}>Código paciente o N° de ficha</label><input id={`${idBase}-cod`} autoComplete="off" maxLength={20} placeholder="CP o N° de ficha (para NN)" value={codigo} onChange={(e) => onCodigo(e.target.value)} /></div>}
       {onResidente && <div className="f"><label htmlFor={`${idBase}-res`}>Residente a cargo</label><select id={`${idBase}-res`} value={residente} onChange={(e) => onResidente(e.target.value)}><option value="">—</option>{["R1", "R2", "R3", "R4"].map((r) => <option key={r} value={r}>{r}</option>)}</select></div>}
       <div className="f"><label htmlFor={`${idBase}-dx`}>Diagnóstico</label><input id={`${idBase}-dx`} autoComplete="off" maxLength={200} value={diagnostico} onChange={(e) => onDiagnostico(e.target.value)} /></div>
     </fieldset>

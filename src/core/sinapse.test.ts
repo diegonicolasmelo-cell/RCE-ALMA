@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { construirRut, enlaceSinapse, formatearRut, normalizarRut, validarRut } from "./sinapse";
+import { construirRut, enlaceSinapse, faltaIdentificacionIngreso, formatearRut, normalizarRut, validarRut } from "./sinapse";
 
 describe("RUT", () => {
   it("normaliza puntos, guion y mayusculas", () => {
@@ -51,5 +51,22 @@ describe("construirRut", () => {
     expect(construirRut(12345678)).toBe("12345678-5");
     expect(validarRut(construirRut(16452891))).toBe(true);
     expect(construirRut(16452891)).toBe("16452891-K");
+  });
+});
+
+describe("identificación obligatoria en el ingreso del celular (13-dic-2026)", () => {
+  it("un RUT válido alcanza", () => {
+    expect(faltaIdentificacionIngreso("12.345.678-5", "")).toBeNull();
+  });
+  it("un RUT con el dígito verificador malo no alcanza, aunque haya código", () => {
+    expect(faltaIdentificacionIngreso("12.345.678-9", "CP123")).toMatch(/dígito verificador/);
+  });
+  it("sin RUT, un NN entra con su código de paciente o número de ficha", () => {
+    expect(faltaIdentificacionIngreso("", "CP123")).toBeNull();
+    expect(faltaIdentificacionIngreso("  ", "4567")).toBeNull();
+  });
+  it("sin RUT ni código no se puede ingresar", () => {
+    expect(faltaIdentificacionIngreso("", "")).toMatch(/Falta el RUT/);
+    expect(faltaIdentificacionIngreso(" ", "  ")).toMatch(/código de paciente o número de ficha/);
   });
 });

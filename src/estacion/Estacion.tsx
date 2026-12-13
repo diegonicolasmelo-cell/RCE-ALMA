@@ -8,6 +8,7 @@ import { useClaveUnidad } from "./claveUnidad";
 import { useIdentidadesEnMemoria } from "./identidades";
 import { usePurgasPendientes } from "./purga";
 import { useDatosUnidad } from "./datos";
+import { reguardarEgresados } from "./reguardar";
 import { Estado } from "./Estado";
 
 /**
@@ -29,13 +30,13 @@ function useIdentidades(): boolean {
       // Solo en memoria: nada legible queda en el disco de este PC.
       const validas = leidas.filter((x): x is NonNullable<typeof x> => x !== null);
       useIdentidadesEnMemoria.getState().reemplazar(validas);
-      // Reingresos: los episodios con RUT que aun no tienen su huella la reciben aqui.
+      // Reingresos: los egresados con RUT que aun no tienen su huella la reciben aqui (nunca uno en cama: ver reguardar.ts).
+      const huellas = new Map<string, string>();
       for (const i of validas) {
-        if (!i.rut) continue;
-        const ep = await db.episodios.get(i.episodioId);
-        if (!ep || ep.huellaPersona) continue;
-        await repo.guardarEpisodio({ ...ep, huellaPersona: await huellaPersona(clave, i.rut) });
+        const ep = i.rut ? await db.episodios.get(i.episodioId) : undefined;
+        if (ep && !ep.activo && !ep.huellaPersona) huellas.set(ep.id, await huellaPersona(clave, i.rut!));
       }
+      await reguardarEgresados(db, repo, [...huellas.keys()], (ep) => (ep.huellaPersona ? null : { ...ep, huellaPersona: huellas.get(ep.id)! }));
     };
     void traer().catch(() => undefined).finally(() => setLeidas(true));
     const t = setInterval(() => void traer(), 60_000);

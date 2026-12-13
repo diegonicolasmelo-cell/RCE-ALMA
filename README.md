@@ -90,6 +90,7 @@ punta hay que hacerlo con datos ficticios.
 - **Respaldo mensual cifrado**: Estado → «Generar el respaldo de la carpeta» arma un
   solo archivo `.upcres` cifrado con la contraseña de la unidad (se puede enviar por
   correo o guardar en disco); «Abrir un respaldo» lo lee en cualquier PC con la clave.
+  «Vaciar» borra solo las hojas de ese PC que siguen iguales a lo respaldado.
   Falta confirmar con informática el almacenamiento institucional permitido.
 - Almacenamiento institucional para el respaldo (consulta pendiente a informática).
 - Formato de la URL de **Sinapse** (`VITE_SINAPSE_URL`).

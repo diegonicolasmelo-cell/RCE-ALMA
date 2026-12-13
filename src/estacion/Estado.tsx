@@ -119,7 +119,7 @@ export function Estado({ datos, hojas }: { datos: DatosUnidad; hojas: EstadoHoja
 
       <PanelLlave />
 
-      <PanelRespaldo />
+      <PanelRespaldo hojas={hojas} />
 
       <div className="card stack">
         <h2>Este equipo</h2>

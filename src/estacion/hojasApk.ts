@@ -5,9 +5,10 @@ import { guardarMeta, leerMeta } from "../datos/db";
 import type { BaseLocal } from "../datos/db";
 import type { Repositorio } from "../datos/repositorio";
 import { pidRceDe } from "../datos/sync";
-import { borrarHojaPropia, duenoDeHoja, escribirHtml, indiceDeHojas, marcaDeHoja } from "./archivoLocal";
+import { borrarArchivos, borrarHojaPropia, duenoDeHoja, escribirHtml, indiceDeHojas, leerHojasHtml, marcaDeHoja } from "./archivoLocal";
 import type { CarpetaHandle, HojaEnCarpeta } from "./archivoLocal";
 import { leerClaveUnidad } from "./claveUnidad";
+import { reguardarEgresados } from "./reguardar";
 import logoAcreditacion from "./logo-acreditacion.jpg?inline";
 import logoGobierno from "./logo-gobierno.jpg?inline";
 
@@ -174,11 +175,13 @@ export interface ResultadoBarrido {
   readonly huerfanas: readonly string[];
   /** Camas con una hoja completa que no está en la carpeta y que el RCE no dejó rehacer. */
   readonly sinRehacer: readonly string[];
-  /** La última que terminó una persona, por si se equivocó. */
-  readonly ultima: (HojaSinRun & { readonly extranjero: boolean }) | null;
+  /** La última que una persona terminó con RUN, por si se equivocó. */
+  readonly ultima: HojaSinRun | null;
+  /** Las cerradas sin RUN, por documento extranjero. */
+  readonly extranjeras: readonly HojaSinRun[];
 }
 
-export const SIN_NOVEDAD: ResultadoBarrido = { sinRun: [], errores: [], distintas: [], huerfanas: [], sinRehacer: [], ultima: null };
+export const SIN_NOVEDAD: ResultadoBarrido = { sinRun: [], errores: [], distintas: [], huerfanas: [], sinRehacer: [], ultima: null, extranjeras: [] };
 
 export interface OpcionesBarrido {
   readonly identidades: ReadonlyMap<string, IdentidadPaciente>;
@@ -191,13 +194,36 @@ export interface OpcionesBarrido {
 
 export type ResultadoCompletar =
   | { readonly ok: true }
-  | { readonly ok: false; readonly error: "RUN_INVALIDO" | "OTRA_PERSONA" | "YA_NO_ESTA" | "NO_SE_PUDO" }
+  | { readonly ok: false; readonly error: "RUN_INVALIDO" | "OTRA_PERSONA" | "YA_NO_ESTA" | "TIENE_RUN" | "NO_SE_PUDO" }
   /** `archivo` lleva el RUN: solo para mostrarlo. */
   | { readonly ok: false; readonly error: "FALTA_BORRAR" | "OTRO_RUN"; readonly archivo: string };
 
 /** Cuánto se espera para volver a preguntar por la misma hoja: cada pregunta queda en el registro de accesos. */
 export const ESPERA_SIN_RUN_MS = 60 * 60_000;
 export const ESPERA_FALLA_MS = 5 * 60_000;
+/** Una hoja cerrada como documento extranjero: si el paciente sigue en cama, de vez en cuando se mira si ya tiene RUN. */
+export const ESPERA_EXTRANJERO_MS = 12 * 60 * 60_000;
+
+export interface HojasRespaldadas {
+  readonly hojas: readonly { readonly nombre: string; readonly html: string }[];
+  /** Nombre del archivo → resumen de su contenido: solo se borra lo que sigue igual a lo que se respaldó. */
+  readonly resumen: ReadonlyMap<string, string>;
+}
+
+/** Nombres de archivo: llevan RUN, son solo para mostrarlos. */
+export interface ResultadoVaciado {
+  readonly borradas: number;
+  /** Cambiaron después del respaldo: se conservan. */
+  readonly cambiaron: readonly string[];
+  readonly enUso: readonly string[];
+  /** No las anotó este PC: no se tocan. */
+  readonly ajenas: readonly string[];
+  /** Siguen pendientes: no se borran. */
+  readonly sinRun: number;
+}
+
+const resumir = async (html: string): Promise<string> => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(html)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+
 /** El servidor atiende hasta 20 camas por pedido. */
 const CAMAS_POR_PEDIDO = 20;
 
@@ -268,25 +294,22 @@ export class HojasApk {
   }
 
   /**
-   * `apkArchivada` solo sirve para autorizar que se borre la identidad guardada de un egresado (`purgaDeIdentidadLista`), y
-   * subirla reguarda la ficha entera con la hora de ahora. Por eso va solo si hay una identidad que borrar, con la pestaña
-   * a la vista, recién leído el servidor, desde la ficha que quedó en la base y sin versiones de esa ficha por subir.
+   * `apkArchivada` solo sirve para autorizar que se borre la identidad guardada de un egresado (`purgaDeIdentidadLista`):
+   * se sube solo si hay una que borrar. Con ella va la huella, si falta: después de la purga ya no se podría calcular.
    */
   private async sellar(listas: readonly Candidata[], op: OpcionesBarrido): Promise<void> {
-    const tocan = listas.filter((c) => c.identidad && !c.ep.activo && c.ep.apkArchivada !== c.firma);
-    if (op.local || tocan.length === 0 || !op.visible()) return;
-    if ((await this.repo.sync.traer()).error !== null) return;
-    const { db } = this;
-    for (const c of tocan) {
-      if (!op.visible()) return;
-      await db.transaction("rw", [db.episodios, db.controles, db.eventos, db.apk, db.cola, db.meta], async () => {
-        const ep = await db.episodios.get(c.ep.id);
-        if (!ep || ep.activo || ep.apkArchivada === c.firma) return;
-        if ((await db.cola.filter((e) => e.tipo === "episodio" && e.payload["episodioId"] === ep.id).count()) > 0) return;
-        if (firmaApk(await db.apk.where("episodioId").equals(ep.id).toArray(), ep.id) !== c.firma) return;
-        await this.repo.guardarEpisodio({ ...ep, apkArchivada: c.firma });
-      });
-    }
+    const tocan = op.local ? [] : listas.filter((c) => c.identidad && !c.ep.activo && c.ep.apkArchivada !== c.firma);
+    if (tocan.length === 0) return;
+    const clave = await leerClaveUnidad(this.db);
+    const datos = new Map(await Promise.all(tocan.map(async (c) => {
+      const run = runValido(c.identidad?.rut ?? "");
+      return [c.ep.id, { firma: c.firma, huella: clave && run ? await huellaPersona(clave, run) : null }] as const;
+    })));
+    await reguardarEgresados(this.db, this.repo, [...datos.keys()], async (ep) => {
+      const { firma, huella } = datos.get(ep.id)!;
+      if (ep.apkArchivada === firma || firmaApk(await this.db.apk.where("episodioId").equals(ep.id).toArray(), ep.id) !== firma) return null;
+      return { ...ep, apkArchivada: firma, ...(huella && !ep.huellaPersona ? { huellaPersona: huella } : {}) };
+    }, op.visible);
   }
 
   private async limpiar(carpeta: CarpetaHandle, id: string, a: AnotacionHoja): Promise<void> {
@@ -317,7 +340,7 @@ export class HojasApk {
       if (!vieja || !(await tieneLoFirmado(vieja, ep, c.firmas.filter((a) => ids.has(a.id))))) nombre += ` (${idCorto(ep.id)})`;
     }
     await escribirHtml(carpeta, nombre, htmlApk(ep, run ?? TEXTO_EXTRANJERO, c.firmas));
-    const porBorrar = [...new Set([...anot.porBorrar, ...(anot.archivo ? [anot.archivo] : []), nombreHojaSinRun(ep), ...(run === null ? [] : [nombreHojaExtranjero(ep)])])];
+    const porBorrar = [...new Set([...anot.porBorrar, ...(anot.archivo ? [anot.archivo] : []), nombreHojaSinRun(ep), ...(run === null ? [] : (await this.terminadas(carpeta, ep.id)).filter(esHojaExtranjero))])];
     const lista: AnotacionHoja = {
       firma, completa: true, archivo: null, porBorrar, sinMarca: anot.sinMarca,
       ...(run === null ? { extranjero: true } : {}), aMano: aMano ? this.ahora() : run === null ? anot.aMano : undefined,
@@ -382,7 +405,7 @@ export class HojasApk {
         if (v && (v.seguro || otra?.get(c.ep.id)?.run === v.run)) {
           runs.set(c.ep.id, formatearRut(v.run));
           this.intentos.delete(c.ep.id);
-        } else this.intentos.set(c.ep.id, { que: que(c), hasta: t + (una && !v ? ESPERA_SIN_RUN_MS : ESPERA_FALLA_MS) });
+        } else this.intentos.set(c.ep.id, { que: que(c), hasta: t + (!una || v ? ESPERA_FALLA_MS : c.anot?.extranjero ? ESPERA_EXTRANJERO_MS : ESPERA_SIN_RUN_MS) });
       }
     }
     return runs;
@@ -398,20 +421,48 @@ export class HojasApk {
     const indice = await indiceDeHojas(carpeta);
     for (const c of tocan) {
       const { porVerificar: _, ...anot } = c.anot!;
-      const buena = await this.hojaAntigua(indice, c);
+      const buena = await this.hojaAntigua(indice, c, lista);
       await this.anotar(c.ep.id, buena ? anot : { ...anot, firma: "", completa: false, abierta: true });
     }
   }
 
-  private async hojaAntigua(indice: readonly HojaEnCarpeta[], c: Candidata): Promise<boolean> {
-    const ids = new Set(c.anot?.sinMarca?.split(","));
-    const firmas = c.firmas.filter((a) => ids.has(a.id));
-    const runs = new Set<string>();
+  /** Las camas por las que se sabe que pasó. */
+  private async camasDe(ep: Episodio): Promise<ReadonlySet<string>> {
+    const camas = new Set([ep.cama]);
+    for (const e of await this.db.eventos.where("episodioId").equals(ep.id).toArray()) if (e.tipo === "TRASLADO_CAMA") camas.add(e.desde).add(e.hasta);
+    return camas;
+  }
+
+  /** ¿Está en la carpeta la hoja con RUN que anotó la versión de antes? El nombre lleva la cama de entonces: pudo cambiar. */
+  private async hojaAntigua(indice: readonly HojaEnCarpeta[], c: Candidata, todas: readonly Candidata[]): Promise<boolean> {
+    const firmasDe = (x: Candidata): readonly ValidacionApk[] => {
+      const ids = new Set(x.anot?.sinMarca?.split(","));
+      return x.firmas.filter((a) => ids.has(a.id));
+    };
+    const firmas = firmasDe(c);
+    if (firmas.length === 0) return false;
+    const hay: { readonly h: HojaEnCarpeta; readonly run: string; readonly cama: string }[] = [];
     for (const h of indice) {
-      const run = h.dueno === "" && h.nombre.startsWith(`APK ${c.ep.cama} `) ? runDelNombre(h.nombre) : null;
-      if (run && firmas.length > 0 && (await tieneLoFirmado(h, c.ep, firmas))) runs.add(run);
+      const run = h.dueno === "" ? runDelNombre(h.nombre) : null;
+      if (run && (await tieneLoFirmado(h, c.ep, firmas))) hay.push({ h, run, cama: h.nombre.slice(4, h.nombre.indexOf(` ${run}`)) });
     }
-    return runs.size === 1;
+    // Con la huella de la persona no hace falta la cama.
+    const clave = c.ep.huellaPersona ? await leerClaveUnidad(this.db) : undefined;
+    if (clave) {
+      for (const x of hay) if ((await revisarRun(c.ep, x.run, clave)).ok) return true;
+      return false;
+    }
+    const unRun = (l: typeof hay): boolean => new Set(l.map((x) => x.run)).size === 1;
+    const camas = await this.camasDe(c.ep);
+    const suyas = hay.filter((x) => camas.has(x.cama));
+    if (suyas.length > 0) return unRun(suyas);
+    // En otra cama (el RCE lo movió sin dejar evento): vale si es una sola y no puede ser de otro paciente con las mismas firmas.
+    for (const otro of todas) {
+      if (otro.ep.id === c.ep.id || firmasDe(otro).length === 0) continue;
+      const deOtro = await this.camasDe(otro.ep);
+      for (const x of hay) if (deOtro.has(x.cama) && (await tieneLoFirmado(x.h, otro.ep, firmasDe(otro)))) return false;
+    }
+    return unRun(hay);
   }
 
   /** Sin nota de este PC (navegador nuevo, otro PC con la misma carpeta) pero con su hoja ya terminada en la carpeta: vale. */
@@ -458,8 +509,15 @@ export class HojasApk {
     return quedan;
   }
 
-  /** Borra las hojas terminadas de un episodio cuyo RUN estaba mal. Devuelve la que no se dejó, o null. */
-  private async quitarEquivocadas(carpeta: CarpetaHandle, id: string): Promise<string | null> {
+  /**
+   * Reemplaza las hojas terminadas de un episodio, que estaban mal, por la «FALTA RUN». Primero escribe esa: si no se puede,
+   * lanza y las otras no se tocan. Devuelve la que no se dejó borrar, o null.
+   */
+  private async quitarEquivocadas(carpeta: CarpetaHandle, c: Candidata): Promise<string | null> {
+    const { id } = c.ep;
+    const anot = c.anot ?? NADA;
+    const falta = anot.archivo === null || (await duenoDeHoja(carpeta, anot.archivo)) !== id;
+    await this.escribirIncompleta(carpeta, { ...c, anot: falta ? { ...anot, firma: "" } : anot });
     let queda: string | null = null;
     for (const n of await this.terminadas(carpeta, id)) {
       try {
@@ -468,10 +526,7 @@ export class HojasApk {
         queda = n;
       }
     }
-    if (queda === null) {
-      const a = await leerAnotacion(this.db, id);
-      if (a?.equivocada) await this.anotar(id, { ...a, equivocada: undefined });
-    }
+    if (queda === null) await this.anotar(id, { ...(await leerAnotacion(this.db, id))!, equivocada: undefined });
     return queda;
   }
 
@@ -490,17 +545,22 @@ export class HojasApk {
     await this.verificarAntiguas(carpeta, antes);
     await this.adoptar(carpeta, antes);
     const lista = await this.candidatas(op);
-    const trabajo = lista.filter((c) => !c.deOtroPc && (!alDia(c) || noEstan.has(c.ep.id)));
+    // Una cerrada como documento extranjero se completa si aparece el RUN.
+    const trabajo = lista.filter((c) => !c.deOtroPc && (!alDia(c) || noEstan.has(c.ep.id) || c.anot?.extranjero));
     const conocido = new Map(trabajo.flatMap((c) => {
       const run = runDeIdentidad(c.identidad, op.local);
       return run === null ? [] : [[c.ep.id, run] as const];
     }));
     const delRce = op.local || !op.puedePedir ? new Map<string, string>() : await this.pedirRun(trabajo.filter((c) => !conocido.has(c.ep.id)));
-    for (const c of trabajo) {
+    for (let c of trabajo) {
       const run = conocido.get(c.ep.id) ?? delRce.get(c.ep.id) ?? null;
       let equivocada: string | null = null;
       try {
-        if (c.anot?.equivocada) equivocada = await this.quitarEquivocadas(carpeta, c.ep.id);
+        if (c.anot?.equivocada) {
+          equivocada = await this.quitarEquivocadas(carpeta, c);
+          c = { ...c, anot: await leerAnotacion(this.db, c.ep.id) };
+        }
+        if (run === null && c.anot?.extranjero && alDia(c) && !noEstan.has(c.ep.id)) continue;
         if (equivocada === null && (run !== null || c.anot?.extranjero)) {
           await this.escribirCompleta(carpeta, c, run, false);
           continue;
@@ -539,8 +599,9 @@ export class HojasApk {
     }
     const huerfanas = await this.huerfanas(carpeta).catch(() => []);
     await this.sellar(listas, op).catch(() => undefined);   // se reintenta en la próxima pasada
-    const u = listas.filter((c) => c.anot?.aMano !== undefined).sort((a, b) => b.anot!.aMano! - a.anot!.aMano!)[0];
-    return { sinRun, errores: [...new Set(errores)], distintas, huerfanas, sinRehacer, ultima: u ? { ep: u.ep, firmas: u.firmas, extranjero: u.anot!.extranjero === true } : null };
+    const u = listas.filter((c) => c.anot?.aMano !== undefined && !c.anot.extranjero).sort((a, b) => b.anot!.aMano! - a.anot!.aMano!)[0];
+    return { sinRun, errores: [...new Set(errores)], distintas, huerfanas, sinRehacer, ultima: u ? { ep: u.ep, firmas: u.firmas } : null,
+      extranjeras: despues.filter((c) => alDia(c) && c.anot?.extranjero).map((c) => ({ ep: c.ep, firmas: c.firmas })) };
   }
 
   /**
@@ -555,12 +616,13 @@ export class HojasApk {
       const conHoja = new Set(indice.filter((h) => !esHojaSinRun(h.nombre)).map((h) => h.dueno));
       const incompletas = new Set(indice.filter((h) => esHojaSinRun(h.nombre)).map((h) => h.dueno));
       const noEstan = new Set<string>();
-      for (const c of await this.candidatas(op)) {
+      const todas = await this.candidatas(op);
+      for (const c of todas) {
         const { ep, anot } = c;
         if (!anot || anot.porVerificar || c.deOtroPc) continue;
         if (!anot.completa) {
           if (!incompletas.has(ep.id)) await this.anotar(ep.id, { ...anot, firma: "" });
-        } else if (ep.activo && !conHoja.has(ep.id) && !(await this.hojaAntigua(indice, c))) noEstan.add(ep.id);
+        } else if (ep.activo && !conHoja.has(ep.id) && !(await this.hojaAntigua(indice, c, todas))) noEstan.add(ep.id);
       }
       return this.pasada(carpeta, op, noEstan);
     });
@@ -570,17 +632,20 @@ export class HojasApk {
    * Lo que termina una persona: el RUN de un egresado (solo queda en la hoja) o, con `escrito` null, el cierre «sin RUN,
    * documento extranjero», también de un paciente en cama.
    */
-  completar(carpeta: CarpetaHandle, episodioId: string, escrito: string | null): Promise<ResultadoCompletar> {
+  completar(carpeta: CarpetaHandle, episodioId: string, escrito: string | null, identidades: OpcionesBarrido["identidades"] = new Map()): Promise<ResultadoCompletar> {
     return this.enSerie(async (): Promise<ResultadoCompletar> => {
-      const c = (await this.candidatas({ identidades: new Map(), local: false })).find((x) => x.ep.id === episodioId);
+      let c = (await this.candidatas({ identidades, local: false })).find((x) => x.ep.id === episodioId);
       if (!c || alDia(c) || (c.ep.activo && escrito !== null)) return { ok: false, error: "YA_NO_ESTA" };
+      // Tiene (o tuvo) RUT: no es un documento extranjero.
+      if (escrito === null && (c.ep.huellaPersona || runValido(c.identidad?.rut ?? ""))) return { ok: false, error: "TIENE_RUN" };
       const v = escrito === null ? null : await revisarRun(c.ep, escrito, await leerClaveUnidad(this.db));
       if (v && !v.ok) return v;
       const run = v ? formatearRut(v.run) : null;
       try {
         if (c.anot?.equivocada) {
-          const archivo = await this.quitarEquivocadas(carpeta, episodioId);
+          const archivo = await this.quitarEquivocadas(carpeta, c);
           if (archivo !== null) return { ok: false, error: "FALTA_BORRAR", archivo };
+          c = { ...c, anot: await leerAnotacion(this.db, episodioId) };
         }
         // Con una firma nueva se pide el RUN otra vez: no pueden quedar dos hojas de la misma estadía con RUN distintos.
         const otra = (await this.terminadas(carpeta, episodioId)).find((n) => runDelNombre(n) !== null && runDelNombre(n) !== run);
@@ -602,14 +667,64 @@ export class HojasApk {
       const ep = await this.db.episodios.get(episodioId);
       const firmas = columnasApk(await this.db.apk.where("episodioId").equals(episodioId).toArray(), episodioId);
       if (!ep || firmas.length === 0) return { ok: false, queda: null };
+      const previa = (await leerAnotacion(this.db, episodioId)) ?? NADA;
+      const anot: AnotacionHoja = { ...previa, firma: "", completa: false, abierta: true, equivocada: true, aMano: undefined, extranjero: undefined };
       try {
-        const anot: AnotacionHoja = { ...((await leerAnotacion(this.db, episodioId)) ?? NADA), firma: "", completa: false, abierta: true, equivocada: true };
-        await this.anotar(episodioId, anot);
-        await this.escribirIncompleta(carpeta, { ep, firmas, firma: firmaApk(firmas, episodioId), anot, identidad: null, deOtroPc: false });
-        return { ok: true, queda: await this.quitarEquivocadas(carpeta, episodioId) };
+        return { ok: true, queda: await this.quitarEquivocadas(carpeta, { ep, firmas, firma: firmaApk(firmas, episodioId), anot, identidad: null, deOtroPc: false }) };
       } catch {
+        // No se pudo escribir la «FALTA RUN»: la otra sigue en la carpeta y vale como estaba.
+        const hecha = (await leerAnotacion(this.db, episodioId))?.firma;
+        if (!hecha) await this.anotar(episodioId, { ...previa, porBorrar: [...new Set([...previa.porBorrar, nombreHojaSinRun(ep)])] });
         return { ok: false, queda: null };
       }
+    });
+  }
+
+  /** Lo que hay en la carpeta, para el respaldo cifrado. */
+  respaldar(carpeta: CarpetaHandle): Promise<HojasRespaldadas> {
+    return this.enSerie(async () => {
+      const hojas = await leerHojasHtml(carpeta);
+      return { hojas, resumen: new Map(await Promise.all(hojas.map(async (h) => [h.nombre, await resumir(h.html)] as const))) };
+    });
+  }
+
+  /**
+   * Vacía la carpeta de lo que ya va en un respaldo. En el mismo turno que el barrido y mirando el contenido de ahora: una
+   * hoja que cambió después (llegó una firma) no está en ese respaldo y se queda. Solo hojas que anotó este PC. La nota de
+   * las borradas se conserva: están terminadas, y con su próxima firma se escriben enteras de nuevo.
+   */
+  vaciar(carpeta: CarpetaHandle, resumen: HojasRespaldadas["resumen"]): Promise<ResultadoVaciado> {
+    return this.enSerie(async () => {
+      let borradas = 0;
+      let sinRun = 0;
+      const cambiaron: string[] = [];
+      const enUso: string[] = [];
+      const ajenas: string[] = [];
+      const antiguas = (await this.candidatas({ identidades: new Map(), local: false })).filter((c) => c.anot?.sinMarca);
+      const esPropia = async (h: HojaEnCarpeta): Promise<boolean> => {
+        if (h.dueno !== "") return (await leerAnotacion(this.db, h.dueno)) !== null;
+        for (const c of antiguas) {
+          const ids = new Set(c.anot!.sinMarca!.split(","));
+          if (h.nombre.startsWith("APK ") && (await tieneLoFirmado(h, c.ep, c.firmas.filter((a) => ids.has(a.id))))) return true;
+        }
+        return false;
+      };
+      for (const h of await indiceDeHojas(carpeta)) {
+        const respaldada = resumen.get(h.archivo);
+        if (respaldada === undefined) continue;
+        try {
+          if (!(await esPropia(h))) ajenas.push(h.nombre);
+          else if (h.dueno !== "" && esHojaSinRun(h.nombre)) sinRun += 1;
+          else if ((await resumir(await h.leer())) !== respaldada) cambiaron.push(h.nombre);
+          else {
+            await borrarArchivos(carpeta, [h.archivo]);
+            borradas += 1;
+          }
+        } catch {
+          enUso.push(h.nombre);
+        }
+      }
+      return { borradas, cambiaron, enUso, ajenas, sinRun };
     });
   }
 }

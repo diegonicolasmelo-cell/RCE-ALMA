@@ -98,6 +98,7 @@ export async function borrarHojaPropia(h: CarpetaHandle, nombre: string, episodi
 export interface HojaEnCarpeta {
   /** Sin la extensión. */
   readonly nombre: string;
+  readonly archivo: string;
   /** De qué episodio es, o "" si es anterior a la marca. */
   readonly dueno: string;
   leer(): Promise<string>;
@@ -110,7 +111,7 @@ export async function indiceDeHojas(h: CarpetaHandle): Promise<readonly HojaEnCa
     if (e.kind !== "file" || !e.name.toLowerCase().endsWith(".html") || !e.getFile) continue;
     try {
       const f = await e.getFile();
-      out.push({ nombre: e.name.slice(0, -5), dueno: await leerMarca(f), leer: () => f.text() });
+      out.push({ nombre: e.name.slice(0, -5), archivo: e.name, dueno: await leerMarca(f), leer: () => f.text() });
     } catch (x) {
       if (!noExiste(x)) throw x;   // la borraron mientras se leía
     }

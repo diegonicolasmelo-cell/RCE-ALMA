@@ -8,7 +8,8 @@ import type { CarpetaHandle } from "./archivoLocal";
 import { leerClaveUnidad } from "./claveUnidad";
 import type { DatosUnidad } from "./datos";
 import { HojasApk, SIN_NOVEDAD } from "./hojasApk";
-import type { OpcionesBarrido, ResultadoBarrido, ResultadoCompletar } from "./hojasApk";
+import type { HojasRespaldadas, OpcionesBarrido, ResultadoBarrido, ResultadoCompletar, ResultadoVaciado } from "./hojasApk";
+import { aLaVista } from "./reguardar";
 
 /** Cada cuánto se reintenta aunque no llegue nada nuevo. No pregunta por RUN cada vez: eso tiene su propia espera. */
 const CADA_MS = 60_000;
@@ -33,11 +34,13 @@ export interface EstadoHojas extends Omit<ResultadoBarrido, "sinRehacer"> {
   completar(episodioId: string, run: string | null): Promise<ResultadoCompletar>;
   /** `queda`: la hoja equivocada que hay que borrar a mano. */
   corregir(episodioId: string): Promise<{ readonly ok: boolean; readonly queda: string | null }>;
+  /** null: sin carpeta o sin permiso. */
+  respaldar(): Promise<HojasRespaldadas | null>;
+  vaciar(resumen: HojasRespaldadas["resumen"]): Promise<ResultadoVaciado | null>;
 }
 
 type Foto = Pick<EstadoHojas, "carpeta" | "permiso" | "deRespaldo" | "faltan"> & ResultadoBarrido;
 const INICIAL: Foto = { carpeta: null, permiso: null, deRespaldo: false, faltan: 0, ...SIN_NOVEDAD };
-const aLaVista = (): boolean => document.visibilityState === "visible";
 
 /**
  * Copia de las hojas APK en la carpeta de ESTE PC (el PC de respaldo). Es el unico archivo: ya no hay copia en la nube.
@@ -139,7 +142,9 @@ export function useArchivoApkLocal(datos: DatosUnidad, identidadesLeidas: boolea
         setOcupado(false);
       }
     },
-    completar: (id, run) => conCarpeta((c) => hojas.completar(c, id, run), { ok: false, error: "NO_SE_PUDO" }),
-    corregir: (id) => conCarpeta((c) => hojas.corregir(c, id), { ok: false, queda: null })
+    completar: (id, run) => conCarpeta((c) => hojas.completar(c, id, run, ahora.current.identidades), { ok: false, error: "NO_SE_PUDO" }),
+    corregir: (id) => conCarpeta((c) => hojas.corregir(c, id), { ok: false, queda: null }),
+    respaldar: () => conCarpeta<HojasRespaldadas | null>((c) => hojas.respaldar(c), null),
+    vaciar: (resumen) => conCarpeta<ResultadoVaciado | null>((c) => hojas.vaciar(c, resumen), null)
   };
 }

@@ -397,16 +397,38 @@ async function principal() {
       await pc.reload();
       await abierta(pc, DOS);
       await pc.click('p:has-text("Última terminada a mano: UCI-06") button:text-is("El RUN estaba mal")');
+      await pc.click('[role=group][aria-label="El RUN estaba mal"] button:text-is("Sí, quitarla")');
       assert.match((await hojaDe("UCI-06", (x) => x.nombre.includes("FALTA RUN"))).html, /HOJA INCOMPLETA/);
-      const li = pc.locator('li[aria-label="Hoja sin RUN UCI-06"]');
+      assert.equal(await pc.locator('li[aria-label="Hoja sin RUN UCI-06"] button:has-text("documento extranjero")').count(), 0, "su episodio trae la huella de un RUT");
+      await subir("ep-egresado-once", "UCI-11", { pidRce: "pid-once", activo: false, ingresadoEn: "2026-12-01T15:00:00.000Z", egreso: { motivo: "ALTA", en: "2026-12-05T15:00:00.000Z" } }, "apk-once");
+      const li = pc.locator('li[aria-label="Hoja sin RUN UCI-11"]');
       await li.locator('button:text-is("No tiene RUN (documento extranjero)")').click();
       await foto(pc, "pc-extranjero");
       await li.locator('button:text-is("Sí, cerrar sin RUN")').click();
-      const h = await hojaDe("UCI-06", (x) => !x.nombre.includes("FALTA RUN"));
+      const h = await hojaDe("UCI-11", (x) => !x.nombre.includes("FALTA RUN"));
       assert.ok(h.nombre.includes("SIN RUN doc extranjero") && h.html.includes("Sin RUN (documento extranjero)"), h.nombre);
+      await pc.waitForSelector("text=Cerradas sin RUN, por documento extranjero (1)");
+      const seis = pc.locator('li[aria-label="Hoja sin RUN UCI-06"]');
+      await seis.locator("input").fill("16452891k");
+      await seis.locator('button:text-is("Revisar")').click();
+      await seis.locator('button:text-is("Sí, guardar en la hoja")').click();
+      await hojaDe("UCI-06", (x) => x.nombre === "APK UCI-06 16.452.891-K.html");
       await pc.waitForSelector('[aria-label="Avisos de las hojas APK"]', { state: "detached" });
       const s = (await post({ accion: "login", correo: UNO.correo, pin: UNO.clave })).sesion;
       assert.ok((await post({ accion: "leer", sesion: s })).episodios.every((e) => !e.apkArchivada), "ninguna hoja reguardó la ficha de un paciente");
+    });
+
+    await prueba("respaldo y vaciado: lo respaldado se borra; la hoja que cambió entremedio se queda y se dice", async () => {
+      await pc.click('button:text-is("Generar el respaldo de la carpeta")');
+      await pc.waitForSelector("text=Descargaste un respaldo con");
+      const s = (await post({ accion: "login", correo: DOS.correo, pin: DOS.clave })).sesion;
+      assert.equal((await post({ accion: "sincronizar", sesion: s, episodios: [], controles: [], eventos: [], apk: [{ ...apk("apk-cuatro-b", new Date().toISOString()), episodioId: "ep-cama-cuatro" }] })).ok, true);
+      await hasta(async () => { await volver(pc); return (await selladoEnElPc("ep-cama-cuatro")) === "apk-cuatro,apk-cuatro-b"; }, 30000, "la hoja de la cama 4 se actualiza");
+      await pc.click('button:text-is("Vaciar la carpeta de esas hojas")');
+      await pc.click('button:text-is("Sí, vaciar")');
+      await pc.waitForSelector('[aria-label="Resultado de vaciar la carpeta"]:has-text("Cambiaron después del respaldo y se conservan: «APK UCI-04 12.345.678-5»")');
+      await foto(pc, "pc-vaciado");
+      assert.deepEqual((await carpeta()).map((x) => x.nombre), ["APK UCI-04 12.345.678-5.html"]);
     });
 
     await prueba("cada cosa sube con la sesión de quien la firma: lo de otra persona espera, se avisa y sube al cambiar de persona", async () => {

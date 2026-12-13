@@ -58,6 +58,7 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `MOVIL_PRIMER_PIN` | `temporal` (por defecto: el primer PIN exige el PIN temporal de `manage.py movil_pin_temporal`) o `libre` (como hoy) |
 | `MOVIL_CODIGO_CORREO` | `1` = crear o recuperar la clave del celular con un código por correo; apagado por defecto; exige las cinco de abajo y, sin `MOVIL_SIN_LLAVE`, queda inactivo (ver «Código por correo») |
 | `MOVIL_SMTP_HOST`, `MOVIL_SMTP_PUERTO`, `MOVIL_SMTP_USUARIO`, `MOVIL_SMTP_CLAVE`, `MOVIL_CORREO_REMITENTE` | la casilla que envía los códigos; puerto 465 = SSL, cualquier otro = STARTTLS |
+| `MOVIL_CODIGO_TOPE_ORIGEN_HORA`, `MOVIL_CODIGO_TOPE_CORREO_HORA`, `MOVIL_CODIGO_TOPE_CORREO_DIA`, `MOVIL_CODIGO_TOPE_TOTAL_DIA` | topes de los códigos; vacíos = 1000, 3, 6 y 1000 |
 
 ## Cuentas de coordinación (etapa 2, Tarea 4)
 Administrar se hace solo en `/coordinacion/` (diferencia 8), con una cuenta de Django que tenga el permiso
@@ -2347,23 +2348,35 @@ reemplaza al PIN temporal para crear o recuperar la clave. El PIN temporal sigue
 
 - **Pedir** (`pedirCodigo {correo}`): nunca mira la dotación, así que no hay nada que medir. Cuenta los topes, deja un pedido y
   responde `{ok:true}` exista o no. Solo rechaza por la forma (`CORREO_INVALIDO`). Topes: por correo, uno por minuto, tres por
-  hora y seis por día (pasado el tope, la misma respuesta y no se encola); por origen, 100 por hora (`OCUPADO_REINTENTAR`).
+  hora y seis por día (pasado el tope, la misma respuesta y no se encola); por origen, 1000 por hora (`OCUPADO_REINTENTAR`): todo
+  el hospital sale por una IP. Se cambian en el `.env` (`MOVIL_CODIGO_TOPE_*`).
 - **Enviar** (`kaptus_minuto`, aunque falle el censo): toma cada fila con un `UPDATE` condicional, guarda el hash del código,
   confirma y recién envía. Un correo ajeno a la dotación se borra. Una conexión por tanda, 10 s de espera, 20 correos y
-  40 s por minuto, 300 envíos al día. Si falla, hasta 3 intentos en 10 minutos, cada uno con código nuevo.
+  40 s por minuto, 1000 pedidos atendidos al día (los reintentos no cuentan). Si falla, hasta 3 intentos en 10 minutos, cada uno con
+  código nuevo. Si el servidor de correo corta (421), la tanda termina sin gastarle un intento a la persona siguiente.
 - **Usar** (`definirConCodigo {correo, codigo, pinNuevo}`): dura 30 minutos, 5 intentos, vale solo el último. El intento se
   descuenta antes de verificar. Todo rechazo es `CODIGO_INCORRECTO` con los mismos hash y consultas. Guarda la clave, borra
   bloqueo, fallos y PIN temporal, y cierra **todas** las sesiones y pases. No abre sesión: la app entra después con `login`.
 - Pedir no cambia nada. Errar el código no suma al bloqueo de la clave: tiene su propio tope por origen. Emitir un PIN temporal o
   cambiar la clave anula los códigos vivos y los pedidos en espera.
 - **Qué queda escrito:** el código, en ninguna parte (solo su hash con la pimienta). En `cron.log`, conteos y tipos de error. En
-  `MOVIL_AUDITORIA`, `codigo_enviado`, `codigo_no_enviado`, `codigo_fallido` (sin usuario si el correo no es de la unidad) y
+  `MOVIL_AUDITORIA`, `codigo_enviado`, `codigo_no_enviado`, `codigo_fallido` (lo escribe el cron, junto: cada
+  15 minutos, una fila por persona y una sola, sin dirección, por todos los correos ajenos; también si ya se apagó) y
   `pin_definido` con detalle «codigo». Los pedidos se borran a las 24 h. `kaptus_noche` avisa por stderr si alguno no salió.
 - **En la app** (`PrimeraVez.tsx`): al abrir pregunta con `pedirCodigo` sin correo; solo `CORREO_INVALIDO` muestra los pasos
   nuevos. Con otra respuesta, o sin respuesta en 3 s, queda el formulario del PIN. El celular recuerda 30 minutos el correo
-  y el paso (nunca el código), porque al ir a mirar el correo el teléfono puede cerrar la app; el PC no recuerda nada.
+  y el paso (nunca el código), porque al ir a mirar el correo el teléfono puede cerrar la app; lo borra al entrar por cualquier
+  medio y al vencer. El PC no recuerda nada.
 - `manage.py movil_correos_revisar` cuenta los correos de la dotación a los que no les llegaría (solo conteos; `--filas`, además
   los números de fila).
+
+- **Nadie queda adentro con la clave anterior** (rige con o sin códigos): `login` verifica el hash y, al abrir la sesión y el pase,
+  vuelve a mirar la clave con la fila bloqueada, en la misma transacción. Si en medio cambió (código, PIN temporal o
+  `definirPin`) o la cuenta se bloqueó, responde `PIN_INCORRECTO`. Si la base está ocupada (1213, 1205), `OCUPADO_REINTENTAR`:
+  nunca «ok» sin la sesión guardada. Pruebas con hilos: `movil/pruebas/test_clave_cambiada_al_entrar.py`
+  (cuatro solo corren en MariaDB o SQLite en archivo).
+- La pantalla dice siempre que hay un máximo de códigos por hora y por día. No dice cuándo se llegó: el servidor delataría que a
+  ese correo ya se le pidieron códigos, y eso solo le pasa a quien es de la unidad.
 
 **Riesgos aceptados.** Quien controla el correo de una persona controla su clave: por eso usar el código cierra todo y queda
 auditado. Con el correo de alguien, un tercero puede gastarle los seis pedidos del día o los cinco intentos del código vigente:

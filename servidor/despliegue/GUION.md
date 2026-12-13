@@ -1399,6 +1399,8 @@ construido y apagado.** Mientras no se encienda, sigue el PIN temporal.
    SPF o DKIM alineados, los correos **se rechazan** sin aviso.
 3. En el `.env`, sin encender todavía: `MOVIL_SMTP_HOST` (el nombre que figura en el certificado del servidor de correo, no
    `localhost`), `MOVIL_SMTP_PUERTO` (465 o 587), `MOVIL_SMTP_USUARIO`, `MOVIL_SMTP_CLAVE` y `MOVIL_CORREO_REMITENTE` (la misma casilla).
+4. Ver en DirectAdmin cuántos correos por día deja enviar el plan. Si son menos de 1000, poner ese número (menos un margen) en
+   `MOVIL_CODIGO_TOPE_TOTAL_DIA`. 80 personas pueden gastar hasta 480 en un día.
 
 Comprobar el DNS y los correos de la dotación — agente. El segundo comando muestra solo conteos; lo que no esté en cero se
 corrige en la dotación antes de encender (con `--filas` dice en qué filas):

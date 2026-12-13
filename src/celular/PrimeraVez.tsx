@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { KeyRound, Lock, Mail } from "lucide-react";
 import { useServicios } from "../app/contexto";
-import { borrarMeta, guardarMeta, leerMeta } from "../datos/db";
+import { leerPedido, olvidarPedido, recordarPedido } from "./codigoPedido";
 import {
-  CLAVE_CODIGO_PEDIDO, CODIGO_SONDA_MS, LARGO_MINIMO_CLAVE, codigoEscrito, correoEscrito, esperaOtroCodigo, pasoInicial,
-  pedidoVigente, revisarCodigo, revisarPrimeraVez, textoErrorCodigo, textoErrorPrimeraVez
+  CODIGO_SONDA_MS, LARGO_MINIMO_CLAVE, codigoEscrito, correoEscrito, esperaOtroCodigo, pasoInicial,
+  revisarCodigo, revisarPrimeraVez, textoErrorCodigo, textoErrorPrimeraVez
 } from "./ingreso";
-import type { CodigoPedido, PasoPrimeraVez } from "./ingreso";
+import type { PasoPrimeraVez } from "./ingreso";
 
 const CAMPO = { textAlign: "left", fontFamily: "var(--font-ui)" } as const;
 
@@ -41,8 +41,7 @@ export function PrimeraVez({ correoInicial, pc = false, onLista, onVolver }: {
   useEffect(() => {
     let vivo = true;
     void (async () => {
-      const recordado = pc ? null : await leerMeta<CodigoPedido>(db, CLAVE_CODIGO_PEDIDO).catch(() => undefined);
-      const pedido = pedidoVigente(recordado, api.destino(), correoInicial);
+      const pedido = pc ? null : await leerPedido(db, api.destino(), correoInicial).catch(() => null);
       const respuesta = await Promise.race([
         api.pedirCodigo("").then((r) => r.error ?? null, () => null),
         new Promise<null>((ok) => setTimeout(() => ok(null), CODIGO_SONDA_MS))
@@ -74,7 +73,7 @@ export function PrimeraVez({ correoInicial, pc = false, onLista, onVolver }: {
     setPedidoEn(en);
     setCodigo("");
     // Al ir a mirar el correo el teléfono puede cerrar la app: al volver, sigue en el paso del código.
-    if (!pc) await guardarMeta(db, CLAVE_CODIGO_PEDIDO, { correo: limpio, en, destino } satisfies CodigoPedido).catch(() => undefined);
+    if (!pc) await recordarPedido(db, { correo: limpio, en, destino }).catch(() => undefined);
     irA("codigo");
   };
 
@@ -91,7 +90,7 @@ export function PrimeraVez({ correoInicial, pc = false, onLista, onVolver }: {
       setCargando(false);
       return setError((conCodigo ? textoErrorCodigo : textoErrorPrimeraVez)(r.error ?? "ERROR_DESCONOCIDO"));
     }
-    await borrarMeta(db, CLAVE_CODIGO_PEDIDO).catch(() => undefined);
+    await olvidarPedido(db).catch(() => undefined);
     await onLista(limpio, nueva, destino);
   };
 
@@ -151,6 +150,8 @@ export function PrimeraVez({ correoInicial, pc = false, onLista, onVolver }: {
         {aviso}
         {botonGuardar}
         <OtroCodigo en={pedidoEn} cargando={cargando} onPedir={() => void pedir()} />
+        {/* El servidor no avisa que se llegó al tope: sería decir que a ese correo ya se le pidieron códigos. */}
+        <p className="small muted" style={{ margin: 0 }}>Hay un máximo de códigos por hora y por día: si ya pediste varios y no llega otro, pide un PIN a Coordinación.</p>
         <button type="button" className="btn" disabled={cargando} onClick={() => irA("pin", "codigo")}>No me llegó: pedir un PIN a Coordinación</button>
         <button type="button" className="btn" disabled={cargando} onClick={onVolver}>Volver</button>
       </form>

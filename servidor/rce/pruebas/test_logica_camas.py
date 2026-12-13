@@ -106,7 +106,7 @@ def test_ingresar_paciente_como_kaptus():
     cache = json.loads(c["TIMELINE_JSON"])
     assert list(cache[0]) == ["ID_HITO", "ID_CAMA", "PATIENT_ID", "FECHA", "TURNO", "TIPO", "TEXTO", "AUTOR",
                               "AUTOR_EMAIL", "TIMESTAMP", "DATOS_JSON"]
-    otra = camas.ingresar_paciente({"idCama": "4", "nombre": "X Y", "firmaKine": "APF"}, ahora=AHORA)
+    otra = camas.ingresar_paciente({"idCama": "4", "nombre": "X Y", "firmaKine": "APF", "codHospital": "CP-INV-4"}, ahora=AHORA)
     assert otra == {"ok": False, "error": "La cama 4 ya está ocupada.", "codigo": "VALIDACION"}
 
 
@@ -117,10 +117,11 @@ def test_ingresar_valida_y_hora_futura_es_de_ayer():
         "ok": False, "codigo": "VALIDACION",
         "error": "Validación: Falta nombre del paciente; Falta firma del kinesiólogo; Edad fuera de rango (15-110): 12"}
     r = camas.ingresar_paciente({"idCama": "6", "nombre": "Sin nombre · cama 6", "firmaKine": "KAPTUS",
-                                 "horaIngreso": "23:00"}, {"firma": "KAPTUS"}, ahora=AHORA)
+                                 "horaIngreso": "23:00", "codHospital": "CP-INV-6"}, {"firma": "KAPTUS"}, ahora=AHORA)
     assert r["ok"] and cama(6)["TS_INGRESO"] == "2026-06-30 23:00" and cama(6)["VIA_AEREA"] == "Natural"
     assert "PESO_IDEAL_KG" not in cama(6) and cama(6)["MODO"] == "Sin soporte"
-    assert camas.ingresar_paciente({"idCama": "99", "nombre": "A", "firmaKine": "F"}, ahora=AHORA)["codigo"] == \
+    assert camas.ingresar_paciente({"idCama": "99", "nombre": "A", "firmaKine": "F",
+                                   "codHospital": "CP-INV-9"}, ahora=AHORA)["codigo"] == \
         "NO_ENCONTRADO"
 
 
@@ -233,7 +234,7 @@ def test_ingreso_con_fecha_y_hora_exactas_y_marca_del_celular():
     repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "4", {"ULT_PIM": "-40", "AET_ACTIVA": True, "VA_PREV_DIAS": 3,
                                                       "CORRECCIONES_JSON": '[{"c":"FECHA_INGRESO","f":"KU1"}]'})
     base = {"nombre": "Paciente Ficticio Nuevo", "firmaKine": "APF", "viaAerea": "TOT", "soporte": "VM",
-            "fechaIngreso": "2026-06-29", "horaIngreso": "08:00"}
+            "fechaIngreso": "2026-06-29", "horaIngreso": "08:00", "codHospital": "CP-INV-4"}
     assert camas.ingresar_paciente({**base, "idCama": "4", "origen": "CELULAR"}, ahora=AHORA)["ok"]
     c4 = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "4")
     assert (c4["TS_INGRESO"], c4["TS_INICIO_VA"], c4["TS_INICIO_SOPORTE"]) == ("2026-06-29 08:00",) * 3

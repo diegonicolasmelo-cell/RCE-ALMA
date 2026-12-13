@@ -29,8 +29,8 @@ def _rechazo(r, texto):
 def test_pestana_vieja_con_p1_tras_alta_e_ingreso_de_p2_no_pisa_a_p2(pedir, sesion, unidad):
     assert pedir("EVAL_REGISTRAR", {"idCama": "1", "escala": "MRC", "total": 40, "firma": "KU1"}, token=sesion)["ok"]
     assert pedir("DAR_ALTA", {"idCama": "1", "motivoEgreso": "Alta"}, token=sesion)["ok"]
-    assert pedir("INGRESAR_PACIENTE", {"idCama": "1", "nombre": "Segunda Paciente Inventada", "firmaKine": "KU1"},
-                 token=sesion)["ok"]
+    assert pedir("INGRESAR_PACIENTE", {"idCama": "1", "nombre": "Segunda Paciente Inventada", "firmaKine": "KU1",
+                                     "codHospital": "CP-INV-2"}, token=sesion)["ok"]
     p2 = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "1")["PATIENT_ID"]
     assert p2 and p2 != A
     assert pedir("EVAL_REGISTRAR", {"idCama": "1", "escala": "MRC", "total": 55, "firma": "KU1"}, token=sesion)["ok"]

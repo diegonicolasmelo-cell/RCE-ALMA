@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useServicios } from "../app/contexto";
 import { useConsulta, useOnline } from "../app/hooks";
 import { useApp } from "../app/store";
@@ -12,10 +11,12 @@ import { useIdentidadesEnMemoria } from "./identidades";
 import { PanelClave } from "./PanelClave";
 import { PanelLlave } from "./PanelLlave";
 import { PanelRespaldo } from "./PanelRespaldo";
-import { archivoLocalSoportado, elegirCarpeta, leerCarpeta, pedirPermiso, permisoConcedido } from "./archivoLocal";
+import { archivoLocalSoportado } from "./archivoLocal";
+import type { EstadoHojas } from "./apkDocumento";
+import { HojasSinRun } from "./HojasSinRun";
 
 /** Estado de la sincronizacion y de la identidad en este equipo. */
-export function Estado({ datos }: { datos: DatosUnidad }) {
+export function Estado({ datos, hojas }: { datos: DatosUnidad; hojas: EstadoHojas }) {
   const { sync, db, config, local, tokenEstacion } = useServicios();
   const avisar = useApp((s) => s.avisar);
   const online = useOnline();
@@ -24,18 +25,13 @@ export function Estado({ datos }: { datos: DatosUnidad }) {
   const bloqueadas = useConsulta(() => sync.bloqueadas(), [sync], []);
   const ultima = useConsulta(() => leerMeta<number>(db, "ultimaSubida"), [db], undefined);
 
-  const carpeta = useConsulta(() => leerCarpeta(db), [db], undefined);
-  const [permiso, setPermiso] = useState<boolean | null>(null);
-  const comprobar = async (): Promise<void> => setPermiso(carpeta ? await permisoConcedido(carpeta) : null);
+  const { carpeta, permiso } = hojas;
   const elegir = async (): Promise<void> => {
-    const h = await elegirCarpeta(db);
-    if (h) {
-      setPermiso(true);
-      avisar(`Las hojas APK se copiarán en la carpeta «${h.name}» de este equipo.`);
-    }
+    const nombre = await hojas.elegir();
+    if (nombre !== null) avisar(`Las hojas APK se copiarán en la carpeta «${nombre}» de este equipo.`);
   };
-  const reautorizar = async (): Promise<void> => {
-    if (carpeta) setPermiso(await pedirPermiso(carpeta));
+  const rehacer = async (): Promise<void> => {
+    avisar((await hojas.rehacer()) ? "Hojas APK revisadas." : "No se pudo leer la carpeta. Revisa que siga en su lugar y el permiso.");
   };
 
   const sincronizar = async (): Promise<void> => {
@@ -79,25 +75,34 @@ export function Estado({ datos }: { datos: DatosUnidad }) {
 
       <PanelClave datos={datos} />
 
-      <div className="card stack">
+      <div className="card stack" id="hojas-apk">
         <h2>Copia local de las hojas APK</h2>
         {!archivoLocalSoportado() ? (
           <Aviso tipo="warn" pequeno>Este navegador no permite guardar en una carpeta. Usa Chrome o Edge en el PC que hará de respaldo.</Aviso>
         ) : (
           <>
             <div className="row">
-              <Pildora tipo={carpeta ? "good" : ""}>{carpeta ? `Carpeta: ${carpeta.name}` : "Sin carpeta elegida"}</Pildora>
-              {carpeta && permiso === false && <Pildora tipo="warn">Falta confirmar el permiso</Pildora>}
+              <Pildora tipo={carpeta !== null ? "good" : ""}>{carpeta !== null ? `Carpeta: ${carpeta}` : "Sin carpeta elegida"}</Pildora>
+              {carpeta !== null && permiso === false && <Pildora tipo="warn">Falta confirmar el permiso</Pildora>}
+              {hojas.sinRun.length > 0 && <Pildora tipo="warn">{hojas.sinRun.length} sin RUN</Pildora>}
+              {hojas.errores.length > 0 && <Pildora tipo="crit">{hojas.errores.length} con error al guardar</Pildora>}
             </div>
             <div className="row">
-              <button type="button" className="btn" onClick={() => void elegir()}>{carpeta ? "Cambiar carpeta" : "Elegir carpeta"}</button>
-              {carpeta && <button type="button" className="btn" onClick={() => void reautorizar()}>Confirmar permiso</button>}
-              {carpeta && <button type="button" className="btn sm" onClick={() => void comprobar()}>Comprobar</button>}
+              <button type="button" className="btn" onClick={() => void elegir()}>{carpeta !== null ? "Cambiar carpeta" : "Elegir carpeta"}</button>
+              {carpeta !== null && <button type="button" className="btn" onClick={() => void hojas.confirmarPermiso()}>Confirmar permiso</button>}
+              {carpeta !== null && <button type="button" className="btn sm" onClick={() => void hojas.revisar()}>Comprobar</button>}
+              {carpeta !== null && permiso && !local && <button type="button" className="btn" disabled={hojas.ocupado} onClick={() => void rehacer()}>Rehacer hojas faltantes</button>}
             </div>
+            {!local && carpeta === null && !hojas.deRespaldo && hojas.faltan > 0 && (
+              <p className="small ink2">
+                Este PC no es el de respaldo, así que no guarda hojas. {hojas.faltan === 1 ? "Hay 1 paciente con pautas firmadas" : `Hay ${hojas.faltan} pacientes con pautas firmadas`} cuya hoja todavía no confirma ningún PC. Si este es el que debe guardarlas, elige la carpeta.
+              </p>
+            )}
+            <HojasSinRun hojas={hojas} />
           </>
         )}
         <p className="small muted">
-          Se elige en el PC que queda siempre encendido. Mientras la estación esté abierta ahí, cada firma de APK actualiza el archivo del paciente en esa carpeta. Es la ÚNICA copia: ya no hay copia en la nube. Si el PC estuvo cerrado, se pone al día al abrir. Si el navegador se reinicia, puede pedir confirmar el permiso con un clic. La carpeta contiene RUN: debe estar en un disco protegido; para sacar las hojas del PC usa el respaldo cifrado de abajo.
+          Se elige en el PC que queda siempre encendido. Mientras la estación esté abierta ahí, cada firma de APK actualiza el archivo del paciente en esa carpeta. El RUN lo toma del RCE mientras el paciente está en cama; si no lo tiene, la hoja queda rotulada «FALTA RUN» y no cuenta como guardada hasta completarse. Es la ÚNICA copia: ya no hay copia en la nube. Si el PC estuvo cerrado, se pone al día al abrir. Si el navegador se reinicia, puede pedir confirmar el permiso con un clic. La carpeta contiene RUN: debe estar en un disco protegido; para sacar las hojas del PC usa el respaldo cifrado de abajo.
         </p>
       </div>
 

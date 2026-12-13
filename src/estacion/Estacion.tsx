@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Logo } from "../app/Logo";
 import { useServicios } from "../app/contexto";
 import { descifrarIdentidad, huellaPersona, soloEpisodios } from "@core/index";
+import { AvisoHojas } from "./AvisoHojas";
 import { useArchivoApkLocal } from "./apkDocumento";
 import { useClaveUnidad } from "./claveUnidad";
 import { useIdentidadesEnMemoria } from "./identidades";
@@ -11,11 +12,12 @@ import { Estado } from "./Estado";
 
 /**
  * Trae las referencias cifradas, las descifra con la clave de este PC y las refresca
- * cada minuto, solo en memoria. Sin la clave, no se ve ningun nombre.
+ * cada minuto, solo en memoria. Sin la clave, no se ve ningun nombre. Devuelve si la primera lectura ya termino (bien o mal).
  */
-function useIdentidades(): void {
+function useIdentidades(): boolean {
   const { api, db, local, repo, tokenEstacion } = useServicios();
   const clave = useClaveUnidad();
+  const [leidas, setLeidas] = useState(false);
   useEffect(() => {
     // En modo local la tabla ya esta sembrada y la API local no guarda nada: no se pisa.
     if (local || !tokenEstacion || !clave) return;
@@ -34,10 +36,11 @@ function useIdentidades(): void {
         await repo.guardarEpisodio({ ...ep, huellaPersona: await huellaPersona(clave, i.rut) });
       }
     };
-    void traer();
+    void traer().catch(() => undefined).finally(() => setLeidas(true));
     const t = setInterval(() => void traer(), 60_000);
     return () => clearInterval(t);
   }, [api, db, repo, local, tokenEstacion, clave]);
+  return leidas;
 }
 
 /**
@@ -49,8 +52,8 @@ function useIdentidades(): void {
 export function Estacion() {
   const { local } = useServicios();
   const datos = useDatosUnidad();
-  useIdentidades();
-  useArchivoApkLocal(datos.episodios, datos.pendientesPurga, datos.apks, datos.identidades);
+  const identidadesLeidas = useIdentidades();
+  const hojas = useArchivoApkLocal(datos, identidadesLeidas);
   usePurgasPendientes(datos.pendientesPurga, datos.apks);
 
   return (
@@ -68,7 +71,8 @@ export function Estacion() {
         )}
       </div>
       <main>
-        <Estado datos={datos} />
+        <AvisoHojas hojas={hojas} />
+        <Estado datos={datos} hojas={hojas} />
       </main>
     </div>
   );

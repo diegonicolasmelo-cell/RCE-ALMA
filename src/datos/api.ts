@@ -124,6 +124,12 @@ export interface ClienteApi {
   /** 9-dic-2026: un error del celular (p. ej. al guardar) queda en la auditoría. Solo un código corto, nunca datos clínicos. */
   reportarError(correo: string, detalle: string): Promise<Resultado<object>>;
   definirPin(correo: string, pinActual: string, pinNuevo: string): Promise<{ ok: boolean; error?: string }>;
+  /**
+   * Código de un solo uso por correo (MOVIL_CODIGO_CORREO de Django). Apagado, o si no se le habla a Django, responde
+   * ACCION_DESCONOCIDA; al Apps Script no le sale ninguna petición. Nunca dice si el correo es de la unidad.
+   */
+  pedirCodigo(correo: string): Promise<{ ok: boolean; error?: string }>;
+  definirConCodigo(correo: string, codigo: string, pinNuevo: string): Promise<{ ok: boolean; error?: string }>;
   /** La dotacion de la hoja «usuarios» (correo, nombre, turno, rol), sin claves. */
   leerDotacion(): Promise<Resultado<{ dotacion: readonly unknown[] }>>;
   sincronizar(lote: LoteSync): Promise<RespuestaSync>;
@@ -190,6 +196,8 @@ type Obj = Record<string, unknown>;
 export const FALTA_ENLACE = "FALTA_ENLACE";
 /** `servidor.json` cambio de servidor mientras se respondia: ese ingreso era del anterior y no vale aqui. */
 export const SERVIDOR_CAMBIO = "SERVIDOR_CAMBIO";
+/** Van sin la sesion: son para entrar. */
+const SIN_SESION: readonly unknown[] = ["login", "definirPin", "pedirCodigo", "definirConCodigo"];
 const rechazaLlave = (r: Obj): boolean => r["error"] === "PUERTA_CERRADA" || r["error"] === "TOKEN_INVALIDO";
 
 /**
@@ -360,7 +368,7 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     return sesion && x["token"] === llave.token ? { ...x, sesion } : x;
   };
   const post = async (cuerpo: Obj): Promise<Obj> =>
-    vigilar(await t.post(cuerpo["accion"] === "login" || cuerpo["accion"] === "definirPin" ? cuerpo : conSesion(cuerpo)));
+    vigilar(await t.post(SIN_SESION.includes(cuerpo["accion"]) ? cuerpo : conSesion(cuerpo)));
   const get = async (params: Record<string, string>): Promise<Obj> => {
     const aqui = destino();
     const enviados = conSesion(params);
@@ -373,6 +381,14 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
       cfg.alRechazarSesion?.();
     }
     return r;
+  };
+
+  /** Una acción que solo existe en Django. */
+  const soloDjango = async (cuerpo: Obj): Promise<{ ok: boolean; error?: string }> => {
+    const aqui = destino();
+    if (!aqui || !cfg.admiteSinLlave?.(aqui)) return { ok: false, error: "ACCION_DESCONOCIDA" };
+    const r = await post({ ...llave, ...cuerpo });
+    return r["ok"] === true ? { ok: true } : { ok: false, error: errorDe(r) };
   };
 
   return {
@@ -431,6 +447,9 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
       const r = await post({ ...llave, accion: "definirPin", correo, pinActual, pinNuevo });
       return r["ok"] === true ? { ok: true } : { ok: false, error: errorDe(r) };
     },
+
+    pedirCodigo: (correo) => soloDjango({ accion: "pedirCodigo", correo }),
+    definirConCodigo: (correo, codigo, pinNuevo) => soloDjango({ accion: "definirConCodigo", correo, codigo, pinNuevo }),
 
     async leerDotacion() {
       const r = await get({ ...llave, recurso: "dotacion" });
@@ -675,6 +694,12 @@ export function crearApiLocal(): ClienteApi {
     },
     async definirPin() {
       return { ok: true };
+    },
+    async pedirCodigo() {
+      return { ok: false, error: "ACCION_DESCONOCIDA" };
+    },
+    async definirConCodigo() {
+      return { ok: false, error: "ACCION_DESCONOCIDA" };
     },
     async leerDotacion() {
       return { ok: true, dotacion: DOTACION_DEMO };

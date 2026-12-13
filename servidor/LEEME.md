@@ -56,6 +56,8 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `RCE_ESPEJO` | `1` = cada escritura de una hoja del RCE deja su tarea para copiarla a la planilla (`manage.py rce_espejo`); apagado por defecto |
 | `RCE_ESPEJO_PLANILLA_ID`, `RCE_ESPEJO_CREDENCIAL` | la planilla que escribe el espejo y la ruta de su credencial de edición (600, fuera del código); distintas de las del lector |
 | `MOVIL_PRIMER_PIN` | `temporal` (por defecto: el primer PIN exige el PIN temporal de `manage.py movil_pin_temporal`) o `libre` (como hoy) |
+| `MOVIL_CODIGO_CORREO` | `1` = crear o recuperar la clave del celular con un código por correo; apagado por defecto; exige las cinco de abajo y, sin `MOVIL_SIN_LLAVE`, queda inactivo (ver «Código por correo») |
+| `MOVIL_SMTP_HOST`, `MOVIL_SMTP_PUERTO`, `MOVIL_SMTP_USUARIO`, `MOVIL_SMTP_CLAVE`, `MOVIL_CORREO_REMITENTE` | la casilla que envía los códigos; puerto 465 = SSL, cualquier otro = STARTTLS |
 
 ## Cuentas de coordinación (etapa 2, Tarea 4)
 Administrar se hace solo en `/coordinacion/` (diferencia 8), con una cuenta de Django que tenga el permiso
@@ -525,7 +527,7 @@ cd servidor
 
 ### Variables nuevas
 Solo los nombres (los valores los carga quien despliega; ver la tabla de variables y `.env.example`):
-`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`, `MOVIL_SIN_LLAVE`. Usa además las que ya
+`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`, `MOVIL_SIN_LLAVE`, `MOVIL_CODIGO_CORREO`, `MOVIL_SMTP_*`, `MOVIL_CORREO_REMITENTE`. Usa además las que ya
 existían: `DATABASE_RCE_URL`, `KAPTUS_ORIGENES`, `KAPTUS_IP_CABECERA`. `RCE_KINE_DIR` es solo del oráculo.
 
 ### Registro de accesos (diseño 6.3)
@@ -713,6 +715,9 @@ de `paridad/movil/diferencias.json` citan estos números.
 36. Con la sesión exigida, `cerrarSesion` borra la sesión que se presenta, y solo esa, y `leerReferencia` entrega por
     POST, con la llave de estación, lo mismo que `?recurso=referencia`, para que esa llave no quede en la URL; sin el
     ajuste ninguna hace nada: ACCION_DESCONOCIDA, o TOKEN_INVALIDO si `leerReferencia` llega con la llave de la app.
+37. Con MOVIL_CODIGO_CORREO=1 (apagado por defecto; además exige MOVIL_SIN_LLAVE) `pedirCodigo` y `definirConCodigo`
+    dejan crear o recuperar la clave con un código de un solo uso que llega al correo de la dotación; ninguna dice si el
+    correo existe. Sin el ajuste responden ACCION_DESCONOCIDA, como en Diego.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
@@ -2215,8 +2220,7 @@ el enlace `#config?u=…&a=…`. Contra el Apps Script el enlace sigue siendo ob
 - Un teléfono ya enlazado sigue entrando: a Django le habla primero sin la llave (es la de Google) y solo si la exige, porque
   el modo está apagado, repite con ella. Así el corte no obliga a que `MOVIL_LLAVE_HASH` sea la de hoy ni a repartir enlaces.
 - La dotación se pide después de entrar. «Es mi primera vez» pide correo, PIN temporal de Coordinación y la contraseña
-  nueva dos veces; sirve también para una contraseña olvidada. El código por correo iría en el lugar del PIN temporal
-  (anotado en `PrimeraVez.tsx`; no está programado).
+  nueva dos veces; «Olvidé mi contraseña» abre la misma pantalla. Con «Código por correo» encendido, la prueba es el código.
 - Si el servidor rechaza la sesión en una lectura, el ingreso aparece **encima** de lo abierto: la misma persona entra y
   sigue donde estaba; los borradores y la cola no se tocan. Sin señal no se saca a nadie, y un código PCR en curso no se
   interrumpe.
@@ -2236,6 +2240,39 @@ También puede agotar el tope por correo (10 fallos en 15 min) desde cualquier r
 - quien ya entró no se ve afectado: el bloqueo no cierra sesiones, así que solo pega al entrar (una vez por turno);
 - `login_fallido`, `login_bloqueado`, `pin_fallido` y `pin_bloqueado` en `MOVIL_AUDITORIA` dejan ver el ataque;
 - la vuelta atrás: `servidor.json` a «enlace» y `MOVIL_SIN_LLAVE` apagado.
+
+#### Código por correo (`MOVIL_CODIGO_CORREO`)
+Aprobado por Manuel el 13-dic-2026; **apagado**. Un código de 8 números, de un solo uso, que llega al correo de la dotación y
+reemplaza al PIN temporal para crear o recuperar la clave. El PIN temporal sigue sirviendo. Código: `movil/codigo.py`,
+`movil/correo.py`; tabla `movil.CodigoCorreo` (base default, migración `0005`); pruebas: `movil/pruebas/test_codigo_correo.py`.
+
+- **Pedir** (`pedirCodigo {correo}`): nunca mira la dotación, así que no hay nada que medir. Cuenta los topes, deja un pedido y
+  responde `{ok:true}` exista o no. Solo rechaza por la forma (`CORREO_INVALIDO`). Topes: por correo, uno por minuto, tres por
+  hora y seis por día (pasado el tope, la misma respuesta y no se encola); por origen, 100 por hora (`OCUPADO_REINTENTAR`).
+- **Enviar** (`kaptus_minuto`, aunque falle el censo): toma cada fila con un `UPDATE` condicional, guarda el hash del código,
+  confirma y recién envía. Un correo ajeno a la dotación se borra. Una conexión por tanda, 10 s de espera, 20 correos y
+  40 s por minuto, 300 envíos al día. Si falla, hasta 3 intentos en 10 minutos, cada uno con código nuevo.
+- **Usar** (`definirConCodigo {correo, codigo, pinNuevo}`): dura 30 minutos, 5 intentos, vale solo el último. El intento se
+  descuenta antes de verificar. Todo rechazo es `CODIGO_INCORRECTO` con los mismos hash y consultas. Guarda la clave, borra
+  bloqueo, fallos y PIN temporal, y cierra **todas** las sesiones y pases. No abre sesión: la app entra después con `login`.
+- Pedir no cambia nada. Errar el código no suma al bloqueo de la clave: tiene su propio tope por origen. Emitir un PIN temporal o
+  cambiar la clave anula los códigos vivos y los pedidos en espera.
+- **Qué queda escrito:** el código, en ninguna parte (solo su hash con la pimienta). En `cron.log`, conteos y tipos de error. En
+  `MOVIL_AUDITORIA`, `codigo_enviado`, `codigo_no_enviado`, `codigo_fallido` (sin usuario si el correo no es de la unidad) y
+  `pin_definido` con detalle «codigo». Los pedidos se borran a las 24 h. `kaptus_noche` avisa por stderr si alguno no salió.
+- **En la app** (`PrimeraVez.tsx`): al abrir pregunta con `pedirCodigo` sin correo; solo `CORREO_INVALIDO` muestra los pasos
+  nuevos. Con otra respuesta, o sin respuesta en 3 s, queda el formulario del PIN. El celular recuerda 30 minutos el correo
+  y el paso (nunca el código), porque al ir a mirar el correo el teléfono puede cerrar la app; el PC no recuerda nada.
+- `manage.py movil_correos_revisar` cuenta los correos de la dotación a los que no les llegaría (solo conteos; `--filas`, además
+  los números de fila).
+
+**Riesgos aceptados.** Quien controla el correo de una persona controla su clave: por eso usar el código cierra todo y queda
+auditado. Con el correo de alguien, un tercero puede gastarle los seis pedidos del día o los cinco intentos del código vigente:
+queda el PIN temporal. Si el proceso muere justo después de enviar, puede llegar un segundo correo: vale el último.
+
+**Decisiones tomadas sin preguntar:** solo cuentan para el tope por correo los pedidos aceptados (insistir no alarga la espera);
+la pregunta inicial de la app no gasta cupo; solo se aceptan correos ASCII (en MariaDB «josé@» calzaría con «jose@»); el asunto
+no lleva el código, porque se ve en la pantalla bloqueada; una fila tomada hace más de 3 minutos es de un cron que murió y se retoma.
 
 **Con la sesión exigida, quién firma y quién sube** (`movil/ingreso.py::marcar_quien_sube`, `src/datos/sync.ts`):
 - Controles, eventos, APK y `paraRce` siguen siendo de quien los firma: uno de otra persona, o sin autor, se rechaza.
@@ -2307,7 +2344,8 @@ pese a un `OCUPADO_REINTENTAR`; un `servidor.json` con otro dominio que se ignor
 
 `npm run e2e:django` corre después `e2e/ingreso-sin-enlace.cjs` (`MOVIL_SIN_LLAVE=1`, `MOVIL_EXIGIR_SESION` apagado): conectar
 → ingreso → «Es mi primera vez» con un PIN temporal de verdad → sesión cerrada por el servidor con un ingreso a medio
-escribir → vuelta a «enlace» → un teléfono enlazado con una llave que Django no conoce. Y al final `e2e/estacion-con-sesion.cjs`:
+escribir → vuelta a «enlace» → un teléfono enlazado con una llave que Django no conoce → con otro `movil_ensayo` y
+`MOVIL_CODIGO_CORREO=1`, el código por correo (simulado: se imprime, no se envía) en el celular y en el PC. Y al final `e2e/estacion-con-sesion.cjs`:
 PC de estación y celular a la vez (ingreso y APK del celular → carpeta del PC → constancia de vuelta en el celular), sesión
 cerrada y vencida (SIGUSR1 adelanta el reloj del servidor de ensayo), cambio de persona, dos pestañas, reloj del equipo
 adelantado, y un PC conectado a Apps Script que pasa a Django y vuelve.

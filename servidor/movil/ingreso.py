@@ -27,7 +27,7 @@ from tens.models import Intento
 from tens.servicio import acceso, limite
 
 from . import auditoria, dotacion, llaves, pases
-from .models import Credencial, Sesion
+from .models import CodigoCorreo, Credencial, Sesion
 
 MAX_FALLOS = 5
 MINUTOS_BLOQUEO = 15
@@ -68,9 +68,17 @@ def emitir_pin_temporal(correo_pedido: str, ahora: datetime) -> "str | None":
         cred.save()
         cerrar_sesiones(correo)
         pases.revocar(correo)   # como pau_revocarPases de supervisionCrearUsuarios: la clave nueva corta el pase
+        anular_codigos(correo)
         Intento.objects.filter(clave=_clave_correo(correo)).delete()
     auditoria.registrar(ahora, correo, "pin_temporal", "")
     return pin
+
+
+def anular_codigos(correo: str, salvo: "int | None" = None) -> None:
+    """Los códigos por correo de esta persona dejan de valer, y los pedidos en espera ya no salen (salvo el `salvo`)."""
+    if getattr(settings, "MOVIL_CODIGO_CORREO", False):   # apagado no hay códigos: ni una consulta de más
+        CodigoCorreo.objects.filter(correo=correo, estado__in=CodigoCorreo.ABIERTOS).exclude(pk=salvo or 0).update(
+            estado=CodigoCorreo.ANULADO, codigo_hash="")
 
 
 def _pimienta() -> str:
@@ -329,6 +337,7 @@ def definir_pin(cuerpo: dict, ahora: datetime, origen: str = "", exigir_temporal
             cred.save()
             cerrar_sesiones(correo)
             pases.revocar(correo)   # diferencia deliberada: cambiar el PIN corta también el pase de 90 días
+            anular_codigos(correo)
     if parejo and sin_verificar:
         _gastar_hash_de_relleno(cuerpo.get("pinActual"))
     if espera:

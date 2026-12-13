@@ -12,7 +12,7 @@ import { Sincronizador } from "../datos/sync";
 import { borrarArchivos } from "./archivoLocal";
 import type { CarpetaHandle } from "./archivoLocal";
 import { META_CLAVE_UNIDAD } from "./claveUnidad";
-import { ESPERA_FALLA_MS, ESPERA_SIN_RUN_MS, HojasApk, PREFIJO_HOJA, SIN_NOVEDAD, htmlApk, leerAnotacion, runDelCenso, runValido } from "./hojasApk";
+import { ESPERA_EXTRANJERO_MS, ESPERA_FALLA_MS, ESPERA_SIN_RUN_MS, HojasApk, PREFIJO_HOJA, SIN_NOVEDAD, htmlApk, leerAnotacion, runDelCenso, runValido } from "./hojasApk";
 import type { OpcionesBarrido } from "./hojasApk";
 
 /** Las hojas APK del PC de respaldo llevan RUN (13-dic-2026). Todo inventado. */
@@ -321,7 +321,7 @@ describe("egresados", () => {
     await t.barrer();
     await t.hojas.completar(t.c.h, "ep-aaaa1111", OTRO);
     const recargada = new HojasApk(t.db, t.repo, t.hojas["api"]);
-    expect((await recargada.barrer(t.c.h, t.op)).ultima).toMatchObject({ ep: { id: "ep-aaaa1111" }, extranjero: false });
+    expect((await recargada.barrer(t.c.h, t.op)).ultima).toMatchObject({ ep: { id: "ep-aaaa1111" } });
     expect(await recargada.corregir(t.c.h, "ep-aaaa1111")).toEqual({ ok: true, queda: null });
     expect(t.c.nombres()).toEqual([SIN_RUN]);
     expect(await t.barrer()).toMatchObject({ sinRun: [{ ep: { id: "ep-aaaa1111" } }], ultima: null });
@@ -346,6 +346,58 @@ describe("egresados", () => {
     expect(t.c.nombres()).toEqual([COMPLETA]);
   });
 
+  it("si la «FALTA RUN» no se puede escribir, la otra no se toca y vale como estaba", async () => {
+    await t.poner(egresado(), apk("a1"));
+    await t.hojas.completar(t.c.h, "ep-aaaa1111", OTRO);
+    const mala = "APK UCI-02 22.222.222-2.html";
+    t.c.falla.add("FALTA RUN");
+    expect(await t.hojas.corregir(t.c.h, "ep-aaaa1111")).toEqual({ ok: false, queda: null });
+    expect(await t.anotada()).toBe("a1");
+    await t.barrer();
+    expect(t.c.nombres()).toEqual([mala]);
+  });
+
+  it("si el PC se apagó a medio corregir, el barrido también escribe primero y borra después", async () => {
+    await t.poner(egresado(), apk("a1"));
+    await t.hojas.completar(t.c.h, "ep-aaaa1111", OTRO);
+    await guardarMeta(t.db, `${PREFIJO_HOJA}ep-aaaa1111`, { firma: "", completa: false, archivo: null, porBorrar: [], abierta: true, equivocada: true });
+    t.c.falla.add("FALTA RUN");
+    expect((await t.barrer()).errores).toEqual(["UCI-02"]);
+    expect((await t.hojas.completar(t.c.h, "ep-aaaa1111", RUN))).toEqual({ ok: false, error: "NO_SE_PUDO" });
+    expect(t.c.nombres()).toEqual(["APK UCI-02 22.222.222-2.html"]);
+    t.c.falla.clear();
+    t.c.historia.length = 0;
+    await t.barrer();
+    expect(t.c.historia).toEqual([`escribe ${SIN_RUN}`, "borra APK UCI-02 22.222.222-2.html"]);
+  });
+
+  it("documento extranjero: no, si el episodio trae la huella de un RUT o una identidad con RUN", async () => {
+    await t.poner(egresado({ huellaPersona: "abc" }), apk("a1"));
+    expect(await t.hojas.completar(t.c.h, "ep-aaaa1111", null)).toEqual({ ok: false, error: "TIENE_RUN" });
+    const otro = armar();
+    await otro.poner(egresado(), apk("a1"));
+    const conRun = new Map([["ep-aaaa1111", { episodioId: "ep-aaaa1111", nombre: "X", rut: RUN, ficha: null } as IdentidadPaciente]]);
+    expect(await otro.hojas.completar(otro.c.h, "ep-aaaa1111", null, conRun)).toEqual({ ok: false, error: "TIENE_RUN" });
+  });
+
+  it("documento extranjero en cama: si después el RCE trae su RUN, se completa sola; no se pregunta a cada rato", async () => {
+    t.rce.pacientes = [];
+    await t.poner(enCama(), apk("a1"));
+    await t.barrer();
+    await t.hojas.completar(t.c.h, "ep-aaaa1111", null);
+    expect((await t.barrer()).extranjeras).toHaveLength(1);
+    t.reloj.t += ESPERA_SIN_RUN_MS;
+    await t.barrer();
+    const n = t.pedidos.length;
+    t.reloj.t += ESPERA_EXTRANJERO_MS - 1;
+    await t.barrer();
+    expect(t.pedidos).toHaveLength(n);
+    t.rce.pacientes = [{ cama: 2, nombre: "", edad: 60, rut: CON_FORMATO }];
+    t.reloj.t += 1;
+    expect((await t.barrer()).extranjeras).toEqual([]);
+    expect(t.c.nombres()).toEqual([COMPLETA]);
+  });
+
   it("con una firma nueva se pide el RUN otra vez, y uno distinto al de la hoja anterior se rechaza", async () => {
     await t.poner(egresado(), apk("a1"));
     await t.hojas.completar(t.c.h, "ep-aaaa1111", RUN);
@@ -366,7 +418,7 @@ describe("egresados", () => {
     expect(t.c.nombres()).toEqual([nombre]);
     expect(t.c.archivos.get(nombre)).toContain("Sin RUN (documento extranjero)");
     await t.db.apk.put(apk("a2"));
-    expect(await t.barrer()).toMatchObject({ sinRun: [], errores: [], ultima: { extranjero: true } });
+    expect(await t.barrer()).toMatchObject({ sinRun: [], errores: [], ultima: null, extranjeras: [{ ep: { id: "ep-aaaa1111" } }] });
     expect(await t.anotada()).toBe("a1,a2");
     await t.hojas.corregir(t.c.h, "ep-aaaa1111");
     expect(t.c.nombres()).toEqual([SIN_RUN]);
@@ -408,6 +460,32 @@ describe("lo que ya había en el PC", () => {
     expect(t.c.archivos.get("APK UCI-02 ep-aaaa1.html")).toBe(html);
     expect((await t.barrer()).sinRun, "sigue pendiente en la pasada siguiente").toHaveLength(1);
     expect((await t.hojas.completar(t.c.h, "ep-aaaa1111", RUN)).ok).toBe(true);
+    expect((await t.barrer()).sinRun).toEqual([]);
+  });
+
+  it("una hoja antigua buena sigue valiendo si el paciente cambió de cama después", async () => {
+    await t.poner(egresado({ cama: "UCI-09" }), apk("a1"));
+    await antigua(COMPLETA.slice(0, -5), CON_FORMATO);
+    expect((await t.barrer()).sinRun).toEqual([]);
+    expect(t.c.historia).toEqual([]);
+  });
+
+  it("pero no toma la de otro paciente con las mismas firmas; con la huella se sabe cuál es", async () => {
+    const otraHoja = async (pc: typeof t) => {
+      await pc.poner(egresado({ id: "ep-bbbb2222", cama: "UCI-02" }), apk("b1", "ep-bbbb2222"));
+      await guardarMeta(pc.db, `${PREFIJO_HOJA}ep-bbbb2222`, "b1");
+    };
+    await t.poner(egresado({ cama: "UCI-09" }), apk("a1"));
+    await antigua(COMPLETA.slice(0, -5), CON_FORMATO);
+    await otraHoja(t);
+    expect((await t.barrer()).sinRun.map((h) => h.ep.id)).toEqual(["ep-aaaa1111"]);
+
+    t = armar();
+    const clave = await derivarClave("contraseña-inventada");
+    await guardarMeta(t.db, META_CLAVE_UNIDAD, clave);
+    await t.poner(egresado({ cama: "UCI-09", huellaPersona: await huellaPersona(clave, RUN) }), apk("a1"));
+    await antigua(COMPLETA.slice(0, -5), CON_FORMATO);
+    await otraHoja(t);
     expect((await t.barrer()).sinRun).toEqual([]);
   });
 
@@ -602,5 +680,72 @@ describe("hojas que sobran", () => {
     expect((await t.barrer()).distintas).toHaveLength(1);
     t.c.archivos.delete(COMPLETA);
     expect((await t.barrer()).distintas).toEqual([]);
+  });
+});
+
+describe("vaciar la carpeta después de un respaldo", () => {
+  const RESPALDO = async () => (await t.hojas.respaldar(t.c.h)).resumen;
+
+  it("borra lo respaldado, y la nota de la hoja terminada queda: no se pide de nuevo", async () => {
+    await t.poner(egresado(), apk("a1"));
+    await t.hojas.completar(t.c.h, "ep-aaaa1111", RUN);
+    expect(await t.hojas.vaciar(t.c.h, await RESPALDO())).toEqual({ borradas: 1, cambiaron: [], enUso: [], ajenas: [], sinRun: 0 });
+    expect(t.c.nombres()).toEqual([]);
+    expect((await t.barrer()).sinRun).toEqual([]);
+  });
+
+  it.each([["en cama", false], ["egresado", true]])("una firma que llega entre «Generar» y «Vaciar» no se pierde (%s)", async (_, fuera) => {
+    await t.poner(enCama(), apk("a1"));
+    await t.barrer();
+    const resumen = await RESPALDO();
+    await t.db.apk.put(apk("a2"));
+    await t.barrer();
+    if (fuera) await t.db.episodios.put(egresado());
+    expect(await t.hojas.vaciar(t.c.h, resumen)).toMatchObject({ borradas: 0, cambiaron: [COMPLETA.slice(0, -5)] });
+    await t.barrer();
+    expect(t.c.nombres()).toEqual([COMPLETA]);
+    expect(t.c.archivos.get(COMPLETA)!.match(/>KA</g)).toHaveLength(2);
+    expect(await t.anotada()).toBe("a1,a2");
+  });
+
+  it("un archivo en uso no corta los demás, se dice cuál y se puede repetir", async () => {
+    await t.poner(egresado(), apk("a1"));
+    await t.poner(egresado({ id: "ep-bbbb2222", cama: "UCI-03" }), apk("b1", "ep-bbbb2222"));
+    await t.hojas.completar(t.c.h, "ep-aaaa1111", RUN);
+    await t.hojas.completar(t.c.h, "ep-bbbb2222", OTRO);
+    const resumen = await RESPALDO();
+    t.c.noBorra.add(COMPLETA);
+    expect(await t.hojas.vaciar(t.c.h, resumen)).toMatchObject({ borradas: 1, enUso: [COMPLETA.slice(0, -5)] });
+    t.c.noBorra.clear();
+    expect(await t.hojas.vaciar(t.c.h, resumen)).toMatchObject({ borradas: 1, enUso: [] });
+    expect(t.c.nombres()).toEqual([]);
+  });
+
+  it("no toca un .html que no anotó este PC, ni las «FALTA RUN», que siguen pendientes", async () => {
+    await t.poner(egresado(), apk("a1"));
+    await t.barrer();
+    t.c.archivos.set("apuntes.html", "<html>de otra persona</html>");
+    t.c.archivos.set("APK UCI-07 22.222.222-2.html", htmlApk({ id: "ep-de-otro-pc" }, "22.222.222-2", [apk("z", "ep-de-otro-pc")]));
+    const r = await t.hojas.vaciar(t.c.h, await RESPALDO());
+    expect(r).toMatchObject({ borradas: 0, sinRun: 1 });
+    expect([...r.ajenas].sort()).toEqual(["APK UCI-07 22.222.222-2", "apuntes"]);
+    expect(t.c.nombres()).toHaveLength(3);
+  });
+
+  it("una hoja antigua, sin marca, también se vacía si es la que este PC anotó", async () => {
+    await t.poner(egresado(), apk("a1"));
+    t.c.archivos.set(COMPLETA, htmlApk({ id: "ep-aaaa1111" }, CON_FORMATO, [apk("a1")]).replace(/<meta name="kaptus-episodio"[^>]*>/, ""));
+    await guardarMeta(t.db, `${PREFIJO_HOJA}ep-aaaa1111`, "a1");
+    expect(await t.hojas.vaciar(t.c.h, await RESPALDO())).toMatchObject({ borradas: 1 });
+  });
+
+  it("espera a que termine el barrido en curso", async () => {
+    await t.poner(enCama(), apk("a1"));
+    await t.barrer();
+    const resumen = await RESPALDO();
+    await t.db.apk.put(apk("a2"));
+    const [, r] = await Promise.all([t.barrer(), t.hojas.vaciar(t.c.h, resumen)]);
+    expect(r.cambiaron).toHaveLength(1);
+    expect(t.c.nombres()).toEqual([COMPLETA]);
   });
 });

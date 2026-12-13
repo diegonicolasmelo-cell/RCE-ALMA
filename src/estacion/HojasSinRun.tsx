@@ -20,11 +20,25 @@ function textoError(r: Extract<ResultadoCompletar, { ok: false }>): string {
   switch (r.error) {
     case "RUN_INVALIDO": return "Revisa el RUN: el dígito verificador no cuadra.";
     case "OTRA_PERSONA": return "Ese RUN no es de este paciente: no coincide con el que tenía su episodio. No se guardó nada.";
+    case "TIENE_RUN": return "Este paciente tiene RUT: su episodio trae la huella de uno. No se puede cerrar como documento extranjero.";
     case "YA_NO_ESTA": return "Esa hoja ya no está pendiente.";
     case "FALTA_BORRAR": return `Primero hay que sacar de la carpeta la hoja equivocada «${r.archivo}»: no se pudo borrar sola. Ciérrala si está abierta, o bórrala a mano, y vuelve a intentarlo.`;
     case "OTRO_RUN": return `Este paciente ya tiene una hoja con otro RUN: «${r.archivo}». No se guardó nada. Compara con la ficha.`;
     case "NO_SE_PUDO": return "No se pudo guardar la hoja en la carpeta. Revisa la carpeta y el permiso, y vuelve a intentarlo.";
   }
+}
+
+/** Un botón que deshace algo: pregunta antes. */
+function ConPregunta({ texto, pregunta, si, alConfirmar }: { readonly texto: string; readonly pregunta: string; readonly si: string; readonly alConfirmar: () => Promise<void> }) {
+  const [abierta, setAbierta] = useState(false);
+  if (!abierta) return <button type="button" className="btn sm" onClick={() => setAbierta(true)}>{texto}</button>;
+  return (
+    <span role="group" aria-label={texto}>
+      <b>{pregunta}</b>{" "}
+      <button type="button" className="btn sm danger" onClick={() => { setAbierta(false); void alConfirmar(); }}>{si}</button>{" "}
+      <button type="button" className="btn sm" onClick={() => setAbierta(false)}>No</button>
+    </span>
+  );
 }
 
 /** Termina UNA hoja: se escribe el RUN (o se declara documento extranjero), se revisa junto a la cama y las fechas, y recién ahí se guarda. */
@@ -78,12 +92,12 @@ function Completar({ h, hojas }: { readonly h: HojaSinRun; readonly hojas: Estad
               <button type="submit" className="btn sm" disabled={run.trim() === ""}>Revisar</button>
             </>
           )}
-          <button type="button" className="btn sm" onClick={() => { setError(null); setPaso("extranjero"); }}>No tiene RUN (documento extranjero)</button>
+          {!h.ep.huellaPersona && <button type="button" className="btn sm" onClick={() => { setError(null); setPaso("extranjero"); }}>No tiene RUN (documento extranjero)</button>}
         </form>
       )}
       {error && (
         <div role="alert">
-          <Aviso tipo="crit" pequeno>{error.texto} {error.otroRun && <button type="button" className="btn sm" onClick={() => void quitarLaAnterior()}>La anterior está mal: quitarla</button>}</Aviso>
+          <Aviso tipo="crit" pequeno>{error.texto} {error.otroRun && <ConPregunta texto="La anterior está mal: quitarla" pregunta="¿Borrar esa hoja? Quedará una «FALTA RUN» con todas las firmas." si="Sí, quitarla" alConfirmar={quitarLaAnterior} />}</Aviso>
         </div>
       )}
       {!error && h.equivocada && <Aviso tipo="crit" pequeno>{textoError({ ok: false, error: "FALTA_BORRAR", archivo: h.equivocada })}</Aviso>}
@@ -97,8 +111,8 @@ export function HojasSinRun({ hojas }: { readonly hojas: EstadoHojas }) {
   const django = useConexionServidor((c) => c.django);
   const rol = useApp((s) => s.sesion?.rol);
   const avisar = useApp((s) => s.avisar);
-  const { sinRun, ultima } = hojas;
-  if (local || (sinRun.length === 0 && !ultima)) return null;
+  const { sinRun, ultima, extranjeras } = hojas;
+  if (local || (sinRun.length === 0 && extranjeras.length === 0 && !ultima)) return null;
   const enCama = sinRun.filter((h) => h.ep.activo);
   const egresados = sinRun.filter((h) => !h.ep.activo);
   // Con el Apps Script la estación no tiene ingreso; contra Django, solo quien puede escribir.
@@ -113,9 +127,22 @@ export function HojasSinRun({ hojas }: { readonly hojas: EstadoHojas }) {
     <div className="stack" role="group" aria-label="Hojas sin RUN">
       {ultima && escribe && (
         <p className="small ink2">
-          Última terminada a mano: {ultima.ep.cama} ({estadia(ultima)}), {ultima.extranjero ? "sin RUN por documento extranjero" : "con su RUN"}.{" "}
-          <button type="button" className="btn sm" onClick={() => void corregir(ultima)}>{ultima.extranjero ? "Sí tiene RUN" : "El RUN estaba mal"}</button>
+          Última terminada a mano: {ultima.ep.cama} ({estadia(ultima)}), con su RUN.{" "}
+          <ConPregunta texto="El RUN estaba mal" pregunta={`¿Quitar la hoja de ${ultima.ep.cama} y dejarla como «FALTA RUN»?`} si="Sí, quitarla" alConfirmar={() => corregir(ultima)} />
         </p>
+      )}
+      {extranjeras.length > 0 && (
+        <>
+          <h3>Cerradas sin RUN, por documento extranjero ({extranjeras.length})</h3>
+          <ul className="small" style={LISTA}>
+            {extranjeras.map((h) => (
+              <li key={h.ep.id} className="row" aria-label={`Cerrada sin RUN ${h.ep.cama}`}>
+                <span><b>{h.ep.cama}</b> · {estadia(h)}</span>
+                {escribe && <ConPregunta texto="Reabrir" pregunta="¿Dejarla otra vez pendiente, como «FALTA RUN»?" si="Sí, reabrir" alConfirmar={() => corregir(h)} />}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {enCama.length > 0 && (
         <>

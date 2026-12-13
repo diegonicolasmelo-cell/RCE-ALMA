@@ -208,9 +208,16 @@ module.exports = async function principal() {
         const t = db.transaction("episodios", "readwrite").objectStore("episodios");
         const eps = await new Promise((ok) => { const g = t.getAll(); g.onsuccess = () => ok(g.result); });
         await new Promise((ok) => { const g = t.put({ ...eps.find((e) => e.activo && e.cama === "UCI-02"), pidRce: pid }); g.onsuccess = ok; });
+        const m = db.transaction("meta", "readwrite").objectStore("meta");
+        await new Promise((ok) => { const g = m.put({ clave: "altaNoEnviada:" + eps.find((e) => e.activo && e.cama === "UCI-02").id, valor: new Date().toISOString() }); g.onsuccess = ok; });
       }, PID);
       await cel.reload();
       await cel.waitForSelector('article[aria-label="Cama UCI-02"] button:has-text("Eventos")', { timeout: 15000 });
+      // Un alta anterior que no se mandó lo dice en la tarjeta, hasta que alguien confirma que sigue en la cama.
+      const aviso = cel.locator('article[aria-label="Cama UCI-02"] >> text=no se envió al RCE');
+      await aviso.waitFor({ timeout: 15000 });
+      await cel.click('article[aria-label="Cama UCI-02"] button:has-text("Sigue en la cama")');
+      await aviso.waitFor({ state: "detached", timeout: 15000 });
       await cel.click('article[aria-label="Cama UCI-02"] button:has-text("Eventos")');
       await cel.click('button:has-text("Dar de alta (egreso)")');
       const desde = pedidos.length;

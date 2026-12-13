@@ -7,9 +7,10 @@ import { serializarControlParaNube } from "@core/index";
 import { altaEnRce } from "../celular/avisoAltaRce";
 import { crearApiLocal } from "./api";
 import type { ClienteApi, LoteSync } from "./api";
-import { BaseLocal } from "./db";
+import { BaseLocal, leerMeta } from "./db";
+import { filaDeEpisodio } from "./nube";
 import { Repositorio } from "./repositorio";
-import { Sincronizador } from "./sync";
+import { CLAVE_ALTA_NO_ENVIADA, Sincronizador } from "./sync";
 
 /** El alta dada sin señal llega al RCE cuando vuelve la red (13-dic-2026). Todo inventado. */
 const A = "kine.a@inventado.test";
@@ -19,7 +20,7 @@ const PID = "pid-inventado-07";
 let n = 0;
 
 function armar() {
-  const estado = { red: true, sesion: null as string | null, lotes: [] as LoteSync[], deOtros: [] as Record<string, unknown>[], relojServidor: null as number | null, reloj: Date.parse("2026-12-13T12:00:00.000Z") };
+  const estado = { red: true, sesion: null as string | null, lotes: [] as LoteSync[], deOtros: [] as Record<string, unknown>[], episodios: [] as Record<string, unknown>[], relojServidor: null as number | null, reloj: Date.parse("2026-12-13T12:00:00.000Z") };
   const api: ClienteApi = {
     ...crearApiLocal(), local: false, correoSesion: () => estado.sesion,
     async sincronizar(lote) {
@@ -31,7 +32,7 @@ function armar() {
     },
     async leer() {
       if (!estado.red) return { ok: false, error: "SIN_CONEXION" };
-      return { ok: true, datos: { episodios: [], controles: estado.deOtros, eventos: [], apk: [], servidorEn: new Date(estado.relojServidor ?? estado.reloj).toISOString() } };
+      return { ok: true, datos: { episodios: estado.episodios, controles: estado.deOtros, eventos: [], apk: [], servidorEn: new Date(estado.relojServidor ?? estado.reloj).toISOString() } };
     }
   };
   const db = new BaseLocal(`alta-${++n}-${Math.random()}`);
@@ -157,7 +158,31 @@ describe("cuándo no sale sola", () => {
     t.estado.deOtros = [serializarControlParaNube(unControl({ id: "c-despues", episodioId: ep.id, rutAutor: B, registradoEn: "2026-12-13T12:30:00.000Z" }))];
     await t.sync.empujar();
     expect(await t.db.controles.get("c-despues")).toBeDefined();
+    expect(t.estado.lotes.flatMap((l) => l.episodios)).toEqual([]);   // tampoco se cierra en los demás teléfonos
+    expect(await t.db.episodios.get(ep.id)).toMatchObject({ activo: true });
+    expect(await leerMeta(t.db, CLAVE_ALTA_NO_ENVIADA + ep.id)).toBe("2026-12-13T12:00:00.000Z");
+    // Al darla de nuevo el aviso se va, y esta sí sale.
+    await darSinDirecta(t);
+    expect(await leerMeta(t.db, CLAVE_ALTA_NO_ENVIADA + ep.id)).toBeUndefined();
+    await t.sync.empujar();
+    expect(t.egresos()).toHaveLength(1);
+  });
+
+  it("si otro equipo guardó la ficha después, no sale y queda el aviso; deshacerla aquí no avisa", async () => {
+    const t = armar();
+    await t.db.episodios.put(ep);
+    await darSinDirecta(t);
+    t.estado.episodios = [filaDeEpisodio({ ...ep, tallaCm: 171 }, 9, new Date(t.estado.reloj + 60_000)).payload];
+    await t.sync.empujar();
     expect(t.egresos()).toEqual([]);
+    expect(await leerMeta(t.db, CLAVE_ALTA_NO_ENVIADA + ep.id)).toBe("2026-12-13T12:00:00.000Z");
+
+    const u = armar();
+    await u.db.episodios.put(ep);
+    await darSinDirecta(u);
+    await u.repo.deshacerAlta(ep.id);
+    await u.sync.empujar();
+    expect(await leerMeta(u.db, CLAVE_ALTA_NO_ENVIADA + ep.id)).toBeUndefined();
   });
 
   it("si no se pudo leer el servidor, espera en la cola", async () => {

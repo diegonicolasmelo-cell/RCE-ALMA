@@ -133,6 +133,9 @@ function loSube(e: EntradaCola, correo: string): boolean {
   return rol !== undefined && !soloLectura(rol);
 }
 
+/** El alta dada aqui que NO se mando porque el paciente siguio con cambios: lo dice su tarjeta. Valor: hora del alta. */
+export const CLAVE_ALTA_NO_ENVIADA = "altaNoEnviada:";
+
 const episodioDe = (e: EntradaCola): string => String(e.payload["episodioId"] ?? "");
 
 /** Cuanto espera la cola a que la via directa del alta (la que le avisa a quien la dio) responda. */
@@ -213,10 +216,22 @@ export class Sincronizador {
       const id = episodioDe(e);
       const ep = await this.db.episodios.get(id);
       const en = ep?.egreso?.en;
-      if (!ep || !en || en !== (e.payload["egreso"] as Episodio["egreso"] | undefined)?.en) continue;
+      const dada = (e.payload["egreso"] as Episodio["egreso"] | undefined)?.en ?? "";
+      // Otro equipo guardo la ficha despues: el paciente volvio a estar activo aqui.
+      if (ep?.activo) await guardarMeta(this.db, CLAVE_ALTA_NO_ENVIADA + id, dada);
+      if (!ep || !en || en !== dada) continue;
       if (this.ahora() - Date.parse(en) > ALTA_VENCE_MS) continue;
       const [controles, eventos] = await Promise.all([this.db.controles.where("episodioId").equals(id).toArray(), this.db.eventos.where("episodioId").equals(id).toArray()]);
-      if (controles.some((c) => c.registradoEn > en) || eventos.some((x) => x.registradoEn > en && !("origen" in x && x.origen === "RCE"))) continue;
+      if (controles.some((c) => c.registradoEn > en) || eventos.some((x) => x.registradoEn > en && !("origen" in x && x.origen === "RCE"))) {
+        // Sigue habiendo registros: tampoco se cierra en los demas telefonos. Vuelve a estar activo y la tarjeta lo dice.
+        const { egreso: _egreso, ...sinEgreso } = ep;
+        await this.db.transaction("rw", [this.db.episodios, this.db.cola, this.db.meta], async () => {
+          await this.db.episodios.put({ ...sinEgreso, activo: true });
+          await this.db.cola.delete(e.id!);
+          await guardarMeta(this.db, CLAVE_ALTA_NO_ENVIADA + id, dada);
+        });
+        continue;
+      }
       if (pendientes.some((p) => p.id! < e.id! && episodioDe(p) === id && correo !== null && !loSube(p, correo))) {
         retener.add(e.id!);
         continue;
@@ -440,7 +455,10 @@ export class Sincronizador {
         await this.db.apk.where("episodioId").equals(de).modify({ episodioId: a });
         const cola = (await this.db.cola.toArray()).filter((e) => String(e.payload["episodioId"] ?? "") === de);
         for (const e of cola) {
-          if (e.tipo === "episodio") await this.db.cola.delete(e.id!);
+          if (e.tipo === "episodio") {
+            if (e.alta) await guardarMeta(this.db, CLAVE_ALTA_NO_ENVIADA + a, (e.payload["egreso"] as Episodio["egreso"] | undefined)?.en ?? "");
+            await this.db.cola.delete(e.id!);
+          }
           else await this.db.cola.update(e.id!, { payload: { ...e.payload, episodioId: a } });
         }
         const idDe = await this.db.identidades.get(de);

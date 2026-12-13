@@ -9,9 +9,11 @@ import { aplicarEventoAEpisodio, usoPorModo, equiposDeLaCama, equiposDelTraslado
 import { camasPruebaVisibles, esCamaPrueba, juntarPorCama, normalizarControl, esControlRepetido, sinControlesRepetidos, conAjustesRce } from "@core/index";
 import type { CamaJuntada } from "@core/index";
 import type { Control, Episodio, EventoClinico, MotivoEgreso, ValidacionApk } from "@core/index";
+import { borrarMeta } from "./db";
 import type { AltaEnCola, BaseLocal } from "./db";
 import { filaDeApk, filaDeControl, filaDeEpisodio, filaDeEvento } from "./nube";
 import type { FilaNube } from "./nube";
+import { CLAVE_ALTA_NO_ENVIADA } from "./sync";
 import type { Sincronizador } from "./sync";
 
 export class Repositorio {
@@ -130,6 +132,7 @@ export class Repositorio {
       if (!ep) return;
       const fila = await this.poner({ ...ep, activo: false, egreso: { motivo, en: this.ahora().toISOString(), ...(destino ? { destino } : {}) } });
       await this.sync.encolar([rce?.pid ? { ...fila, alta: rce } : fila]);
+      await borrarMeta(this.db, CLAVE_ALTA_NO_ENVIADA + episodioId);
     });
   }
 
@@ -138,6 +141,7 @@ export class Repositorio {
     await this.db.transaction("rw", this.tablas(), async () => {
       const ep = await this.db.episodios.get(episodioId);
       if (!ep || ep.activo) return;
+      await this.sync.altaResuelta(episodioId);   // deshecha: la cola ya no pide su egreso
       const { egreso: _egreso, ...sinEgreso } = ep;
       await this.sync.encolar([await this.poner({ ...sinEgreso, activo: true })]);
     });

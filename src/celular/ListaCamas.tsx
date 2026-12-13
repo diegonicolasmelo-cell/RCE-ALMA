@@ -37,6 +37,8 @@ import { MetasChips, MetasEngranaje } from "./MetasCama";
 import { fechaIngreso, htmlListaDelDia, textoViaCama } from "./listaDia";
 import { CompletarRce, PreguntaMismo, esNombreProvisorio } from "./ingresoRce";
 import { useReflejoRce } from "./reflejoRce";
+import { borrarMeta } from "../datos/db";
+import { CLAVE_ALTA_NO_ENVIADA } from "../datos/sync";
 export { textoViaCama };
 import { usePacientesRce } from "./pacientesRce";
 import type { PacienteConsulta } from "./ConsultaCama";
@@ -50,9 +52,11 @@ interface Fila {
 
 const haceTexto = (min: number): string => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`);
 
+const cuando = (iso: string): string => new Date(iso).toLocaleString("es-CL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
 /** Camas como tarjetas: de cada una se va a un control o a una evaluacion puntual. */
 export function ListaCamas() {
-  const { repo } = useServicios();
+  const { repo, db } = useServicios();
   const sesion = useApp((s) => s.sesion)!;
   const lectura = soloLectura(sesion.rol);
   const irA = useApp((s) => s.irA);
@@ -95,6 +99,12 @@ export function ListaCamas() {
     },
     [repo],
     null
+  );
+  /** Altas dadas aquí que no se mandaron porque el paciente siguió con cambios (episodio → hora del alta). */
+  const noEnviadas = useConsulta<ReadonlyMap<string, string>>(
+    async () => new Map((await db.meta.where("clave").startsWith(CLAVE_ALTA_NO_ENVIADA).toArray()).map((m) => [m.clave.slice(CLAVE_ALTA_NO_ENVIADA.length), String(m.valor)] as const)),
+    [db],
+    new Map()
   );
 
   useEffect(() => {
@@ -160,7 +170,7 @@ export function ListaCamas() {
                 </header>
                 <div className="small ink2">Sin ingreso</div>
                 {altasSinRce.has(cama) && (
-                  <div className="small" role="status">El RCE todavía muestra aquí al paciente dado de alta en Kaptus el {new Date(altasSinRce.get(cama)!).toLocaleString("es-CL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}. Si sigue así en unos minutos, dalo de alta en el PC.</div>
+                  <div className="small" role="status">El RCE todavía muestra aquí al paciente dado de alta en Kaptus el {cuando(altasSinRce.get(cama)!)}. Confirma si sigue en la unidad: si ya se fue, dalo de alta en el PC; si sigue aquí, no lo egreses.</div>
                 )}
                 {!lectura && <button type="button" className="btn primary" aria-label={`Ingresar ${nombreCama(cama)}`} onClick={() => setIngresando(cama)}>Ingresar</button>}
               </article>
@@ -219,6 +229,12 @@ export function ListaCamas() {
             {lectura && (
               <div className="small ink2 ficha-medico">
                 {[pacientesRce.get(Number(camaRce(ep.cama)))?.rut ? `RUT ${pacientesRce.get(Number(camaRce(ep.cama)))!.rut}` : null, `Ingreso ${fechaIngreso(ep.ingresadoEn)}`].filter(Boolean).join(" · ")}
+              </div>
+            )}
+            {!lectura && noEnviadas.has(ep.id) && (
+              <div className="small" role="status">
+                El alta dada aquí el {cuando(noEnviadas.get(ep.id)!)} no se envió al RCE: hubo cambios posteriores de este paciente. Si ya se fue, dala de nuevo.{" "}
+                <button type="button" className="linkbtn" onClick={() => void borrarMeta(db, CLAVE_ALTA_NO_ENVIADA + ep.id)}>Sigue en la cama</button>
               </div>
             )}
             {!lectura && dudasRce.get(ep.id) && <PreguntaMismo key={dudasRce.get(ep.id)!.pid} ep={ep} ingresoRce={dudasRce.get(ep.id)!} conRut />}

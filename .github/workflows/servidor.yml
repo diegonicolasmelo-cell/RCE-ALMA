@@ -1,7 +1,10 @@
 name: Servidor Kaptus
 
+# Ahorro de minutos (13-dic-2026): en borrador no corre nada; corre al marcar el PR «listo para revisar». Tampoco corre al
+# llegar a develop: el PR develop → main prueba esos mismos commits antes de publicar. A mano: «Run workflow».
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'servidor/**'
       - 'scripts/tens-paridad.cjs'
@@ -10,17 +13,7 @@ on:
       - '.github/workflows/servidor.yml'
       - '!**/*.md'
       - '!docs/**'
-  # Solo develop: con un PR abierto, la rama corría lo mismo dos veces (13-dic-2026, minutos de Actions).
-  push:
-    branches: [develop]
-    paths:
-      - 'servidor/**'
-      - 'scripts/tens-paridad.cjs'
-      - 'scripts/movil-oraculo.cjs'
-      - 'scripts/rce-oraculo.cjs'
-      - '.github/workflows/servidor.yml'
-      - '!**/*.md'
-      - '!docs/**'
+  workflow_dispatch:
 
 concurrency:
   group: servidor-${{ github.ref }}
@@ -28,6 +21,7 @@ concurrency:
 
 jobs:
   pruebas:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -46,7 +40,9 @@ jobs:
       - run: pytest -q
 
   # La misma batería sobre MariaDB 11.4 (la versión del hosting): colación, candado y modo estricto.
+  # Va después: si la batería rápida falla, no gasta los minutos de esta.
   pruebas-mariadb:
+    needs: pruebas
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:

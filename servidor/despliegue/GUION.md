@@ -1100,7 +1100,8 @@ temporal. Ver `servidor/LEEME.md`, «Exportar la planilla real».
 
    **Si la planilla trae una hoja que el esquema no conoce**, el ensayo se detiene solo y la nombra. Se repite
    con `--ignorar-hoja <HOJA>` (una vez por hoja) y se anota en el informe a Manuel: si esa hoja se traslada o no
-   en el corte lo deciden Manuel y Diego. Al 12-dic-2026 la única es `RESPALDO_REVERSION` (sin decidir).
+   en el corte lo deciden Manuel y Diego. La única conocida es `RESPALDO_REVERSION`: queda fuera del traslado
+   (decisión de Manuel, 13-dic-2026), así que todo ensayo y el corte llevan `--ignorar-hoja RESPALDO_REVERSION`.
 
    **Si una hoja trae datos en una columna sin encabezado**, el ensayo falla y nombra la hoja. La celda se ubica
    en la copia por su posición (fila y columna, nunca el valor) y se le dice a Manuel: se borra en la planilla
@@ -1111,6 +1112,12 @@ temporal. Ver `servidor/LEEME.md`, «Exportar la planilla real».
    | Fecha | Resultado | Notas |
    |---|---|---|
    | 12-dic-2026 | LIMPIO | 41.513 filas en 38 hojas, 893.583 celdas iguales, segunda carga sin cambios; con `--ignorar-hoja RESPALDO_REVERSION`. Antes, Manuel borró la celda J18 de `MOVIL_USUARIOS` (dato en columna sin encabezado) |
+   | 13-dic-2026 | LIMPIO | 42.512 filas en 38 hojas, 903.037 celdas iguales, segunda carga sin cambios; con `--ignorar-hoja RESPALDO_REVERSION`. Exportar 2 min 11 s, ensayo 25 s. Copia e informe borrados |
+
+   **Aviso esperado en `PAUTAS_APLICADAS`:** `PAGINA`, `RESPUESTAS` y `CUMPLE` salen con un tipo distinto al
+   declarado. Es un error de `rce/esquema/esquema_extra.json` (texto, json y bool), no de la planilla: tanto
+   `svc_pautas.gs` como `movil/pautas.py` guardan un número, un texto «S,S,NA» y «SI»/«NO». La celda se conserva
+   tal cual y se lee igual, por eso el ensayo sale limpio. Corregirlo pide una migración de la base clínica.
 
 4. **Borrar la copia y comprobar que no queda — agente, SIEMPRE**, salga como salga el paso 2 o el 3 (un
    `SIGKILL` o un corte deja la carpeta a medias sin que el comando alcance a borrarla). En el mismo día de la

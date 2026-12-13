@@ -125,7 +125,8 @@ def leer_donde(hoja: str, columna_id: str, valor) -> list:
     """repoLeerTodos(hoja, col, valor): filas cuya celda, como texto recortado, es igual a `valor` (completas)."""
     buscado = js.recortar(js.texto(valor))
     filas = [fila for fila, celda in repo.columna(hoja, columna_id) if js.recortar(js.texto(celda)) == buscado]
-    return [completa(hoja, repo.leer_fila(hoja, fila)) for fila in filas]
+    leidas = repo.leer_filas(hoja, filas)   # de una vez: una consulta por fila crecía con el episodio
+    return [completa(hoja, leidas.get(fila)) for fila in filas]
 
 
 def leer_todos(hoja: str) -> list:

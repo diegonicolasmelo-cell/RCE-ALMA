@@ -21,7 +21,6 @@ from django.db.models import F, Q
 from rce.enrutador import ALIAS
 from rce.logica import js
 from rce.logica.candado import Ocupado, bajo_candado
-from rce.logica.indivisible import BitacoraFallo
 from tens.formato import largo_utf16
 from tens.models import Intento
 from tens.servicio import acceso, limite
@@ -96,7 +95,7 @@ def definir_con_codigo(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
         return acceso.error("PIN_DEMASIADO_CORTO")
     try:
         return _definir(correo_valido(cuerpo.get("correo")), cuerpo.get("codigo"), texto, ahora, origen)
-    except (Ocupado, BitacoraFallo):
+    except (Ocupado, auditoria.indivisible.BitacoraFallo):
         return acceso.error("OCUPADO_REINTENTAR")
     except OperationalError as e:
         if acceso.base_ocupada(e):

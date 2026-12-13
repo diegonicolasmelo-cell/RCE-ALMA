@@ -7,14 +7,16 @@ modo, anulación y corrección, egreso) en el MISMO orden; y las lecturas `kaptu
 
 Orden de los pasos (como en Diego):
 1. ids ya guardados (`vistos`): un reenvío confirma y no reescribe ni repite efectos; `relleno` tampoco tiene efectos.
-2. TRASLADO primero, fuera del candado del lote (mover la cama toma el suyo).
+2. TRASLADO primero.
 3. Equipos de la sala: por cama, la lista más reciente del lote.
 4. FILTRO y RONDA, por hora de toma; un error no tumba el lote.
-5. El lote bajo candado, en orden de llegada (en Django: una transacción; si no se obtiene → OCUPADO).
-6. Las altas (EGRESO) al final, fuera del candado.
+5. El lote, en orden de llegada.
+6. Las altas (EGRESO) al final.
 
 Diferencias deliberadas (documentadas en las pruebas):
-- El lote bajo candado es una transacción: si algo revienta adentro no queda escrito a medias (Diego sí).
+- Los seis pasos y la línea KAPTUS_ENLACE van en UNA transacción bajo un solo candado (`rce.logica.indivisible`): si algo
+  revienta, o si la bitácora no se puede escribir, no queda nada y el lote entero espera en la cola del servidor (se
+  reenvía por id, sin repetir). Diego toma y suelta su candado en cada paso y puede quedar a medias.
 - Recortes de texto por unidades UTF-16 como `slice` de JS, pero sin dejar medio carácter (un sustituto suelto).
 - El error inesperado de un alta se audita con el tipo de la excepción, no con su mensaje (podría traer datos).
 
@@ -31,7 +33,7 @@ from django.db import transaction
 
 from rce.enrutador import ALIAS
 
-from . import auditoria, candado, config, fechas, js, repo
+from . import auditoria, candado, config, fechas, indivisible, js, repo
 from .equipos import eq_clave  # noqa: F401 — la única copia de _eqClave; se usa aquí y se reexporta
 
 registro_log = logging.getLogger("rce")
@@ -668,7 +670,13 @@ def desde_servidor(items, *, ahora: datetime) -> dict:
         return {"ok": False, "error": "DEMASIADOS"}
     if not lista:
         return {"ok": True, "recibidos": [], "rechazados": [], "enlace": "listo"}
+    try:
+        return indivisible.todo_o_nada(lambda: _lote(lista, ahora=ahora), espera_s=ESPERA_CANDADO_S)
+    except candado.Ocupado:
+        return {"ok": False, "error": "OCUPADO"}
 
+
+def _lote(lista: list, *, ahora: datetime) -> dict:
     ahora_ts = fechas.ts(ahora)
     n_camas = js.entero(config.valor("NUM_CAMAS", "18")) or 18
     firmas = firmas_por_correo()
@@ -780,15 +788,12 @@ def desde_servidor(items, *, ahora: datetime) -> dict:
                                                    "pid": _celda(f, "PATIENT_ID"), "datos": d,
                                                    "firma": _celda(f, "FIRMA"), "en": _celda(f, "RECIBIDO_EN")})
 
-    # 5. El lote, bajo candado y en orden de llegada.
+    # 5. El lote, en orden de llegada.
     altas = []
-    try:
-        with candado.bajo_candado(CANDADO, ESPERA_CANDADO_S):
-            for it in lista:
-                _uno(it, ahora=ahora, ahora_ts=ahora_ts, n_camas=n_camas, firmas=firmas, vistos=vistos,
-                     ya_movidos=ya_movidos, marcas=marcas, altas=altas, recibidos=recibidos, rechazados=rechazados)
-    except candado.Ocupado:
-        return {"ok": False, "error": "OCUPADO"}
+    with candado.bajo_candado(CANDADO, ESPERA_CANDADO_S):
+        for it in lista:
+            _uno(it, ahora=ahora, ahora_ts=ahora_ts, n_camas=n_camas, firmas=firmas, vistos=vistos,
+                 ya_movidos=ya_movidos, marcas=marcas, altas=altas, recibidos=recibidos, rechazados=rechazados)
 
     # 6. El alta oficial de cada egreso del celular, solo si la cama SIGUE con ese mismo episodio.
     for a in altas:

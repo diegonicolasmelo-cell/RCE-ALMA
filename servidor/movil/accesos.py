@@ -6,10 +6,12 @@ dónde (el origen de `tens.vistas.origen_de`, nada más), la acción y los episo
 
 Hoy entregan identidad solo `historias` (`pacientes[]` con nombre o RUT) e `ingresoRce` (`paciente{nombre, rut}`).
 El bloque cifrado de `?recurso=referencia` no es identidad en claro y no se registra. Si escribir la fila falla, la
-excepción sube y la vista responde ERROR_INTERNO: no se entrega identidad sin registro."""
+excepción sube y la vista responde ERROR_INTERNO: no se entrega identidad sin registro. En una escritura va en su misma
+transacción: sin registro tampoco queda el cambio."""
 from datetime import datetime
 
 from rce.enrutador import ALIAS
+from rce.logica import indivisible
 from rce.models import RegistroAcceso
 
 from . import dotacion, ingreso
@@ -26,5 +28,10 @@ def registrar(*, ahora: datetime, quien: str, desde: str, accion: str, episodios
     """Una fila por petición. Sin episodios no hay fila (la respuesta no trajo nombre ni RUT)."""
     if not episodios:
         return
-    RegistroAcceso.objects.using(ALIAS).create(en=ahora, quien=quien, desde=(desde or "")[:64], accion=accion,
-                                               episodios=list(dict.fromkeys(episodios)))
+    try:
+        RegistroAcceso.objects.using(ALIAS).create(en=ahora, quien=quien, desde=(desde or "")[:64], accion=accion,
+                                                   episodios=list(dict.fromkeys(episodios)))
+    except Exception as e:
+        fallo = indivisible.BitacoraFallo("RegistroAcceso")
+        indivisible.marcar_fallo(fallo)
+        raise fallo from e

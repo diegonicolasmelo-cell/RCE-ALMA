@@ -11,7 +11,7 @@ import logging
 import re
 from datetime import datetime
 
-from rce.logica import config, js, repo
+from rce.logica import config, indivisible, js, repo
 from rce.logica.candado import Ocupado, bajo_candado
 from tens.formato import iso
 
@@ -174,12 +174,20 @@ def sincronizar(cuerpo: dict, ahora: datetime) -> dict:
         accion = "rechazo_solo_medico" if perfil["error"] == "SOLO_MEDICO" else "rechazo_solo_lectura"
         auditoria.registrar(ahora, perfil["autor"], accion, perfil["detalle"])
         return {"ok": False, "error": perfil["error"]}
-    try:
+
+    def guardar() -> dict:
         with bajo_candado("movil", ESPERA_CANDADO_S):
             resultado = {"ok": True}
             for llave, hoja in HOJAS.items():
                 resultado[llave] = agregar_registros(hoja, cuerpo.get(llave))
+            # El celular borra su cola con este ok: lo que va al RCE queda en la del servidor en la misma transacción,
+            # antes de intentar la entrega. Lo entregado sale de ahí; lo que falle, espera.
+            enlace.encolar(cuerpo.get("paraRce"), ahora)
             resultado["servidorEn"] = iso(ahora)
+            return resultado
+
+    try:
+        resultado = indivisible.todo_o_nada(guardar, espera_s=ESPERA_CANDADO_S, con_candado=False)
     except Ocupado:
         return dict(OCUPADO)
     try:

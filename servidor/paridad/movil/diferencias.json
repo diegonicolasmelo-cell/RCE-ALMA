@@ -146,6 +146,14 @@
    ]
   }
  ],
+ "11_cola_pendientes": [
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[2].RESUMEN",
+   "motivo": "El cierre de la cola no obtuvo el candado: lo que ese pedido ya había entregado quedó en la cola y se reenvía una vez más (se confirma por id, no se repite) (diferencia 39).",
+   "esperadoDjango": "2 recibidos, 0 rechazados"
+  }
+ ],
  "14_ingreso_egreso_rce": [
   {
    "paso": 4,

@@ -703,6 +703,14 @@ de `paridad/movil/diferencias.json` citan estos números.
 37. Con MOVIL_CODIGO_CORREO=1 (apagado por defecto; además exige MOVIL_SIN_LLAVE) `pedirCodigo` y `definirConCodigo`
     dejan crear o recuperar la clave con un código de un solo uso que llega al correo de la dotación; ninguna dice si el
     correo existe. Sin el ajuste responden ACCION_DESCONOCIDA, como en Diego.
+38. Una acción que escribe guarda el cambio, su línea de bitácora y su registro de accesos en una sola transacción, o
+   no guarda nada y responde OCUPADO_REINTENTAR (la app lo vuelve a mandar). En Diego la auditoría nunca rompe la
+   operación: el cambio queda aunque la línea se pierda. Los ingresos, los rechazos y las lecturas siguen aunque la
+   línea falle; el PIN (que vive en otra base) no cambia sin su línea.
+39. Lo que `sincronizar` manda al RCE entra a la cola de pendientes en la misma transacción que guarda las hojas del
+   celular, antes de intentar la entrega, y sale al confirmarse; el lote entero del RCE es otra transacción con su
+   línea KAPTUS_ENLACE. Si el cierre de la cola no obtiene el candado, lo ya entregado se reenvía una vez más (se
+   confirma por id, no se repite). En Diego, en ese caso, lo nuevo que no llegó al RCE se pierde.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
@@ -885,7 +893,8 @@ GET_ALERTAS y GET_NOTIFICACIONES.
    (VALIDACION); sin la base clínica → SIN_BASE_CLINICA. Sin CORS (la pantalla se servirá desde el mismo Django,
    bloque 4). Límite por origen y tope de cuerpo: ver «Revisión de seguridad del PR #44».
 9. NOVEDADES (los textos de «Novedades de la versión») se copió tal cual a `rce/logica/novedades.json`.
-10. SET_BANNER, AGREGAR_FASE y la versión vista siguen sin candado, como en Diego.
+10. La versión vista sigue sin candado, como en Diego. SET_BANNER y AGREGAR_FASE lo toman desde el 13-dic-2026, como
+    toda escritura (ver «Cada cambio junto con su línea de bitácora»).
 
 ### Revisión de seguridad del PR #44 (arreglos sobre 2a)
 
@@ -904,8 +913,45 @@ GET_ALERTAS y GET_NOTIFICACIONES.
   largo es VALIDACION (y se audita `_RECHAZADO`). El sello `datos.version` de GET_BOOT, además del tope de 60 de
   Diego, solo admite letras, dígitos, «.», «-» y «_» (como «7.18-ctaf-sin-vol-min»); otro texto no llega al buzón.
   Ningún escenario de paridad cambia.
-- **AUDIT_LOG que falla:** sigue adelante como Diego, pero el log es de nivel ERROR con la marca `AUDIT_LOG_FALLO`
-  (la acción y el tipo de error, sin datos), para poder alertar sobre él.
+- **AUDIT_LOG que falla:** log de nivel ERROR con la marca `AUDIT_LOG_FALLO` (la acción y el tipo de error, sin datos),
+  para poder alertar sobre él. Hasta el 13-dic-2026 la operación seguía, como en Diego; desde entonces no se guarda (ver
+  la sección siguiente).
+
+### Cada cambio junto con su línea de bitácora (13-dic-2026)
+
+Decisión de Manuel: «guardar cada cambio junto con su anotación, o ninguno». **Diferencia deliberada con Diego**, cuya
+auditoría nunca rompe la operación (`auditar`, infra_log.gs). Código: `rce/logica/indivisible.py`. Pruebas:
+`rce/api/pruebas/test_bitacora_junto_al_cambio.py` (recorre el catálogo entero con la bitácora rota),
+`movil/pruebas/test_bitacora_junto_al_cambio.py` y `rce/pruebas/test_indivisible_mariadb.py` (concurrencia real: solo con
+MariaDB). La paridad no cambia salvo una línea (`paridad/movil/diferencias.json`, escenario 11): el oráculo no simula una
+bitácora caída.
+
+- **Qué va junto:** el cambio, su registro de accesos, su tarea del espejo y su línea, en una transacción de la base
+  clínica. Rige para toda acción que no esté declarada lectura (`despachador.modo_de`, y en el celular
+  `solo_lectura.MOVIL_LECTURAS`), así una acción nueva entra sola. Una respuesta `ok:false` deshace todo lo que la acción
+  hubiera escrito; la línea `_RECHAZADO` se anota después, aparte.
+- **Qué ve la persona si falla:** en la pantalla, «No se pudo dejar registro de este cambio. No se guardó nada: vuelve a
+  intentarlo…» (INTERNO); en el celular, OCUPADO_REINTENTAR. **Mientras la bitácora no se pueda escribir, nadie puede
+  guardar**: hay que vigilar `AUDIT_LOG_FALLO` y `MOVIL_AUDITORIA_FALLO` en el log.
+- **Candado:** la escritura toma `movil` al empezar (10 s; 20 s en el celular) y lo suelta al confirmar; los de adentro no
+  lo vuelven a pedir. GENERAR_REM lo toma recién al escribir, después de calcular.
+- **Interbloqueo (MariaDB 1213):** se repite la acción completa hasta 3 veces; después, LOCK_TIMEOUT u
+  OCUPADO_REINTENTAR. Se detecta aunque el código portado se haya tragado el error.
+- **sincronizar:** son dos transacciones. La primera guarda las hojas MOVIL_* y deja lo que va al RCE en la cola del
+  servidor; la segunda aplica el lote entero en el RCE con su línea KAPTUS_ENLACE. Si la segunda falla, el celular recibe
+  ok (lo suyo quedó) con `rce.estado` «en_espera» y el servidor lo reenvía; todo se reconoce por id. Lo encolado hace menos de un minuto
+  lo reenvía solo el pedido que lo trajo.
+- **REGISTRAR_FALLA_VM:** si la transacción no se confirma, la foto se borra; si no se puede saber (un corte justo al
+  confirmar), se conserva. Límite: si el proceso muere entre escribir la foto y confirmar, queda una foto sin fila.
+- **Claves y PIN** (COORD_CAMBIAR_CLAVE, COORD_RESTABLECER, COORD_PIN_RESTABLECER, definirPin y `movil_pin_temporal`): la
+  clave vive en la base `default` y no hay transacción común. La línea se confirma primero y la clave después. Límite: si
+  `default` cae justo entre las dos, queda una línea de un cambio que no ocurrió; nunca un cambio sin línea.
+- **Siguen aunque la línea falle** (no hay cambio que deshacer): entrar y salir, intentos fallidos, rechazos, y las
+  lecturas historias, inventario y auditoriaLeer. Toda lectura que entrega nombre o RUT sigue exigiendo su fila en el
+  registro de accesos: sin ella no sale nada.
+- **Todavía sin línea propia** (igual que en Diego; pendiente de otra rama): COORD_AVISO, las hojas MOVIL_* de
+  `sincronizar` y las correcciones del RCE que baja `leer`. `definirConCodigo` (apagado) cambia la clave y anota
+  después.
 
 ### Diferencias deliberadas con `api.gs` (bloque 2a)
 

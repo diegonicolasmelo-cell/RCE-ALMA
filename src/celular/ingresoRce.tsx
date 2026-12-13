@@ -38,7 +38,7 @@ export function useEnviarIngresoRce(): (datos: DatosIngresoRce, ep?: Episodio) =
     if (!r.ok) {
       const e = r.error ?? "";
       if (/OTRO_PACIENTE_EN_CAMA/.test(e)) return { ok: false, texto: "El RCE tiene en esa cama a otro paciente (ingresado antes). Si ya se fue, dale el alta en el RCE y vuelve a intentarlo." };
-      return { ok: false, texto: /RUT_INVALIDO/.test(e) ? "El RUT no es válido: revisa el dígito verificador." : /ENLACE_APAGADO/.test(e) ? "El enlace con el RCE está apagado: el ingreso queda solo en Kaptus." : /SOLO_LECTURA/.test(e) ? "Tu perfil es de solo lectura." : `El RCE no lo aceptó (${e}).` };
+      return { ok: false, texto: /FALTA_IDENTIFICACION/.test(e) ? "El RCE pide el RUT (en NN, el código de paciente o número de ficha). Complétalo con «Completar en el RCE» de la tarjeta." : /RUT_INVALIDO/.test(e) ? "El RUT no es válido: revisa el dígito verificador." : /ENLACE_APAGADO/.test(e) ? "El enlace con el RCE está apagado: el ingreso queda solo en Kaptus." : /SOLO_LECTURA/.test(e) ? "Tu perfil es de solo lectura." : `El RCE no lo aceptó (${e}).` };
     }
     usePacientesRce.getState().ponerUno(r.paciente);
     // Queda vinculado con el episodio del RCE: el alta, el cambio de cama y la vía aérea se reflejan.

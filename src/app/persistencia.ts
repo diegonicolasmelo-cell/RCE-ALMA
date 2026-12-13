@@ -39,7 +39,13 @@ export function borradoresDeOtros(borradores: Readonly<Record<string, BorradorCo
 export async function restaurarBorradores(db: BaseLocal): Promise<void> {
   const g = await leerMeta<BorradoresGuardados>(db, CLAVE_BORRADORES);
   const vigentes = borradoresVigentes(g, Date.now());
-  if (Object.keys(vigentes).length > 0) useApp.setState({ borradores: vigentes, editados: { ...(g?.editados ?? {}) } });
+  if (!g || Object.keys(vigentes).length === 0) return;
+  // La hora de edición sigue a su borrador: si quedara con la clave vieja, al abrir la cama se descartaría por antiguo.
+  const editados = Object.fromEntries(Object.entries(g.borradores).flatMap(([clave, b]) => {
+    const hora = g.editados?.[clave];
+    return hora === undefined ? [] : [[claveBorrador(b.episodioId, b.rutAutor), hora] as const];
+  }));
+  useApp.setState({ borradores: vigentes, editados });
 }
 
 /** Guarda los borradores cada vez que cambian (con una pequena espera). Devuelve como dejar de hacerlo. */

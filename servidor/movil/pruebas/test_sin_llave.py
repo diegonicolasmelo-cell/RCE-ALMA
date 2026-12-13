@@ -279,7 +279,7 @@ def test_el_bloqueo_tambien_vale_al_adivinar_el_pin_temporal(pedir, dotacion, si
 @con_bases
 def test_clave_nueva_de_ocho_y_el_temporal_es_el_pin_actual(pedir, dotacion, sin_llave):
     pin = ingreso.emitir_pin_temporal(KINE, AHORA)
-    assert len(pin) == 6
+    assert len(pin) == 8
     assert _definir(pedir, actual=pin, nuevo="1234567") == {"ok": False, "error": "PIN_DEMASIADO_CORTO"}
     assert _login(pedir, pin=pin) == NO_ENTRA   # el temporal no sirve para entrar
     assert _definir(pedir, actual=pin, nuevo="12345678") == {"ok": True}
@@ -429,3 +429,33 @@ def test_las_lecturas_van_por_post_con_la_sesion_exigida(pedir, leer, dotacion, 
     settings.MOVIL_SIN_LLAVE = False   # apagado: la respuesta de siempre
     for accion in ("leer", "dotacion"):
         assert pedir({"accion": accion}) == {"ok": False, "error": "ACCION_DESCONOCIDA"}
+
+
+# --- Tercera revisión del PR #115 ----------------------------------------------------------------------------------
+
+@con_bases
+@pytest.mark.parametrize("vacio", [" ", "\t", [], [""]])
+@pytest.mark.parametrize("campo", ["rutAutor", "autor"])
+@pytest.mark.parametrize("tabla", ["controles", "eventos", "apk", "paraRce"])
+def test_un_autor_en_blanco_no_es_un_autor(pedir, dotacion, sin_llave, tabla, campo, vacio):
+    """« » o [] pasan por «trae autor» en JS, pero no son nadie: un registro anónimo que además esquiva el perfil."""
+    _enrolar(pedir)
+    sesion = _login(pedir)["sesion"]
+    fila = {"id": "r1", "autor": vacio} if tabla == "paraRce" else {"id": "r1", campo: vacio}
+    assert pedir({"accion": "sincronizar", "sesion": sesion, tabla: [fila]}, token=None) == SESION
+    assert pedir({"accion": "sincronizar", "sesion": sesion, "eventos": [{**ESPEJO, campo: vacio}]}, token=None) == SESION
+    assert pedir({"accion": "sincronizar", "sesion": sesion, "eventos": [dict(ESPEJO)]}, token=None)["ok"] is True
+
+
+@con_bases
+def test_el_pin_temporal_sirve_de_inmediato_aunque_se_haya_pasado_el_tope_por_correo(pedir, dotacion, sin_llave):
+    _enrolar(pedir)
+    for _ in range(10):
+        _login(pedir, pin="errada-inventada")
+        _login(pedir, correo=KINE2, pin="errada-inventada")
+    ocupado = {"ok": False, "error": "OCUPADO_REINTENTAR"}
+    assert _login(pedir) == ocupado
+    pin = ingreso.emitir_pin_temporal(KINE, AHORA)
+    assert _definir(pedir, actual=pin, nuevo="otra-inventada-2") == {"ok": True}
+    assert _login(pedir, pin="otra-inventada-2")["ok"] is True
+    assert _login(pedir, correo=KINE2) == ocupado   # solo el de esa persona

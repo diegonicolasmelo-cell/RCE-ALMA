@@ -48,7 +48,7 @@ def test_sin_temporal_no_se_puede_definir_el_primer_pin(pedir, dotacion, tempora
 @con_bases
 def test_con_temporal_vigente_se_define_y_luego_entra(pedir, dotacion, temporal, monkeypatch):
     pin = _emitir(monkeypatch=monkeypatch)
-    assert re.fullmatch(r"[0-9]{6}", pin)
+    assert re.fullmatch(r"[0-9]{8}", pin)
     cred = Credencial.objects.get(correo=KINE)
     assert pin not in cred.pin_hash and cred.temporal is True
     # El temporal no sirve para entrar.

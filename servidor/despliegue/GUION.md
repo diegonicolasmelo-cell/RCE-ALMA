@@ -1202,7 +1202,7 @@ Después de abrir las escrituras (paso 6 de «Encenderlo» del espejo) y **antes
 
    Salida esperada: `{"ok": false, "error": "SESION_INVALIDA"}`. Si no responde JSON, la app no arrancó: casi siempre falta
    la pimienta o quedó `MOVIL_PRIMER_PIN=libre`. Se quita `MOVIL_SIN_LLAVE`, se reinicia y se revisa.
-3. PIN temporales — agente con OK de Manuel, uno por persona, el mismo día (duran 24 horas). Se entregan en persona o por
+3. PIN temporales de 8 dígitos — agente con OK de Manuel, uno por persona, el mismo día (duran 24 horas). Se entregan en persona o por
    un canal privado, nunca en un grupo; se imprimen una sola vez:
 
    ```bash

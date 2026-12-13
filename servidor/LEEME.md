@@ -578,7 +578,7 @@ Las que tomaron los agentes al construir:
     que no los siembra, no cambia). El nombre provisorio sale siempre. Con ambos apagados no hay fila de accesos.
 22. **Revisión G2: primer PIN con PIN temporal.** Ajuste `MOVIL_PRIMER_PIN`: `temporal` (por defecto) o `libre`
     (como hoy). Con `temporal`, una cuenta sin PIN define el primero solo si `pinActual` es un PIN temporal vigente.
-    Lo emite coordinación con `manage.py movil_pin_temporal <correo>`: 6 dígitos al azar, se muestra UNA vez por la
+    Lo emite coordinación con `manage.py movil_pin_temporal <correo>`: 8 dígitos al azar, se muestra UNA vez por la
     salida, vale 24 h, en la base queda solo su hash con la pimienta, cierra las sesiones del correo y deja
     `pin_temporal` en `MOVIL_AUDITORIA` (sin el PIN). Sirve también para un PIN olvidado. El temporal no sirve para
     `login` (`PIN_NO_DEFINIDO`); los fallos contra él cuentan para el bloqueo. Sin temporal vigente, `definirPin`
@@ -690,6 +690,8 @@ de `paridad/movil/diferencias.json` citan estos números.
     el ajuste responden ACCION_DESCONOCIDA, como en Diego.
 34. Con MOVIL_SIN_LLAVE los fallos de ingreso del celular tienen su propio tope por origen
     (MOVIL_LIMITE_FALLOS_ORIGEN, 300 en 15 minutos), aparte del de la pantalla del RCE.
+35. El PIN temporal es de 8 dígitos (en Diego, 6) y emitirlo borra el bloqueo y los fallos de esa persona, incluido el
+    tope por correo: rige también con MOVIL_SIN_LLAVE y MOVIL_EXIGIR_SESION apagados.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.

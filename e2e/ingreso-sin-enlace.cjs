@@ -65,7 +65,7 @@ async function principal() {
   try {
     await esperar(APP);
     await esperar(DJANGO);
-    const temporal = await hasta(() => /PIN temporal de kine\.dos@ensayo\.test: (\d{6})/.exec(salida)?.[1], 10000, "el PIN temporal de ensayo");
+    const temporal = await hasta(() => /PIN temporal de kine\.dos@ensayo\.test: (\d{8})/.exec(salida)?.[1], 10000, "el PIN temporal de ensayo");
     navegador = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } : {});
 
     let archivo = servidorJson("enlace");
@@ -136,7 +136,7 @@ async function principal() {
       await cel.waitForSelector("text=La contraseña debe tener al menos 8 caracteres.");
       await llenar(temporal, DOS.clave, "otra-distinta");
       await cel.waitForSelector("text=Las dos contraseñas no coinciden.");
-      await llenar(temporal === "000000" ? "111111" : "000000", DOS.clave, DOS.clave);
+      await llenar(temporal === "00000000" ? "11111111" : "00000000", DOS.clave, DOS.clave);
       await cel.waitForSelector("text=El correo o el PIN temporal no son correctos");
       await llenar(temporal, DOS.clave, DOS.clave);
       await cel.waitForSelector("text=¿Cuáles son tus camas hoy?", { timeout: 15000 });

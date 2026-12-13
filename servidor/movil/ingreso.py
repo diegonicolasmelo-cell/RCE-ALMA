@@ -23,6 +23,7 @@ from django.db import transaction
 from rce.logica import fechas, js
 from rce.logica.candado import bajo_candado
 from tens.formato import iso, largo_utf16
+from tens.models import Intento
 from tens.servicio import acceso, limite
 
 from . import auditoria, dotacion, llaves, pases
@@ -51,12 +52,13 @@ def _primer_pin() -> str:
 
 
 def emitir_pin_temporal(correo_pedido: str, ahora: datetime) -> "str | None":
-    """PIN temporal de 6 dígitos para definir el primer PIN (o uno olvidado), válido 24 h. Guarda solo su hash con la
-    pimienta, cierra las sesiones del correo y audita sin el PIN. None si el correo no está en la dotación."""
+    """PIN temporal de 8 dígitos para definir el primer PIN (o uno olvidado), válido 24 h. Guarda solo su hash con la
+    pimienta, cierra las sesiones del correo, borra su bloqueo y sus fallos (el PIN sirve de inmediato) y audita sin el
+    PIN. None si el correo no está en la dotación."""
     correo = dotacion.fila_usuario(dotacion.correo_normal(correo_pedido))
     if correo is None:
         return None
-    pin = f"{secrets.randbelow(10 ** 6):06d}"
+    pin = f"{secrets.randbelow(10 ** 8):08d}"
     codificado = make_password(pin + _pimienta())
     with transaction.atomic():
         cred, _ = Credencial.objects.select_for_update().get_or_create(correo=correo)
@@ -66,6 +68,7 @@ def emitir_pin_temporal(correo_pedido: str, ahora: datetime) -> "str | None":
         cred.save()
         cerrar_sesiones(correo)
         pases.revocar(correo)   # como pau_revocarPases de supervisionCrearUsuarios: la clave nueva corta el pase
+        Intento.objects.filter(clave=_clave_correo(correo)).delete()
     auditoria.registrar(ahora, correo, "pin_temporal", "")
     return pin
 
@@ -117,10 +120,14 @@ def _cupo_origen(pantalla: bool) -> tuple:
     return "mf:o:", settings.KAPTUS_LIMITE_FALLOS_ORIGEN
 
 
+def _clave_correo(correo: str) -> str:
+    return "mf:c:#" + acceso.sha256(correo)
+
+
 def _claves(origen: str, correo: str, pantalla: bool) -> list:
     claves = [limite.clave(_cupo_origen(pantalla)[0], origen)]
     if correo:
-        claves.append("mf:c:#" + acceso.sha256(correo))
+        claves.append(_clave_correo(correo))
     return claves
 
 
@@ -351,7 +358,8 @@ def _autores_declarados(cuerpo: dict) -> set:
             if isinstance(f, dict):
                 # El titular de un episodio es de quién es la cama, no quién lo sube (marcar_quien_sube pone a ese).
                 autores += [f.get("rutAutor"), f.get("autor"), None if tabla == "episodios" else f.get("rutTitular")]
-    return {dotacion.correo_normal(a) for a in autores if js.verdad(a)} - {""}
+    # Uno en blanco (« », []) cuenta como «»: no es el de la sesión, y el lote se rechaza.
+    return {dotacion.correo_normal(a) for a in autores if js.verdad(a)}
 
 
 # Acciones que firman con el `correo` del cuerpo: con la sesión exigida, tiene que venir y ser el de la sesión.

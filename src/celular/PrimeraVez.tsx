@@ -50,7 +50,7 @@ export function PrimeraVez({ correoInicial, onLista, onVolver }: {
           <p>Crea tu contraseña</p>
         </div>
       </div>
-      <div className="notice acc">Pide a Coordinación tu PIN temporal: son 6 números y dura 24 horas. También sirve si olvidaste tu contraseña.</div>
+      <div className="notice acc">Pide a Coordinación tu PIN temporal: son 8 números y dura 24 horas. También sirve si olvidaste tu contraseña.</div>
       <div className="f">
         <label htmlFor="pv-correo"><Mail size={16} aria-hidden /> Tu correo</label>
         <input id="pv-correo" type="text" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} value={correo} onChange={(e) => setCorreo(e.target.value)} style={CAMPO} />

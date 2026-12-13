@@ -6,7 +6,7 @@ from tens import reloj
 
 
 class Command(BaseCommand):
-    help = ("Emite un PIN temporal de 6 dígitos (vale 24 h, solo para definir el PIN) y lo imprime UNA vez. "
+    help = ("Emite un PIN temporal de 8 dígitos (vale 24 h, solo para definir el PIN) y lo imprime UNA vez. "
             "Necesita la base clínica.")
 
     def add_arguments(self, parser):

@@ -1015,7 +1015,8 @@ temporal. Ver `servidor/LEEME.md`, «Exportar la planilla real».
 
    **Si la planilla trae una hoja que el esquema no conoce**, el ensayo se detiene solo y la nombra. Se repite
    con `--ignorar-hoja <HOJA>` (una vez por hoja) y se anota en el informe a Manuel: si esa hoja se traslada o no
-   en el corte lo deciden Manuel y Diego. Al 12-dic-2026 la única es `RESPALDO_REVERSION` (sin decidir).
+   en el corte lo deciden Manuel y Diego. La única conocida es `RESPALDO_REVERSION`: queda fuera del traslado
+   (decisión de Manuel, 13-dic-2026), así que todo ensayo y el corte llevan `--ignorar-hoja RESPALDO_REVERSION`.
 
    **Si una hoja trae datos en una columna sin encabezado**, el ensayo falla y nombra la hoja. La celda se ubica
    en la copia por su posición (fila y columna, nunca el valor) y se le dice a Manuel: se borra en la planilla
@@ -1026,6 +1027,12 @@ temporal. Ver `servidor/LEEME.md`, «Exportar la planilla real».
    | Fecha | Resultado | Notas |
    |---|---|---|
    | 12-dic-2026 | LIMPIO | 41.513 filas en 38 hojas, 893.583 celdas iguales, segunda carga sin cambios; con `--ignorar-hoja RESPALDO_REVERSION`. Antes, Manuel borró la celda J18 de `MOVIL_USUARIOS` (dato en columna sin encabezado) |
+   | 13-dic-2026 | LIMPIO | 42.512 filas en 38 hojas, 903.037 celdas iguales, segunda carga sin cambios; con `--ignorar-hoja RESPALDO_REVERSION`. Exportar 2 min 11 s, ensayo 25 s. Copia e informe borrados |
+
+   **Aviso esperado en `PAUTAS_APLICADAS`:** `PAGINA`, `RESPUESTAS` y `CUMPLE` salen con un tipo distinto al
+   declarado. Es un error de `rce/esquema/esquema_extra.json` (texto, json y bool), no de la planilla: tanto
+   `svc_pautas.gs` como `movil/pautas.py` guardan un número, un texto «S,S,NA» y «SI»/«NO». La celda se conserva
+   tal cual y se lee igual, por eso el ensayo sale limpio. Corregirlo pide una migración de la base clínica.
 
 4. **Borrar la copia y comprobar que no queda — agente, SIEMPRE**, salga como salga el paso 2 o el 3 (un
    `SIGKILL` o un corte deja la carpeta a medias sin que el comando alcance a borrarla). En el mismo día de la
@@ -1234,6 +1241,52 @@ Después de abrir las escrituras (paso 6 de «Encenderlo» del espejo) y **antes
 6. El primer día, mirar `login_bloqueado`, `login_fallido` y `pin_fallido` en `MOVIL_AUDITORIA`. Todo el hospital sale por una
    IP: 300 errores entre todos en 15 minutos frenan a todos hasta que pase la ventana. A quien quedó bloqueado, un PIN
    temporal nuevo lo desbloquea.
+
+### Código por correo (opcional, cualquier día después de encender el ingreso sin enlace)
+
+Para que cada persona cree o recupere su contraseña sin pedir un PIN (`servidor/LEEME.md`, «Código por correo»). **Está
+construido y apagado.** Mientras no se encienda, sigue el PIN temporal.
+
+**Antes** — Manuel:
+
+1. Una casilla propia en la cuenta `kaptus` de DirectAdmin, solo para esto.
+2. El DNS del subdominio de esa casilla: SPF, DKIM y MX. `kaironda.com` tiene DMARC `reject` y alcanza a sus subdominios: sin
+   SPF o DKIM alineados, los correos **se rechazan** sin aviso.
+3. En el `.env`, sin encender todavía: `MOVIL_SMTP_HOST` (el nombre que figura en el certificado del servidor de correo, no
+   `localhost`), `MOVIL_SMTP_PUERTO` (465 o 587), `MOVIL_SMTP_USUARIO`, `MOVIL_SMTP_CLAVE` y `MOVIL_CORREO_REMITENTE` (la misma casilla).
+
+Comprobar el DNS y los correos de la dotación — agente. El segundo comando muestra solo conteos; lo que no esté en cero se
+corrige en la dotación antes de encender (con `--filas` dice en qué filas):
+
+```bash
+for t in TXT MX; do dig +short $t <dominio de la casilla>; done; dig +short TXT <selector>._domainkey.<dominio de la casilla>; dig +short TXT _dmarc.kaironda.com
+```
+
+```bash
+ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py movil_correos_revisar"
+```
+
+**Encender:**
+
+1. La versión con la migración `movil 0005` ya desplegada y migrada — agente.
+2. `MOVIL_CODIGO_CORREO=1` en el `.env` — Manuel — y reiniciar — agente. Si el sitio no arranca, falta una variable: el error dice
+   cuál. Se vacía `MOVIL_CODIGO_CORREO`, se reinicia y se revisa.
+3. Comprobar — agente. Sin correo no envía nada y tiene que decir `CORREO_INVALIDO` (apagado dice `ACCION_DESCONOCIDA`):
+
+   ```bash
+   curl -sS -H 'Content-Type: text/plain' -d '{"accion":"pedirCodigo","correo":""}' "https://$D/movil/exec"
+   ```
+
+4. Efecto — Manuel, con **su** correo: «Olvidé mi contraseña» → el código llega en menos de 2 minutos, no cae en correo no
+   deseado, y con él entra. Cierra sus otras sesiones. Probarlo con una casilla de Gmail y una de Outlook, si hay.
+5. Mirar que salió — agente: la línea dice cuántos, nunca a quién.
+
+   ```bash
+   ssh kaptus-hosting "grep 'Códigos por correo' ~/kaptus-data/cron.log | tail -5"
+   ```
+
+**Apagar:** `MOVIL_CODIGO_CORREO=` vacío — Manuel — y reiniciar. La app vuelve sola al formulario del PIN; las contraseñas ya
+creadas siguen. La migración se puede dejar; para deshacerla, con el ajuste apagado: `manage.py migrate movil 0004`.
 
 ### El PC de estación el día del corte
 

@@ -29,9 +29,6 @@ def activo() -> bool:
 
 MAX_DIAS_PENDIENTE = 7
 MAX_POR_ENVIO = 200
-# Lo que otro pedido acaba de encolar lo está entregando ese pedido: mandarlo también desde aquí dejaría, p. ej., un
-# egreso «rechazado» que sí entró.
-SEGUNDOS_EN_CAMINO = 60
 
 
 def _lote():
@@ -110,6 +107,42 @@ def con_contexto(rech: list, items: list) -> list:
     return salida
 
 
+def _id_valido(x) -> bool:
+    """El id que el RCE acepta (`kaptus_lote._RE_ID`). Lo demás no entra a la cola: el RCE lo rechazaría siempre, y uno
+    demasiado largo ni siquiera cabe (tumbaría el guardado de todo el lote del celular)."""
+    from rce.logica import js
+    return js.verdad(_id(x)) and _lote()._RE_ID.fullmatch(js.texto(_id(x))) is not None
+
+
+def _es_egreso(x) -> bool:
+    return isinstance(x, dict) and x.get("tipo") == "EVENTO" and str(x.get("evento") or "").upper() == "EGRESO"
+
+
+def _mismo_paciente(a: dict, b: dict) -> bool:
+    """Por episodio; si alguno no lo trae, por cama."""
+    from rce.logica import js
+    if js.verdad(a.get("pid")) and js.verdad(b.get("pid")):
+        return js.texto(a["pid"]) == js.texto(b["pid"])
+    return js.entero(a.get("cama")) == js.entero(b.get("cama"))
+
+
+def _elegir(candidatos: list) -> list:
+    """Lo que cabe en un envío, en orden. Un egreso va solo si con él va todo lo que espera de ese paciente: después
+    del alta el RCE rechaza sus registros (PACIENTE_YA_NO_ESTA). El lote da las altas al final."""
+    if len(candidatos) <= MAX_POR_ENVIO:
+        return candidatos
+    otros = [x for x in candidatos if not _es_egreso(x)]
+    van, quedan = otros[:MAX_POR_ENVIO], [x for x in otros[MAX_POR_ENVIO:] if isinstance(x, dict)]
+    egresos = [x for x in candidatos if _es_egreso(x) and not any(_mismo_paciente(x, q) for q in quedan)]
+    return van + egresos[:MAX_POR_ENVIO - len(van)]
+
+
+def espera_algo_de(pid: str, cama: int) -> bool:
+    """¿Hay en la cola algo de este paciente que no sea su egreso?"""
+    quien = {"pid": pid, "cama": cama}
+    return any(isinstance(it, dict) and _mismo_paciente(it, quien) and not _es_egreso(it) for _, it, _ in pendientes())
+
+
 def encolar(para_rce, ahora: datetime) -> int:
     """Deja en MOVIL_PENDIENTES_RCE lo nuevo que no esté ya esperando; devuelve cuántos. Con el enlace apagado, nada.
     Dentro de la transacción de quien llama, con el candado `movil`."""
@@ -125,7 +158,7 @@ def encolar(para_rce, ahora: datetime) -> int:
     filas = []
     for x in nuevos:
         clave = js.texto(_id(x))
-        if js.verdad(_id(x)) and clave not in en_espera:
+        if _id_valido(x) and clave not in en_espera:
             en_espera.add(clave)
             filas.append(PendienteRce(id_item=clave, creado=iso(ahora), json=js.stringify(x)))
     PendienteRce.objects.using(ALIAS).bulk_create(filas)
@@ -155,22 +188,13 @@ def reenviar_al_rce(para_rce, ahora: datetime) -> dict:
 
     nuevos = para_rce if isinstance(para_rce, list) else []
     espera = pendientes()
-    vistos, items = set(), []
-    for x in nuevos:
-        if len(items) >= MAX_POR_ENVIO:
-            break
-        if js.verdad(_id(x)) and js.texto(_id(x)) not in vistos:
-            vistos.add(js.texto(_id(x)))
-            items.append(x)
-    for _, it, creado in espera:
-        if len(items) >= MAX_POR_ENVIO:
-            break
-        desde = leer_iso(creado)
-        if desde is not None and timedelta(0) <= ahora - desde < timedelta(seconds=SEGUNDOS_EN_CAMINO):
-            continue
-        if js.verdad(_id(it)) and js.texto(_id(it)) not in vistos:
-            vistos.add(js.texto(_id(it)))
-            items.append(it)
+    candidatos, ya = [], set()
+    for x in nuevos + [it for _, it, _ in espera]:
+        if js.verdad(_id(x)) and js.texto(_id(x)) not in ya:
+            ya.add(js.texto(_id(x)))
+            candidatos.append(x)
+    items = _elegir(candidatos)
+    vistos = {js.texto(_id(x)) for x in items}
     if not items:
         return {"estado": "nada"}
     try:
@@ -197,10 +221,14 @@ def reenviar_al_rce(para_rce, ahora: datetime) -> dict:
                     texto = js.stringify(con_contexto(rech_real, items))
                     auditoria.registrar(ahora, "", "rce_rechazo", cortar_utf16(texto, 45000))
                 return {"estado": "entregado", "enviados": len(items), "rechazados": len(rech),
-                        "enEspera": len({js.texto(_id(x)) for x in faltan})}
+                        "enEspera": len({js.texto(_id(x)) for x in faltan if _id_valido(x)})}
             limite = ahora - timedelta(days=MAX_DIAS_PENDIENTE)
             viejas = [(pk, it) for pk, it, creado in espera if (leer_iso(creado) or ahora) < limite]
             agregadas = encolar(nuevos, ahora)
+            malos = [{"id": js.texto(_id(x))[:80], "motivo": "ID_INVALIDO"} for x in nuevos
+                     if js.verdad(_id(x)) and not _id_valido(x)]
+            if malos:   # no esperan: su único rastro es esta línea
+                auditoria.registrar(ahora, "", "rce_rechazo", js.stringify(con_contexto(malos, items))[:45000])
             if viejas:
                 texto = (f"{len(viejas)} items con mas de {MAX_DIAS_PENDIENTE} dias sin entregarse: "
                          + js.stringify([it for _, it in viejas]))

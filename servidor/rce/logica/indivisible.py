@@ -129,6 +129,10 @@ def _una_vuelta(hacer, con_candado: bool, espera_s: int):
                 raise vuelta.fallo
             if isinstance(r, dict) and r.get("ok") is False:
                 raise _Rechazo(r)
+            if transaction.get_rollback(using=ALIAS):
+                # Un error de la base quedó tragado: Django desharía en silencio al salir y la respuesta diría ok.
+                registro_log.error("escritura marcada para deshacer: no se confirma")
+                raise candado.Ocupado(CANDADO)
         confirmada = True
         return r
     except _Rechazo as e:

@@ -10,7 +10,7 @@ import copy
 import logging
 from datetime import datetime
 
-from rce.logica import auditoria, candado, indivisible, js
+from rce.logica import auditoria, bitacora_estado, candado, indivisible, js
 from tens.formato import cortar_utf16
 
 from . import pid_pantalla, registro, solo_lectura, topes
@@ -131,6 +131,8 @@ def api(accion, datos, token, ahora: datetime, origen: str = "", pantalla: bool 
     except candado.Ocupado:
         return err(OCUPADO, LOCK_TIMEOUT)
     except indivisible.BitacoraFallo:
+        if modo_de(hallada.nombre) == "otra_base":   # la marca se deshizo junto con la clave
+            bitacora_estado.marcar()
         if modo_de(hallada.nombre) == "lectura":
             return err(f"Error en {hallada.nombre}: no se pudo dejar registro del acceso.", INTERNO)
         return err(SIN_BITACORA, INTERNO)

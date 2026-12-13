@@ -17,6 +17,7 @@ Diferencias deliberadas (documentadas en las pruebas):
 - Los seis pasos y la línea KAPTUS_ENLACE van en UNA transacción bajo un solo candado (`rce.logica.indivisible`): si algo
   revienta, o si la bitácora no se puede escribir, no queda nada y el lote entero espera en la cola del servidor (se
   reenvía por id, sin repetir). Diego toma y suelta su candado en cada paso y puede quedar a medias.
+- Un egreso que ya dio el alta queda anotado (`EgresoAplicado`, id y hora) y su reenvío se confirma sin repetirla.
 - Recortes de texto por unidades UTF-16 como `slice` de JS, pero sin dejar medio carácter (un sustituto suelto).
 - El error inesperado de un alta se audita con el tipo de la excepción, no con su mensaje (podría traer datos).
 
@@ -806,6 +807,10 @@ def _lote(lista: list, *, ahora: datetime) -> dict:
 def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, altas, recibidos, rechazados):
     """Un ítem del lote (el cuerpo del forEach bajo `_pulseConLock`)."""
     id_ = _t(_campo(it, "id"))
+    if _campo(it, "tipo") == "EVENTO" and _arriba(_t(_campo(it, "evento"))) == "EGRESO" and _RE_ID.fullmatch(id_) \
+            and _egreso_aplicado(id_, _t(_campo(it, "horaToma"))):   # ya dio el alta: se confirma y nada más
+        recibidos.append(id_)
+        return
     if id_ in ya_movidos and not ya_movidos[id_]["ok"]:
         return
     if id_ in vistos:  # lo ya guardado NO se reescribe: un reenvío confirma y nada más
@@ -868,7 +873,7 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
         if cod == "EGRESO":  # no se guarda como evento: el RCE da el alta oficial al soltar el candado
             if not js.verdad(_campo(it, "relleno")):
                 altas.append({"id": id_, "cama": id_cama, "pid": pid, "datos": _obj(datos), "firma": firma,
-                              "turno": t["TURNO"]})
+                              "turno": t["TURNO"], "hora": ts})
             recibidos.append(id_)
             return
         marca = cod in ("ANULACION", "CORRECCION")
@@ -908,6 +913,11 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
     recibidos.append(id_)
 
 
+def _egreso_aplicado(id_: str, hora: str) -> bool:
+    from rce.models import EgresoAplicado
+    return EgresoAplicado.objects.using(ALIAS).filter(id_item=id_, hora_toma=hora[:16]).exists()
+
+
 def _alta(a: dict, *, ahora) -> None:
     try:
         with transaction.atomic(using=ALIAS):
@@ -926,6 +936,9 @@ def _alta(a: dict, *, ahora) -> None:
                 "firmaKine": firma, "turno": a["turno"] or "Dia",
                 "observaciones": "Alta registrada desde Kaptus (celular)"}, {"firma": firma, "email": ""}, ahora=ahora)
             bien = js.verdad(rr) and _campo(rr, "ok") is not False
+            if bien:
+                from rce.models import EgresoAplicado
+                EgresoAplicado.objects.using(ALIAS).create(id_item=a["id"], hora_toma=a["hora"][:16], en=ahora)
             _auditar(ahora, "KAPTUS", "KAPTUS_EGRESO", "cama " + a["cama"] + (
                 " egresada desde el celular" if bien
                 else " · no se pudo egresar: " + _cortar(_t(_campo(rr, "error")), 120)))

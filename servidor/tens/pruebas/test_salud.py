@@ -11,7 +11,14 @@ from tens.formato import iso
 from tens.models import Ajuste, Intento, Paciente, Registro
 from tens.pruebas.fabrica import AHORA
 
-CAMPOS = {"ok", "base", "version", "censoEn", "respaldoEn", "servidorEn"}
+CAMPOS = {"ok", "base", "version", "censoEn", "respaldoEn", "servidorEn", "bitacora"}
+
+
+@pytest.fixture(autouse=True)
+def sin_base_clinica(monkeypatch):
+    """Estas pruebas son de la base de TENS; el campo `bitacora` se prueba en rce/pruebas/test_bitacora_estado.py."""
+    from rce.logica import bitacora_estado
+    monkeypatch.setattr(bitacora_estado, "hay_base", lambda: False)
 
 
 def test_salud_responde_campos_sin_datos_de_pacientes(client, censo_de_seis):

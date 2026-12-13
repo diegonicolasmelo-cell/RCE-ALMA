@@ -708,9 +708,11 @@ de `paridad/movil/diferencias.json` citan estos números.
    operación: el cambio queda aunque la línea se pierda. Los ingresos, los rechazos y las lecturas siguen aunque la
    línea falle; el PIN (que vive en otra base) no cambia sin su línea.
 39. Lo que `sincronizar` manda al RCE entra a la cola de pendientes en la misma transacción que guarda las hojas del
-   celular, antes de intentar la entrega, y sale al confirmarse; el lote entero del RCE es otra transacción con su
-   línea KAPTUS_ENLACE. Si el cierre de la cola no obtiene el candado, lo ya entregado se reenvía una vez más (se
-   confirma por id, no se repite). En Diego, en ese caso, lo nuevo que no llegó al RCE se pierde.
+   celular, antes de intentar la entrega, y sale al confirmarse; un ítem con un id que el RCE no acepta no entra y se
+   rechaza solo. El lote entero del RCE es otra transacción con su línea KAPTUS_ENLACE. Lo que espera de un paciente
+   se entrega antes que su egreso. Si el cierre de la cola no obtiene el candado, lo ya entregado se reenvía y se
+   confirma sin repetirlo: controles y eventos por id; los egresos, que no quedan como evento, por id y hora (un alta
+   nueva del mismo episodio trae otra hora). En Diego, en ese caso, lo nuevo que no llegó al RCE se pierde.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
@@ -932,15 +934,17 @@ bitácora caída.
   hubiera escrito; la línea `_RECHAZADO` se anota después, aparte.
 - **Qué ve la persona si falla:** en la pantalla, «No se pudo dejar registro de este cambio. No se guardó nada: vuelve a
   intentarlo…» (INTERNO); en el celular, OCUPADO_REINTENTAR. **Mientras la bitácora no se pueda escribir, nadie puede
-  guardar**: hay que vigilar `AUDIT_LOG_FALLO` y `MOVIL_AUDITORIA_FALLO` en el log.
+  guardar**. `/salud` lo muestra (`bitacora: "falla"`, `ok: false`, 503) y vuelve sola a «ok» (`rce/logica/bitacora_estado.py`);
+  en el log, `AUDIT_LOG_FALLO`, `MOVIL_AUDITORIA_FALLO` y `BITACORA_FALLA`. Qué hacer: GUION, «Si `/salud` dice
+  `bitacora: falla`».
 - **Candado:** la escritura toma `movil` al empezar (10 s; 20 s en el celular) y lo suelta al confirmar; los de adentro no
   lo vuelven a pedir. GENERAR_REM lo toma recién al escribir, después de calcular.
 - **Interbloqueo (MariaDB 1213):** se repite la acción completa hasta 3 veces; después, LOCK_TIMEOUT u
   OCUPADO_REINTENTAR. Se detecta aunque el código portado se haya tragado el error.
 - **sincronizar:** son dos transacciones. La primera guarda las hojas MOVIL_* y deja lo que va al RCE en la cola del
   servidor; la segunda aplica el lote entero en el RCE con su línea KAPTUS_ENLACE. Si la segunda falla, el celular recibe
-  ok (lo suyo quedó) con `rce.estado` «en_espera» y el servidor lo reenvía; todo se reconoce por id. Lo encolado hace menos de un minuto
-  lo reenvía solo el pedido que lo trajo.
+  ok (lo suyo quedó) con `rce.estado` «en_espera» y el servidor lo reenvía; todo se reconoce por id. Un egreso
+  aplicado queda en `rce_x_egreso_aplicado` (id y hora) y va siempre después de lo que espera de su paciente.
 - **REGISTRAR_FALLA_VM:** si la transacción no se confirma, la foto se borra; si no se puede saber (un corte justo al
   confirmar), se conserva. Límite: si el proceso muere entre escribir la foto y confirmar, queda una foto sin fila.
 - **Claves y PIN** (COORD_CAMBIAR_CLAVE, COORD_RESTABLECER, COORD_PIN_RESTABLECER, definirPin y `movil_pin_temporal`): la

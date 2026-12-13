@@ -656,9 +656,13 @@ def test_egreso_da_el_alta_despues_del_lote_y_no_se_guarda(base):
           "firmaKine": "APF", "turno": "Dia", "observaciones": obs}, {"firma": "APF", "email": ""})]
     assert auditorias("KAPTUS_EGRESO") == ["cama 5 egresada desde el celular", "cama 7 egresada desde el celular",
                                           "cama 8 egresada desde el celular"]
-    # El reenvío del egreso vuelve a procesarse (no quedó guardado) y el episodio ya no está.
+    # El reenvío del egreso se reconoce por id y hora (revisión del PR #128): se confirma sin otra alta. Con otra hora es
+    # otra alta, y el episodio ya no está.
     r = correr(ev("ev-egr-0001", "EGRESO", cama_=5, pid=PID5, datos={"destino": "Domicilio"}))
+    assert r["recibidos"] == ["ev-egr-0001"] and r["rechazados"] == []
+    r = correr(ev("ev-egr-0001", "EGRESO", cama_=5, pid=PID5, hora="2026-07-01 09:58", datos={"destino": "Domicilio"}))
     assert r["rechazados"] == [{"id": "ev-egr-0001", "motivo": "PACIENTE_YA_NO_ESTA"}]
+    assert len(base.de("dar_alta_paciente")) == 3
 
 
 @con_base

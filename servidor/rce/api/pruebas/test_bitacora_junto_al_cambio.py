@@ -313,6 +313,19 @@ def test_bitacora_rota_que_el_codigo_se_trago_tambien_deshace(db):
     assert repo.leer("CONFIG") == []
 
 
+@con_bases
+def test_transaccion_marcada_para_deshacer_nunca_responde_ok(db):
+    """Django deshace en silencio al salir si un error de la base quedó tragado a mitad de camino."""
+    def hacer():
+        repo.insertar("CONFIG", {"CLAVE": "A", "VALOR": "1"})
+        transaction.set_rollback(True, using=ALIAS)
+        return {"ok": True}
+
+    with pytest.raises(candado.Ocupado):
+        indivisible.todo_o_nada(hacer)
+    assert repo.leer("CONFIG") == []
+
+
 # --- 5. Candados con nombre ------------------------------------------------------------------------------------------
 
 @con_bases

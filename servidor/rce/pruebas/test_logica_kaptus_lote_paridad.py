@@ -178,11 +178,25 @@ def test_usa_los_modulos_reales():
     assert not any(n.startswith("Dobles") or n == "_modulos_reales" for n in globals())
 
 
+def _egreso_reenviado_se_confirma(grabacion: dict) -> None:
+    """Diferencia 39 de la puerta: el último paso de 09_efectos_egreso reenvía un egreso que ya dio el alta. Diego lo
+    rechaza (PACIENTE_YA_NO_ESTA, con su `rce_rechazo`); Django lo confirma."""
+    hojas = grabacion["final"]["hojas"]
+    assert grabacion["pasos"][-1]["respuesta"]["rce"].pop("rechazados") == 1
+    grabacion["pasos"][-1]["respuesta"]["rce"]["rechazados"] = 0
+    assert "ev-egr-0001" in hojas["MOVIL_AUDITORIA"].pop()["detalle"]
+    ultima = [f for f in hojas["AUDIT_LOG"] if f.get("ACCION") == "KAPTUS_ENLACE"][-1]
+    assert ultima["RESUMEN"] == "0 recibidos, 1 rechazados"
+    ultima["RESUMEN"] = "1 recibidos, 0 rechazados"
+
+
 @con_base
 @pytest.mark.parametrize("nombre", ESCENARIOS)
 def test_escenario_grabado(nombre):
     e = escenario(nombre)
     grabacion = json.loads((PARIDAD / "grabaciones" / f"{nombre}.json").read_text(encoding="utf-8"))
+    if nombre == "09_efectos_egreso":
+        _egreso_reenviado_se_confirma(grabacion)
     iniciales = sembrar(e)
     ahora = _momento(e["reloj"])
     errores, rechazos = [], []

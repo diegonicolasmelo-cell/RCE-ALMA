@@ -11,7 +11,7 @@ transacción: sin registro tampoco queda el cambio."""
 from datetime import datetime
 
 from rce.enrutador import ALIAS
-from rce.logica import indivisible
+from rce.logica import bitacora_estado, indivisible
 from rce.models import RegistroAcceso
 
 from . import dotacion, ingreso
@@ -32,6 +32,7 @@ def registrar(*, ahora: datetime, quien: str, desde: str, accion: str, episodios
         RegistroAcceso.objects.using(ALIAS).create(en=ahora, quien=quien, desde=(desde or "")[:64], accion=accion,
                                                    episodios=list(dict.fromkeys(episodios)))
     except Exception as e:
+        bitacora_estado.marcar()
         fallo = indivisible.BitacoraFallo("RegistroAcceso")
         indivisible.marcar_fallo(fallo)
         raise fallo from e

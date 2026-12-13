@@ -98,9 +98,12 @@ DIFERENCIAS = (
     " operación: el cambio queda aunque la línea se pierda. Los ingresos, los rechazos y las lecturas siguen aunque "
     "la línea falle; el PIN (que vive en otra base) no cambia sin su línea.",
     "Lo que `sincronizar` manda al RCE entra a la cola de pendientes en la misma transacción que guarda las hojas del"
-    " celular, antes de intentar la entrega, y sale al confirmarse; el lote entero del RCE es otra transacción con su"
-    " línea KAPTUS_ENLACE. Si el cierre de la cola no obtiene el candado, lo ya entregado se reenvía una vez más (se "
-    "confirma por id, no se repite). En Diego, en ese caso, lo nuevo que no llegó al RCE se pierde.",
+    " celular, antes de intentar la entrega, y sale al confirmarse; un ítem con un id que el RCE no acepta no entra y"
+    " se rechaza solo. El lote entero del RCE es otra transacción con su línea KAPTUS_ENLACE. Lo que espera de un "
+    "paciente se entrega antes que su egreso. Si el cierre de la cola no obtiene el candado, lo ya entregado se "
+    "reenvía y se confirma sin repetirlo: controles y eventos por id; los egresos, que no quedan como evento, por id "
+    "y hora (un alta nueva del mismo episodio trae otra hora). En Diego, en ese caso, lo nuevo que no llegó al RCE se"
+    " pierde.",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")
@@ -111,8 +114,9 @@ _SIN_SESION = ("login", "definirPin", "pedirCodigo", "definirConCodigo")
 _SOLO_CON_SESION_EXIGIDA = ("leer", "dotacion", "leerReferencia", "cerrarSesion")
 _SOLO_CON_CODIGO = ("pedirCodigo", "definirConCodigo")
 # Toda otra acción que no sea lectura corre en una transacción con su línea de bitácora (`rce.logica.indivisible`).
-# `sincronizar` arma las suyas: lo del celular se guarda aunque el RCE no responda.
-ESCRIBEN_POR_SU_CUENTA = ("sincronizar",)
+# `sincronizar` arma las suyas: lo del celular se guarda aunque el RCE no responda. `errorCelular` solo escribe su línea: no
+# espera el candado de las escrituras clínicas.
+ESCRIBEN_POR_SU_CUENTA = ("sincronizar", "errorCelular")
 ESPERA_CANDADO_S = 20
 PUERTA_CERRADA = {"ok": False, "error": "PUERTA_CERRADA"}
 TOKEN_INVALIDO = {"ok": False, "error": "TOKEN_INVALIDO"}
@@ -222,9 +226,11 @@ def procesar_post(cuerpo, ahora: datetime, origen: str = "") -> dict:
             return falta
         if accion in ACCIONES_CON_PASE and _pase_ajeno(cuerpo, ahora):
             return {"ok": False, "error": "SESION_INVALIDA"}
-    if accion in solo_lectura.MOVIL_LECTURAS or accion in ESCRIBEN_POR_SU_CUENTA:
+    if accion in solo_lectura.MOVIL_LECTURAS:
         return hacer(cuerpo, ahora, origen)
     try:
+        if accion in ESCRIBEN_POR_SU_CUENTA:
+            return hacer(cuerpo, ahora, origen)
         return indivisible.todo_o_nada(lambda: hacer(cuerpo, ahora, origen), espera_s=ESPERA_CANDADO_S)
     except (Ocupado, indivisible.BitacoraFallo):   # no quedó nada: el celular lo vuelve a mandar
         return {"ok": False, "error": "OCUPADO_REINTENTAR"}

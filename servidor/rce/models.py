@@ -152,6 +152,19 @@ class PendienteRce(models.Model):
         ordering = ["id"]
 
 
+class EgresoAplicado(models.Model):
+    """Un EGRESO del lote del celular que ya dio el alta, anotado en su misma transacción. KAPTUS_EVENTOS no guarda los
+    egresos (como en Diego), así que sin esto un reenvío no se reconoce y repetiría un alta que Coordinación deshizo.
+    Lleva la hora porque la app reusa el id (`alta-<episodio>`): un alta nueva del mismo episodio trae otra hora."""
+    id_item = models.CharField(max_length=64)
+    hora_toma = models.CharField(max_length=16)
+    en = models.DateTimeField()
+
+    class Meta:
+        db_table = "rce_x_egreso_aplicado"
+        constraints = [models.UniqueConstraint(fields=["id_item", "hora_toma"], name="rce_egreso_id_hora")]
+
+
 class TareaEspejo(models.Model):
     """Cola del espejo hacia la planilla (`rce/espejo/`): una fila por cada escritura de una hoja, creada en su misma
     transacción, solo con `RCE_ESPEJO` encendido. Sin datos clínicos: apunta a la fila y guarda la huella con llave de

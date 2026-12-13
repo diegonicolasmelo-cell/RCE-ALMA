@@ -626,7 +626,7 @@ curl -sS https://$D/salud
 Salida esperada (las horas varían):
 
 ```json
-{"ok": true, "base": "ok", "version": "<C>", "censoEn": null, "respaldoEn": null, "servidorEn": "2026-12-…Z"}
+{"ok": true, "base": "ok", "version": "<C>", "censoEn": null, "respaldoEn": null, "servidorEn": "2026-12-…Z", "bitacora": "ok"}
 ```
 
 `version` tiene que ser igual a `$C`, y `ok` tiene que ser `true`. Si sale `"version": "desconocida"`, falta
@@ -905,6 +905,33 @@ manda otro correo. No guarda datos de pacientes.
    vez; si se corre de nuevo, no duplica el disparador.
 7. Comprobar: en **Activadores** (reloj) aparece `vigiaSondear` cada 5 minutos, y a los 5 a 10 minutos hay una
    fila en la hoja «Sondas».
+
+---
+
+## Si `/salud` dice `bitacora: falla`
+
+Significa que no se puede escribir la bitácora del RCE (`AUDIT_LOG`, `MOVIL_AUDITORIA` o el registro de accesos). Como cada
+cambio se guarda junto con su línea, **nadie puede guardar** en la pantalla ni en el celular. Se puede entrar y mirar, salvo
+lo que entrega nombre o RUT si lo que falla es el registro de accesos. `/salud` responde 503 con `ok: false`, y el vigía
+manda el correo de caída aunque el servidor conteste. `bitacora: null` es que no hay base clínica configurada.
+
+1. Mirar qué falla (solo lectura; el log trae la acción y el tipo de error, sin datos). El nombre del log no se verificó:
+
+```bash
+ssh kaptus-hosting "grep -E 'BITACORA_FALLA|AUDIT_LOG_FALLO|MOVIL_AUDITORIA_FALLO' ~/kaptus-app/stderr.log | tail -20"
+```
+
+```bash
+ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py migrate --check --database rce && echo AL_DIA"
+```
+
+2. Según el tipo: `OperationalError` suele ser la base (caída, sin espacio, usuario sin permiso de escribir: se mira en el
+   panel); `ProgrammingError`, una tabla o columna que falta (si no salió `AL_DIA`, quedó una migración sin correr);
+   `DataError`, un valor que no cabe. Nada se repara ni se borra a mano: un cambio de datos necesita el OK de Manuel.
+3. Avisar a la unidad que anote en papel. Lo del celular queda en su cola y se reintenta solo; lo de la pantalla no se
+   guardó y hay que repetirlo.
+4. Se recupera solo: corregida la causa, la siguiente consulta a `/salud` prueba a escribir (y lo deshace) y vuelve a
+   `"bitacora": "ok"`. Mientras falla, prueba a lo más cada 30 segundos por proceso.
 
 ---
 

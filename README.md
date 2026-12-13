@@ -78,6 +78,13 @@ punta hay que hacerlo con datos ficticios.
   abrir. **El alta no borra la identidad hasta que ese PC confirme que guardó la hoja
   final** (`apkArchivada`); mientras tanto sigue cifrada. En Estado se puede borrar
   “de todas formas”. El selector de carpeta no se automatiza: probar a mano.
+  **La hoja lleva RUN o no está terminada** (13-dic-2026): de un paciente en cama, el PC
+  lo toma del RCE (acción `historias`) solo si en esa misma respuesta la cama tiene el
+  mismo episodio (`pid`), y pregunta solo cuando hay una hoja por escribir. Sin RUN, la
+  hoja se guarda como «FALTA RUN», no cuenta como guardada y se rehace sola al conocerlo;
+  la de un egresado se completa a mano en Estado. El RUN queda solo en la hoja: ni en la
+  base del PC ni en el servidor. Necesita en el RCE `KAPTUS_RUT_CELULAR` encendido y
+  `SYNAPSE_URL` o `LIS_URL`. Reglas en `src/estacion/hojasApk.ts`.
 - **Respaldo mensual cifrado**: Estado → «Generar el respaldo de la carpeta» arma un
   solo archivo `.upcres` cifrado con la contraseña de la unidad (se puede enviar por
   correo o guardar en disco); «Abrir un respaldo» lo lee en cualquier PC con la clave.

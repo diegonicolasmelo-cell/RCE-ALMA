@@ -97,6 +97,10 @@ async function principal() {
     navegador = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } : {});
 
     let archivo = servidorJson("enlace");
+    /** Lo que el RCE dice de las camas, solo para el PC: con algo aquí, responde esto en vez de Django (misma forma). */
+    const rce = { pacientes: [], censo: [] };
+    /** Lo que tiene guardado el Apps Script de mentira. */
+    const enGoogle = { episodios: [], controles: [], eventos: [], apk: [] };
     const equipo = async (viewport, desfase = 0) => {
       const ctx = await navegador.newContext({ viewport });
       const pedidos = [];
@@ -114,10 +118,15 @@ async function principal() {
         const req = r.request();
         const cuerpo = req.method() === "POST" ? JSON.parse(req.postData() || "{}") : Object.fromEntries(new URL(req.url()).searchParams);
         pedidos.push({ url: req.url(), metodo: req.method(), cuerpo });
+        if (cuerpo.accion === "historias" && rce.censo.length && viewport.width > 1000) {
+          const de = (l) => l.filter((x) => cuerpo.camas.includes(x.cama));
+          return r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" },
+            body: JSON.stringify({ ok: true, historias: [], pacientes: de(rce.pacientes), censo: de(rce.censo) }) });
+        }
         if (!req.url().startsWith(GOOGLE)) return r.continue();
         const ok = cuerpo.recurso === "dotacion" ? { dotacion: [{ correo: UNO.correo, nombre: "Kine Uno Ensayo", turno: "T1", rol: "KINE_CLINICO" }] }
           : cuerpo.recurso === "referencia" ? { referencias: [] }
-          : { episodios: [], controles: [], eventos: [], apk: [], servidorEn: new Date().toISOString() };
+          : { ...enGoogle, servidorEn: new Date().toISOString() };
         return r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ ok: true, ...ok }) });
       });
       const p = await ctx.newPage();
@@ -153,7 +162,7 @@ async function principal() {
       await entrar(pc, UNO);
       await abierta(pc, UNO);
       const t = await pc.textContent(".estacion");
-      assert.ok(t.includes("Sin llave de estación") && t.includes("no guarda la copia de las hojas APK") && t.includes("Conectado al servidor de Kaptus"), t);
+      assert.ok(t.includes("Sin llave de estación") && t.includes("no borra la identidad guardada de quien se va de alta") && t.includes("Conectado al servidor de Kaptus"), t);
       assert.equal(await pc.locator('button:has-text("Crear llave de estación")').count(), 0);
       await hasta(async () => (await pc.textContent(".estacion")).includes("En línea") && pedidos.some((x) => x.cuerpo.accion === "leer" && x.cuerpo.sesion), 15000, "una lectura con sesión");
       await hasta(async () => !(await pc.textContent(".estacion")).includes("No sube desde"), 5000, "sin el aviso de la sesión anterior");
@@ -237,7 +246,7 @@ async function principal() {
       episodioId = ep.id;
     });
 
-    const carpeta = () => pc.evaluate(async () => {
+    const carpeta = (p = pc) => p.evaluate(async () => {
       const d = await (await navigator.storage.getDirectory()).getDirectoryHandle("hojas-apk", { create: true });
       const out = [];
       // Mientras escribe, Chrome deja además un archivo temporal que aparece y desaparece, y la hoja parte vacía.
@@ -267,8 +276,9 @@ async function principal() {
         await volver(cel);
         await volver(pc);
         const h = await carpeta();
-        return h.length ? h : null;
-      }, 90000, "la hoja APK en la carpeta");
+        // Antes de leer la identidad puede quedar un momento sin RUN; termina una sola, con él.
+        return h.length === 1 && h[0].html.includes("11.111.111-1") ? h : null;
+      }, 90000, "la hoja APK en la carpeta, con el RUN");
       assert.equal(hojas.length, 1);
       assert.ok(hojas[0].nombre.includes("UCI-02") && hojas[0].html.includes("11.111.111-1"), hojas[0].nombre);
       await hasta(async () => {
@@ -280,6 +290,103 @@ async function principal() {
       const version = (await post({ accion: "leer", sesion: s })).episodios.filter((e) => e.episodioId === episodioId && e.apkArchivada).at(-1);
       assert.equal(version.rutAutor, DOS.correo, "la constancia queda a nombre de quien tiene la sesión del PC");
       await foto(pc, "pc-con-llave");
+    });
+
+    // ---- pacientes sin identidad guardada: todos, desde el 28-nov-2026 ----
+    /** Un episodio y su APK, como los sube un celular. */
+    const subir = async (id, cama, extra, firma) => {
+      const s = (await post({ accion: "login", correo: DOS.correo, pin: DOS.clave })).sesion;
+      // Sin la huella de la cama 2: es otra persona.
+      const { huellaPersona: _, ...modelo } = (await post({ accion: "leer", sesion: s })).episodios.filter((e) => e.episodioId === episodioId).at(-1);
+      const en = new Date().toISOString();
+      const ep = { ...modelo, id: `${id}#${Date.now()}`, episodioId: id, cama, registradoEn: en, activo: true, apkArchivada: null, rutAutor: DOS.correo, ...extra };
+      const apks = firma ? [{ ...apk(firma, en), episodioId: id }] : [];
+      const r = await post({ accion: "sincronizar", sesion: s, episodios: [ep], controles: [], eventos: [], apk: apks });
+      assert.equal(r.ok, true, JSON.stringify(r));
+    };
+    const hojaDe = (cama, listo) => hasta(async () => {
+      await volver(pc);
+      const h = (await carpeta()).filter((x) => x.nombre.includes(cama));
+      return h.length === 1 && listo(h[0]) ? h[0] : null;
+    }, 90000, `la hoja de ${cama}`);
+    const selladoEnElPc = async (id) => (await tabla(pc, "episodios")).find((e) => e.id === id)?.apkArchivada ?? null;
+    const historias = () => pedidos.filter((x) => x.cuerpo.accion === "historias");
+    /** Un RUN inventado no aparece en la base del PC ni en nada de lo que salió de él. */
+    const sinRastro = async (run) => {
+      const base = JSON.stringify(await Promise.all(["episodios", "apk", "meta", "cola", "identidades", "eventos"].map((n) => tabla(pc, n))));
+      const cuerpo = run.slice(0, -1);
+      assert.ok(!base.replace(/\./g, "").includes(cuerpo), "en la base del PC");
+      assert.ok(!JSON.stringify(pedidos).replace(/\./g, "").includes(cuerpo), "en un pedido");
+    };
+
+    await prueba("paciente en cama, sin identidad guardada: la hoja sale completa con el RUN del RCE, y se pregunta una sola vez", async () => {
+      rce.censo.push({ cama: 4, ocupada: true, pid: "pid-cuatro", edad: 52 });
+      rce.pacientes.push({ cama: 4, nombre: "", edad: 52, rut: "12.345.678-5" });
+      await subir("ep-cama-cuatro", "UCI-04", { pidRce: "pid-cuatro" }, "apk-cuatro");
+      const h = await hojaDe("UCI-04", (x) => x.html.includes("12.345.678-5"));
+      assert.equal(h.nombre, "APK UCI-04 12.345.678-5.html");
+      await hasta(async () => (await selladoEnElPc("ep-cama-cuatro")) === "apk-cuatro", 10000, "queda confirmada");
+      const n = historias().length;
+      assert.deepEqual(historias().at(-1).cuerpo.camas, [4], "solo la cama con la hoja por escribir");
+      for (let i = 0; i < 4; i++) { await volver(pc); await pc.waitForTimeout(400); }
+      assert.equal(historias().length, n, "sin hojas por hacer no pregunta más");
+      await sinRastro("123456785");
+    });
+
+    await prueba("si la cama ya es de otro, la hoja queda «FALTA RUN», se avisa, y se completa sola cuando el RCE trae al mismo paciente", async () => {
+      rce.censo.push({ cama: 5, ocupada: true, pid: "pid-de-otro", edad: 52 });
+      rce.pacientes.push({ cama: 5, nombre: "", edad: 52, rut: "22.222.222-2" });
+      await subir("ep-cama-cinco", "UCI-05", { pidRce: "pid-cinco" }, "apk-cinco");
+      const h = await hojaDe("UCI-05", () => true);
+      assert.match(h.nombre, /^APK UCI-05 FALTA RUN /);
+      assert.ok(h.html.includes("FALTA RUN · HOJA INCOMPLETA") && !h.html.includes("22.222.222-2"));
+      await pc.waitForSelector('[aria-label="Avisos de las hojas APK"]:has-text("1 hoja APK sin RUN")');
+      await pc.waitForSelector("text=En cama, sin RUN: UCI-05.");
+      assert.equal(await selladoEnElPc("ep-cama-cinco"), null, "no cuenta como guardada");
+      await foto(pc, "pc-hoja-sin-run");
+      rce.censo.at(-1).pid = "pid-cinco";
+      rce.pacientes.at(-1).rut = "9.876.543-3";
+      await pc.click('button:text-is("Rehacer hojas faltantes")');
+      await hojaDe("UCI-05", (x) => x.nombre === "APK UCI-05 9.876.543-3.html");
+      await hasta(async () => (await selladoEnElPc("ep-cama-cinco")) === "apk-cinco", 10000, "ahora sí");
+      await pc.waitForSelector('[aria-label="Avisos de las hojas APK"]', { state: "detached" });
+    });
+
+    await prueba("egresado: el RUN equivocado se rechaza; el bueno se revisa junto a la cama y las fechas y queda solo en la hoja", async () => {
+      // La huella, como la calculó en su momento la estación con la clave de la unidad.
+      const huella = await pc.evaluate(async (rut) => {
+        const req = indexedDB.open("upc-pulse");
+        const db = await new Promise((ok) => { req.onsuccess = () => ok(req.result); });
+        const g = db.transaction("meta", "readonly").objectStore("meta").get("claveUnidad");
+        const clave = (await new Promise((ok) => { g.onsuccess = () => ok(g.result); })).valor;
+        db.close();
+        const datos = new TextEncoder().encode(`kaptus-persona:${rut}`);
+        const iv = new Uint8Array(await crypto.subtle.digest("SHA-256", datos)).slice(0, 12);
+        const h = new Uint8Array(await crypto.subtle.digest("SHA-256", await crypto.subtle.encrypt({ name: "AES-GCM", iv }, clave, datos)));
+        return [...h.slice(0, 16)].map((x) => x.toString(16).padStart(2, "0")).join("");
+      }, "16452891-K");
+      await subir("ep-egresado-seis", "UCI-06", { pidRce: "pid-seis", activo: false, huellaPersona: huella, ingresadoEn: "2026-12-01T15:00:00.000Z", egreso: { motivo: "ALTA", en: "2026-12-05T15:00:00.000Z" } }, "apk-seis");
+      assert.match((await hojaDe("UCI-06", () => true)).nombre, /FALTA RUN/);
+      const li = pc.locator('li[aria-label="Hoja sin RUN UCI-06"]');
+      await li.waitFor();
+      assert.match(await li.textContent(), /UCI-06 · 01-12-2026 al 05-12-2026 · firmas: \d\d\/\d\d\/\d\d KD/);
+      const escribir = async (run) => { await li.locator("input").fill(run); await li.locator('button:text-is("Revisar")').click(); };
+      await escribir("16.452.891-1");
+      await li.locator('[role=alert]:has-text("dígito verificador")').waitFor();
+      await escribir("11.222.333-9");
+      await li.locator('[role=alert]:has-text("no es de este paciente")').waitFor();
+      assert.equal(await selladoEnElPc("ep-egresado-seis"), null);
+      await escribir("16452891k");
+      assert.match(await li.locator('[role=group]').textContent(), /16\.452\.891-K es del paciente que estuvo en UCI-06 del 01-12-2026 al 05-12-2026/);
+      assert.match((await hojaDe("UCI-06", () => true)).nombre, /FALTA RUN/, "sin confirmar no se guarda");
+      await foto(pc, "pc-egresado-run");
+      await li.locator('button:text-is("Sí, guardar en la hoja")').click();
+      const h = await hojaDe("UCI-06", (x) => !x.nombre.includes("FALTA RUN"));
+      assert.ok(h.nombre === "APK UCI-06 16.452.891-K.html" && h.html.includes("16.452.891-K"));
+      await hasta(async () => (await selladoEnElPc("ep-egresado-seis")) === "apk-seis", 10000, "queda confirmada");
+      await li.waitFor({ state: "detached" });
+      await sinRastro("16452891K");
+      await sinRastro("112223339");
     });
 
     await prueba("cada cosa sube con la sesión de quien la firma: lo de otra persona espera, se avisa y sube al cambiar de persona", async () => {
@@ -430,6 +537,27 @@ async function principal() {
       await volver(viejo);
       await viejo.waitForSelector("text=Conectado a Apps Script", { timeout: 15000 });
       assert.equal(await viejo.locator(`${ENCIMA}, ${SALIR}`).count(), 0, "de vuelta en «enlace» es la de siempre");
+    });
+
+    await prueba("contra el Apps Script de hoy, sin ingreso: hoja completa del paciente en cama y egresado completado a mano", async () => {
+      const s = (await post({ accion: "login", correo: UNO.correo, pin: UNO.clave })).sesion;
+      const { huellaPersona: _, ...modelo } = (await post({ accion: "leer", sesion: s })).episodios.filter((e) => e.episodioId === episodioId).at(-1);
+      const en = new Date().toISOString();
+      const ep = (id, cama, extra) => ({ ...modelo, id: `${id}#1`, episodioId: id, cama, registradoEn: en, activo: true, apkArchivada: null, ...extra });
+      enGoogle.episodios = [ep("g-siete", "UCI-07", { pidRce: "pid-siete" }), ep("g-ocho", "UCI-08", { activo: false, ingresadoEn: "2026-12-01T15:00:00.000Z", egreso: { motivo: "ALTA", en: "2026-12-05T15:00:00.000Z" } })];
+      enGoogle.apk = [{ ...apk("g-apk-7", en), episodioId: "g-siete" }, { ...apk("g-apk-8", en), episodioId: "g-ocho" }];
+      rce.censo = [{ cama: 7, ocupada: true, pid: "pid-siete", edad: 40 }];
+      rce.pacientes = [{ cama: 7, nombre: "", edad: 40, rut: "12.345.678-5" }];
+      assert.equal(await viejo.locator('[aria-label="Avisos de las hojas APK"]').count(), 0, "un PC que no es el de respaldo no se llena de avisos");
+      await viejo.click('button:text-is("Elegir carpeta")');
+      const li = viejo.locator('li[aria-label="Hoja sin RUN UCI-08"]');
+      await hasta(async () => { await volver(viejo); return (await li.count()) === 1 && (await carpeta(viejo)).some((x) => x.nombre === "APK UCI-07 12.345.678-5.html"); }, 60000, "las dos hojas");
+      const pedido = suyos.filter((x) => x.cuerpo.accion === "historias");
+      assert.ok(pedido.some((x) => x.cuerpo.camas.includes(7)) && pedido.every((x) => x.url.startsWith(GOOGLE) && x.cuerpo.token === "llave-de-google" && !x.cuerpo.camas.includes(8)), JSON.stringify(pedido));
+      await li.locator("input").fill("9876543-3");
+      await li.locator('button:text-is("Revisar")').click();
+      await li.locator('button:text-is("Sí, guardar en la hoja")').click();
+      await hasta(async () => (await carpeta(viejo)).map((x) => x.nombre).filter((n) => /UCI-0[78]/.test(n)).sort().join() === "APK UCI-07 12.345.678-5.html,APK UCI-08 9.876.543-3.html", 15000, "la del egresado, completa y sola");
     });
 
     await prueba("sin errores de JavaScript en la página", async () => assert.deepEqual(errores, []));

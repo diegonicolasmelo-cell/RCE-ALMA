@@ -7,6 +7,8 @@ import { useApp } from "../app/store";
 import { Aviso } from "../celular/componentes";
 import { borrarArchivos, leerCarpeta, leerHojasHtml, permisoConcedido } from "./archivoLocal";
 import { useClaveUnidad } from "./claveUnidad";
+import { PREFIJO_HOJA, esHojaSinRun } from "./hojasApk";
+import type { AnotacionHoja } from "./hojasApk";
 
 function descargar(nombre: string, contenido: string): void {
   const url = URL.createObjectURL(new Blob([contenido], { type: "application/octet-stream" }));
@@ -58,11 +60,18 @@ export function PanelRespaldo() {
     if (!carpeta) return;
     await borrarArchivos(carpeta, incluidos);
     // Las hojas de pacientes aun en la unidad se vuelven a escribir con su proxima firma.
-    await db.meta.where("clave").startsWith("apkLocal:").delete();
+    // De una hoja incompleta que no iba en el respaldo se conserva la nota: si no, nadie la borraría al completarse.
+    const quedan = (v: unknown): boolean => {
+      const a = v as Partial<AnotacionHoja> | null;
+      return [a?.archivo, ...(a?.porBorrar ?? [])].some((n) => n && !incluidos.includes(`${n}.html`));
+    };
+    await db.meta.where("clave").startsWith(PREFIJO_HOJA).filter((m) => !quedan(m.valor)).delete();
     setIncluidos([]);
     setConfirmando(false);
     avisar("Carpeta vaciada.");
   };
+
+  const sinRun = incluidos.filter(esHojaSinRun).length;
 
   const abrir = async (archivo: File | undefined): Promise<void> => {
     setError(null);
@@ -85,6 +94,7 @@ export function PanelRespaldo() {
       {incluidos.length > 0 && (
         <div className="stack" style={{ gap: 6 }}>
           <Aviso tipo="warn" pequeno>Descargaste un respaldo con {incluidos.length} hoja(s). Cuando confirmes que llegó a su destino, puedes vaciar la carpeta.</Aviso>
+          {sinRun > 0 && <Aviso tipo="warn" pequeno>{sinRun === 1 ? "1 de ellas dice" : `${sinRun} de ellas dicen`} «FALTA RUN»: no son definitivas. Complétalas y genera otro respaldo.</Aviso>}
           {confirmando ? (
             <div className="row">
               <b className="small">¿Ya llegó el respaldo y quieres borrar esas hojas de la carpeta?</b>

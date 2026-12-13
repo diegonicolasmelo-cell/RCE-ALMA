@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { derivarClave, firmaApk, huellaPersona, purgaDeIdentidadLista } from "@core/index";
+import { derivarClave, huellaPersona, purgaDeIdentidadLista } from "@core/index";
 import type { Episodio, IdentidadPaciente, ValidacionApk } from "@core/index";
 import { firmarApkCumple } from "@core/apk";
 import { unEpisodio } from "@core/fixtures";
@@ -12,7 +12,7 @@ import { Sincronizador } from "../datos/sync";
 import { borrarArchivos } from "./archivoLocal";
 import type { CarpetaHandle } from "./archivoLocal";
 import { META_CLAVE_UNIDAD } from "./claveUnidad";
-import { ESPERA_FALLA_MS, ESPERA_SIN_RUN_MS, HojasApk, PREFIJO_HOJA, runDelCenso, runValido } from "./hojasApk";
+import { ESPERA_FALLA_MS, ESPERA_SIN_RUN_MS, HojasApk, PREFIJO_HOJA, SIN_NOVEDAD, htmlApk, leerAnotacion, runDelCenso, runValido } from "./hojasApk";
 import type { OpcionesBarrido } from "./hojasApk";
 
 /** Las hojas APK del PC de respaldo llevan RUN (13-dic-2026). Todo inventado. */
@@ -60,7 +60,7 @@ const egresado = (extra: Partial<Episodio> = {}): Episodio => enCama({ activo: f
 const apk = (id: string, episodioId = "ep-aaaa1111"): ValidacionApk => firmarApkCumple({ id, episodioId, via: "TET", rutAutor: "kine.a@inventado.test", siglas: "KA", ahora: new Date(2026, 11, 3, 10) });
 
 type Censo = { cama: number; ocupada: boolean; pid?: string; edad?: number | null };
-function armar() {
+function armar(compartida = carpetaFalsa()) {
   const rce = { falla: false, pacientes: [{ cama: 2, nombre: "", edad: 60, rut: CON_FORMATO }] as { cama: number; nombre: string; edad: number | null; rut?: string }[], censo: [{ cama: 2, ocupada: true, pid: PID, edad: 60 }] as Censo[] };
   const pedidos: (readonly number[])[] = [];
   const api = {
@@ -75,13 +75,16 @@ function armar() {
   const repo = new Repositorio(db, new Sincronizador(db, api));
   const reloj = { t: Date.parse("2026-12-13T12:00:00.000Z") };
   const hojas = new HojasApk(db, repo, api, () => reloj.t);
-  const c = carpetaFalsa();
-  const op: { -readonly [K in keyof OpcionesBarrido]: OpcionesBarrido[K] } = { identidades: new Map(), puedePedir: true, local: false };
+  const c = compartida;
+  const op: { -readonly [K in keyof OpcionesBarrido]: OpcionesBarrido[K] } = { identidades: new Map(), puedePedir: true, local: false, visible: () => true };
   const barrer = () => hojas.barrer(c.h, op);
   const poner = async (ep: Episodio, ...apks: ValidacionApk[]) => { await db.episodios.put(ep); await db.apk.bulkPut(apks); };
   const ep = async (id = "ep-aaaa1111") => (await db.episodios.get(id))!;
+  /** Las firmas de la hoja terminada que este PC tiene anotada, o null. */
+  const anotada = async (id = "ep-aaaa1111") => { const a = await leerAnotacion(db, id); return a?.completa ? a.firma : null; };
+  const porSubir = () => db.cola.count();
   const todaLaBase = async () => JSON.stringify(await Promise.all(db.tables.map((t) => t.toArray())));
-  return { rce, pedidos, db, repo, reloj, hojas, c, op, barrer, poner, ep, todaLaBase };
+  return { rce, pedidos, db, repo, reloj, hojas, c, op, barrer, poner, ep, anotada, porSubir, todaLaBase };
 }
 let t: ReturnType<typeof armar>;
 beforeEach(() => { t = armar(); });
@@ -92,12 +95,12 @@ const SIN_RUN = "APK UCI-02 FALTA RUN aaaa1111.html";
 describe("paciente en cama", () => {
   it("toma el RUN del RCE, guarda la hoja completa y deja la constancia", async () => {
     await t.poner(enCama(), apk("a1"));
-    expect(await t.barrer()).toEqual({ sinRun: [], errores: [] });
+    expect(await t.barrer()).toEqual(SIN_NOVEDAD);
     expect(t.c.nombres()).toEqual([COMPLETA]);
     const html = t.c.archivos.get(COMPLETA)!;
     expect(html).toContain(CON_FORMATO);
     expect(html).not.toContain("FALTA RUN");
-    expect((await t.ep()).apkArchivada).toBe("a1");
+    expect(await t.anotada()).toBe("a1");
     expect(await t.todaLaBase()).not.toMatch(/11\.?111\.?111/);
   });
 
@@ -112,7 +115,7 @@ describe("paciente en cama", () => {
     await t.db.apk.put(apk("a2"));
     await t.barrer();
     expect(t.pedidos).toHaveLength(2);
-    expect((await t.ep()).apkArchivada).toBe("a1,a2");
+    expect(await t.anotada()).toBe("a1,a2");
     expect(t.c.nombres()).toEqual([COMPLETA]);
   });
 
@@ -145,7 +148,7 @@ describe("paciente en cama", () => {
     const demo = armar();
     demo.op.local = true;
     await demo.poner(enCama(), apk("a1"));
-    expect(await demo.barrer()).toEqual({ sinRun: [], errores: [] });
+    expect(await demo.barrer()).toEqual(SIN_NOVEDAD);
     expect(demo.c.nombres()).toEqual([]);
     demo.op.identidades = new Map([["ep-aaaa1111", { episodioId: "ep-aaaa1111", nombre: "X", rut: RUN, ficha: null } as IdentidadPaciente]]);
     await demo.barrer();
@@ -158,7 +161,7 @@ describe("de quién es el RUN: ante la duda, de nadie", () => {
   const base = { ok: true as const, historias: [] };
   const pac = (extra = {}) => ({ cama: 2, nombre: "", edad: 60, rut: CON_FORMATO, ...extra });
   const cen = (extra = {}) => ({ cama: 2, ocupada: true, pid: PID, edad: 60, ...extra });
-  const run = (ep: Episodio, pacientes: object[], censo: object[], clave?: CryptoKey) => runDelCenso(ep, { ...base, pacientes, censo } as never, clave);
+  const run = async (ep: Episodio, pacientes: object[], censo: object[], clave?: CryptoKey) => (await runDelCenso(ep, { ...base, pacientes, censo } as never, clave))?.run ?? null;
 
   it("exige el mismo episodio en la cama, en la misma respuesta", async () => {
     expect(await run(enCama(), [pac()], [cen()])).toBe(RUN);
@@ -211,7 +214,7 @@ describe("sin RUN: la hoja se guarda, pero no es la definitiva", () => {
     await t.poner(egresado(), apk("a1"));
     t.op.identidades = new Map([["ep-aaaa1111", { episodioId: "ep-aaaa1111", nombre: "X", rut: null, ficha: "998877" } as IdentidadPaciente]]);
     expect((await t.barrer()).sinRun).toHaveLength(1);
-    expect((await t.ep()).apkArchivada).toBeNull();
+    expect(await t.anotada()).toBeNull();
   });
 
   it("se completa sola al conocerse el RUN: primero queda escrita la buena y después se borra la incompleta", async () => {
@@ -222,7 +225,7 @@ describe("sin RUN: la hoja se guarda, pero no es la definitiva", () => {
     t.c.historia.length = 0;
     expect((await t.barrer()).sinRun).toEqual([]);
     expect(t.c.historia).toEqual([`escribe ${COMPLETA}`, `borra ${SIN_RUN}`]);
-    expect((await t.ep()).apkArchivada).toBe("a1");
+    expect(await t.anotada()).toBe("a1");
   });
 
   it("si la completa no se pudo escribir, la incompleta sigue y no se da por guardada", async () => {
@@ -231,9 +234,9 @@ describe("sin RUN: la hoja se guarda, pero no es la definitiva", () => {
     t.rce.pacientes = [{ cama: 2, nombre: "", edad: 60, rut: CON_FORMATO }];
     t.c.falla.add(CON_FORMATO);
     t.reloj.t += ESPERA_SIN_RUN_MS;
-    expect(await t.barrer()).toEqual({ sinRun: [], errores: ["UCI-02"] });
+    expect(await t.barrer()).toMatchObject({ sinRun: [], errores: ["UCI-02"] });
     expect(t.c.archivos.get(SIN_RUN)).toContain("FALTA RUN");
-    expect((await t.ep()).apkArchivada).toBeNull();
+    expect(await t.anotada()).toBeNull();
   });
 
   it("si la incompleta no se deja borrar, queda anotada y se reintenta", async () => {
@@ -285,11 +288,10 @@ describe("egresados", () => {
   it("el RUN a mano queda solo en la hoja: ni en la base, ni en la cola, ni en un pedido", async () => {
     await t.poner(egresado(), apk("a1"));
     await t.barrer();
-    expect(await t.hojas.completar(t.c.h, "ep-aaaa1111", "11111111-1")).toEqual({ ok: true, archivo: `APK UCI-02 ${CON_FORMATO}` });
+    expect(await t.hojas.completar(t.c.h, "ep-aaaa1111", "11111111-1")).toEqual({ ok: true });
     expect(t.c.nombres()).toEqual([COMPLETA]);
-    const ep = await t.ep();
-    expect(ep.apkArchivada).toBe(firmaApk([apk("a1")], ep.id));
-    expect(purgaDeIdentidadLista(ep, [apk("a1")])).toBe(true);
+    expect(await t.anotada()).toBe("a1");
+    expect(await t.porSubir(), "la ficha no se sube").toBe(0);
     expect(await t.todaLaBase()).not.toMatch(/11\.?111\.?111/);
     expect(t.pedidos).toEqual([]);
     expect((await t.barrer()).sinRun).toEqual([]);
@@ -305,7 +307,7 @@ describe("egresados", () => {
     expect(await t.hojas.completar(t.c.h, "ep-aaaa1111", "11111111-2")).toEqual({ ok: false, error: "RUN_INVALIDO" });
     expect(await t.hojas.completar(t.c.h, "ep-aaaa1111", OTRO)).toEqual({ ok: false, error: "OTRA_PERSONA" });
     expect(t.c.historia).toEqual([]);
-    expect((await t.ep()).apkArchivada).toBeNull();
+    expect(await t.anotada()).toBeNull();
     expect((await t.hojas.completar(t.c.h, "ep-aaaa1111", RUN)).ok).toBe(true);
   });
 
@@ -314,16 +316,60 @@ describe("egresados", () => {
     expect(await t.hojas.completar(t.c.h, "ep-aaaa1111", RUN)).toEqual({ ok: false, error: "YA_NO_ESTA" });
   });
 
-  it("si el RUN confirmado estaba mal, vuelve a «FALTA RUN» y se retira la constancia", async () => {
+  it("si el RUN confirmado estaba mal, vuelve a «FALTA RUN», también después de recargar la página", async () => {
     await t.poner(egresado(), apk("a1"));
     await t.barrer();
-    const r = await t.hojas.completar(t.c.h, "ep-aaaa1111", OTRO);
-    expect(r.ok && (await t.hojas.corregir(t.c.h, "ep-aaaa1111", r.archivo))).toBe(true);
+    await t.hojas.completar(t.c.h, "ep-aaaa1111", OTRO);
+    const recargada = new HojasApk(t.db, t.repo, t.hojas["api"]);
+    expect((await recargada.barrer(t.c.h, t.op)).ultima).toMatchObject({ ep: { id: "ep-aaaa1111" }, extranjero: false });
+    expect(await recargada.corregir(t.c.h, "ep-aaaa1111")).toEqual({ ok: true, queda: null });
     expect(t.c.nombres()).toEqual([SIN_RUN]);
-    expect((await t.ep()).apkArchivada).toBeNull();
-    expect((await t.barrer()).sinRun).toHaveLength(1);
+    expect(await t.barrer()).toMatchObject({ sinRun: [{ ep: { id: "ep-aaaa1111" } }], ultima: null });
     expect((await t.hojas.completar(t.c.h, "ep-aaaa1111", RUN)).ok).toBe(true);
     expect(t.c.nombres()).toEqual([COMPLETA]);
+    expect(await t.todaLaBase()).not.toMatch(/(11|22)\.?(111|222)\.?(111|222)/);
+  });
+
+  it("si la equivocada no se deja borrar, lo dice con su nombre y no se completa de nuevo hasta que salga", async () => {
+    await t.poner(egresado(), apk("a1"));
+    await t.hojas.completar(t.c.h, "ep-aaaa1111", OTRO);
+    const mala = "APK UCI-02 22.222.222-2";
+    t.c.noBorra.add(`${mala}.html`);
+    expect(await t.hojas.corregir(t.c.h, "ep-aaaa1111")).toEqual({ ok: true, queda: mala });
+    expect(t.c.nombres()).toEqual([`${mala}.html`, SIN_RUN].sort());
+    expect((await t.barrer()).sinRun[0]?.equivocada).toBe(mala);
+    expect(await t.hojas.completar(t.c.h, "ep-aaaa1111", RUN)).toEqual({ ok: false, error: "FALTA_BORRAR", archivo: mala });
+    expect(t.c.nombres()).not.toContain(COMPLETA);
+    expect(await t.todaLaBase()).not.toContain("22.222.222");
+    t.c.archivos.delete(`${mala}.html`);   // la borró una persona
+    expect((await t.hojas.completar(t.c.h, "ep-aaaa1111", RUN)).ok).toBe(true);
+    expect(t.c.nombres()).toEqual([COMPLETA]);
+  });
+
+  it("con una firma nueva se pide el RUN otra vez, y uno distinto al de la hoja anterior se rechaza", async () => {
+    await t.poner(egresado(), apk("a1"));
+    await t.hojas.completar(t.c.h, "ep-aaaa1111", RUN);
+    await t.db.apk.put(apk("a2"));
+    expect((await t.barrer()).sinRun).toHaveLength(1);
+    expect(t.c.nombres()).toEqual([COMPLETA, SIN_RUN].sort());
+    expect(await t.hojas.completar(t.c.h, "ep-aaaa1111", OTRO)).toEqual({ ok: false, error: "OTRO_RUN", archivo: COMPLETA.slice(0, -5) });
+    expect((await t.hojas.completar(t.c.h, "ep-aaaa1111", RUN)).ok).toBe(true);
+    expect(t.c.nombres()).toEqual([COMPLETA]);
+    expect(await t.barrer()).toMatchObject({ sinRun: [], distintas: [] });
+  });
+
+  it("documento extranjero: se cierra sin RUN, la hoja lo dice, no queda aviso y sigue así con otra firma", async () => {
+    await t.poner(egresado(), apk("a1"));
+    await t.barrer();
+    expect(await t.hojas.completar(t.c.h, "ep-aaaa1111", null)).toEqual({ ok: true });
+    const nombre = "APK UCI-02 SIN RUN doc extranjero aaaa1111.html";
+    expect(t.c.nombres()).toEqual([nombre]);
+    expect(t.c.archivos.get(nombre)).toContain("Sin RUN (documento extranjero)");
+    await t.db.apk.put(apk("a2"));
+    expect(await t.barrer()).toMatchObject({ sinRun: [], errores: [], ultima: { extranjero: true } });
+    expect(await t.anotada()).toBe("a1,a2");
+    await t.hojas.corregir(t.c.h, "ep-aaaa1111");
+    expect(t.c.nombres()).toEqual([SIN_RUN]);
   });
 
   it("la misma persona en la misma cama, en otra estadía: no pisa la hoja anterior", async () => {
@@ -336,16 +382,55 @@ describe("egresados", () => {
 });
 
 describe("lo que ya había en el PC", () => {
-  it("una hoja anotada como antes (solo la firma) vale, y con una firma nueva se actualiza en el mismo archivo", async () => {
+  /** Como las dejaba la versión de antes: sin marca, y en la base solo las firmas. */
+  const antigua = async (nombre: string, run: string, firmas = [apk("a1")]) => {
+    const html = htmlApk({ id: "ep-aaaa1111" }, run, firmas).replace(/<meta name="kaptus-episodio"[^>]*>/, "").replace(/^\.falta.*$/m, "");
+    t.c.archivos.set(`${nombre}.html`, html);
+    await guardarMeta(t.db, `${PREFIJO_HOJA}ep-aaaa1111`, firmas.map((a) => a.id).join(","));
+    return html;
+  };
+
+  it("una hoja antigua con su RUN vale, y con una firma nueva se actualiza en el mismo archivo", async () => {
     await t.poner(enCama({ apkArchivada: "a1" }), apk("a1"));
-    await guardarMeta(t.db, `${PREFIJO_HOJA}ep-aaaa1111`, "a1");
-    t.c.archivos.set(COMPLETA, "<html>hoja de noviembre</html>");
+    await antigua(COMPLETA.slice(0, -5), CON_FORMATO);
     await t.barrer();
     expect([t.pedidos, t.c.historia]).toEqual([[], []]);
     await t.db.apk.put(apk("a2"));
     await t.barrer();
     expect(t.c.nombres()).toEqual([COMPLETA]);
-    expect(t.c.archivos.get(COMPLETA)).toContain(CON_FORMATO);
+    expect(await t.anotada()).toBe("a1,a2");
+  });
+
+  it("una hoja antigua sin RUN (era opcional) no vale: se revisa, aunque la ficha diga que está guardada, sin tocarla", async () => {
+    await t.poner(egresado({ apkArchivada: "a1" }), apk("a1"));
+    const html = await antigua("APK UCI-02 ep-aaaa1", "");
+    expect((await t.barrer()).sinRun.map((h) => h.ep.id)).toEqual(["ep-aaaa1111"]);
+    expect(t.c.archivos.get("APK UCI-02 ep-aaaa1.html")).toBe(html);
+    expect((await t.barrer()).sinRun, "sigue pendiente en la pasada siguiente").toHaveLength(1);
+    expect((await t.hojas.completar(t.c.h, "ep-aaaa1111", RUN)).ok).toBe(true);
+    expect((await t.barrer()).sinRun).toEqual([]);
+  });
+
+  it("el nombre solo no prueba nada: si la hoja antigua muestra otras firmas, es de otra estadía y no se pisa", async () => {
+    await t.poner(egresado(), apk("a1"));
+    const html = await antigua(COMPLETA.slice(0, -5), CON_FORMATO, [{ ...apk("a1"), siglas: "ZZ" }]);
+    expect((await t.barrer()).sinRun).toHaveLength(1);
+    await t.hojas.completar(t.c.h, "ep-aaaa1111", RUN);
+    expect(t.c.archivos.get(COMPLETA)).toBe(html);
+    expect(t.c.nombres()).toEqual([`APK UCI-02 ${CON_FORMATO} (aaaa1111).html`, COMPLETA].sort());
+  });
+
+  it("«Rehacer» sin RUN del RCE conserva la hoja buena y no crea una «FALTA RUN»", async () => {
+    await t.poner(enCama(), apk("a1"));
+    await antigua(COMPLETA.slice(0, -5), CON_FORMATO);
+    await t.barrer();
+    t.rce.pacientes = [];
+    expect((await t.hojas.rehacer(t.c.h, t.op)).sinRehacer).toEqual([]);
+    expect(t.c.nombres()).toEqual([COMPLETA]);
+    t.c.archivos.clear();
+    expect(await t.hojas.rehacer(t.c.h, t.op)).toMatchObject({ sinRun: [], sinRehacer: ["UCI-02"] });
+    expect(t.c.nombres()).toEqual([]);
+    expect(await t.anotada()).toBe("a1");
   });
 
   it("«Rehacer» vuelve a escribir la de un paciente en cama que ya no está en la carpeta", async () => {
@@ -356,11 +441,11 @@ describe("lo que ya había en el PC", () => {
     expect(t.c.nombres()).toEqual([]);
     await t.hojas.rehacer(t.c.h, t.op);
     expect(t.c.nombres()).toEqual([COMPLETA]);
-    expect((await t.ep()).apkArchivada).toBe("a1");
+    expect(await t.anotada()).toBe("a1");
   });
 
   it("un PC que nunca guardó hojas lo dice, sin inventar faltantes que otro PC ya confirmó", async () => {
-    await t.poner(enCama({ apkArchivada: "a1" }), apk("a1"));
+    await t.poner(egresado({ apkArchivada: "a1" }), apk("a1"));
     expect(await t.hojas.porHacer(t.op)).toEqual({ faltan: 0, guardoAntes: false });
   });
 
@@ -384,5 +469,138 @@ describe("lo que ya había en el PC", () => {
     espias.forEach((e) => e.mockRestore());
     expect(dichos).toEqual([]);
     expect(await leerMeta(t.db, `${PREFIJO_HOJA}ep-aaaa1111`)).toBeUndefined();
+  });
+});
+
+describe("la ficha del paciente no se reguarda para anotar una hoja", () => {
+  const identidad = (rut: string | null = RUN) => new Map([["ep-aaaa1111", { episodioId: "ep-aaaa1111", nombre: "X", rut, ficha: null } as IdentidadPaciente]]);
+
+  it("sin identidad guardada que borrar, nada se sube: ni en cama, ni egresado, ni con dos PC", async () => {
+    const otro = armar();
+    for (const pc of [t, otro]) {
+      await pc.poner(enCama(), apk("a1"));
+      await pc.poner(egresado({ id: "ep-bbbb2222", cama: "UCI-03" }), apk("b1", "ep-bbbb2222"));
+      for (let i = 0; i < 3; i++) await pc.barrer();
+      await pc.hojas.completar(pc.c.h, "ep-bbbb2222", OTRO);
+      await pc.barrer();
+      expect([await pc.porSubir(), (await pc.ep()).apkArchivada, (await pc.ep("ep-bbbb2222")).apkArchivada]).toEqual([0, null, null]);
+      expect([await pc.anotada(), await pc.anotada("ep-bbbb2222")]).toEqual(["a1", "b1"]);
+    }
+  });
+
+  it("un paciente en cama con identidad tampoco: un celular sin señal pudo darle el alta, y esto lo reviviría", async () => {
+    t.op.identidades = identidad();
+    await t.poner(enCama(), apk("a1"));
+    await t.barrer();
+    expect(await t.porSubir()).toBe(0);
+    expect(t.c.nombres()).toEqual([COMPLETA]);
+  });
+
+  it("egresado con identidad: parte de lo que trajo el servidor recién, no de la copia que había", async () => {
+    t.op.identidades = identidad();
+    await t.poner(egresado({ faseClinica: "vieja" }), apk("a1"));
+    const traer = vi.spyOn(t.repo.sync, "traer").mockImplementation(async () => {
+      await t.db.episodios.update("ep-aaaa1111", { faseClinica: "la de otro celular" });
+      return { controles: 0, eventos: 0, apk: 0, episodios: 1, error: null };
+    });
+    await t.barrer();
+    const ep = await t.ep();
+    expect([ep.apkArchivada, ep.faseClinica, await t.porSubir()]).toEqual(["a1", "la de otro celular", 1]);
+    expect(purgaDeIdentidadLista(ep, [apk("a1")])).toBe(true);
+    await t.barrer();
+    expect([await t.porSubir(), traer.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it.each([
+    ["con la pestaña en segundo plano", async () => { t.op.visible = () => false; }],
+    ["si no se pudo leer el servidor", async () => { vi.spyOn(t.repo.sync, "traer").mockResolvedValue({ controles: 0, eventos: 0, apk: 0, episodios: 0, error: "SIN_CONEXION" }); }],
+    ["si la lectura trajo que volvió a estar en cama", async () => { vi.spyOn(t.repo.sync, "traer").mockImplementation(async () => { await t.db.episodios.update("ep-aaaa1111", { activo: true }); return { controles: 0, eventos: 0, apk: 0, episodios: 1, error: null }; }); }],
+    ["si llegó otra firma", async () => { vi.spyOn(t.repo.sync, "traer").mockImplementation(async () => { await t.db.apk.put(apk("a2")); return { controles: 0, eventos: 0, apk: 1, episodios: 0, error: null }; }); }]
+  ])("egresado con identidad: no se sella %s", async (_, preparar) => {
+    t.op.identidades = identidad();
+    await t.poner(egresado(), apk("a1"));
+    await preparar();
+    await t.barrer();
+    expect([(await t.ep()).apkArchivada, await t.porSubir()]).toEqual([null, 0]);
+    expect(t.c.nombres()).toEqual([COMPLETA]);
+  });
+
+  it("egresado con identidad: no se sella si su ficha tiene versiones por subir", async () => {
+    t.op.identidades = identidad();
+    await t.poner(egresado(), apk("a1"));
+    await t.repo.guardarEpisodio(await t.ep());
+    await t.barrer();
+    expect([(await t.ep()).apkArchivada, await t.porSubir()]).toEqual([null, 1]);
+  });
+});
+
+describe("dos lecturas del RCE que no traen edad", () => {
+  const sinEdad = () => { t.rce.pacientes[0]!.edad = null; };
+
+  it("pregunta una vez más, y vale si las dos coinciden", async () => {
+    sinEdad();
+    await t.poner(enCama(), apk("a1"));
+    await t.barrer();
+    expect(t.pedidos).toEqual([[2], [2]]);
+    expect(t.c.nombres()).toEqual([COMPLETA]);
+  });
+
+  it("si la segunda trae otro RUN, no es de nadie", async () => {
+    sinEdad();
+    await t.poner(enCama(), apk("a1"));
+    const original = t.pedidos.push.bind(t.pedidos);
+    t.pedidos.push = (...x) => { if (t.pedidos.length === 1) t.rce.pacientes[0]!.rut = "22.222.222-2"; return original(...x); };
+    expect((await t.barrer()).sinRun).toHaveLength(1);
+    expect(t.c.nombres()).toEqual([SIN_RUN]);
+  });
+});
+
+describe("hojas que sobran", () => {
+  it("si la estadía se unió a otra, la «FALTA RUN» se borra cuando sus firmas ya están en la otra hoja", async () => {
+    await t.poner(egresado(), apk("a1"));
+    await t.barrer();
+    await t.poner(egresado({ id: "ep-dddd4444", cama: "UCI-04" }), { ...apk("a1"), episodioId: "ep-dddd4444" });
+    await t.db.episodios.delete("ep-aaaa1111");
+    expect((await t.barrer()).huerfanas).toEqual([]);
+    expect(t.c.nombres()).toEqual(["APK UCI-04 FALTA RUN dddd4444.html"]);
+  });
+
+  it("si el paciente se borró en el servidor, no se borra la hoja: se avisa, hasta que alguien la saque", async () => {
+    await t.poner(egresado(), apk("a1"));
+    await t.barrer();
+    await t.db.episodios.clear();
+    await t.db.apk.clear();
+    expect((await t.barrer()).huerfanas).toEqual([SIN_RUN.slice(0, -5)]);
+    t.c.archivos.clear();
+    expect((await t.barrer()).huerfanas).toEqual([]);
+  });
+
+  it("si otro PC ya confirmó la buena, la incompleta de este se borra", async () => {
+    await t.poner(egresado(), apk("a1"));
+    await t.barrer();
+    await t.db.episodios.update("ep-aaaa1111", { apkArchivada: "a1" });
+    expect((await t.barrer()).sinRun).toEqual([]);
+    expect(t.c.nombres()).toEqual([]);
+  });
+
+  it("con el navegador borrado, las hojas terminadas de la carpeta se reconocen y no se piden de nuevo", async () => {
+    await t.poner(egresado(), apk("a1"));
+    await t.hojas.completar(t.c.h, "ep-aaaa1111", RUN);
+    const nuevo = armar(t.c);
+    await nuevo.poner(egresado(), apk("a1"));
+    t.c.historia.length = 0;
+    expect((await nuevo.barrer()).sinRun).toEqual([]);
+    expect(t.c.historia).toEqual([]);
+  });
+
+  it("si el RCE corrigió el RUN y quedan dos hojas de la estadía, se avisa hasta que quede una", async () => {
+    await t.poner(enCama(), apk("a1"));
+    await t.barrer();
+    t.rce.pacientes[0]!.rut = "22.222.222-2";
+    await t.db.apk.put(apk("a2"));
+    expect((await t.barrer()).distintas.map((d) => d.length)).toEqual([2]);
+    expect((await t.barrer()).distintas).toHaveLength(1);
+    t.c.archivos.delete(COMPLETA);
+    expect((await t.barrer()).distintas).toEqual([]);
   });
 });

@@ -75,6 +75,8 @@ export interface SesionServidor {
   readonly token: string;
   /** ISO: el proximo cambio de turno (09:00 o 21:00). */
   readonly vence: string;
+  /** La direccion que la entrego: solo se le manda a esa. */
+  readonly url?: string;
 }
 
 /** Lo que se guarda en el equipo: si este servidor emite sesiones y la ultima que entrego. */
@@ -101,8 +103,15 @@ export interface ClienteApi {
   necesitaPin(correo: string, ahora?: number): boolean;
   /** Deja de mandar la sesion guardada (otra persona entro en el equipo, o cambio la direccion del servidor). */
   olvidarSesion(opciones?: { readonly tambienEmite?: boolean }): void;
-  /** El profesional se identifica por su correo; la contrasena se compara en el servidor. */
-  login(correo: string, pin: string): Promise<ResultadoLogin>;
+  /** El correo de la sesion vigente en el servidor, o null (no hay, vencio, o este servidor no emite). */
+  correoSesion(): string | null;
+  /** La direccion a la que se habla ahora (`servidor.json` puede cambiarla), o null. */
+  destino(): string | null;
+  /**
+   * El profesional se identifica por su correo; la contrasena se compara en el servidor. Con `para`, solo se manda si
+   * todavia se le habla a esa direccion (SERVIDOR_CAMBIO): una contrasena de Django no va al Apps Script.
+   */
+  login(correo: string, pin: string, para?: string | null): Promise<ResultadoLogin>;
   /** 9-dic-2026: entrar con huella o Face ID queda anotado en la auditoría del servidor (la huella no sale del teléfono). */
   entradaHuella(correo: string): Promise<Resultado<object>>;
   /** 9-dic-2026: un error del celular (p. ej. al guardar) queda en la auditoría. Solo un código corto, nunca datos clínicos. */
@@ -174,6 +183,8 @@ type Obj = Record<string, unknown>;
 
 /** Este equipo no tiene enlace y `servidor.json` no eligio Django: hay que conectarlo. */
 export const FALTA_ENLACE = "FALTA_ENLACE";
+/** `servidor.json` cambio de servidor mientras se respondia: ese ingreso era del anterior y no vale aqui. */
+export const SERVIDOR_CAMBIO = "SERVIDOR_CAMBIO";
 const rechazaLlave = (r: Obj): boolean => r["error"] === "PUERTA_CERRADA" || r["error"] === "TOKEN_INVALIDO";
 
 /**
@@ -183,18 +194,22 @@ const rechazaLlave = (r: Obj): boolean => r["error"] === "PUERTA_CERRADA" || r["
 export interface Transporte {
   post(cuerpo: Obj): Promise<Obj>;
   get(params: Record<string, string>): Promise<Obj>;
+  /** A que direccion iria una peticion ahora. Sin esto, es siempre la misma. */
+  destino?(): string | null;
 }
 
 export function crearApiHttp(cfg: ConfigHttp, fetchImpl: typeof fetch = fetch): ClienteApi {
   const timeoutMs = cfg.timeoutMs ?? 20_000;
   const direccion = (): string | null => (typeof cfg.url === "function" ? cfg.url() : cfg.url);
-  /** Direcciones de Django que ya rechazaron la llave de este enlace y atendieron sin ella. */
-  const sinLlave = new Set<string>();
+  /** Direcciones de Django que no atienden sin llave (MOVIL_SIN_LLAVE apagado) y si con la de este enlace. */
+  const pideLlave = new Set<string>();
+  /** Direcciones de Django que no leen por POST (sin la sesion exigida). */
+  const soloGet = new Set<string>();
 
   /**
    * Una peticion a la direccion vigente, que se lee UNA vez: asi un cambio de `servidor.json` a mitad de camino no manda
-   * al Apps Script algo armado para Django. Un telefono enlazado manda su llave como siempre; si Django no la reconoce
-   * (tiene otra), se repite sin ella: el servidor rechaza la llave antes de escribir nada.
+   * al Apps Script algo armado para Django. A Django se le prueba primero SIN la llave del enlace (es la de Google y no
+   * tiene por que conocerla); si todavia la exige, se repite con ella. Rechaza antes de escribir nada.
    */
   async function enviar<T extends Obj>(datos: T, hacer: (url: string, datos: T) => Promise<Obj>): Promise<Obj> {
     const url = direccion();
@@ -203,12 +218,14 @@ export function crearApiHttp(cfg: ConfigHttp, fetchImpl: typeof fetch = fetch): 
     if (!cfg.appToken || datos["token"] !== cfg.appToken || !cfg.admiteSinLlave?.(url)) return hacer(url, datos);
     const { token: _llave, ...resto } = datos;
     void _llave;
-    if (sinLlave.has(url)) return hacer(url, resto as unknown as T);
-    const r = await hacer(url, datos);
+    const pelado = resto as unknown as T;
+    const [primero, segundo] = pideLlave.has(url) ? [datos, pelado] : [pelado, datos];
+    const r = await hacer(url, primero);
     if (!rechazaLlave(r)) return r;
-    const r2 = await hacer(url, resto as unknown as T);
-    if (rechazaLlave(r2) || r2["error"] === "SIN_CONEXION") return r;
-    sinLlave.add(url);
+    const r2 = await hacer(url, segundo);
+    if (rechazaLlave(r2) || r2["error"] === "SIN_CONEXION") return r2;
+    if (segundo === datos) pideLlave.add(url);
+    else pideLlave.delete(url);
     return r2;
   }
 
@@ -243,10 +260,25 @@ export function crearApiHttp(cfg: ConfigHttp, fetchImpl: typeof fetch = fetch): 
       })
     ));
 
-  const get = (params: Record<string, string>): Promise<Obj> =>
+  const porUrl = (params: Record<string, string>): Promise<Obj> =>
     enviar(params, (url, datos) => pedir((signal) => fetchImpl(`${url}?${new URLSearchParams(datos).toString()}`, { redirect: "follow", signal })));
 
-  return crearApiRemota({ post, get }, cfg);
+  /**
+   * Una lectura de la app va a Django por POST, para que la sesion no quede en la URL (ni en el registro de accesos del
+   * hosting). Si no la atiende asi (sin la sesion exigida), y siempre contra el Apps Script, por GET. Lo de estacion, por GET.
+   */
+  async function get(params: Record<string, string>): Promise<Obj> {
+    const url = direccion();
+    const { recurso, ...resto } = params;
+    if (url === null || !cfg.admiteSinLlave?.(url) || soloGet.has(url) || recurso === "referencia") return porUrl(params);
+    const r = await post({ ...resto, accion: recurso === "dotacion" ? "dotacion" : "leer" });
+    if (r["error"] !== "ACCION_DESCONOCIDA") return r;
+    soloGet.add(url);
+    // Si la direccion cambio mientras tanto, estos datos (la sesion) son de la anterior.
+    return direccion() === url ? porUrl(params) : { ok: false, error: SERVIDOR_CAMBIO };
+  }
+
+  return crearApiRemota({ post, get, destino: direccion }, cfg);
 }
 
 export interface HuellasLlaves {
@@ -296,7 +328,12 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     cfg.alCambiarSesion?.(nuevo);
   };
   // La sesion va con la llave de la app y solo mientras no vence. Nunca con la llave de estacion.
-  const tokenVigente = (): string | undefined => (estado.sesion && Date.parse(estado.sesion.vence) > reloj() ? estado.sesion.token : undefined);
+  const destino = (): string | null => (t.destino ? t.destino() : "");
+  const sesionAqui = (): SesionServidor | null => {
+    const s = estado.sesion;
+    return s && Date.parse(s.vence) > reloj() && (s.url === undefined || s.url === destino()) ? s : null;
+  };
+  const tokenVigente = (): string | undefined => sesionAqui()?.token;
   const conSesion = <T extends Obj>(x: T): T => {
     const sesion = tokenVigente();
     return sesion && x["token"] === llave.token ? { ...x, sesion } : x;
@@ -304,11 +341,12 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
   const post = async (cuerpo: Obj): Promise<Obj> =>
     vigilar(await t.post(cuerpo["accion"] === "login" || cuerpo["accion"] === "definirPin" ? cuerpo : conSesion(cuerpo)));
   const get = async (params: Record<string, string>): Promise<Obj> => {
+    const aqui = destino();
     const enviados = conSesion(params);
     const r = vigilar(await t.get(enviados));
     // Una lectura no firma nada: si responde SESION_INVALIDA, la sesion no vale (en un POST podria ser otro autor). Si
     // mientras tanto alguien entro, la respuesta es de la sesion anterior y no cuenta.
-    if (r["error"] === "SESION_INVALIDA" && enviados["sesion"] === tokenVigente()) {
+    if (r["error"] === "SESION_INVALIDA" && enviados["sesion"] === tokenVigente() && aqui === destino()) {
       cambiar({ emite: true, sesion: null });
       cfg.alRechazarSesion?.();
     }
@@ -327,13 +365,19 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
       cambiar({ emite: opciones.tambienEmite ? false : estado.emite, sesion: null });
     },
 
-    async login(correo, pin) {
+    correoSesion: () => sesionAqui()?.correo ?? null,
+    destino,
+
+    async login(correo, pin, para) {
+      const aqui = destino();
+      if (para !== undefined && para !== aqui) return { ok: false, error: SERVIDOR_CAMBIO };
       const r = await post({ ...llave, accion: "login", correo, pin });
+      if (aqui !== destino()) return { ok: false, error: SERVIDOR_CAMBIO };
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       const quien = String(r["correo"] ?? correo);
       // Pase de Supervisión/Coordinación (Apps Script de Diego); Django puede no entregarlo.
       const pase = typeof r["pase"] === "string" ? { pase: r["pase"] as string, paseVence: String(r["paseVence"] ?? "") } : {};
-      const sesion = { correo: quien.trim().toLowerCase(), token: r["sesion"], vence: r["vence"] };
+      const sesion = { correo: quien.trim().toLowerCase(), token: r["sesion"], vence: r["vence"], ...(aqui ? { url: aqui } : {}) };
       if (sesionValida(sesion)) {
         cambiar({ emite: true, sesion });
         return { ok: true, correo: quien, sesion, ...pase };
@@ -580,6 +624,8 @@ export function crearApiLocal(): ClienteApi {
       return false;
     },
     olvidarSesion() {},
+    correoSesion: () => null,
+    destino: () => "",
     async entradaHuella(correo) {
       return buscarProfesional(correo) ? { ok: true } : { ok: false, error: "USUARIO_NO_ENCONTRADO" };
     },

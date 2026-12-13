@@ -26,6 +26,8 @@ function textoComun(codigo: string): string {
     case "PUERTA_CERRADA":
     case "TOKEN_INVALIDO":
       return "El servidor todavía no deja entrar a este celular. Avísale a Coordinación.";
+    case "SERVIDOR_CAMBIO":
+      return "La app cambió de servidor mientras entrabas. Vuelve a intentar.";
     case "FALTA_ENLACE":
       return "Este celular no está conectado a la unidad. Cierra la app y vuelve a abrirla.";
     default:

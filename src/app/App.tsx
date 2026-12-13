@@ -13,7 +13,7 @@ import { iniciarServicios } from "../datos/servicios";
 import { MENSAJE_SIN_CONFIGURAR, MENSAJE_SIN_CONFIGURAR_PWA, esAppsScript } from "../datos/gas";
 import type { Servicios } from "../datos/servicios";
 import { ServiciosContext } from "./contexto";
-import { CLAVE_BORRADORES, persistirBorradores, restaurarBorradores } from "./persistencia";
+import { CLAVE_BORRADORES, borradoresDeOtros, persistirBorradores, restaurarBorradores } from "./persistencia";
 import { Resguardo } from "./Resguardo";
 import { useApp } from "./store";
 import { useConexionServidor } from "../datos/conexionServidor";
@@ -132,7 +132,8 @@ export function App() {
   if (error) return <div className="login"><div className="notice crit">No se pudo iniciar la aplicación: {error}</div></div>;
   if (!servicios || !lista) return cargando;
   // servidor.json volvió a «enlace» y este celular nunca tuvo uno. Lo anotado queda en el equipo.
-  if (faltaEnlace) return <ConectarCelular mensaje={MENSAJE_SIN_CONFIGURAR_PWA} />;
+  // Durante un código PCR no se cambia la pantalla: espera a que termine.
+  if (faltaEnlace && !(sesion && enPcr)) return <ConectarCelular mensaje={MENSAJE_SIN_CONFIGURAR_PWA} />;
 
   return (
     <ServiciosContext.Provider value={servicios}>
@@ -146,8 +147,10 @@ export function App() {
         <ProveedorFranja key={sesion.rut}>
           <Resguardo
             onDescartar={async () => {
-              useApp.setState({ borradores: {}, vista: "camas" });
-              if (servicios) await servicios.db.meta.delete(CLAVE_BORRADORES);
+              // Solo los de quien tiene la app abierta: en un teléfono compartido, los de otra persona siguen siendo suyos.
+              const ajenos = borradoresDeOtros(useApp.getState().borradores, sesion.rut);
+              useApp.setState({ borradores: ajenos, vista: "camas" });
+              if (servicios && Object.keys(ajenos).length === 0) await servicios.db.meta.delete(CLAVE_BORRADORES);
             }}
           >
             <Celular />

@@ -299,3 +299,133 @@ def test_la_pantalla_del_rce_pide_el_mismo_largo_y_tampoco_delata(client, dotaci
     """Comparte la clave con el celular: si aceptara 4 caracteres, sería la puerta de atrás."""
     from rce.pantalla import vistas
     assert "8 caracteres" in vistas._rechazo_de_ingreso({"error": "PIN_DEMASIADO_CORTO"}).content.decode()
+
+
+# --- Segunda revisión del PR #115 ----------------------------------------------------------------------------------
+
+ESPEJO = {"id": "rce-f-pid-inventado-HEPA-2026-12-10", "episodioId": "rce-pid-inventado", "tipo": "CAMBIO_FILTRO",
+          "elemento": "HEPA", "rutAutor": "", "origen": "RCE", "registradoEn": "2026-12-10T14:00:00.000Z"}
+
+
+def _json(hoja):
+    import json
+    return {f["id"]: json.loads(f["json"]) for f in repo.leer(hoja)}
+
+
+@con_bases
+def test_g1_lo_que_la_app_refleja_del_rce_sube_con_el_control_propio(pedir, dotacion, sin_llave):
+    """reflejoRce.ts crea solo el episodio de una cama ocupada en el RCE (titular vacío) y sus fechas de filtro (autor
+    vacío): antes el lote entero se rechazaba y el control propio no subía."""
+    _enrolar(pedir)
+    sesion = _login(pedir)["sesion"]
+    lote = {"episodios": [{"id": "rce-pid-inventado#1", "episodioId": "rce-pid-inventado", "rutTitular": ""},
+                          {"id": "ep-2#1", "episodioId": "ep-2", "rutTitular": KINE2}],
+            "eventos": [dict(ESPEJO)], "controles": [{"id": "c1", "episodioId": "rce-pid-inventado", "rutAutor": KINE}]}
+    r = pedir({"accion": "sincronizar", "sesion": sesion, **lote}, token=None)
+    assert r["ok"] is True, r
+    eps = _json("MOVIL_EPISODIOS")
+    assert eps["rce-pid-inventado#1"]["rutTitular"] == "" and eps["ep-2#1"]["rutTitular"] == KINE2   # no cambia
+    assert {e["rutAutor"] for e in eps.values()} == {KINE}
+    ev = _json("MOVIL_EVENTOS")[ESPEJO["id"]]
+    assert ev["rutAutor"] == "" and ev["subidoPor"] == KINE
+
+
+@con_bases
+@pytest.mark.parametrize("cambio", [
+    {"origen": "OTRO"}, {"origen": None}, {"tipo": "EXTUBACION"}, {"tipo": "ANULACION_EVENTO"}, {"id": "ev-propio-1"},
+    {"rutAutor": KINE2}, {"rutTitular": KINE2}, {"autor": KINE2}])
+def test_g1_un_evento_anonimo_o_de_otro_no_se_cuela_como_del_rce(pedir, dotacion, sin_llave, cambio):
+    _enrolar(pedir)
+    sesion = _login(pedir)["sesion"]
+    assert pedir({"accion": "sincronizar", "sesion": sesion, "eventos": [{**ESPEJO, **cambio}]}, token=None) == SESION
+    assert repo.leer("MOVIL_EVENTOS") == []
+
+
+@con_bases
+def test_g1_lo_firmado_por_otro_sigue_rechazado(pedir, dotacion, sin_llave):
+    _enrolar(pedir)
+    sesion = _login(pedir)["sesion"]
+    for lote in ({"controles": [{"id": "c1", "rutAutor": KINE2}]}, {"controles": [{"id": "c1", "rutAutor": ""}]},
+                 {"controles": [{"id": "c1", "rutAutor": KINE, "rutTitular": KINE2}]},
+                 {"eventos": [{"id": "e1", "rutAutor": KINE2}]}, {"apk": [{"id": "a1", "rutAutor": KINE2}]},
+                 {"episodios": [{"id": "ep#1", "rutTitular": KINE, "rutAutor": KINE2}]}, {"episodios": ["texto"]},
+                 {"paraRce": [{"id": "x1", "autor": ""}]}):
+        assert pedir({"accion": "sincronizar", "sesion": sesion, **lote}, token=None) == SESION, lote
+
+
+@con_bases
+def test_g1_el_perfil_manda_sobre_quien_sube(pedir, dotacion, sin_llave):
+    """Antes del cambio el titular decidía: un médico o Supervisión no pueden subir episodios ni reflejos ajenos."""
+    superv = "superv@inventado.test"
+    repo.insertar("MOVIL_USUARIOS", {"correo": superv, "nombre": "Superv Inventada", "rol": "SUPERVISION"})
+    for correo in ("medico.uno@inventado.test", superv):
+        _enrolar(pedir, correo=correo)
+        sesion = _login(pedir, correo=correo)["sesion"]
+        for lote in ({"episodios": [{"id": "ep#1", "rutTitular": KINE}]}, {"eventos": [dict(ESPEJO)]}):
+            assert pedir({"accion": "sincronizar", "sesion": sesion, **lote}, token=None) == {
+                "ok": False, "error": "SOLO_LECTURA"}
+    assert repo.leer("MOVIL_EPISODIOS") == [] and repo.leer("MOVIL_EVENTOS") == []
+
+
+@con_bases
+def test_g1_apagado_no_agrega_nada_a_lo_guardado(pedir, dotacion):
+    pedir({"accion": "sincronizar", "episodios": [{"id": "ep#1", "rutTitular": ""}], "eventos": [dict(ESPEJO)]})
+    assert _json("MOVIL_EPISODIOS") == {"ep#1": {"id": "ep#1", "rutTitular": ""}}
+    assert _json("MOVIL_EVENTOS") == {ESPEJO["id"]: ESPEJO}
+
+
+@con_bases
+def test_g2_tope_propio_de_300_por_origen_y_cupos_separados(pedir, client, dotacion, sin_llave, settings):
+    assert settings.MOVIL_LIMITE_FALLOS_ORIGEN == (300, timedelta(minutes=15))
+    assert settings.KAPTUS_LIMITE_FALLOS_ORIGEN == (20, timedelta(minutes=15))
+    _enrolar(pedir)
+    for i in range(25):   # 25 personas distintas se equivocan una vez desde la misma IP
+        assert _login(pedir, correo=f"nadie{i}@inventado.test") == NO_ENTRA
+    assert _login(pedir)["ok"] is True
+    ocupado = {"ok": False, "error": "OCUPADO_REINTENTAR"}
+    ip = "127.0.0.1"
+    pantalla = {"correo": "x@inventado.test", "pin": "errada"}
+    assert ingreso.login(pantalla, AHORA, ip, pantalla=True) == NO_ENTRA   # el celular no gastó su cupo
+    for i in range(19):
+        ingreso.login({**pantalla, "correo": f"x{i}@inventado.test"}, AHORA, ip, pantalla=True)
+    assert ingreso.login({**pantalla, "correo": "y@inventado.test"}, AHORA, ip, pantalla=True) == ocupado
+    assert ingreso.definir_pin({"correo": "y@inventado.test", "pinNuevo": CLAVE}, AHORA, ip,
+                               exigir_temporal=True) == ocupado
+    assert _login(pedir)["ok"] is True   # ni la pantalla el del celular
+    settings.MOVIL_LIMITE_FALLOS_ORIGEN = (26, timedelta(minutes=15))
+    assert _login(pedir, correo="z@inventado.test") == NO_ENTRA
+    assert _login(pedir) == ocupado
+
+
+@con_bases
+def test_g2_apagado_siguen_los_20_compartidos(pedir, dotacion):
+    for i in range(20):
+        _login(pedir, correo=f"nadie{i}@inventado.test", token=LLAVE_APP)
+    assert _login(pedir, token=LLAVE_APP) == {"ok": False, "error": "OCUPADO_REINTENTAR"}
+    assert ingreso.login({"correo": KINE}, AHORA, "127.0.0.1", pantalla=True)["error"] == "OCUPADO_REINTENTAR"
+
+
+@con_bases
+def test_m3_el_pin_temporal_limpia_el_bloqueo(pedir, dotacion, sin_llave):
+    _enrolar(pedir)
+    for _ in range(5):
+        _login(pedir, pin="errada-inventada")
+    Credencial.objects.filter(correo=KINE).update(fallos=3)
+    pin = ingreso.emitir_pin_temporal(KINE, AHORA)
+    cred = Credencial.objects.get(correo=KINE)
+    assert (cred.fallos, cred.bloqueado_hasta) == (0, None)
+    assert _definir(pedir, actual=pin, nuevo="otra-inventada-2") == {"ok": True}
+
+
+@con_bases
+def test_las_lecturas_van_por_post_con_la_sesion_exigida(pedir, leer, dotacion, sin_llave, settings):
+    """Por GET la sesión queda en la URL (y en el registro de accesos del hosting)."""
+    _enrolar(pedir)
+    sesion = _login(pedir)["sesion"]
+    assert pedir({"accion": "leer"}, token=None) == SESION
+    assert pedir({"accion": "dotacion"}, token=None) == SESION
+    assert pedir({"accion": "leer", "sesion": sesion}, token=None) == leer(sesion=sesion)
+    assert pedir({"accion": "dotacion", "sesion": sesion}, token=None) == leer(recurso="dotacion", sesion=sesion)
+    settings.MOVIL_SIN_LLAVE = False   # apagado: la respuesta de siempre
+    for accion in ("leer", "dotacion"):
+        assert pedir({"accion": accion}) == {"ok": False, "error": "ACCION_DESCONOCIDA"}

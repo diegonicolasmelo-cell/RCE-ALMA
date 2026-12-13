@@ -15,7 +15,7 @@ const CAMPO = { textAlign: "left", fontFamily: "var(--font-ui)" } as const;
 export function PrimeraVez({ correoInicial, onLista, onVolver }: {
   readonly correoInicial: string;
   /** La contraseña quedó guardada: entrar con ella. */
-  readonly onLista: (correo: string, clave: string) => Promise<void>;
+  readonly onLista: (correo: string, clave: string, destino: string | null) => Promise<void>;
   readonly onVolver: () => void;
 }) {
   const { api } = useServicios();
@@ -32,12 +32,13 @@ export function PrimeraVez({ correoInicial, onLista, onVolver }: {
     const limpio = correoEscrito(correo);
     if (falta || !limpio) return;
     setCargando(true);
+    const destino = api.destino();
     const r = await api.definirPin(limpio, temporal.trim(), nueva);
     if (!r.ok) {
       setCargando(false);
       return setError(textoErrorPrimeraVez(r.error ?? "ERROR_DESCONOCIDO"));
     }
-    await onLista(limpio, nueva);
+    await onLista(limpio, nueva, destino);
   };
 
   return (

@@ -13,7 +13,7 @@ const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 
 const RAIZ = path.join(__dirname, "..");
-const PUERTO_APP = Number(process.env.E2E_PORT ?? 4177);
+const PUERTO_APP = Number(process.env.E2E_PORT ?? 4176) + 1;
 const PUERTO_DJANGO = Number(process.env.E2E_DJANGO_PORT ?? 8793);
 const APP = `http://127.0.0.1:${PUERTO_APP}/`;
 const DJANGO = `http://127.0.0.1:${PUERTO_DJANGO}/movil/exec`;
@@ -47,6 +47,8 @@ const servidorJson = (usar) => JSON.stringify({ formato: "kaptus-servidor/1", us
 const post = (cuerpo) => fetch(DJANGO, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(cuerpo) }).then((r) => r.json());
 
 async function principal() {
+  // Otro `vite preview` en el puerto serviría OTRA app y la prueba pasaría sin probar esta.
+  if (await fetch(APP).then(() => true, () => false)) throw new Error(`El puerto ${PUERTO_APP} ya está ocupado: usa otro con E2E_PORT.`);
   const armado = spawnSync("npx", ["vite", "build", "--outDir", SALIDA, "--emptyOutDir"], {
     cwd: RAIZ, stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, VITE_SERVIDOR_LOCAL: "1", VITE_EXIGIR_CONFIG: "1", VITE_BASE: "/" }
   });
@@ -71,22 +73,25 @@ async function principal() {
       const ctx = await navegador.newContext({ viewport: { width: 390, height: 844 } });
       const pedidos = [];
       await ctx.route("**/servidor.json", (r) => r.fulfill({ status: 200, contentType: "application/json", body: archivo }));
+      const censo = []; // lo que el RCE dice de las camas: con algo aquí, la app lo refleja sola (G1)
       await ctx.route(/\/movil(\/exec|-google)/, (r) => {
         const req = r.request();
         const cuerpo = req.method() === "POST" ? JSON.parse(req.postData() || "{}") : Object.fromEntries(new URL(req.url()).searchParams);
         pedidos.push({ url: req.url(), metodo: req.method(), cuerpo });
+        if (cuerpo.accion === "historias" && cuerpo.sesion && censo.length)
+          return r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ ok: true, historias: [], pacientes: [], censo }) });
         return r.continue();
       });
       const p = await ctx.newPage();
       p.on("pageerror", (e) => errores.push("pageerror: " + e.message));
-      return { p, pedidos };
+      return { p, pedidos, censo };
     };
     /** Como volver a la app: relee servidor.json. */
     const volverALaApp = (p) => p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     const texto = (p) => p.textContent("body");
 
     console.log("Celular sin enlace");
-    const { p: cel, pedidos } = await telefono();
+    const { p: cel, pedidos, censo } = await telefono();
 
     await prueba("servidor.json en «enlace»: pide conectar el celular, sin hablar con ningún servidor", async () => {
       await cel.goto(APP);
@@ -139,8 +144,9 @@ async function principal() {
 
     await prueba("ninguna petición llevó llave, y la dotación se pidió recién con la sesión", async () => {
       assert.ok(pedidos.every((x) => x.url.startsWith(DJANGO) && !("token" in x.cuerpo)), JSON.stringify(pedidos.map((x) => Object.keys(x.cuerpo))));
-      const dot = pedidos.filter((x) => x.cuerpo.recurso === "dotacion");
+      const dot = pedidos.filter((x) => x.cuerpo.accion === "dotacion");
       assert.ok(dot.length >= 1 && dot.every((x) => /^[0-9a-f]{64}$/.test(x.cuerpo.sesion)));
+      assert.ok(pedidos.every((x) => x.metodo === "POST"), "ninguna lectura deja la sesión en la URL");
     });
 
     await prueba("sin sesión, el servidor no entrega nada aunque la app no mande llave", async () => {
@@ -186,6 +192,63 @@ async function principal() {
       await hasta(async () => (await fetch(`${DJANGO}?sesion=${s}`).then((r) => r.json())).episodios?.length > 0, 60000, "el ingreso llega a Django");
     });
 
+    const deDjango = async () => {
+      const sesion = (await post({ accion: "login", correo: UNO.correo, pin: UNO.clave })).sesion;
+      return post({ accion: "leer", sesion });
+    };
+    const encolar = (filas) => cel.evaluate(async (fs) => {
+      const req = indexedDB.open("upc-pulse");
+      const db = await new Promise((ok) => { req.onsuccess = () => ok(req.result); });
+      const tx = db.transaction("cola", "readwrite");
+      for (const f of fs) tx.objectStore("cola").add({ tipo: "control", registroId: f.id, payload: f, intentos: 0, creadoEn: Date.now(), proximoIntento: 0, ultimoError: null, estado: "pendiente" });
+      await new Promise((ok) => { tx.oncomplete = ok; });
+      db.close();
+    }, filas);
+
+    await prueba("una cama ocupada en el RCE se refleja sola y sube junto con el registro propio; lo de otra persona espera y se avisa", async () => {
+      await hasta(async () => (await pendientes()) === 0, 60000, "la cola se vacía antes de empezar");
+      censo.push({ cama: 5, ocupada: true, pid: "pid-inventado", ingreso: "2026-12-11T10:00", va: "TOT", calibre: "7.5", cm: "22", vaDesde: "2026-12-11T10:00", sexo: "F", talla: 160, edad: 50, filtros: { hme: "2026-12-11", tc: "", hepa: "2026-12-11" } });
+      const base = { episodioId: "rce-pid-inventado", registradoEn: new Date().toISOString() };
+      await encolar([{ ...base, id: "control-de-uno", rutAutor: UNO.correo }, { ...base, id: "control-de-dos", rutAutor: DOS.correo }]);
+      await cel.click('button:has-text("‹ Pacientes")');
+      await volverALaApp(cel);
+      const d = await hasta(async () => {
+        await volverALaApp(cel);
+        const x = await deDjango();
+        return x.controles.some((c) => c.id === "control-de-dos") && x.episodios.some((e) => e.episodioId === "rce-pid-inventado") ? x : null;
+      }, 60000, "el episodio reflejado y el control propio llegan a Django");
+      const ep = d.episodios.find((e) => e.episodioId === "rce-pid-inventado");
+      assert.equal(ep.rutTitular, "");
+      assert.equal(ep.rutAutor, DOS.correo);
+      assert.ok(!d.controles.some((c) => c.id === "control-de-uno"));
+      await cel.waitForSelector("text=Hay 1 registro de otra persona por subir", { timeout: 15000 });
+    });
+
+    await prueba("durante un código PCR, un cambio de servidor.json no reemplaza la pantalla", async () => {
+      await cel.click('nav[aria-label="Navegación"] button[aria-label="Registrar"]');
+      await cel.click('.tile:has-text("Código PCR")');
+      await cel.waitForSelector('.cod-cab:has-text("CÓDIGO PCR EN CURSO")');
+      archivo = servidorJson("enlace");
+      await volverALaApp(cel);
+      await hasta(() => cel.evaluate(() => JSON.parse(localStorage.getItem("kaptus:servidor")).tipo === "enlace"), 10000, "la app leyó el archivo");
+      await cel.waitForTimeout(500);
+      assert.ok(await cel.locator('.cod-cab:has-text("CÓDIGO PCR EN CURSO")').isVisible());
+      archivo = servidorJson("local");
+      await volverALaApp(cel);
+      await hasta(() => cel.evaluate(() => JSON.parse(localStorage.getItem("kaptus:servidor")).tipo === "direccion"), 10000, "la app leyó el archivo");
+      // El código terminó: se borra de la base del equipo y se vuelve a abrir la app.
+      await cel.evaluate(async () => {
+        const req = indexedDB.open("upc-pulse");
+        const db = await new Promise((ok) => { req.onsuccess = () => ok(req.result); });
+        const tx = db.transaction("meta", "readwrite");
+        tx.objectStore("meta").delete("codigoPcr");
+        await new Promise((ok) => { tx.oncomplete = ok; });
+        db.close();
+      });
+      await cel.reload();
+      await cel.waitForSelector("#rut", { timeout: 15000 });
+    });
+
     await prueba("servidor.json vuelve a «enlace»: pide conectar, sin demostración ni peticiones sin llave a otro lado", async () => {
       archivo = servidorJson("enlace");
       await volverALaApp(cel);
@@ -211,6 +274,7 @@ async function principal() {
       await viejo.click("button[type=submit]");
       await viejo.waitForSelector("text=¿Cuáles son tus camas hoy?", { timeout: 15000 });
       assert.ok(suyos.filter((x) => x.url.startsWith(GOOGLE)).every((x) => x.cuerpo.token));
+      assert.ok(suyos.filter((x) => x.url.startsWith(DJANGO)).every((x) => !("token" in x.cuerpo)), "la llave de Google no viaja a Django");
     });
 
     await prueba("sin errores de JavaScript en la página", async () => assert.deepEqual(errores, []));

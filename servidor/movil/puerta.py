@@ -77,12 +77,20 @@ DIFERENCIAS = (
     "MOVIL_EXIGIR_SESION; una llave inválida se rechaza y lo de estación sigue con la suya. Todo rechazo de login es "
     "PIN_INCORRECTO y todo rechazo de definirPin es PIN_ACTUAL_INCORRECTO (también bloqueado o con un correo que no "
     "existe), y la clave nueva lleva 8 caracteres o más.",
+    "Con la sesión exigida, el titular de un episodio no cuenta como autor: el servidor le pone `rutAutor` = quien lo "
+    "sube, sin tocar `rutTitular`, y el perfil que se revisa es el de quien sube. La fecha de filtro que la app copia "
+    "del RCE (origen RCE, sin autor) se acepta y queda con `subidoPor`. En Diego se guardan tal como llegan.",
+    "Con la sesión exigida, `leer` y `dotacion` también se piden por POST, para que la sesión no quede en la URL; sin el "
+    "ajuste responden ACCION_DESCONOCIDA, como en Diego.",
+    "Con MOVIL_SIN_LLAVE los fallos de ingreso del celular tienen su propio tope por origen "
+    "(MOVIL_LIMITE_FALLOS_ORIGEN, 300 en 15 minutos), aparte del de la pantalla del RCE.",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")
 
 _IDENTIDAD = ("guardarReferencia", "purgarReferencia")
 _SIN_SESION = ("login", "definirPin")
+_LECTURAS_POST = ("leer", "dotacion")
 PUERTA_CERRADA = {"ok": False, "error": "PUERTA_CERRADA"}
 TOKEN_INVALIDO = {"ok": False, "error": "TOKEN_INVALIDO"}
 REGISTRO_CERRADO = {"ok": False, "error": "REGISTRO_CERRADO"}
@@ -110,6 +118,9 @@ def _acciones() -> dict:
         "errorCelular": avisos.error_celular,
         "registrarEstacion": lambda c, a, o: dict(REGISTRO_CERRADO),
         "sincronizar": lambda c, a, o: registros.sincronizar(c, a),
+        # Las lecturas de los GET, para que la sesión no viaje en la URL; solo con la sesión exigida (_LECTURAS_POST).
+        "leer": lambda c, a, o: registros.leer(js.o(c.get("desde"), ""), a),
+        "dotacion": lambda c, a, o: {"ok": True, "dotacion": dotacion.leer_dotacion()},
         "historias": lambda c, a, o: _con_registro("historias", c, a, o,
                                                    lambda e: acciones.historias(c.get("camas"), a, e)),
         "inventario": lambda c, a, o: acciones.inventario(a),
@@ -172,7 +183,7 @@ def procesar_post(cuerpo, ahora: datetime, origen: str = "") -> dict:
     if not (llaves.de_estacion(token) if identidad else llaves.atiende_app(token)):
         return dict(TOKEN_INVALIDO)
     hacer = _acciones().get(accion) if isinstance(accion, str) else None
-    if hacer is None:
+    if hacer is None or (accion in _LECTURAS_POST and not ingreso.sesion_exigida()):
         return {"ok": False, "error": "ACCION_DESCONOCIDA"}
     cortada = solo_lectura.corta_movil(accion)   # interruptor de solo lectura (bloque 4a; diseño 7.1, paso 2)
     if cortada:

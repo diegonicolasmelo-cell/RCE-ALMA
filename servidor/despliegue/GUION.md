@@ -1181,8 +1181,8 @@ y apagado.** El orden importa: primero el servidor acepta entrar sin llave, desp
 
 ### Antes del corte
 
-1. Resolver la lista «Falta resolver ANTES de encenderlo» del LEEME. El punto 1 es un **portón**: sin él, lo que se
-   registre sobre el paciente de otro kine no sube.
+1. Decidir el PC de estación («Falta resolver ANTES de encenderlo» del LEEME): si se sigue usando, la app tiene que pedirle
+   ingreso; si no, se avisa que su respaldo de hojas APK se queda detenido.
 2. La app con «Es mi primera vez» ya publicada (GitHub Pages y `/app/`), con `"usar": "enlace"`, y los teléfonos con esa
    versión: una app vieja sin enlace no sabe entrar.
 3. En el `.env`: `MOVIL_PIMIENTA` cargada y `MOVIL_PRIMER_PIN` vacío o `temporal` — Manuel. Con `libre`, o sin pimienta, el
@@ -1216,7 +1216,8 @@ Después de abrir las escrituras (paso 6 de «Encenderlo» del espejo) y **antes
 5. Efecto: un teléfono sin enlace muestra «Acceso al sistema» con «Es mi primera vez», alguien crea su contraseña, entra y su
    primer registro se ve en la pantalla del RCE.
 6. El primer día, mirar `login_bloqueado`, `login_fallido` y `pin_fallido` en `MOVIL_AUDITORIA`. Todo el hospital sale por una
-   IP: 20 errores entre todos en 15 minutos frenan a todos hasta que pase la ventana. Conviene enrolar por grupos.
+   IP: 300 errores entre todos en 15 minutos frenan a todos hasta que pase la ventana. A quien quedó bloqueado, un PIN
+   temporal nuevo lo desbloquea.
 
 ### Volver atrás
 

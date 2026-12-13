@@ -18,7 +18,7 @@ const leerPedido = (url: string, init?: RequestInit): Pedido => init?.body
   : { url: url.split("?")[0]!, metodo: "GET", cuerpo: Object.fromEntries(new URL(url).searchParams) };
 
 /** Django de mentira: con `sinLlave`, atiende sin llave y exige sesión; una llave que no es la suya se rechaza. */
-function django(pedidos: Pedido[], op: { sinLlave: boolean; llave?: string }): typeof fetch {
+function django(pedidos: Pedido[], op: { sinLlave: boolean; llave?: string; sinPost?: boolean }): typeof fetch {
   return (async (url: string, init?: RequestInit) => {
     const p = leerPedido(String(url), init);
     pedidos.push(p);
@@ -27,6 +27,7 @@ function django(pedidos: Pedido[], op: { sinLlave: boolean; llave?: string }): t
     if (!pasa) return responder({ ok: false, error: p.metodo === "GET" ? "TOKEN_INVALIDO" : "PUERTA_CERRADA" });
     if (accion === "login") return responder({ ok: true, correo: KINE, sesion: TOKEN, vence: VENCE });
     if (accion === "definirPin") return responder({ ok: true });
+    if (op.sinPost && (accion === "leer" || accion === "dotacion")) return responder({ ok: false, error: "ACCION_DESCONOCIDA" });
     return responder(sesion === TOKEN ? { ok: true, servidorEn: "x", dotacion: [] } : { ok: false, error: "SESION_INVALIDA" });
   }) as unknown as typeof fetch;
 }
@@ -62,27 +63,30 @@ describe("el cliente sin llave", () => {
 describe("un teléfono ya enlazado que pasa a Django", () => {
   const cfg = { url: DIRECCION_DJANGO, appToken: LLAVE, stationToken: null, admiteSinLlave: admite };
 
-  it("si Django reconoce su llave, la sigue mandando", async () => {
-    const pedidos: Pedido[] = [];
-    const api = crearApiHttp(cfg, django(pedidos, { sinLlave: true, llave: LLAVE }));
-    await api.login(KINE, "x");
-    expect((await api.leer(null)).ok).toBe(true);
-    expect(pedidos.map((p) => p.cuerpo["token"])).toEqual([LLAVE, LLAVE]);
-  });
-
-  it("si Django tiene otra llave, repite sin ella y deja de mandarla", async () => {
+  it("M4: a Django no le manda la llave de Google, ni la sesión en la URL", async () => {
     const pedidos: Pedido[] = [];
     const api = crearApiHttp(cfg, django(pedidos, { sinLlave: true, llave: "otra-inventada" }));
     expect((await api.login(KINE, "x")).ok).toBe(true);
+    expect((await api.leer("2026-12-01")).ok).toBe(true);
+    expect((await api.leerDotacion()).ok).toBe(true);
+    expect(pedidos.every((p) => !("token" in p.cuerpo) && p.metodo === "POST")).toBe(true);
+    expect(pedidos.slice(1).map((p) => p.cuerpo)).toEqual([{ accion: "leer", desde: "2026-12-01", sesion: TOKEN }, { accion: "dotacion", sesion: TOKEN }]);
+  });
+
+  it("M4: si Django todavía exige la llave, la manda desde el segundo intento y la recuerda; y lee por GET si no conoce el POST", async () => {
+    const pedidos: Pedido[] = [];
+    const api = crearApiHttp(cfg, django(pedidos, { sinLlave: false, llave: LLAVE, sinPost: true }));
+    expect((await api.login(KINE, "x")).ok).toBe(true);
     expect((await api.leer(null)).ok).toBe(true);
-    expect(pedidos.map((p) => p.cuerpo["token"])).toEqual([LLAVE, undefined, undefined]);
+    expect((await api.leer(null)).ok).toBe(true);
+    expect(pedidos.map((p) => [p.metodo, p.cuerpo["token"]])).toEqual([["POST", undefined], ["POST", LLAVE], ["POST", LLAVE], ["GET", LLAVE], ["GET", LLAVE]]);
   });
 
   it("con el modo apagado en el servidor, el error es el de la llave, como hoy", async () => {
     const pedidos: Pedido[] = [];
     const api = crearApiHttp(cfg, django(pedidos, { sinLlave: false, llave: "otra-inventada" }));
     expect(await api.login(KINE, "x")).toEqual({ ok: false, error: "PUERTA_CERRADA" });
-    expect(await api.leer(null)).toEqual({ ok: false, error: "TOKEN_INVALIDO" });
+    expect(await api.leer(null)).toEqual({ ok: false, error: "PUERTA_CERRADA" });
   });
 
   it("al Apps Script nunca se le repite nada sin llave", async () => {
@@ -100,6 +104,55 @@ describe("un teléfono ya enlazado que pasa a Django", () => {
     url = GOOGLE;
     await api.leer(null);
     expect(pedidos.at(-1)).toMatchObject({ url: GOOGLE, cuerpo: { token: LLAVE } });
+  });
+});
+
+describe("servidor.json cambia con un ingreso en vuelo: nada de Django llega al Apps Script", () => {
+  const armar = () => {
+    const pedidos: Pedido[] = [];
+    const estado = { url: DIRECCION_DJANGO };
+    let soltar: () => void = () => {};
+    const dj = django(pedidos, { sinLlave: true, llave: LLAVE });
+    const lento = (async (u: string, i?: RequestInit) => {
+      const r = await dj(u, i);
+      if (estado.url === DIRECCION_DJANGO) await new Promise<void>((ok) => { soltar = ok; });
+      return r;
+    }) as unknown as typeof fetch;
+    const api = crearApiHttp({ url: () => estado.url, appToken: LLAVE, stationToken: null, admiteSinLlave: admite }, lento);
+    return { api, pedidos, estado, soltar: async () => { await new Promise((r) => setTimeout(r, 0)); soltar(); } };
+  };
+
+  it("la sesión que llega tarde no se guarda ni se manda", async () => {
+    const { api, pedidos, estado, soltar } = armar();
+    const entrando = api.login(KINE, "clave-inventada");
+    await new Promise((r) => setTimeout(r, 0));
+    estado.url = GOOGLE;
+    await soltar();
+    expect(await entrando).toEqual({ ok: false, error: "SERVIDOR_CAMBIO" });
+    await api.leer(null);
+    expect(pedidos.at(-1)).toMatchObject({ url: GOOGLE });
+    expect(pedidos.at(-1)?.cuerpo["sesion"]).toBeUndefined();
+  });
+
+  it("la contraseña recién creada en Django no se prueba en el Apps Script", async () => {
+    const { api, pedidos, estado, soltar } = armar();
+    const destino = api.destino();
+    const definiendo = api.definirPin(KINE, "123456", "clave-inventada");
+    await new Promise((r) => setTimeout(r, 0));
+    estado.url = GOOGLE;
+    await soltar();
+    expect((await definiendo).ok).toBe(true);
+    expect(await api.login(KINE, "clave-inventada", destino)).toEqual({ ok: false, error: "SERVIDOR_CAMBIO" });
+    expect(pedidos.filter((p) => p.url === GOOGLE)).toEqual([]);
+  });
+
+  it("una sesión guardada de Django no se le manda a otra dirección al arrancar", async () => {
+    const pedidos: Pedido[] = [];
+    const api = crearApiHttp({ url: GOOGLE, appToken: LLAVE, stationToken: null, admiteSinLlave: admite,
+      sesionInicial: { emite: true, sesion: { correo: KINE, token: TOKEN, vence: VENCE, url: DIRECCION_DJANGO } } }, django(pedidos, { sinLlave: true, llave: LLAVE }));
+    await api.leer(null);
+    expect(pedidos[0]?.cuerpo["sesion"]).toBeUndefined();
+    expect(api.correoSesion()).toBeNull();
   });
 });
 

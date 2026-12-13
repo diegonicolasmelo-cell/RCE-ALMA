@@ -128,13 +128,13 @@ export function Login({ renovar = null }: { readonly renovar?: string | null }) 
    * Django: primero la contraseña y después la dotación, que solo se entrega con sesión. Por eso un teléfono nuevo, sin
    * lista guardada, entra con el correo escrito.
    */
-  const entrarDjango = async (usuario: string, clave: string): Promise<void> => {
+  const entrarDjango = async (usuario: string, clave: string, destino = api.destino()): Promise<void> => {
     setError(null);
     const conocido = buscarUsuario(usuario);
     const correo = conocido?.correo ?? correoEscrito(usuario);
     if (!correo) return setError("Escribe tu correo completo.");
     setCargando(true);
-    const r = await api.login(correo, clave);
+    const r = await api.login(correo, clave, destino);
     const lista = r.ok ? refrescarDotacion(db, api) : null;
     if (lista && !conocido) await lista;
     setCargando(false);
@@ -227,12 +227,12 @@ export function Login({ renovar = null }: { readonly renovar?: string | null }) 
         <PrimeraVez
           correoInicial={buscarUsuario(rut)?.correo ?? correoEscrito(rut) ?? ""}
           onVolver={() => { setError(null); setFase("ingreso"); }}
-          onLista={async (correo, clave) => {
+          onLista={async (correo, clave, destino) => {
             // Si el ingreso falla (por ejemplo, se fue la señal), la contraseña nueva ya vale: queda escrita para reintentar.
             setRut(correo);
-            setPin(clave);
+            if (api.destino() === destino) setPin(clave);
             setFase("ingreso");
-            await entrarDjango(correo, clave);
+            await entrarDjango(correo, clave, destino);
           }}
         />
         <PaisajeCoquimbo />

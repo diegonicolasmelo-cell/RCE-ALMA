@@ -683,6 +683,13 @@ de `paridad/movil/diferencias.json` citan estos números.
     MOVIL_EXIGIR_SESION; una llave inválida se rechaza y lo de estación sigue con la suya. Todo rechazo de login es
     PIN_INCORRECTO y todo rechazo de definirPin es PIN_ACTUAL_INCORRECTO (también bloqueado o con un correo que no
     existe), y la clave nueva lleva 8 caracteres o más.
+32. Con la sesión exigida, el titular de un episodio no cuenta como autor: el servidor le pone `rutAutor` = quien lo
+    sube, sin tocar `rutTitular`, y el perfil que se revisa es el de quien sube. La fecha de filtro que la app copia
+    del RCE (origen RCE, sin autor) se acepta y queda con `subidoPor`. En Diego se guardan tal como llegan.
+33. Con la sesión exigida, `leer` y `dotacion` también se piden por POST, para que la sesión no quede en la URL; sin
+    el ajuste responden ACCION_DESCONOCIDA, como en Diego.
+34. Con MOVIL_SIN_LLAVE los fallos de ingreso del celular tienen su propio tope por origen
+    (MOVIL_LIMITE_FALLOS_ORIGEN, 300 en 15 minutos), aparte del de la pantalla del RCE.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
@@ -2182,8 +2189,8 @@ el enlace `#config?u=…&a=…`. Contra el Apps Script el enlace sigue siendo ob
   elección guardada: «Falta conectar este celular a la unidad», como siempre; si el archivo pasa a Django, parte sola.
 - Si vuelve a «enlace» y no hay llave: la pantalla de conectar. Nunca la demostración ni una petición sin llave al
   Apps Script. Lo anotado queda en el equipo.
-- Un teléfono ya enlazado sigue igual: manda su llave y, si Django no la reconoce, repite el pedido sin ella. Así el
-  corte no obliga a que `MOVIL_LLAVE_HASH` sea la de hoy ni a repartir enlaces.
+- Un teléfono ya enlazado sigue entrando: a Django le habla primero sin la llave (es la de Google) y solo si la exige, porque
+  el modo está apagado, repite con ella. Así el corte no obliga a que `MOVIL_LLAVE_HASH` sea la de hoy ni a repartir enlaces.
 - La dotación se pide después de entrar. «Es mi primera vez» pide correo, PIN temporal de Coordinación y la contraseña
   nueva dos veces; sirve también para una contraseña olvidada. El código por correo iría en el lugar del PIN temporal
   (anotado en `PrimeraVez.tsx`; no está programado).
@@ -2194,24 +2201,33 @@ el enlace `#config?u=…&a=…`. Contra el Apps Script el enlace sigue siendo ob
 **Riesgo aceptado: un tercero puede bloquear a alguien.** Sin la llave, basta saber el correo de una persona para mandar 5
 contraseñas erradas y dejarla 15 minutos fuera, y repetirlo. Antes hacía falta además la llave del enlace (decisión 27).
 También puede agotar el tope por correo (10 fallos en 15 min) desde cualquier red. Lo mitigan:
-- el tope por origen (20 fallos en 15 min) y el de peticiones (1200 por minuto), que frenan a un solo atacante;
+- el tope por origen (300 fallos en 15 min) y el de peticiones (1200 por minuto), que frenan a un solo atacante;
 - quien ya entró no se ve afectado: el bloqueo no cierra sesiones, así que solo pega al entrar (una vez por turno);
 - `login_fallido`, `login_bloqueado`, `pin_fallido` y `pin_bloqueado` en `MOVIL_AUDITORIA` dejan ver el ataque;
 - la vuelta atrás: `servidor.json` a «enlace» y `MOVIL_SIN_LLAVE` apagado.
 
-Ojo con el mismo tope por origen en el hospital: todos salen por una IP, y 20 errores **entre todos** en 15 minutos
-dejan a todos sin poder entrar hasta que pase la ventana. Pesa sobre todo el día del corte.
+**Con la sesión exigida, quién firma y quién sube** (`movil/ingreso.py::marcar_quien_sube`, `src/datos/sync.ts`):
+- Controles, eventos, APK y `paraRce` siguen siendo de quien los firma: uno de otra persona, o sin autor, se rechaza.
+- El titular de un episodio no es su autor. Lo sube cualquiera que escriba; el servidor guarda `rutAutor` = quien lo subió y
+  no toca `rutTitular`. El perfil que se revisa es el de quien sube: médico y Supervisión no suben episodios.
+- La fecha de filtro que la app copia sola del RCE se acepta sin autor solo con `origen: "RCE"`, tipo `CAMBIO_HMEF` o
+  `CAMBIO_FILTRO` e id `rce-f-…`, y queda con `subidoPor`.
+- Teléfono compartido: la app manda solo lo de quien entró. Lo de otra persona sigue en la cola, con el aviso «Hay N registros
+  de otra persona por subir», y sube cuando ella entra. Los borradores también son de quien los escribió.
+- La sesión va solo a la dirección que la entregó. Si `servidor.json` cambia a mitad de un ingreso, ese ingreso se descarta.
+- Las lecturas van por POST (`leer`, `dotacion`): la sesión no queda en la URL. La app cae al GET solo si el servidor no las
+  conoce así (sesión no exigida), donde la sesión en la URL no abre nada que la llave no abriera ya.
 
-**Falta resolver ANTES de encenderlo** (viene de la sesión exigida, no de la llave; comprobado el 12-dic-2026):
-1. **Registrar sobre el paciente de otro kine se rechaza y no sube.** La regla de autor (decisión 23) cuenta el
-   `rutTitular` de un episodio como autor. Cuando alguien cambia la vía aérea, los equipos o da el alta de un paciente
-   cuyo titular es otro (o va vacío, como los que nacen del RCE), el lote entero responde `SESION_INVALIDA`: queda en la
-   cola del teléfono, con los controles que iban en él, y reintentar no lo arregla. Hay que separar titular de autor.
-2. **Teléfono compartido:** si quedan registros sin subir de una persona y entra otra, el lote que los mezcla se rechaza
-   completo. Suben cuando cada una entra y los suyos viajan solos.
-3. Lo ya anotado en «Antes de encender `MOVIL_EXIGIR_SESION`» (abajo): la sesión viaja en la URL de las lecturas y el
-   registro de accesos del hosting la guarda; sin la llave, esa sesión sola basta para leer hasta el cambio de turno.
-4. **El PC de estación** lee sin sesión: con el modo encendido, si habla con Django, deja de recibir datos.
+**Topes de ingreso:** con el modo encendido el celular tiene 300 fallos por origen en 15 minutos (`MOVIL_LIMITE_FALLOS_ORIGEN`),
+porque el hospital sale por una sola IP. Es un contador aparte del de `/rce/ingreso`, que sigue en 20; ninguno gasta el del
+otro. El bloqueo al 5.º fallo y los 10 por correo son por cuenta y valen para las dos puertas.
+
+**Falta resolver ANTES de encenderlo: el PC de estación** (`#estacion`, pantalla «Kaptus · Administración») no tiene ingreso, y lee
+sin sesión. Si habla con Django con el modo encendido, deja de recibir los episodios, controles, eventos, APK, borrados y
+estadías unidas, y la dotación: el respaldo de las hojas APK en ese PC se queda con lo que tenía, y lo que tenga en cola no
+sube. Siguen funcionando los nombres cifrados (`?recurso=referencia`), la clave de la unidad, las llaves y el enlace. El arreglo
+más chico es de la app: mostrar ahí el mismo ingreso del celular (`src/app/App.tsx` lo omite en la ruta de estación). No está
+hecho.
 
 ### `OCUPADO_REINTENTAR` (7.1, paso 2): comprobado
 `src/datos/sync.ts` no descarta el registro: cualquier error que no sea `SOLO_LECTURA`, `SOLO_MEDICO` o
@@ -2242,8 +2258,7 @@ escribir → vuelta a «enlace» → un teléfono enlazado con una llave que Dja
 2. Si el archivo no sirve, la app no vuelve sola al enlace: sigue con la última elección buena (diseño: «si falla,
    la última dirección buena»).
 3. Con un servidor que emite sesiones, la huella pide la contraseña una vez por turno (ver arriba).
-4. La sesión va en la URL de los GET (lectura y dotación), como ya va la llave: el servidor la lee de los parámetros.
-   Moverla a un POST o a una cabecera es un cambio del servidor y de la app; queda para la revisión de seguridad.
+4. La sesión iba en la URL de los GET (lectura y dotación). **Cambiado:** con la sesión exigida la app lee por POST.
 
 ### Hallazgos para Manuel y Diego
 - **La llave de la app y el corte por `servidor.json`.** `servidor.json` solo mueve la dirección; la llave que manda
@@ -2257,7 +2272,7 @@ escribir → vuelta a «enlace» → un teléfono enlazado con una llave que Dja
   esa pantalla (cambio chico, no hecho aquí). **Resuelto:** «Es mi primera vez» lo pide (solo contra Django).
 
 - **Antes de encender `MOVIL_EXIGIR_SESION`** (revisión de seguridad del PR #62, 10-dic-2026; los tres MEDIO solo
-  pesan con la sesión exigida): (1) en los GET la sesión viaja en la URL y el access log del hosting la guarda:
+  pesan con la sesión exigida): (1) **resuelto** (van por POST): en los GET la sesión viaja en la URL y el access log del hosting la guarda:
   aceptarla por cabecera o POST también en lecturas, o quitar la consulta del log de `/movil/exec`; (2) «Salir» en
   `src/celular/Celular.tsx` solo hace `setSesion(null)`: debe llamar `api.olvidarSesion()` para que el token de una
   persona no siga en el teléfono compartido; (3) mientras esté apagado, «contraseña una vez por turno» lo hace solo

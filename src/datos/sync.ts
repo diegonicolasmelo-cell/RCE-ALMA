@@ -13,6 +13,7 @@ import { borrarMeta, leerMeta, guardarMeta } from "./db";
 import type { BaseLocal, EntradaCola } from "./db";
 import type { ClienteApi, LoteSync } from "./api";
 import { apkParaRce, controlParaRce, conViaDe, egresoParaRce, eventoParaRce, normalizarControl, viaMasReciente } from "@core/index";
+import { buscarProfesional, soloLectura } from "@core/index";
 import type { ItemParaRce } from "@core/index";
 import {
   apkDeNube,
@@ -54,6 +55,8 @@ export function textoErrorSync(codigo: string): string {
     case "SESION_INVALIDA":
       // Django con MOVIL_EXIGIR_SESION: la sesion del turno vencio o es de otra persona. Nada se pierde: queda en la cola.
       return "Tu sesión del turno terminó: sal y vuelve a entrar con tu contraseña. Lo anotado queda guardado y se reintenta solo.";
+    case "SERVIDOR_CAMBIO":
+      return "La app cambió de servidor: se reintenta solo.";
     case "FALTA_ENLACE":
       return "Este celular no está conectado a la unidad: pega el enlace que entrega coordinación. Lo anotado queda guardado.";
     case "PUERTA_CERRADA":
@@ -113,6 +116,23 @@ function conPid<T extends object>(it: T, ep: Parameters<typeof pidRceDe>[0]): T 
   return pid ? { ...it, pid } : it;
 }
 
+const txt = (x: unknown): string => (typeof x === "string" ? x.trim().toLowerCase() : "");
+
+/**
+ * De quien es un registro de la cola, o "" si lo puede subir cualquiera que escriba: controles, eventos y APK son de quien
+ * los firma. Las versiones de un episodio y lo que la app copia sola del RCE no llevan firma (el servidor anota quien las
+ * subio) y no esperan a nadie: de ellas dependen los registros de los demas.
+ */
+const duenoDe = (e: EntradaCola): string => (e.tipo === "episodio" ? "" : txt(e.payload["rutAutor"]));
+
+/** ¿Puede subirlo quien tiene la sesion? El medico y Supervision, solo lo suyo. */
+function loSube(e: EntradaCola, correo: string): boolean {
+  const dueno = duenoDe(e);
+  if (dueno !== "") return dueno === correo;
+  const rol = buscarProfesional(correo)?.rol;
+  return rol !== undefined && !soloLectura(rol);
+}
+
 export class Sincronizador {
   constructor(
     private readonly db: BaseLocal,
@@ -120,6 +140,13 @@ export class Sincronizador {
     private readonly ahora: () => number = Date.now,
     private readonly tamLote = 50
   ) {}
+
+  /** Cuantos registros por subir son de otra persona: esperan a que entre ella. Sin sesion en el servidor, ninguno. */
+  async deOtraPersona(): Promise<number> {
+    const correo = this.api.correoSesion();
+    if (correo === null) return 0;
+    return (await this.db.cola.where("estado").equals("pendiente").toArray()).filter((e) => !loSube(e, correo)).length;
+  }
 
   async encolar(filas: readonly FilaNube[]): Promise<void> {
     const t = this.ahora();
@@ -148,9 +175,12 @@ export class Sincronizador {
   /** Sube hasta un lote de la cola. Llamar de nuevo para seguir con el resto. */
   async empujar(opciones: { forzar?: boolean } = {}): Promise<ResultadoEmpuje> {
     const t = this.ahora();
+    // Con sesion, el servidor solo acepta lo de esa persona: lo de otra queda en la cola hasta que entre ella.
+    const correo = this.api.correoSesion();
     const lista = (await this.db.cola.where("estado").equals("pendiente").sortBy("id"))
       // «Sincronizar ahora» no espera el reintento programado.
       .filter((e) => opciones.forzar || e.proximoIntento <= t)
+      .filter((e) => correo === null || loSube(e, correo))
       .slice(0, this.tamLote);
 
     if (lista.length === 0) return this.resumen(0, null);
@@ -383,13 +413,16 @@ export class Sincronizador {
    * Devuelve cuántos se mandaron; si el enlace está apagado o algo falla, se reintenta otro día.
    */
   async rellenarRce(): Promise<number> {
-    if (this.api.local || (await leerMeta<number>(this.db, CLAVE_RELLENO_RCE))) return 0;
+    // Con sesion solo se puede mandar lo propio: una vez por persona en cada equipo.
+    const correo = this.api.correoSesion();
+    const hecho = correo ? `${CLAVE_RELLENO_RCE}:${correo}` : CLAVE_RELLENO_RCE;
+    if (this.api.local || (await leerMeta<number>(this.db, CLAVE_RELLENO_RCE)) || (await leerMeta<number>(this.db, hecho))) return 0;
     // Con el enlace apagado no se insiste en cada sincronía: se vuelve a probar a las 6 horas.
     const intento = await leerMeta<number>(this.db, CLAVE_RELLENO_INTENTO);
     if (intento && this.ahora() - intento < 6 * 3600 * 1000) return 0;
     await guardarMeta(this.db, CLAVE_RELLENO_INTENTO, this.ahora());
     const SIN_RELLENO = new Set(["TRASLADO", "EQUIPOS", "FILTRO", "RONDA"]);
-    const items: ItemParaRce[] = [];
+    let items: ItemParaRce[] = [];
     for (const ep of (await this.db.episodios.toArray()).filter((e) => e.activo)) {
       const evs = await this.db.eventos.where("episodioId").equals(ep.id).toArray();
       const ctls = await this.db.controles.where("episodioId").equals(ep.id).toArray();
@@ -406,13 +439,14 @@ export class Sincronizador {
         if (it) items.push({ ...conPid(it, ep), relleno: true });
       }
     }
+    if (correo) items = items.filter((it) => txt(it.autor) === correo);
     for (let i = 0; i < items.length; i += RELLENO_POR_ENVIO) {
       const r = await this.api.sincronizar({ episodios: [], controles: [], eventos: [], apk: [], paraRce: items.slice(i, i + RELLENO_POR_ENVIO) });
       const rce = r.ok ? r.rce : undefined;
       // «en_espera»: el RCE no respondió, pero el servidor de Kaptus lo guardó y lo reintenta solo.
       if (!r.ok || !rce || (rce.estado !== "entregado" && rce.estado !== "en_espera")) return 0;
     }
-    await guardarMeta(this.db, CLAVE_RELLENO_RCE, this.ahora());
+    await guardarMeta(this.db, hecho, this.ahora());
     return items.length;
   }
 
@@ -425,7 +459,7 @@ export class Sincronizador {
     if (!error) { try { await this.rellenarRce(); } catch { /* se reintenta en el próximo ciclo */ } }
     if (error) await guardarMeta(this.db, CLAVE_ERROR_SYNC, { error, en: this.ahora() } satisfies ErrorSync);
     // Mientras queden registros esperando su reintento, el motivo sigue a la vista.
-    else if (empuje.enviados > 0 || empuje.pendientes === 0) await borrarMeta(this.db, CLAVE_ERROR_SYNC);
+    else if (empuje.enviados > 0 || empuje.pendientes === (await this.deOtraPersona())) await borrarMeta(this.db, CLAVE_ERROR_SYNC);
     return { empuje, lectura };
   }
 }

@@ -264,18 +264,20 @@ Debe decir `-- Dump completed on …`.
 mariadb -e "CREATE DATABASE kaptus_rce_restaurada CHARACTER SET utf8mb4" && mariadb kaptus_rce_restaurada < ~/kaptus-ensayo/rce.sql
 ```
 
-**3. Migraciones y huella.** Las llaves `x1` y `x2` son de relleno: la huella no abre ningún dato.
+**3. Migraciones y huella.** Las llaves `x1` y `x2` son de relleno: la huella no abre ni recalcula ningún dato.
 
 ```bash
-cd ~/Developer/RCE-ALMA/servidor && export DEBUG=true RCE_LLAVE_IDENTIDAD=x1 RCE_LLAVE_HUELLA_RUT=x2 DATABASE_RCE_URL="mysql://$(whoami)@localhost/kaptus_rce_restaurada" && .venv/bin/python manage.py migrate --database rce --check && .venv/bin/python manage.py kaptus_huella --base rce > ~/kaptus-ensayo/huella-rce.json
+cd ~/Developer/RCE-ALMA/servidor && export DEBUG=true RCE_LLAVE_IDENTIDAD=x1 RCE_LLAVE_HUELLA_RUT=x2 DATABASE_RCE_URL="mysql://$(whoami)@localhost/kaptus_rce_restaurada" && .venv/bin/python manage.py migrate --database rce --check && .venv/bin/python manage.py kaptus_huella --base rce --comparar ~/kaptus-ensayo/rce-$F.huella.json
 ```
 
-```bash
-diff ~/kaptus-ensayo/huella-rce.json ~/kaptus-ensayo/rce-$F.huella.json && echo "HUELLA IGUAL"
-```
+La última línea debe ser `HUELLA IGUAL`; con `HUELLA DISTINTA en: …` el respaldo no se da por bueno. Aquí no se usa
+`diff`: antes pueden salir avisos que no son una falla.
 
-Debe imprimir solo `HUELLA IGUAL`. La huella no cubre `rce_x_registro_acceso` ni `rce_x_tarea_espejo` (crecen mientras se
-usa la pantalla); van en el volcado, y sin su `CREATE TABLE` el respaldo falla.
+- Cada hoja compara sus filas y su **contenido** (la huella con llave guardada en cada fila, `x_huella`, que cambia con
+  cualquier celda). Prueba que volvió la misma versión de cada fila; no vuelve a leer celda por celda.
+- `su contenido cambió durante el volcado`: alguien corrigió esa hoja en ese momento, y se comparan solo sus filas.
+- `rce_x_registro_acceso` y `rce_x_tarea_espejo` crecen mientras se usa la pantalla: se informa su conteo, sin exigirlo.
+  Una diferencia de unas pocas filas es normal; muchas de menos, o `0 ahora`, se avisa.
 
 **4. La llave guardada abre los nombres** (Manuel; con la copia de su gestor, no con la del servidor: es esa copia la que
 se está probando). Se pega la llave y Enter; no se ve ni queda en el historial. Imprime solo una cuenta, ningún nombre:
@@ -290,12 +292,40 @@ la copia guardada **no** es la llave de esa base: se avisa el mismo día, mientr
 **5. Limpiar:**
 
 ```bash
-mariadb -e "DROP DATABASE kaptus_rce_restaurada"; rm -f ~/kaptus-ensayo/rce.sql ~/kaptus-ensayo/rce-$F.* ~/kaptus-ensayo/huella-rce.json; unset DEBUG DATABASE_RCE_URL RCE_LLAVE_HUELLA_RUT
+mariadb -e "DROP DATABASE kaptus_rce_restaurada"; rm -f ~/kaptus-ensayo/rce.sql ~/kaptus-ensayo/rce-$F.*; unset DEBUG DATABASE_RCE_URL RCE_LLAVE_HUELLA_RUT
 ```
 
-**Sobre la base viva** (portón: OK explícito de Manuel para esa acción, y antes este ensayo en limpio): app detenida,
-respaldo previo, y la carga con el archivo de opciones de la clínica y el nombre de la base escrito. El volcado reemplaza
-tabla por tabla (`DROP TABLE IF EXISTS`); una tabla que no esté en el volcado queda como estaba.
+**Sobre la base viva** (portón: OK explícito de Manuel para esa acción, y antes este ensayo en limpio). En orden:
+
+1. **Que nadie escriba.** Detener la app no basta: el cron sigue entrando a la base cada minuto (`kaptus_minuto`, y
+   `rce_espejo` si el espejo está en uso). Se detiene la app (`GUION.md`, Paso 10 del ensayo) y se sacan del crontab las
+   líneas de Kaptus, con su copia. La segunda línea debe decir `0`:
+
+   ```bash
+   ssh kaptus-hosting "umask 077 && crontab -l > ~/kaptus-data/crontab-restaurar.txt && test -s ~/kaptus-data/crontab-restaurar.txt && grep -vE 'manage.py (kaptus_|rce_)' ~/kaptus-data/crontab-restaurar.txt | crontab - ; crontab -l | grep -cE 'manage.py (kaptus_|rce_)'"
+   ```
+
+   Después se espera a que termine lo que ya corría: `ssh kaptus-hosting "ps -u \$USER -o lstart,args | grep '[m]anage.py'"`
+   no debe mostrar nada.
+2. **Respaldo previo** de cómo está ahora: `kaptus_respaldo --solo-local`, con sus dos líneas.
+3. **Cargar**, con el archivo de opciones de la clínica y el nombre de la base escrito. El volcado reemplaza tabla por
+   tabla (`DROP TABLE IF EXISTS`); una tabla que no esté en el volcado queda como estaba.
+4. **Comprobar** en el servidor: `migrate rce --database rce --plan` y `kaptus_huella --base rce --comparar …`.
+5. **Si el espejo está en uso**, antes de volver a encender nada: `rce_espejo --comprobar` (solo lectura). La base volvió a
+   la hora del respaldo y la planilla no, y la cola restaurada también es la de esa hora. Si no dice `Base y planilla
+   iguales`, el espejo queda detenido y Manuel y Diego deciden qué lado vale: correrlo, o usar `--pisar`, podría borrar
+   de la planilla lo único que queda de esas horas.
+6. **Reponer** el crontab, arrancar la app y mirar `/salud`:
+
+   ```bash
+   ssh kaptus-hosting "crontab ~/kaptus-data/crontab-restaurar.txt && crontab -l | diff - ~/kaptus-data/crontab-restaurar.txt && echo CRONTAB_REPUESTO"
+   ```
+
+   Si el paso 5 dejó el espejo detenido, se repone sin su línea.
+
+**Las dos copias no son del mismo instante.** Se toman una después de la otra: primero TENS, y la clínica cuando la primera
+terminó de subir (segundos o minutos). Restaurar las dos deja ese desfase, y restaurar una sola la deja en otra hora que
+la otra: un registro puede estar en una y faltar en la otra. Se dice en el informe y se revisa lo anotado en ese rato.
 
 **Con SQLite** (desarrollo) el volcado no trae `DROP TABLE`: se carga en un archivo nuevo, `sqlite3 nueva.sqlite3 <
 rce.sql`, y después se cambia por el viejo.

@@ -9,6 +9,7 @@ import re
 import sqlite3
 import stat
 import subprocess
+import time
 from datetime import date
 
 import pytest
@@ -177,9 +178,69 @@ def test_permisos_del_archivo_propio_nombran_su_ajuste(dos_bases, settings):
 
 @con_bases
 def test_clinica_sin_tablas_dice_que_falta_migrar(dos_bases, monkeypatch):
-    monkeypatch.setattr(respaldo, "_tablas_en_la_base", lambda alias: set() if alias == ALIAS else {"tens_registro"})
+    real = respaldo._tablas_en_la_base
+    monkeypatch.setattr(respaldo, "_tablas_en_la_base", lambda alias: set() if alias == ALIAS else real(alias))
     assert "migrate --database rce" in _falla()
     assert dos_bases.en_la_nube() == DE_TENS
+
+
+@pytest.mark.django_db(transaction=True, databases=["default", ALIAS])  # MariaDB no deshace el DDL
+@pytest.mark.parametrize("alias, tabla", [(ALIAS, "rce_x_tarea_espejo"), (ALIAS, "rce_x_candado"),
+                                          ("default", "tens_candado")])
+def test_una_tabla_que_falta_pide_migrar_y_la_nombra(dos_bases, alias, tabla):
+    """De verdad, sin imitar el error: la tabla no está (con otro nombre) en el motor que toque."""
+    def renombrar(de, a):
+        with connections[alias].cursor() as cursor:
+            cursor.execute(f"ALTER TABLE {de} RENAME TO {a}")
+    renombrar(tabla, "apartada")
+    try:
+        texto = _falla()
+    finally:
+        renombrar("apartada", tabla)
+    assert f"migrate --database {alias}" in texto and tabla in texto and "inesperado" not in texto
+    assert dos_bases.en_la_nube() == (DE_TENS if alias == ALIAS else DE_LA_CLINICA)
+    assert len(dos_bases.volcado_prog.llamadas) == 1
+
+
+# --------------------------------------------------------------------------------------------- la conexión ociosa
+
+@pytest.mark.django_db(transaction=True, databases=["default", ALIAS])
+def test_la_conexion_se_reabre_antes_de_anotar_la_hora(dos_bases, monkeypatch):
+    """Subir puede tardar más que el wait_timeout: se anota con una conexión nueva, no con la que quedó ociosa."""
+    pasos = []
+    real = config.poner_prop
+    cerrar = connections["default"].close
+    monkeypatch.setattr(connections["default"], "close", lambda: (pasos.append("cierra"), cerrar()))
+    monkeypatch.setattr(config, "poner_prop", lambda *a: (pasos.append(a[0]), real(*a)))
+    call_command("kaptus_respaldo")
+    for propiedad in ("RESPALDO_EN", "RESPALDO_RCE_EN"):
+        assert pasos[pasos.index(propiedad) - 1] == "cierra"
+
+
+@solo_mariadb
+@pytest.mark.django_db(transaction=True, databases=["default", ALIAS])
+def test_un_wait_timeout_corto_no_informa_falla(dos_bases, monkeypatch):
+    real = respaldo._subir
+
+    def subir_lento(*args):
+        for alias in ("default", ALIAS):
+            with connections[alias].cursor() as cursor:
+                cursor.execute("SET SESSION wait_timeout=1")
+        time.sleep(2)
+        real(*args)
+    monkeypatch.setattr(respaldo, "_subir", subir_lento)
+    call_command("kaptus_respaldo")
+    assert config.prop("RESPALDO_EN") and config.prop("RESPALDO_RCE_EN")
+
+
+@con_bases
+def test_si_no_se_puede_anotar_dice_que_el_archivo_si_subio(dos_bases, monkeypatch):
+    def falla(*a):
+        raise OperationalError(2006, "server has gone away")
+    monkeypatch.setattr(config, "poner_prop", falla)
+    texto = _falla()
+    assert texto.count("sí quedó subido") == 2 and "2006" in texto
+    assert dos_bases.en_la_nube() == sorted(DE_TENS + DE_LA_CLINICA)
 
 
 @con_bases
@@ -232,7 +293,63 @@ def test_huella_de_la_clinica_sin_valores_y_por_comando(capsys):
     # respaldo con gente usando la pantalla fallaría siempre por «la base cambió».
     RegistroAcceso.objects.using(ALIAS).create(en=timezone.now(), quien="inventado", accion="X")
     TareaEspejo.objects.using(ALIAS).create(hoja="CONFIG", fila=1, operacion="X", creado=timezone.now())
-    assert respaldo.huella(ALIAS) == antes
+    despues = respaldo.huella(ALIAS)
+    assert despues["tablas"] == antes["tablas"]
+    assert antes["aparte"] == {"rce_x_registro_acceso": 0, "rce_x_tarea_espejo": 0}
+    assert despues["aparte"] == {"rce_x_registro_acceso": 1, "rce_x_tarea_espejo": 1}  # se informa, no decide
+
+
+@con_bases
+def test_la_huella_de_una_hoja_cambia_si_cambia_el_contenido_de_una_fila():
+    tabla = modelo("CAMAS_ESTADO")._meta.db_table
+    fila = repo.insertar("CAMAS_ESTADO", {"ID_CAMA": "1", "NOMBRE": "Paciente Inventado"})
+    antes = respaldo.huella(ALIAS)["tablas"][tabla]
+    repo.escribir_fila("CAMAS_ESTADO", fila, {"ID_CAMA": "1", "NOMBRE": "Otra Persona Inventada"})
+    despues = respaldo.huella(ALIAS)["tablas"][tabla]
+    assert antes["sha256"] == despues["sha256"] and antes["contenido"] != despues["contenido"]
+
+
+@con_bases
+def test_una_correccion_durante_el_volcado_no_lo_hace_fallar(dos_bases, monkeypatch, tmp_path, capsys):
+    """El volcado puede traer la fila de antes o la de después: no se sabe, así que esa tabla queda sin contenido que
+    comparar (y lo dice), pero hay respaldo y al primer intento."""
+    tabla = modelo("CAMAS_ESTADO")._meta.db_table
+    fila = repo.insertar("CAMAS_ESTADO", {"ID_CAMA": "1", "NOMBRE": "Paciente Inventado"})
+    real = respaldo._volcar_mysql
+
+    def volcar(destino, base):
+        real(destino, base)
+        if base.alias == ALIAS:
+            repo.escribir_fila("CAMAS_ESTADO", fila, {"ID_CAMA": "1", "NOMBRE": "Corregida"})
+    monkeypatch.setattr(respaldo, "_volcar_mysql", volcar)
+    call_command("kaptus_respaldo")
+    assert len(dos_bases.volcado_prog.llamadas) == 2
+    guardada = dos_bases.nube / "rce/diarios/rce-2026-12-09.huella.json"
+    tablas = json.loads(guardada.read_text())["tablas"]
+    assert [t for t, d in tablas.items() if d.get("contenido") == respaldo.CONTENIDO_EN_MOVIMIENTO] == [tabla]
+    capsys.readouterr()
+    call_command("kaptus_huella", "--base", "rce", "--comparar", str(guardada))
+    salida = capsys.readouterr().out
+    assert "HUELLA IGUAL" in salida and tabla in salida
+
+
+@con_bases
+def test_comparar_informa_las_aparte_y_falla_si_cambia_el_contenido(tmp_path, capsys):
+    fila = repo.insertar("CAMAS_ESTADO", {"ID_CAMA": "1", "NOMBRE": "Paciente Inventado"})
+    guardada = tmp_path / "h.json"
+    guardada.write_text(respaldo.huella_json(respaldo.huella(ALIAS)))
+    RegistroAcceso.objects.using(ALIAS).create(en=timezone.now(), quien="inventado", accion="X")
+    call_command("kaptus_huella", "--base", "rce", "--comparar", str(guardada))
+    salida = capsys.readouterr().out
+    assert "HUELLA IGUAL" in salida and "rce_x_registro_acceso: 0 al respaldar, 1 ahora" in salida
+    repo.escribir_fila("CAMAS_ESTADO", fila, {"ID_CAMA": "1", "NOMBRE": "Otra"})
+    with pytest.raises(CommandError) as e:
+        call_command("kaptus_huella", "--base", "rce", "--comparar", str(guardada))
+    assert modelo("CAMAS_ESTADO")._meta.db_table in str(e.value) and "contenido" in str(e.value)
+    assert "HUELLA IGUAL" not in capsys.readouterr().out
+    guardada.write_text("no es json")
+    with pytest.raises(CommandError):
+        call_command("kaptus_huella", "--base", "rce", "--comparar", str(guardada))
 
 
 def test_huella_de_una_base_que_no_esta_configurada(programas_falsos):  # noqa: F811

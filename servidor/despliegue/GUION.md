@@ -66,7 +66,7 @@ terminal, o se reemplazan por su valor. `$D`, `$B` y `$P` son los valores del ho
 | DNS | registro A `kaptus` → `147.124.195.34` en Cloudflare (zona `kaironda.com`), **DNS only** (sin proxy) | visto (11-dic-2026) |
 | Certificado | automático por ACME, sin botón en el panel (DirectAdmin Evolution) | **aún no emitido** al 11-dic-2026 |
 | `$B`: base y usuario de MariaDB de Kaptus | `kaptus_kaptus` (el panel sí antepone `kaptus_`); nació en `latin1` y se pasó a `utf8mb4_unicode_520_ci` | visto (11-dic-2026) |
-| Bases del RCE (etapa 2) | `kaptus_rce` y `kaptus_rce_ensayo` (prefijo `kaptus_` confirmado) | creadas el 12-dic-2026; `kaptus_rce` migrada y sin datos ese día |
+| Bases del RCE (etapa 2) | `kaptus_rce` y `kaptus_rce_ensayo` (prefijo `kaptus_` confirmado) | creadas el 12-dic-2026; `kaptus_rce` migrada hasta `rce.0007` (47 tablas, según el HANDOFF del 13-dic-2026) y sin datos |
 | Versión de Python del selector | **3.13** (`/opt/alt/python313`, 3.13.18; hay de 3.3 a 3.13, no hay 3.14). El CI de `servidor.yml` corre con 3.13 | visto (11-dic-2026) |
 | Raíz de la app y virtualenv de CloudLinux | `kaptus-app` y `~/virtualenv/kaptus-app/3.13` (Python 3.13.18) | visto (11-dic-2026) |
 | `$P`: tareas que ya tiene el crontab de la cuenta | `0` (sin crontab, 11-dic-2026) | visto; se vuelve a contar el día del despliegue |
@@ -292,8 +292,8 @@ ssh -t kaptus-hosting 'umask 077 && cat > ~/.my.cnf'
 #### 0.5.1 La base clínica (`kaptus_rce`) en el respaldo — comprobar (agente) y, si falta, cargar (Manuel)
 
 `kaptus_respaldo` vuelca también la base clínica en cuanto existe `DATABASE_RCE_URL`. El panel crea un usuario por
-base, así que lo probable es que el de `~/.my.cnf` **no** alcance a `kaptus_rce` (sin comprobar en el servidor). Hasta
-resolverlo la corrida respalda la de TENS y sale con error, nombrando la clínica. Se hace **antes de desplegar** la
+base, y el de `~/.my.cnf` **no** alcanza a `kaptus_rce`: ve 0 tablas (comprobado el 13-dic-2026, solo lectura). Hasta
+resolverlo con (b) la corrida respalda la de TENS y sale con error, nombrando la clínica. Se hace **antes de desplegar** la
 versión que trae este paso.
 
 (a) Comprobación de solo lectura: cuántas tablas de la clínica ve el usuario de siempre.
@@ -302,7 +302,7 @@ versión que trae este paso.
 ssh kaptus-hosting "mariadb --defaults-extra-file=\$HOME/.my.cnf -N -e \"SELECT CURRENT_USER(), COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='kaptus_rce'\""
 ```
 
-Si el número es mayor que 0 (al 12-dic-2026 la base tenía 45 tablas), ese usuario sirve para las dos:
+El 13-dic-2026 dio `0`: toca (b). Si algún día el número es mayor que 0 (la base tiene 47 tablas), ese usuario sirve para las dos:
 `KAPTUS_RESPALDO_MYCNF_RCE` queda vacío y se salta a (c). Si es `0`, sigue (b).
 
 (b) **Manuel**, en su terminal, pega una sección `[client]` con `user=` y `password=` del usuario de `kaptus_rce` (los
@@ -650,6 +650,27 @@ Si falla una de las migraciones con conversión de colación (`0004`, `0005`, `0
 Se detiene, **no se reintenta**, y antes de volver a migrar se deja la base como estaba: desde el segundo despliegue,
 restaurándola con el respaldo del Paso 1a; en el primero (que se salta el 1a y la base estaba vacía), o en
 cualquiera de los dos si basta con eso, borrando la tabla a medias con OK de Manuel.
+
+**La base clínica se migra aparte:** el comando de arriba no la toca. Primero, solo lectura, qué falta aplicar:
+
+```bash
+ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py migrate rce --database rce --plan"
+```
+
+Salida esperada: `No planned migration operations.` (no hay nada que hacer, se sigue), o la lista de las migraciones
+`rce.000N_…` que trae el commit. Si lista otra cosa, o una que el commit no trae, se detiene.
+
+Si hay pendientes, valen los mismos portones que para la otra base: el respaldo del Paso 1a **con su línea `rce-…`**, el
+ensayo de esa migración antes, sobre una copia restaurada (`RESTAURAR.md`, «La base clínica», con el código nuevo), y el
+OK de Manuel. Si el ensayo falla, no toca producción. Recién entonces:
+
+```bash
+ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py migrate rce --database rce --noinput"
+```
+
+Salida esperada: un `Applying rce.000N_… OK` por cada una de la lista, y el `--plan` repetido dice `No planned migration
+operations.` Si falla a medias, no se reintenta: MariaDB no deshace el DDL. Se detiene y se avisa, igual que arriba.
+Mientras falte una tabla, `kaptus_respaldo` sale con error para la clínica y la nombra.
 
 Comprobación de solo lectura después del `migrate`, ninguna tabla fuera de `utf8mb4`:
 

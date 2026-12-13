@@ -27,7 +27,7 @@ from zoneinfo import ZoneInfo
 
 from django.apps import apps
 from django.conf import settings
-from django.db import connections, transaction
+from django.db import Error as ErrorDeBase, connections, transaction
 
 from rce.enrutador import ALIAS as ALIAS_CLINICA
 from tens.formato import iso
@@ -49,6 +49,9 @@ MARCA_FIN_SQLITE = "COMMIT;"
 # del espejo): con ellas, casi todo respaldo de día fallaría por «la base cambió». En el volcado van igual.
 TABLAS_FUERA_DE_LA_HUELLA = {"tens_intento", "rce_x_registro_acceso", "rce_x_tarea_espejo"}
 TABLAS_SOLO_CONTEO = {"tens_paciente"}
+# En vez del contenido de una hoja que alguien corrigió mientras se volcaba: no se sabe cuál de las dos versiones trae
+# el volcado.
+CONTENIDO_EN_MOVIMIENTO = "cambió durante el volcado"
 
 # Programas: solo este entorno mínimo pasa a mariadb-dump, age y rclone (nada de DATABASE_URL, MYSQL_PWD ni secretos).
 _ENTORNO_PERMITIDO = {"PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR",
@@ -132,20 +135,71 @@ def _modelos(alias: str) -> list:
     return list(apps.get_app_config(aplicacion).get_models())
 
 
+def _sha256(lineas) -> str:
+    return hashlib.sha256("\n".join(str(x) for x in lineas).encode("utf-8")).hexdigest()
+
+
 def huella(alias: str = "default") -> dict:
     """Por tabla de `tens` (o de `rce`, con su alias): número de filas y sha256 de sus pk ordenados (uno por línea).
-    Nunca valores de un registro ni pk sueltos; las tablas de TABLAS_SOLO_CONTEO van solo con su conteo."""
-    tablas = {}
+    Nunca valores de un registro ni pk sueltos; las tablas de TABLAS_SOLO_CONTEO van solo con su conteo.
+
+    En las hojas clínicas el pk es el número de fila y no dice nada de lo que hay en ella: llevan además `contenido`, el
+    sha256 de las `x_huella` (la huella con llave de cada fila, que cambia con cualquier celda). Las clínicas que quedan
+    fuera van en `aparte`, solo con su conteo y solo para informar."""
+    tablas, aparte = {}, {}
     for modelo in _modelos(alias):
         tabla = modelo._meta.db_table
         if tabla in TABLAS_FUERA_DE_LA_HUELLA:
+            if alias == CLINICA.alias:
+                aparte[tabla] = modelo.objects.using(alias).count()
+            continue
+        if "x_huella" in {c.name for c in modelo._meta.fields}:
+            # De una sola consulta, para que pk y contenido sean del mismo momento.
+            filas = sorted(modelo.objects.using(alias).values_list("pk", "x_huella"))
+            tablas[tabla] = {"filas": len(filas), "sha256": _sha256(pk for pk, _ in filas),
+                             "contenido": _sha256(f"{pk}:{h}" for pk, h in filas)}
             continue
         pks = sorted(modelo.objects.using(alias).values_list("pk", flat=True))
         entrada = {"filas": len(pks)}
         if tabla not in TABLAS_SOLO_CONTEO:
-            entrada["sha256"] = hashlib.sha256("\n".join(str(pk) for pk in pks).encode("utf-8")).hexdigest()
+            entrada["sha256"] = _sha256(pks)
         tablas[tabla] = entrada
-    return {"version": 1, "tablas": tablas}
+    return {"version": 1, "tablas": tablas, **({"aparte": aparte} if aparte else {})}
+
+
+def _sin_contenido(h: dict) -> dict:
+    """Lo que tiene que ser igual antes y después del volcado: las filas que hay, no lo que dicen."""
+    return {t: {k: v for k, v in datos.items() if k != "contenido"} for t, datos in h["tablas"].items()}
+
+
+def _huella_del_volcado(antes: dict, despues: dict) -> dict:
+    """La de antes, sin el contenido de las tablas corregidas entre medio: una corrección simultánea no hace fallar el
+    respaldo, pero tampoco se promete un contenido que el volcado quizá no trae."""
+    tablas = {t: {**datos, "contenido": CONTENIDO_EN_MOVIMIENTO}
+              if datos.get("contenido") != despues["tablas"][t].get("contenido") else datos
+              for t, datos in antes["tablas"].items()}
+    return {**antes, "tablas": tablas}
+
+
+def comparar(guardada: dict, ahora: dict) -> "tuple[list[str], list[str]]":
+    """(diferencias, avisos) entre la huella que subió con un respaldo y la de la base restaurada. Los avisos son lo que
+    no se puede exigir: las tablas `aparte` y el contenido que cambió durante el volcado."""
+    diferencias, avisos = [], []
+    for tabla in sorted(set(guardada["tablas"]) | set(ahora["tablas"])):
+        antes, despues = guardada["tablas"].get(tabla), ahora["tablas"].get(tabla)
+        if antes is None or despues is None:
+            diferencias.append(f"{tabla} (falta en {'el respaldo' if antes is None else 'la base'})")
+            continue
+        if antes.get("contenido") == CONTENIDO_EN_MOVIMIENTO:
+            avisos.append(f"{tabla}: su contenido cambió durante el volcado; se comparan solo las filas.")
+            despues = {**despues, "contenido": CONTENIDO_EN_MOVIMIENTO}
+        distintos = sorted(k for k in set(antes) | set(despues) if antes.get(k) != despues.get(k))
+        if distintos:
+            diferencias.append(f"{tabla} ({', '.join(distintos)})")
+    for tabla, filas in sorted(guardada.get("aparte", {}).items()):
+        avisos.append(f"{tabla}: {filas} al respaldar, {ahora.get('aparte', {}).get(tabla, 'ninguna')} ahora "
+                      "(crece sola: solo informa).")
+    return diferencias, avisos
 
 
 def huella_json(h: dict) -> str:
@@ -274,12 +328,25 @@ def _comprobar_tablas(ruta: Path, base: Base) -> None:
                             "No se sube ni se rota nada.")
 
 
+def _reabrir(alias: str) -> None:
+    """Cierra la conexión que quedó ociosa mientras corría un programa; la consulta que sigue abre otra. Si no, un
+    wait_timeout corto del hosting la corta y un respaldo bueno sale informado como falla."""
+    conexion = connections[alias]
+    if not conexion.in_atomic_block:
+        conexion.close()
+
+
 def _volcar_consistente(destino: Path, base: Base) -> dict:
     """Vuelca y devuelve la huella de la base, que debe ser la misma antes y después del volcado; si la base
     cambió entre medio (alguien sincronizó), reintenta hasta INTENTOS_VOLCADO veces."""
     motor = _motor(base.alias)
-    if not _tablas_en_la_base(base.alias):
+    tablas = _tablas_en_la_base(base.alias)
+    if not tablas:
         raise FallaRespaldo(f"La base no tiene tablas: falta `manage.py migrate --database {base.alias}`, o se vació.")
+    faltan = sorted({m._meta.db_table for m in _modelos(base.alias)} - tablas)
+    if faltan:
+        raise FallaRespaldo(f"A la base le faltan tablas ({', '.join(faltan)}): falta "
+                            f"`manage.py migrate --database {base.alias}`, o se borraron.")
     for _ in range(INTENTOS_VOLCADO):
         antes = huella(base.alias)
         if motor == "mysql":
@@ -287,9 +354,11 @@ def _volcar_consistente(destino: Path, base: Base) -> dict:
         else:
             _volcar_sqlite(destino, base.alias)
         _comprobar_volcado(destino, motor)
-        if huella(base.alias) == antes:
+        _reabrir(base.alias)
+        despues = huella(base.alias)
+        if _sin_contenido(despues) == _sin_contenido(antes):
             _comprobar_tablas(destino, base)
-            return antes
+            return _huella_del_volcado(antes, despues)
     raise FallaRespaldo(f"La base cambió durante el volcado en {INTENTOS_VOLCADO} intentos seguidos: la huella "
                         "no calzaría con el respaldo. Reintenta más tarde.")
 
@@ -492,7 +561,12 @@ def _respaldar_base(base: Base, ahora, local, hoy, solo_local, destinatario, car
         borrar = que_borrar(sorted(set(nombres) | set(subidos)), hoy, base=base)
         for nombre in borrar:
             _rclone("deletefile", _remoto(nombre), que=f"La rotación de {nombre} (rclone deletefile)")
-        config.poner_prop(base.propiedad, iso(ahora))
+        _reabrir("default")
+        try:
+            config.poner_prop(base.propiedad, iso(ahora))
+        except ErrorDeBase as e:
+            raise FallaRespaldo(f"el respaldo sí quedó subido ({diario}.sql.gz.age), pero no se pudo anotar su hora, y "
+                                f"/salud lo dará por viejo: {_tipo_de_error(e)}") from None
         return {"archivo": diario + ".sql.gz.age", "bytes": bytes_cifrados, "mensual": sube_mensual,
                 "borrados": len(borrar)}
     finally:

@@ -102,7 +102,10 @@ despliegue). `manage.py kaptus_huella` imprime la huella de la base en JSON. El 
 - **`/salud`:** `respaldoEn` es el más viejo de los dos (`RESPALDO_EN` y `RESPALDO_RCE_EN`), o `null` si falta uno, y
   `respaldo` dice `ok`, `falta` o `viejo` (más de 26 h). No cambian `ok`: el vigía no mira el respaldo.
 - **Huella de la clínica** (`kaptus_huella --base rce`): sin `rce_x_registro_acceso` ni `rce_x_tarea_espejo`, que crecen solas
-  mientras alguien usa la pantalla y harían fallar el respaldo por «la base cambió». En el volcado sí van.
+  mientras alguien usa la pantalla y harían fallar el respaldo por «la base cambió». En el volcado sí van, y
+  su conteo se informa en `aparte`. Cada hoja lleva además `contenido` (sha256 de sus `x_huella`): una corrección durante
+  el volcado no lo hace fallar, pero esa hoja queda marcada y solo se comparan sus filas. `--comparar ARCHIVO` la contrasta
+  con una guardada.
 - **El respaldo no trae las llaves** `RCE_LLAVE_IDENTIDAD` y `RCE_LLAVE_HUELLA_RUT`: sin su copia, los nombres y RUT de un
   respaldo restaurado no se recuperan (`GUION.md`, 0.5.2).
 - **Llave pública fijada en el repo.** `servidor/despliegue/kaptus-respaldo.age.pub` (ajuste

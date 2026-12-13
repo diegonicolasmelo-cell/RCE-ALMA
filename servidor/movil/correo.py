@@ -39,6 +39,13 @@ class Conexion:
     def enviar(self, para: str, codigo: str) -> None:
         self._smtp.send_messages([mensaje(para, codigo, self._smtp)])
 
+    def viva(self) -> bool:
+        """¿Sigue atendiendo? Tras un 421 o un corte, smtplib queda sin conexión."""
+        try:
+            return self._smtp.connection.noop()[0] == 250
+        except Exception:  # noqa: BLE001 — sin conexión
+            return False
+
     def cerrar(self) -> None:
         try:
             self._smtp.close()

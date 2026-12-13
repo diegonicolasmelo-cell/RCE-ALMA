@@ -354,6 +354,33 @@ async function principal() {
       assert.equal((await post({ accion: "definirConCodigo", correo: DOS.correo, codigo: bueno, pinNuevo: "clave-ensayo-9" })).error, "CODIGO_INCORRECTO");
     });
 
+    await prueba("quien pide un código y al final entra con su contraseña no vuelve a «Escribir código»", async () => {
+      const { p } = await telefono();
+      await p.goto(APP);
+      await p.fill("#rut", DOS.correo);
+      await p.click('button:text-is("Olvidé mi contraseña")');
+      await p.click('button:text-is("Enviarme el código")');
+      await p.waitForSelector("#pv-codigo");
+      assert.ok((await texto(p)).includes("Hay un máximo de códigos por hora"));
+      await p.click('button:text-is("Volver")');
+      await p.fill("#pin", DOS.clave);
+      await p.click("button[type=submit]");
+      await p.waitForSelector("text=¿Cuáles son tus camas hoy?", { timeout: 15000 });
+      // Como cerrar sesión: sin sesión guardada, la app abre en el ingreso.
+      await p.evaluate(async () => {
+        const req = indexedDB.open("upc-pulse");
+        const db = await new Promise((ok) => { req.onsuccess = () => ok(req.result); });
+        const tx = db.transaction("meta", "readwrite");
+        tx.objectStore("meta").delete("sesion");
+        await new Promise((ok) => { tx.oncomplete = ok; });
+        db.close();
+      });
+      await p.reload();
+      await p.waitForSelector("#rut", { timeout: 15000 });
+      await p.waitForTimeout(1000);
+      assert.equal(await p.locator("#pv-codigo").count(), 0);
+    });
+
     await prueba("«Olvidé mi contraseña» en el PC: cierra la sesión que había, entra con la nueva y no recuerda el correo", async () => {
       const vieja = (await post({ accion: "login", correo: UNO.correo, pin: UNO.clave })).sesion;
       const ctx = await navegador.newContext({ viewport: { width: 1280, height: 900 } });

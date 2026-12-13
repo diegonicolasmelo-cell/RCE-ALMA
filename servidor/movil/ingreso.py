@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
-from django.db import transaction
+from django.db import OperationalError, transaction
 
 from rce.logica import fechas, js
 from rce.logica.candado import bajo_candado
@@ -172,11 +172,14 @@ def _huella(token: str) -> str:
     return acceso.sha256(token)
 
 
+def purgar_sesiones(ahora: datetime) -> None:
+    Sesion.objects.filter(vence__lt=ahora - timedelta(hours=HORAS_PURGA)).delete()
+
+
 def abrir_sesion(correo: str, ahora: datetime, pantalla: bool = False) -> tuple:
     """(token, vence): el token se entrega una vez; vence en el próximo corte de turno (09:00 o 21:00). Con
     `pantalla`, la sesión nace marcada como de la pantalla del RCE y con uso ahora, en una sola escritura (Ingreso m4:
     nunca existe, ni un instante, como sesión del celular)."""
-    Sesion.objects.filter(vence__lt=ahora - timedelta(hours=HORAS_PURGA)).delete()
     token = secrets.token_hex(32)
     vence = fechas.fin_del_turno(ahora)
     Sesion.objects.create(huella=_huella(token), correo=correo, creada=ahora, vence=vence, pantalla=pantalla,
@@ -238,6 +241,43 @@ def _bloqueado(minutos: int) -> dict:
 SIN_PERMISO = "SIN_PERMISO"
 
 
+def _abrir_si_sigue_igual(cred: Credencial, ficha: "dict | None", ahora: datetime, pantalla: bool) -> "dict | None":
+    """La sesión (y el pase) de quien acaba de probar su clave, o None si esa clave ya no es la vigente. Verificar el hash
+    es lento: en medio pudo cambiar y cerrar las sesiones que había. La fila bloqueada ordena los dos: o el cambio se ve
+    aquí, o espera y cierra lo que aquí se abre."""
+    # Las limpiezas borran filas de otras personas: antes de bloquear, para no cruzarse con otro ingreso.
+    purgar_sesiones(ahora)
+    pases.limpiar(ahora)
+    with transaction.atomic():
+        hoy = Credencial.objects.select_for_update().filter(pk=cred.pk).first()
+        if hoy is None or hoy.pin_hash != cred.pin_hash or hoy.temporal or _bloqueo_restante(hoy, ahora):
+            return None
+        hoy.fallos, hoy.bloqueado_hasta, hoy.actualizado = 0, None, ahora
+        hoy.save(update_fields=["fallos", "bloqueado_hasta", "actualizado"])
+        token, vence = abrir_sesion(cred.correo, ahora, pantalla=pantalla)
+        r = {"sesion": token, "vence": iso(vence)}
+        if ficha is not None and pases.recibe_pase(ficha):
+            r.update(pases.emitir(ficha, ahora))   # si falla, login ok sin pase (y la sesión queda)
+            if transaction.get_rollback():   # el fallo se llevó la transacción entera: la sesión no va a quedar
+                raise OperationalError(_INTERBLOQUEO, "deadlock")
+    return r
+
+
+_INTERBLOQUEO = 1213
+INTENTOS_ABRIR = 3
+
+
+def _abrir_con_reintento(cred: Credencial, ficha: "dict | None", ahora: datetime, pantalla: bool) -> "dict | None":
+    """Un interbloqueo se resuelve al instante y se reintenta; una espera vencida ya gastó 10 segundos y no."""
+    for intento in range(1, INTENTOS_ABRIR + 1):
+        try:
+            return _abrir_si_sigue_igual(cred, ficha, ahora, pantalla)
+        except OperationalError as e:
+            if intento == INTENTOS_ABRIR or not e.args or e.args[0] != _INTERBLOQUEO:
+                raise
+    raise AssertionError("inalcanzable")
+
+
 def login(cuerpo: dict, ahora: datetime, origen: str = "", pantalla: bool = False, admitir=None) -> dict:
     """`pantalla` y `admitir` son de la pantalla del RCE (Ingreso m4): con el PIN correcto, si `admitir(correo)` es
     falso responde SIN_PERMISO sin abrir sesión (y lo anota como `login_sin_permiso`); si no, la sesión nace marcada
@@ -275,20 +315,26 @@ def login(cuerpo: dict, ahora: datetime, origen: str = "", pantalla: bool = Fals
             return rechazo(_bloqueado(MINUTOS_BLOQUEO))
         auditoria.registrar(ahora, correo, "login_fallido", "")
         return {"ok": False, "error": "PIN_INCORRECTO"}
-    Credencial.objects.filter(pk=cred.pk).update(fallos=0, bloqueado_hasta=None, actualizado=ahora)
     admitido = admitir(correo) if admitir is not None else None
     if admitir is not None and not admitido:
         auditoria.registrar(ahora, correo, "login_sin_permiso", "")   # menor 4 de la revisión del PR #69
+        Credencial.objects.filter(pk=cred.pk, pin_hash=cred.pin_hash).update(fallos=0, bloqueado_hasta=None,
+                                                                             actualizado=ahora)
         return {"ok": False, "error": SIN_PERMISO}
-    token, vence = abrir_sesion(correo, ahora, pantalla=pantalla)
+    # mov_login (svc_movil.gs l. 412-417): Supervisión, Coordinación y administradores reciben además el pase.
+    # La pantalla del RCE no lo recibe: las pautas y la auditoría son del celular.
+    ficha = None if pantalla else dotacion.ficha(correo)
+    try:
+        abierta = _abrir_con_reintento(cred, ficha, ahora, pantalla)
+    except OperationalError as e:
+        if not acceso.base_ocupada(e):
+            raise
+        return acceso.error("OCUPADO_REINTENTAR")   # no quedó ninguna sesión
+    if abierta is None:   # la clave cambió, o la cuenta se bloqueó, mientras se verificaba: no es un error de tipeo
+        auditoria.registrar(ahora, correo, "login_fallido", "la clave o el bloqueo cambió al entrar")
+        return {"ok": False, "error": "PIN_INCORRECTO"}
     auditoria.registrar(ahora, correo, "login", "")
-    r = {"ok": True, "correo": correo, "sesion": token, "vence": iso(vence)}
-    if not pantalla:
-        # mov_login (svc_movil.gs l. 412-417): Supervisión, Coordinación y administradores reciben además el pase.
-        # La pantalla del RCE no lo recibe: las pautas y la auditoría son del celular.
-        ficha = dotacion.ficha(correo)
-        if ficha is not None and pases.recibe_pase(ficha):
-            r.update(pases.emitir(ficha, ahora))   # si falla, login ok sin pase (y la sesión queda)
+    r = {"ok": True, "correo": correo, **abierta}
     if admitir is not None:
         r["admitido"] = admitido   # lo que `admitir` validó (la firma, en la pantalla): no se vuelve a consultar
     return r

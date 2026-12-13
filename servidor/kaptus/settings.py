@@ -296,11 +296,25 @@ KAPTUS_LIMITE_PETICIONES_ORIGEN = (600, timedelta(minutes=1))
 # Fallos de ingreso del celular por origen, solo con MOVIL_SIN_LLAVE: todo el hospital sale por una IP. La pantalla del
 # RCE, TENS y coordinación siguen con los suyos. Por cuenta siguen el bloqueo al 5.º fallo y los 10 por correo.
 MOVIL_LIMITE_FALLOS_ORIGEN = (300, timedelta(minutes=15))
-# Pedidos de código por correo: por origen; por correo (uno por minuto, tres por hora, seis por día, exista o no); y el
-# total de envíos de la unidad en un día.
-MOVIL_CODIGO_LIMITE_ORIGEN = (100, timedelta(hours=1))
-MOVIL_CODIGO_LIMITES_CORREO = ((1, timedelta(seconds=59)), (3, timedelta(hours=1)), (6, timedelta(hours=24)))
-MOVIL_CODIGO_LIMITE_TOTAL = (300, timedelta(hours=24))
+
+
+def _tope(nombre, defecto):
+    texto = os.environ.get(nombre, "").strip()
+    if not texto:
+        return defecto
+    if not re.fullmatch(r"[0-9]{1,6}", texto) or int(texto) == 0:
+        raise ImproperlyConfigured(f"{nombre} tiene que ser un número entero mayor que cero.")
+    return int(texto)
+
+
+# Pedidos de código por correo (exista o no el correo). Por origen es alto porque todo el hospital sale por una IP: 80
+# personas que piden tres veces en una hora son 240. El total de envíos del día queda sobre lo que pueden gastar esas 80
+# (6 cada una, 480): pedir a nombre de otros no deja a la unidad sin envíos. No debe pasar del tope del hosting.
+MOVIL_CODIGO_LIMITE_ORIGEN = (_tope("MOVIL_CODIGO_TOPE_ORIGEN_HORA", 1000), timedelta(hours=1))
+MOVIL_CODIGO_LIMITES_CORREO = ((1, timedelta(seconds=59)),
+                               (_tope("MOVIL_CODIGO_TOPE_CORREO_HORA", 3), timedelta(hours=1)),
+                               (_tope("MOVIL_CODIGO_TOPE_CORREO_DIA", 6), timedelta(hours=24)))
+MOVIL_CODIGO_LIMITE_TOTAL = (_tope("MOVIL_CODIGO_TOPE_TOTAL_DIA", 1000), timedelta(hours=24))
 # Límite de peticiones por origen de /movil/exec (revisión M3), con clave propia `mp:o:`. Los teléfonos del hospital
 # salen por la misma IP y sincronizan cada 30 s: 1200 por minuto alcanza para 25 teléfonos con 24 peticiones cada uno.
 MOVIL_LIMITE_PETICIONES_ORIGEN = (1200, timedelta(minutes=1))

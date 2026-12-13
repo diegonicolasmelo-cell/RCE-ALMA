@@ -10,7 +10,8 @@ import type { EstadoDotacion } from "../datos/servicios";
 import { useServicios } from "../app/contexto";
 import { useConexionServidor } from "../datos/conexionServidor";
 import { PrimeraVez } from "./PrimeraVez";
-import { CLAVE_CODIGO_PEDIDO, correoEscrito, pedidoVigente, textoErrorIngreso } from "./ingreso";
+import { leerPedido, olvidarPedido } from "./codigoPedido";
+import { correoEscrito, textoErrorIngreso } from "./ingreso";
 import { AZUL_MARINO, CabeceraMarca, PaisajeCoquimbo, useColorBarras } from "../app/Marca";
 import { Lock, Mail, ShieldCheck, UserRound } from "lucide-react";
 import { useApp } from "../app/store";
@@ -68,8 +69,7 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
   useEffect(() => {
     if (!django || pc || renovar || reviso.current) return;
     reviso.current = true;
-    void leerMeta(db, CLAVE_CODIGO_PEDIDO).then((x) => {
-      const pedido = pedidoVigente(x, api.destino(), "");
+    void leerPedido(db, api.destino(), "").then((pedido) => {
       if (!pedido) return;
       setRut((r) => r || pedido.correo);
       setFase((f) => (f === "ingreso" ? "primera" : f));
@@ -78,6 +78,7 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
 
   /** Abre la sesion de esta persona (despues de la contrasena o de la huella). */
   const abrirSesion = async (prof: Profesional): Promise<void> => {
+    await olvidarPedido(db).catch(() => undefined);   // entró: al volver al ingreso no hay ningún código que escribir
     await guardarMeta(db, CLAVE_SESION, { rut: prof.correo, desde: Date.now() } satisfies SesionGuardada);
     useConexionServidor.setState({ sesionRechazada: false });
     if (prof.correo === renovar) return;
@@ -127,6 +128,7 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
 
   /** La contraseña ya fue aceptada: guarda el pase, ofrece la huella una vez y abre la sesión. */
   const terminarIngreso = async (prof: Profesional, r: Extract<ResultadoLogin, { ok: true }>): Promise<void> => {
+    await olvidarPedido(db).catch(() => undefined);   // aquí también: puede cerrar la app en la pregunta de la huella
     // Supervisión y Coordinación: el pase de las pautas IAAS (12 h) queda en este equipo.
     if (r.pase) await guardarPase(db, { correo: prof.correo, pase: r.pase, vence: r.paseVence ?? "" });
     // En un celular con lector, se ofrece la huella una vez (salvo que ya la tenga o dijo que no).

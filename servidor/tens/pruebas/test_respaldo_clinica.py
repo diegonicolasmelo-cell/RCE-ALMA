@@ -224,13 +224,29 @@ def test_un_wait_timeout_corto_no_informa_falla(dos_bases, monkeypatch):
 
     def subir_lento(*args):
         for alias in ("default", ALIAS):
+            connections[alias].close()   # la que dejó muerta la subida anterior
             with connections[alias].cursor() as cursor:
                 cursor.execute("SET SESSION wait_timeout=1")
-        time.sleep(2)
+        time.sleep(2)   # el servidor corta las dos: el respaldo tiene que reabrirlas
         real(*args)
     monkeypatch.setattr(respaldo, "_subir", subir_lento)
+    try:
+        call_command("kaptus_respaldo")
+        assert config.prop("RESPALDO_EN") and config.prop("RESPALDO_RCE_EN")
+    finally:
+        for alias in ("default", ALIAS):   # que ninguna conexión cortada llegue a la prueba siguiente
+            connections[alias].close()
+
+
+@pytest.mark.django_db(transaction=True, databases=["default", ALIAS])
+def test_cada_base_parte_con_su_conexion_recien_abierta(dos_bases, monkeypatch):
+    """La de la clínica pudo quedar ociosa mientras subía la de TENS."""
+    pasos = []
+    tablas, cerrar = respaldo._tablas_en_la_base, connections[ALIAS].close
+    monkeypatch.setattr(connections[ALIAS], "close", lambda: (pasos.append("cierra"), cerrar()))
+    monkeypatch.setattr(respaldo, "_tablas_en_la_base", lambda a: (pasos.append(a), tablas(a))[1])
     call_command("kaptus_respaldo")
-    assert config.prop("RESPALDO_EN") and config.prop("RESPALDO_RCE_EN")
+    assert pasos[pasos.index(ALIAS) - 1] == "cierra"
 
 
 @con_bases

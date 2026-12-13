@@ -648,11 +648,11 @@ def test_egreso_da_el_alta_despues_del_lote_y_no_se_guarda(base):
     assert eventos() == {} and set(controles()) == {"ctl-egr-0002"}
     obs = "Alta registrada desde Kaptus (celular)"
     assert base.de("dar_alta_paciente") == [
-        ({"idCama": "5", "motivoEgreso": "Alta a domicilio", "destinoEgreso": "Domicilio", "firmaKine": "APF",
+        ({"idCama": "5", "patientId": PID5, "motivoEgreso": "Alta a domicilio", "destinoEgreso": "Domicilio", "firmaKine": "APF",
           "turno": "Dia", "observaciones": obs}, {"firma": "APF", "email": ""}),
-        ({"idCama": "7", "motivoEgreso": "Fallecimiento", "destinoEgreso": "Anatomía patológica", "firmaKine": "BES",
+        ({"idCama": "7", "patientId": "pid-inventado-0007", "motivoEgreso": "Fallecimiento", "destinoEgreso": "Anatomía patológica", "firmaKine": "BES",
           "turno": "Dia", "observaciones": obs}, {"firma": "BES", "email": ""}),
-        ({"idCama": "8", "motivoEgreso": "Traslado a otro establecimiento", "destinoEgreso": "Lejos",
+        ({"idCama": "8", "patientId": "pid-inventado-0008", "motivoEgreso": "Traslado a otro establecimiento", "destinoEgreso": "Lejos",
           "firmaKine": "APF", "turno": "Dia", "observaciones": obs}, {"firma": "APF", "email": ""})]
     assert auditorias("KAPTUS_EGRESO") == ["cama 5 egresada desde el celular", "cama 7 egresada desde el celular",
                                           "cama 8 egresada desde el celular"]

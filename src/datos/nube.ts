@@ -18,12 +18,13 @@ import {
 } from "@core/index";
 import type { Control, Episodio, EventoClinico, ValidacionApk } from "@core/index";
 import { conViaDe, viaMasReciente } from "@core/index";
-import type { TipoRegistro } from "./db";
+import type { AltaEnCola, TipoRegistro } from "./db";
 
 export interface FilaNube {
   readonly tipo: TipoRegistro;
   readonly registroId: string;
   readonly payload: Record<string, unknown>;
+  readonly alta?: AltaEnCola;
 }
 
 export function filaDeEpisodio(e: Episodio, version: number, ahora: Date): FilaNube {

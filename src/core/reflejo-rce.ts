@@ -19,6 +19,7 @@
  */
 
 import { metasDesdeDatos, metasVigentes } from "./metas";
+import { ALTA_DESDE_RCE, DUPLICADO_CERRADO } from "./para-rce";
 import type { MetasPaciente } from "./metas";
 import type { CamaCensoRce } from "./entrega";
 import type { ElementoFiltro, Episodio, EventoClinico, ViaAerea } from "./tipos";
@@ -68,6 +69,22 @@ export function isoDeLocal(t: string | undefined): string | null {
 
 export function viaDeRce(va: string | undefined): ViaAerea {
   return va === "TOT" ? "TET" : va === "TQT" ? "TQT" : "NATURAL";
+}
+
+/**
+ * Altas dadas en el celular que el RCE no refleja (13-dic-2026): el censo todavia tiene en cama a ese mismo paciente.
+ * Cama del RCE -> hora del alta. Es la comprobacion final, sea cual sea la causa de que no haya llegado.
+ */
+export function altasSinReflejo(censo: readonly CamaCensoRce[], episodios: readonly Episodio[], ahora: Date): Map<string, string> {
+  const pid = (e: Episodio): string => e.pidRce || (e.id.startsWith("rce-") ? e.id.slice(4) : "");
+  const activos = new Set(episodios.filter((e) => e.activo).map(pid));
+  const r = new Map<string, string>();
+  for (const c of censo) {
+    if (!c.ocupada || !c.pid || activos.has(c.pid)) continue;
+    const en = episodios.filter((e) => pid(e) === c.pid && e.egreso && e.egreso.destino !== ALTA_DESDE_RCE && e.egreso.destino !== DUPLICADO_CERRADO).map((e) => e.egreso!.en).sort().at(-1);
+    if (en && ahora.getTime() - Date.parse(en) > 2 * 60_000) r.set(camaKaptus(c.cama), en);
+  }
+  return r;
 }
 
 const VENTANA_VINCULO_MS = 36 * 3600 * 1000;

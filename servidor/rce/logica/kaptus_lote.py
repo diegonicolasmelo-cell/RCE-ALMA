@@ -917,7 +917,7 @@ def _alta(a: dict, *, ahora) -> None:
                 "Traslado a otro establecimiento" if motivo_cel == "OTROS" else "Traslado a sala")
             firma = a["firma"] or "KAPTUS"
             rr = _camas().dar_alta_paciente({
-                "idCama": a["cama"], "motivoEgreso": motivo, "destinoEgreso": destino or "Sin especificar",
+                "idCama": a["cama"], "patientId": a["pid"], "motivoEgreso": motivo, "destinoEgreso": destino or "Sin especificar",
                 "firmaKine": firma, "turno": a["turno"] or "Dia",
                 "observaciones": "Alta registrada desde Kaptus (celular)"}, {"firma": firma, "email": ""}, ahora=ahora)
             bien = js.verdad(rr) and _campo(rr, "ok") is not False

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { ALTA_DESDE_RCE, DUPLICADO_CERRADO, camaRce, equiposDeLaCama, isoDeLocal, rangoDeEdad, reflejoDelRce } from "@core/index";
+import { altasSinReflejo, ALTA_DESDE_RCE, DUPLICADO_CERRADO, camaRce, equiposDeLaCama, isoDeLocal, rangoDeEdad, reflejoDelRce } from "@core/index";
 import type { CamaCensoRce, Episodio, EventoClinico } from "@core/index";
 import type { Repositorio } from "../datos/repositorio";
 import type { BaseLocal } from "../datos/db";
@@ -13,9 +13,11 @@ import { leerMeta } from "../datos/db";
 interface EstadoReflejo {
   /** episodioId → la cama del censo con la que no calza (para preguntar «¿es el mismo?»). */
   dudas: ReadonlyMap<string, CamaCensoRce>;
-  poner: (d: ReadonlyMap<string, CamaCensoRce>) => void;
+  /** Cama → hora del alta dada aquí que el RCE todavía no refleja. */
+  altas: ReadonlyMap<string, string>;
+  poner: (d: ReadonlyMap<string, CamaCensoRce>, altas: ReadonlyMap<string, string>) => void;
 }
-export const useReflejoRce = create<EstadoReflejo>((set) => ({ dudas: new Map(), poner: (dudas) => set({ dudas }) }));
+export const useReflejoRce = create<EstadoReflejo>((set) => ({ dudas: new Map(), altas: new Map(), poner: (dudas, altas) => set({ dudas, altas }) }));
 
 export async function aplicarReflejoRce(censo: readonly CamaCensoRce[], repo: Repositorio, db: BaseLocal, ahora: Date): Promise<number> {
   // 6-dic-2026 (duplicados en las camas): un celular recién instalado, o con la caché borrada, aún no bajó los
@@ -82,6 +84,6 @@ export async function aplicarReflejoRce(censo: readonly CamaCensoRce[], repo: Re
     }
     hechas++;
   }
-  useReflejoRce.getState().poner(dudas);
+  useReflejoRce.getState().poner(dudas, altasSinReflejo(censo, await db.episodios.toArray(), ahora));
   return hechas;
 }

@@ -52,6 +52,8 @@ import { casillaNumerica } from "./TecladoPropio";
 import { CorregirVia } from "./CorregirVia";
 import { useAtras } from "./Inicio";
 import { iniciarCodigoPcr } from "./CodigoPcr";
+import { pidRceDe } from "../datos/sync";
+import { altaEnRce, avisoAltaRce } from "./avisoAltaRce";
 
 type Base = ReturnType<typeof baseEvento>;
 /** `grupo`: las opciones seguidas con el mismo grupo van juntas bajo su título (p. ej. los dos niveles del protocolo). */
@@ -419,21 +421,20 @@ export function TabEventos({ ctx, onCambioVia }: { ctx: ContextoCama; onCambioVi
       const destino = v["dest"] ?? "";
       const motivo = motivoDeDestino(destino);
       if (!motivo) return avisar("Elige el destino del egreso.");
-      await repo.darAlta(ep.id, motivo, destino);
+      // El paciente del RCE que se tiene a la vista: el alta va siempre con él, nunca solo con el número de cama.
+      const pid = pidRceDe(ep);
+      const sesionRut = useApp.getState().sesion?.rut ?? "";
+      await repo.darAlta(ep.id, motivo, destino, { pid, autor: sesionRut });
       setAbierto(null);
       setValores({});
       useApp.getState().descartar(ep.id);
       useApp.getState().irA("camas");
       avisar(`${nombreCama(ep.cama)} dada de alta (${destino}; ${ETIQUETA_MOTIVO_EGRESO[motivo].toLowerCase()}). La cama queda libre.`);
-      // También en el RCE (28-nov-2026), si este episodio está vinculado con el suyo. Sin señal, el RCE lo
-      // mostrará ocupado hasta que alguien lo egrese allá (el celular no lo vuelve a crear: ya existió).
+      // También en el RCE (28-nov-2026), si este episodio está vinculado con el suyo. Sin señal, el alta queda en la cola
+      // y sale sola al volver la red (13-dic-2026).
       const nRce = camaRce(ep.cama);
-      if (ep.pidRce && nRce !== null) {
-        const sesionRut = useApp.getState().sesion?.rut ?? "";
-        void api.egresoRce(sesionRut, nRce, ep.pidRce, destino).then((r) => {
-          if (r.ok) avisar(`${nombreCama(ep.cama)}: ${r.estado === "ya_estaba" ? "el RCE ya la tenía libre." : "dada de alta también en el RCE."}`);
-          else avisar(`${nombreCama(ep.cama)}: el RCE no la dio de alta (${r.error ?? "sin señal"}); hazlo en el PC.`);
-        }).catch(() => avisar(`${nombreCama(ep.cama)}: sin señal, dala de alta también en el RCE.`));
+      if (pid && nRce !== null) {
+        void altaEnRce(repo.sync, ep.id, () => api.egresoRce(sesionRut, nRce, pid, destino)).then((r) => avisar(avisoAltaRce(nombreCama(ep.cama), r)));
       }
       return;
     }

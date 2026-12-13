@@ -553,6 +553,7 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
           ? { cama: Number(c["cama"]), ocupada: true, pid: txt(c["pid"], 64), ingreso: txt(c["ingreso"], 16), va: txt(c["va"], 12), calibre: txt(c["calibre"], 6), cm: txt(c["cm"], 6),
               vaDesde: txt(c["vaDesde"], 16), sexo: txt(c["sexo"], 1), talla: Number(c["talla"]) || null, edad: Number.isFinite(Number(c["edad"])) && c["edad"] !== null ? Number(c["edad"]) : null,
               residente: /^R\d{1,2}$/.test(txt(c["residente"], 3)) ? txt(c["residente"], 3) : "",
+              ...(typeof c["faltaRut"] === "boolean" ? { faltaRut: c["faltaRut"] } : {}),
               filtros: (() => { const f = (c["filtros"] ?? {}) as Obj; const d = (x: unknown): string => (typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : ""); return { hme: d(f["hme"]), tc: d(f["tc"]), hepa: d(f["hepa"]) }; })() }
           : { cama: Number(c["cama"]), ocupada: false }))
         : [];

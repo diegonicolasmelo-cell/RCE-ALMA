@@ -24,6 +24,8 @@ interface EstadoPacientesRce {
   censo: ReadonlyMap<number, CamaCensoRce>;
   /** Un paciente recién ingresado o identificado desde el celular (28-nov-2026), sin esperar la próxima lectura. */
   ponerUno: (p: PacienteRce) => void;
+  /** Lo que el RCE acaba de responder de una cama: quién la ocupa y si ya tiene RUT, sin esperar el próximo censo. */
+  ponerEnCama: (cama: number, pid: string, conRut: boolean) => void;
   /**
    * 6-dic-2026: residente a cargo (R1, R2…) por EPISODIO del RCE (pid). Se lee de la asignación vigente del RCE cada
    * vez que llega el censo: no se fija a nadie. Una cama sin asignación no aparece aquí.
@@ -39,6 +41,12 @@ export const usePacientesRce = create<EstadoPacientesRce>((set) => ({
   censo: new Map(),
   poner: (lista, enlaces = null, censo = []) => set((s) => ({ porCama: new Map(lista.map((p) => [p.cama, p] as const)), enlaces, censo: new Map([...s.censo, ...porCamaDe(censo)]) })),
   ponerUno: (p) => set((s) => { const m = new Map(s.porCama); m.set(p.cama, { ...(m.get(p.cama) ?? {}), ...p }); return { porCama: m }; }),
+  ponerEnCama: (cama, pid, conRut) => set((s) => {
+    const c = s.censo.get(cama);
+    const antes: CamaCensoRce = c?.pid === pid ? c : { cama, ocupada: true, pid };
+    // Sin RUT en este envío, lo que se sabía sigue igual (el RCE pudo tenerlo de antes).
+    return { censo: new Map(s.censo).set(cama, conRut ? { ...antes, faltaRut: false } : antes) };
+  }),
   residentePorPid: new Map(),
   ponerResidentes: (censo) => set({ residentePorPid: new Map(censo.filter((c) => c.ocupada && c.pid && c.residente).map((c) => [c.pid!, c.residente!] as const)) })
 }));

@@ -69,6 +69,7 @@ import { CLAVE_CODIGO_PCR, CodigoPcr } from "./CodigoPcr";
 import { TabKine } from "./TabKine";
 import { TabPve } from "./TabPve";
 import { useCargarPacientesRce } from "./pacientesRce";
+import { useReintentarIngresosRce } from "./ingresoRce";
 
 // Solo el médico la abre: se carga bajo demanda y el celular del kinesiólogo parte más liviano.
 const VistaMedico = lazy(() => import("./VistaMedico").then((m) => ({ default: m.VistaMedico })));
@@ -124,6 +125,7 @@ export function Celular() {
   // tiene su propio reloj). Lo que se GUARDA usa la hora real del momento (new Date()), no este valor.
   const ahora = useAhora(30_000);
   useCargarPacientesRce();
+  useReintentarIngresosRce(online);
 
   // Camas de prueba (23-nov-2026): solo para quien ve lo que está en prueba (columna «museo») o es tester
   // (columna «tester», 28-nov-2026: Álvaro).

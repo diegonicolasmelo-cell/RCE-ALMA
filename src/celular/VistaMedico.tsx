@@ -17,6 +17,7 @@ import { fechaIngreso, textoViaCama } from "./listaDia";
 import { MetasChips } from "./MetasCama";
 import { Pildora } from "./componentes";
 import { usePacientesRce } from "./pacientesRce";
+import { datosDeLaTarjeta, faltaRutEnRce } from "./pacienteALaVista";
 import { useApp } from "../app/store";
 
 /** Asignación del médico (R1, R2, R3): se elige al entrar y se puede cambiar; vive solo en este equipo. */
@@ -35,6 +36,7 @@ export function VistaMedico() {
   const { repo } = useServicios();
   const ahora = useAhora(30_000);
   const pacientesRce = usePacientesRce((s) => s.porCama);
+  const censoRce = usePacientesRce((s) => s.censo);
   const enlaces = usePacientesRce((s) => s.enlaces);
   const residentePorPid = usePacientesRce((s) => s.residentePorPid);
   const sesion = useApp((s) => s.sesion);
@@ -56,13 +58,14 @@ export function VistaMedico() {
   );
   if (!filas) return <div className="cel-cuerpo"><p className="muted">Cargando camas…</p></div>;
   const porCama = new Map(filas.map((f) => [f.ep.cama, f] as const));
-  const ocupadas = CAMAS_UNIDAD.filter((c) => porCama.has(c));
+  // Una cama puede traer dos tarjetas mientras no se sepa si son el mismo paciente (juntarPorCama): se ven las dos.
+  const ocupadas = CAMAS_UNIDAD.flatMap((c) => filas.filter((f) => f.ep.cama === c));
 
   // --- Tarjetas por cama (6-dic-2026) ---
   // Prioridad visual por el R elegido; se ven TODAS las camas. El R de cada cama es la asignación vigente del RCE
   // para ESE episodio (por pid): sin asignación no se inventa nada.
   const rDe = (f: FilaMed): string | undefined => (f.ep.pidRce ? residentePorPid.get(f.ep.pidRce) : undefined);
-  const ordenadas = ordenPorResidente(ocupadas.map((c) => porCama.get(c)!), rDe, miR);
+  const ordenadas = ordenPorResidente(ocupadas, rDe, miR);
   const deMiR = miR ? ordenadas.filter((f) => rDe(f) === miR).length : 0;
   const consulta: PacienteConsulta[] = ordenadas.map((f) => ({ ep: f.ep, controles: f.controles, eventos: f.eventos }));
   const elegirR = (r: string | null): void => { setMiR(r); try { if (r) localStorage.setItem(CLAVE_R, r); else localStorage.removeItem(CLAVE_R); } catch { /* sin almacenamiento */ } };
@@ -88,7 +91,8 @@ export function VistaMedico() {
         const r = rDe(f);
         const ultimo = controles.at(-1) ?? null;
         const minutos = ultimo ? Math.max(0, Math.round((ahora.getTime() - Date.parse(ultimo.registradoEn)) / 60000)) : null;
-        const pac = pacientesRce.get(Number(camaRce(cama)));
+        const pac = datosDeLaTarjeta(ep, censoRce, pacientesRce);
+        const sinRut = faltaRutEnRce(ep, censoRce, pac?.rut, enlaces !== null);
         const dia = diaDeEstadia(ep.ingresadoEn, ahora);
         const prono = estadoProno(eventos, ahora);
         const bnm = bnmVigente(eventos) || bnmEnCurso(ultimo?.infusiones);
@@ -105,7 +109,7 @@ export function VistaMedico() {
               <AbrirConRut logo rut={pac?.rut ?? ""} enlaces={enlaces} cama={nombreCama(cama)} />
             </header>
             {pac?.nombre && <div className="paciente-rce"><b>{pac.nombre}</b>{pac.edad ? <span className="small muted"> · {pac.edad} años</span> : null}</div>}
-            <div className="small ink2 ficha-medico">{[pac?.rut ? `RUT ${pac.rut}` : null, `Ingreso ${fechaIngreso(ep.ingresadoEn)}`].filter(Boolean).join(" · ")}</div>
+            <div className="small ink2 ficha-medico">{[pac?.rut ? `RUT ${pac.rut}` : sinRut ? "Falta RUT" : null, `Ingreso ${fechaIngreso(ep.ingresadoEn)}`].filter(Boolean).join(" · ")}</div>
             <div className="small ink2">
               {dia !== null && <b className="dia-estadia">Día {dia} · </b>}
               {textoViaCama(ep, horasDeVm(ep, eventos, null, ahora))}

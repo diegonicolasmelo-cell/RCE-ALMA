@@ -33,7 +33,7 @@ from tens.formato import cortar_utf16, largo_utf16
 from . import coordinacion, fechas, ids, js, repo
 from .camas import (INTERNO, VALIDACION, calcular_pi, cod_unico, completa, con_candado, dias_vm_reloj, err, flotante,
                     fecha_ingreso_invalida, generar_cod_paciente, leer_donde, ok, stat_iso)
-from .camas import pid_coincide
+from .camas import falta_identificacion, pid_coincide
 from .config import es_verdadero
 from .evolucion_comun import (EVO, cama_completa, calcular_respiratorio, disp_aplicar_ultima_edicion, disp_orig_de,
                               evolucion_previa, exigir, ingreso_escrito, ktm_cantidad, s, sync_cama_desde_evolucion,
@@ -409,7 +409,9 @@ def _rechazo_por_cama(datos, fila_cama, cama, id_cama, fecha, ctx=None) -> "dict
         if pid_cli:
             return err(f"La cama {id_cama} está libre: un ingreso no trae PATIENT_ID. No se guardó nada.", VALIDACION)
         cama["PATIENT_ID"] = ""   # un resto de un episodio anterior no se hereda
-        return None
+        cama["RUT"] = cama["COD_HOSPITAL"] = ""   # menos aún su identidad (RUT obligatorio, 13-dic-2026)
+        # La pantalla del RCE ingresa por aquí, no por INGRESAR_PACIENTE: la misma regla en las dos puertas.
+        return falta_identificacion(datos.get("PAC_RUT"), datos.get("PAC_COD_HOSPITAL"))
     if (ctx or {}).get("pantalla") and es_verdadero(datos.get("ES_INGRESO")) and not pid_cli:
         # M1 de la revisión del PR #79: un formulario de ingreso abierto con la cama libre (sin paciente, exento en
         # pid_pantalla._exige) llega cuando otro kine ya ingresó a alguien. Sin este freno ES_INGRESO se bajaba a False

@@ -69,9 +69,9 @@ DIFERENCIAS = (
     "y guion («12.345.678-9», «9.876.543-k», también pegado a letras): en Diego un RUT con puntos o guion no tiene 6 "
     "dígitos seguidos y queda entero en la auditoría.",
     "guardarHistoria exige el `pid` del paciente que el celular tenía a la vista (sin él, SIN_VINCULO) y lo compara con "
-    "el de la cama (OTRO_PACIENTE_EN_CAMA); ingresoRce en una cama ocupada, sin `pid` ni un RUT que calce, exige "
-    "`pidVisto`: el paciente de la cama, o «libre» si la hora de ingreso es la misma al minuto (reintento tras un "
-    "corte). Un `pid` o `pidVisto` de otro paciente se rechaza aunque el RUT calce. Diego guarda por número de cama, "
+    "el de la cama (OTRO_PACIENTE_EN_CAMA); ingresoRce en una cama ocupada, sin `pid` ni un RUT (o, si a alguno le "
+    "falta, un código de paciente o número de ficha) que calce, exige en `pidVisto` al paciente de la cama: la hora de "
+    "ingreso ya no une, ni siquiera al minuto. Un `pid` o `pidVisto` de otro paciente se rechaza aunque el RUT calce. Diego guarda por número de cama, "
     "completa con la hora a menos de 36 h, deja que el RUT mande sobre el pid y descarta los dos campos nuevos.",
     "Con MOVIL_SIN_LLAVE=1 (ingreso sin enlace, apagado por defecto) una petición sin llave se atiende como la app: "
     "login y definirPin van sin sesión y todo lo demás (POST y GET, con o sin llave) la exige con las reglas de "
@@ -111,6 +111,9 @@ DIFERENCIAS = (
     "respalda la sesión y como `declarado:<correo>` si solo lo dice el teléfono; si quien sube no es quien firma, se "
     "nombran los dos. Es una línea por paciente y autor en cada lote, con tipos, conteos e ids, y a lo más 30 por lote. "
     "`rce_perdido` ya no copia los registros enteros, solo lo que los ubica. Las columnas son las de Diego.",
+    "El RUT es obligatorio mientras el paciente esté hospitalizado: ingresoRce en una cama libre sin RUT ni, en NN, un "
+    "código de paciente o número de ficha (con algún número) responde RCE_FALTA_IDENTIFICACION, y leerHistorias dice en "
+    "cada cama del censo si le falta (`faltaRut`), sin mandar el RUT. En Diego el RUT es opcional.",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")

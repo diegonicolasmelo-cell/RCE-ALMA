@@ -190,6 +190,7 @@ def historias(camas, ahora: datetime, entregados: "list | None" = None) -> dict:
             "filtros": {"hme": dia(_g(filtros, "hme")), "tc": dia(_g(filtros, "tc")), "hepa": dia(_g(filtros, "hepa"))},
             # svc_movil.gs l. 1160-1161 (0b22283): residente a cargo del episodio, o "".
             "residente": residente if _RESIDENTE_CENSO.match(residente) else "",
+            **({"faltaRut": True} if _g(c, "faltaRut") is True else {}),   # Django: el aviso «Falta RUT», nunca el RUT
         })
     if censo:
         res["censo"] = censo

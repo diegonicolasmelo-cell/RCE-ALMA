@@ -205,6 +205,56 @@ def rut_valido(rut) -> bool:
     return dv == esperado
 
 
+# --- RUT obligatorio mientras el paciente esté hospitalizado (Manuel, 13-dic-2026; diferencia deliberada con 0b22283,
+# donde el RUT es opcional). Una sola regla para todas las puertas: ingreso, identificación, evolución y Coordinación.
+
+FALTA_IDENTIFICACION = "FALTA_IDENTIFICACION"
+_RUT_QUE_IDENTIFICA = re.compile(r"[0-9]{7,8}[0-9K]")
+
+
+def rut_identifica(rut) -> bool:
+    """¿Es el RUT de alguien? A diferencia de `rut_valido` (porte de Diego, donde vacío o «NN» son válidos), exige 7 u 8
+    dígitos y su verificador: el mismo criterio de la app (`validarRut`, src/core/sinapse.ts)."""
+    t = _rut_limpio(rut)
+    resto = re.sub(r"[0-9Kk.\-\s]", "", s(rut))   # «NN 12.345.678-5» no es un RUT
+    return not resto and bool(_RUT_QUE_IDENTIFICA.fullmatch(t)) and int(t[:-1]) > 0 and rut_valido(t)
+
+
+def codigo_normal(cod) -> str:
+    """El código de paciente o número de ficha para comparar: sin espacios, puntos ni guiones y en mayúsculas."""
+    return re.sub(r"[\s.\-]", "", s(cod)).upper()
+
+
+def codigo_identifica(cod) -> bool:
+    """Un código o ficha lleva algún número: «NN», «S/N» o «sin ficha» no distinguen a un paciente de otro."""
+    return bool(re.search(r"[1-9]", codigo_normal(cod)))
+
+
+def falta_identificacion(rut, cod) -> "dict | None":
+    """El rechazo de un ingreso sin RUT válido y, en NN, sin código de paciente ni número de ficha; o None."""
+    if js.recortar(s(rut)):
+        return None if rut_identifica(rut) else err("El RUT no es válido (revisa el dígito verificador). No se ingresó "
+                                                    "al paciente.", VALIDACION)
+    if codigo_identifica(cod):
+        return None
+    return err("Falta el RUT. Si es NN o no tiene RUT chileno, escribe su código de paciente o número de ficha (con "
+               "números). No se ingresó al paciente.", FALTA_IDENTIFICACION)
+
+
+def vaciado_de_identificacion(cama: dict, rut, cod) -> "dict | None":
+    """El rechazo de un cambio que dejaría a un paciente hospitalizado sin el RUT que tiene o, si no tiene, sin su código
+    o ficha; o None. Lo que no identifica a nadie (un RUT antiguo inválido) sí se puede quitar."""
+    if rut_identifica(rut):
+        return None
+    if rut_identifica(cama.get("RUT")):
+        return err("El RUT no se puede borrar mientras el paciente esté hospitalizado: si está malo, escribe el correcto. "
+                   "No se guardó nada.", VALIDACION)
+    if codigo_identifica(cama.get("COD_HOSPITAL")) and not codigo_identifica(cod):
+        return err("Este paciente no tiene RUT: su código o número de ficha no se puede borrar hasta completarlo. "
+                   "No se guardó nada.", VALIDACION)
+    return None
+
+
 def sin_acentos(texto) -> str:
     """_sinAcentos."""
     t = unicodedata.normalize("NFD", s(texto))
@@ -523,6 +573,9 @@ def ingresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora, origen_c
     errores = validar_payload_ingreso(datos)
     if errores:
         return err("Validación: " + "; ".join(errores), VALIDACION)
+    sin_identificar = falta_identificacion(datos.get("rut"), datos.get("codHospital"))
+    if sin_identificar:
+        return sin_identificar
     motivo_fecha = fecha_ingreso_invalida(datos.get("fechaIngreso"), datos.get("horaIngreso"), ahora=ahora)
     if motivo_fecha:   # rechazo y no «ahora»: caer en ahora dejaría una hora falsa (con la marca CELULAR, que manda)
         return err(motivo_fecha + " No se ingresó al paciente: corrige la fecha y hora de ingreso.", VALIDACION)
@@ -930,7 +983,8 @@ def guardar_historia_entrega(datos: dict, ctx: "dict | None" = None, *, ahora) -
 
 
 def guardar_identificacion(datos: dict, ctx: "dict | None" = None, *, ahora) -> dict:
-    """guardarIdentificacion: escribe SOLO la identificación del episodio en CAMAS_ESTADO."""
+    """guardarIdentificacion: escribe SOLO la identificación del episodio en CAMAS_ESTADO. Diferencia deliberada: el RUT
+    se corrige, no se vacía (`vaciado_de_identificacion`)."""
     datos = datos or {}
 
     def hacer():
@@ -942,14 +996,19 @@ def guardar_identificacion(datos: dict, ctx: "dict | None" = None, *, ahora) -> 
         if distinto:
             return distinto
         nombre = js.recortar(s(datos.get("nombre")))[:80]
-        rut = js.recortar(s(datos.get("rut")))
+        # Sin la clave `rut` no se toca (como `codHospital`); vacío es querer borrarlo.
+        rut = js.recortar(s(datos["rut"] if "rut" in datos else cama["RUT"]))
         edad = js.recortar(js.texto(datos["edad"]) if datos.get("edad") is not None else "")
         sexo = js.recortar(s(datos.get("sexo")))
         diag = js.recortar(s(datos.get("diagnostico")))[:200]
         if not nombre:
             return err("El nombre no puede quedar vacío.", VALIDACION)
-        if rut and not rut_valido(rut):
+        if rut and "rut" in datos and not rut_identifica(rut):
             return err("El RUT no es válido (revisa el dígito verificador).", VALIDACION)
+        vaciado = vaciado_de_identificacion(cama, rut, datos["codHospital"] if "codHospital" in datos
+                                            else cama["COD_HOSPITAL"])
+        if vaciado:
+            return vaciado
         if edad and not (re.fullmatch(r"[0-9]{1,3}", edad) and int(edad) <= 120):
             return err("Revisa la edad.", VALIDACION)
         if sexo and sexo not in ("M", "F"):

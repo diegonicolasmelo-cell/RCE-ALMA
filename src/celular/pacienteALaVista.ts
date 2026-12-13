@@ -61,6 +61,28 @@ export function esElDeLaCama(ep: Ep, censo: CensoPorCama): boolean {
   return propio !== "" && delCenso(ep.cama, censo)?.pid === propio;
 }
 
+/**
+ * El nombre, la edad y el RUT que el RCE da para la cama, solo si son del paciente de esta tarjeta: si la cama allá es de
+ * otro (o no se sabe si es el mismo), no se le muestran a este ni se abren los exámenes del otro (13-dic-2026).
+ */
+export function datosDeLaTarjeta<P>(ep: Ep, censo: CensoPorCama, porCama: ReadonlyMap<number, P>): P | undefined {
+  const c = delCenso(ep.cama, censo);
+  return c?.ocupada && c.pid !== pidRceDe(ep) ? undefined : porCama.get(Number(camaRce(ep.cama)));
+}
+
+/**
+ * ¿Falta el RUT de este paciente en el RCE? Django lo dice en el censo. El Apps Script no: se deduce solo si manda los RUT
+ * (trae los enlaces de exámenes). Con la cama libre allá, el RCE todavía no tiene al paciente. Si la cama es de otro o no
+ * se sabe, aquí no se dice nada: para eso está la pregunta.
+ */
+export function faltaRutEnRce(ep: Ep, censo: CensoPorCama, rutQueLlego: string | undefined, mandaRut: boolean): boolean {
+  const c = delCenso(ep.cama, censo);
+  if (!c) return false;
+  if (!c.ocupada) return true;
+  if (c.pid !== pidRceDe(ep)) return false;
+  return c.faltaRut ?? (mandaRut && !rutQueLlego);
+}
+
 /** La historia que se está escribiendo. Vive en la pantalla de Entrega y no en la tarjeta, que puede desaparecer. */
 export interface BorradorHistoria {
   readonly epId: string;

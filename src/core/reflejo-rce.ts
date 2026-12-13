@@ -6,15 +6,16 @@
  * Función pura: compara el censo de camas del RCE con los episodios del celular y dice qué hacer. Reglas:
  *  · INGRESO en el RCE sin episodio aquí → se crea con id `rce-<pid>` (el mismo en todos los teléfonos:
  *    nunca se duplica). Si ya existió uno con ese vínculo (aunque se haya dado de alta aquí), no se recrea.
- *  · Un episodio de aquí en esa cama, sin vínculo y con horas de ingreso que calzan (± 36 h) → se VINCULA.
- *    Si no calzan, no se adivina: se PREGUNTA (puede ser un paciente viejo que nadie egresó en el RCE).
+ *  · Un episodio de aquí en esa cama y sin vínculo → se PREGUNTA, siempre (13-dic-2026, Manuel). Antes se vinculaba solo
+ *    si las horas de ingreso calzaban (± 36 h): dos pacientes seguidos en la misma cama quedaban unidos, y el alta de
+ *    uno egresaba al otro. El vínculo lo da el RCE al recibir el ingreso, que compara el RUT o el código del paciente
+ *    (el censo no trae el RUT), o quien responde que es el mismo.
  *  · Un episodio vinculado que el RCE tiene en OTRA cama → se MUEVE a esa cama (si está libre aquí).
  *  · Un episodio vinculado que el RCE ya no tiene en ninguna cama → se da de ALTA aquí.
  *  · VÍA AÉREA: si el RCE cambió la vía DESPUÉS del último cambio de aquí, se toma la del RCE.
  *  · FILTROS: una fecha de etiqueta del RCE más nueva que la del celular se anota aquí (manda la última).
- *  · DUPLICADOS (6-dic-2026): si un paciente del RCE tiene varios episodios activos aquí (su `rce-<pid>` y el
- *    original sin vínculo de esa cama, o dos con el mismo vínculo), se avisa con DUPLICADOS y el resto de la pasada
- *    no los toca: el celular deja uno, cierra los vacíos y vincula el que queda.
+ *  · DUPLICADOS (6-dic-2026): si un paciente del RCE tiene varios episodios activos aquí CON SU VÍNCULO, se avisa con
+ *    DUPLICADOS y el resto de la pasada no los toca: el celular deja uno y cierra los vacíos. Uno sin vínculo no entra.
  *  · El vínculo de un `rce-<pid>` se lee de su propio id aunque la copia no traiga `pidRce`.
  */
 
@@ -87,7 +88,6 @@ export function altasSinReflejo(censo: readonly CamaCensoRce[], episodios: reado
   return r;
 }
 
-const VENTANA_VINCULO_MS = 36 * 3600 * 1000;
 const n2 = (n: number): string => String(n).padStart(2, "0");
 /** «UCI-07» a partir del número de cama del RCE (las de prueba van aparte y no se reflejan). */
 export const camaKaptus = (n: number): string => `UCI-${n2(n)}`;
@@ -105,17 +105,12 @@ export function reflejoDelRce(
   const pidsOcupados = new Map(censo.filter((c) => c.ocupada && c.pid).map((c) => [c.pid!, c] as const));
   const camasCenso = new Set(censo.map((c) => c.cama));
 
-  // DUPLICADOS: por cada paciente del censo, sus episodios activos aquí (con su vínculo, o sin vínculo en su cama).
+  // DUPLICADOS: por cada paciente del censo, sus episodios activos aquí (con su vínculo).
   const enGrupo = new Set<string>();
-  const camasEnGrupo = new Set<number>();
   for (const c of pidsOcupados.values()) {
-    // El sin vínculo entra solo si su ingreso calza con el del RCE: si no, puede ser otro paciente (se pregunta, como antes).
-    const ingRce = isoDeLocal(c.ingreso);
-    const calza = (e: Episodio): boolean => !e.ingresadoEn || !ingRce || Math.abs(Date.parse(e.ingresadoEn) - Date.parse(ingRce)) <= VENTANA_VINCULO_MS;
-    const grupo = activos0.filter((e) => pidDe(e) === c.pid || (!pidDe(e) && camaRceDe(e.cama) === c.cama && calza(e)));
+    const grupo = activos0.filter((e) => pidDe(e) === c.pid);
     if (grupo.length < 2) continue;
     grupo.forEach((e) => enGrupo.add(e.id));
-    camasEnGrupo.add(c.cama);
     acciones.push({ tipo: "DUPLICADOS", pid: c.pid!, eps: grupo });
   }
   const activos = activos0.filter((e) => !enGrupo.has(e.id)).map((e) => (e.pidRce || !pidDe(e) ? e : { ...e, pidRce: pidDe(e) }));
@@ -182,18 +177,15 @@ export function reflejoDelRce(
     }
   }
 
-  // Ingresos del RCE que aquí no están. Se crea solo si ese paciente nunca tuvo episodio aquí; si tuvo y hay uno
-  // sin vínculo en su cama, se vincula (o se pregunta).
-  const vinculadosActivos = new Set(activos.map(pidDe).filter(Boolean));
+  // Ingresos del RCE que aquí no están. Se crea solo si la cama está libre aquí y ese paciente nunca tuvo episodio. Por
+  // cada episodio sin vínculo en la cama se pregunta, aunque el paciente del RCE ya tenga el suyo (puede ser el mismo
+  // ingresado en los dos lados, o el anterior que nadie dio de alta).
   const conocidos = new Set(episodios.map(pidDe).filter(Boolean));
   for (const c of censo) {
-    if (!c.ocupada || !c.pid || vinculadosActivos.has(c.pid) || camasEnGrupo.has(c.cama)) continue;
-    const aqui = activos.find((e) => camaRceDe(e.cama) === c.cama);
-    if (!aqui) { if (!conocidos.has(c.pid)) acciones.push({ tipo: "CREAR", cama: c }); continue; }
-    if (aqui.pidRce) continue;   // otro episodio vinculado en esa cama: su alta o su cambio se resuelve arriba
-    const ingRce = isoDeLocal(c.ingreso);
-    const calzan = !aqui.ingresadoEn || !ingRce || Math.abs(Date.parse(aqui.ingresadoEn) - Date.parse(ingRce)) <= VENTANA_VINCULO_MS;
-    acciones.push(calzan ? { tipo: "VINCULAR", ep: aqui, pid: c.pid } : { tipo: "PREGUNTAR", ep: aqui, cama: c });
+    if (!c.ocupada || !c.pid) continue;
+    const aqui = activos0.filter((e) => camaRceDe(e.cama) === c.cama);
+    if (!aqui.length && !conocidos.has(c.pid)) acciones.push({ tipo: "CREAR", cama: c });
+    for (const ep of aqui) if (!pidDe(ep)) acciones.push({ tipo: "PREGUNTAR", ep, cama: c });
   }
   return acciones;
 }

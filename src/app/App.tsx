@@ -16,6 +16,7 @@ import { ServiciosContext } from "./contexto";
 import { CLAVE_BORRADORES, persistirBorradores, restaurarBorradores } from "./persistencia";
 import { Resguardo } from "./Resguardo";
 import { useApp } from "./store";
+import { useConexionServidor } from "../datos/conexionServidor";
 import { Toast } from "./Toast";
 import { ConectarCelular } from "./ConectarCelular";
 import { repetirMientrasVisible } from "./hooks";
@@ -89,6 +90,13 @@ export function App() {
   const sesion = useApp((s) => s.sesion);
   const setSesion = useApp((s) => s.setSesion);
   const verRegistro = useApp((s) => s.verRegistro);
+  const enPcr = useApp((s) => s.vista === "pcr");
+  const faltaEnlace = useConexionServidor((c) => c.faltaEnlace);
+  const sesionRechazada = useConexionServidor((c) => c.sesionRechazada);
+  // El servidor rechazó la sesión (terminó el turno, cambió la contraseña…): se pide de nuevo ENCIMA de lo abierto, para
+  // no perder lo que se está escribiendo. Solo si el servidor lo dice: sin señal se sigue anotando. Un código PCR no se
+  // interrumpe.
+  const volverAEntrar = sesion !== null && sesionRechazada && !enPcr;
   const ruta = useRuta();
   const ancho = useAncho();
   // Médico UCI en un PC (28-nov-2026): el mismo enlace y la misma cuenta abren Kaptus de escritorio.
@@ -123,6 +131,8 @@ export function App() {
   if (error === MENSAJE_SIN_CONFIGURAR_PWA) return <ConectarCelular mensaje={error} />;
   if (error) return <div className="login"><div className="notice crit">No se pudo iniciar la aplicación: {error}</div></div>;
   if (!servicios || !lista) return cargando;
+  // servidor.json volvió a «enlace» y este celular nunca tuvo uno. Lo anotado queda en el equipo.
+  if (faltaEnlace) return <ConectarCelular mensaje={MENSAJE_SIN_CONFIGURAR_PWA} />;
 
   return (
     <ServiciosContext.Provider value={servicios}>
@@ -133,7 +143,7 @@ export function App() {
         // lectura: la misma vista del médico, sin historia ni escalas (no registra nada clínico).
         <Supervision onRegistro={() => useApp.setState({ verRegistro: true, vista: "camas" })} />
       ) : sesion ? (
-        <ProveedorFranja>
+        <ProveedorFranja key={sesion.rut}>
           <Resguardo
             onDescartar={async () => {
               useApp.setState({ borradores: {}, vista: "camas" });
@@ -146,6 +156,7 @@ export function App() {
       ) : (
         <Login />
       )}
+      {volverAEntrar && ruta !== "estacion" && <div className="acceso-encima" role="dialog" aria-modal="true" aria-label="Vuelve a entrar"><Login renovar={sesion.rut} /></div>}
       <Toast />
       <AvisoMudanza />
     </ServiciosContext.Provider>

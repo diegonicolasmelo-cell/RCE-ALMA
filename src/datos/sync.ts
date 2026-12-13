@@ -54,6 +54,10 @@ export function textoErrorSync(codigo: string): string {
     case "SESION_INVALIDA":
       // Django con MOVIL_EXIGIR_SESION: la sesion del turno vencio o es de otra persona. Nada se pierde: queda en la cola.
       return "Tu sesión del turno terminó: sal y vuelve a entrar con tu contraseña. Lo anotado queda guardado y se reintenta solo.";
+    case "FALTA_ENLACE":
+      return "Este celular no está conectado a la unidad: pega el enlace que entrega coordinación. Lo anotado queda guardado.";
+    case "PUERTA_CERRADA":
+      return "El servidor todavía no deja entrar a este celular. Avísale a coordinación. Lo anotado queda guardado.";
     case "SOLO_LECTURA":
       return "Este perfil no registra eso: el médico solo guarda su historia clínica y APACHE II, SOFA y Charlson.";
     case "SOLO_MEDICO":

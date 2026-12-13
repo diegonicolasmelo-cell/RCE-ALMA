@@ -4,9 +4,13 @@ import { CORREO_DEMO, buscarProfesional, buscarUsuario, tituloProfesional } from
 import type { Profesional } from "@core/index";
 import { PIN_DEMO } from "../datos/api";
 import { guardarMeta, leerMeta } from "../datos/db";
+import type { ResultadoLogin } from "../datos/api";
 import { refrescarDotacion } from "../datos/servicios";
 import type { EstadoDotacion } from "../datos/servicios";
 import { useServicios } from "../app/contexto";
+import { useConexionServidor } from "../datos/conexionServidor";
+import { PrimeraVez } from "./PrimeraVez";
+import { correoEscrito, textoErrorIngreso } from "./ingreso";
 import { AZUL_MARINO, CabeceraMarca, PaisajeCoquimbo, useColorBarras } from "../app/Marca";
 import { Lock, Mail, ShieldCheck, UserRound } from "lucide-react";
 import { useApp } from "../app/store";
@@ -29,14 +33,19 @@ export function sesionVigente(s: SesionGuardada | undefined, ahora = Date.now())
   return s && ahora - s.desde < DURACION_SESION_MS ? s : null;
 }
 
-export function Login() {
+/**
+ * `renovar`: el correo de quien tiene la app abierta cuando el servidor rechaza su sesión. El ingreso se muestra encima
+ * y, si entra la misma persona, sigue donde estaba.
+ */
+export function Login({ renovar = null }: { readonly renovar?: string | null }) {
   useColorBarras(AZUL_MARINO);
   const { api, db, local } = useServicios();
   const setSesion = useApp((s) => s.setSesion);
-  const [rut, setRut] = useState("");
+  const django = useConexionServidor((c) => c.django);
+  const [rut, setRut] = useState(renovar ?? "");
   const [pin, setPin] = useState("");
   const [nuevoPin, setNuevoPin] = useState("");
-  const [fase, setFase] = useState<"ingreso" | "definir" | "huella">("ingreso");
+  const [fase, setFase] = useState<"ingreso" | "definir" | "primera" | "huella">("ingreso");
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
   const [conHuella, setConHuella] = useState(false);
@@ -54,6 +63,8 @@ export function Login() {
   /** Abre la sesion de esta persona (despues de la contrasena o de la huella). */
   const abrirSesion = async (prof: Profesional): Promise<void> => {
     await guardarMeta(db, CLAVE_SESION, { rut: prof.correo, desde: Date.now() } satisfies SesionGuardada);
+    useConexionServidor.setState({ sesionRechazada: false });
+    if (prof.correo === renovar) return;
     setSesion({ rut: prof.correo, nombre: tituloProfesional(prof), rol: prof.rol });
     // Cada ingreso pregunta cuales son hoy tus camas (el médico, de solo lectura, las ve todas).
     // Supervisión (Enfermería) llega a sus pautas; no elige camas.
@@ -98,7 +109,46 @@ export function Login() {
     await abrirSesion(porActivar);
   };
 
+  /** La contraseña ya fue aceptada: guarda el pase, ofrece la huella una vez y abre la sesión. */
+  const terminarIngreso = async (prof: Profesional, r: Extract<ResultadoLogin, { ok: true }>): Promise<void> => {
+    // Supervisión y Coordinación: el pase de las pautas IAAS (12 h) queda en este equipo.
+    if (r.pase) await guardarPase(db, { correo: prof.correo, pase: r.pase, vence: r.paseVence ?? "" });
+    // En un celular con lector, se ofrece la huella una vez (salvo que ya la tenga o dijo que no).
+    const yaTiene = huellas.some((h) => h.correo === prof.correo);
+    const dijoNo = ((await leerMeta<string[]>(db, CLAVE_HUELLA_NO)) ?? []).includes(prof.correo);
+    if (conHuella && !yaTiene && !dijoNo && prof.correo !== renovar) {
+      setPin("");
+      setPorActivar(prof);
+      return setFase("huella");
+    }
+    return abrirSesion(prof);
+  };
+
+  /**
+   * Django: primero la contraseña y después la dotación, que solo se entrega con sesión. Por eso un teléfono nuevo, sin
+   * lista guardada, entra con el correo escrito.
+   */
+  const entrarDjango = async (usuario: string, clave: string): Promise<void> => {
+    setError(null);
+    const conocido = buscarUsuario(usuario);
+    const correo = conocido?.correo ?? correoEscrito(usuario);
+    if (!correo) return setError("Escribe tu correo completo.");
+    setCargando(true);
+    const r = await api.login(correo, clave);
+    const lista = r.ok ? refrescarDotacion(db, api) : null;
+    if (lista && !conocido) await lista;
+    setCargando(false);
+    if (!r.ok) {
+      if (r.error === "PIN_NO_DEFINIDO") { setRut(correo); return setFase("primera"); }
+      return setError(textoErrorIngreso(r.error));
+    }
+    const prof = buscarProfesional(r.correo) ?? conocido;
+    if (!prof) return setError("Tu contraseña es correcta, pero no llegó la lista de la unidad. Revisa la señal y vuelve a tocar «Ingresar».");
+    return terminarIngreso(prof, r);
+  };
+
   const entrar = async (): Promise<void> => {
+    if (django) return entrarDjango(rut, pin);
     setError(null);
     // Un colega recien agregado a la hoja: se vuelve a pedir la dotacion antes de rechazarlo.
     let prof = buscarUsuario(rut);
@@ -108,20 +158,6 @@ export function Login() {
       estado = await refrescarDotacion(db, api);
       setCargando(false);
       prof = buscarUsuario(rut);
-    }
-    // Django con la sesión exigida no entrega la dotación sin sesión: un teléfono nuevo (sin dotación guardada) entra
-    // con el correo escrito tal cual y pide la dotación ya con la sesión del login.
-    if (!prof && estado === "otro:SESION_INVALIDA" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rut.trim())) {
-      setCargando(true);
-      const r = await api.login(rut.trim().toLowerCase(), pin);
-      if (r.ok) {
-        estado = await refrescarDotacion(db, api);
-        prof = buscarProfesional(r.correo);
-      }
-      setCargando(false);
-      if (!r.ok && r.error === "PIN_NO_DEFINIDO") return setError("Es tu primer ingreso y este teléfono aún no tiene la lista de la unidad: define tu contraseña en un teléfono que ya la tenga y vuelve a intentarlo aquí.");
-      if (!r.ok) return setError(r.error === "PIN_INCORRECTO" ? "Contraseña incorrecta." : "No se pudo ingresar.");
-      if (prof) return abrirSesion(prof);
     }
     if (!prof) {
       return setError(
@@ -138,19 +174,7 @@ export function Login() {
     setCargando(true);
     const r = await api.login(prof.correo, pin);
     setCargando(false);
-    if (r.ok) {
-      // Supervisión y Coordinación: el pase de las pautas IAAS (12 h) queda en este equipo.
-      if (r.pase) await guardarPase(db, { correo: prof.correo, pase: r.pase, vence: r.paseVence ?? "" });
-      // En un celular con lector, se ofrece la huella una vez (salvo que ya la tenga o dijo que no).
-      const yaTiene = huellas.some((h) => h.correo === prof.correo);
-      const dijoNo = ((await leerMeta<string[]>(db, CLAVE_HUELLA_NO)) ?? []).includes(prof.correo);
-      if (conHuella && !yaTiene && !dijoNo) {
-        setPin("");
-        setPorActivar(prof);
-        return setFase("huella");
-      }
-      return abrirSesion(prof);
-    }
+    if (r.ok) return terminarIngreso(prof, r);
     if (r.error === "PIN_NO_DEFINIDO") return setFase("definir");
     setError(
       r.error === "PIN_INCORRECTO" ? "Contraseña incorrecta."
@@ -196,6 +220,26 @@ export function Login() {
     );
   }
 
+  if (fase === "primera" && django) {
+    return (
+      <div className="acceso">
+        <CabeceraMarca />
+        <PrimeraVez
+          correoInicial={buscarUsuario(rut)?.correo ?? correoEscrito(rut) ?? ""}
+          onVolver={() => { setError(null); setFase("ingreso"); }}
+          onLista={async (correo, clave) => {
+            // Si el ingreso falla (por ejemplo, se fue la señal), la contraseña nueva ya vale: queda escrita para reintentar.
+            setRut(correo);
+            setPin(clave);
+            setFase("ingreso");
+            await entrarDjango(correo, clave);
+          }}
+        />
+        <PaisajeCoquimbo />
+      </div>
+    );
+  }
+
   return (
     <div className="acceso">
     <CabeceraMarca />
@@ -203,18 +247,18 @@ export function Login() {
       className="acceso-tarjeta"
       onSubmit={(e) => {
         e.preventDefault();
-        void (fase === "ingreso" ? entrar() : definir());
+        void (fase === "definir" ? definir() : entrar());
       }}
     >
       <div className="acceso-titulo">
         <span className="ico"><UserRound size={28} aria-hidden /></span>
         <div>
           <h1>Acceso al sistema</h1>
-          <p>Ingresa con tu usuario y contraseña</p>
+          <p>{renovar ? "Tu sesión terminó: vuelve a entrar para seguir. Lo que anotaste sigue guardado." : "Ingresa con tu usuario y contraseña"}</p>
         </div>
       </div>
 
-      {fase === "ingreso" ? (
+      {fase !== "definir" ? (
         <>
           <div className="f">
             <label htmlFor="rut"><Mail size={16} aria-hidden /> Usuario</label>
@@ -225,7 +269,7 @@ export function Login() {
               autoCapitalize="none"
               spellCheck={false}
               value={rut}
-              placeholder="tu correo o tu nombre"
+              placeholder={django ? "tu correo" : "tu correo o tu nombre"}
               onChange={(e) => setRut(e.target.value)}
               style={{ textAlign: "left", fontFamily: "var(--font-ui)" }}
             />
@@ -247,9 +291,10 @@ export function Login() {
 
       {error && <div className="notice crit" role="alert">{error}</div>}
       <button type="submit" className="btn primary grande" disabled={cargando}>
-        {fase === "ingreso" ? "Ingresar →" : "Guardar contraseña e ingresar"}
+        {fase !== "definir" ? "Ingresar →" : "Guardar contraseña e ingresar"}
       </button>
-      {fase === "ingreso" && huellas.length > 0 && (
+      {django && fase !== "definir" && <button type="button" className="btn" disabled={cargando} onClick={() => { setError(null); setFase("primera"); }}>Es mi primera vez</button>}
+      {fase !== "definir" && huellas.length > 0 && (
         <div className="stack" aria-label="Entrar con huella">
           <div className="o-sep"><span>o</span></div>
           {huellas.map((h) => (

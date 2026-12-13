@@ -197,6 +197,15 @@ MOVIL_EXIGIR_SESION = _bool("MOVIL_EXIGIR_SESION", False)
 # Primer PIN del celular (revisión G2): `temporal` (por defecto) exige el PIN temporal que emite coordinación con
 # `manage.py movil_pin_temporal <correo>`; `libre` lo deja definir a quien tenga la llave de la app (como hoy).
 MOVIL_PRIMER_PIN = "libre" if os.environ.get("MOVIL_PRIMER_PIN", "").strip().lower() == "libre" else "temporal"
+# Ingreso sin enlace: 1 = la app entra sin la llave, solo con correo y clave, y todo lo demás exige sesión. APAGADO por
+# defecto; se enciende en el corte (despliegue/GUION.md). La clave pasa a ser la única puerta: no arranca con la
+# pimienta de relleno (tampoco con DEBUG) ni dejando que cualquiera defina el primer PIN.
+MOVIL_SIN_LLAVE = _bool("MOVIL_SIN_LLAVE", False)
+if MOVIL_SIN_LLAVE:
+    if not os.environ.get("MOVIL_PIMIENTA", "").strip():
+        raise ImproperlyConfigured("MOVIL_SIN_LLAVE exige MOVIL_PIMIENTA.")
+    if MOVIL_PRIMER_PIN == "libre":
+        raise ImproperlyConfigured("MOVIL_SIN_LLAVE no admite MOVIL_PRIMER_PIN=libre: el primer PIN exige el temporal.")
 # Bloque 4a (servidor/LEEME.md, «Pantalla del RCE servida por Django»): solo lectura del corte (7.1), `token` de
 # persona en el cuerpo de /rce/api (APAGADO por defecto, revisión del PR #64 M1: vale solo la cookie; las pruebas y
 # la paridad lo encienden en kaptus/settings_pruebas.py) y la copia

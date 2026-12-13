@@ -8,6 +8,9 @@ con claves propias `m…`), y sesión hasta el próximo corte de turno (decision
 - `login` devuelve además `sesion` (64 hex) y `vence` (ISO). En la base solo queda la huella SHA-256 del token.
 - `definirPin` respeta el bloqueo y un PIN actual errado cuenta como fallo (si no, sería una puerta trasera para
   probar PIN); cerrar las sesiones del correo al cambiarlo.
+- Con MOVIL_SIN_LLAVE (ingreso sin enlace) el correo y la clave son la única puerta: todo rechazo de `login` es
+  PIN_INCORRECTO y todo rechazo de `definirPin` es PIN_ACTUAL_INCORRECTO (correo inexistente, sin PIN, errado,
+  temporal vencido o bloqueado), con los mismos hash y sumando igual a los límites; la clave nueva lleva 8 caracteres.
 Nunca se registra un PIN ni un token."""
 import math
 import secrets
@@ -22,13 +25,25 @@ from rce.logica.candado import bajo_candado
 from tens.formato import iso, largo_utf16
 from tens.servicio import acceso, limite
 
-from . import auditoria, dotacion, pases
+from . import auditoria, dotacion, llaves, pases
 from .models import Credencial, Sesion
 
 MAX_FALLOS = 5
 MINUTOS_BLOQUEO = 15
 HORAS_PURGA = 24
 HORAS_TEMPORAL = 24
+LARGO_MINIMO = 4
+LARGO_MINIMO_SIN_LLAVE = 8
+
+
+def largo_minimo() -> int:
+    """Caracteres de una clave nueva: 4 como hoy; 8 cuando la clave es lo único que protege la puerta."""
+    return LARGO_MINIMO_SIN_LLAVE if llaves.modo_sin_llave() else LARGO_MINIMO
+
+
+def sesion_exigida() -> bool:
+    """El único lugar que decide si se exige la sesión: MOVIL_EXIGIR_SESION, o MOVIL_SIN_LLAVE (siempre)."""
+    return bool(getattr(settings, "MOVIL_EXIGIR_SESION", False)) or llaves.modo_sin_llave()
 
 
 def _primer_pin() -> str:
@@ -198,24 +213,33 @@ def login(cuerpo: dict, ahora: datetime, origen: str = "", pantalla: bool = Fals
     if _limite_excedido(origen, correo_pedido, ahora):
         return acceso.error("OCUPADO_REINTENTAR")
     correo = dotacion.fila_usuario(correo_pedido)
+    parejo = llaves.modo_sin_llave()   # sin llave: todo rechazo se ve, se cuenta y tarda igual (no delata el correo)
+
+    def rechazo(respuesta: dict) -> dict:
+        return {"ok": False, "error": "PIN_INCORRECTO"} if parejo else respuesta
+
     if correo is None:
         _gastar_hash_de_relleno(cuerpo.get("pin"))
-        _contar_fallo(origen, "", ahora)
-        return {"ok": False, "error": "USUARIO_NO_ENCONTRADO"}
+        _contar_fallo(origen, correo_pedido if parejo else "", ahora)
+        return rechazo({"ok": False, "error": "USUARIO_NO_ENCONTRADO"})
     cred = Credencial.objects.filter(correo=correo).first()
     espera = _bloqueo_restante(cred, ahora)
     if espera:
         _gastar_hash_de_relleno(cuerpo.get("pin"))
+        if parejo:
+            _contar_fallo(origen, correo, ahora)
         auditoria.registrar(ahora, correo, "login_bloqueado", "")
-        return _bloqueado(espera)
+        return rechazo(_bloqueado(espera))
     if cred is None or not cred.pin_hash or cred.temporal:  # un PIN temporal no sirve para entrar (G2)
         _gastar_hash_de_relleno(cuerpo.get("pin"))
-        return {"ok": False, "error": "PIN_NO_DEFINIDO"}
+        if parejo:
+            _contar_fallo(origen, correo, ahora)
+        return rechazo({"ok": False, "error": "PIN_NO_DEFINIDO"})
     if not _pin_correcto(cuerpo.get("pin"), cred.pin_hash):
         _contar_fallo(origen, correo, ahora)
         if _sumar_fallo(correo, ahora):
             auditoria.registrar(ahora, correo, "login_fallido", f"bloqueo {MINUTOS_BLOQUEO} min")
-            return _bloqueado(MINUTOS_BLOQUEO)
+            return rechazo(_bloqueado(MINUTOS_BLOQUEO))
         auditoria.registrar(ahora, correo, "login_fallido", "")
         return {"ok": False, "error": "PIN_INCORRECTO"}
     Credencial.objects.filter(pk=cred.pk).update(fallos=0, bloqueado_hasta=None, actualizado=ahora)
@@ -241,15 +265,27 @@ def definir_pin(cuerpo: dict, ahora: datetime, origen: str = "", exigir_temporal
     """`exigir_temporal` (pantalla del RCE, bloque 4a): el primer PIN exige el temporal de coordinación sea cual sea
     MOVIL_PRIMER_PIN (la pantalla no tiene la llave de la app)."""
     pin_nuevo = cuerpo.get("pinNuevo")
-    if not js.verdad(pin_nuevo) or largo_utf16(js.texto(pin_nuevo)) < 4:
+    if not js.verdad(pin_nuevo) or largo_utf16(js.texto(pin_nuevo)) < largo_minimo():
         return {"ok": False, "error": "PIN_DEMASIADO_CORTO"}
+    parejo = llaves.modo_sin_llave()   # como en login: ni la respuesta ni el costo delatan si el correo existe
+    if parejo and _texto_pin(pin_nuevo) is None:
+        return {"ok": False, "error": "PIN_DEMASIADO_CORTO"}
+
+    def rechazo(respuesta: dict) -> dict:
+        return {"ok": False, "error": "PIN_ACTUAL_INCORRECTO"} if parejo else respuesta
+
     correo_pedido = dotacion.correo_normal(js.o(cuerpo.get("correo"), cuerpo.get("rut")))
     if _limite_excedido(origen, correo_pedido, ahora):
         return acceso.error("OCUPADO_REINTENTAR")
     correo = dotacion.fila_usuario(correo_pedido)
     if correo is None:
-        _contar_fallo(origen, "", ahora)
-        return {"ok": False, "error": "USUARIO_NO_ENCONTRADO"}
+        if parejo:   # lo mismo que hace un correo que existe: crear un hash, tomar el candado y verificar otro
+            make_password(_texto_pin(pin_nuevo) + _pimienta())
+            with bajo_candado("movil", 20):
+                pass
+            _gastar_hash_de_relleno(cuerpo.get("pinActual"))
+        _contar_fallo(origen, correo_pedido if parejo else "", ahora)
+        return rechazo({"ok": False, "error": "USUARIO_NO_ENCONTRADO"})
     texto_nuevo = _texto_pin(pin_nuevo)
     if texto_nuevo is None:
         return {"ok": False, "error": "PIN_DEMASIADO_CORTO"}
@@ -263,29 +299,36 @@ def definir_pin(cuerpo: dict, ahora: datetime, origen: str = "", exigir_temporal
         # Revisión G2: sin PIN, con MOVIL_PRIMER_PIN=temporal, el primero exige un temporal (no hay nada que adivinar:
         # no cuenta como fallo).
         sin_temporal = not cred.pin_hash and (exigir_temporal or _primer_pin() == "temporal")
+        sin_verificar = not cred.pin_hash or not vigente   # no llegó a verificar ningún hash
         if not espera and not actual_errado and not sin_temporal:
             cred.pin_hash, cred.fallos, cred.bloqueado_hasta, cred.actualizado = nuevo_hash, 0, None, ahora
             cred.temporal, cred.temporal_vence = False, None
             cred.save()
             cerrar_sesiones(correo)
             pases.revocar(correo)   # diferencia deliberada: cambiar el PIN corta también el pase de 90 días
+    if parejo and sin_verificar:
+        _gastar_hash_de_relleno(cuerpo.get("pinActual"))
     if espera:
+        if parejo:
+            _contar_fallo(origen, correo, ahora)
         auditoria.registrar(ahora, correo, "pin_bloqueado", "")
-        return _bloqueado(espera)
+        return rechazo(_bloqueado(espera))
     if sin_temporal:
+        if parejo:
+            _contar_fallo(origen, correo, ahora)
         return {"ok": False, "error": "PIN_ACTUAL_INCORRECTO"}
     if actual_errado:
         _contar_fallo(origen, correo, ahora)
         if _sumar_fallo(correo, ahora):
             auditoria.registrar(ahora, correo, "pin_fallido", f"bloqueo {MINUTOS_BLOQUEO} min")
-            return _bloqueado(MINUTOS_BLOQUEO)
+            return rechazo(_bloqueado(MINUTOS_BLOQUEO))
         return {"ok": False, "error": "PIN_ACTUAL_INCORRECTO"}
     auditoria.registrar(ahora, correo, "pin_definido", "")
     return {"ok": True}
 
 
 # ---------------------------------------------------------------------------
-# Sesión exigida (MOVIL_EXIGIR_SESION)
+# Sesión exigida (MOVIL_EXIGIR_SESION o MOVIL_SIN_LLAVE)
 # ---------------------------------------------------------------------------
 
 def _autores_declarados(cuerpo: dict) -> set:
@@ -320,9 +363,9 @@ def _falta_autor(cuerpo: dict) -> bool:
 
 
 def revisar_sesion(cuerpo: dict, ahora: datetime) -> "dict | None":
-    """Con MOVIL_EXIGIR_SESION: None si la sesión vale, no falta ningún autor y todo autor declarado es el de la
+    """Con la sesión exigida (`sesion_exigida`): None si la sesión vale, no falta ningún autor y todo autor declarado es el de la
     sesión; si no, SESION_INVALIDA. Sin el ajuste no revisa nada (la app de hoy no manda sesión)."""
-    if not getattr(settings, "MOVIL_EXIGIR_SESION", False):
+    if not sesion_exigida():
         return None
     correo = sesion_vigente(cuerpo.get("sesion"), ahora)
     if correo is None or _falta_autor(cuerpo) or any(a != correo for a in _autores_declarados(cuerpo)):

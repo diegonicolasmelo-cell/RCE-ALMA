@@ -160,12 +160,21 @@ export interface ClienteApi {
 // ---------------------------------------------------------------------------
 
 export interface ConfigHttp extends ConfigRemota {
-  /** La direccion, o una funcion que la da en cada pedido (`servidor.json` puede cambiarla sin recargar). */
-  readonly url: string | (() => string);
+  /**
+   * La direccion, o una funcion que la da en cada pedido (`servidor.json` puede cambiarla sin recargar). `null`: no hay
+   * a quien hablarle (sin enlace y `servidor.json` dice «enlace»): se responde FALTA_ENLACE y no sale ninguna peticion.
+   */
+  readonly url: string | (() => string | null);
+  /** ¿Esa direccion puede atender a la app sin llave (Django con MOVIL_SIN_LLAVE)? Nunca el Apps Script. */
+  readonly admiteSinLlave?: (url: string) => boolean;
   readonly timeoutMs?: number;
 }
 
 type Obj = Record<string, unknown>;
+
+/** Este equipo no tiene enlace y `servidor.json` no eligio Django: hay que conectarlo. */
+export const FALTA_ENLACE = "FALTA_ENLACE";
+const rechazaLlave = (r: Obj): boolean => r["error"] === "PUERTA_CERRADA" || r["error"] === "TOKEN_INVALIDO";
 
 /**
  * Como llegan las peticiones al servidor. Por HTTP (la app servida desde otro sitio) o por
@@ -178,7 +187,30 @@ export interface Transporte {
 
 export function crearApiHttp(cfg: ConfigHttp, fetchImpl: typeof fetch = fetch): ClienteApi {
   const timeoutMs = cfg.timeoutMs ?? 20_000;
-  const direccion = (): string => (typeof cfg.url === "function" ? cfg.url() : cfg.url);
+  const direccion = (): string | null => (typeof cfg.url === "function" ? cfg.url() : cfg.url);
+  /** Direcciones de Django que ya rechazaron la llave de este enlace y atendieron sin ella. */
+  const sinLlave = new Set<string>();
+
+  /**
+   * Una peticion a la direccion vigente, que se lee UNA vez: asi un cambio de `servidor.json` a mitad de camino no manda
+   * al Apps Script algo armado para Django. Un telefono enlazado manda su llave como siempre; si Django no la reconoce
+   * (tiene otra), se repite sin ella: el servidor rechaza la llave antes de escribir nada.
+   */
+  async function enviar<T extends Obj>(datos: T, hacer: (url: string, datos: T) => Promise<Obj>): Promise<Obj> {
+    const url = direccion();
+    // Sin llave solo se le habla a Django: nunca una peticion con la llave vacia al Apps Script.
+    if (url === null || (!cfg.appToken && !cfg.admiteSinLlave?.(url))) return { ok: false, error: FALTA_ENLACE };
+    if (!cfg.appToken || datos["token"] !== cfg.appToken || !cfg.admiteSinLlave?.(url)) return hacer(url, datos);
+    const { token: _llave, ...resto } = datos;
+    void _llave;
+    if (sinLlave.has(url)) return hacer(url, resto as unknown as T);
+    const r = await hacer(url, datos);
+    if (!rechazaLlave(r)) return r;
+    const r2 = await hacer(url, resto as unknown as T);
+    if (rechazaLlave(r2) || r2["error"] === "SIN_CONEXION") return r;
+    sinLlave.add(url);
+    return r2;
+  }
 
   async function pedir(init: (signal: AbortSignal) => Promise<Response>): Promise<Obj> {
     const ctrl = new AbortController();
@@ -201,18 +233,18 @@ export function crearApiHttp(cfg: ConfigHttp, fetchImpl: typeof fetch = fetch): 
   }
 
   const post = (cuerpo: Obj): Promise<Obj> =>
-    pedir((signal) =>
-      fetchImpl(direccion(), {
+    enviar(cuerpo, (url, datos) => pedir((signal) =>
+      fetchImpl(url, {
         signal,
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(cuerpo),
+        body: JSON.stringify(datos),
         redirect: "follow"
       })
-    );
+    ));
 
   const get = (params: Record<string, string>): Promise<Obj> =>
-    pedir((signal) => fetchImpl(`${direccion()}?${new URLSearchParams(params).toString()}`, { redirect: "follow", signal }));
+    enviar(params, (url, datos) => pedir((signal) => fetchImpl(`${url}?${new URLSearchParams(datos).toString()}`, { redirect: "follow", signal })));
 
   return crearApiRemota({ post, get }, cfg);
 }
@@ -232,12 +264,15 @@ export async function registrarLlavesPor(t: Transporte, huellas: HuellasLlaves):
 }
 
 export interface ConfigRemota {
-  readonly appToken: string;
+  /** La llave del enlace, o null en un telefono que entro sin enlace (solo Django): no se manda ninguna. */
+  readonly appToken: string | null;
   readonly stationToken: string | null;
   /** La sesion guardada en el equipo al arrancar. */
   readonly sesionInicial?: EstadoSesionServidor;
   /** Se llama cada vez que cambia la sesion, para guardarla en el equipo. */
   readonly alCambiarSesion?: (estado: EstadoSesionServidor) => void;
+  /** El servidor dijo que la sesion de este equipo no vale (vencio, la cerraron o falta): hay que volver a entrar. */
+  readonly alRechazarSesion?: () => void;
   readonly ahora?: () => number;
 }
 
@@ -251,6 +286,7 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
   };
   const errorDe = (r: Obj): string => (typeof r["error"] === "string" ? (r["error"] as string) : "ERROR_DESCONOCIDO");
   const reloj = cfg.ahora ?? Date.now;
+  const llave: { token?: string } = cfg.appToken ? { token: cfg.appToken } : {};
   let estado: EstadoSesionServidor = {
     emite: cfg.sesionInicial?.emite === true,
     sesion: sesionValida(cfg.sesionInicial?.sesion) ? cfg.sesionInicial.sesion : null
@@ -260,13 +296,24 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     cfg.alCambiarSesion?.(nuevo);
   };
   // La sesion va con la llave de la app y solo mientras no vence. Nunca con la llave de estacion.
+  const tokenVigente = (): string | undefined => (estado.sesion && Date.parse(estado.sesion.vence) > reloj() ? estado.sesion.token : undefined);
   const conSesion = <T extends Obj>(x: T): T => {
-    const s = estado.sesion;
-    return s && Date.parse(s.vence) > reloj() && x["token"] === cfg.appToken ? { ...x, sesion: s.token } : x;
+    const sesion = tokenVigente();
+    return sesion && x["token"] === llave.token ? { ...x, sesion } : x;
   };
   const post = async (cuerpo: Obj): Promise<Obj> =>
     vigilar(await t.post(cuerpo["accion"] === "login" || cuerpo["accion"] === "definirPin" ? cuerpo : conSesion(cuerpo)));
-  const get = async (params: Record<string, string>): Promise<Obj> => vigilar(await t.get(conSesion(params)));
+  const get = async (params: Record<string, string>): Promise<Obj> => {
+    const enviados = conSesion(params);
+    const r = vigilar(await t.get(enviados));
+    // Una lectura no firma nada: si responde SESION_INVALIDA, la sesion no vale (en un POST podria ser otro autor). Si
+    // mientras tanto alguien entro, la respuesta es de la sesion anterior y no cuenta.
+    if (r["error"] === "SESION_INVALIDA" && enviados["sesion"] === tokenVigente()) {
+      cambiar({ emite: true, sesion: null });
+      cfg.alRechazarSesion?.();
+    }
+    return r;
+  };
 
   return {
     local: false,
@@ -281,7 +328,7 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     },
 
     async login(correo, pin) {
-      const r = await post({ token: cfg.appToken, accion: "login", correo, pin });
+      const r = await post({ ...llave, accion: "login", correo, pin });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       const quien = String(r["correo"] ?? correo);
       // Pase de Supervisión/Coordinación (Apps Script de Diego); Django puede no entregarlo.
@@ -297,22 +344,22 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     },
 
     async entradaHuella(correo) {
-      const r = await post({ token: cfg.appToken, accion: "entradaHuella", correo });
+      const r = await post({ ...llave, accion: "entradaHuella", correo });
       return r["ok"] === true ? { ok: true } : { ok: false, error: errorDe(r) };
     },
 
     async reportarError(correo, detalle) {
-      const r = await post({ token: cfg.appToken, accion: "errorCelular", correo, detalle: String(detalle).slice(0, 200) });
+      const r = await post({ ...llave, accion: "errorCelular", correo, detalle: String(detalle).slice(0, 200) });
       return r["ok"] === true ? { ok: true } : { ok: false, error: errorDe(r) };
     },
 
     async definirPin(correo, pinActual, pinNuevo) {
-      const r = await post({ token: cfg.appToken, accion: "definirPin", correo, pinActual, pinNuevo });
+      const r = await post({ ...llave, accion: "definirPin", correo, pinActual, pinNuevo });
       return r["ok"] === true ? { ok: true } : { ok: false, error: errorDe(r) };
     },
 
     async leerDotacion() {
-      const r = await get({ token: cfg.appToken, recurso: "dotacion" });
+      const r = await get({ ...llave, recurso: "dotacion" });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       // Un Codigo.gs anterior no conoce este recurso y responde otra cosa: no es una lista vacia.
       if (!Array.isArray(r["dotacion"])) return { ok: false, error: "SERVIDOR_SIN_DOTACION" };
@@ -324,7 +371,7 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     },
 
     async sincronizar(lote) {
-      const r = await post({ token: cfg.appToken, accion: "sincronizar", ...lote });
+      const r = await post({ ...llave, accion: "sincronizar", ...lote });
       if (r["ok"] === true) {
         const rce = r["rce"] as { estado?: unknown } | undefined;
         return { ok: true, servidorEn: String(r["servidorEn"] ?? ""), ...(rce && typeof rce.estado === "string" ? { rce: { estado: rce.estado } } : {}) };
@@ -334,7 +381,7 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     },
 
     async leer(desde) {
-      const r = await get({ token: cfg.appToken, ...(desde ? { desde } : {}) });
+      const r = await get({ ...llave, ...(desde ? { desde } : {}) });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       const arr = (k: string): readonly unknown[] => (Array.isArray(r[k]) ? (r[k] as unknown[]) : []);
       return {
@@ -355,7 +402,7 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     },
 
     async leerExamenes(pid) {
-      const r = await post({ token: cfg.appToken, accion: "examenes", pid });
+      const r = await post({ ...llave, accion: "examenes", pid });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       const or = (x: unknown): TomaExamen["origen"] => (x === "pegado" || x === "evolucion" ? x : "lab");
       const tomas: TomaExamen[] = Array.isArray(r["tomas"])
@@ -370,22 +417,22 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     },
 
     async pautaGuardar(pase, registro) {
-      const r = await post({ token: cfg.appToken, accion: "pautaGuardar", pase, registro });
+      const r = await post({ ...llave, accion: "pautaGuardar", pase, registro });
       return r["ok"] === true ? { ok: true, id: String(r["id"] ?? registro.id), ...(typeof r["cumple"] === "string" ? { cumple: r["cumple"] as string } : {}), ...(r["repetida"] === true ? { repetida: true } : {}) } : { ok: false, error: errorDe(r) };
     },
 
     async pautaListar(pase, mes) {
-      const r = await post({ token: cfg.appToken, accion: "pautaListar", pase, mes });
+      const r = await post({ ...llave, accion: "pautaListar", pase, mes });
       return r["ok"] === true ? { ok: true, mes: String(r["mes"] ?? mes), items: Array.isArray(r["items"]) ? (r["items"] as PautaAplicada[]) : [], ...(typeof r["servicio"] === "string" ? { servicio: r["servicio"] as string } : {}) } : { ok: false, error: errorDe(r) };
     },
 
     async pautaAnular(pase, id) {
-      const r = await post({ token: cfg.appToken, accion: "pautaAnular", pase, id });
+      const r = await post({ ...llave, accion: "pautaAnular", pase, id });
       return r["ok"] === true ? { ok: true, id } : { ok: false, error: errorDe(r) };
     },
 
     async auditoriaLeer(pase) {
-      const r = await post({ token: cfg.appToken, accion: "auditoriaLeer", pase });
+      const r = await post({ ...llave, accion: "auditoriaLeer", pase });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       const l = <T,>(k: string): readonly T[] => (Array.isArray(r[k]) ? (r[k] as T[]) : []);
       return { ok: true, dias: Number(r["dias"] ?? 7), generado: String(r["generado"] ?? ""), noLlego: l("noLlego"), vinculo: l("vinculo"), enEspera: l("enEspera"),
@@ -393,7 +440,7 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     },
 
     async leerHistorias(camas) {
-      const r = await post({ token: cfg.appToken, accion: "historias", camas });
+      const r = await post({ ...llave, accion: "historias", camas });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       const lista = Array.isArray(r["historias"]) ? (r["historias"] as Record<string, unknown>[]) : [];
       const pacientes = Array.isArray(r["pacientes"])
@@ -433,43 +480,43 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     },
 
     async ubicarEquipos(correo, movimientos) {
-      const r = await post({ token: cfg.appToken, accion: "ubicarEquipos", correo, movimientos });
+      const r = await post({ ...llave, accion: "ubicarEquipos", correo, movimientos });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       return { ok: true, movidos: Number(r["movidos"]) || 0, avisos: Array.isArray(r["avisos"]) ? (r["avisos"] as unknown[]).map(String) : [] };
     },
     async ingresoRce(correo, datos) {
-      const r = await post({ token: cfg.appToken, accion: "ingresoRce", correo, datos });
+      const r = await post({ ...llave, accion: "ingresoRce", correo, datos });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       const p = (r["paciente"] ?? {}) as Obj;
       return { ok: true, estado: String(r["estado"] ?? ""), pid: String(r["pid"] ?? ""), paciente: { cama: Number(p["cama"]) || datos.cama, nombre: String(p["nombre"] ?? ""), edad: Number(p["edad"]) || null, ...(p["rut"] ? { rut: String(p["rut"]) } : {}) }, avisos: Array.isArray(r["avisos"]) ? (r["avisos"] as unknown[]).map(String) : [] };
     },
     async altaEquipo(correo, nombre, categoria, modelo) {
-      const r = await post({ token: cfg.appToken, accion: "altaEquipo", correo, nombre, categoria, modelo });
+      const r = await post({ ...llave, accion: "altaEquipo", correo, nombre, categoria, modelo });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       return { ok: true, estado: String(r["estado"] ?? ""), ubicacion: String(r["ubicacion"] ?? "") };
     },
     async egresoRce(correo, cama, pid, destino) {
-      const r = await post({ token: cfg.appToken, accion: "egresoRce", correo, cama, pid, destino });
+      const r = await post({ ...llave, accion: "egresoRce", correo, cama, pid, destino });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       return { ok: true, estado: String(r["estado"] ?? "") };
     },
     async fichaEquipo(correo, equipo, cambios) {
-      const r = await post({ token: cfg.appToken, accion: "fichaEquipo", correo, equipo, ...(cambios.serie !== undefined ? { serie: cambios.serie } : {}), confirmar: cambios.confirmar === true });
+      const r = await post({ ...llave, accion: "fichaEquipo", correo, equipo, ...(cambios.serie !== undefined ? { serie: cambios.serie } : {}), confirmar: cambios.confirmar === true });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       return { ok: true, serie: String(r["serie"] ?? ""), confirmado: r["confirmado"] === true };
     },
     async guardarHistoria(correo, cama, texto, pid) {
-      const r = await post({ token: cfg.appToken, accion: "guardarHistoria", correo, cama, texto, ...(pid ? { pid } : {}) });
+      const r = await post({ ...llave, accion: "guardarHistoria", correo, cama, texto, ...(pid ? { pid } : {}) });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       return { ok: true, historia: { cama: Number(r["cama"]) || cama, texto: String(r["texto"] ?? ""), firma: String(r["firma"] ?? ""), fecha: String(r["fecha"] ?? "") } };
     },
     async informarMisCamas(correo, camas) {
-      const r = await post({ token: cfg.appToken, accion: "misCamas", correo, camas: [...camas] });
+      const r = await post({ ...llave, accion: "misCamas", correo, camas: [...camas] });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       return { ok: true, firma: String(r["firma"] ?? ""), turno: String(r["turno"] ?? "") };
     },
     async leerInventario() {
-      const r = await post({ token: cfg.appToken, accion: "inventario" });
+      const r = await post({ ...llave, accion: "inventario" });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       const lista = Array.isArray(r["equipos"]) ? (r["equipos"] as Obj[]) : [];
       return {

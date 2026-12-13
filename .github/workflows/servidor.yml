@@ -10,8 +10,9 @@ on:
       - '.github/workflows/servidor.yml'
       - '!**/*.md'
       - '!docs/**'
+  # Solo develop: con un PR abierto, la rama corría lo mismo dos veces (13-dic-2026, minutos de Actions).
   push:
-    branches-ignore: [main]
+    branches: [develop]
     paths:
       - 'servidor/**'
       - 'scripts/tens-paridad.cjs'

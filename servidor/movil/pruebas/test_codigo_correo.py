@@ -5,6 +5,8 @@ import io
 import json
 import re
 import smtplib
+import socketserver
+import threading
 from datetime import timedelta
 
 import pytest
@@ -40,6 +42,7 @@ class Buzon:
     def __init__(self):
         self.enviados, self.error, self.al_enviar = [], None, None
         self.conexiones = self.cerradas = 0
+        self.sana = True
 
     def abrir(self):
         self.conexiones += 1
@@ -53,6 +56,9 @@ class Buzon:
         if isinstance(self.error, dict) and para in self.error:
             raise self.error[para]
         self.enviados.append((para, clave))
+
+    def viva(self):
+        return self.sana
 
     def cerrar(self):
         self.cerradas += 1
@@ -193,7 +199,7 @@ def test_topes_por_correo_cuentan_igual_exista_o_no(pedir, dotacion, encendido):
 
 @con_bases
 def test_tope_por_origen_y_pasado_no_encola(pedir, dotacion, encendido, settings):
-    assert settings.MOVIL_CODIGO_LIMITE_ORIGEN == (100, timedelta(hours=1))
+    assert settings.MOVIL_CODIGO_LIMITE_ORIGEN == (1000, timedelta(hours=1))
     settings.MOVIL_CODIGO_LIMITE_ORIGEN = (3, timedelta(hours=1))
     for i in range(3):
         assert _pedir(pedir, para=f"x{i}@inventado.test") == OK
@@ -261,7 +267,7 @@ def test_a_los_cuarenta_segundos_deja_el_resto_para_el_otro_minuto(pedir, dotaci
 
 @con_bases
 def test_total_diario(pedir, dotacion, encendido, settings):
-    assert settings.MOVIL_CODIGO_LIMITE_TOTAL == (300, timedelta(hours=24))
+    assert settings.MOVIL_CODIGO_LIMITE_TOTAL == (1000, timedelta(hours=24))
     settings.MOVIL_CODIGO_LIMITE_TOTAL = (1, timedelta(hours=24))
     for para in (KINE, KINE2):
         assert _pedir(pedir, para=para) == OK
@@ -382,7 +388,6 @@ def test_cinco_intentos_y_el_bueno_ya_no_sirve(pedir, dotacion, encendido):
         assert _usar(pedir, _otro(clave)) == NO
     assert _usar(pedir, clave) == NO
     assert _login(pedir)["ok"] is True   # errar el código no bloquea la clave
-    assert auditoria().count((KINE, "codigo_fallido", "")) == 6
 
 
 @con_bases
@@ -458,7 +463,6 @@ def test_usar_responde_y_cuesta_lo_mismo_exista_o_no(pedir, dotacion, encendido,
             vistos[para].append((r, sum(cuenta), len(a), len(b)))
     assert vistos[KINE][0][:2] == (NO, 2)
     assert all(v == vistos[KINE] for v in vistos.values()), vistos
-    assert all(u in (KINE, KINE2, "vencida@inventado.test", "usada@inventado.test", "") for u, _, _ in auditoria())
 
 
 @con_bases
@@ -554,6 +558,136 @@ def test_la_base_ocupada_se_reintenta(pedir, dotacion, encendido, monkeypatch):
 def test_durante_el_corte_sigue(pedir, dotacion, encendido, settings):
     settings.RCE_SOLO_LECTURA = True   # como login y definirPin: no toca nada clínico
     assert _usar(pedir, _recibir(pedir, encendido)) == OK
+
+
+# --- Antes de encenderlo (revisión del PR #125) ------------------------------------------------------------------
+
+TOPES = {"MOVIL_CODIGO_TOPE_ORIGEN_HORA": 1000, "MOVIL_CODIGO_TOPE_CORREO_HORA": 3, "MOVIL_CODIGO_TOPE_CORREO_DIA": 6,
+         "MOVIL_CODIGO_TOPE_TOTAL_DIA": 1000}
+
+
+def _topes(m):
+    (_, (hora, _), (dia, _)) = m.MOVIL_CODIGO_LIMITES_CORREO
+    return [m.MOVIL_CODIGO_LIMITE_ORIGEN[0], hora, dia, m.MOVIL_CODIGO_LIMITE_TOTAL[0]]
+
+
+def test_topes_en_el_env(settings_produccion, monkeypatch):  # noqa: F811
+    for nombre in TOPES:
+        monkeypatch.setenv(nombre, "")
+    assert _topes(settings_produccion.recargar()) == list(TOPES.values())
+    for i, nombre in enumerate(TOPES):
+        monkeypatch.setenv(nombre, str(i + 20))
+    assert _topes(settings_produccion.recargar()) == [20, 21, 22, 23]
+    for malo in ("0", "-1", "muchos", "1.5"):
+        monkeypatch.setenv("MOVIL_CODIGO_TOPE_TOTAL_DIA", malo)
+        with pytest.raises(ImproperlyConfigured, match="MOVIL_CODIGO_TOPE_TOTAL_DIA"):
+            settings_produccion.recargar()
+
+
+@con_bases
+def test_ochenta_personas_en_una_hora_con_reintentos_y_pedidos_falsos(pedir, dotacion, encendido):
+    """Todo el hospital sale por una IP: 300 pedidos falsos y 80 personas que piden tres veces cada una."""
+    gente = [f"k{i}@inventado.test" for i in range(80)]
+    for para in gente:
+        repo.insertar("MOVIL_USUARIOS", {"correo": para, "nombre": "Inventada"})
+    for i in range(300):
+        assert _pedir(pedir, para=f"falso{i}@inventado.test") == OK
+    for minuto in range(0, 45):
+        ahora = AHORA + timedelta(minutes=minuto)
+        if minuto in (0, 15, 30):
+            assert all(_pedir(pedir, para=para, ahora=ahora) == OK for para in gente)
+        codigo.despachar(ahora)
+    assert all(sum(p == para for p, _ in encendido.enviados) == 3 for para in gente)
+
+
+@con_bases
+def test_los_reintentos_no_gastan_el_total_del_dia(pedir, dotacion, encendido, settings):
+    settings.MOVIL_CODIGO_LIMITE_TOTAL = (2, timedelta(hours=24))
+    encendido.error = {KINE: smtplib.SMTPDataError(451, b"despues")}
+    _pedir(pedir)
+    for minuto in range(3):
+        codigo.despachar(AHORA + timedelta(minutes=minuto))
+    _pedir(pedir, para=KINE2, ahora=AHORA + timedelta(minutes=3))
+    codigo.despachar(AHORA + timedelta(minutes=3))
+    assert [p for p, _ in encendido.enviados] == [KINE2]
+
+
+@con_bases
+def test_los_errores_se_auditan_juntos_cada_quince_minutos(pedir, dotacion, encendido):
+    for i in range(40):
+        _usar(pedir, "12345678", para=f"falso{i}@inventado.test")
+    for _ in range(3):
+        _usar(pedir, "12345678", ahora=AHORA + timedelta(minutes=2))
+    assert auditoria() == []   # en la petición, nada distinto entre un correo de la unidad y uno ajeno
+    codigo.despachar(AHORA + timedelta(minutes=14))
+    assert auditoria() == []
+    codigo.despachar(AHORA + timedelta(minutes=15))
+    esperado = [("", "codigo_fallido", "40 intentos, correos ajenos a la unidad"), (KINE, "codigo_fallido", "3 intentos")]
+    assert sorted(auditoria()) == esperado
+    codigo.despachar(AHORA + timedelta(minutes=40))
+    assert sorted(auditoria()) == esperado
+    # Juntarlos no borra el tope por origen.
+    assert Intento.objects.filter(clave__startswith="mk:o:").count() == 43
+
+
+@con_bases
+def test_si_la_conexion_se_corto_no_se_toma_a_la_persona_siguiente(pedir, dotacion, encendido):
+    def cortar(para, clave):
+        encendido.sana = False
+        raise smtplib.SMTPRecipientsRefused({para: (421, b"muchos correos")})
+    encendido.al_enviar = cortar
+    for para in (KINE, KINE2):
+        _pedir(pedir, para=para)
+    codigo.despachar(AHORA)
+    assert CodigoCorreo.objects.get(correo=KINE).envios == 1
+    segunda = CodigoCorreo.objects.get(correo=KINE2)
+    assert (segunda.estado, segunda.envios) == (CodigoCorreo.PENDIENTE, 0)
+    encendido.al_enviar, encendido.sana = None, True
+    codigo.despachar(AHORA + timedelta(minutes=1))
+    assert sorted(p for p, _ in encendido.enviados) == [KINE2, KINE]
+
+
+class _Smtp421(socketserver.StreamRequestHandler):
+    """Servidor de correo local: en la primera conexión despide con 421 en `server.donde`; después atiende bien."""
+
+    def handle(self):
+        self.server.conexiones += 1
+        self.wfile.write(b"220 inventado\r\n")
+        while linea := self.rfile.readline():
+            orden = linea[:4].upper().strip()
+            if orden == self.server.donde and self.server.conexiones == 1:
+                self.wfile.write(b"421 hasta luego\r\n")
+                return
+            if orden == b"DATA":
+                self.wfile.write(b"354 dale\r\n")
+                while self.rfile.readline() != b".\r\n":
+                    pass
+                self.server.recibidos += 1
+            self.wfile.write(b"250 ok\r\n")
+
+
+@con_bases
+@pytest.mark.parametrize("donde", [b"MAIL", b"RCPT", b"DATA", b"NOOP"])
+def test_un_421_de_un_servidor_de_verdad_no_gasta_el_intento_ajeno(pedir, dotacion, settings, llaves, monkeypatch, donde):
+    from django.core.mail.backends.smtp import EmailBackend
+    _ajustes_smtp(settings, 587)
+    settings.MOVIL_SIN_LLAVE = settings.MOVIL_CODIGO_CORREO = True
+    servidor = socketserver.ThreadingTCPServer(("127.0.0.1", 0), _Smtp421)
+    servidor.daemon_threads, servidor.donde, servidor.conexiones, servidor.recibidos = True, donde, 0, 0
+    monkeypatch.setattr(correo, "preparar", lambda: EmailBackend(
+        host="127.0.0.1", port=servidor.server_address[1], username="", password="", use_tls=False, timeout=5))
+    threading.Thread(target=servidor.serve_forever, daemon=True).start()
+    try:
+        for para in (KINE, KINE2):
+            _pedir(pedir, para=para)
+        codigo.despachar(AHORA)
+        assert CodigoCorreo.objects.get(correo=KINE2).envios == 0
+        codigo.despachar(AHORA + timedelta(minutes=1))
+        assert servidor.recibidos == 2 and servidor.conexiones == 2
+        assert CodigoCorreo.objects.get(correo=KINE2).envios == 1
+    finally:
+        servidor.shutdown()
+        servidor.server_close()
 
 
 # --- El código no queda en ninguna parte ---------------------------------------------------------------------------

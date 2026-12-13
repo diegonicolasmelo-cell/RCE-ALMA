@@ -2229,6 +2229,10 @@ sube. Siguen funcionando los nombres cifrados (`?recurso=referencia`), la clave 
 más chico es de la app: mostrar ahí el mismo ingreso del celular (`src/app/App.tsx` lo omite en la ruta de estación). No está
 hecho.
 
+**Hallazgo aparte, sin tocar (viene de antes, también con el Apps Script):** `src/datos/sync.ts` busca el episodio de un alta por
+`registroId` (`<id>#<versión>`) y no lo encuentra, así que el `EGRESO` de la cola nunca sale hacia el RCE; solo va el aviso directo
+`egresoRce`. Si se arregla, ese ítem tiene que llevar `autor`, o con la sesión exigida se rechaza el lote.
+
 ### `OCUPADO_REINTENTAR` (7.1, paso 2): comprobado
 `src/datos/sync.ts` no descarta el registro: cualquier error que no sea `SOLO_LECTURA`, `SOLO_MEDICO` o
 `PAYLOAD_CON_IDENTIDAD` lo deja pendiente con `intentos + 1` y espera creciente (2 s, 4 s, 8 s… tope 5 min). No hizo

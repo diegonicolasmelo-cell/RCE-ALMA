@@ -4,7 +4,7 @@ import threading
 from datetime import timedelta
 
 import pytest
-from django.db import connection, connections
+from django.db import OperationalError, connection, connections
 
 from movil import ingreso
 from movil.models import CodigoCorreo, Credencial, Pase, Sesion
@@ -167,3 +167,61 @@ def test_muchos_entrando_mientras_cambia(persona):
             assert isinstance(salida[0], dict), salida
         _nadie_adentro()
         clave = nueva
+
+
+# --- Nunca «ok» sin sesión guardada ---------------------------------------------------------------------------------
+
+INTERBLOQUEO = OperationalError(1213, "Deadlock found")
+ESPERA = OperationalError(1205, "Lock wait timeout exceeded")
+
+
+def _pase_que_falla(monkeypatch, error, veces, deshace=False):
+    """`deshace`: como MariaDB en un 1213, que deja sin efecto la transacción entera y con ella el punto de guardado."""
+    from movil import pases
+    original, llamadas = pases.crear, []
+
+    def crear(*a):
+        llamadas.append(1)
+        if len(llamadas) <= veces:
+            raise error
+        return original(*a)
+
+    def sin_punto(*a):
+        raise OperationalError(1305, "SAVEPOINT does not exist")
+
+    monkeypatch.setattr(pases, "crear", crear)
+    if deshace:
+        monkeypatch.setattr(connection, "savepoint_rollback", sin_punto)
+    return llamadas
+
+
+@con_hilos
+def test_un_interbloqueo_al_crear_el_pase_se_reintenta(persona, monkeypatch):
+    llamadas = _pase_que_falla(monkeypatch, INTERBLOQUEO, 1)
+    r = _login()
+    assert r["ok"] is True and r["pase"] and len(llamadas) == 2
+    assert Sesion.objects.count() == Pase.objects.count() == 1
+    assert ingreso.sesion_vigente(r["sesion"], AHORA) == COORD
+
+
+@con_hilos
+@pytest.mark.parametrize("error,intentos", [(INTERBLOQUEO, 3), (ESPERA, 1)])
+def test_si_sigue_ocupada_responde_ocupado(persona, monkeypatch, error, intentos):
+    llamadas = _pase_que_falla(monkeypatch, error, 99)
+    assert _login() == {"ok": False, "error": "OCUPADO_REINTENTAR"}
+    assert len(llamadas) == intentos
+    _nadie_adentro()
+
+
+@con_hilos
+def test_otro_error_que_deshizo_la_transaccion_tampoco_es_ok(persona, monkeypatch):
+    _pase_que_falla(monkeypatch, ValueError("inventado"), 99, deshace=True)
+    assert _login() == {"ok": False, "error": "OCUPADO_REINTENTAR"}
+    _nadie_adentro()
+
+
+@con_hilos
+def test_un_error_propio_del_pase_no_impide_entrar(persona, monkeypatch):
+    _pase_que_falla(monkeypatch, ValueError("inventado"), 99)
+    r = _login()
+    assert r["ok"] is True and "pase" not in r and Sesion.objects.count() == 1

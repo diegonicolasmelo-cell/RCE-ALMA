@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
-from django.db import transaction
+from django.db import OperationalError, transaction
 
 from rce.logica import fechas, js
 from rce.logica.candado import bajo_candado
@@ -256,7 +256,24 @@ def _abrir_si_sigue_igual(cred: Credencial, ficha: "dict | None", ahora: datetim
         r = {"sesion": token, "vence": iso(vence)}
         if ficha is not None and pases.recibe_pase(ficha):
             r.update(pases.emitir(ficha, ahora))   # si falla, login ok sin pase (y la sesión queda)
+            if transaction.get_rollback():   # el fallo se llevó la transacción entera: la sesión no va a quedar
+                raise OperationalError(_INTERBLOQUEO, "deadlock")
     return r
+
+
+_INTERBLOQUEO = 1213
+INTENTOS_ABRIR = 3
+
+
+def _abrir_con_reintento(cred: Credencial, ficha: "dict | None", ahora: datetime, pantalla: bool) -> "dict | None":
+    """Un interbloqueo se resuelve al instante y se reintenta; una espera vencida ya gastó 10 segundos y no."""
+    for intento in range(1, INTENTOS_ABRIR + 1):
+        try:
+            return _abrir_si_sigue_igual(cred, ficha, ahora, pantalla)
+        except OperationalError as e:
+            if intento == INTENTOS_ABRIR or not e.args or e.args[0] != _INTERBLOQUEO:
+                raise
+    raise AssertionError("inalcanzable")
 
 
 def login(cuerpo: dict, ahora: datetime, origen: str = "", pantalla: bool = False, admitir=None) -> dict:
@@ -305,7 +322,12 @@ def login(cuerpo: dict, ahora: datetime, origen: str = "", pantalla: bool = Fals
     # mov_login (svc_movil.gs l. 412-417): Supervisión, Coordinación y administradores reciben además el pase.
     # La pantalla del RCE no lo recibe: las pautas y la auditoría son del celular.
     ficha = None if pantalla else dotacion.ficha(correo)
-    abierta = _abrir_si_sigue_igual(cred, ficha, ahora, pantalla)
+    try:
+        abierta = _abrir_con_reintento(cred, ficha, ahora, pantalla)
+    except OperationalError as e:
+        if not acceso.base_ocupada(e):
+            raise
+        return acceso.error("OCUPADO_REINTENTAR")   # no quedó ninguna sesión
     if abierta is None:   # la clave cambió, o la cuenta se bloqueó, mientras se verificaba: no es un error de tipeo
         auditoria.registrar(ahora, correo, "login_fallido", "la clave o el bloqueo cambió al entrar")
         return {"ok": False, "error": "PIN_INCORRECTO"}

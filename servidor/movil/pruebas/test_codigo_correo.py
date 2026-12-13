@@ -124,11 +124,12 @@ def test_apagado_las_acciones_no_existen(pedir, dotacion, settings, buzon, sin_l
 
 
 @con_bases
-def test_apagado_el_cron_no_toca_ni_mira_nada(dotacion, llaves, buzon):
+def test_apagado_el_cron_no_envia_y_casi_no_cuesta(dotacion, llaves, buzon):
     CodigoCorreo.objects.create(correo=KINE, pedido_en=AHORA)
     with CaptureQueriesContext(connection) as consultas:
         assert codigo.despachar(AHORA) is None
-    assert len(consultas) == 0 and buzon.conexiones == 0
+    assert len(consultas) == 1 and buzon.conexiones == 0   # solo si quedó algún error por auditar
+    assert CodigoCorreo.objects.get().estado == CodigoCorreo.PENDIENTE
 
 
 def test_ajustes_apagado_por_defecto(settings_produccion, monkeypatch):  # noqa: F811
@@ -621,13 +622,61 @@ def test_los_errores_se_auditan_juntos_cada_quince_minutos(pedir, dotacion, ence
     assert auditoria() == []   # en la petición, nada distinto entre un correo de la unidad y uno ajeno
     codigo.despachar(AHORA + timedelta(minutes=14))
     assert auditoria() == []
-    codigo.despachar(AHORA + timedelta(minutes=15))
+    codigo.despachar(AHORA + timedelta(minutes=16))
     esperado = [("", "codigo_fallido", "40 intentos, correos ajenos a la unidad"), (KINE, "codigo_fallido", "3 intentos")]
     assert sorted(auditoria()) == esperado
     codigo.despachar(AHORA + timedelta(minutes=40))
     assert sorted(auditoria()) == esperado
     # Juntarlos no borra el tope por origen.
     assert Intento.objects.filter(clave__startswith="mk:o:").count() == 43
+
+
+@con_bases
+def test_apagarlo_no_pierde_los_errores_por_auditar(pedir, dotacion, encendido, settings):
+    """Justo lo que se hace ante un ataque."""
+    _usar(pedir, "12345678")
+    settings.MOVIL_CODIGO_CORREO = False
+    assert codigo.despachar(AHORA + timedelta(minutes=16)) is None
+    assert auditoria() == [(KINE, "codigo_fallido", "1 intentos")]
+
+
+@con_bases
+@pytest.mark.parametrize("escribe", [False, True])
+def test_si_el_cron_muere_a_medias_no_pierde_ni_repite(pedir, dotacion, encendido, monkeypatch, escribe):
+    for para in (KINE, KINE2, NADIE):
+        _usar(pedir, "12345678", para=para)
+    original, veces = codigo.auditoria.registrar, []
+
+    def morir(*a):
+        veces.append(1)
+        if len(veces) < 2:
+            return original(*a)
+        if escribe:
+            original(*a)
+        raise SystemExit(1)
+
+    with monkeypatch.context() as m:
+        m.setattr(codigo.auditoria, "registrar", morir)
+        with pytest.raises(SystemExit):
+            codigo.despachar(AHORA + timedelta(minutes=16))
+    _usar(pedir, "12345678", ahora=AHORA + timedelta(minutes=17))   # uno nuevo no cambia el grupo que quedó a medias
+    codigo.despachar(AHORA + timedelta(minutes=18))
+    ajeno = ("", "codigo_fallido", "1 intentos, correos ajenos a la unidad")
+    antes = sorted([ajeno, (KINE, "codigo_fallido", "1 intentos"), (KINE2, "codigo_fallido", "1 intentos")])
+    assert sorted(auditoria()) == antes
+    codigo.despachar(AHORA + timedelta(minutes=31))
+    assert sorted(auditoria()) == sorted(antes + [(KINE, "codigo_fallido", "1 intentos")])
+
+
+@con_bases
+def test_si_la_auditoria_no_se_pudo_escribir_se_reintenta(pedir, dotacion, encendido, monkeypatch):
+    _usar(pedir, "12345678")
+    with monkeypatch.context() as m:
+        m.setattr(codigo.auditoria, "registrar", lambda *a: None)   # se traga su error, como la de verdad
+        codigo.despachar(AHORA + timedelta(minutes=16))
+    codigo.despachar(AHORA + timedelta(minutes=17))
+    codigo.despachar(AHORA + timedelta(minutes=18))
+    assert auditoria() == [(KINE, "codigo_fallido", "1 intentos")]
 
 
 @con_bases

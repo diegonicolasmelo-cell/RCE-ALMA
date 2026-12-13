@@ -19,9 +19,10 @@ from django.db import OperationalError, transaction
 from django.db.models import F, Q
 
 from rce.enrutador import ALIAS
-from rce.logica import js
+from rce import esquema
+from rce.logica import js, repo
 from rce.logica.candado import Ocupado, bajo_candado
-from tens.formato import largo_utf16
+from tens.formato import iso, largo_utf16, leer_iso
 from tens.models import Intento
 from tens.servicio import acceso, limite
 
@@ -152,12 +153,14 @@ def _consumir(fila: CodigoCorreo, correo: str, nuevo_hash: str, ahora: datetime)
 # ---------------------------------------------------------------------------
 
 def despachar(ahora: datetime) -> "dict | None":
-    """Envía lo pendiente. None si está apagado (sin tocar la base). Dos a la vez no mandan lo mismo: cada fila se toma
+    """Envía lo pendiente. None si está apagado (solo audita lo que quedó pendiente). Dos a la vez no mandan lo mismo: cada fila se toma
     con un UPDATE condicional. Devuelve {enviados, fallidos, errores}: conteos y tipos de error, nada más."""
-    if not activo() or ALIAS not in settings.DATABASES:
+    if ALIAS not in settings.DATABASES:
+        return None
+    _auditar_errores(ahora)   # también apagado: se apaga justo ante un ataque
+    if not activo():
         return None
     purgar(ahora)
-    _auditar_errores(ahora)
     r = {"enviados": 0, "fallidos": 0, "errores": set()}
     filas = list(CodigoCorreo.objects.filter(_tomable(ahora)).order_by("id")[:1000])
     if not filas:
@@ -242,22 +245,44 @@ def _fallo(fila: CodigoCorreo, desde: str, motivo: str, ahora: datetime, r: dict
 
 
 def _auditar_errores(ahora: datetime) -> None:
-    """Cuando el más antiguo cumple 15 minutos, una fila por persona con cuántos fueron, y UNA por todos los correos
-    ajenos (sin la dirección): quien prueba correos al azar no llena la auditoría."""
+    """Cada tramo de 15 minutos ya cerrado deja una fila por persona con cuántos fueron, y UNA por todos los correos
+    ajenos (sin la dirección): quien prueba correos al azar no llena la auditoría.
+
+    Se borra solo lo que ya está escrito. Un tramo cerrado no cambia, así que si el cron muere entre escribir y borrar, la
+    vez siguiente arma las mismas filas, las encuentra y no las repite."""
+    # El minuto de más es por una petición que leyó la hora antes del corte y anotó después.
+    corte = _tramo(ahora - timedelta(minutes=1))
     # Por rango y no con LIKE: en MariaDB así usa el índice de una tabla que junta cientos de miles de filas al día.
-    pendientes = Intento.objects.filter(clave__gte=_ERRORES, clave__lt=_ERRORES + "g")
-    if not pendientes.filter(en__lte=ahora - timedelta(minutes=MINUTOS_AUDITORIA)).exists():
+    pendientes = Intento.objects.filter(clave__gte=_ERRORES, clave__lt=_ERRORES + "g", en__lt=corte)
+    if not pendientes.exists():
         return
     de_la_unidad = {acceso.sha256(c): c for c in dotacion.correos()}
     with acceso.candado():   # dos cron a la vez no los cuentan dos veces
-        filas = list(pendientes.values_list("pk", "clave", "en"))
-        Intento.objects.filter(pk__in=[pk for pk, _, _ in filas]).delete()
-    grupos = {}
-    for _, clave, en in filas:
-        grupos.setdefault(de_la_unidad.get(clave[len(_ERRORES):], ""), []).append(en)
-    for correo, horas in grupos.items():
-        auditoria.registrar(max(horas), correo, "codigo_fallido",
-                            f"{len(horas)} intentos" + ("" if correo else ", correos ajenos a la unidad"))
+        grupos = {}
+        for pk, clave, en in pendientes.values_list("pk", "clave", "en"):
+            grupos.setdefault((_tramo(en), de_la_unidad.get(clave[len(_ERRORES):], "")), []).append((en, pk))
+        esperadas = {}
+        for (_, correo), intentos in grupos.items():
+            detalle = f"{len(intentos)} intentos" + ("" if correo else ", correos ajenos a la unidad")
+            esperadas[(iso(max(en for en, _ in intentos)), correo, detalle)] = [pk for _, pk in intentos]
+        desde = min(tramo for tramo, _ in grupos) if grupos else corte
+        escritas = _errores_auditados(desde)
+        for cuando, correo, detalle in esperadas.keys() - escritas:
+            auditoria.registrar(leer_iso(cuando), correo, "codigo_fallido", detalle)
+        escritas = _errores_auditados(desde)   # `registrar` se traga sus errores: lo que no quedó, se reintenta al otro minuto
+        Intento.objects.filter(pk__in=[pk for fila, pks in esperadas.items() if fila in escritas for pk in pks]).delete()
+
+
+def _tramo(t: datetime) -> datetime:
+    return t.replace(minute=t.minute - t.minute % MINUTOS_AUDITORIA, second=0, microsecond=0)
+
+
+def _errores_auditados(desde: datetime) -> set:
+    hoja = esquema.hoja("MOVIL_AUDITORIA")
+    filtro = Q(**{hoja.columna("accion").atributo: "codigo_fallido",
+                  hoja.columna("registradoEn").atributo + "__gte": desde})
+    return {(f["registradoEn"], f["usuario"], f["detalle"]) for _, f in repo.leer_columnas(
+        "MOVIL_AUDITORIA", ("registradoEn", "usuario", "detalle"), filtro=filtro)}
 
 
 def purgar(ahora: datetime) -> None:

@@ -20,7 +20,7 @@ import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from django.db import transaction
+from django.db import OperationalError, transaction
 
 from tens.formato import iso
 from tens.servicio import acceso
@@ -68,10 +68,16 @@ def crear(ficha: dict, ahora: datetime) -> dict:
 def emitir(ficha: dict, ahora: datetime) -> dict:
     """La emisión del pase en el login: si falla (tabla sin migrar, base caída, dato que no cabe), el login sigue sin
     pase, en su propio punto de guardado para no romper la transacción de quien llama (la sesión ya abierta queda).
-    Al log va solo el tipo de excepción: nunca el pase, el PIN ni el correo."""
+    Al log va solo el tipo de excepción: nunca el pase, el PIN ni el correo.
+    Un interbloqueo o una espera vencida sí se relanza: en MariaDB deshace también lo de quien llama (la sesión)."""
     try:
         with transaction.atomic():
             return crear(ficha, ahora)
+    except OperationalError as e:
+        if acceso.base_ocupada(e):
+            raise
+        registro_log.warning("movil: no se pudo emitir el pase (%s)", type(e).__name__)
+        return {}
     except Exception as e:  # noqa: BLE001 — el pase no debe romper el ingreso
         registro_log.warning("movil: no se pudo emitir el pase (%s)", type(e).__name__)
         return {}

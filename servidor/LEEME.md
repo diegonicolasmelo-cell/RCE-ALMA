@@ -2247,7 +2247,7 @@ reemplaza al PIN temporal para crear o recuperar la clave. El PIN temporal sigue
   cambiar la clave anula los códigos vivos y los pedidos en espera.
 - **Qué queda escrito:** el código, en ninguna parte (solo su hash con la pimienta). En `cron.log`, conteos y tipos de error. En
   `MOVIL_AUDITORIA`, `codigo_enviado`, `codigo_no_enviado`, `codigo_fallido` (lo escribe el cron, junto: cada
-  15 minutos, una fila por persona y una sola, sin dirección, por todos los correos ajenos) y
+  15 minutos, una fila por persona y una sola, sin dirección, por todos los correos ajenos; también si ya se apagó) y
   `pin_definido` con detalle «codigo». Los pedidos se borran a las 24 h. `kaptus_noche` avisa por stderr si alguno no salió.
 - **En la app** (`PrimeraVez.tsx`): al abrir pregunta con `pedirCodigo` sin correo; solo `CORREO_INVALIDO` muestra los pasos
   nuevos. Con otra respuesta, o sin respuesta en 3 s, queda el formulario del PIN. El celular recuerda 30 minutos el correo
@@ -2258,7 +2258,8 @@ reemplaza al PIN temporal para crear o recuperar la clave. El PIN temporal sigue
 
 - **Nadie queda adentro con la clave anterior** (rige con o sin códigos): `login` verifica el hash y, al abrir la sesión y el pase,
   vuelve a mirar la clave con la fila bloqueada, en la misma transacción. Si en medio cambió (código, PIN temporal o
-  `definirPin`) o la cuenta se bloqueó, responde `PIN_INCORRECTO`. Pruebas con hilos: `movil/pruebas/test_clave_cambiada_al_entrar.py`
+  `definirPin`) o la cuenta se bloqueó, responde `PIN_INCORRECTO`. Si la base está ocupada (1213, 1205), `OCUPADO_REINTENTAR`:
+  nunca «ok» sin la sesión guardada. Pruebas con hilos: `movil/pruebas/test_clave_cambiada_al_entrar.py`
   (cuatro solo corren en MariaDB o SQLite en archivo).
 - La pantalla dice siempre que hay un máximo de códigos por hora y por día. No dice cuándo se llegó: el servidor delataría que a
   ese correo ya se le pidieron códigos, y eso solo le pasa a quien es de la unidad.

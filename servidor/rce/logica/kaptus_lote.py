@@ -610,7 +610,7 @@ def aplicar_equipos(id_cama, lista, firma, *, ahora) -> dict:
     for q in lista[:8]:
         v = por_clave.get(eq_clave(_campo(q, "equipo")))
         if not v:
-            avisos.append("«" + _t(_campo(q, "equipo")) + "» no está en el inventario del RCE")
+            avisos.append("«" + _t(_campo(q, "equipo")) + "»" + autoria.FUERA_DEL_INVENTARIO)
             continue
         quiero.append({"v": v, "enUso": js.verdad(_campo(q, "enUso"))})
 
@@ -821,7 +821,7 @@ def _lote(lista: list, *, ahora: datetime) -> dict:
         clave = _num_txt(c)
         if clave not in ult_equipos or not js.menor(ts, ult_equipos[clave]["ts"]):
             ult_equipos[clave] = {"ts": ts, "equipos": equipos_it, "autor": _campo(it, "autor"), "it": it}
-    avisos_equipos = []
+    avisos_equipos, avisos_bitacora = [], []
     for c in js.claves(ult_equipos):
         cama_est = _buscar_cama(c)
         if not config.es_verdadero(cama_est.get("OCUPADA")):
@@ -830,6 +830,7 @@ def _lote(lista: list, *, ahora: datetime) -> dict:
         anotar_efecto(u["it"], "EQUIPOS", c, _celda(cama_est, "PATIENT_ID"))
         rr = aplicar_equipos(c, u["equipos"], firma_de(u, firmas), ahora=ahora)  # sin `firma`: solo el correo
         avisos_equipos += ["Cama " + c + ": " + a for a in rr.get("avisos") or []]
+        avisos_bitacora += ["Cama " + c + ": " + autoria.aviso_de_equipo(a) for a in rr.get("avisos") or []]
 
     # 3. Ronda y filtros, por hora de toma (manda la última edición).
     rondas = sorted((it for it in lista if con_efecto(it) and es_evento(it, "FILTRO", "RONDA")),
@@ -888,10 +889,10 @@ def _lote(lista: list, *, ahora: datetime) -> dict:
     for a in altas:
         _alta(a, ahora=ahora)
     autores = {(autoria.correo(_campo(it, "autor")), autoria.sube_de(it)) for it in lista}
-    autor, sube = autores.pop() if len(autores) == 1 else ("", None)
+    autor, sube = autores.pop() if len(autores) == 1 else (autoria.VARIOS, None)
     autoria.anotar_grupos(ahora, "KAPTUS_ENLACE", "KAPTUS_REGISTROS",
                           f"{len(recibidos)} recibidos, {len(rechazados)} rechazados"
-                          + (" · equipos: " + " | ".join(avisos_equipos) if avisos_equipos else ""), hechos,
+                          + (" · equipos: " + " | ".join(avisos_bitacora) if avisos_bitacora else ""), hechos,
                           autor=autor, sube=sube)
     return {"ok": True, "recibidos": recibidos, "rechazados": rechazados, "avisosEquipos": avisos_equipos}
 

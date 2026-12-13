@@ -23,12 +23,21 @@ SIN_AUTOR = "no declarado"
 VARIOS = "varios autores"   # la línea que junta lo de más de uno: cada cual va nombrado en el texto
 MAX_LINEAS = 30
 MAX_IDS = 40_000     # caracteres: una celda de la planilla (el espejo) admite 50 000
+FUERA_DEL_INVENTARIO = " no está en el inventario del RCE"
 CORTE = " · autor: "  # lo de antes es el texto de Diego
 _CORREO = re.compile(r"[a-z0-9._%+ñ-]{1,64}@[a-z0-9.-]{1,180}")
-_ID = re.compile(r"[A-Za-z0-9_#:.-]{1,120}")
-_PID = re.compile(r"[A-Za-z0-9-]{6,64}")
-_RUT = re.compile(r"(?<![0-9A-Za-z-])[0-9]{1,2}\.?[0-9]{3}\.?[0-9]{3}\s*-?\s*[0-9kK](?![0-9A-Za-z-])")
+_RUT = re.compile(r"(?<![0-9])[0-9]{1,2}\.?[0-9]{3}\.?[0-9]{3}\s*-?\s*[0-9kK](?![0-9])")
 ID_ILEGIBLE = "(id no válido)"
+# Los ids que genera la app: `nuevoId` (src/app/util.ts) es un UUID o, sin crypto, `id-<hora>-<azar>` en base 36; los demás
+# se arman con él: automaticos.ts, repositorio.ts (auto-eq), para-rce.ts (alta), nube.ts (#versión) y reflejoRce.ts (rce-…).
+# Los `…-rce-…` son las marcas de Coordinación que baja `leer` (movil/enlace.py).
+_UUID = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+_BASE = rf"(?:rce-)?(?:{_UUID}|id-[a-z][0-9a-z]{{7,8}}-[0-9a-z]{{1,8}})"
+_PID = re.compile(_UUID)
+_FORMAS_DE_ID = (re.compile(rf"(?:alta-|auto-eq-)?{_BASE}(?:-(?:sed|dva|bnm))?(?:#[0-9]{{1,5}})?"),
+                 re.compile(rf"rce-f-{_BASE}-(?:HME|HEPA|TRACHCARE)-[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}"),
+                 re.compile(r"(?:corr|anul|ajus)-rce-(?:corr|anul)[a-z][0-9a-z]{7,12}"))
+_UN_UUID = re.compile(_UUID)
 
 
 @dataclass(frozen=True)
@@ -72,14 +81,28 @@ def correo(x) -> str:
     return c if _CORREO.fullmatch(c) else ""
 
 
+def _con_rut(t: str) -> bool:
+    """¿Trae un RUT en alguna parte? Los UUID se sacan antes: sus cifras no lo son."""
+    return _RUT.search(_UN_UUID.sub("·", t)) is not None
+
+
 def id_seguro(x) -> str:
+    """El id, si es de los que genera la app."""
     t = js.texto(js.o(x, ""))
-    return t if _ID.fullmatch(t) and not _RUT.fullmatch(t) else ID_ILEGIBLE if t else ""
+    if not t:
+        return ""
+    return t if any(f.fullmatch(t) for f in _FORMAS_DE_ID) and not _con_rut(t) else ID_ILEGIBLE
 
 
 def pid_seguro(x) -> str:
+    """Un PATIENT_ID que manda el teléfono: el RCE siempre los crea como UUID."""
     t = js.texto(js.o(x, ""))
-    return t if _PID.fullmatch(t) and not _RUT.fullmatch(t) else ""
+    return t if _PID.fullmatch(t) and not _con_rut(t) else ""
+
+
+def aviso_de_equipo(aviso: str) -> str:
+    """El aviso sin el nombre que escribió el teléfono, si ese equipo no está en el inventario."""
+    return "un equipo que" + FUERA_DEL_INVENTARIO if aviso.endswith(FUERA_DEL_INVENTARIO) else aviso
 
 
 def sin_rut(texto) -> str:
@@ -92,6 +115,8 @@ def marca(sube: Sube) -> str:
 
 def persona(autor, sube: Sube) -> tuple:
     """(lo que va en la columna de la persona, cómo se explica en el texto)."""
+    if autor == VARIOS:
+        return VARIOS, VARIOS
     autor = correo(autor)
     if autor and sube.sesion and sube.correo == autor:
         return autor, f"{autor} (con su sesión)"
@@ -134,7 +159,7 @@ def lista_de_ids(ids: list) -> str:
 
 def agrupar(hechos) -> list:
     """Grupos por (paciente, autor, quién subió), en orden de llegada. Cada hecho: dict con `autor`, `sube`, `firma`,
-    `cama`, `pid`, `episodio`, `tipo` e `id`."""
+    `cama`, `pid`, `episodio`, `tipo` e `id` (`id_del_rce`: lo puso el RCE, no el teléfono)."""
     grupos = {}
     for h in hechos:
         autor, sube = correo(h.get("autor")), h.get("sube", NADIE)
@@ -144,7 +169,7 @@ def agrupar(hechos) -> list:
         g.cama = h.get("cama", "") or g.cama   # si se trasladó en el lote, la cama donde quedó
         g.tipos[h["tipo"]] += 1
         if h.get("id"):
-            g.ids.append(id_seguro(h["id"]))
+            g.ids.append(h["id"] if h.get("id_del_rce") else id_seguro(h["id"]))
     return list(grupos.values())
 
 
@@ -154,8 +179,10 @@ def repartir(grupos: list) -> tuple:
 
 
 def resumen_de_varios(grupos: list) -> str:
-    """Los que no alcanzaron línea propia: de cada uno, quién, qué paciente y cuántos."""
-    partes, largo = [], 0
+    """Los que no alcanzaron línea propia. Primero todos los pacientes (siempre caben: un lote trae a lo más 800 registros y
+    cada uno es un id de 45 caracteres o menos); después, hasta donde alcance, quién y cuántos de cada uno."""
+    todos = "pacientes: " + ",".join(dict.fromkeys(g.pid or g.episodio or "sin vínculo" for g in grupos))
+    partes, largo = [], len(todos)
     for g in grupos:
         parte = " ".join(x for x in (f"paciente {g.pid or g.episodio or 'sin vínculo'}", g.cama and f"cama {g.cama}",
                                      f"autor {persona(g.autor, g.sube)[0]}",
@@ -165,7 +192,7 @@ def resumen_de_varios(grupos: list) -> str:
             partes.append("…")
             break
         partes.append(parte)
-    return f"otros {len(grupos)} grupos: " + " | ".join(partes)
+    return f"otros {len(grupos)} grupos · {todos} · detalle: " + " | ".join(partes)
 
 
 # ---------------------------------------------------------------------------
@@ -181,7 +208,8 @@ def _linea(ahora, accion, texto, g: Grupo) -> None:
 
 def anotar(ahora, accion: str, texto: str, *, autor, firma="", cama="", pid="") -> None:
     """La línea de una acción directa del celular: el texto de Diego más quién y de qué paciente."""
-    _linea(ahora, accion, _corto(texto), Grupo(autor=autor, sube=quien_sube(), firma=firma, cama=cama, pid=pid))
+    _linea(ahora, accion, _corto(texto), Grupo(autor=correo(autor), sube=quien_sube(), firma=firma, cama=cama,
+                                               pid=pid))
 
 
 def anotar_grupos(ahora, accion: str, accion_detalle: str, texto: str, hechos: list, *, autor="",

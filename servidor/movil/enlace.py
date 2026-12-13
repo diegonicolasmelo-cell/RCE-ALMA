@@ -75,9 +75,9 @@ def _id(x):
 
 # Rechazos que, en el RELLENO (cada celular reenvía una vez lo que tiene guardado), solo dicen que el paciente ya
 # se fue: no se anotan como rce_rechazo (svc_movil.gs l. 812-818, 891edfa/0b22283).
-_FORMAS = {"cama": re.compile(r"[A-Za-z]{0,4}-?[0-9]{1,3}"), "tipo": re.compile(r"[A-Z_]{1,20}"),
-           "evento": re.compile(r"[A-Za-z0-9_]{1,40}"), "hora": re.compile(r"[0-9TZ :.+-]{1,32}"),
-           "firma": re.compile(r"[A-Za-zÑñ]{1,8}")}
+_FORMAS = {"cama": re.compile(r"(?:UCI-)?[0-9]{1,3}"), "tipo": re.compile(r"CONTROL|EVENTO"),
+           "hora": re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,3})?)?Z?)?"),
+           "firma": re.compile(r"[A-Za-zÑñ]{1,4}")}
 RECHAZOS_DE_ANTES = ("PACIENTE_YA_NO_ESTA", "ANTES_DEL_INGRESO", "CAMA_VACIA")
 
 
@@ -115,6 +115,8 @@ def con_contexto(rech: list, items: list) -> list:
         for campo, forma in _FORMAS.items():
             if o[campo] and not forma.fullmatch(o[campo]):
                 o[campo] = "?"
+        if o["evento"] and o["evento"].upper() not in _lote().KAPTUS_EVENTOS:
+            o["evento"] = "desconocido"
         it = it or {}
         if pid := autoria.pid_seguro(it.get("pid")):
             o["pid"] = pid

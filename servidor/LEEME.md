@@ -978,14 +978,16 @@ todas las acciones que escriben y exige el PATIENT_ID de cada fila que tocaron) 
 - **Quién:** el correo, si lo respalda la sesión; `declarado:<correo>` si solo lo dice el teléfono; `no declarado` si
   nadie. Si quien sube no es quien firma, la línea nombra a los dos. La cola del servidor guarda quién subió cada ítem
   (`PendienteRce.subio`, `con_sesion`): puede entregarlo al RCE la petición de otra persona.
-- **Qué no lleva:** nombre, RUT ni texto clínico. Lo que escribe el teléfono se copia solo si tiene forma de id, correo,
-  cama u hora. `rce_perdido` guarda lo que ubica cada registro, no el registro (que sigue en las hojas MOVIL_*).
+- **Qué no lleva:** nombre, RUT ni texto clínico. Lo que escribe el teléfono se copia solo si tiene la forma que le da
+  la app: id (los de `autoria._FORMAS_DE_ID`; si la app estrena otra forma hay que agregarla ahí o saldrá «(id no
+  válido)»), correo, cama, hora o evento del catálogo. Ningún id que traiga un RUT, ni el nombre de un equipo que no está
+  en el inventario. `rce_perdido` guarda lo que ubica cada registro, no el registro (que sigue en las hojas MOVIL_*).
 - **Cuántas líneas:** una por paciente y autor en cada lote, con tipos, conteos e ids. Si todo es de un paciente y un
   autor va en la misma KAPTUS_ENLACE; si no, KAPTUS_ENLACE lleva el total y cada grupo una KAPTUS_REGISTROS. Tope: 30 por
-  lote (`autoria.MAX_LINEAS`); lo que pase va resumido en la última. Un reenvío que no cambia nada no agrega líneas.
+  lote (`autoria.MAX_LINEAS`); lo que pase va resumido en la última, que nombra a todos sus pacientes. Un reenvío que no cambia nada no agrega líneas.
 - **Pantalla de administración del celular:** las líneas de rutina tienen su propio tope y ocupan solo el espacio que dejan
   las demás: no sacan de la vista un rechazo ni un cambio de Coordinación.
-- **En la pantalla del RCE:** COORD_AVISO deja línea (sin el texto del aviso); INTERCAMBIAR_CAMAS, una por paciente;
+- **En la pantalla del RCE:** COORD_AVISO deja línea (sin el texto del aviso); INTERCAMBIAR_CAMAS, una por paciente (también si se rechaza);
   LIMPIAR_CAMA dice el paciente, y LIMPIAR_CAMA_ARCHIVA quién la hizo, sin el nombre; las correcciones de Coordinación,
   metas, identificación, historia, dispositivos, filtros y laboratorio pegado dicen cama y paciente.
 - **Límites:** sin MOVIL_EXIGIR_SESION ni MOVIL_SIN_LLAVE el autor es lo que declara el teléfono. Las líneas anteriores no

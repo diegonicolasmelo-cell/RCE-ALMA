@@ -16,7 +16,7 @@ import math
 import re
 from datetime import datetime, timedelta
 
-from rce.logica import camas, config, fechas, js, repo
+from rce.logica import autoria, camas, config, fechas, js, repo
 from rce.logica.candado import bajo_candado
 from tens.formato import cortar_utf16, iso, leer_iso
 
@@ -169,7 +169,7 @@ def guardar(pase, reg, ahora: datetime) -> dict:
             "RESPUESTAS": ",".join(d["resp"]), "CUMPLE": veredicto, "OBSERVACION": d["observacion"],
             "ESTADO": "vigente", "ANULADA_POR": "", "TS_ANULACION": "",
         })
-        auditoria.registrar(ahora, s["correo"], "pauta_guardada", f"p.{d['pag']} {d['id']}" + _del_paciente(d["cama"], pid))
+        auditoria.registrar(ahora, s["correo"], "pauta_guardada", f"p.{d['pag']} {autoria.id_seguro(d['id'])}" + _del_paciente(d["cama"], pid))
     return {"ok": True, "id": d["id"], "cumple": veredicto}
 
 
@@ -288,5 +288,5 @@ def anular(pase, id_, ahora: datetime) -> dict:
             return _error("NO_PUEDE_ANULAR")
         repo.escribir_fila(HOJA, n, {**f, "ESTADO": "anulada", "ANULADA_POR": s["correo"], "TS_ANULACION": iso(ahora)})
         auditoria.registrar(ahora, s["correo"], "pauta_anulada",
-                            buscado + _del_paciente(_s(f.get("ID_CAMA")), _s(f.get("PATIENT_ID"))))
+                            autoria.id_seguro(buscado) + _del_paciente(_s(f.get("ID_CAMA")), _s(f.get("PATIENT_ID"))))
     return {"ok": True, "id": buscado}

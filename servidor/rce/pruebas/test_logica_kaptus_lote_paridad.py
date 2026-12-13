@@ -179,6 +179,14 @@ def test_usa_los_modulos_reales():
     assert not any(n.startswith("Dobles") or n == "_modulos_reales" for n in globals())
 
 
+def _bitacora_declarada(nombre: str, grabacion: dict) -> None:
+    """Las líneas cuyo texto difiere a propósito (diferencia 40): se espera lo declarado en diferencias.json."""
+    for d in json.loads((PARIDAD / "diferencias.json").read_text(encoding="utf-8")).get(nombre, []):
+        m = re.fullmatch(r"hojas\.(AUDIT_LOG|MOVIL_AUDITORIA)\[(\d+)\]\.(RESUMEN|detalle)", d["ruta"])
+        if m and "diferencia 40" in d["motivo"]:
+            grabacion["final"]["hojas"][m[1]][int(m[2])][m[3]] = d["esperadoDjango"]
+
+
 def _egreso_reenviado_se_confirma(grabacion: dict) -> None:
     """Diferencia 39 de la puerta: el último paso de 09_efectos_egreso reenvía un egreso que ya dio el alta. Diego lo
     rechaza (PACIENTE_YA_NO_ESTA, con su `rce_rechazo`); Django lo confirma."""
@@ -198,6 +206,7 @@ def test_escenario_grabado(nombre):
     grabacion = json.loads((PARIDAD / "grabaciones" / f"{nombre}.json").read_text(encoding="utf-8"))
     if nombre == "09_efectos_egreso":
         _egreso_reenviado_se_confirma(grabacion)
+    _bitacora_declarada(nombre, grabacion)
     iniciales = sembrar(e)
     ahora = _momento(e["reloj"])
     errores, rechazos = [], []

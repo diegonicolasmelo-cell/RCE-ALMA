@@ -54,7 +54,8 @@ def _hechos_de_equipos(movidos: list, cuerpo, firma) -> list:
     """Lo que se movió, por cada paciente al que se le puso o sacó un equipo. `movidos`: [(vm, cama de destino o "")]."""
     ocupadas = {js.texto(c["ID_CAMA"]): s(c["PATIENT_ID"]) for c in leer_todos("CAMAS_ESTADO")
                 if config.es_verdadero(c["OCUPADA"])}
-    comun = {"autor": _campo(cuerpo, "autor"), "sube": autoria.quien_sube(), "firma": firma, "tipo": "equipo"}
+    comun = {"autor": _campo(cuerpo, "autor"), "sube": autoria.quien_sube(), "firma": firma, "tipo": "equipo",
+             "id_del_rce": True}
     hechos = []
     for vm, destino in movidos:
         origen = s(vm["UBIC_DETALLE"]) if vm["UBIC_TIPO"] == "CAMA" else ""
@@ -297,7 +298,7 @@ def ubicar_equipos(cuerpo, *, ahora) -> dict:
         vm = por_clave.get(equipos.eq_clave(_campo(m, "equipo")))
         tipo = s(_campo(m, "tipo")).upper()
         if not vm:
-            avisos.append("«" + s(_campo(m, "equipo")) + "» no está en el inventario del RCE")
+            avisos.append("«" + s(_campo(m, "equipo")) + "»" + autoria.FUERA_DEL_INVENTARIO)
             continue
         nombre = js.texto(vm["NOMBRE"])
         if tipo not in equipos.TIPOS_UBICACION:
@@ -327,7 +328,8 @@ def ubicar_equipos(cuerpo, *, ahora) -> dict:
     for u in usos:
         repo.actualizar("VENTILADORES", "ID_VM", u["id"], {"EN_USO": u["enUso"]})
     autoria.anotar_grupos(ahora, "KAPTUS_UBICAR", "KAPTUS_UBICAR_DETALLE", f"{len(movs) + len(usos)} equipos ubicados"
-                          + (" · " + " | ".join(avisos) if avisos else ""), _hechos_de_equipos(movidos, cuerpo, firma),
+                          + (" · " + " | ".join(map(autoria.aviso_de_equipo, avisos)) if avisos else ""),
+                          _hechos_de_equipos(movidos, cuerpo, firma),
                           autor=_campo(cuerpo, "autor"), firma=firma)
     return {"ok": True, "movidos": len(movs) + len(usos), "avisos": avisos}
 

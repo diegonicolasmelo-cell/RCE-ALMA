@@ -387,6 +387,8 @@ def intercambiar_camas(id_a, id_b, ctx: "dict | None" = None, *, ahora, pid_a=No
         # Fuera de la respuesta (la de Diego no los trae): una línea de bitácora por paciente, con la cama donde quedó.
         movidos = [{"idCama": js.texto(hacia), "patientId": pid, "detalle": f" · cama {js.texto(desde)} → {js.texto(hacia)}"}
                    for pid, desde, hacia in ((pid_a_, id_a, id_b), (pid_b_, id_b, id_a)) if pid]
+        if js.texto(id_a) == js.texto(id_b):   # una cama consigo misma: Diego también responde ok
+            movidos = movidos[:1]
         return {**ok({"accion": "intercambio", "camaA": id_a, "camaB": id_b}),
                 "_auditoria": movidos or {"idCama": js.texto(id_a), "detalle": f" · camas {js.texto(id_a)} y "
                                                                                f"{js.texto(id_b)}, sin pacientes"}}

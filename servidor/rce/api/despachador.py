@@ -52,6 +52,12 @@ def _en_la_cama(datos: dict) -> dict:
     return {"idCama": cama.get("ID_CAMA", ""), "patientId": js.texto(js.o(cama.get("PATIENT_ID"), ""))}
 
 
+def _de_las_dos_camas(datos: dict) -> list:
+    """Las camas de un intercambio rechazado, cada una con quien está en ella."""
+    camas = dict.fromkeys(js.texto(js.o(datos.get("idCama" + x), datos.get("id" + x), "")) for x in "AB")
+    return [{"idCama": cortar_utf16(c, 20), "patientId": _en_la_cama({"idCama": c})["patientId"]} for c in camas]
+
+
 def _auditar(ctx: dict, accion: str, r: dict, datos: dict, ahora: datetime, extra=None) -> dict:
     """`extra` = {idCama, patientId} que la acción pasa aparte (`_auditoria`, fuera de la respuesta) cuando su
     respuesta, como la de Diego, no los trae (familia 2e, revisión del PR #52). Una lista, si son varios pacientes: una
@@ -67,11 +73,12 @@ def _auditar(ctx: dict, accion: str, r: dict, datos: dict, ahora: datetime, extr
                               patient_id=js.o(d.get("patientId"), x.get("patientId"), ""),
                               resumen=js.o(d.get("accion"), accion) + js.o(x.get("detalle"), ""))
     elif isinstance(r, dict) and r.get("ok") is False and r.get("codigo") == VALIDACION:
-        auditoria.auditar(ahora, email=ctx["email"], firma=ctx["firma"], accion=accion + "_RECHAZADO", entidad="",
-                          id_entidad=js.o(datos.get("idCama"), datos.get("idEvolucion"), datos.get("id"), ""),
-                          patient_id=js.o(datos.get("patientId"), ""),
-                          resumen=cortar_utf16(js.texto(js.o(r.get("error"), "")), 300),
-                          tolerante=True)   # no hay cambio que deshacer: mejor que llegue el motivo del rechazo
+        for x in _de_las_dos_camas(datos) if accion == "INTERCAMBIAR_CAMAS" else [datos]:
+            auditoria.auditar(ahora, email=ctx["email"], firma=ctx["firma"], accion=accion + "_RECHAZADO", entidad="",
+                              id_entidad=js.o(x.get("idCama"), x.get("idEvolucion"), x.get("id"), ""),
+                              patient_id=js.o(x.get("patientId"), ""),
+                              resumen=cortar_utf16(js.texto(js.o(r.get("error"), "")), 300),
+                              tolerante=True)   # no hay cambio que deshacer: mejor que llegue el motivo del rechazo
     return r
 
 

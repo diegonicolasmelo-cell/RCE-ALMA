@@ -521,8 +521,8 @@ def test_equipos_manda_la_lista_mas_reciente_y_entra_otro_vm(sala):
     assert r["avisosEquipos"] == ["Cama 3: «Equipo Fantasma 9» no está en el inventario del RCE",
                                   "Cama 3: «PB 840 7» no está en el inventario del RCE"]
     assert auditorias("KAPTUS_ENLACE") == [
-        "3 recibidos, 0 rechazados · equipos: Cama 3: «Equipo Fantasma 9» no está en el inventario del RCE | "
-        "Cama 3: «PB 840 7» no está en el inventario del RCE"]
+        "3 recibidos, 0 rechazados · equipos: Cama 3: un equipo que no está en el inventario del RCE | "
+        "Cama 3: un equipo que no está en el inventario del RCE"]
 
 
 @con_base

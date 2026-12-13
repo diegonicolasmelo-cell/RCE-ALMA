@@ -329,3 +329,69 @@ def test_si_de_lo_demas_no_entra_nada_no_se_aparta_al_que_falla(pedir, rce, revi
     r = _sinc(pedir, paraRce=[control("ctl-malo-0900"), control("ctl-vac-0001", cama=7)])
     assert r["rce"]["estado"] == "en_espera" and cola() == ["ctl-malo-0900", "ctl-vac-0001"]
     assert movil("rce_rechazo") == []
+
+
+# --- Revisión del PR #129 --------------------------------------------------------------------------------------------
+
+UUID = "3f2b8c1e-12ab-4c3d-9e8f-123456789012"
+RUTS = ("12345678-5", "12.345.678-5", "9876543-K", "9.876.543-k", "123456785")
+
+
+@con_bases
+@pytest.mark.solo_ids_de_la_app
+@pytest.mark.parametrize("id_", [
+    UUID, f"{UUID}#12", f"rce-{UUID}", f"rce-{UUID}#3", f"alta-{UUID}", f"alta-rce-{UUID}", f"auto-eq-{UUID}", f"{UUID}-sed",
+    f"{UUID}-dva", f"{UUID}-bnm", f"rce-f-{UUID}-HME-2026-07-01", f"rce-f-rce-{UUID}-TRACHCARE-2026-07-01",
+    "id-mi4k2z9x-0f3k9a2b", "alta-id-mi4k2z9x-0f3k9a2b", "corr-rce-corrmi4k2z9xab12", "ajus-rce-anulmi4k2z9x9"])
+def test_los_ids_que_genera_la_app_pasan_enteros(id_):
+    assert autoria.id_seguro(id_) == id_
+
+
+@con_bases
+@pytest.mark.solo_ids_de_la_app
+@pytest.mark.parametrize("id_", [f"{a}{r}{b}" for r in RUTS for a, b in (("", ""), ("c-", ""), ("alta-", ""), ("id-", "-ab"),
+                                                                        (f"{UUID}-", ""), ("ep", "#1"))]
+                         + ["RosaInventada", "rosa-inventada", "ctl-aut-0001", f"rosa-{UUID}", f"{UUID}-rosa"])
+def test_un_id_con_un_rut_o_que_la_app_no_genera_no_se_copia(id_):
+    assert autoria.id_seguro(id_) == autoria.ID_ILEGIBLE and autoria.pid_seguro(id_) == ""
+
+
+@con_bases
+@pytest.mark.parametrize("rut", RUTS)
+def test_un_rut_en_cualquier_campo_de_un_rechazo_no_llega_a_la_linea(pedir, rce, rut):  # noqa: F811
+    _sinc(pedir, paraRce=[{"id": f"c-{rut}", "tipo": rut, "evento": rut, "cama": 99, "horaToma": rut, "autor": ANA,
+                           "pid": f"p-{rut}"},
+                          control("ctl-hor-0001", hora=f"2026-07-01 {rut}"),
+                          {**control("ctl-evt-0001"), "tipo": "EVENTO", "evento": "ROSA_INVENTADA"}],
+          controles=[{"id": f"c-{rut}", "episodioId": f"ep-{rut}", "rutAutor": ANA}])
+    todo = json.dumps(filas("MOVIL_AUDITORIA") + repo.leer("AUDIT_LOG"), ensure_ascii=False)
+    assert rut not in todo and "ROSA" not in todo and "2026-07-01 1" not in todo.replace("2026-07-01 10:00:00", "")
+    eventos = [x["evento"] for _, d in movil("rce_rechazo") for x in json.loads(d)]
+    assert eventos == ["desconocido", "", "desconocido"]
+
+
+@con_bases
+def test_un_equipo_fuera_del_inventario_no_copia_su_nombre(pedir, rce):  # noqa: F811
+    raro = "a» Rosa Inventada"
+    _sinc(pedir, paraRce=[control("ctl-equ-0900", equipos=[{"equipo": raro, "enUso": True}])])
+    r = pedir({"accion": "ubicarEquipos", "correo": ANA, "movimientos": [{"equipo": raro, "tipo": "BODEGA"}]}, ahora=RCE_AHORA)
+    assert "Rosa" in r["avisos"][0]   # al teléfono se le sigue diciendo cuál
+    textos = [lineas(a)[0]["RESUMEN"] for a in ("KAPTUS_ENLACE", "KAPTUS_UBICAR")]
+    assert all("Rosa" not in t and "un equipo que no está en el inventario del RCE" in t for t in textos)
+    assert "Cama 3: un equipo" in textos[0]
+
+
+@con_bases
+def test_el_total_de_varios_autores_lo_dice(pedir, rce):  # noqa: F811
+    _sinc(pedir, paraRce=[control("ctl-var-0001"), control("ctl-var-0002", cama=5, autor=BRUNO)])
+    (f,) = lineas("KAPTUS_ENLACE")
+    assert f["USUARIO_EMAIL"] == autoria.VARIOS and "autor: varios autores" in f["RESUMEN"] and "no declarado" not in str(f)
+
+
+@con_bases
+def test_en_la_linea_que_junta_a_muchos_estan_todos_los_pacientes_y_cabe():
+    pids = [f"{i:08x}-12ab-4c3d-9e8f-123456789012" for i in range(800)]
+    grupos = [autoria.Grupo(autor="x" * 60 + "@inventado.test", pid=p, cama="12", tipos={"control": 1}) for p in pids]
+    texto = autoria.resumen_de_varios(grupos)
+    assert all(p in texto for p in pids) and len(texto) < 45_000
+    assert "x@inventado.test" in texto   # y el detalle de los que alcanzan

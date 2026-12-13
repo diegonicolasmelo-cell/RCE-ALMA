@@ -76,7 +76,7 @@ jobs:
       # misma imagen del servicio. /tmp va montado porque ahí deja pytest el archivo de opciones.
       - run: |
           for p in mariadb-dump mariadb; do
-            printf '#!/bin/sh\nexec docker run --rm -i --network host -v /tmp:/tmp:ro --entrypoint %s mariadb:11.4 "$@"\n' "$p" > "$RUNNER_TEMP/$p"
+            printf '#!/bin/sh\nexec docker run --rm -i --network host -e HOME -v /tmp:/tmp:ro --entrypoint %s mariadb:11.4 "$@"\n' "$p" > "$RUNNER_TEMP/$p"
             chmod +x "$RUNNER_TEMP/$p"
           done
           echo "KAPTUS_PRUEBAS_VOLCADO=$RUNNER_TEMP/mariadb-dump" >> "$GITHUB_ENV"

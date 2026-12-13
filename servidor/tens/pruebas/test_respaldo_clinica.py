@@ -415,7 +415,7 @@ def test_restaurar_las_dos_en_sqlite(dos_bases, exportacion, monkeypatch, tmp_pa
 
 @solo_mariadb
 @pytest.mark.django_db(transaction=True, databases=["default", ALIAS])
-def test_restaurar_las_dos_en_mariadb(dos_bases, exportacion, settings, tmp_path):  # noqa: F811
+def test_restaurar_las_dos_en_mariadb(dos_bases, exportacion, settings, tmp_path, monkeypatch):  # noqa: F811
     """Respaldar con mariadb-dump, vaciar las tablas, restaurar con mariadb y comparar celda por celda. Sin los
     programas (KAPTUS_PRUEBAS_VOLCADO y KAPTUS_PRUEBAS_CLIENTE) falla: no se salta en silencio."""
     ajustes = settings.DATABASES["default"]
@@ -426,6 +426,17 @@ def test_restaurar_las_dos_en_mariadb(dos_bases, exportacion, settings, tmp_path
     settings.KAPTUS_RESPALDO_MYCNF = str(opciones)
     settings.KAPTUS_RESPALDO_VOLCADO = os.environ.get("KAPTUS_PRUEBAS_VOLCADO") or "mariadb-dump"
     cliente = os.environ.get("KAPTUS_PRUEBAS_CLIENTE") or "mariadb"
+    # Como en el hosting: un ~/.my.cnf de otro usuario. Con `--defaults-extra-file` ese pisa al archivo indicado.
+    casa = tmp_path / "casa"
+    casa.mkdir()
+    (casa / ".my.cnf").write_text("[client]\nuser=otro_usuario\npassword=equivocada\n")
+    (casa / ".my.cnf").chmod(0o600)
+    monkeypatch.setenv("HOME", str(casa))
+    def ultimo_usuario(opcion):
+        r = subprocess.run([cliente, f"--{opcion}={opciones}", "--print-defaults"], capture_output=True, timeout=60)
+        return re.findall(r"--user=(\S+)", r.stdout.decode())[-1]
+    assert ultimo_usuario("defaults-extra-file") == "otro_usuario"   # la trampa está puesta de verdad
+    assert ultimo_usuario("defaults-file") == ajustes["USER"]
 
     _llenar(exportacion)
     tablas = {a: respaldo._tablas_en_la_base(a) for a in ("default", ALIAS)}

@@ -281,7 +281,7 @@ usa la pantalla); van en el volcado, y sin su `CREATE TABLE` el respaldo falla.
 se está probando). Se pega la llave y Enter; no se ve ni queda en el historial. Imprime solo una cuenta, ningún nombre:
 
 ```bash
-read -rs RCE_LLAVE_IDENTIDAD && export RCE_LLAVE_IDENTIDAD && .venv/bin/python manage.py shell -v0 -c "from rce.logica import repo; print('nombres que se abren:', sum(1 for h in ('CAMAS_ESTADO', 'ARCHIVO_PACIENTES') for f in repo.leer(h) if f['NOMBRE']))"; unset RCE_LLAVE_IDENTIDAD
+read -rs RCE_LLAVE_IDENTIDAD && export RCE_LLAVE_IDENTIDAD && .venv/bin/python manage.py shell -v0 -c "from rce.logica import repo; print('nombres que se abren:', sum(1 for h in ('CAMAS_ESTADO', 'ARCHIVO_PACIENTES') for f in repo.leer(h) if f.get('NOMBRE')))"; unset RCE_LLAVE_IDENTIDAD
 ```
 
 Un número mayor que 0 es lo correcto (0 solo si la base todavía no tiene pacientes). Si termina en `ErrorDeIdentidad`,

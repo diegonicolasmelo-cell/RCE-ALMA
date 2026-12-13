@@ -27,9 +27,12 @@ export interface Servicios {
   readonly local: boolean;
   /** Presente solo en los PC que entraron con el marcador de estacion. */
   readonly tokenEstacion: string | null;
+  /** La llave de estacion del servidor Django. Es otra: ninguna de las dos se manda al otro servidor. */
+  readonly tokenEstacionDjango: string | null;
 }
 
 export const CLAVE_TOKEN_ESTACION = "tokenEstacion";
+export const CLAVE_TOKEN_ESTACION_DJANGO = "tokenEstacionDjango";
 export const CLAVE_CONEXION = "conexion";
 export const CLAVE_DOTACION = "dotacion";
 /** La sesion de turno que entrega el login de Django (bloque 5 de la mudanza). */
@@ -51,7 +54,13 @@ async function crear(): Promise<Servicios> {
   // Llaves y conexion llegan en un enlace (#config?u=..&a=.. / #estacion?t=..), se guardan en
   // este navegador y se borran de la barra. No van en el codigo publicado.
   const h = parsearHash(window.location.hash);
-  if (h.token) await guardarMeta(db, CLAVE_TOKEN_ESTACION, h.token);
+  // La llave de estacion es de un servidor: el del enlace si trae direccion. Si trae solo la llave (`#estacion?t=..`) es
+  // del que este vigente, que se sabe despues de leer servidor.json. `a` sin `u` es el enlace del Apps Script.
+  const guardarLlaveEstacion = async (deDjango: boolean): Promise<void> => {
+    if (h.token) await guardarMeta(db, deDjango ? CLAVE_TOKEN_ESTACION_DJANGO : CLAVE_TOKEN_ESTACION, h.token);
+  };
+  const llaveSola = !gas && h.token !== null && !h.apiUrl && !h.appToken;
+  if (!llaveSola) await guardarLlaveEstacion(direccionPermitida(h.apiUrl, { permitirLocal }));
   const apiUrlEnlace = gs ? URL_APPS_SCRIPT : h.apiUrl;
   if (apiUrlEnlace && h.appToken) {
     const conexion: ConexionDispositivo = { apiUrl: apiUrlEnlace, appToken: h.appToken, ...(h.sinapseUrl ? { sinapseUrl: h.sinapseUrl } : {}) };
@@ -77,12 +86,24 @@ async function crear(): Promise<Servicios> {
   const sinEnlace = !gas && modoLocal(config) && import.meta.env.VITE_EXIGIR_CONFIG === "1" && !demoPedida();
   const local = gas ? gas.demo : !sinEnlace && modoLocal(config);
   if (gs && !local && !config.appToken) throw new Error(MENSAJE_SIN_CONFIGURAR);
-  const tokenEstacion = (await leerMeta<string>(db, CLAVE_TOKEN_ESTACION)) ?? null;
+  let tokenEstacion: string | null = null;
+  let tokenEstacionDjango: string | null = null;
+  const leerLlavesEstacion = async (): Promise<void> => {
+    tokenEstacion = (await leerMeta<string>(db, CLAVE_TOKEN_ESTACION)) ?? null;
+    tokenEstacionDjango = (await leerMeta<string>(db, CLAVE_TOKEN_ESTACION_DJANGO)) ?? null;
+  };
   const sesion = {
     sesionInicial: (await leerMeta<EstadoSesionServidor>(db, CLAVE_SESION_SERVIDOR)) ?? { emite: false, sesion: null },
-    alCambiarSesion: (e: EstadoSesionServidor): void => void guardarMeta(db, CLAVE_SESION_SERVIDOR, e),
+    alCambiarSesion: (e: EstadoSesionServidor): void => {
+      useConexionServidor.setState({ correoSesion: e.sesion?.correo ?? null });
+      void guardarMeta(db, CLAVE_SESION_SERVIDOR, e);
+    },
     alRechazarSesion: (): void => useConexionServidor.setState({ sesionRechazada: true })
   };
+
+  const conHttp = !local && !gs && (sinEnlace || (config.apiUrl !== null && config.appToken !== null));
+  if (llaveSola && !conHttp) await guardarLlaveEstacion(false);
+  await leerLlavesEstacion();
 
   let api: ClienteApi;
   if (local) api = crearApiLocal();
@@ -93,14 +114,20 @@ async function crear(): Promise<Servicios> {
     const http = crearApiHttp({
       url: () => direccionEfectiva(eleccionServidor, enlace),
       admiteSinLlave: (url) => direccionPermitida(url, { permitirLocal }),
-      appToken: sinEnlace ? null : config.appToken, stationToken: tokenEstacion, ...sesion
+      appToken: sinEnlace ? null : config.appToken, ...sesion,
+      stationToken: (url) => (direccionPermitida(url, { permitirLocal }) ? tokenEstacionDjango : tokenEstacion)
     });
     api = http;
-    await vigilarServidorJson(enlace, http);
-    if (useConexionServidor.getState().faltaEnlace || (sinEnlace && h.ruta === "estacion")) {
+    await vigilarServidorJson(enlace, http, llaveSola);
+    if (llaveSola) {
+      await guardarLlaveEstacion(useConexionServidor.getState().django);
+      await leerLlavesEstacion();
+    }
+    useConexionServidor.setState({ correoSesion: http.correoSesion() });
+    if (useConexionServidor.getState().faltaEnlace) {
       // Pantalla de conectar, igual que siempre. Si mientras tanto servidor.json pasa a Django, la app parte de nuevo.
       const dejar = useConexionServidor.subscribe((c) => {
-        if (c.faltaEnlace || parsearHash(window.location.hash).ruta === "estacion") return;
+        if (c.faltaEnlace) return;
         dejar();
         window.location.reload();
       });
@@ -118,7 +145,7 @@ async function crear(): Promise<Servicios> {
   if (local) await sembrarSiVacia(db, repo);
   // En produccion ningun nombre se guarda en el disco: se borran restos de versiones anteriores.
   else await db.identidades.clear();
-  return { db, api, sync, repo, config, local, tokenEstacion };
+  return { db, api, sync, repo, config, local, tokenEstacion, tokenEstacionDjango };
 }
 
 // ---------------------------------------------------------------------------
@@ -138,8 +165,9 @@ export function estadoServidor(): { readonly eleccion: EleccionServidor | null; 
  * Lee `servidor.json` ahora (espera a lo sumo 3 s para no frenar el arranque) y despues cada 10 minutos y al volver
  * a la app. Si el archivo no sirve, sigue la ultima direccion buena; si nunca hubo una, la del enlace. Un telefono sin
  * enlace ni una direccion guardada espera la lectura completa: de ella depende si entra o si hay que conectarlo.
+ * `esperar`: tambien, al abrir el enlace con solo la llave de estacion: la lectura dice de que servidor es.
  */
-async function vigilarServidorJson(enlace: string | null, api: ClienteApi): Promise<void> {
+async function vigilarServidorJson(enlace: string | null, api: ClienteApi, esperar: boolean): Promise<void> {
   const publicar = (): void => {
     const url = direccionEfectiva(eleccionServidor, enlace);
     useConexionServidor.setState({ django: url !== null && direccionPermitida(url, { permitirLocal }), faltaEnlace: url === null });
@@ -158,7 +186,7 @@ async function vigilarServidorJson(enlace: string | null, api: ClienteApi): Prom
     publicar();
   };
   const lectura = refrescar();
-  await (direccionEfectiva(eleccionServidor, enlace) === null ? lectura : Promise.race([lectura, new Promise((r) => setTimeout(r, 3000))]));
+  await (esperar || direccionEfectiva(eleccionServidor, enlace) === null ? lectura : Promise.race([lectura, new Promise((r) => setTimeout(r, 3000))]));
   if (typeof window === "undefined") return;
   window.setInterval(() => void refrescar(), CADA_SERVIDOR_MS);
   document.addEventListener("visibilitychange", () => {

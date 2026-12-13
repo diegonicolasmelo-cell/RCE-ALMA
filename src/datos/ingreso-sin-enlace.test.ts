@@ -316,4 +316,68 @@ describe("arranque de la app publicada según servidor.json", () => {
     expect(pedidos.at(-1)).toMatchObject({ url: GOOGLE, cuerpo: { token: LLAVE } });
     expect(pedidos.at(-1)?.cuerpo["sesion"]).toBeUndefined();
   });
+
+  describe("el PC de estación (#estacion)", () => {
+    const DE_GOOGLE = "llave-estacion-google";
+    const DE_DJANGO = "llave-estacion-django";
+    const llavesDeEstacion = (url: string): unknown[] => pedidos.filter((p) => p.url === url && p.cuerpo["recurso"] === "referencia").map((p) => p.cuerpo["token"]);
+
+    it("sin enlace y con Django: parte, para poder pedir correo y contraseña", async () => {
+      servidor = archivo("django");
+      const { s, conexion } = await arrancar("#estacion");
+      expect(s).toMatchObject({ local: false, tokenEstacion: null, tokenEstacionDjango: null });
+      expect(conexion()).toMatchObject({ django: true, correoSesion: null });
+      expect(pedidos).toEqual([]);
+    });
+
+    it("sin enlace y con «enlace»: pantalla de conectar, como siempre; al pasar a Django parte de nuevo", async () => {
+      expect((await arrancar("#estacion")).conectar).toBe(true);
+      servidor = archivo("django");
+      await releer();
+      expect(recargas).toBe(1);
+    });
+
+    it("`correoSesion` sigue a la sesión del servidor: al entrar, al salir y al cambiar de servidor", async () => {
+      servidor = archivo("django");
+      const { s, conexion } = await arrancar(ENLACE.replace("#config", "#estacion"));
+      if (typeof s === "string") throw new Error(s);
+      await s.api.login(KINE, "clave-inventada");
+      expect(conexion().correoSesion).toBe(KINE);
+      s.api.olvidarSesion();
+      expect(conexion().correoSesion).toBeNull();
+      await s.api.login(KINE, "clave-inventada");
+      servidor = archivo("enlace");
+      await releer();
+      expect(conexion().correoSesion).toBeNull();
+    });
+
+    it("la llave de estación de Google no viaja a Django, y la de Django no viaja a Google", async () => {
+      const { s } = await arrancar(`${ENLACE.replace("#config", "#estacion")}&t=${DE_GOOGLE}`);
+      if (typeof s === "string") throw new Error(s);
+      await s.api.leerReferencias();
+      expect(llavesDeEstacion(GOOGLE)).toEqual([DE_GOOGLE]);
+      servidor = archivo("django");
+      await releer();
+      expect(await s.api.leerReferencias()).toEqual({ ok: false, error: "SIN_TOKEN_ESTACION" });
+      expect(llavesDeEstacion(DIRECCION_DJANGO)).toEqual([]);
+
+      // Se abre el enlace de Django en el mismo PC: las dos quedan, cada una para su servidor.
+      vi.resetModules();
+      const otra = await arrancar(`#estacion?t=${DE_DJANGO}`);
+      if (typeof otra.s === "string") throw new Error(otra.s);
+      expect(otra.s).toMatchObject({ tokenEstacion: DE_GOOGLE, tokenEstacionDjango: DE_DJANGO });
+      await otra.s.api.leerReferencias();
+      expect(llavesDeEstacion(DIRECCION_DJANGO)).toEqual([DE_DJANGO]);
+      servidor = archivo("enlace");
+      await releer();
+      await otra.s.api.leerReferencias();
+      expect(llavesDeEstacion(GOOGLE)).toEqual([DE_GOOGLE, DE_GOOGLE]);
+    });
+
+    it("el enlace de Apps Script (`a` y `t`, sin `u`) abierto contra Django no guarda su llave como si fuera de Django", async () => {
+      servidor = archivo("django");
+      const { s } = await arrancar(`#estacion?a=${LLAVE}&t=${DE_GOOGLE}`);
+      expect(s).toMatchObject({ tokenEstacion: DE_GOOGLE, tokenEstacionDjango: null });
+    });
+  });
 });

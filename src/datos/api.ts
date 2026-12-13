@@ -298,7 +298,8 @@ export async function registrarLlavesPor(t: Transporte, huellas: HuellasLlaves):
 export interface ConfigRemota {
   /** La llave del enlace, o null en un telefono que entro sin enlace (solo Django): no se manda ninguna. */
   readonly appToken: string | null;
-  readonly stationToken: string | null;
+  /** La llave de estacion, o cual corresponde a esa direccion: la de Google no va a Django ni al reves. */
+  readonly stationToken: string | null | ((destino: string | null) => string | null);
   /** La sesion guardada en el equipo al arrancar. */
   readonly sesionInicial?: EstadoSesionServidor;
   /** Se llama cada vez que cambia la sesion, para guardarla en el equipo. */
@@ -333,6 +334,7 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     const s = estado.sesion;
     return s && Date.parse(s.vence) > reloj() && (s.url === undefined || s.url === destino()) ? s : null;
   };
+  const llaveEstacion = (): string | null => (typeof cfg.stationToken === "function" ? cfg.stationToken(destino()) : cfg.stationToken);
   const tokenVigente = (): string | undefined => sesionAqui()?.token;
   const conSesion = <T extends Obj>(x: T): T => {
     const sesion = tokenVigente();
@@ -575,8 +577,9 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     },
 
     async leerReferencias() {
-      if (!cfg.stationToken) return { ok: false, error: "SIN_TOKEN_ESTACION" };
-      const r = await get({ recurso: "referencia", token: cfg.stationToken });
+      const estacion = llaveEstacion();
+      if (!estacion) return { ok: false, error: "SIN_TOKEN_ESTACION" };
+      const r = await get({ recurso: "referencia", token: estacion });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       const filas = Array.isArray(r["referencias"]) ? (r["referencias"] as Obj[]) : [];
       const referencias = filas
@@ -590,14 +593,16 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     },
 
     async guardarReferencias(referencias) {
-      if (!cfg.stationToken) return { ok: false, error: "SIN_TOKEN_ESTACION" };
-      const r = await post({ token: cfg.stationToken, accion: "guardarReferencia", referencias });
+      const estacion = llaveEstacion();
+      if (!estacion) return { ok: false, error: "SIN_TOKEN_ESTACION" };
+      const r = await post({ token: estacion, accion: "guardarReferencia", referencias });
       return r["ok"] === true ? { ok: true } : { ok: false, error: errorDe(r) };
     },
 
     async purgarReferencias(episodioIds) {
-      if (!cfg.stationToken) return { ok: false, error: "SIN_TOKEN_ESTACION" };
-      const r = await post({ token: cfg.stationToken, accion: "purgarReferencia", episodioIds });
+      const estacion = llaveEstacion();
+      if (!estacion) return { ok: false, error: "SIN_TOKEN_ESTACION" };
+      const r = await post({ token: estacion, accion: "purgarReferencia", episodioIds });
       return r["ok"] === true ? { ok: true } : { ok: false, error: errorDe(r) };
     }
   };

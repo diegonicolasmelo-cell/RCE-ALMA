@@ -36,13 +36,15 @@ export function sesionVigente(s: SesionGuardada | undefined, ahora = Date.now())
 /**
  * `renovar`: el correo de quien tiene la app abierta cuando el servidor rechaza su sesión. El ingreso se muestra encima
  * y, si entra la misma persona, sigue donde estaba.
+ * `pc`: el PC de estación, que es de todos: no ofrece la huella (la del equipo no dice quién es) y, al cambiar el turno,
+ * no deja escrito el correo de quien estaba.
  */
-export function Login({ renovar = null }: { readonly renovar?: string | null }) {
+export function Login({ renovar = null, pc = false }: { readonly renovar?: string | null; readonly pc?: boolean }) {
   useColorBarras(AZUL_MARINO);
   const { api, db, local } = useServicios();
   const setSesion = useApp((s) => s.setSesion);
   const django = useConexionServidor((c) => c.django);
-  const [rut, setRut] = useState(renovar ?? "");
+  const [rut, setRut] = useState((!pc && renovar) || "");
   const [pin, setPin] = useState("");
   const [nuevoPin, setNuevoPin] = useState("");
   const [fase, setFase] = useState<"ingreso" | "definir" | "primera" | "huella">("ingreso");
@@ -53,12 +55,13 @@ export function Login({ renovar = null }: { readonly renovar?: string | null }) 
   const [porActivar, setPorActivar] = useState<Profesional | null>(null);
 
   useEffect(() => {
+    if (pc) return;
     void (async () => {
       const disponible = await huellaDisponible();
       setConHuella(disponible);
       if (disponible) setHuellas((await leerHuellas(db)).filter((h) => buscarProfesional(h.correo)));
     })();
-  }, [db]);
+  }, [db, pc]);
 
   /** Abre la sesion de esta persona (despues de la contrasena o de la huella). */
   const abrirSesion = async (prof: Profesional): Promise<void> => {
@@ -254,7 +257,7 @@ export function Login({ renovar = null }: { readonly renovar?: string | null }) 
         <span className="ico"><UserRound size={28} aria-hidden /></span>
         <div>
           <h1>Acceso al sistema</h1>
-          <p>{renovar ? "Tu sesión terminó: vuelve a entrar para seguir. Lo que anotaste sigue guardado." : "Ingresa con tu usuario y contraseña"}</p>
+          <p>{renovar && pc ? "La sesión de este PC terminó: entra con tu usuario para seguir. Lo que estaba abierto sigue ahí." : renovar ? "Tu sesión terminó: vuelve a entrar para seguir. Lo que anotaste sigue guardado." : "Ingresa con tu usuario y contraseña"}</p>
         </div>
       </div>
 

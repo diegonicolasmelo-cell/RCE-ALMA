@@ -2226,12 +2226,30 @@ También puede agotar el tope por correo (10 fallos en 15 min) desde cualquier r
 porque el hospital sale por una sola IP. Es un contador aparte del de `/rce/ingreso`, que sigue en 20; ninguno gasta el del
 otro. El bloqueo al 5.º fallo y los 10 por correo son por cuenta y valen para las dos puertas.
 
-**Falta resolver ANTES de encenderlo: el PC de estación** (`#estacion`, pantalla «Kaptus · Administración») no tiene ingreso, y lee
-sin sesión. Si habla con Django con el modo encendido, deja de recibir los episodios, controles, eventos, APK, borrados y
-estadías unidas, y la dotación: el respaldo de las hojas APK en ese PC se queda con lo que tenía, y lo que tenga en cola no
-sube. Siguen funcionando los nombres cifrados (`?recurso=referencia`), la clave de la unidad, las llaves y el enlace. El arreglo
-más chico es de la app: mostrar ahí el mismo ingreso del celular (`src/app/App.tsx` lo omite en la ruta de estación). No está
-hecho.
+**El PC de estación** (`#estacion`, pantalla «Kaptus · Administración») — **resuelto**, solo en la app (`src/estacion/PuertaEstacion.tsx`,
+e2e `estacion-con-sesion.cjs`). Contra Django pide correo y contraseña con el mismo ingreso del celular; con el Apps Script
+(enlace o `google.script.run`) es la pantalla de siempre, sin ingreso y con los mismos pedidos.
+- Sin sesión no muestra nada de la estación ni recibe ni sube. Al entrar corre un ciclo enseguida y sin esperar reintentos:
+  llegan episodios, controles, eventos, APK, borrados, estadías unidas y dotación, sube la cola y se pone al día el respaldo.
+- **La sesión vence a las 09:00 y a las 21:00, y desde ahí el PC no recibe APK nuevas hasta que alguien entre.** El respaldo
+  depende de que una persona entre en ese PC en cada turno. El ingreso aparece encima; lo abierto y la cola se conservan aunque
+  entre otra persona, y la estación no queda a la vista. Sin señal no se expulsa a nadie.
+- «Cerrar sesión o cambiar de persona», arriba: borra también la sesión del servidor guardada en ese PC. Lo que firmó otra
+  persona espera en la cola y se avisa. La huella no se ofrece ahí: la del PC no dice quién es.
+- Los cambios que hace el propio PC (la constancia `apkArchivada`) suben a nombre de quien tiene la sesión. Con un médico o
+  Supervisión en el PC, recibe y guarda las hojas, pero esa constancia espera a un kinesiólogo.
+- **La llave de estación sigue haciendo falta**, además de la sesión, para los nombres cifrados y por eso para el respaldo
+  (la hoja lleva el RUN). Cada servidor tiene la suya: la de Google queda en `tokenEstacion` y la de Django en `tokenEstacionDjango`,
+  y ninguna se manda al otro. Tras el corte cada PC abre una vez `…/app/#estacion?t=<llave>`.
+- **Un PC nuevo, sin esa llave:** entra con correo y contraseña, recibe y sube, pero no ve nombres ni guarda las hojas APK, y la
+  pantalla lo dice. No puede crear la llave (`registrarLlaves` está cerrado): la trae el enlace de Coordinación o el de otro PC.
+- **El PC abierto en la dirección de Apps Script (`script.google.com/…/exec#estacion`) no lee `servidor.json`:** sigue con Google
+  después del corte. Hay que cambiarlo a `…/app/#estacion` (`despliegue/GUION.md`, «El PC de estación el día del corte»).
+
+**Hallazgo aparte, sin tocar (viene de antes): el respaldo APK no alcanza a los pacientes nuevos.** La hoja solo se escribe si el
+episodio tiene su identidad cifrada (`MOVIL_REFERENCIA`), y hoy ninguna pantalla de la app la crea: `cifrarIdentidad`
+(`src/core/referencias.ts`) no se llama desde ninguna parte, desde que el nombre y el RUT van directo al RCE. Solo se respaldan
+los episodios que ya la tenían. Hay que decidir de dónde sale el RUN de la hoja, o si el respaldo se retira.
 
 **Hallazgo aparte, sin tocar (viene de antes, también con el Apps Script):** `src/datos/sync.ts` busca el episodio de un alta por
 `registroId` (`<id>#<versión>`) y no lo encuentra, así que el `EGRESO` de la cola nunca sale hacia el RCE; solo va el aviso directo
@@ -2258,7 +2276,9 @@ pese a un `OCUPADO_REINTENTAR`; un `servidor.json` con otro dominio que se ignor
 
 `npm run e2e:django` corre después `e2e/ingreso-sin-enlace.cjs` (`MOVIL_SIN_LLAVE=1`, `MOVIL_EXIGIR_SESION` apagado): conectar
 → ingreso → «Es mi primera vez» con un PIN temporal de verdad → sesión cerrada por el servidor con un ingreso a medio
-escribir → vuelta a «enlace» → un teléfono enlazado con una llave que Django no conoce.
+escribir → vuelta a «enlace» → un teléfono enlazado con una llave que Django no conoce. Y al final `e2e/estacion-con-sesion.cjs`:
+PC de estación y celular a la vez (ingreso y APK del celular → carpeta del PC → constancia de vuelta en el celular), sesión
+cerrada y vencida, cambio de persona, y un PC conectado a Apps Script que pasa a Django y vuelve.
 
 ### Decisiones tomadas sin preguntar (bloque 5)
 1. `servidor.json` elige **una** dirección (`usar`); no hay cambio automático a otra si la elegida no responde (dos
@@ -2283,7 +2303,7 @@ escribir → vuelta a «enlace» → un teléfono enlazado con una llave que Dja
   pesan con la sesión exigida): (1) **resuelto** (van por POST): en los GET la sesión viaja en la URL y el access log del hosting la guarda:
   aceptarla por cabecera o POST también en lecturas, o quitar la consulta del log de `/movil/exec`; (2) «Salir» en
   `src/celular/Celular.tsx` solo hace `setSesion(null)`: debe llamar `api.olvidarSesion()` para que el token de una
-  persona no siga en el teléfono compartido; (3) mientras esté apagado, «contraseña una vez por turno» lo hace solo
+  persona no siga en el teléfono compartido (en el PC de estación, **resuelto**; en el celular sigue pendiente); (3) mientras esté apagado, «contraseña una vez por turno» lo hace solo
   el cliente. Menor: el tope de 4 KB de `servidor.json` se aplica después de descargarlo.
 
 ## Pulse: retirado (bloque 3 de la etapa 4)

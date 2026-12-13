@@ -1196,8 +1196,9 @@ y apagado.** El orden importa: primero el servidor acepta entrar sin llave, desp
 
 ### Antes del corte
 
-1. Decidir el PC de estación («Falta resolver ANTES de encenderlo» del LEEME): si se sigue usando, la app tiene que pedirle
-   ingreso; si no, se avisa que su respaldo de hojas APK se queda detenido.
+1. PC de estación: **resuelto**, la app le pide ingreso (LEEME, «Ingreso sin enlace»). Antes del corte, saber cuántos PC lo
+   usan, cuál guarda las hojas APK y con qué dirección abre cada uno (`script.google.com/…`, GitHub Pages o `/app/`), y tener en
+   el `.env` la huella de su llave (abajo, «El PC de estación el día del corte»).
 2. La app con «Es mi primera vez» ya publicada (GitHub Pages y `/app/`), con `"usar": "enlace"`, y los teléfonos con esa
    versión: una app vieja sin enlace no sabe entrar.
 3. En el `.env`: `MOVIL_PIMIENTA` cargada y `MOVIL_PRIMER_PIN` vacío o `temporal` — Manuel. Con `libre`, o sin pimienta, el
@@ -1233,6 +1234,40 @@ Después de abrir las escrituras (paso 6 de «Encenderlo» del espejo) y **antes
 6. El primer día, mirar `login_bloqueado`, `login_fallido` y `pin_fallido` en `MOVIL_AUDITORIA`. Todo el hospital sale por una
    IP: 300 errores entre todos en 15 minutos frenan a todos hasta que pase la ventana. A quien quedó bloqueado, un PIN
    temporal nuevo lo desbloquea.
+
+### El PC de estación el día del corte
+
+**Antes** (Manuel): la llave de estación de Django es nueva, no la de Google. Se crea en el Mac, se guarda fuera del repo y del
+chat, y en el `.env` va solo su huella, `MOVIL_LLAVE_ESTACION_HASH`:
+
+```bash
+L=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '='); printf '%s' "$L" | pbcopy; printf '%s' "$L" | shasum -a 256 | cut -d' ' -f1; unset L
+```
+
+Imprime la huella (va en el `.env`) y deja la llave en el portapapeles (va en un gestor de contraseñas). Reiniciar.
+
+**Con el Apps Script todavía abierto a escrituras** (antes de `soloLecturaEncender()` y del traslado final), en cada PC: «Sincronizar ahora»
+hasta que diga «0 por subir».
+
+**Después del paso 4**, en cada PC, con Chrome o Edge:
+
+1. Abrir `https://kaptus.kaironda.com/app/#estacion?t=<llave de estación>` (escrito en el PC, no por un grupo). La llave desaparece
+   de la barra. **Aunque el PC ya usara otra dirección:** la de `script.google.com` sigue con Google después del corte, y la de
+   GitHub Pages sirve igual, pero con la llave nueva en su propio enlace.
+2. «Acceso al sistema»: una persona de la dotación entra con su correo y su contraseña.
+3. Si la dirección es nueva para ese PC, parte de cero: «Contraseña de la unidad» (la misma de siempre, **sin** marcar «Es el
+   primer PC») y, en el PC del respaldo, «Elegir carpeta» con la **misma** carpeta. Si ahí dice que todavía no hay una
+   contraseña, la referencia no llegó en el traslado: no crear otra, avisar.
+4. Comprobar: «Este equipo» dice «Conectado al servidor de Kaptus» y «Con llave de estación»; «Sincronización», «0 por subir» y sin
+   aviso rojo; un registro hecho en un celular llega al minuto.
+5. Cambiar el acceso directo del escritorio a `https://kaptus.kaironda.com/app/#estacion` y cerrar la pestaña antigua.
+
+**Todos los días:** la sesión vence a las 09:00 y a las 21:00. En el PC del respaldo alguien entra en cada turno; si nadie entra,
+las hojas APK de ese turno no se guardan hasta que entre alguien, y ahí se ponen al día solas. Al irse, «Cerrar sesión o cambiar
+de persona».
+
+**Vuelta atrás:** el PC que tenía enlace de Google vuelve solo, sin ingreso, al revertirse `servidor.json`. Uno que nació con Django
+muestra «Falta conectar este celular a la unidad»: se usa la dirección de `script.google.com` con su enlace de antes.
 
 ### Volver atrás
 

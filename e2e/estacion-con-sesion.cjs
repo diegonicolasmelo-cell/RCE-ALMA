@@ -255,6 +255,10 @@ async function principal() {
         if (html) out.push({ nombre: e.name, html });
       }
       return out;
+    }).catch((e) => {
+      // La app borró un archivo mientras se recorría la carpeta: se mira de nuevo.
+      if (String(e.message).includes("NotFoundError")) return [];
+      throw e;
     });
 
     /** Las firmas de la hoja terminada que este PC tiene anotada, o null. Es solo de este PC: no se sube. */

@@ -254,8 +254,7 @@ def _comprobar_volcado(ruta: Path, motor: str) -> None:
 
 
 def _tablas_en_la_base(alias: str) -> "set[str]":
-    with connections[alias].cursor() as cursor:
-        return set(connections[alias].introspection.table_names(cursor))
+    return set(connections[alias].introspection.table_names())
 
 
 def _comprobar_tablas(ruta: Path, base: Base) -> None:

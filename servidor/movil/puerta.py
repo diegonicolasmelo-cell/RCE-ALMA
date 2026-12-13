@@ -86,13 +86,17 @@ DIFERENCIAS = (
     "(MOVIL_LIMITE_FALLOS_ORIGEN, 300 en 15 minutos), aparte del de la pantalla del RCE.",
     "El PIN temporal es de 8 dígitos (en Diego, 6) y emitirlo borra el bloqueo y los fallos de esa persona, incluido el "
     "tope por correo: rige también con MOVIL_SIN_LLAVE y MOVIL_EXIGIR_SESION apagados.",
+    "Con la sesión exigida, `cerrarSesion` borra la sesión que se presenta, y solo esa, y `leerReferencia` entrega por "
+    "POST, con la llave de estación, lo mismo que `?recurso=referencia`, para que esa llave no quede en la URL; sin el "
+    "ajuste ninguna hace nada: ACCION_DESCONOCIDA, o TOKEN_INVALIDO si `leerReferencia` llega con la llave de la app.",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")
 
-_IDENTIDAD = ("guardarReferencia", "purgarReferencia")
+_IDENTIDAD = ("guardarReferencia", "purgarReferencia", "leerReferencia")
 _SIN_SESION = ("login", "definirPin")
-_LECTURAS_POST = ("leer", "dotacion")
+# Acciones que Diego no tiene: solo existen con la sesión exigida.
+_SOLO_CON_SESION_EXIGIDA = ("leer", "dotacion", "leerReferencia", "cerrarSesion")
 PUERTA_CERRADA = {"ok": False, "error": "PUERTA_CERRADA"}
 TOKEN_INVALIDO = {"ok": False, "error": "TOKEN_INVALIDO"}
 REGISTRO_CERRADO = {"ok": False, "error": "REGISTRO_CERRADO"}
@@ -114,13 +118,15 @@ def _acciones() -> dict:
     return {
         "guardarReferencia": lambda c, a, o: registros.guardar_referencia(c.get("referencias"), a),
         "purgarReferencia": lambda c, a, o: registros.purgar_referencia(c.get("episodioIds"), a),
+        "leerReferencia": lambda c, a, o: {"ok": True, "referencias": registros.leer_referencias()},
         "login": ingreso.login,
+        "cerrarSesion": lambda c, a, o: ingreso.cerrar_sesion(c),
         "definirPin": ingreso.definir_pin,
         "entradaHuella": avisos.entrada_huella,
         "errorCelular": avisos.error_celular,
         "registrarEstacion": lambda c, a, o: dict(REGISTRO_CERRADO),
         "sincronizar": lambda c, a, o: registros.sincronizar(c, a),
-        # Las lecturas de los GET, para que la sesión no viaje en la URL; solo con la sesión exigida (_LECTURAS_POST).
+        # Las lecturas de los GET, para que la sesión no viaje en la URL; solo con la sesión exigida (_SOLO_CON_SESION_EXIGIDA).
         "leer": lambda c, a, o: registros.leer(js.o(c.get("desde"), ""), a),
         "dotacion": lambda c, a, o: {"ok": True, "dotacion": dotacion.leer_dotacion()},
         "historias": lambda c, a, o: _con_registro("historias", c, a, o,
@@ -185,7 +191,7 @@ def procesar_post(cuerpo, ahora: datetime, origen: str = "") -> dict:
     if not (llaves.de_estacion(token) if identidad else llaves.atiende_app(token)):
         return dict(TOKEN_INVALIDO)
     hacer = _acciones().get(accion) if isinstance(accion, str) else None
-    if hacer is None or (accion in _LECTURAS_POST and not ingreso.sesion_exigida()):
+    if hacer is None or (accion in _SOLO_CON_SESION_EXIGIDA and not ingreso.sesion_exigida()):
         return {"ok": False, "error": "ACCION_DESCONOCIDA"}
     cortada = solo_lectura.corta_movil(accion)   # interruptor de solo lectura (bloque 4a; diseño 7.1, paso 2)
     if cortada:

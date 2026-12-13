@@ -21,7 +21,7 @@ NO_DEFINE = {"ok": False, "error": "PIN_ACTUAL_INCORRECTO"}
 CLAVE = "clave-inventada-1"
 NADIE = "nadie@inventado.test"
 
-DE_ESTACION = ("guardarReferencia", "purgarReferencia")
+DE_ESTACION = ("guardarReferencia", "purgarReferencia", "leerReferencia")
 SIN_SESION = ("login", "definirPin")
 CERRADAS = ("registrarLlaves",)   # responde REGISTRO_CERRADO siempre, con o sin llave
 CON_SESION = [a for a in puerta.ACCIONES if a not in DE_ESTACION + SIN_SESION + CERRADAS]
@@ -429,6 +429,37 @@ def test_las_lecturas_van_por_post_con_la_sesion_exigida(pedir, leer, dotacion, 
     settings.MOVIL_SIN_LLAVE = False   # apagado: la respuesta de siempre
     for accion in ("leer", "dotacion"):
         assert pedir({"accion": accion}) == {"ok": False, "error": "ACCION_DESCONOCIDA"}
+
+
+@con_bases
+def test_los_nombres_cifrados_se_leen_por_post_con_la_llave_de_estacion(pedir, leer, dotacion, sin_llave, settings):
+    """Por GET la llave de estación queda en la URL (y en el registro de accesos del hosting)."""
+    fila = {"episodioId": "ep-inventado", "registradoEn": "2026-12-12T10:00:00.000Z", "dato": "v1.aaaa.bbbb"}
+    assert pedir({"accion": "guardarReferencia", "referencias": [fila]}, token=LLAVE_ESTACION)["ok"] is True
+    r = pedir({"accion": "leerReferencia"}, token=LLAVE_ESTACION)
+    assert r == leer(token=LLAVE_ESTACION, recurso="referencia") and len(r["referencias"]) == 1
+    settings.RCE_SOLO_LECTURA = True   # es una lectura: sigue durante el corte
+    assert pedir({"accion": "leerReferencia"}, token=LLAVE_ESTACION) == r
+    settings.MOVIL_SIN_LLAVE = False   # apagado: la respuesta de siempre
+    assert pedir({"accion": "leerReferencia"}, token=LLAVE_ESTACION) == {"ok": False, "error": "ACCION_DESCONOCIDA"}
+
+
+@con_bases
+def test_cerrar_sesion_cierra_solo_la_que_se_presenta(pedir, dotacion, sin_llave, settings):
+    _enrolar(pedir)
+    _enrolar(pedir, correo=KINE2)
+    pc, celular, otra = _login(pedir)["sesion"], _login(pedir)["sesion"], _login(pedir, correo=KINE2)["sesion"]
+    pantalla, _ = ingreso.abrir_sesion(KINE, AHORA, pantalla=True)
+    settings.RCE_SOLO_LECTURA = True   # salir se puede también durante el corte
+    assert pedir({"accion": "cerrarSesion", "sesion": pc}, token=None) == {"ok": True}
+    assert pedir({"accion": "inventario", "sesion": pc}, token=None) == SESION
+    assert pedir({"accion": "cerrarSesion", "sesion": pc}, token=None) == SESION
+    assert pedir({"accion": "cerrarSesion", "sesion": pantalla}, token=None) == SESION
+    for viva in (celular, otra):
+        assert pedir({"accion": "inventario", "sesion": viva}, token=None)["ok"] is True
+    assert Sesion.objects.filter(pantalla=True).count() == 1
+    settings.MOVIL_SIN_LLAVE = False   # apagado: la respuesta de siempre
+    assert pedir({"accion": "cerrarSesion", "sesion": celular}) == {"ok": False, "error": "ACCION_DESCONOCIDA"}
 
 
 # --- Tercera revisión del PR #115 ----------------------------------------------------------------------------------

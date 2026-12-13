@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Logo } from "../app/Logo";
-import { useServicios } from "../app/contexto";
+import { useLlaveEstacion, useServicios } from "../app/contexto";
 import { descifrarIdentidad, huellaPersona, soloEpisodios } from "@core/index";
 import { useArchivoApkLocal } from "./apkDocumento";
 import { useClaveUnidad } from "./claveUnidad";
@@ -14,7 +14,8 @@ import { Estado } from "./Estado";
  * cada minuto, solo en memoria. Sin la clave, no se ve ningun nombre.
  */
 function useIdentidades(): void {
-  const { api, db, local, repo, tokenEstacion } = useServicios();
+  const { api, db, local, repo } = useServicios();
+  const tokenEstacion = useLlaveEstacion();
   const clave = useClaveUnidad();
   useEffect(() => {
     // En modo local la tabla ya esta sembrada y la API local no guarda nada: no se pisa.
@@ -46,7 +47,7 @@ function useIdentidades(): void {
  * la clave de la unidad y el respaldo de las hojas APK en este PC. El tablero, la entrega, la evolución
  * para ALMA, las cifras, el REM y los archivados viven en el RCE; el médico tiene su propia vista.
  */
-export function Estacion() {
+export function Estacion({ quien, onSalir }: { /** Contra Django: quién tiene la sesión, y cómo salir. */ readonly quien?: string; readonly onSalir?: () => void } = {}) {
   const { local } = useServicios();
   const datos = useDatosUnidad();
   useIdentidades();
@@ -60,6 +61,12 @@ export function Estacion() {
           <h1 style={{ display: "flex", alignItems: "center", gap: 8 }}><Logo tam={28} variante="estacion" />Kaptus · Administración</h1>
           <small>Llaves de la unidad, enlace para los celulares, clave y respaldo de las hojas APK. El trabajo clínico vive en el RCE y en el celular.</small>
         </div>
+        {onSalir && (
+          <span className="row" role="group" aria-label="Sesión">
+            <span className="small">Sesión de <b>{quien}</b></span>
+            <button type="button" className="btn sm" onClick={onSalir}>Cerrar sesión o cambiar de persona</button>
+          </span>
+        )}
         {local && (
           <span className="row">
             <span className="demo-tag">Demostración · datos inventados</span>

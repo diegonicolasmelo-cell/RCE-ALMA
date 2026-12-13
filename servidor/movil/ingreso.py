@@ -187,6 +187,12 @@ def cerrar_sesiones(correo: str) -> None:
     Sesion.objects.filter(correo=correo).delete()
 
 
+def cerrar_sesion(cuerpo: dict) -> dict:
+    """«Cerrar sesión» en el equipo: borra solo la sesión que se presenta (`revisar_sesion` ya comprobó que vale)."""
+    Sesion.objects.filter(huella=_huella(cuerpo["sesion"]), pantalla=False).delete()
+    return {"ok": True}
+
+
 # ---------------------------------------------------------------------------
 # Bloqueo
 # ---------------------------------------------------------------------------

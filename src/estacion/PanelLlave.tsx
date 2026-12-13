@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { useServicios } from "../app/contexto";
+import { useLlaveEstacion, useServicios } from "../app/contexto";
+import { useConexionServidor } from "../datos/conexionServidor";
 import { useApp } from "../app/store";
 import { guardarMeta, leerMeta } from "../datos/db";
 import type { ConexionDispositivo } from "../datos/config";
@@ -44,11 +45,48 @@ export function limpiarUrlExec(texto: string): { url: string | null; motivo: str
 /** Enlace para otro PC de la estacion: se agrega al final de la direccion /exec. */
 export const enlacePc = (app: string, estacion: string): string => `#estacion?a=${encodeURIComponent(app)}&t=${encodeURIComponent(estacion)}`;
 
+/** Contra Django, el enlace para otro PC lleva la dirección (de qué servidor es la llave) y la llave de estación. */
+export const enlacePcDjango = (pagina: string, servidor: string, estacion: string): string =>
+  `${pagina.replace(/[?#].*$/, "")}#estacion?u=${encodeURIComponent(servidor)}&t=${encodeURIComponent(estacion)}`;
+
+/** Contra Django las llaves no se crean aquí (van en el servidor): solo se reparte la de estación a los otros PC. */
+function LlaveDjango() {
+  const { api } = useServicios();
+  const estacion = useLlaveEstacion();
+  const avisar = useApp((s) => s.avisar);
+  return (
+    <div className="card stack" aria-label="Llaves de la unidad">
+      <h2>Llaves de la unidad</h2>
+      <p className="small muted" style={{ margin: 0 }}>
+        Los celulares ya no necesitan enlace ni llave: cada persona entra con su correo y su contraseña. La <b>llave de estación</b> sigue siendo solo de los PC: con ella se leen los nombres y RUT cifrados, que hacen falta para la copia de las hojas APK. No se crea aquí: la entrega Coordinación.
+      </p>
+      {estacion ? (
+        <div className="stack">
+          <h3 style={{ margin: 0 }}>Otro PC de la estación</h3>
+          <p className="small" style={{ margin: 0 }}>Abre este enlace una vez en el otro PC, nunca en un celular. Igual pedirá correo y contraseña.</p>
+          <div className="row">
+            <button type="button" className="btn sm" onClick={() => void copiarTexto(enlacePcDjango(window.location.href, api.destino() ?? "", estacion)).then((ok) => avisar(ok ? "Enlace copiado. Ábrelo solo en los PC de la estación, nunca en un celular." : "No se pudo copiar."))}>Copiar enlace para otro PC</button>
+          </div>
+        </div>
+      ) : (
+        <Aviso tipo="warn" pequeno>
+          Este PC no tiene la llave de estación de este servidor. Pide a Coordinación el enlace para PC, o cópialo desde un PC que ya la tenga («Copiar enlace para otro PC»), y ábrelo una vez aquí. Un enlace antiguo (de Apps Script) no sirve.
+        </Aviso>
+      )}
+    </div>
+  );
+}
+
+export function PanelLlave() {
+  const django = useConexionServidor((c) => c.django);
+  return django ? <LlaveDjango /> : <PanelLlaveApps />;
+}
+
 /**
  * Llaves de la unidad. Las crea ESTE PC y a Google viajan solo sus huellas: si se pierden en
  * todos los equipos no se recuperan, se crean nuevas y se reconectan los equipos.
  */
-export function PanelLlave() {
+function PanelLlaveApps() {
   const { api, db, local, tokenEstacion, config } = useServicios();
   const avisar = useApp((s) => s.avisar);
   const [estacion, setEstacion] = useState<string | null>(tokenEstacion);

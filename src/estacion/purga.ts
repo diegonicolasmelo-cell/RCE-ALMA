@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { purgaDeIdentidadLista } from "@core/index";
 import type { Episodio, ValidacionApk } from "@core/index";
-import { useServicios } from "../app/contexto";
+import { useLlaveEstacion, useServicios } from "../app/contexto";
 import { useIdentidadesEnMemoria } from "./identidades";
 import type { BaseLocal } from "../datos/db";
 import type { ClienteApi } from "../datos/api";
@@ -23,7 +23,8 @@ export async function borrarIdentidad(api: ClienteApi, db: BaseLocal, episodioId
  * PC de respaldo, se borra la identidad de los episodios dados de alta.
  */
 export function usePurgasPendientes(pendientes: readonly Episodio[], apks: ReadonlyMap<string, readonly ValidacionApk[]>): void {
-  const { api, db, local, tokenEstacion } = useServicios();
+  const { api, db, local } = useServicios();
+  const tokenEstacion = useLlaveEstacion();
   useEffect(() => {
     if (local || !tokenEstacion) return;
     void (async () => {

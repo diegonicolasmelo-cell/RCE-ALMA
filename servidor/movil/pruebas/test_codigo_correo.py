@@ -406,6 +406,16 @@ def test_vencido_reusado_y_reemitido_no_sirven(pedir, dotacion, encendido):
 
 
 @con_bases
+def test_si_el_segundo_no_sale_el_primero_tampoco_revive(pedir, dotacion, encendido):
+    clave = _recibir(pedir, encendido)
+    encendido.error = {KINE: smtplib.SMTPServerDisconnected("se cayó")}
+    _pedir(pedir, ahora=AHORA + timedelta(minutes=2))
+    for minuto in (2, 3, 4):
+        codigo.despachar(AHORA + timedelta(minutes=minuto))
+    assert _usar(pedir, clave, ahora=AHORA + timedelta(minutes=5)) == NO
+
+
+@con_bases
 def test_el_codigo_es_de_una_persona(pedir, dotacion, encendido):
     clave = _recibir(pedir, encendido)
     assert _usar(pedir, clave, para=KINE2) == NO
@@ -436,7 +446,8 @@ def test_usar_responde_y_cuesta_lo_mismo_exista_o_no(pedir, dotacion, encendido,
         for nombre in ("check_password", "make_password"):
             if hasattr(modulo, nombre):
                 original = getattr(modulo, nombre)
-                monkeypatch.setattr(modulo, nombre, lambda *a, _o=original, **k: cuenta.append(1) or _o(*a, **k))
+                monkeypatch.setattr(modulo, nombre, lambda *a, _o=original, _n=nombre, **k: cuenta.append(
+                    _n == "make_password" or a[1].startswith("md5$")) or _o(*a, **k))   # verifica un hash de verdad
     vistos = {}
     for para in (KINE, KINE2, NADIE, "vencida@inventado.test", "usada@inventado.test"):
         vistos[para] = []
@@ -444,7 +455,7 @@ def test_usar_responde_y_cuesta_lo_mismo_exista_o_no(pedir, dotacion, encendido,
             del cuenta[:]
             with CaptureQueriesContext(connection) as a, CaptureQueriesContext(connections[ALIAS]) as b:
                 r = _usar(pedir, _otro(clave), para=para)
-            vistos[para].append((r, len(cuenta), len(a), len(b)))
+            vistos[para].append((r, sum(cuenta), len(a), len(b)))
     assert vistos[KINE][0][:2] == (NO, 2)
     assert all(v == vistos[KINE] for v in vistos.values()), vistos
     assert all(u in (KINE, KINE2, "vencida@inventado.test", "usada@inventado.test", "") for u, _, _ in auditoria())

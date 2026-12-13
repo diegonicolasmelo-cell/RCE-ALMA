@@ -217,7 +217,8 @@ def _con_tokens(v, anteriores: list):
 def secretos_por_forma(r):
     """Regla tokens_de_coordinacion, del lado Django."""
     texto = json.dumps(r, ensure_ascii=False)
-    texto = re.sub(r'"pinTemporal": "\d{6}"', '"pinTemporal": "«pin»"', texto)
+    # En Django son 8 dígitos (diferencia 35 de la puerta del celular); el oráculo enmascara los 6 de Diego.
+    texto = re.sub(r'"pinTemporal": "\d{8}"', '"pinTemporal": "«pin»"', texto)
     texto = re.sub(r'"temporal": "[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}"', '"temporal": "«clave»"', texto)
     texto = re.sub(r'"ID_EVENTO": "(anul|corr)[0-9a-z]+"', r'"ID_EVENTO": "\1«az»"', texto)
     return json.loads(texto)

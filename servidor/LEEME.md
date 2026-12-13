@@ -941,7 +941,7 @@ Decisiones tomadas sin preguntar (2b):
    `recuperaCorreo:false`, aunque CONFIG COORD_RECUPERA_CORREO esté en TRUE (escenario 2b/02_claves).
 5. **COORD_PIN_RESTABLECER restablece el PIN del celular** (`movil.ingreso.emitir_pin_temporal`, dotación unificada,
    6.5): el EMAIL de la firma tiene que estar en MOVIL_USUARIOS; no se escriben las columnas PIN_* de KINESIOLOGOS
-   (escenario 2b/05_pin).
+   (escenario 2b/05_pin). El PIN temporal que devuelve es de 8 dígitos (en Diego, 6).
 6. Registro de accesos (6.3): COORD_FICHA y COORD_CORREGIR dejan el episodio (o `sin-pid:cama:<n>`);
    COORD_SUPERVISIONES, los episodios cuyas filas salen con RUT.
 7. Candado: COORD_CORREGIR y COORD_CORREGIR_EVENTO corren bajo el candado de escritura del RCE (`conLock` de

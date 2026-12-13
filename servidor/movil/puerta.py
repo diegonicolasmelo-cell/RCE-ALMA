@@ -72,12 +72,27 @@ DIFERENCIAS = (
     "`pidVisto`: el paciente de la cama, o «libre» si la hora de ingreso es la misma al minuto (reintento tras un "
     "corte). Un `pid` o `pidVisto` de otro paciente se rechaza aunque el RUT calce. Diego guarda por número de cama, "
     "completa con la hora a menos de 36 h, deja que el RUT mande sobre el pid y descarta los dos campos nuevos.",
+    "Con MOVIL_SIN_LLAVE=1 (ingreso sin enlace, apagado por defecto) una petición sin llave se atiende como la app: "
+    "login y definirPin van sin sesión y todo lo demás (POST y GET, con o sin llave) la exige con las reglas de "
+    "MOVIL_EXIGIR_SESION; una llave inválida se rechaza y lo de estación sigue con la suya. Todo rechazo de login es "
+    "PIN_INCORRECTO y todo rechazo de definirPin es PIN_ACTUAL_INCORRECTO (también bloqueado o con un correo que no "
+    "existe), y la clave nueva lleva 8 caracteres o más.",
+    "Con la sesión exigida, el titular de un episodio no cuenta como autor: el servidor le pone `rutAutor` = quien lo "
+    "sube, sin tocar `rutTitular`, y el perfil que se revisa es el de quien sube. La fecha de filtro que la app copia "
+    "del RCE (origen RCE, sin autor) se acepta y queda con `subidoPor`. En Diego se guardan tal como llegan.",
+    "Con la sesión exigida, `leer` y `dotacion` también se piden por POST, para que la sesión no quede en la URL; sin el "
+    "ajuste responden ACCION_DESCONOCIDA, como en Diego.",
+    "Con MOVIL_SIN_LLAVE los fallos de ingreso del celular tienen su propio tope por origen "
+    "(MOVIL_LIMITE_FALLOS_ORIGEN, 300 en 15 minutos), aparte del de la pantalla del RCE.",
+    "El PIN temporal es de 8 dígitos (en Diego, 6) y emitirlo borra el bloqueo y los fallos de esa persona, incluido el "
+    "tope por correo: rige también con MOVIL_SIN_LLAVE y MOVIL_EXIGIR_SESION apagados.",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")
 
 _IDENTIDAD = ("guardarReferencia", "purgarReferencia")
 _SIN_SESION = ("login", "definirPin")
+_LECTURAS_POST = ("leer", "dotacion")
 PUERTA_CERRADA = {"ok": False, "error": "PUERTA_CERRADA"}
 TOKEN_INVALIDO = {"ok": False, "error": "TOKEN_INVALIDO"}
 REGISTRO_CERRADO = {"ok": False, "error": "REGISTRO_CERRADO"}
@@ -105,6 +120,9 @@ def _acciones() -> dict:
         "errorCelular": avisos.error_celular,
         "registrarEstacion": lambda c, a, o: dict(REGISTRO_CERRADO),
         "sincronizar": lambda c, a, o: registros.sincronizar(c, a),
+        # Las lecturas de los GET, para que la sesión no viaje en la URL; solo con la sesión exigida (_LECTURAS_POST).
+        "leer": lambda c, a, o: registros.leer(js.o(c.get("desde"), ""), a),
+        "dotacion": lambda c, a, o: {"ok": True, "dotacion": dotacion.leer_dotacion()},
         "historias": lambda c, a, o: _con_registro("historias", c, a, o,
                                                    lambda e: acciones.historias(c.get("camas"), a, e)),
         "inventario": lambda c, a, o: acciones.inventario(a),
@@ -161,18 +179,18 @@ def procesar_post(cuerpo, ahora: datetime, origen: str = "") -> dict:
     if accion == "registrarLlaves":
         return dict(REGISTRO_CERRADO)
     token = cuerpo.get("token")
-    if not (llaves.de_app(token) or llaves.de_estacion(token)):
+    if not (llaves.atiende_app(token) or llaves.de_estacion(token)):
         return dict(PUERTA_CERRADA)
     identidad = accion in _IDENTIDAD
-    if not (llaves.de_estacion(token) if identidad else llaves.de_app(token)):
+    if not (llaves.de_estacion(token) if identidad else llaves.atiende_app(token)):
         return dict(TOKEN_INVALIDO)
     hacer = _acciones().get(accion) if isinstance(accion, str) else None
-    if hacer is None:
+    if hacer is None or (accion in _LECTURAS_POST and not ingreso.sesion_exigida()):
         return {"ok": False, "error": "ACCION_DESCONOCIDA"}
     cortada = solo_lectura.corta_movil(accion)   # interruptor de solo lectura (bloque 4a; diseño 7.1, paso 2)
     if cortada:
         return cortada
-    if not identidad and accion not in _SIN_SESION and accion != "registrarEstacion":
+    if not identidad and accion not in _SIN_SESION and (accion != "registrarEstacion" or llaves.modo_sin_llave()):
         falta = ingreso.revisar_sesion(cuerpo, ahora)
         if falta:
             return falta
@@ -182,9 +200,9 @@ def procesar_post(cuerpo, ahora: datetime, origen: str = "") -> dict:
 
 
 def _pase_ajeno(cuerpo: dict, ahora: datetime) -> bool:
-    """Con MOVIL_EXIGIR_SESION: un pase vigente que no es de la persona de la sesión. Un pase que no sirve sigue su
+    """Con la sesión exigida: un pase vigente que no es de la persona de la sesión. Un pase que no sirve sigue su
     camino (la acción responde SESION_PAUTAS o NO_AUTORIZADO, como Diego)."""
-    if not getattr(settings, "MOVIL_EXIGIR_SESION", False):
+    if not ingreso.sesion_exigida():
         return False
     dueno = pases.correo_de(cuerpo.get("pase"), ahora)
     return dueno is not None and dueno != ingreso.sesion_vigente(cuerpo.get("sesion"), ahora)
@@ -192,13 +210,13 @@ def _pase_ajeno(cuerpo: dict, ahora: datetime) -> bool:
 
 def procesar_get(parametros: dict, ahora: datetime) -> dict:
     token, recurso = parametros.get("token"), parametros.get("recurso")
-    if not (js.verdad(token) or js.verdad(recurso)) or not llaves.puerta_configurada():
+    if not (js.verdad(token) or js.verdad(recurso) or llaves.modo_sin_llave()) or not llaves.puerta_configurada():
         return dict(PUERTA_CERRADA)
     if recurso == "referencia":
         if not llaves.de_estacion(token):
             return dict(TOKEN_INVALIDO)
         return {"ok": True, "referencias": registros.leer_referencias()}
-    if not llaves.de_app(token):
+    if not llaves.atiende_app(token):
         return dict(TOKEN_INVALIDO)
     falta = ingreso.revisar_sesion(parametros, ahora)
     if falta:

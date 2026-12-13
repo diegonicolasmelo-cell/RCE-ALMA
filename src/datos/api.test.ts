@@ -132,7 +132,7 @@ describe("sesión de turno que entrega el login de Django (mudanza, bloque 5)", 
     expect(api.necesitaPin("kine.uno@inventado.test", AHORA)).toBe(false); // aún no sabe si el servidor emite
     const r = await api.login("Kine.Uno@inventado.test", "1234");
     expect(r).toMatchObject({ ok: true, sesion: { correo: "kine.uno@inventado.test", token: TOKEN, vence: VENCE } });
-    expect(guardados).toEqual([{ emite: true, sesion: { correo: "kine.uno@inventado.test", token: TOKEN, vence: VENCE } }]);
+    expect(guardados).toEqual([{ emite: true, sesion: { correo: "kine.uno@inventado.test", token: TOKEN, vence: VENCE, url: cfg.url } }]);
     expect(cuerpoDe(llamadas[0])["sesion"]).toBeUndefined();
 
     await api.sincronizar(lote);

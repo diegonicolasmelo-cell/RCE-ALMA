@@ -70,6 +70,8 @@ module.exports = async function principal() {
           ingresos.push(c.datos);
           if (rce.caido) return { ok: false, error: "RCE_SIN_RESPUESTA" };
           return (c.datos.pid || c.datos.pidVisto) !== rce.enCama?.pid ? { ok: false, error: "RCE_OTRO_PACIENTE_EN_CAMA" } : { ok: true, estado: "completado", pid: rce.enCama.pid, paciente: { cama: c.datos.cama, nombre: "" }, avisos: [] };
+        // Como Django sin la sesión exigida: las lecturas van por GET.
+        case "leer": case "dotacion": return { ok: false, error: "ACCION_DESCONOCIDA" };
         case "sincronizar": return { ok: true, servidorEn: new Date().toISOString() };
         default: return { ok: true, equipos: [], firma: "KU1", turno: "" };
       }

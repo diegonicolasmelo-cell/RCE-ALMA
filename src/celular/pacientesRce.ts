@@ -5,6 +5,7 @@ import type { CamaCensoRce, EnlacesRce, PacienteRce } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { repetirMientrasVisible } from "../app/hooks";
 import { useApp } from "../app/store";
+import { useConexionServidor } from "../datos/conexionServidor";
 import { porCamaDe } from "./pacienteALaVista";
 import { aplicarReflejoRce } from "./reflejoRce";
 
@@ -48,7 +49,9 @@ const CADA_MS = 3 * 60_000;
 export function useCargarPacientesRce(): void {
   const { api, repo, db } = useServicios();
   // Solo un perfil que escribe refleja lo del RCE (el médico no sube nada al servidor).
-  const escribe = useApp((s) => s.sesion?.rol !== undefined && s.sesion.rol !== "MEDICO");
+  // Django tampoco se lo acepta a Supervisión (mira el perfil de quien sube, no el titular): quedaría trabado en la cola.
+  const django = useConexionServidor((c) => c.django);
+  const escribe = useApp((s) => s.sesion?.rol !== undefined && s.sesion.rol !== "MEDICO" && !(django && s.sesion.rol === "SUPERVISION"));
   useEffect(() => {
     if (api.local) return;
     let vivo = true;

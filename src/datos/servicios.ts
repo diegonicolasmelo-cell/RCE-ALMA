@@ -5,7 +5,7 @@
 
 import { DOTACION_DEMO, fijarDotacion } from "@core/index";
 import { BaseLocal, guardarMeta, leerMeta } from "./db";
-import { crearApiHttp, crearApiLocal, crearApiRemota, registrarLlavesPor } from "./api";
+import { crearApiHttp, crearApiLocal, crearApiRemota, registrarLlavesPor, sesionValida } from "./api";
 import type { ClienteApi, EstadoSesionServidor } from "./api";
 import { combinarConfig, leerConfigEntorno, modoLocal, parsearHash } from "./config";
 import type { ConexionDispositivo, ConfigApp } from "./config";
@@ -14,7 +14,8 @@ import { MENSAJE_SIN_CONFIGURAR, MENSAJE_SIN_CONFIGURAR_PWA, URL_APPS_SCRIPT, co
 import { Repositorio } from "./repositorio";
 import { sembrarSiVacia } from "./semilla";
 import { Sincronizador } from "./sync";
-import { CADA_SERVIDOR_MS, direccionEfectiva, leerEleccionGuardada, leerServidorJson } from "./servidorJson";
+import { CADA_SERVIDOR_MS, direccionEfectiva, direccionPermitida, leerEleccionGuardada, leerServidorJson } from "./servidorJson";
+import { useConexionServidor } from "./conexionServidor";
 import type { EleccionServidor, LecturaServidor } from "./servidorJson";
 
 export interface Servicios {
@@ -71,32 +72,48 @@ async function crear(): Promise<Servicios> {
   const config = gs
     ? { apiUrl: URL_APPS_SCRIPT, appToken: guardada?.appToken ?? null, sinapseUrl: guardada?.sinapseUrl ?? leerConfigEntorno().sinapseUrl }
     : combinarConfig(leerConfigEntorno(), guardada);
-  const local = gas ? gas.demo : modoLocal(config);
+  // La PWA publicada sin enlace de configuracion: no cae sola en la demostracion. Si `servidor.json` elige Django entra
+  // sin enlace, solo con correo y contraseña; si no, hay que conectarla (el Apps Script siempre exige su llave).
+  const sinEnlace = !gas && modoLocal(config) && import.meta.env.VITE_EXIGIR_CONFIG === "1" && !demoPedida();
+  const local = gas ? gas.demo : !sinEnlace && modoLocal(config);
   if (gs && !local && !config.appToken) throw new Error(MENSAJE_SIN_CONFIGURAR);
-  // La PWA publicada no cae sola en la demostracion: sin enlace de configuracion lo dice.
-  if (!gs && local && import.meta.env.VITE_EXIGIR_CONFIG === "1" && !demoPedida()) throw new Error(MENSAJE_SIN_CONFIGURAR_PWA);
   const tokenEstacion = (await leerMeta<string>(db, CLAVE_TOKEN_ESTACION)) ?? null;
   const sesion = {
     sesionInicial: (await leerMeta<EstadoSesionServidor>(db, CLAVE_SESION_SERVIDOR)) ?? { emite: false, sesion: null },
-    alCambiarSesion: (e: EstadoSesionServidor): void => void guardarMeta(db, CLAVE_SESION_SERVIDOR, e)
+    alCambiarSesion: (e: EstadoSesionServidor): void => void guardarMeta(db, CLAVE_SESION_SERVIDOR, e),
+    alRechazarSesion: (): void => useConexionServidor.setState({ sesionRechazada: true })
   };
 
   let api: ClienteApi;
   if (local) api = crearApiLocal();
   else if (gs && config.appToken) api = crearApiRemota(transporteAppsScript(gs), { appToken: config.appToken, stationToken: tokenEstacion, ...sesion });
-  else if (config.apiUrl && config.appToken) {
+  else if (sinEnlace || (config.apiUrl && config.appToken)) {
     // servidor.json (diseno 6.10) puede cambiar la direccion sin recargar; la llave sigue siendo la del enlace.
-    const enlace = config.apiUrl;
-    const http = crearApiHttp({ url: () => direccionEfectiva(eleccionServidor, enlace), appToken: config.appToken, stationToken: tokenEstacion, ...sesion });
+    const enlace = sinEnlace ? null : config.apiUrl;
+    const http = crearApiHttp({
+      url: () => direccionEfectiva(eleccionServidor, enlace),
+      admiteSinLlave: (url) => direccionPermitida(url, { permitirLocal }),
+      appToken: sinEnlace ? null : config.appToken, stationToken: tokenEstacion, ...sesion
+    });
     api = http;
     await vigilarServidorJson(enlace, http);
+    if (useConexionServidor.getState().faltaEnlace || (sinEnlace && h.ruta === "estacion")) {
+      // Pantalla de conectar, igual que siempre. Si mientras tanto servidor.json pasa a Django, la app parte de nuevo.
+      const dejar = useConexionServidor.subscribe((c) => {
+        if (c.faltaEnlace || parsearHash(window.location.hash).ruta === "estacion") return;
+        dejar();
+        window.location.reload();
+      });
+      throw new Error(MENSAJE_SIN_CONFIGURAR_PWA);
+    }
   } else api = crearApiLocal();
 
   const sync = new Sincronizador(db, api);
   const repo = new Repositorio(db, sync);
 
   if (local) fijarDotacion(DOTACION_DEMO);
-  else await cargarDotacion(db, api);
+  // Sin enlace ni sesion el servidor no entrega la dotacion: se pide al entrar (celular/Login.tsx).
+  else await cargarDotacion(db, api, !sinEnlace || sesionSirve(sesion.sesionInicial));
 
   if (local) await sembrarSiVacia(db, repo);
   // En produccion ningun nombre se guarda en el disco: se borran restos de versiones anteriores.
@@ -119,24 +136,39 @@ export function estadoServidor(): { readonly eleccion: EleccionServidor | null; 
 
 /**
  * Lee `servidor.json` ahora (espera a lo sumo 3 s para no frenar el arranque) y despues cada 10 minutos y al volver
- * a la app. Si el archivo no sirve, sigue la ultima direccion buena; si nunca hubo una, la del enlace.
+ * a la app. Si el archivo no sirve, sigue la ultima direccion buena; si nunca hubo una, la del enlace. Un telefono sin
+ * enlace ni una direccion guardada espera la lectura completa: de ella depende si entra o si hay que conectarlo.
  */
-async function vigilarServidorJson(enlace: string, api: ClienteApi): Promise<void> {
+async function vigilarServidorJson(enlace: string | null, api: ClienteApi): Promise<void> {
+  const publicar = (): void => {
+    const url = direccionEfectiva(eleccionServidor, enlace);
+    useConexionServidor.setState({ django: url !== null && direccionPermitida(url, { permitirLocal }), faltaEnlace: url === null });
+  };
   eleccionServidor = leerEleccionGuardada(undefined, { permitirLocal });
+  publicar();
   const refrescar = async (): Promise<void> => {
     const antes = direccionEfectiva(eleccionServidor, enlace);
     ultimaLectura = await leerServidorJson({ url: `${import.meta.env.BASE_URL}servidor.json`, permitirLocal });
     if (ultimaLectura.eleccion) eleccionServidor = ultimaLectura.eleccion;
     // Otro servidor: la sesion del anterior no vale ahi (y no se le manda). Se vuelve a entrar con la contrasena.
-    if (direccionEfectiva(eleccionServidor, enlace) !== antes) api.olvidarSesion({ tambienEmite: true });
+    if (direccionEfectiva(eleccionServidor, enlace) !== antes) {
+      api.olvidarSesion({ tambienEmite: true });
+      useConexionServidor.setState({ sesionRechazada: false });
+    }
+    publicar();
   };
-  await Promise.race([refrescar(), new Promise((r) => setTimeout(r, 3000))]);
+  const lectura = refrescar();
+  await (direccionEfectiva(eleccionServidor, enlace) === null ? lectura : Promise.race([lectura, new Promise((r) => setTimeout(r, 3000))]));
   if (typeof window === "undefined") return;
   window.setInterval(() => void refrescar(), CADA_SERVIDOR_MS);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void refrescar();
   });
+  // Sin enlace, la app abierta sin señal no sabe a donde ir: al volver la red lee el archivo enseguida.
+  if (enlace === null) window.addEventListener("online", () => void refrescar());
 }
+
+const sesionSirve = (e: EstadoSesionServidor): boolean => sesionValida(e.sesion) && Date.parse(e.sesion.vence) > Date.now();
 
 const demoPedida = (): boolean => new URLSearchParams(window.location.search).get("demo") === "1";
 
@@ -163,9 +195,10 @@ export async function configurarPrimerPc(): Promise<{ ok: boolean; error?: strin
  * La dotacion vive en la hoja «usuarios». Se usa la guardada en el equipo (sirve sin senal) y
  * se refresca desde el servidor; si el equipo aun no tiene ninguna, se espera la respuesta.
  */
-async function cargarDotacion(db: BaseLocal, api: ClienteApi): Promise<void> {
+async function cargarDotacion(db: BaseLocal, api: ClienteApi, pedir: boolean): Promise<void> {
   const guardada = await leerMeta<unknown[]>(db, CLAVE_DOTACION);
   fijarDotacion(guardada ?? []);
+  if (!pedir) return;
   const refrescar = refrescarDotacion(db, api);
   if (!guardada) await refrescar;
 }

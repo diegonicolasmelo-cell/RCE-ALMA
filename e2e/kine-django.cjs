@@ -72,6 +72,8 @@ async function hasta(fn, ms, que) {
 
 module.exports = async function principal() {
   console.log("Armando la app para la prueba (VITE_SERVIDOR_LOCAL=1, carpeta aparte)…");
+  // Otro `vite preview` en el puerto serviría OTRA app y la prueba pasaría sin probar esta.
+  if (await fetch(APP).then(() => true, () => false)) throw new Error(`El puerto ${PUERTO_APP} ya está ocupado: usa otro con E2E_PORT.`);
   const armado = spawnSync("npx", ["vite", "build", "--outDir", SALIDA, "--emptyOutDir"], {
     cwd: RAIZ, stdio: "inherit", env: { ...process.env, VITE_SERVIDOR_LOCAL: "1", VITE_EXIGIR_CONFIG: "1", VITE_BASE: "/" }
   });
@@ -131,7 +133,7 @@ module.exports = async function principal() {
       await cel.waitForSelector("text=¿Cuáles son tus camas hoy?", { timeout: 15000 });
       const login = pedidos.find((p) => p.cuerpo.accion === "login");
       assert.ok(login && login.cuerpo.sesion === undefined, "el login no manda sesión");
-      const dot = pedidos.filter((p) => p.cuerpo.recurso === "dotacion");
+      const dot = pedidos.filter((p) => p.cuerpo.recurso === "dotacion" || p.cuerpo.accion === "dotacion");
       assert.ok(dot.at(-1).cuerpo.sesion && /^[0-9a-f]{64}$/.test(dot.at(-1).cuerpo.sesion), "la dotación se pide de nuevo con la sesión");
     });
 
@@ -151,7 +153,7 @@ module.exports = async function principal() {
       // Antes del login el ciclo ya lee (sin sesión: con la exigida, Django responde SESION_INVALIDA y no se pierde
       // nada). Desde el login, toda lectura lleva la sesión.
       const desde = pedidos.findIndex((p) => p.cuerpo.accion === "login");
-      const lecturas = () => pedidos.slice(desde).filter((p) => p.metodo === "GET" && p.cuerpo.recurso === undefined);
+      const lecturas = () => pedidos.slice(desde).filter((p) => p.cuerpo.accion === "leer");
       await hasta(() => lecturas().length > 0, 40000, "una lectura incremental después del login");
       assert.ok(lecturas().every((p) => p.cuerpo.sesion === guardada.sesion.token), "toda lectura lleva la sesión");
     });

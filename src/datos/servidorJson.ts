@@ -13,7 +13,8 @@
  * `https:` de la lista fija de abajo (dominio y ruta exactos, sin usuario, puerto, consulta ni fragmento), el archivo
  * tiene un tope de tamaño y, si algo no calza, se ignora entero y la app sigue con la última dirección buena.
  * El Apps Script no va en la lista: cualquiera puede publicar uno en script.google.com, así que solo se usa el del
- * enlace que entregó coordinación. La llave de la app NO viaja en este archivo (es público): sigue la del enlace.
+ * enlace que entregó coordinación. La llave de la app NO viaja en este archivo (es público): sigue la del enlace. Con
+ * Django elegido, un teléfono sin enlace entra igual, solo con correo y contraseña (MOVIL_SIN_LLAVE en el servidor).
  *
  * El patrón (validar, guardar lo último bueno en un almacén inyectable, caer a lo guardado) es el de
  * `src/tens/datos/conexion.ts`.
@@ -165,7 +166,12 @@ export async function leerServidorJson(entorno: EntornoServidor): Promise<Lectur
   }
 }
 
-/** La dirección a la que habla la app: la de `servidor.json` si eligió una; si no, la del enlace. */
-export function direccionEfectiva(eleccion: EleccionServidor | null, urlEnlace: string): string {
+/**
+ * La dirección a la que habla la app: la de `servidor.json` si eligió una; si no, la del enlace. Un teléfono sin enlace
+ * (`null`) y sin una dirección elegida no tiene a quién hablarle: `null`.
+ */
+export function direccionEfectiva(eleccion: EleccionServidor | null, urlEnlace: string): string;
+export function direccionEfectiva(eleccion: EleccionServidor | null, urlEnlace: string | null): string | null;
+export function direccionEfectiva(eleccion: EleccionServidor | null, urlEnlace: string | null): string | null {
   return eleccion?.tipo === "direccion" ? eleccion.url : urlEnlace;
 }

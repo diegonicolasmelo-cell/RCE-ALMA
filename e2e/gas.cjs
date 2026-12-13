@@ -151,7 +151,7 @@ const pagina = () =>
       // El enlace de los celulares lleva la PWA, la direccion /exec y solo la llave de la app.
       await b.p.fill('input[type=url] >> nth=0', "https://script.google.com/macros/s/ABC/exec");
       const cel = (await b.p.locator('[aria-label="Llaves de la unidad"] .mono').nth(1).textContent()).trim();
-      assert.equal(cel, `https://diegonicolasmelo-cell.github.io/RCE-ALMA/#config?u=${encodeURIComponent("https://script.google.com/macros/s/ABC/exec")}&a=${APP}`);
+      assert.equal(cel, `https://kaptus.kaironda.com/app/#config?u=${encodeURIComponent("https://script.google.com/macros/s/ABC/exec")}&a=${APP}`);
       await b.p.close();
     });
 

@@ -31,6 +31,9 @@ export interface Aviso {
   readonly deshacer?: () => void;
 }
 
+/** Un borrador es de quien lo escribió: en un teléfono compartido, cada persona tiene el suyo por paciente. */
+export const claveBorrador = (episodioId: string, autor: string): string => `${episodioId}|${autor}`;
+
 interface EstadoApp {
   sesion: Sesion | null;
   setSesion: (s: Sesion | null) => void;
@@ -76,6 +79,7 @@ interface EstadoApp {
   setAcento: (a: Acento) => void;
 
   /** Un borrador por cama: se conserva al cambiar de cama y de pestana. */
+  /** Por `claveBorrador(episodio, autor)`. */
   borradores: Record<string, BorradorControl>;
   /** Cuando se edito por ultima vez cada borrador (ms). */
   editados: Record<string, number>;
@@ -183,10 +187,11 @@ export const useApp = create<EstadoApp>((set) => ({
       if (!camaId) return { vista, camaId: s.camaId };
       // Un control nuevo parte en blanco. Solo se retoma lo que se dejo a medio llenar hace poco
       // (una interrupcion), nunca lo de un control anterior.
-      const reciente = (s.editados[camaId] ?? 0) > Date.now() - RETOMAR_BORRADOR_MS;
+      const clave = claveBorrador(camaId, s.sesion?.rut ?? "");
+      const reciente = (s.editados[clave] ?? 0) > Date.now() - RETOMAR_BORRADOR_MS;
       if (reciente || vista !== "cama") return { vista, camaId, tab: "control", segPedido: null };
-      const { [camaId]: _b, ...borradores } = s.borradores;
-      const { [camaId]: _e, ...editados } = s.editados;
+      const { [clave]: _b, ...borradores } = s.borradores;
+      const { [clave]: _e, ...editados } = s.editados;
       void _b;
       void _e;
       return { vista, camaId, tab: "control", segPedido: null, borradores, editados };
@@ -195,13 +200,13 @@ export const useApp = create<EstadoApp>((set) => ({
   borradores: {},
   editados: {},
   editar: (episodioId, base, fn) =>
-    set((s) => ({
-      borradores: { ...s.borradores, [episodioId]: fn(s.borradores[episodioId] ?? base) },
-      editados: { ...s.editados, [episodioId]: Date.now() }
-    })),
+    set((s) => {
+      const clave = claveBorrador(episodioId, base.rutAutor);
+      return { borradores: { ...s.borradores, [clave]: fn(s.borradores[clave] ?? base) }, editados: { ...s.editados, [clave]: Date.now() } };
+    }),
   descartar: (episodioId) =>
     set((s) => {
-      const { [episodioId]: _quitado, ...resto } = s.borradores;
+      const { [claveBorrador(episodioId, s.sesion?.rut ?? "")]: _quitado, ...resto } = s.borradores;
       void _quitado;
       return { borradores: resto };
     }),

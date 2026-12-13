@@ -26,7 +26,8 @@ def test_toda_accion_de_la_puerta_esta_clasificada():
     assert solo_lectura.MOVIL_LECTURAS | solo_lectura.MOVIL_ESCRITURAS == todas
     # Como _MOV_ACCIONES_LECTURA de Diego (svc_solo_lectura.gs, 8e73e64) más los registros cerrados, login y definirPin.
     assert solo_lectura.MOVIL_LECTURAS == {"registrarLlaves", "registrarEstacion", "login", "definirPin", "historias",
-                                           "inventario", "entradaHuella", "pautaListar", "auditoriaLeer"}
+                                           "inventario", "entradaHuella", "pautaListar", "auditoriaLeer",
+                                           "leer", "dotacion"}
     assert {"errorCelular", "pautaGuardar", "pautaAnular"} <= solo_lectura.MOVIL_ESCRITURAS
 
 

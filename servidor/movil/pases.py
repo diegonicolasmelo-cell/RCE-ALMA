@@ -45,16 +45,19 @@ def recibe_pase(ficha: dict) -> bool:
     return es_rol_pautas(ficha["rol"]) or bool(ficha["admin"])
 
 
-def crear(ficha: dict, ahora: datetime) -> dict:
-    """pau_crearPase: {pase, paseVence}. Borra antes los pases vencidos (de cualquiera; como Diego, en un `try`: la
-    limpieza no bloquea el ingreso). Como Diego, NO revoca los pases vigentes anteriores de la misma persona: cada
-    login deja uno más vivo hasta su vencimiento. Rol y nombre se recortan al largo del modelo (son informativos: en
-    cada uso se releen de la dotación)."""
+def limpiar(ahora: datetime) -> None:
+    """Borra los pases vencidos, de cualquiera. Como Diego, en un `try`: la limpieza no bloquea el ingreso."""
     try:
         with transaction.atomic():
             Pase.objects.filter(vence__lte=ahora).delete()
     except Exception as e:  # noqa: BLE001
         registro_log.warning("movil: no se pudieron limpiar los pases vencidos (%s)", type(e).__name__)
+
+
+def crear(ficha: dict, ahora: datetime) -> dict:
+    """pau_crearPase: {pase, paseVence}. Los vencidos se borran antes, en `limpiar`. Como Diego, NO revoca los pases vigentes anteriores de la misma persona: cada
+    login deja uno más vivo hasta su vencimiento. Rol y nombre se recortan al largo del modelo (son informativos: en
+    cada uso se releen de la dotación)."""
     pase = secrets.token_hex(32)
     vence = ahora.astimezone(timezone.utc) + timedelta(hours=24 * DIAS_PASE)   # ms exactos, como Date.now() + …
     Pase.objects.create(huella=acceso.sha256(pase), correo=ficha["correo"][:254], rol=ficha["rol"].upper()[:100],

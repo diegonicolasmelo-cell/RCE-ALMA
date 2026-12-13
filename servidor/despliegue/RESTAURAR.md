@@ -267,7 +267,7 @@ mariadb -e "CREATE DATABASE kaptus_rce_restaurada CHARACTER SET utf8mb4" && mari
 **3. Migraciones y huella.** Las llaves `x1` y `x2` son de relleno: la huella no abre ni recalcula ningún dato.
 
 ```bash
-cd ~/Developer/RCE-ALMA/servidor && export DEBUG=true RCE_LLAVE_IDENTIDAD=x1 RCE_LLAVE_HUELLA_RUT=x2 DATABASE_RCE_URL="mysql://$(whoami)@localhost/kaptus_rce_restaurada" && .venv/bin/python manage.py migrate --database rce --check && .venv/bin/python manage.py kaptus_huella --base rce --comparar ~/kaptus-ensayo/rce-$F.huella.json
+cd ~/Developer/RCE-ALMA/servidor && export DEBUG=true RCE_LLAVE_IDENTIDAD=x1 RCE_LLAVE_HUELLA_RUT=x2 DATABASE_RCE_URL="mysql://$(whoami)@localhost/kaptus_rce_restaurada" && .venv/bin/python manage.py migrate rce --database rce --check && .venv/bin/python manage.py kaptus_huella --base rce --comparar ~/kaptus-ensayo/rce-$F.huella.json
 ```
 
 La última línea debe ser `HUELLA IGUAL`; con `HUELLA DISTINTA en: …` el respaldo no se da por bueno. Aquí no se usa
@@ -278,6 +278,8 @@ La última línea debe ser `HUELLA IGUAL`; con `HUELLA DISTINTA en: …` el resp
 - `su contenido cambió durante el volcado`: alguien corrigió esa hoja en ese momento, y se comparan solo sus filas.
 - `rce_x_registro_acceso` y `rce_x_tarea_espejo` crecen mientras se usa la pantalla: se informa su conteo, sin exigirlo.
   Una diferencia de unas pocas filas es normal; muchas de menos, o `0 ahora`, se avisa.
+- Las tablas sin `x_huella` (p. ej. `rce_x_propiedad_script`, los turnos asignados) comparan solo sus filas: un valor
+  cambiado ahí no se vería.
 
 **4. La llave guardada abre los nombres** (Manuel; con la copia de su gestor, no con la del servidor: es esa copia la que
 se está probando). Se pega la llave y Enter; no se ve ni queda en el historial. Imprime solo una cuenta, ningún nombre:
@@ -299,11 +301,14 @@ mariadb -e "DROP DATABASE kaptus_rce_restaurada"; rm -f ~/kaptus-ensayo/rce.sql 
 
 1. **Que nadie escriba.** Detener la app no basta: el cron sigue entrando a la base cada minuto (`kaptus_minuto`, y
    `rce_espejo` si el espejo está en uso). Se detiene la app (`GUION.md`, Paso 10 del ensayo) y se sacan del crontab las
-   líneas de Kaptus, con su copia. La segunda línea debe decir `0`:
+   líneas de Kaptus, con su copia. La copia no se pisa: si el archivo ya existe, el comando se niega. Salida esperada: `quedan 0`:
 
    ```bash
-   ssh kaptus-hosting "umask 077 && crontab -l > ~/kaptus-data/crontab-restaurar.txt && test -s ~/kaptus-data/crontab-restaurar.txt && grep -vE 'manage.py (kaptus_|rce_)' ~/kaptus-data/crontab-restaurar.txt | crontab - ; crontab -l | grep -cE 'manage.py (kaptus_|rce_)'"
+   ssh kaptus-hosting "umask 077; C=~/kaptus-data/crontab-restaurar.txt; P='manage.py (kaptus_|rce_)'; if [ -e \$C ]; then echo YA_HAY_UNA_COPIA; elif crontab -l > \$C && grep -qE \"\$P\" \$C; then grep -vE \"\$P\" \$C | crontab -; echo quedan \$(crontab -l | grep -cE \"\$P\"); else rm -f \$C; echo NO_HABIA_TAREAS; fi"
    ```
+
+   `YA_HAY_UNA_COPIA`: se detiene y se mira ese archivo (`grep -cE 'manage.py (kaptus_|rce_)'`) antes de seguir; es la
+   única copia de las tareas.
 
    Después se espera a que termine lo que ya corría: `ssh kaptus-hosting "ps -u \$USER -o lstart,args | grep '[m]anage.py'"`
    no debe mostrar nada.
@@ -318,10 +323,11 @@ mariadb -e "DROP DATABASE kaptus_rce_restaurada"; rm -f ~/kaptus-ensayo/rce.sql 
 6. **Reponer** el crontab, arrancar la app y mirar `/salud`:
 
    ```bash
-   ssh kaptus-hosting "crontab ~/kaptus-data/crontab-restaurar.txt && crontab -l | diff - ~/kaptus-data/crontab-restaurar.txt && echo CRONTAB_REPUESTO"
+   ssh kaptus-hosting "C=~/kaptus-data/crontab-restaurar.txt; P='manage.py (kaptus_|rce_)'; N=\$(grep -cE \"\$P\" \$C); if [ \"\$N\" -gt 0 ] && crontab \$C && crontab -l | diff - \$C; then echo CRONTAB_REPUESTO con \$N tareas; mv \$C \$C.usado-\$(date +%F_%H%M%S); else echo NO_REPUESTO; fi"
    ```
 
-   Si el paso 5 dejó el espejo detenido, se repone sin su línea.
+   El número debe ser el de tareas que había (3 al 12-dic-2026). Si el paso 5 dejó el espejo detenido, se repone sin su
+   línea.
 
 **Las dos copias no son del mismo instante.** Se toman una después de la otra: primero TENS, y la clínica cuando la primera
 terminó de subir (segundos o minutos). Restaurar las dos deja ese desfase, y restaurar una sola la deja en otra hora que

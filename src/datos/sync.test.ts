@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { BaseLocal } from "./db";
-import { CLAVE_ERROR_SYNC, Sincronizador, esperaReintentoMs, textoErrorSync } from "./sync";
+import { CLAVE_ERROR_SYNC, Sincronizador, episodioIdDeRegistro, esperaReintentoMs, textoErrorSync } from "./sync";
 import { Repositorio } from "./repositorio";
 import type { ClienteApi, DatosNube, LoteSync, RespuestaSync } from "./api";
 import { crearApiLocal } from "./api";
@@ -112,6 +112,39 @@ describe("cola de subida", () => {
     await sync.empujar();
     expect(paraRce).toHaveLength(1);
     expect(paraRce[0]).toMatchObject({ tipo: "EVENTO", evento: "APK", cama: 4, datos: { resultado: "CUMPLE", marcas: "1,1,1,1,1,1,1,1" } });
+  });
+
+  it("alta sin señal (13-dic-2026): el alta que queda en cola sube al RCE como EGRESO con su episodio", async () => {
+    const { api, paraRce, estado } = servidorFalso();
+    const sync = new Sincronizador(db, api, () => reloj);
+    const ep = unEpisodio({ id: "ep-alta-cola", cama: "UCI-07", pidRce: "pid-rce-7" });
+    await db.episodios.put(ep);
+    estado.falla = "SIN_CONEXION";
+    await new Repositorio(db, sync).darAlta(ep.id, "ALTA", "Medicina");
+    await sync.empujar();
+    expect(paraRce).toHaveLength(0);
+    estado.falla = null;
+    await sync.empujar({ forzar: true });
+    expect(paraRce).toEqual([expect.objectContaining({ tipo: "EVENTO", evento: "EGRESO", cama: 7, pid: "pid-rce-7" })]);
+  });
+
+  it("alta deshecha antes de que vuelva la señal: no sale ningún EGRESO al RCE", async () => {
+    const { api, paraRce, estado } = servidorFalso();
+    const sync = new Sincronizador(db, api, () => reloj);
+    const ep = unEpisodio({ id: "ep-alta-deshecha", cama: "UCI-08", pidRce: "pid-rce-8" });
+    await db.episodios.put(ep);
+    estado.falla = "SIN_CONEXION";
+    const repo = new Repositorio(db, sync);
+    await repo.darAlta(ep.id, "ALTA", "Medicina");
+    await repo.deshacerAlta(ep.id);
+    estado.falla = null;
+    await sync.empujar({ forzar: true });
+    expect(paraRce.filter((x) => (x as { evento?: string }).evento === "EGRESO")).toHaveLength(0);
+  });
+
+  it("el id del episodio se lee de la entrada de la cola («<id>#<versión>»)", () => {
+    expect(episodioIdDeRegistro("ep-1#1765000000000")).toBe("ep-1");
+    expect(episodioIdDeRegistro("rce-abc")).toBe("rce-abc");
   });
 
   it("sin conexión conserva todo y reintenta más tarde con espera creciente", async () => {

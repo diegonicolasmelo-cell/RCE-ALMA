@@ -106,6 +106,12 @@ function conPid<T extends object>(it: T, ep: Parameters<typeof pidRceDe>[0]): T 
   return pid ? { ...it, pid } : it;
 }
 
+/** El id del episodio de una entrada de la cola: la cola guarda «<id>#<versión>» (filaDeEpisodio). */
+export function episodioIdDeRegistro(registroId: string): string {
+  const i = registroId.indexOf("#");
+  return i === -1 ? registroId : registroId.slice(0, i);
+}
+
 export class Sincronizador {
   constructor(
     private readonly db: BaseLocal,
@@ -169,7 +175,9 @@ export class Sincronizador {
         }
         if (e.tipo === "episodio") {
           // 2-dic-2026: el alta dada en el celular va al RCE, que da el alta oficial y archiva el episodio.
-          const ep = await this.db.episodios.get(e.registroId);
+          // 13-dic-2026: la cola guarda la VERSIÓN («<id>#<versión>», nube.ts), no el id del episodio. Buscar con
+          // ella no encontraba nada y el alta en cola nunca generaba su EGRESO (fallaba en silencio desde el 2-dic).
+          const ep = await this.db.episodios.get(episodioIdDeRegistro(e.registroId));
           const it = ep && ep.pidRce ? egresoParaRce(ep) : null;
           if (it && ep && ep.pidRce) paraRce.push({ ...it, pid: ep.pidRce });
           continue;

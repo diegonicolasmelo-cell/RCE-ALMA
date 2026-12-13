@@ -104,14 +104,14 @@ def test_cada_base_usa_su_archivo_de_opciones(dos_bases, settings):
     settings.KAPTUS_RESPALDO_MYCNF_RCE = str(propio)
     call_command("kaptus_respaldo")
     de_tens, de_rce = dos_bases.volcado_prog.llamadas
-    assert de_tens[0] == f"--defaults-extra-file={dos_bases.mycnf}" and de_rce[0] == f"--defaults-extra-file={propio}"
+    assert de_tens[0] == f"--defaults-file={dos_bases.mycnf}" and de_rce[0] == f"--defaults-file={propio}"
     assert de_rce[-1] == str(settings.DATABASES[ALIAS]["NAME"])
 
 
 @con_bases
 def test_sin_archivo_propio_usa_el_de_siempre(dos_bases):
     call_command("kaptus_respaldo")
-    assert {a[0] for a in dos_bases.volcado_prog.llamadas} == {f"--defaults-extra-file={dos_bases.mycnf}"}
+    assert {a[0] for a in dos_bases.volcado_prog.llamadas} == {f"--defaults-file={dos_bases.mycnf}"}
 
 
 # --------------------------------------------------------------------------------------------- una falla, la otra sigue
@@ -415,7 +415,7 @@ def test_restaurar_las_dos_en_sqlite(dos_bases, exportacion, monkeypatch, tmp_pa
 
 @solo_mariadb
 @pytest.mark.django_db(transaction=True, databases=["default", ALIAS])
-def test_restaurar_las_dos_en_mariadb(dos_bases, exportacion, settings, tmp_path):  # noqa: F811
+def test_restaurar_las_dos_en_mariadb(dos_bases, exportacion, settings, tmp_path, monkeypatch):  # noqa: F811
     """Respaldar con mariadb-dump, vaciar las tablas, restaurar con mariadb y comparar celda por celda. Sin los
     programas (KAPTUS_PRUEBAS_VOLCADO y KAPTUS_PRUEBAS_CLIENTE) falla: no se salta en silencio."""
     ajustes = settings.DATABASES["default"]
@@ -426,6 +426,17 @@ def test_restaurar_las_dos_en_mariadb(dos_bases, exportacion, settings, tmp_path
     settings.KAPTUS_RESPALDO_MYCNF = str(opciones)
     settings.KAPTUS_RESPALDO_VOLCADO = os.environ.get("KAPTUS_PRUEBAS_VOLCADO") or "mariadb-dump"
     cliente = os.environ.get("KAPTUS_PRUEBAS_CLIENTE") or "mariadb"
+    # Como en el hosting: un ~/.my.cnf de otro usuario. Con `--defaults-extra-file` ese pisa al archivo indicado.
+    casa = tmp_path / "casa"
+    casa.mkdir()
+    (casa / ".my.cnf").write_text("[client]\nuser=otro_usuario\npassword=equivocada\n")
+    (casa / ".my.cnf").chmod(0o600)
+    monkeypatch.setenv("HOME", str(casa))
+    def ultimo_usuario(opcion):
+        r = subprocess.run([cliente, f"--{opcion}={opciones}", "--print-defaults"], capture_output=True, timeout=60)
+        return re.findall(r"--user=(\S+)", r.stdout.decode())[-1]
+    assert ultimo_usuario("defaults-extra-file") == "otro_usuario"   # la trampa está puesta de verdad
+    assert ultimo_usuario("defaults-file") == ajustes["USER"]
 
     _llenar(exportacion)
     tablas = {a: respaldo._tablas_en_la_base(a) for a in ("default", ALIAS)}
@@ -444,7 +455,7 @@ def test_restaurar_las_dos_en_mariadb(dos_bases, exportacion, settings, tmp_path
         assert not any(_filas(_consultar(alias), tablas[alias]).values())  # vacía de verdad
         connections[alias].close()
         (cifrado,) = dos_bases.predeploy.glob(f"{nombre}*.sql.gz.age")
-        r = subprocess.run([cliente, f"--defaults-extra-file={opciones}", str(connections[alias].settings_dict["NAME"])],
+        r = subprocess.run([cliente, f"--defaults-file={opciones}", str(connections[alias].settings_dict["NAME"])],
                            input=_abrir(cifrado), capture_output=True, timeout=120)
         assert r.returncode == 0, r.stderr.decode("utf-8", "replace")[-400:]
         assert _filas(_consultar(alias), tablas[alias]) == antes[alias]

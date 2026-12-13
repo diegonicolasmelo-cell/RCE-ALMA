@@ -158,13 +158,13 @@ Antes de cargar nada, comprueba a qué base y con qué usuario apunta ese archiv
 `kaptus_ensayo` y el usuario de ensayo; si muestra otra cosa, no sigas:
 
 ```bash
-ssh <usuario>@<servidor> "mariadb --defaults-extra-file=~/.my-ensayo.cnf -e 'SELECT DATABASE(), CURRENT_USER()'"
+ssh <usuario>@<servidor> "mariadb --defaults-file=\$HOME/.my-ensayo.cnf -e 'SELECT DATABASE(), CURRENT_USER()'"
 ```
 
 El archivo descifrado no se copia al servidor: se manda por la tubería de ssh y entra directo a la base.
 
 ```bash
-ssh <usuario>@<servidor> "mariadb --defaults-extra-file=~/.my-ensayo.cnf kaptus_ensayo" < ~/kaptus-ensayo/respaldo.sql
+ssh <usuario>@<servidor> "mariadb --defaults-file=\$HOME/.my-ensayo.cnf kaptus_ensayo" < ~/kaptus-ensayo/respaldo.sql
 ```
 
 ## 4. Migraciones y huella contra la base de prueba
@@ -313,7 +313,8 @@ mariadb -e "DROP DATABASE kaptus_rce_restaurada"; rm -f ~/kaptus-ensayo/rce.sql 
    Después se espera a que termine lo que ya corría: `ssh kaptus-hosting "ps -u \$USER -o lstart,args | grep '[m]anage.py'"`
    no debe mostrar nada.
 2. **Respaldo previo** de cómo está ahora: `kaptus_respaldo --solo-local`, con sus dos líneas.
-3. **Cargar**, con el archivo de opciones de la clínica y el nombre de la base escrito. El volcado reemplaza tabla por
+3. **Cargar**, con `--defaults-file=\$HOME/kaptus-respaldo/my-rce.cnf` (no `--defaults-extra-file`: entraría con el usuario de
+   TENS) y el nombre de la base escrito. El volcado reemplaza tabla por
    tabla (`DROP TABLE IF EXISTS`); una tabla que no esté en el volcado queda como estaba.
 4. **Comprobar** en el servidor: `migrate rce --database rce --plan` y `kaptus_huella --base rce --comparar …`.
 5. **Si el espejo está en uso**, antes de volver a encender nada: `rce_espejo --comprobar` (solo lectura). La base volvió a

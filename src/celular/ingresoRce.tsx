@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { useState } from "react";
-import { camaRce, horaLocal, nombreCama, validarRut } from "@core/index";
+import { camaRce, faltaIdentificacionIngreso, horaLocal, nombreCama, validarRut } from "@core/index";
 import type { Episodio } from "@core/index";
 import type { DatosIngresoRce } from "../datos/api";
 import { useServicios } from "../app/contexto";
@@ -87,7 +87,10 @@ export function CompletarRce({ ep, onCerrar }: { ep: Episodio; onCerrar: () => v
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const guardar = async (): Promise<void> => {
-    if (rut.trim() && !validarRut(rut)) return setError("Revisa el RUT: el dígito verificador no cuadra.");
+    // 13-dic-2026 (Diego: «obligatorio el RUT en ambos lados»): si el RCE aún no tiene RUT de este paciente, este
+    // envío puede ser el ingreso que no llegó sin señal, así que pide RUT o, en NN, código o número de ficha.
+    const falta = pac?.rut ? (rut.trim() && !validarRut(rut) ? "Revisa el RUT: el dígito verificador no cuadra." : null) : faltaIdentificacionIngreso(rut, cod);
+    if (falta) return setError(falta);
     setOcupado(true); setError(null);
     try {
       const r = await enviar({ ...datosIngresoDe(ep, pac?.edad ?? null), nombre: nombre.trim(), rut: rut.trim(), diagnostico: dx.trim(), codHospital: cod.trim(), residente: res }, ep);
@@ -104,7 +107,7 @@ export function CompletarRce({ ep, onCerrar }: { ep: Episodio; onCerrar: () => v
           <button type="button" className="pf-cerrar" aria-label="Cerrar" onClick={onCerrar}><X size={20} aria-hidden /></button>
         </header>
         <div className="pf-cuerpo">
-          <CamposIdentidad idBase="cr" nombre={nombre} rut={rut} diagnostico={dx} onNombre={setNombre} onRut={setRut} onDiagnostico={setDx} codigo={cod} onCodigo={setCod} residente={res} onResidente={setRes} />
+          <CamposIdentidad idBase="cr" nombre={nombre} rut={rut} diagnostico={dx} onNombre={setNombre} onRut={setRut} onDiagnostico={setDx} codigo={cod} onCodigo={setCod} residente={res} onResidente={setRes} obligatoria={!pac?.rut} />
           <p className="small muted" style={{ margin: 0 }}>Si el RCE ya tiene otro nombre o RUT en esta cama, no se pisa: se corrige en el RCE. Si el RCE aún no tiene al paciente, se ingresa con lo anotado en el celular.</p>
           {error && <div className="notice crit small" role="alert">{error}</div>}
         </div>

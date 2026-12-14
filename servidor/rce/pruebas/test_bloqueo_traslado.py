@@ -345,6 +345,30 @@ def test_si_falla_despues_de_marcar_dice_que_la_marca_quedo(carpeta_inventada, m
     assert "nventado" not in str(e.value) and models.EquipoEnDjango.objects.using(ALIAS).exists()
 
 
+@con_base
+def test_si_la_conexion_se_corta_al_confirmar_no_asegura_nada(carpeta_inventada, monkeypatch):
+    from contextlib import contextmanager
+
+    from rce.logica import candado
+    trasladar(carpeta_inventada)
+    real = candado.bajo_candado
+
+    @contextmanager
+    def se_corta(*a):
+        with real(*a):
+            yield
+        raise OperationalError(2013, "Lost connection")   # el COMMIT llegó, la respuesta no
+
+    with monkeypatch.context() as m:
+        m.setattr(candado, "bajo_candado", se_corta)
+        with pytest.raises(CommandError, match="no se sabe si la marca quedó"):
+            marcar("--marcar")
+    assert "PUESTA" in marcar()
+    monkeypatch.setattr(carga, "trasladar", lambda *a: (_ for _ in ()).throw(InterfaceError("x")))
+    with pytest.raises(CommandError, match="no se sabe si el traslado"):
+        trasladar(carpeta_inventada)
+
+
 @con_bases
 def test_al_abrir_bajan_las_correcciones_que_esperaron(settings, monkeypatch):
     from types import SimpleNamespace

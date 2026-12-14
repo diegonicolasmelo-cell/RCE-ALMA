@@ -28,7 +28,8 @@ class Command(BaseCommand):
         try:
             resumen = carga.trasladar(Exportacion(carpeta), alias, ignorar_hoja)
         except Error as error:
-            raise CommandError(error_de_la_base("no se trasladó nada", error)) from None
+            raise CommandError(error_de_la_base(
+                "no se trasladó nada", error, "no se sabe si el traslado alcanzó a quedar (entero o nada): corre rce_comprobar")) from None
         except (ErrorDeExportacion, carga.ErrorDeTraslado) as error:
             raise CommandError(str(error)) from None
         for nombre, hoja in resumen["hojas"].items():

@@ -23,14 +23,14 @@ class Command(BaseCommand):
 
     def handle(self, *args, marcar: bool, **opciones):
         alias = alias_clinico()
-        que = "no se marcó nada"
+        que, duda = "no se marcó nada", "no se sabe si la marca quedó puesta: córrelo sin --marcar y mira"
         try:
             if marcar:
                 self._marcar(alias)
-                que = "la marca SÍ quedó puesta, pero no se pudo mirar el resto"
+                que = duda = "la marca SÍ quedó puesta, pero no se pudo mirar el resto"
             self._mirar(alias)
         except Error as error:
-            raise CommandError(error_de_la_base(que, error)) from None
+            raise CommandError(error_de_la_base(que, error, duda if marcar else "no se pudo mirar")) from None
 
     def _marcar(self, alias: str):
         # Con el candado de la carga: o el traslado terminó antes, o ve la marca.

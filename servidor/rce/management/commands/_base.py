@@ -13,8 +13,9 @@ def alias_clinico() -> str:
     return ALIAS
 
 
-def error_de_la_base(que: str, error: Exception) -> str:
-    """Un error de la base contado sin su mensaje, que puede traer datos: el tipo, el código y qué hacer."""
+def error_de_la_base(que: str, error: Exception, duda: str = "") -> str:
+    """Un error de la base contado sin su mensaje, que puede traer datos: el tipo, el código y qué hacer. `duda` reemplaza a
+    `que` si no se sabe si alcanzó a confirmarse (p. ej. la conexión se cortó durante el COMMIT)."""
     codigo = error.args[0] if error.args and isinstance(error.args[0], int) else "sin código"
     if isinstance(error, OperationalError) and base_ocupada(error):
         consejo = "Otra persona estaba usando la base en ese momento. Repítelo."
@@ -22,4 +23,5 @@ def error_de_la_base(que: str, error: Exception) -> str:
         consejo = "Falta una tabla: corre antes migrate --database rce."
     else:
         consejo = "Busca la causa antes de repetirlo."
+        que = duda or que
     return f"La base no dejó terminar, {que} ({type(error).__name__}, {codigo}). {consejo}"

@@ -45,8 +45,8 @@ def test_lecturas_con_nombre_o_rut_dejan_registro_de_acceso(pedir, sesion, unida
 
 @con_bases
 def test_ingreso_e_identificacion_dejan_registro_de_acceso(pedir, sesion, unidad):
-    r = pedir("INGRESAR_PACIENTE", {"idCama": "3", "nombre": "Nuevo Paciente Inventado", "firmaKine": "KU1"},
-              token=sesion)
+    r = pedir("INGRESAR_PACIENTE", {"idCama": "3", "nombre": "Nuevo Paciente Inventado", "firmaKine": "KU1",
+                                     "codHospital": "CP-INV-3"}, token=sesion)
     pid = r["data"]["patientId"]
     assert pedir("GUARDAR_IDENTIFICACION", {"idCama": "3", "nombre": "Nuevo Paciente Inventado"}, token=sesion)["ok"]
     assert _accesos() == [(KINE, "rce:INGRESAR_PACIENTE", [pid]), (KINE, "rce:GUARDAR_IDENTIFICACION", [pid])]

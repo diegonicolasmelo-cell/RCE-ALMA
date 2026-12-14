@@ -9,8 +9,8 @@ su fila lanza (`exigir`) y revierte el guardado; una evaluación corregida en el
 fila de REINTUBACIONES del turno cuando se re-guarda con EXT_REINTUB desmarcado."""
 import re
 
-from . import fechas, ids, js, repo
-from .camas import _sincronizar_timeline_cama, completa, flotante, leer_donde
+from . import fechas, ids, js, rango, repo
+from .camas import VALIDACION, _sincronizar_timeline_cama, completa, err, flotante, leer_donde
 from .config import es_verdadero
 from .evolucion_comun import exigir, s, ts_evento_turno
 
@@ -271,7 +271,7 @@ def _eval_registrar(d: dict, ctx: dict, *, ahora) -> bool:
             "ORIGEN": "turno", "ID_EVOLUCION": js.texto(d["idEvolucion"]), "ANULADA": False,
             "TIMESTAMP": fechas.ahora_ts(ahora)}
     repo.insertar("EVALUACIONES", fila)
-    serie = [e for e in eval_del_episodio(pid) if e["ESCALA"] == escala]
+    serie = [e for e in eval_del_episodio(pid) if e["ESCALA"] == escala and not rango.fuera(cama, e["FECHA"], None, ahora)]
     if serie and serie[-1]["ID_EVAL"] == fila["ID_EVAL"]:
         defn, campos = EVAL_SERIE[escala], {}
         if "ult" in defn:
@@ -325,32 +325,60 @@ def _obj(evo, pares):
     return {n: evo[k] for n, k in pares if k in evo}
 
 
-def eval_desde_evolucion(evo, id_cama, id_evolucion, ctx, *, ahora) -> None:
-    firma = s(js.o(evo.get("PLAN_FIRMA_KINE"), ctx.get("firma")))
-    fecha = js.texto(js.o(evo.get("FECHA"), fechas.hoy(ahora)))
-    turno = js.texto(js.o(evo.get("TURNO"), "Dia"))
+def _pares(evo) -> list:
+    """(escala, total, ítems) de cada evaluación que trae el formulario."""
     mrc = {"D": _arr(evo, [f"EVAL_MRC_D{i}" for i in range(1, 7)]), "I": _arr(evo, [f"EVAL_MRC_I{i}" for i in range(1, 7)])}
     eco = _obj(evo, (("cuadD", "EVAL_T_CUAD_D"), ("cuadI", "EVAL_T_CUAD_I"), ("heckmatt", "EVAL_T_HECKMATT"),
                      ("fedD", "EVAL_T_FED_D"), ("fedI", "EVAL_T_FED_I"), ("excD", "EVAL_T_EXC_D"),
                      ("excI", "EVAL_T_EXC_I"), ("hallazgos", "EVAL_T_HALLAZGOS")))
-    pares = [("MRC", evo.get("EVAL_T_MRC"), mrc),
-             ("FSS", evo.get("EVAL_T_FSS"), _arr(evo, [f"EVAL_FSS_IT{i}" for i in range(1, 6)])),
-             ("CPAX", evo.get("CPAX_TOTAL"), _arr(evo, [f"CPAX_IT{i}" for i in range(1, 11)])),
-             ("PIM", evo.get("EVAL_T_PIM"), None), ("PEM", evo.get("EVAL_T_PEM"), None),
-             ("FEM", evo.get("EVAL_T_FEM"), None), ("DINAMO", evo.get("EVAL_T_DINAMO"), None),
-             ("ECO", evo.get("EVAL_T_GROSOR"), eco), ("DEGLUCION", evo.get("EVAL_DEGLUCION"), None)]
+    return [("MRC", evo.get("EVAL_T_MRC"), mrc),
+            ("FSS", evo.get("EVAL_T_FSS"), _arr(evo, [f"EVAL_FSS_IT{i}" for i in range(1, 6)])),
+            ("CPAX", evo.get("CPAX_TOTAL"), _arr(evo, [f"CPAX_IT{i}" for i in range(1, 11)])),
+            ("PIM", evo.get("EVAL_T_PIM"), None), ("PEM", evo.get("EVAL_T_PEM"), None),
+            ("FEM", evo.get("EVAL_T_FEM"), None), ("DINAMO", evo.get("EVAL_T_DINAMO"), None),
+            ("ECO", evo.get("EVAL_T_GROSOR"), eco), ("DEGLUCION", evo.get("EVAL_DEGLUCION"), None)]
+
+
+def _ya_registrada(evo, escala, total, id_evolucion, pid, fecha) -> tuple:
+    """(¿ya está?, las vigentes de esta evolución y escala): con el mismo valor, aquí o desde el celular, no se repite."""
+    mias = [e for e in leer_donde("EVALUACIONES", "ID_EVOLUCION", js.texto(id_evolucion))
+            if e["ESCALA"] == escala and not es_verdadero(e["ANULADA"])]
+    # Diego 7.31: el MISMO valor que el celular ya midió ese día para este episodio no se repite (es del celular).
+    return (any(js.texto(e["TOTAL"]) == js.texto(total) for e in mias)
+            or eval_ya_del_celular(pid, escala, total, fecha)), mias
+
+
+def evaluaciones_fuera_de_rango(evo, cama, id_evolucion, fecha, turno, *, ahora) -> "dict | None":
+    """El rechazo si la evolución trae evaluaciones NUEVAS de un turno fuera de la hospitalización, antes de escribir. Lo ya
+    registrado no traba el re-guardado. La evolución de ingreso vale también en el turno anterior a la hora escrita: suele
+    escribirse tarde y la hora de ingreso puede ser la del guardado."""
+    cual = rango.fuera(cama, fecha, turno, ahora, de_ingreso=es_verdadero(evo.get("ES_INGRESO")))
+    if not cual:
+        return None
+    pid = s(evo.get("PATIENT_ID"))
+    nuevas = [_NOMBRE[e] for e, total, _ in _pares(evo)
+              if total is not None and js.recortar(js.texto(total)) != ""
+              and not _ya_registrada(evo, e, total, id_evolucion, pid, fecha)[0]]
+    if _cultivo_nuevo(evo, pid, id_evolucion):
+        nuevas.append(_NOMBRE["CULTIVO"])
+    if not nuevas:
+        return None
+    return err(rango.motivo_fuera(cama, "Esta evolución trae evaluaciones (" + ", ".join(nuevas) + ") y", fecha, turno, cual),
+               VALIDACION)
+
+
+def eval_desde_evolucion(evo, id_cama, id_evolucion, ctx, *, ahora) -> None:
+    firma = s(js.o(evo.get("PLAN_FIRMA_KINE"), ctx.get("firma")))
+    fecha = js.texto(js.o(evo.get("FECHA"), fechas.hoy(ahora)))
+    turno = js.texto(js.o(evo.get("TURNO"), "Dia"))
     pid_cel = s(evo.get("PATIENT_ID"))
     if not pid_cel:
         pid_cel = s((repo.buscar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama)) or {}).get("PATIENT_ID"))
-    for escala, total, items in pares:
+    for escala, total, items in _pares(evo):
         if total is None or (isinstance(total, str) and total == ""):
             continue
-        mias = [e for e in leer_donde("EVALUACIONES", "ID_EVOLUCION", js.texto(id_evolucion))
-                if e["ESCALA"] == escala and not es_verdadero(e["ANULADA"])]
-        if any(js.texto(e["TOTAL"]) == js.texto(total) for e in mias):
-            continue
-        # Diego 7.31: el MISMO valor que el celular ya midió ese día para este episodio no se repite (es del celular).
-        if eval_ya_del_celular(pid_cel, escala, total, fecha):
+        ya, mias = _ya_registrada(evo, escala, total, id_evolucion, pid_cel, fecha)
+        if ya:
             continue
         d = {"idCama": id_cama, "escala": escala, "total": total, "items": items, "firma": firma,
              "fecha": fecha, "turno": turno, "idEvolucion": id_evolucion}
@@ -394,12 +422,27 @@ def _lista_json(x) -> list:
     return [y for y in a if js.verdad(y)] if isinstance(a, list) else []
 
 
+def _resultado_cultivo(evo) -> str:
+    return js.o(js.recortar(s(evo.get("EX_CULT_RESULTADO"))),
+                ", ".join(js.texto(x) for x in _lista_json(evo.get("MUE_RESULTADOS_JSON"))))
+
+
+def _cultivo_nuevo(evo, pid, id_evolucion) -> bool:
+    """¿`_cultivo_a_la_serie` agregaría un cultivo? (completar uno pendiente o ya anotado no es agregar)."""
+    serie = [e for e in eval_del_episodio(pid) if e["ESCALA"] == "CULTIVO"]
+    if es_verdadero(evo.get("MUE_REALIZADAS")):
+        return not any(js.texto(e["ID_EVOLUCION"]) == js.texto(id_evolucion) for e in serie)
+    res = _resultado_cultivo(evo)
+    return bool(res) and not any(js.texto(e["TOTAL"]) == "pendiente" for e in serie) \
+        and not (serie and js.texto(serie[-1]["TOTAL"]) == res)
+
+
 def _cultivo_a_la_serie(evo, id_cama, id_evolucion, firma, fecha, turno, ctx, *, ahora) -> None:
     cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama)) or {}
     pid = s(js.o(cama.get("PATIENT_ID"), evo.get("PATIENT_ID")))
     if not pid:
         return
-    res = js.o(js.recortar(s(evo.get("EX_CULT_RESULTADO"))), ", ".join(js.texto(x) for x in _lista_json(evo.get("MUE_RESULTADOS_JSON"))))
+    res = _resultado_cultivo(evo)
     serie = [e for e in eval_del_episodio(pid) if e["ESCALA"] == "CULTIVO"]
     base = {"idCama": id_cama, "escala": "CULTIVO", "firma": firma, "fecha": fecha, "turno": turno,
             "idEvolucion": id_evolucion}

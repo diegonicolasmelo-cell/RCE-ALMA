@@ -313,6 +313,24 @@
    "ruta": "hojas.AUDIT_LOG[16].PATIENT_ID",
    "motivo": "AUDIT_LOG dice quién y de qué paciente también donde Diego no lo anota (LEEME, «Quién y de qué paciente»).",
    "esperadoDjango": "pid-inventado-3"
+  },
+  {
+   "paso": 6,
+   "ruta": "data.rut",
+   "motivo": "Diferencia deliberada (RUT obligatorio, 13-dic-2026; servidor/LEEME.md): GUARDAR_IDENTIFICACION sin la clave `rut` no toca el RUT (como `codHospital`) y un RUT no se puede vaciar durante la estadía; Diego, sin la clave, lo deja vacío. El paso 5 de este escenario le puso el RUT 9876543-3 a la cama 3: Django lo conserva en el paso 6.",
+   "esperadoDjango": "9876543-3"
+  },
+  {
+   "paso": 17,
+   "ruta": "data.RUT",
+   "motivo": "Diferencia deliberada (RUT obligatorio, 13-dic-2026; servidor/LEEME.md): GUARDAR_IDENTIFICACION sin la clave `rut` no toca el RUT (como `codHospital`) y un RUT no se puede vaciar durante la estadía; Diego, sin la clave, lo deja vacío. El paso 5 de este escenario le puso el RUT 9876543-3 a la cama 3: Django lo conserva en el paso 6.",
+   "esperadoDjango": "9876543-3"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.CAMAS_ESTADO[2].RUT",
+   "motivo": "Diferencia deliberada (RUT obligatorio, 13-dic-2026; servidor/LEEME.md): GUARDAR_IDENTIFICACION sin la clave `rut` no toca el RUT (como `codHospital`) y un RUT no se puede vaciar durante la estadía; Diego, sin la clave, lo deja vacío. El paso 5 de este escenario le puso el RUT 9876543-3 a la cama 3: Django lo conserva en el paso 6.",
+   "esperadoDjango": "9876543-3"
   }
  ]
 }

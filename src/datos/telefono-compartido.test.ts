@@ -102,7 +102,7 @@ describe("M1: registros de dos personas en la cola", () => {
 
   it("el relleno hacia el RCE manda solo lo propio, una vez por persona", async () => {
     const t = armar();
-    const ep = unEpisodio({ cama: "UCI-04" });
+    const ep = unEpisodio({ cama: "UCI-04", pidRce: "pid-inventado-04" });
     await t.db.episodios.put(ep);
     await t.db.controles.bulkPut([unControl({ id: "ra", episodioId: ep.id, rutAutor: A }), unControl({ id: "rb", episodioId: ep.id, rutAutor: B })]);
     for (const [quien, id] of [[A, "ra"], [B, "rb"]] as const) {

@@ -63,6 +63,8 @@ export interface CamaCensoRce {
   readonly filtros?: { readonly hme?: string; readonly tc?: string; readonly hepa?: string };
   /** 6-dic-2026: residente a cargo de ESTE episodio en el RCE (R1, R2…); vacío si no se asignó. */
   readonly residente?: string;
+  /** 13-dic-2026: al RCE le falta un RUT válido de este paciente. Solo lo dice Django; sin el campo, no se sabe. */
+  readonly faltaRut?: boolean;
 }
 
 /** Una toma de exámenes (6-dic-2026): gases y laboratorio, del RCE (laboratorio, pegado, evolución) o del celular. */

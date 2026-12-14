@@ -82,8 +82,8 @@ def test_cama_vacia_ingreso_legitimo_y_con_patient_id(pedir, sesion, unidad):
     _rechazo(pedir("GUARDAR_EVOLUCION", _evo(ID_CAMA="2", ES_INGRESO=True, PAC_NOMBRE=NOMBRE,
                                              PATIENT_ID="pid-inventado-elegido"), token=sesion), "libre")
     _sin_escrituras("2")
-    r = pedir("GUARDAR_EVOLUCION", _evo(ID_CAMA="2", ES_INGRESO=True, PAC_NOMBRE=NOMBRE, PAC_DIAGNOSTICO="Dx inventado"),
-              token=sesion)
+    r = pedir("GUARDAR_EVOLUCION", _evo(ID_CAMA="2", ES_INGRESO=True, PAC_NOMBRE=NOMBRE, PAC_DIAGNOSTICO="Dx inventado",
+                                    PAC_COD_HOSPITAL="CP-INV-2"), token=sesion)
     assert r["ok"] is True and r["data"]["accion"] == "crear"
     cama = repo.buscar("CAMAS_ESTADO", "ID_CAMA", "2")
     assert cama["OCUPADA"] is True and cama["PATIENT_ID"] == r["data"]["patientId"] != ""
@@ -279,7 +279,8 @@ def test_evaluacion_corregida_reemplaza(pedir, sesion, unidad):
 
 @con_bases
 def test_hito_de_ingreso_sin_diagnostico_no_lleva_el_nombre(pedir, sesion, unidad):
-    r = pedir("GUARDAR_EVOLUCION", _evo(ID_CAMA="2", ES_INGRESO=True, PAC_NOMBRE=NOMBRE, PAC_EDAD=50), token=sesion)
+    r = pedir("GUARDAR_EVOLUCION", _evo(ID_CAMA="2", ES_INGRESO=True, PAC_NOMBRE=NOMBRE, PAC_EDAD=50,
+                                        PAC_COD_HOSPITAL="CP-INV-2"), token=sesion)
     assert r["ok"] is True
     assert [h["TEXTO"] for h in repo.leer("TIMELINE") if h["TIPO"] == "ingreso"] == ["Ingreso UCI. Dx: Sin especificar"]
     assert NOMBRE not in _crudo("TIMELINE") and NOMBRE not in _crudo("CAMAS_ESTADO")

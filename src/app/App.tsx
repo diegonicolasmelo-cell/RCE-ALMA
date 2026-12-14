@@ -8,6 +8,7 @@ import type { SesionGuardada } from "../celular/Login";
 import { Celular } from "../celular/Celular";
 import { ProveedorFranja } from "../celular/franja";
 import { leerMeta } from "../datos/db";
+import { ingresosPendientes } from "../celular/ingresoPendiente";
 import { parsearHash } from "../datos/config";
 import { iniciarServicios } from "../datos/servicios";
 import { MENSAJE_SIN_CONFIGURAR, MENSAJE_SIN_CONFIGURAR_PWA, esAppsScript } from "../datos/gas";
@@ -121,6 +122,8 @@ export function App() {
       // Con Django, la sesión local no sobrevive al cambio de turno: hay que volver a entrar con la contraseña.
       if (prof && !servicios.api.necesitaPin(prof.correo)) setSesion({ rut: prof.correo, nombre: tituloProfesional(prof), rol: prof.rol });
       await restaurarBorradores(servicios.db);
+      // Un RUT que esperaba señal y ya venció no queda en el teléfono, aunque nadie vuelva a entrar.
+      void ingresosPendientes(servicios.db, Date.now()).catch(() => {});
       setLista(true);
     })();
     return persistirBorradores(servicios.db);

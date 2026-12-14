@@ -56,7 +56,7 @@ def test_ingreso_sobre_cama_ocupada_no_reescribe_la_fecha_de_ingreso(pedir, sesi
 def test_reguardado_del_turno_de_ingreso_sigue_andando(pedir, sesion, unidad):
     """Flujo real de la pantalla: «+ Ingresar Paciente» (cIng='true') y después «✏️ Ver / editar» (cIng='false')."""
     r = pedir("GUARDAR_EVOLUCION", _evo(ID_CAMA="2", ES_INGRESO=True, PAC_NOMBRE=NOMBRE, PAC_FECHA_INGRESO="2026-12-10",
-                                        PAC_HORA_INGRESO="10:30", PAC_DIAGNOSTICO="Dx inventado",
+                                        PAC_COD_HOSPITAL="CP-INV-2", PAC_HORA_INGRESO="10:30", PAC_DIAGNOSTICO="Dx inventado",
                                         VENT_SOPORTE="Ambiente", VENT_VIA_AEREA="Natural"), token=sesion)
     assert r["ok"] is True, r
     cama = _cama("2")
@@ -86,7 +86,8 @@ def test_es_ingreso_un_solo_criterio(pedir, sesion, unidad, valor):
     ingreso (nombre obligatorio) y aun así ocupaba la cama libre como ingreso."""
     _rechazo(pedir("GUARDAR_EVOLUCION", _evo(ID_CAMA="2", ES_INGRESO=valor), token=sesion), "nombre del paciente")
     assert _cama("2")["OCUPADA"] is False
-    r = pedir("GUARDAR_EVOLUCION", _evo(ID_CAMA="2", ES_INGRESO=valor, PAC_NOMBRE=NOMBRE), token=sesion)
+    r = pedir("GUARDAR_EVOLUCION", _evo(ID_CAMA="2", ES_INGRESO=valor, PAC_NOMBRE=NOMBRE,
+                                        PAC_COD_HOSPITAL="CP-INV-2"), token=sesion)
     assert r["ok"] is True and _cama("2")["OCUPADA"] is True
 
 
@@ -204,6 +205,7 @@ def test_pid_del_cliente_nunca_se_escribe_en_cama_ocupada(pedir, sesion, unidad,
 @pytest.mark.parametrize("pid", ["  ", "\t"])
 def test_pid_en_blanco_en_ingreso_sobre_cama_libre_genera_uno_nuevo(pedir, sesion, unidad, pid):
     r = pedir("GUARDAR_EVOLUCION", _evo(ID_CAMA="2", ES_INGRESO=True, PATIENT_ID=pid, PAC_NOMBRE=NOMBRE,
+                                        PAC_COD_HOSPITAL="CP-INV-2",
                                         PAC_FECHA_INGRESO="2026-12-10", PAC_HORA_INGRESO="10:30",
                                         PAC_DIAGNOSTICO="Dx inventado", VENT_SOPORTE="Ambiente",
                                         VENT_VIA_AEREA="Natural"), token=sesion)

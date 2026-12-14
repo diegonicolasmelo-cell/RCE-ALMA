@@ -2,18 +2,23 @@
 
 Es **repetible**: cada tabla queda como espejo de su hoja. Una fila que no cambió no se toca (se reconoce por su
 huella), una que cambió se reescribe y una que ya no está en la hoja se borra; correrlo dos veces sobre la misma
-exportación no cambia nada la segunda vez. Todo ocurre en una transacción: o queda completo o no queda nada."""
+exportación no cambia nada la segunda vez. Todo ocurre en una transacción: o queda completo o no queda nada.
+
+Se niega si en la base ya hay trabajo de Django (`bloqueo.py`). Lo comprueba dentro de esa transacción y con el candado de
+las escrituras tomado, así nadie alcanza a guardar entre la comprobación y la carga."""
 from collections import Counter
 
 from django.db import transaction
 from django.utils import timezone
 
 from .. import esquema
+from ..logica import candado
 from ..models import CorridaTraslado, FilaHuerfana, PropiedadScript, modelo
-from . import filas as reglas
+from . import bloqueo, filas as reglas
 from .lector import Exportacion
 
 LOTE = 50
+ESPERA_CANDADO_S = 30
 
 
 class ErrorDeTraslado(Exception):
@@ -39,15 +44,17 @@ def clasificar_hojas(exportacion: Exportacion, ignorar=()) -> dict:
     }
 
 
-def _trasladar_hoja(exportacion: Exportacion, nombre: str, alias: str) -> dict:
+def _trasladar_hoja(exportacion: Exportacion, nombre: str, alias: str, rastro: dict) -> dict:
     definicion = esquema.hoja(nombre)
     leida = exportacion.hoja(nombre)
     Modelo = modelo(nombre)
     tabla = Modelo.objects.using(alias)
     existentes = dict(tabla.values_list("fila", "x_huella"))
-    nuevas, cambiadas, iguales, crudas, desbordadas = [], [], 0, Counter(), 0
+    nuevas, cambiadas, iguales, crudas, desbordadas, huellas = [], [], 0, Counter(), 0, []
     for fila, celdas in leida.filas:
         campos = reglas.campos_de(definicion, celdas)
+        if not bloqueo.es_automatica(nombre, celdas):
+            huellas.append((fila, campos["x_huella"]))
         crudas.update(campos["x_crudo"].keys())
         desbordadas += len(campos["x_desborde"])
         if fila not in existentes:
@@ -62,6 +69,7 @@ def _trasladar_hoja(exportacion: Exportacion, nombre: str, alias: str) -> dict:
     for desde in range(0, len(a_borrar), 500):
         tabla.filter(fila__in=a_borrar[desde:desde + 500]).delete()
     tabla.bulk_create(nuevas + cambiadas, batch_size=LOTE)
+    rastro[nombre] = bloqueo.rastro_de_filas(huellas)
     return {
         "filas": len(leida.filas), "creadas": len(nuevas), "cambiadas": len(cambiadas), "iguales": iguales,
         "borradas": len(sobrantes), "filas_vacias": leida.filas_vacias, "fuera_de_tipo": dict(sorted(crudas.items())),
@@ -69,7 +77,7 @@ def _trasladar_hoja(exportacion: Exportacion, nombre: str, alias: str) -> dict:
     }
 
 
-def _trasladar_propiedades(exportacion: Exportacion, alias: str) -> dict:
+def _trasladar_propiedades(exportacion: Exportacion, alias: str, rastro: dict) -> dict:
     propiedades = exportacion.propiedades()
     validas = {clave: valor for clave, valor in propiedades.items() if esquema.propiedad_se_traslada(clave)}
     tabla = PropiedadScript.objects.using(alias)
@@ -78,6 +86,7 @@ def _trasladar_propiedades(exportacion: Exportacion, alias: str) -> dict:
     for clave, valor in validas.items():
         if actuales.get(clave) != valor:
             tabla.update_or_create(clave=clave, defaults={"valor": valor})
+    rastro[bloqueo.PROPIEDADES] = bloqueo.rastro_de_propiedades(validas)
     return {"trasladadas": len(validas), "no_trasladadas": len(propiedades) - len(validas)}
 
 
@@ -104,6 +113,17 @@ def _marcar_huerfanas(alias: str) -> dict:
     return dict(sorted(Counter(motivo for _, _, motivo in calculadas).items()))
 
 
+def _exigir_permitido(alias: str) -> None:
+    try:
+        candado.tomar_en(alias, "movil", ESPERA_CANDADO_S)
+    except candado.Ocupado:
+        raise ErrorDeTraslado("Hay una escritura en curso que no termina: no se trasladó nada.") from None
+    motivo = bloqueo.motivo(alias)
+    if motivo:
+        raise ErrorDeTraslado(f"El traslado se niega: {motivo}. No se cambió nada. No hay forma de forzarlo: ver el GUION, "
+                              "«Trasladar otra vez cuando ya hay datos de Django».")
+
+
 def trasladar(exportacion: Exportacion, alias: str, ignorar=()) -> dict:
     """Carga la exportación en la base `alias` y devuelve el resumen (también queda en CorridaTraslado)."""
     clases = clasificar_hojas(exportacion, ignorar)
@@ -118,9 +138,11 @@ def trasladar(exportacion: Exportacion, alias: str, ignorar=()) -> dict:
         raise ErrorDeTraslado("La exportación trae hojas que el esquema no conoce (decláralas con --ignorar-hoja): "
                               + ", ".join(clases["desconocidas"]) + ".")
     inicio = timezone.now()
+    rastro = {}
     with transaction.atomic(using=alias):
+        _exigir_permitido(alias)
         resumen = {
-            "hojas": {nombre: _trasladar_hoja(exportacion, nombre, alias) for nombre in clases["a_trasladar"]},
+            "hojas": {nombre: _trasladar_hoja(exportacion, nombre, alias, rastro) for nombre in clases["a_trasladar"]},
             "hojas_ignoradas": clases["ignoradas"] + clases["deben_estar_vacias"],
             "hojas_desconocidas": clases["desconocidas"],
             "hojas_faltantes": clases["faltantes"],
@@ -129,7 +151,8 @@ def trasladar(exportacion: Exportacion, alias: str, ignorar=()) -> dict:
         for nombre in esquema.hojas():
             if nombre not in clases["a_trasladar"]:
                 modelo(nombre).objects.using(alias).all().delete()
-        resumen["propiedades"] = _trasladar_propiedades(exportacion, alias)
+        resumen["propiedades"] = _trasladar_propiedades(exportacion, alias, rastro)
+        resumen["rastro"] = {h: r for h, r in rastro.items() if h not in bloqueo.BITACORAS}
         resumen["huerfanas"] = _marcar_huerfanas(alias)
         CorridaTraslado.objects.using(alias).create(
             inicio=inicio, fin=timezone.now(), origen=exportacion.origen, generado_en=exportacion.generado_en,

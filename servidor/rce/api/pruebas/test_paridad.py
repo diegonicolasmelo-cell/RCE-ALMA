@@ -5,6 +5,7 @@ import pytest
 
 from rce.api.pruebas import paridad
 from rce.enrutador import ALIAS
+from rce.logica import rango
 
 con_bases = pytest.mark.django_db(databases=["default", ALIAS])
 
@@ -22,7 +23,10 @@ def _casos():
 
 @con_bases
 @pytest.mark.parametrize("familia, nombre", list(_casos()))
-def test_paridad(familia, nombre, client):
+def test_paridad(familia, nombre, client, monkeypatch):
+    # Los escenarios siembran ULT_COOP y ULT_PS a mano, sin la evolución que los respalde: aquí se apaga solo esa parte de
+    # la diferencia 43 (se prueba en rce/pruebas/test_rango_hospitalizacion.py); lo fechado sí se compara.
+    monkeypatch.setattr(rango, "SIN_FECHA", {})
     errores = paridad.errores(familia, nombre, client)
     assert not errores, f"{len(errores)} diferencias no declaradas:\n" + "\n".join(errores[:40])
 

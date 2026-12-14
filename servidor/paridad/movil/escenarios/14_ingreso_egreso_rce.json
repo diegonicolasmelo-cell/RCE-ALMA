@@ -6,8 +6,8 @@
     { "nota": "ingreso completo en la cama libre 4 (RUT con puntos; edad, talla y vía TOT)", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": {
       "cama": 4, "rut": "21.555.666-2", "ts": "2026-07-01 09:30", "via": "TOT", "soporte": "VM", "modo": "VC-AC", "sexo": "F", "talla": 165, "edad": 58, "calibre": "7.5", "fijacionCm": "21",
       "nombre": "Paciente Ficticia Cuatro", "diagnostico": "Shock séptico (inventado)", "codHospital": "HOSP-INV-0004", "residente": "R2", "pid": "pid-del-celular-0004" } } },
-    { "nota": "ingreso sin nombre en la cama 6 (queda «Sin nombre · cama 6»); ts mal formado y residente inválido se descartan", "post": { "accion": "ingresoRce", "token": "@app", "correo": "dario.sinrce@inventado.test", "datos": {
-      "cama": "6", "ts": "01/07/2026 09:40", "via": "Natural", "sexo": "X", "edad": 12, "talla": 300, "residente": "jefe" } } },
+    { "nota": "ingreso sin nombre pero con código de paciente (NN) en la cama 6 (queda «Sin nombre · cama 6»); ts mal formado y residente inválido se descartan", "post": { "accion": "ingresoRce", "token": "@app", "correo": "dario.sinrce@inventado.test", "datos": {
+      "cama": "6", "ts": "01/07/2026 09:40", "via": "Natural", "sexo": "X", "edad": 12, "talla": 300, "residente": "jefe", "codHospital": "CP-INV-6" } } },
     { "nota": "completar la cama 6 con su pid: nombre provisorio se reemplaza, se agregan RUT, edad y sexo", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": {
       "cama": 6, "pid": "@pidCama:6", "nombre": "Paciente Ficticio Seis", "rut": "15999888-6", "edad": 70, "sexo": "M", "diagnostico": "TEC (inventado)" } } },
     { "nota": "otra vez lo mismo: sin cambios", "post": { "accion": "ingresoRce", "token": "@app", "correo": "ana.prueba@inventado.test", "datos": {

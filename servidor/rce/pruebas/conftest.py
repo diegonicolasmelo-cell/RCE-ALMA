@@ -3,6 +3,7 @@ import json
 import shutil
 
 import pytest
+from django.test.utils import override_settings
 
 from rce import inventados
 from rce.enrutador import ALIAS
@@ -72,4 +73,5 @@ class _Copia:
 @pytest.fixture
 def cargada(db, exportacion):
     """La base clínica con la exportación inventada ya trasladada. Devuelve el resumen de la carga."""
-    return carga.trasladar(exportacion, ALIAS)
+    with override_settings(RCE_ESPEJO=False):   # como en el corte: el espejo se enciende después del traslado
+        return carga.trasladar(exportacion, ALIAS)

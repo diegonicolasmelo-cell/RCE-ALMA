@@ -32,13 +32,14 @@ import re
 import unicodedata
 from datetime import date, datetime
 
+from django.conf import settings
 from django.db import (InterfaceError, InternalError, NotSupportedError, OperationalError, ProgrammingError,
                        transaction)
 from django.db.models import Q
 
 from rce.enrutador import ALIAS
 
-from . import autoria, candado, config, fechas, indivisible, js, repo
+from . import autoria, candado, config, fechas, indivisible, js, rango, repo, repuesto
 from .equipos import eq_clave  # noqa: F401 — la única copia de _eqClave; se usa aquí y se reexporta
 
 registro_log = logging.getLogger("rce")
@@ -897,6 +898,20 @@ def _lote(lista: list, *, ahora: datetime) -> dict:
     return {"ok": True, "recibidos": recibidos, "rechazados": rechazados, "avisosEquipos": avisos_equipos}
 
 
+def _con_piso(codigo: str) -> bool:
+    """¿Este registro se rechaza si es anterior al turno de ingreso, aunque traiga su estadía? Una EVALUACION, siempre
+    (diferencia 43). Controles ('') y demás eventos, solo con MOVIL_CONTROLES_DESDE_INGRESO (diferencia 45, apagada)."""
+    if codigo in ("ANULACION", "CORRECCION"):
+        return False
+    return codigo == "EVALUACION" or settings.MOVIL_CONTROLES_DESDE_INGRESO
+
+
+def _antes_del_ingreso(cama_est: dict, ts: str, ahora) -> bool:
+    """¿La hora de la toma cae en un turno anterior al de ingreso? Sin fecha de ingreso no se sabe: False."""
+    t = fechas.turno_logico(ts[:10], ts[11:16])
+    return rango.fuera(cama_est, t["FECHA"], t["TURNO"], ahora) == "antes"
+
+
 def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, altas, recibidos, rechazados, hechos):
     """Un ítem del lote (el cuerpo del forEach bajo `_pulseConLock`). `hechos`: lo que cambió algo, para la bitácora."""
     id_ = _t(_campo(it, "id"))
@@ -946,6 +961,21 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
     ingreso = _celda(cama_est, "TS_INGRESO")[:16]
     if not por_estadia and ingreso and _RE_TS.fullmatch(ingreso) and js.menor(ts, ingreso):
         return no("ANTES_DEL_INGRESO")
+    # Marcas que llegaron antes que este evento (esperaba): vale su última hora corregida, y lo anulado no toca la cama.
+    cod_ev = _arriba(_t(_campo(it, "evento"))) if _campo(it, "tipo") == "EVENTO" else ""
+    suyas = [m for m in marcas.get(id_, []) if m["pid"] == pid]
+    anulada = any(m["cod"] == "ANULACION" or m["datos"].get("anula") is True for m in suyas)
+    horas = [_t(m["datos"].get("en")) for m in suyas if m["cod"] == "CORRECCION" and m["datos"].get("anula") is not True
+             and _RE_TS.fullmatch(_t(m["datos"].get("en")))]
+    # Solo un evento puede entrar ya anulado: un control quedaría vigente.
+    if not (anulada and cod_ev) and _con_piso(cod_ev) and _antes_del_ingreso(cama_est, horas[-1] if horas else ts, ahora):
+        return no("ANTES_DEL_INGRESO")
+    # Una corrección tampoco deja su evento antes del ingreso. Si el evento aún no llega, se juzga cuando llegue.
+    en = _t(_obj(_campo(it, "datos")).get("en")) if cod_ev == "CORRECCION" else ""
+    if _RE_TS.fullmatch(en) and _antes_del_ingreso(cama_est, en, ahora):
+        corregido = repo.buscar("KAPTUS_EVENTOS", "ID_EVENTO", _t(_obj(_campo(it, "datos")).get("corrige"))) or {}
+        if _celda(corregido, "PATIENT_ID") == pid and _con_piso(_celda(corregido, "CODIGO")):
+            return no("ANTES_DEL_INGRESO")
     firma = firma_de(it, firmas)
     t = fechas.turno_logico(ts[:10], ts[11:16])
     id_cama = _num_txt(cama)
@@ -997,9 +1027,9 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
             "DATOS_JSON": js.stringify(datos_evento(datos)),
             "RECIBIDO_EN": ahora_ts,
         })
-        if cod == "METAS":
+        if cod == "METAS" and not anulada:   # anulado mientras esperaba: no llega a la cama
             metas_a_cama(id_cama, pid, js.o(datos, {}), ts)
-        if not js.verdad(_campo(it, "relleno")) and js.verdad(_obj(datos).get("vaFin")):
+        if not anulada and not js.verdad(_campo(it, "relleno")) and js.verdad(_obj(datos).get("vaFin")):
             via_a_cama(id_cama, pid, datos, ts, t["TURNO_KEY"], id_)
         if not marca and marcas.get(id_):  # marcas que llegaron antes que este evento
             del_mismo = [m for m in marcas[id_] if m["pid"] == pid]
@@ -1026,9 +1056,10 @@ def _ultimo_desegreso(pid: str) -> str:
 
     Un egreso del celular con hora anterior (o del mismo minuto: no se distinguen) es de antes de deshacerlo, aunque
     venga con la hora corregida o el alta haya entrado por otra vía: se rechaza EGRESO_DESHECHO, sin dar el alta ni
-    confirmarla. Sale de AUDIT_LOG, que se escribe en la misma transacción que el desegreso."""
-    filas = repo.leer_columnas("AUDIT_LOG", ["TIMESTAMP"], filtro=Q(ACCION="DESEGRESO", PATIENT_ID=pid))
-    return max((t for t in (js.texto(c["TIMESTAMP"]) for _, c in filas) if _RE_TS.fullmatch(t[:16])), default="")
+    confirmarla. Sale de AUDIT_LOG, que se escribe en la misma transacción que el desegreso, y de su repuesto."""
+    filas = [c for _, c in repo.leer_columnas("AUDIT_LOG", ["TIMESTAMP"], filtro=Q(ACCION="DESEGRESO", PATIENT_ID=pid))]
+    filas += [c for c in repuesto.lineas("AUDIT_LOG") if c["ACCION"] == "DESEGRESO" and c["PATIENT_ID"] == pid]
+    return max((t for t in (js.texto(c["TIMESTAMP"]) for c in filas) if _RE_TS.fullmatch(t[:16])), default="")
 
 
 def _alta(a: dict, *, ahora) -> None:

@@ -300,6 +300,7 @@
    "datos": {
     "idCama": "2",
     "nombre": "Ana Dos Inventada",
+    "codHospital": "CP-INV-2",
     "firmaKine": "KU1",
     "edad": 55,
     "sexo": "F",
@@ -324,6 +325,7 @@
    "datos": {
     "idCama": "3",
     "nombre": "Berta Tres Inventada",
+    "codHospital": "CP-INV-3",
     "firmaKine": "KU1",
     "edad": 60,
     "fechaIngreso": "",
@@ -337,6 +339,7 @@
    "datos": {
     "idCama": "5",
     "nombre": "Carmen Cinco Inventada",
+    "codHospital": "CP-INV-5",
     "firmaKine": "KU1",
     "edad": 61,
     "viaAerea": "TQT",

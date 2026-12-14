@@ -29,6 +29,8 @@ def activo() -> bool:
 
 MAX_DIAS_PENDIENTE = 7
 MAX_POR_ENVIO = 200
+# En la cola, lo rechazado por ser anterior al ingreso: espera a que el ingreso se corrija. Lo pone el servidor.
+ESPERA_INGRESO = "_esperaIngreso"
 
 
 def _lote():
@@ -93,9 +95,19 @@ def rechazos_a_anotar(rech, items: list) -> list:
 
     def de_relleno(x):
         it = por_id.get(js.texto(x.get("id"))) if isinstance(x, dict) else None
-        return bool(it) and js.verdad(it.get("relleno")) and js.texto(x.get("motivo")) in RECHAZOS_DE_ANTES
+        # Lo que queda esperando, o esperaba, siempre deja su línea.
+        return (bool(it) and js.verdad(it.get("relleno")) and js.texto(x.get("motivo")) in RECHAZOS_DE_ANTES
+                and not _puede_esperar(x, it) and not it.get(ESPERA_INGRESO))
 
     return [x for x in (rech if isinstance(rech, list) else []) if not de_relleno(x)]
+
+
+def _puede_esperar(rechazo, it) -> bool:
+    """¿Se reintenta? Solo ANTES_DEL_INGRESO de un registro que dice su estadía: si se corrige el ingreso, entra. Un egreso
+    no: daría el alta sin nadie mirando, días después."""
+    from rce.logica import js
+    return (isinstance(rechazo, dict) and rechazo.get("motivo") == "ANTES_DEL_INGRESO" and isinstance(it, dict)
+            and js.verdad(it.get("pid")) and _id_valido(it) and not _es_egreso(it))
 
 
 def con_contexto(rech: list, items: list) -> list:
@@ -171,29 +183,23 @@ def _elegir(candidatos: list) -> list:
         return candidatos
     otros = [x for x in candidatos if not _es_egreso(x)]
     van, quedan = otros[:MAX_POR_ENVIO], otros[MAX_POR_ENVIO:]
-    egresos = [x for x in candidatos if _es_egreso(x) and not any(_mismo_paciente(x, q) for q in quedan)]
+    egresos = [x for x in candidatos if _es_egreso(x)
+               and not any(_mismo_paciente(x, q) for q in quedan if not q.get(ESPERA_INGRESO))]
     return van + egresos[:MAX_POR_ENVIO - len(van)]
 
 
 def espera_algo_de(pid: str, cama: int) -> bool:
-    """¿Hay en la cola algo de este paciente que no sea su egreso?"""
+    """¿Hay en la cola algo de este paciente que no sea su egreso? Lo que espera una corrección del ingreso no frena el
+    alta: puede no llegar nunca."""
     quien = {"pid": pid, "cama": cama}
-    return any(isinstance(it, dict) and _mismo_paciente(it, quien) and not _es_egreso(it) for _, it, _ in pendientes())
+    return any(isinstance(it, dict) and _mismo_paciente(it, quien) and not _es_egreso(it)
+               and not it.get(ESPERA_INGRESO) for _, it, _ in pendientes())
 
 
-_SUSTITUTO = re.compile("[\ud800-\udfff]")
-
-
-def sin_sustitutos(x):
-    """`x` (lo que llegó de un JSON) con todo sustituto UTF-16 suelto cambiado por U+FFFD, también en las llaves. La app
-    corta textos con `slice` y puede partir un emoji; la base no acepta esa mitad y el lote entero fallaría."""
-    if isinstance(x, str):
-        return _SUSTITUTO.sub("\ufffd", x)
-    if isinstance(x, list):
-        return [sin_sustitutos(v) for v in x]
-    if isinstance(x, dict):
-        return {sin_sustitutos(k): sin_sustitutos(v) for k, v in x.items()}
-    return x
+def _sin_marca(para_rce) -> list:
+    """Lo que mandó el teléfono, sin la marca de espera: esa solo la pone el servidor."""
+    return [{k: v for k, v in x.items() if k != ESPERA_INGRESO} if isinstance(x, dict) else x
+            for x in (para_rce if isinstance(para_rce, list) else [])]
 
 
 def encolar(para_rce, ahora: datetime) -> int:
@@ -204,7 +210,7 @@ def encolar(para_rce, ahora: datetime) -> int:
     from rce.models import PendienteRce
     from tens.formato import iso
 
-    nuevos = para_rce if isinstance(para_rce, list) else []
+    nuevos = _sin_marca(para_rce)
     if not nuevos or _lote() is None or not activo():
         return 0
     en_espera = {js.texto(_id(it)) for _, it, _ in pendientes() if js.verdad(_id(it))}
@@ -224,7 +230,9 @@ def reenviar_al_rce(para_rce, ahora: datetime) -> dict:
     """mov_reenviarAlRce_(paraRce): manda al RCE lo nuevo más lo que espera en la cola MOVIL_PENDIENTES_RCE
     (`rce.PendienteRce`), a lo más 200 por envío, y devuelve el campo `rce` de la respuesta de `sincronizar`:
     `{estado: "apagado"|"nada"|"entregado"|"en_espera", …}`. Lo confirmado (recibido o rechazado) sale de la cola; lo
-    rechazado no se reintenta (auditoría `rce_rechazo`); sin respuesta, lo nuevo espera y lo que lleva más de 7 días
+    rechazado no se reintenta (auditoría `rce_rechazo`), salvo ANTES_DEL_INGRESO con su estadía (`_puede_esperar`): queda
+    en la cola, marcado y como relleno (entra sin tocar la cama), y se reintenta en cada sincronía hasta que entre, el
+    paciente ya no esté o pasen 7 días (`rce_perdido`); se anota al empezar a esperar y al salir sin entrar. Sin respuesta, lo nuevo espera y lo que lleva más de 7 días
     se suelta (auditoría `rce_perdido`). Lo que sale de la cola y su línea van en la misma transacción. Se llama después
     del guardado (que ya dejó lo nuevo en la cola, `encolar`) y fuera de su candado: si lanza, `sincronizar` responde
     igual con `rce: {estado: "error"}` y todo sigue esperando."""
@@ -241,8 +249,8 @@ def reenviar_al_rce(para_rce, ahora: datetime) -> dict:
 
     from . import auditoria
 
-    nuevos = para_rce if isinstance(para_rce, list) else []
-    espera = pendientes()
+    nuevos = _sin_marca(para_rce)
+    espera = sorted(pendientes(), key=lambda p: bool(isinstance(p[1], dict) and p[1].get(ESPERA_INGRESO)))   # al final
     candidatos, ya = [], set()
     for x in [autoria.con_sube(x, autoria.quien_sube()) for x in nuevos] + [it for _, it, _ in espera]:
         if js.verdad(_id(x)) and js.texto(_id(x)) not in ya:
@@ -258,6 +266,33 @@ def reenviar_al_rce(para_rce, ahora: datetime) -> dict:
         resp = None
     entregado = isinstance(resp, dict) and resp.get("ok") is True
     cola = PendienteRce.objects.using(ALIAS)
+    limite = ahora - timedelta(days=MAX_DIAS_PENDIENTE)
+
+    def poner_a_esperar(rech: list, espera: list) -> tuple:
+        """(ids que siguen en la cola, rechazos que se anotan). Lo que ya esperaba no repite su línea en cada intento."""
+        por_id, en_cola = _por_id(items), {js.texto(_id(it)): (pk, it, creado) for pk, it, creado in espera}
+        siguen, anotar, vencidos = set(), [], []
+        for x in rech:
+            it = por_id.get(js.texto(x.get("id"))) if isinstance(x, dict) else None
+            if not _puede_esperar(x, it):
+                anotar.append(x)
+                continue
+            id_ = js.texto(it["id"])
+            if id_ in en_cola and (leer_iso(en_cola[id_][2]) or ahora) < limite:
+                vencidos.append(it)
+                continue
+            siguen.add(id_)
+            if it.get(ESPERA_INGRESO):
+                continue
+            anotar.append(x)
+            limpio = {k: v for k, v in it.items() if k not in ("_sube", "equipos")}
+            if id_ not in en_cola:
+                encolar([limpio], ahora)
+            cola.filter(id_item=id_).update(json=js.stringify({**limpio, "relleno": True, ESPERA_INGRESO: True}))
+        if vencidos:
+            _anotar_lista(ahora, "rce_perdido", [{"id": _id(it), "motivo": "ANTES_DEL_INGRESO"} for it in vencidos], vencidos,
+                          f"{len(vencidos)} items anteriores al ingreso, sin corregir en {MAX_DIAS_PENDIENTE} dias: ")
+        return siguen, anotar
 
     def cerrar() -> dict:
         with bajo_candado("movil", 30):
@@ -266,16 +301,16 @@ def reenviar_al_rce(para_rce, ahora: datetime) -> dict:
                 confirmados = {js.texto(x) for x in js.o(resp.get("recibidos"), [])}
                 confirmados |= {js.texto(x["id"]) for x in js.o(resp.get("rechazados"), [])
                                 if isinstance(x, dict) and js.verdad(x.get("id"))}
-                cola.filter(pk__in=[pk for pk, it, _ in espera
-                                    if js.texto(_id(it)) in vistos and js.texto(_id(it)) in confirmados]).delete()
+                rech = js.o(resp.get("rechazados"), [])
+                siguen, por_anotar = poner_a_esperar(rech, espera)
+                cola.filter(pk__in=[pk for pk, it, _ in espera if js.texto(_id(it)) in vistos
+                                    and js.texto(_id(it)) in confirmados and js.texto(_id(it)) not in siguen]).delete()
                 faltan = [x for x in nuevos if js.verdad(_id(x)) and js.texto(_id(x)) not in confirmados]
                 encolar(faltan, ahora)
-                rech = js.o(resp.get("rechazados"), [])
-                rech_real = rechazos_a_anotar(rech, items)
+                rech_real = rechazos_a_anotar(por_anotar, items)
                 _anotar_lista(ahora, "rce_rechazo", rech_real, items)
                 return {"estado": "entregado", "enviados": len(items), "rechazados": len(rech),
-                        "enEspera": len({js.texto(_id(x)) for x in faltan if _id_valido(x)})}
-            limite = ahora - timedelta(days=MAX_DIAS_PENDIENTE)
+                        "enEspera": len({js.texto(_id(x)) for x in faltan if _id_valido(x)} | siguen)}
             viejas = [(pk, it) for pk, it, creado in espera if (leer_iso(creado) or ahora) < limite]
             agregadas = encolar(nuevos, ahora)
             malos = [{"id": js.texto(_id(x))[:80], "motivo": "ID_INVALIDO"} for x in nuevos
@@ -341,8 +376,14 @@ def traer_correcciones_rce(ahora: datetime) -> int:
     from rce.logica.candado import Ocupado
     from tens.formato import iso
 
+    from rce.api import solo_lectura
+
     from . import rastro, registros
 
+    # Con las escrituras cerradas (corte) bajar el celular no escribe nada, como GET_BOOT: si agregara los eventos o moviera
+    # `MOVIL_RCE_CORR_DESDE`, una lectura impediría repetir el traslado. Al abrir se piden desde el mismo punto.
+    if solo_lectura.activo():
+        return 0
     # La marca guarda hasta cuándo vale, medido con `ahora` (el reloj del servidor, que las pruebas fijan).
     hasta = cache.get(_MARCA_CORRECCIONES)
     if hasta and ahora < hasta:

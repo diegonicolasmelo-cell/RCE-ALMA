@@ -4,6 +4,7 @@
  * (lo que uno registró) y la ayuda.
  */
 
+import { HuellasDeMiCuenta } from "./ActivarHuella";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
@@ -32,7 +33,7 @@ import {
   Wrench,
   WifiOff,
   ShieldCheck, X } from "lucide-react";
-import { CAMAS_UNIDAD, buscarProfesional, contextoFiltros, ETIQUETA_MODALIDAD, describirEvento, esViaAereaArtificial, hallazgosPendientes, hallazgosSugeridos, sinAnulados, etiquetaTurno, etiquetaRol, eventosSinMonitorizar, nombreCama, turnoDe, turnosVisiblesMisControles, HORAS_GRACIA_MIS_CONTROLES } from "@core/index";
+import { CAMAS_UNIDAD, buscarProfesional, contextoFiltros, ETIQUETA_MODALIDAD, describirEvento, esViaAereaArtificial, hallazgosPendientes, hallazgosSugeridos, sinAnulados, etiquetaTurno, etiquetaRol, eventosSinMonitorizar, nombreCama, turnoDe, turnosVisiblesMisControles, HORAS_GRACIA_MIS_CONTROLES, distingueIngreso } from "@core/index";
 import type { Control, ElementoCircuito, Episodio, EventoClinico, TurnoGuardia } from "@core/index";
 import { baseEvento } from "./eventos-ui";
 import { ACENTOS, useApp } from "../app/store";
@@ -325,7 +326,7 @@ export function HojaMas({ accionInicial, episodios, esMia, onCerrar }: { accionI
                   ? <p className="muted">{accion === "pve" ? "No hay pacientes con tubo o traqueostomía." : "No hay pacientes ingresados."}</p>
                   : candidatos.map((e) => (
                     <button key={e.id} type="button" className="fila-cama" onClick={() => elegir(e)}>
-                      <b>{nombreCama(e.cama)}</b>
+                      <b>{nombreCama(e.cama)}{distingueIngreso(e, episodios)}</b>
                       <span className="muted">{e.viaAereaActual === "NATURAL" ? "Vía aérea natural" : `${e.viaAereaActual} ${e.calibreVia ?? ""}`}{esMia(e) ? "" : " · de otro colega"}</span>
                       <ChevronRight size={18} aria-hidden />
                     </button>
@@ -353,6 +354,7 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
   const irA = useApp((s) => s.irA);
   // 🛡️ Auditoría (9-dic-2026): solo quien tiene «admin» en la hoja «usuarios» (el servidor lo vuelve a exigir).
   const admin = useApp((s) => (s.sesion ? buscarProfesional(s.sesion.rut)?.admin === true : false));
+  const correo = useApp((s) => s.sesion?.rut ?? null);
   // El panel sigue al dedo hacia la derecha; al soltar se va si recorrio mas de un tercio, o vuelve.
   const inicioX = useRef<number | null>(null);
   const caja = useRef<HTMLElement>(null);
@@ -443,6 +445,7 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
               <button key={k} type="button" role="radio" aria-checked={acento === k} aria-label={t} title={t} className={`acento ${k}`} onClick={() => setAcento(k)} />
             ))}
           </div>
+          {correo && <HuellasDeMiCuenta correo={correo} />}
           <button type="button" className="pc-fila" onClick={sync.sincronizar}>
             <RefreshCw size={22} aria-hidden />
             <span>Sincronizar ahora<small>{sync.online ? "En línea" : "Sin señal"}{sync.pendientes > 0 ? ` · ${sync.pendientes} por subir` : " · todo subido"}</small></span>

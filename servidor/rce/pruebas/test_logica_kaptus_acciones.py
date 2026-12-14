@@ -149,7 +149,8 @@ def test_ingreso_libre_completar_y_otro_paciente():
                     "codHospital": "HOSP-INV-0004", "residente": "R2", "pid": ""}, ahora=AHORA)
     assert r["ok"] and r["estado"] == "ingresado" and r["pid"] == cama(4)["PATIENT_ID"]
     assert r["paciente"] == {"nombre": "Paciente Ficticia Cuatro", "edad": 58, "rut": "21555666-2"}
-    r6 = ka.ingreso({"cama": 6, "ts": "2026-07-0110:00", "edad": "", "residente": "X1"}, ahora=AHORA)
+    r6 = ka.ingreso({"cama": 6, "ts": "2026-07-0110:00", "edad": "", "residente": "X1",
+                    "codHospital": "CP-INV-6"}, ahora=AHORA)
     assert r6["paciente"] == {"nombre": "Sin nombre · cama 6", "edad": None, "rut": ""}
     assert cama(6)["FIRMA_KINE"] == "KAPTUS" and cama(6)["TS_INGRESO"] == "2026-07-01 10:00"
     r = ka.ingreso({"cama": 6, "pid": r6["pid"], "nombre": "Paciente Ficticio Seis", "rut": "15.999.888-6",
@@ -236,17 +237,22 @@ def test_ingreso_en_cama_ocupada_exige_el_paciente_a_la_vista():
 
 @con_base
 def test_reintento_del_ingreso_tras_un_corte_de_senal():
-    """El RCE ingresó al paciente y la respuesta se perdió: el celular no conoce el pid y todavía cree la cama libre. Su
-    hora de ingreso es la que el RCE guardó, al minuto: es su propio ingreso y se completa."""
+    """Regla nueva (RUT obligatorio, 13-dic-2026; antes bastaba la misma hora al minuto con `pidVisto` «libre»): el RCE
+    ingresó al paciente y la respuesta se perdió; el celular no conoce el pid y todavía cree la cama libre. Su
+    reintento se reconoce por su RUT o, en NN, por su código de paciente (no por la hora), y se completa. Sin ellos, o con
+    otro código, es otro paciente."""
     sembrar()
-    libre = {"cama": 4, "ts": "2026-07-01 09:30", "via": "TOT", "soporte": "VM", "pidVisto": "libre"}
+    libre = {"cama": 4, "ts": "2026-07-01 09:30", "via": "TOT", "soporte": "VM", "pidVisto": "libre",
+             "codHospital": "CP-INV-0004"}
     r1 = ka.ingreso(libre, ahora=AHORA)
     assert r1["estado"] == "ingresado"
     r2 = ka.ingreso(libre, ahora=AHORA)
     assert r2["estado"] == "sin_cambios" and r2["pid"] == r1["pid"]
     r3 = ka.ingreso({**libre, "nombre": "Paciente Ficticia Cuatro", "rut": "21.555.666-2"}, ahora=AHORA)
     assert r3["estado"] == "completado" and r3["pid"] == r1["pid"] and cama(4)["NOMBRE"] == "Paciente Ficticia Cuatro"
-    assert ka.ingreso({**libre, "ts": "2026-07-01 09:31", "codHospital": "X"}, ahora=AHORA)["error"] == OTRO_5
+    sin_codigo = {k: v for k, v in libre.items() if k != "codHospital"}
+    assert ka.ingreso(sin_codigo, ahora=AHORA)["error"] == OTRO_5          # la misma hora ya no basta
+    assert ka.ingreso({**libre, "codHospital": "CP-INV-0009"}, ahora=AHORA)["error"] == OTRO_5
 
 
 @con_base
@@ -266,9 +272,17 @@ def test_el_rut_no_salva_a_un_paciente_a_la_vista_que_es_otro():
 
 
 @con_base
-def test_primer_ingreso_en_cama_libre_no_exige_nada():
+def test_primer_ingreso_en_cama_libre_exige_rut_o_codigo():
+    """Regla nueva (RUT obligatorio, 13-dic-2026; antes «no exige nada»): el primer ingreso en una cama libre, con o sin
+    `pidVisto`, exige un RUT válido o, en NN, un código de paciente o ficha con números; sin ellos,
+    FALTA_IDENTIFICACION y la cama sigue libre."""
     sembrar()
     for n, extra in ((4, {}), (6, {"pidVisto": "libre"})):
+        antes = cama(n)
+        assert ka.ingreso({"cama": n, "ts": "2026-07-01 09:30", **extra}, ahora=AHORA) == \
+            {"ok": False, "error": "FALTA_IDENTIFICACION"}
+        assert cama(n) == antes
+    for n, extra in ((4, {"codHospital": "CP-INV-4"}), (6, {"pidVisto": "libre", "rut": "21.555.666-2"})):
         assert ka.ingreso({"cama": n, "ts": "2026-07-01 09:30", **extra}, ahora=AHORA)["estado"] == "ingresado"
 
 
@@ -378,7 +392,7 @@ def test_ingreso_respeta_los_interruptores_de_nombre_y_rut(nombres, rut):
     r = ka.ingreso({"cama": 5, "pid": "pid-inventado-0005", "codHospital": "HOSP-INV-0005"}, ahora=AHORA)
     assert r["estado"] == "completado" and r["paciente"] == esperado("Paciente Ficticia Cinco", 47, "19333444-K")
     # El nombre provisorio no es identidad: sale siempre.
-    assert ka.ingreso({"cama": 6}, ahora=AHORA)["paciente"]["nombre"] == "Sin nombre · cama 6"
+    assert ka.ingreso({"cama": 6, "codHospital": "CP-INV-6"}, ahora=AHORA)["paciente"]["nombre"] == "Sin nombre · cama 6"
 
 
 @con_base
@@ -388,7 +402,7 @@ def test_ingreso_del_celular_con_ts_fuera_de_rango_no_ingresa(ts):
     """Revisión del PR #72 (M2): RE_TS solo mira la forma; una hora inexistente, futura (más de 10 min) o de más de
     INGRESO_DIAS_ATRAS días atrás no ingresa ni deja la marca CELULAR (Diego la toma tal cual)."""
     sembrar()
-    r = ka.ingreso({"cama": 4, "ts": ts, "via": "TOT", "soporte": "VM"}, ahora=AHORA)
+    r = ka.ingreso({"cama": 4, "ts": ts, "via": "TOT", "soporte": "VM", "codHospital": "CP-INV-4"}, ahora=AHORA)
     assert r["ok"] is False and r["error"] == "NO_SE_INGRESO" and "No se ingresó" in r["detalle"], r
     c4 = cama(4)
     assert not config.es_verdadero(c4.get("OCUPADA")) and c4.get("TS_INGRESO", "") == ""
@@ -400,5 +414,6 @@ def test_ingreso_del_celular_con_ts_fuera_de_rango_no_ingresa(ts):
 def test_ingreso_del_celular_en_rango_sigue_mandando():
     sembrar()
     for n, ts in ((4, "2026-05-03 08:00"), (6, "2026-07-01 10:05")):
-        assert ka.ingreso({"cama": n, "ts": ts, "via": "TOT", "soporte": "VM"}, ahora=AHORA)["ok"]
+        assert ka.ingreso({"cama": n, "ts": ts, "via": "TOT", "soporte": "VM",
+                           "codHospital": f"CP-INV-{n}"}, ahora=AHORA)["ok"]
         assert cama(n)["TS_INGRESO"] == cama(n)["TS_INICIO_SOPORTE"] == ts

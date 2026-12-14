@@ -9,7 +9,7 @@ from rce.api import solo_lectura
 from rce.logica import autoria, indivisible, js
 from rce.logica.candado import Ocupado
 
-from . import accesos, acciones, auditoria_admin, avisos, codigo, dotacion, ingreso, llaves, pases, pautas, registros
+from . import accesos, acciones, auditoria_admin, avisos, codigo, dotacion, huella, ingreso, llaves, pases, pautas, registros
 
 # Diferencias deliberadas con svc_movil.gs / webapp.gs (se copian a servidor/LEEME.md).
 DIFERENCIAS = (
@@ -69,9 +69,9 @@ DIFERENCIAS = (
     "y guion («12.345.678-9», «9.876.543-k», también pegado a letras): en Diego un RUT con puntos o guion no tiene 6 "
     "dígitos seguidos y queda entero en la auditoría.",
     "guardarHistoria exige el `pid` del paciente que el celular tenía a la vista (sin él, SIN_VINCULO) y lo compara con "
-    "el de la cama (OTRO_PACIENTE_EN_CAMA); ingresoRce en una cama ocupada, sin `pid` ni un RUT que calce, exige "
-    "`pidVisto`: el paciente de la cama, o «libre» si la hora de ingreso es la misma al minuto (reintento tras un "
-    "corte). Un `pid` o `pidVisto` de otro paciente se rechaza aunque el RUT calce. Diego guarda por número de cama, "
+    "el de la cama (OTRO_PACIENTE_EN_CAMA); ingresoRce en una cama ocupada, sin `pid` ni un RUT (o, si a alguno le "
+    "falta, un código de paciente o número de ficha) que calce, exige en `pidVisto` al paciente de la cama: la hora de "
+    "ingreso ya no une, ni siquiera al minuto. Un `pid` o `pidVisto` de otro paciente se rechaza aunque el RUT calce. Diego guarda por número de cama, "
     "completa con la hora a menos de 36 h, deja que el RUT mande sobre el pid y descarta los dos campos nuevos.",
     "Con MOVIL_SIN_LLAVE=1 (ingreso sin enlace, apagado por defecto) una petición sin llave se atiende como la app: "
     "login y definirPin van sin sesión y todo lo demás (POST y GET, con o sin llave) la exige con las reglas de "
@@ -111,15 +111,54 @@ DIFERENCIAS = (
     "respalda la sesión y como `declarado:<correo>` si solo lo dice el teléfono; si quien sube no es quien firma, se "
     "nombran los dos. Es una línea por paciente y autor en cada lote, con tipos, conteos e ids, y a lo más 30 por lote. "
     "`rce_perdido` ya no copia los registros enteros, solo lo que los ubica. Las columnas son las de Diego.",
+    "El RUT es obligatorio mientras el paciente esté hospitalizado: ingresoRce en una cama libre sin RUT ni, en NN, un "
+    "código de paciente o número de ficha (con algún número) responde RCE_FALTA_IDENTIFICACION, y leerHistorias dice en "
+    "cada cama del censo si le falta (`faltaRut`), sin mandar el RUT. En Diego el RUT es opcional.",
+    "Con MOVIL_HUELLA=1 (apagado por defecto; además exige MOVIL_SIN_LLAVE) se puede entrar con una llave del teléfono (huella o "
+    "Face ID) que el servidor verifica: `opcionesIngresoHuella` e `ingresarHuella` van sin sesión, toda negativa es "
+    "HUELLA_NO_RECONOCIDA y la sesión es la misma de `login`, que además trae `huella`. Activarla pide la sesión y la "
+    "clave; cambiar la clave la invalida, y sin su línea de auditoría no abre. Sin el ajuste responden "
+    "ACCION_DESCONOCIDA. En Diego la huella la mira solo el teléfono.",
+    "Ninguna evaluación fuera de la hospitalización (Manuel, 14-dic-2026; en Diego, desde la 7.32), en la "
+    "tarjeta, la evolución, Coordinación y el celular. Una sola regla, `rce/logica/rango.py`, por turno: desde el "
+    "turno de ingreso (a las 02:00 del 5 es la Noche del 4; sin hora o con una futura, también la Noche del día "
+    "anterior; el turno de la evolución de ingreso, si es el inmediatamente anterior, cuenta mientras "
+    "Coordinación no fije el ingreso); sin fecha de ingreso no se bloquea. Fuera de rango se rechaza entero y sin "
+    "escribir: EVAL_REGISTRAR, GUARDAR_EVOLUCION con evaluaciones nuevas, el evento EVALUACION del celular "
+    "(ANTES_DEL_INGRESO, aun con `pid`), la corrección de su hora y el cambio de la hora de ingreso desde la "
+    "evolución si deja afuera mediciones que estaban dentro. Coordinación, al cambiar el ingreso (también solo la "
+    "hora) o el egreso, no frena: responde cuántas quedan afuera (`fueraDeRango`). Una hora de ingreso futura se "
+    "rechaza sin escribir; solo de madrugada, una desde las 12:00 con la fecha de hoy pasa al día anterior "
+    "(`avisoIngreso`). Un ULT_MRC, ULT_FSS, ULT_PIM o TS_DATOS_VA fechado fuera del rango es de otro paciente, y "
+    "también un ULT_DINAMO, ULT_COOP o ULT_PS (no llevan fecha) sin un registro propio: se lee vacío (tarjeta, "
+    "campana, entrega, auditoría de calidad), la evolución siguiente no lo arrastra y el ingreso en una cama "
+    "libre no lo hereda. Al corregir el ingreso, el espejo se rehace desde lo propio. `rce_limpiar_espejo` lista "
+    "cama y campo, y con `--escribir` los vacía (cambio de datos: exige el OK de Manuel). Si la cama no tiene "
+    "ingreso escrito y fijarlo en este turno dejaría afuera mediciones propias, la evolución se guarda, el ingreso "
+    "queda vacío y `avisoIngreso` pide que Coordinación lo escriba. Al corregir un turno pasado se juzga con el "
+    "ingreso ya guardado. En 0b22283 nada de esto se comprueba.",
+    "Lo que el RCE rechaza por ANTES_DEL_INGRESO y trae `pid` queda en la cola y se reintenta en cada sincronía, "
+    "sin tocar la cama: si se corrige el ingreso, entra solo y una vez, siempre en su episodio. Sale si el "
+    "paciente ya no está o a los 7 días (`rce_perdido`). No frena el alta, y un egreso nunca espera así. Se anota "
+    "al empezar a esperar y al salir sin entrar. Si mientras esperaba se corrigió su hora, vale la última; si se "
+    "anuló, entra como anulado y no llega a la cama. En Diego todo rechazo sale de la cola.",
+    "Con MOVIL_CONTROLES_DESDE_INGRESO=1 (apagado por defecto; encenderlo exige el acuerdo de Manuel y Diego) "
+    "también los controles y los demás eventos del celular con `pid` entran solo desde el turno de ingreso: "
+    "antes, ANTES_DEL_INGRESO, y esperan como en la 44. Una anulación pasa siempre (pero no hace entrar un "
+    "control anterior al ingreso), y una corrección si no deja "
+    "su evento antes del ingreso. Apagado es como en Diego: con `pid` no hay límite (su decisión del 8-dic, para "
+    "el ingreso escrito tarde en el PC).",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")
 
 _IDENTIDAD = ("guardarReferencia", "purgarReferencia", "leerReferencia")
-_SIN_SESION = ("login", "definirPin", "pedirCodigo", "definirConCodigo")
+_SIN_SESION = ("login", "definirPin", "pedirCodigo", "definirConCodigo", "opcionesIngresoHuella", "ingresarHuella")
 # Acciones que Diego no tiene: solo existen con la sesión exigida.
 _SOLO_CON_SESION_EXIGIDA = ("leer", "dotacion", "leerReferencia", "cerrarSesion")
 _SOLO_CON_CODIGO = ("pedirCodigo", "definirConCodigo")
+_SOLO_CON_HUELLA = ("opcionesRegistroHuella", "registrarHuella", "opcionesIngresoHuella", "ingresarHuella",
+                    "listarHuellas", "quitarHuella")
 # Toda otra acción que no sea lectura corre en una transacción con su línea de bitácora (`rce.logica.indivisible`).
 # `sincronizar` arma las suyas: lo del celular se guarda aunque el RCE no responda. `errorCelular` solo escribe su línea: no
 # espera el candado de las escrituras clínicas.
@@ -152,6 +191,12 @@ def _acciones() -> dict:
         "definirPin": ingreso.definir_pin,
         "pedirCodigo": codigo.pedir_codigo,
         "definirConCodigo": codigo.definir_con_codigo,
+        "opcionesRegistroHuella": huella.opciones_registro,
+        "registrarHuella": huella.registrar,
+        "opcionesIngresoHuella": huella.opciones_ingreso,
+        "ingresarHuella": huella.ingresar,
+        "listarHuellas": huella.listar,
+        "quitarHuella": huella.quitar,
         "entradaHuella": avisos.entrada_huella,
         "errorCelular": avisos.error_celular,
         "registrarEstacion": lambda c, a, o: dict(REGISTRO_CERRADO),
@@ -222,7 +267,8 @@ def procesar_post(cuerpo, ahora: datetime, origen: str = "") -> dict:
         return dict(TOKEN_INVALIDO)
     hacer = _acciones().get(accion) if isinstance(accion, str) else None
     if (hacer is None or (accion in _SOLO_CON_SESION_EXIGIDA and not ingreso.sesion_exigida())
-            or (accion in _SOLO_CON_CODIGO and not codigo.activo())):
+            or (accion in _SOLO_CON_CODIGO and not codigo.activo())
+            or (accion in _SOLO_CON_HUELLA and not huella.activo())):
         return {"ok": False, "error": "ACCION_DESCONOCIDA"}
     cortada = solo_lectura.corta_movil(accion)   # interruptor de solo lectura (bloque 4a; diseño 7.1, paso 2)
     if cortada:

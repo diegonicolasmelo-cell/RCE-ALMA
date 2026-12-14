@@ -26,17 +26,17 @@ class Ocupado(Exception):
     """No se obtuvo el candado a tiempo."""
 
 
-def _tomar(nombre: str, espera_s: int) -> None:
-    conexion = connections[ALIAS]
+def _tomar(nombre: str, espera_s: int, alias: str = ALIAS) -> None:
+    conexion = connections[alias]
     if conexion.vendor != "mysql":
-        Candado.objects.using(ALIAS).select_for_update().get_or_create(nombre=nombre)
+        Candado.objects.using(alias).select_for_update().get_or_create(nombre=nombre)
         return
     with conexion.cursor() as c:
         c.execute("SELECT @@SESSION.innodb_lock_wait_timeout")
         anterior = c.fetchone()[0]
         c.execute("SET SESSION innodb_lock_wait_timeout = %s", [max(1, int(espera_s))])
     try:
-        Candado.objects.using(ALIAS).select_for_update().get_or_create(nombre=nombre)
+        Candado.objects.using(alias).select_for_update().get_or_create(nombre=nombre)
     finally:
         with conexion.cursor() as c:
             c.execute("SET SESSION innodb_lock_wait_timeout = %s", [anterior])
@@ -48,6 +48,16 @@ def tomar(nombre: str, espera_s: int) -> None:
         return
     _tomar(nombre, espera_s)
     indivisible.anotar_candado(nombre)
+
+
+def tomar_en(alias: str, nombre: str, espera_s: int) -> None:
+    """El mismo candado en otra base clínica (la de un ensayo), en la transacción abierta en ella."""
+    try:
+        _tomar(nombre, espera_s, alias)
+    except OperationalError as e:
+        if base_ocupada(e):
+            raise Ocupado(nombre) from e
+        raise
 
 
 @contextmanager

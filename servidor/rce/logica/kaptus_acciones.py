@@ -10,7 +10,7 @@ import math
 import re
 from datetime import datetime
 
-from . import auditoria, autoria, camas, config, equipos, fechas, ids, js, repo, turnos
+from . import auditoria, autoria, camas, config, equipos, fechas, ids, js, rango, repo, turnos
 from .camas import completa, con_candado, leer_donde, leer_todos, s, stat_iso, v
 from .kaptus_lote import firma_de, firmas_por_correo  # la única copia de _kaptusFirmaDe y _kaptusFirmasPorCorreo
 
@@ -99,7 +99,7 @@ def _metas_leer(json_):
     return None
 
 
-def censo(camas_pedidas) -> list:
+def censo(camas_pedidas, ahora=None) -> list:
     """_kaptusCenso: por cada cama pedida, libre u ocupada con el episodio, la vía aérea, sexo, talla, edad y filtros."""
     out = []
     for n in (camas_pedidas or []):
@@ -109,6 +109,7 @@ def censo(camas_pedidas) -> list:
         c = camas.buscar_completa("CAMAS_ESTADO", "ID_CAMA", id_)
         if c is None:
             continue
+        c = rango.espejo_vigente(c, ahora)
         if not config.es_verdadero(c["OCUPADA"]) or not js.verdad(c["PATIENT_ID"]):
             out.append({"cama": int(id_), "ocupada": False})
             continue
@@ -136,6 +137,9 @@ def censo(camas_pedidas) -> list:
             # 6-dic-2026 (svc_kaptus.gs l. 1131-1132, 0b22283): residente a cargo de ESTE episodio (R1, R2…), para
             # ordenar las tarjetas del médico. Vacío si no hay o no tiene esa forma.
             "residente": _residente(c["RESIDENTE"]),
+            # 13-dic-2026 (Django): «Falta RUT» en la tarjeta, sin mandar el RUT (no depende de KAPTUS_RUT_CELULAR).
+            # Solo va cuando falta: con RUT, la respuesta es la de Diego.
+            **({} if camas.rut_identifica(c["RUT"]) else {"faltaRut": True}),
         })
     return out
 
@@ -239,7 +243,7 @@ def historias_entrega(cuerpo, *, ahora) -> dict:
     _auditar_lectura("KAPTUS_HISTORIAS", f"{len(historias)} historias leídas ({len(pedidas)} camas pedidas)"
                      + (f" · {len(pacientes)} nombres" if pacientes else "")
                      + (" · con RUT para Synapse/cobas" if con_rut else ""), ahora=ahora)
-    res = {"ok": True, "historias": historias, "pacientes": pacientes, "censo": censo(pedidas)}
+    res = {"ok": True, "historias": historias, "pacientes": pacientes, "censo": censo(pedidas, ahora)}
     if con_rut:
         res["enlaces"] = enlaces
     return res
@@ -406,6 +410,13 @@ def _nombre_provisorio(nombre) -> bool:
     return not js.recortar(s(nombre)) or js.texto(nombre).startswith(KAPTUS_SIN_NOMBRE)
 
 
+def _nombres_distintos(a, b) -> bool:
+    """¿Dos nombres de verdad, y no son el mismo? Uno provisorio o «NN» no dice nada."""
+    def real(x):
+        return "" if _nombre_provisorio(x) or re.fullmatch(r"(?i)\s*n\.?\s*n\.?\s*[0-9]*\s*", js.texto(x)) else equipos.eq_clave(x)
+    return bool(real(a)) and bool(real(b)) and real(a) != real(b)
+
+
 def _momento(ts: str) -> "datetime | None":
     """new Date('yyyy-MM-ddTHH:mm:00'): hora local del proyecto (America/Santiago)."""
     try:
@@ -424,8 +435,9 @@ def ingreso(cuerpo, *, ahora) -> dict:
     firma = firma_de({"autor": cuerpo.get("autor"), "firma": cuerpo.get("firma")}, firmas_por_correo())
     nombre = js.recortar(s(cuerpo.get("nombre")))[:80]
     rut = js.recortar(s(cuerpo.get("rut")))
-    if rut and not camas.rut_valido(rut):
+    if rut and not camas.rut_identifica(rut):
         return {"ok": False, "error": "RUT_INVALIDO"}
+    cod_k = js.recortar(s(cuerpo.get("codHospital")))[:camas.CODIGO_MAX]
     edad_c = cuerpo.get("edad")
     edad = "" if edad_c is None or edad_c == "" else _num(edad_c)
     if edad != "" and (edad is None or not (15 <= edad <= 110)):
@@ -437,6 +449,11 @@ def ingreso(cuerpo, *, ahora) -> dict:
         return {"ok": False, "error": "CAMA_INVALIDA"}
 
     if not config.es_verdadero(cama["OCUPADA"]):
+        if camas.falta_identificacion(rut, cod_k):   # el RUT malo ya se rechazó arriba
+            return {"ok": False, "error": camas.FALTA_IDENTIFICACION}
+        otra = camas.hospitalizado_en_otra_cama(rut, cod_k, n)
+        if otra:   # p. ej. el RCE lo ingresó, la respuesta se perdió y el celular ya lo cambió de cama
+            return {"ok": False, "error": "YA_HOSPITALIZADO", "detalle": f"cama {otra}"}
         ts = s(cuerpo.get("ts"))
         ts_ok = bool(RE_TS.fullmatch(ts))
         via = s(cuerpo.get("via")) if s(cuerpo.get("via")) in ("TOT", "TQT", "Natural") else "Natural"
@@ -451,7 +468,7 @@ def ingreso(cuerpo, *, ahora) -> dict:
             "totNum": s(cuerpo.get("calibre"))[:6] if via == "TOT" else "",
             "totCm": s(cuerpo.get("fijacionCm"))[:6] if via == "TOT" else "",
             "tqtCal": s(cuerpo.get("calibre"))[:6] if via == "TQT" else "", "firmaKine": firma or "KAPTUS",
-            "codHospital": js.recortar(s(cuerpo.get("codHospital")))[:20],
+            "codHospital": cod_k,
             "residente": js.recortar(s(cuerpo.get("residente")))[:6],
         }, {"firma": firma, "email": ""}, ahora=ahora, origen_celular=ts_ok)   # Diego 7.20: la hora del celular manda
         if not r or r.get("ok") is False:
@@ -470,31 +487,44 @@ def ingreso(cuerpo, *, ahora) -> dict:
     if RE_TS.fullmatch(ts_k) and RE_TS.fullmatch(ing_rce):
         a, b = _momento(ts_k), _momento(ing_rce)
         lejos = a is not None and b is not None and abs((a - b).total_seconds()) > 36 * 3600
-    rut_cama = js.recortar(s(cama["RUT"]))
-    por_rut = ("mismo" if camas.rut_normal(rut) == camas.rut_normal(rut_cama) else "otro") if rut and rut_cama else ""
+    # Se compara por RUT y, si a alguno le falta, por código de paciente o número de ficha (plan de Diego, 13-dic-2026).
+    por_id = ""
+    if rut and camas.rut_identifica(cama["RUT"]):
+        por_id = "mismo" if camas.rut_para_comparar(rut) == camas.rut_para_comparar(cama["RUT"]) else "otro"
+    elif camas.codigo_compara(cod_k) and camas.codigo_compara(cama["COD_HOSPITAL"]):
+        por_id = "mismo_codigo" if camas.codigo_compara(cod_k) == camas.codigo_compara(cama["COD_HOSPITAL"]) else "otro_codigo"
     # Diferencia con Diego (revisión del PR #112): allá un RUT que calza gana aunque el pid sea de otro. Aquí, si el
     # celular dice a quién tenía a la vista (`pid` o `pidVisto`) y no es el de la cama, se rechaza: el RUT pudo venir
     # precargado. Con la cama vista libre no hay contradicción: ese RUT lo escribió el kine y sí identifica.
     visto = s(cuerpo.get("pidVisto"))
     contradice = any(x and x != s(cama["PATIENT_ID"]) for x in (pid_c, "" if visto == VISTA_LIBRE else visto))
-    if por_rut == "otro" or contradice or (por_rut == "" and not pid_c and lejos):
+    # Un mismo NN puede tener código de paciente y, además, número de ficha: si el celular ya lo tenía a la vista, otro
+    # código solo se avisa (el de la cama no se pisa). Otro RUT, en cambio, siempre es otra persona.
+    avisos = []
+    a_la_vista = bool(s(cama["PATIENT_ID"])) and s(cama["PATIENT_ID"]) in (pid_c, visto)
+    if por_id == "mismo_codigo":   # menos seguro que un RUT: no basta si lo demás dice que es otro
+        por_id = "mismo" if a_la_vista or not (lejos or _nombres_distintos(nombre, cama["NOMBRE"])) else "otro"
+    if por_id == "otro_codigo":
+        if a_la_vista:
+            por_id = ""
+            avisos.append(f"El RCE ya tiene otro código o ficha en la cama {n}: si es un error, corrígelo en el RCE.")
+        else:
+            por_id = "otro"
+    if por_id == "otro" or contradice or (por_id == "" and not pid_c and lejos):
         return {"ok": False, "error": "OTRO_PACIENTE_EN_CAMA", "ingreso": ing_rce}
     # Pestaña vieja del celular (PESTANA_VIEJA.md; diferencia con Diego): una hora de ingreso a menos de 36 h no dice que
     # el paciente del celular sea el de la cama (P1 egresó, P2 ingresó: lo de P1 completaba a P2). Sin pid del vínculo ni
-    # un RUT que calce, el celular tiene que decir qué tenía a la vista al abrir el formulario (`pidVisto`,
-    # src/celular/ingresoRce.tsx): el paciente que la cama tiene ahora, o la cama libre si este es su propio ingreso
-    # (la respuesta se perdió y reintenta): entonces la hora que guardó el RCE es la del celular, al minuto. Se rechaza
-    # aunque no haya nada que escribir: la respuesta lleva el pid y el celular lo adopta como vínculo.
-    if not pid_c and por_rut != "mismo":
-        propio = visto == VISTA_LIBRE and bool(RE_TS.fullmatch(ts_k)) and ts_k == ing_rce
-        if not (propio or (visto and visto == s(cama["PATIENT_ID"]))):
-            return {"ok": False, "error": "OTRO_PACIENTE_EN_CAMA", "ingreso": ing_rce}
-    avisos = []
-    # El paciente recién comparado va en el guardado: si la cama cambia antes de tomar el candado, no se escribe.
-    datos = {"idCama": str(n), "patientId": s(cama["PATIENT_ID"]), "nombre": s(cama["NOMBRE"]),
-             "rut": s(cama["RUT"]), "edad": cama["EDAD"],
+    # un RUT o código que calce, el celular tiene que haber tenido a la vista (`pidVisto`, src/celular/ingresoRce.tsx) al
+    # paciente que la cama tiene ahora. Con la cama vista libre no basta la misma hora al minuto (13-dic-2026): dos
+    # celulares pueden ingresar a dos pacientes a la vez; el reintento del propio ingreso trae su RUT o su código.
+    # Se rechaza aunque no haya nada que escribir: la respuesta lleva el pid y el celular lo adopta como vínculo.
+    if not pid_c and por_id != "mismo" and not (visto and visto == s(cama["PATIENT_ID"])):
+        return {"ok": False, "error": "OTRO_PACIENTE_EN_CAMA", "ingreso": ing_rce}
+    # El paciente recién comparado va en el guardado: si la cama cambia antes de tomar el candado, no se escribe. (Desde el
+    # celular, `movil/puerta.py` ya tomó el candado antes de esta lectura.)
+    datos = {"idCama": str(n), "patientId": s(cama["PATIENT_ID"]) or camas.MARCA_SIN_PID + str(n), "nombre": s(cama["NOMBRE"]),
+             "edad": cama["EDAD"],
              "sexo": s(cama["SEXO"]), "diagnostico": s(cama["DIAGNOSTICO"])}
-    cod_k = js.recortar(s(cuerpo.get("codHospital")))[:20]
     res_k = js.recortar(s(cuerpo.get("residente"))).upper()[:6]
     cambia = False
     if nombre:
@@ -503,7 +533,7 @@ def ingreso(cuerpo, *, ahora) -> dict:
         elif equipos.eq_clave(nombre) != equipos.eq_clave(cama["NOMBRE"]):
             avisos.append(f"El RCE ya tiene otro nombre en la cama {n}: si es un error, corrígelo en el RCE.")
     if rut:
-        if not js.recortar(s(cama["RUT"])):
+        if not camas.rut_identifica(cama["RUT"]):   # falta, o el que hay no sirve (dígito malo)
             datos["rut"], cambia = rut, True
         elif camas.rut_normal(rut) != camas.rut_normal(cama["RUT"]):
             avisos.append(f"El RCE ya tiene otro RUT en la cama {n}: si es un error, corrígelo en el RCE.")
@@ -513,7 +543,7 @@ def ingreso(cuerpo, *, ahora) -> dict:
         datos["sexo"], cambia = sexo, True
     if diag and not js.recortar(s(cama["DIAGNOSTICO"])):
         datos["diagnostico"], cambia = diag, True
-    if cod_k and not js.recortar(s(cama["COD_HOSPITAL"])):
+    if cod_k and not camas.codigo_identifica(cama["COD_HOSPITAL"]):
         datos["codHospital"], cambia = cod_k, True
     if res_k and not js.recortar(s(cama["RESIDENTE"])):
         datos["residente"], cambia = res_k, True
@@ -530,7 +560,7 @@ def ingreso(cuerpo, *, ahora) -> dict:
                    firma=firma, cama=str(n), pid=s(cama["PATIENT_ID"]))
     return {"ok": True, "estado": "completado", "pid": s(cama["PATIENT_ID"]),
             "paciente": _paciente_al_celular(datos["nombre"], js.o(datos["edad"], None),
-                                             camas.rut_normal(datos["rut"]) if datos["rut"] else ""), "avisos": avisos}
+                                             camas.rut_normal(g["data"]["rut"])), "avisos": avisos}
 
 
 def egreso(cuerpo, *, ahora) -> dict:

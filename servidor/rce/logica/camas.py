@@ -28,7 +28,7 @@ from datetime import date, datetime, timedelta
 
 from rce import esquema
 
-from . import auditoria, candado, config, fechas, ids, js, repo
+from . import auditoria, candado, config, fechas, ids, js, rango, repo
 
 registro_log = logging.getLogger("rce")
 
@@ -205,6 +205,103 @@ def rut_valido(rut) -> bool:
     return dv == esperado
 
 
+# --- RUT obligatorio mientras el paciente esté hospitalizado (Manuel, 13-dic-2026; diferencia deliberada con 0b22283,
+# donde el RUT es opcional). Una sola regla para todas las puertas: ingreso, identificación, evolución y Coordinación.
+
+FALTA_IDENTIFICACION = "FALTA_IDENTIFICACION"
+_RUT_QUE_IDENTIFICA = re.compile(r"[0-9]{7,8}[0-9K]")
+
+
+def rut_identifica(rut) -> bool:
+    """¿Es el RUT de alguien? A diferencia de `rut_valido` (porte de Diego, donde vacío o «NN» son válidos), exige 7 u 8
+    dígitos y su verificador: el mismo criterio de la app (`validarRut`, src/core/sinapse.ts)."""
+    t = _rut_limpio(rut)
+    resto = re.sub("[0-9Kk.\\-\\s\u2010-\u2015\u2212]", "", s(rut))   # «NN 12.345.678-5» no es un RUT
+    return not resto and bool(_RUT_QUE_IDENTIFICA.fullmatch(t)) and int(t[:-1]) > 0 and rut_valido(t)
+
+
+def rut_para_comparar(rut) -> str:
+    """rut_normal sin los ceros de la izquierda: «01.234.567-4» y «1.234.567-4» son la misma persona."""
+    return rut_normal(rut).lstrip("0")
+
+
+CODIGO_MAX = 20
+_GUIONES = re.compile("[\u2010-\u2015\u2212]")   # los que pone el teclado del teléfono
+
+
+def codigo_normal(cod) -> str:
+    """El código de paciente o número de ficha para comparar: en mayúsculas y sin espacios, puntos ni guiones, salvo
+    entre dos cifras, donde separan números distintos («CP-1.1» no es «CP-11»). Cortado como se guarda."""
+    t = _GUIONES.sub("-", js.recortar(s(cod))[:CODIGO_MAX]).upper()
+    t = re.sub(r"(?<=[0-9])[\s.\-]+(?=[0-9])", "_", t)
+    return re.sub(r"[\s.\-]", "", t)
+
+
+_NO_ES_CODIGO = re.compile(r"NN|S/?N[0-9]|SIN|CAMA|SALA|BOX|HAB|PIEZA|UCI|UTI|UPC"
+                           r"|[^0-9]*(19|20)[0-9]{2}$|[^0-9]*[0-9]{1,4}[_/][0-9]{1,2}[_/][0-9]{1,4}$")
+
+
+def codigo_compara(cod) -> str:
+    """El código normalizado si alcanza para decir que dos pacientes son el mismo o son otro; si no, "". Más exigente que
+    `codigo_identifica` (que basta para ingresar): con «NN 7» o «Cama 6» dos pacientes seguidos quedaban unidos. Pide
+    tres cifras o más y que no sea «NN», la cama o la sala con un número, ni una fecha o un año («Extranjero 2026»)."""
+    t = codigo_normal(cod)
+    return t if len(re.sub("[^0-9]", "", t)) >= 3 and codigo_identifica(t) and not _NO_ES_CODIGO.match(t) else ""
+
+
+def codigo_identifica(cod) -> bool:
+    """Un código o ficha lleva algún número: «NN», «S/N» o «sin ficha» no distinguen a un paciente de otro."""
+    return bool(re.search(r"[1-9]", codigo_normal(cod)))   # ya cortado: lo que no se guarda no identifica
+
+
+def falta_identificacion(rut, cod) -> "dict | None":
+    """El rechazo de un ingreso sin RUT válido y, en NN, sin código de paciente ni número de ficha; o None."""
+    if js.recortar(s(rut)):
+        return None if rut_identifica(rut) else err("El RUT no es válido (revisa el dígito verificador). No se ingresó "
+                                                    "al paciente.", VALIDACION)
+    if codigo_identifica(cod):
+        return None
+    return err("Falta el RUT. Si es NN o no tiene RUT chileno, escribe su código de paciente o número de ficha (con "
+               "números). No se ingresó al paciente.", FALTA_IDENTIFICACION)
+
+
+def hospitalizado_en_otra_cama(rut, cod, id_cama) -> str:
+    """La otra cama ocupada donde ya está ese paciente (por RUT o, sin RUT, por código), o "". Un ingreso repetido deja
+    al mismo paciente en dos camas; DESEGRESAR ya lo impedía."""
+    r = rut_para_comparar(rut) if rut_identifica(rut) else ""
+    c = "" if r else codigo_compara(cod)
+    if not r and not c:
+        return ""
+    for x in repo.leer("CAMAS_ESTADO"):
+        if js.texto(x.get("ID_CAMA")) == js.texto(id_cama) or not config.es_verdadero(x.get("OCUPADA")):
+            continue
+        if (r and rut_identifica(x.get("RUT")) and rut_para_comparar(x.get("RUT")) == r) \
+                or (c and codigo_compara(x.get("COD_HOSPITAL")) == c):
+            return js.texto(x.get("ID_CAMA"))
+    return ""
+
+
+def ya_hospitalizado(rut, cod, id_cama) -> "dict | None":
+    """El rechazo de un ingreso de quien ya ocupa otra cama, o None."""
+    otra = hospitalizado_en_otra_cama(rut, cod, id_cama)
+    return err(f"Ese paciente ya está hospitalizado en la cama {otra} (mismo RUT o código). Si cambió de cama, muévelo; si "
+               "esa estadía ya terminó, dale el alta allá; si es otro, revisa el RUT. No se ingresó.", VALIDACION) if otra else None
+
+
+def vaciado_de_identificacion(cama: dict, rut, cod) -> "dict | None":
+    """El rechazo de un cambio que dejaría a un paciente hospitalizado sin el RUT que tiene o, si no tiene, sin su código
+    o ficha; o None. Lo que no identifica a nadie (un RUT antiguo inválido) sí se puede quitar."""
+    if rut_identifica(rut):
+        return None
+    if rut_identifica(cama.get("RUT")):
+        return err("El RUT no se puede borrar mientras el paciente esté hospitalizado: si está malo, escribe el correcto. "
+                   "No se guardó nada.", VALIDACION)
+    if codigo_identifica(cama.get("COD_HOSPITAL")) and not codigo_identifica(cod):
+        return err("Este paciente no tiene RUT: su código o número de ficha no se puede borrar hasta completarlo. "
+                   "No se guardó nada.", VALIDACION)
+    return None
+
+
 def sin_acentos(texto) -> str:
     """_sinAcentos."""
     t = unicodedata.normalize("NFD", s(texto))
@@ -320,6 +417,7 @@ def obtener_cama(id_cama, *, ahora) -> dict:
         c = buscar_completa("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama))
         if c is None:
             return err(f'Cama "{js.texto(id_cama)}" no encontrada.', NO_ENCONTRADO)
+        c = rango.espejo_vigente(c, ahora)
         hoy = fechas.hoy(ahora)
         if config.es_verdadero(c["OCUPADA"]):
             c["OCUPADA"] = True
@@ -346,7 +444,7 @@ def obtener_todas_las_camas(*, ahora) -> dict:
 
     try:
         hoy, ts_ahora = fechas.hoy(ahora), fechas.ts(ahora)
-        camas = leer_todos("CAMAS_ESTADO")
+        camas = rango.espejos_vigentes(leer_todos("CAMAS_ESTADO"), ahora)
         for c in camas:
             if config.es_verdadero(c["OCUPADA"]):
                 c["OCUPADA"] = True
@@ -476,6 +574,21 @@ INGRESO_DIAS_ATRAS = 60        # tope hacia atrás de la fecha de ingreso que ma
 INGRESO_MARGEN_FUTURO_MIN = 10  # reloj del equipo adelantado (el mismo margen de _futura en kaptus_lote)
 
 
+def ingreso_futuro(ts: str, ahora) -> bool:
+    """¿Ese «AAAA-MM-DD HH:MM» pasa de ahora + INGRESO_MARGEN_FUTURO_MIN (reloj adelantado)?"""
+    limite = datetime.strptime(fechas.ts(ahora), "%Y-%m-%d %H:%M") + timedelta(minutes=INGRESO_MARGEN_FUTURO_MIN)
+    return datetime.strptime(ts[:16], "%Y-%m-%d %H:%M") > limite
+
+
+def fecha_de_anoche(fecha, hora, ahora) -> str:
+    """El único caso en que una hora de ingreso futura se corre al día anterior (RCE-KINE 7.32): de madrugada, antes de que
+    parta el turno Día, con la fecha de hoy y una hora desde las 12:00. Devuelve la fecha de ayer; si no es eso, ''."""
+    h, hoy = fechas.hora_valida(hora), fechas.hoy(ahora)
+    if h and h >= "12:00" and js.texto(fecha) == hoy and fechas.ts(ahora) < fechas.ts_inicio_turno(hoy, "Dia"):
+        return fechas.restar_dias(hoy, 1)
+    return ""
+
+
 def fecha_ingreso_invalida(fecha_ingreso, hora_ingreso, *, ahora) -> "str | None":
     """Revisión del PR #72 (M2): el motivo del rechazo de una fechaIngreso con forma AAAA-MM-DD que no existe, es
     futura (o, con hora, pasa de ahora + INGRESO_MARGEN_FUTURO_MIN) o queda a más de INGRESO_DIAS_ATRAS días atrás; si
@@ -499,10 +612,8 @@ def fecha_ingreso_invalida(fecha_ingreso, hora_ingreso, *, ahora) -> "str | None
     if (hoy - d).days > INGRESO_DIAS_ATRAS:
         return f"La fecha de ingreso {f} queda a más de {INGRESO_DIAS_ATRAS} días atrás."
     h = fechas.hora_valida(hora_ingreso)
-    if h:
-        limite = datetime.strptime(fechas.ts(ahora), "%Y-%m-%d %H:%M") + timedelta(minutes=INGRESO_MARGEN_FUTURO_MIN)
-        if datetime.strptime(f + " " + h, "%Y-%m-%d %H:%M") > limite:
-            return f"El ingreso {f} {h} está en el futuro."
+    if h and ingreso_futuro(f + " " + h, ahora):
+        return f"El ingreso {f} {h} está en el futuro."
     return None
 
 
@@ -523,6 +634,11 @@ def ingresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora, origen_c
     errores = validar_payload_ingreso(datos)
     if errores:
         return err("Validación: " + "; ".join(errores), VALIDACION)
+    sin_identificar = falta_identificacion(datos.get("rut"), datos.get("codHospital"))
+    if sin_identificar:
+        return sin_identificar
+    if anoche := fecha_de_anoche(datos.get("fechaIngreso"), datos.get("horaIngreso"), ahora):
+        datos = {**datos, "fechaIngreso": anoche}
     motivo_fecha = fecha_ingreso_invalida(datos.get("fechaIngreso"), datos.get("horaIngreso"), ahora=ahora)
     if motivo_fecha:   # rechazo y no «ahora»: caer en ahora dejaría una hora falsa (con la marca CELULAR, que manda)
         return err(motivo_fecha + " No se ingresó al paciente: corrige la fecha y hora de ingreso.", VALIDACION)
@@ -535,6 +651,9 @@ def ingresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora, origen_c
             return err(f'Cama "{id_cama}" no encontrada.', NO_ENCONTRADO)
         if config.es_verdadero(cama.get("OCUPADA")):
             return err(f"La cama {id_cama} ya está ocupada.", VALIDACION)
+        repetido = ya_hospitalizado(datos.get("rut"), datos.get("codHospital"), id_cama)
+        if repetido:
+            return repetido
 
         nombre = js.recortar(s(js.o(datos.get("nombre"), datos.get("NOMBRE"), "")))
         edad = js.o(datos.get("edad"), datos.get("EDAD"), "")
@@ -930,7 +1049,8 @@ def guardar_historia_entrega(datos: dict, ctx: "dict | None" = None, *, ahora) -
 
 
 def guardar_identificacion(datos: dict, ctx: "dict | None" = None, *, ahora) -> dict:
-    """guardarIdentificacion: escribe SOLO la identificación del episodio en CAMAS_ESTADO."""
+    """guardarIdentificacion: escribe SOLO la identificación del episodio en CAMAS_ESTADO. Diferencia deliberada: el RUT
+    se corrige, no se vacía (`vaciado_de_identificacion`)."""
     datos = datos or {}
 
     def hacer():
@@ -942,14 +1062,19 @@ def guardar_identificacion(datos: dict, ctx: "dict | None" = None, *, ahora) -> 
         if distinto:
             return distinto
         nombre = js.recortar(s(datos.get("nombre")))[:80]
-        rut = js.recortar(s(datos.get("rut")))
+        # Sin la clave `rut` no se toca (como `codHospital`); vacío es querer borrarlo.
+        rut = _GUIONES.sub("-", js.recortar(s(datos["rut"] if "rut" in datos else cama["RUT"])))
         edad = js.recortar(js.texto(datos["edad"]) if datos.get("edad") is not None else "")
         sexo = js.recortar(s(datos.get("sexo")))
         diag = js.recortar(s(datos.get("diagnostico")))[:200]
         if not nombre:
             return err("El nombre no puede quedar vacío.", VALIDACION)
-        if rut and not rut_valido(rut):
+        if rut and "rut" in datos and not rut_identifica(rut):
             return err("El RUT no es válido (revisa el dígito verificador).", VALIDACION)
+        vaciado = vaciado_de_identificacion(cama, rut, datos["codHospital"] if "codHospital" in datos
+                                            else cama["COD_HOSPITAL"])
+        if vaciado:
+            return vaciado
         if edad and not (re.fullmatch(r"[0-9]{1,3}", edad) and int(edad) <= 120):
             return err("Revisa la edad.", VALIDACION)
         if sexo and sexo not in ("M", "F"):
@@ -963,6 +1088,12 @@ def guardar_identificacion(datos: dict, ctx: "dict | None" = None, *, ahora) -> 
             cambios["EDAD"] = int(edad)
         if sexo:
             cambios["SEXO"] = sexo
+        if rut_identifica(cama["RUT"]) and rut_para_comparar(rut) != rut_para_comparar(cama["RUT"]):
+            # Un RUT corregido aquí tampoco lo deshace una evolución abierta antes (como los que corrige Coordinación).
+            # La marca no lleva los RUT: esta columna no va cifrada.
+            from . import coordinacion
+            cambios["CORRECCIONES_JSON"] = js.stringify(coordinacion.correcciones(cama) + [
+                {"c": "RUT", "a": "otro RUT", "n": "corregido con ✏️", "f": js.o((ctx or {}).get("firma"), ""), "ts": fechas.ts(ahora)}])
         repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, cambios)
         return ok({
             "idCama": id_cama, "nombre": nombre, "rut": rut,

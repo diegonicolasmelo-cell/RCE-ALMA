@@ -61,8 +61,31 @@ export interface DatosNube {
 }
 
 export type ResultadoLogin =
-  | { readonly ok: true; readonly correo: string; readonly sesion?: SesionServidor; readonly pase?: string; readonly paseVence?: string }
+  | { readonly ok: true; readonly correo: string; readonly sesion?: SesionServidor; readonly pase?: string; readonly paseVence?: string;
+      /** Solo Django con MOVIL_HUELLA encendida. Sin esto, no se ofrece la huella del servidor. */ readonly huella?: HuellasDelServidor }
   | { readonly ok: false; readonly error: string };
+
+/** Un telefono donde esta persona activo la huella o Face ID que verifica el servidor (`movil/huella.py`). */
+export interface LlaveHuella {
+  readonly id: number;
+  /** Identificador de la llave (base64url). No es la huella. */
+  readonly credencial: string;
+  readonly equipo: string;
+  /** El telefono la copia a otros de la misma cuenta (iCloud). */
+  readonly copiable: boolean;
+  readonly creada: string;
+  readonly ultimoUso: string;
+}
+export interface HuellasDelServidor {
+  /** El dominio donde sirven: en cualquier otra direccion el telefono no las entrega. */
+  readonly rpId: string;
+  readonly llaves: readonly LlaveHuella[];
+}
+/** Lo que el servidor pide firmar: opciones de WebAuthn en JSON, con los bytes en base64url. */
+export interface PedidoHuella {
+  readonly flujo: string;
+  readonly opciones: Readonly<Record<string, unknown>>;
+}
 
 /**
  * Sesion de turno que entrega `login` de Django (`/movil/exec`, bloque 1 de la mudanza). El Apps Script de hoy no la
@@ -130,6 +153,18 @@ export interface ClienteApi {
    */
   pedirCodigo(correo: string): Promise<{ ok: boolean; error?: string }>;
   definirConCodigo(correo: string, codigo: string, pinNuevo: string): Promise<{ ok: boolean; error?: string }>;
+  /**
+   * Huella o Face ID verificada por el servidor (MOVIL_HUELLA de Django). Apagada, o si no se le habla a Django, responden
+   * ACCION_DESCONOCIDA; al Apps Script no le sale ninguna peticion. Activar pide ademas la contrasena.
+   */
+  huellaOpciones(pin: string): Promise<Resultado<PedidoHuella>>;
+  huellaRegistrar(flujo: string, respuesta: object, equipo: string): Promise<Resultado<{ llave: LlaveHuella }>>;
+  huellaOpcionesIngreso(): Promise<Resultado<PedidoHuella>>;
+  /** Abre la sesion como `login`. `para`: la direccion que entrego el pedido. */
+  huellaIngresar(flujo: string, respuesta: object, para: string | null): Promise<ResultadoLogin>;
+  huellasListar(): Promise<Resultado<HuellasDelServidor>>;
+  /** Cierra ademas las otras sesiones de la persona y cambia su pase. */
+  huellaQuitar(id: number): Promise<Resultado<{ llaves: readonly LlaveHuella[]; pase?: string; paseVence?: string }>>;
   /** La dotacion de la hoja «usuarios» (correo, nombre, turno, rol), sin claves. */
   leerDotacion(): Promise<Resultado<{ dotacion: readonly unknown[] }>>;
   sincronizar(lote: LoteSync): Promise<RespuestaSync>;
@@ -197,7 +232,7 @@ export const FALTA_ENLACE = "FALTA_ENLACE";
 /** `servidor.json` cambio de servidor mientras se respondia: ese ingreso era del anterior y no vale aqui. */
 export const SERVIDOR_CAMBIO = "SERVIDOR_CAMBIO";
 /** Van sin la sesion: son para entrar. */
-const SIN_SESION: readonly unknown[] = ["login", "definirPin", "pedirCodigo", "definirConCodigo"];
+const SIN_SESION: readonly unknown[] = ["login", "definirPin", "pedirCodigo", "definirConCodigo", "opcionesIngresoHuella", "ingresarHuella"];
 const rechazaLlave = (r: Obj): boolean => r["error"] === "PUERTA_CERRADA" || r["error"] === "TOKEN_INVALIDO";
 
 /**
@@ -326,6 +361,17 @@ export interface ConfigRemota {
   readonly ahora?: () => number;
 }
 
+const paseDe = (r: Obj): { pase?: string; paseVence?: string } =>
+  typeof r["pase"] === "string" ? { pase: r["pase"], paseVence: String(r["paseVence"] ?? "") } : {};
+const llavesDe = (x: unknown): readonly LlaveHuella[] =>
+  (Array.isArray(x) ? (x as Partial<LlaveHuella>[]) : [])
+    .filter((l) => typeof l === "object" && l !== null && typeof l.id === "number" && typeof l.credencial === "string")
+    .map((l) => ({ id: l.id!, credencial: l.credencial!, equipo: String(l.equipo ?? ""), copiable: l.copiable === true, creada: String(l.creada ?? ""), ultimoUso: String(l.ultimoUso ?? "") }));
+const huellasDe = (x: unknown): HuellasDelServidor | null => {
+  const h = x as Obj | null | undefined;
+  return h && typeof h === "object" && typeof h["rpId"] === "string" ? { rpId: h["rpId"], llaves: llavesDe(h["llaves"]) } : null;
+};
+
 /** El cliente de la API sobre cualquier transporte. Los tokens viajan en cada peticion. */
 export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
   // 8-dic-2026: el servidor antiguo, dado de baja, responde SERVIDOR_MUDADO con el enlace del nuevo (datos/mudanza.ts).
@@ -384,12 +430,38 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
   };
 
   /** Una acción que solo existe en Django. */
-  const soloDjango = async (cuerpo: Obj): Promise<{ ok: boolean; error?: string }> => {
+  const aDjango = async (cuerpo: Obj): Promise<Obj> => {
     const aqui = destino();
     if (!aqui || !cfg.admiteSinLlave?.(aqui)) return { ok: false, error: "ACCION_DESCONOCIDA" };
-    const r = await post({ ...llave, ...cuerpo });
+    return post({ ...llave, ...cuerpo });
+  };
+  const soloDjango = async (cuerpo: Obj): Promise<{ ok: boolean; error?: string }> => {
+    const r = await aDjango(cuerpo);
     return r["ok"] === true ? { ok: true } : { ok: false, error: errorDe(r) };
   };
+
+  /** Lo que respondio un ingreso (con contrasena o con huella) pedido a `aqui`: si trae sesion, pasa a ser la de este equipo. */
+  const adoptarIngreso = (r: Obj, aqui: string | null, pedido: string): ResultadoLogin => {
+    if (aqui !== destino()) return { ok: false, error: SERVIDOR_CAMBIO };
+    if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
+    const quien = String(r["correo"] ?? pedido);
+    const huella = huellasDe(r["huella"]);
+    // Pase de Supervisión/Coordinación (Apps Script de Diego); Django puede no entregarlo.
+    const extra = { ...paseDe(r), ...(huella ? { huella } : {}) };
+    const sesion = { correo: quien.trim().toLowerCase(), token: r["sesion"], vence: r["vence"], ...(aqui ? { url: aqui } : {}) };
+    if (sesionValida(sesion)) {
+      cambiar({ emite: true, sesion });
+      return { ok: true, correo: quien, sesion, ...extra };
+    }
+    // Un servidor sin sesiones (el Apps Script de hoy): no se manda la de otra persona.
+    if (estado.sesion) cambiar({ emite: estado.emite, sesion: null });
+    return { ok: true, correo: quien, ...extra };
+  };
+  const pedidoHuella = (r: Obj): Resultado<PedidoHuella> =>
+    r["ok"] !== true ? { ok: false, error: errorDe(r) }
+    : typeof r["flujo"] === "string" && typeof r["opciones"] === "object" && r["opciones"] !== null
+      ? { ok: true, flujo: r["flujo"], opciones: r["opciones"] as Obj }
+      : { ok: false, error: "ERROR_DESCONOCIDO" };
 
   return {
     local: false,
@@ -418,19 +490,7 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
       const aqui = destino();
       if (para !== undefined && para !== aqui) return { ok: false, error: SERVIDOR_CAMBIO };
       const r = await post({ ...llave, accion: "login", correo, pin });
-      if (aqui !== destino()) return { ok: false, error: SERVIDOR_CAMBIO };
-      if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
-      const quien = String(r["correo"] ?? correo);
-      // Pase de Supervisión/Coordinación (Apps Script de Diego); Django puede no entregarlo.
-      const pase = typeof r["pase"] === "string" ? { pase: r["pase"] as string, paseVence: String(r["paseVence"] ?? "") } : {};
-      const sesion = { correo: quien.trim().toLowerCase(), token: r["sesion"], vence: r["vence"], ...(aqui ? { url: aqui } : {}) };
-      if (sesionValida(sesion)) {
-        cambiar({ emite: true, sesion });
-        return { ok: true, correo: quien, sesion, ...pase };
-      }
-      // Un servidor sin sesiones (el Apps Script de hoy): no se manda la de otra persona.
-      if (estado.sesion) cambiar({ emite: estado.emite, sesion: null });
-      return { ok: true, correo: quien, ...pase };
+      return adoptarIngreso(r, aqui, correo);
     },
 
     async entradaHuella(correo) {
@@ -450,6 +510,35 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
 
     pedirCodigo: (correo) => soloDjango({ accion: "pedirCodigo", correo }),
     definirConCodigo: (correo, codigo, pinNuevo) => soloDjango({ accion: "definirConCodigo", correo, codigo, pinNuevo }),
+
+    huellaOpciones: async (pin) => pedidoHuella(await aDjango({ accion: "opcionesRegistroHuella", pin })),
+    huellaOpcionesIngreso: async () => pedidoHuella(await aDjango({ accion: "opcionesIngresoHuella" })),
+
+    async huellaRegistrar(flujo, respuesta, equipo) {
+      const r = await aDjango({ accion: "registrarHuella", flujo, respuesta, equipo });
+      const llaveNueva = llavesDe([r["llave"]])[0];
+      return r["ok"] === true && llaveNueva ? { ok: true, llave: llaveNueva } : { ok: false, error: errorDe(r) };
+    },
+
+    async huellaIngresar(flujo, respuesta, para) {
+      const aqui = destino();
+      if (para !== aqui) return { ok: false, error: SERVIDOR_CAMBIO };
+      const r = await aDjango({ accion: "ingresarHuella", flujo, respuesta });
+      // Esta accion siempre trae sesion: sin ella no hay a quien creerle.
+      if (r["ok"] === true && typeof r["sesion"] !== "string") return { ok: false, error: "ERROR_DESCONOCIDO" };
+      return adoptarIngreso(r, aqui, "");
+    },
+
+    async huellasListar() {
+      const r = await aDjango({ accion: "listarHuellas" });
+      const huellas = huellasDe(r);
+      return r["ok"] === true && huellas ? { ok: true, ...huellas } : { ok: false, error: errorDe(r) };
+    },
+
+    async huellaQuitar(id) {
+      const r = await aDjango({ accion: "quitarHuella", id });
+      return r["ok"] === true ? { ok: true, llaves: llavesDe(r["llaves"]), ...paseDe(r) } : { ok: false, error: errorDe(r) };
+    },
 
     async leerDotacion() {
       const r = await get({ ...llave, recurso: "dotacion" });
@@ -553,6 +642,7 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
           ? { cama: Number(c["cama"]), ocupada: true, pid: txt(c["pid"], 64), ingreso: txt(c["ingreso"], 16), va: txt(c["va"], 12), calibre: txt(c["calibre"], 6), cm: txt(c["cm"], 6),
               vaDesde: txt(c["vaDesde"], 16), sexo: txt(c["sexo"], 1), talla: Number(c["talla"]) || null, edad: Number.isFinite(Number(c["edad"])) && c["edad"] !== null ? Number(c["edad"]) : null,
               residente: /^R\d{1,2}$/.test(txt(c["residente"], 3)) ? txt(c["residente"], 3) : "",
+              ...(typeof c["faltaRut"] === "boolean" ? { faltaRut: c["faltaRut"] } : {}),
               filtros: (() => { const f = (c["filtros"] ?? {}) as Obj; const d = (x: unknown): string => (typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : ""); return { hme: d(f["hme"]), tc: d(f["tc"]), hepa: d(f["hepa"]) }; })() }
           : { cama: Number(c["cama"]), ocupada: false }))
         : [];
@@ -698,6 +788,12 @@ export function crearApiLocal(): ClienteApi {
     async pedirCodigo() {
       return { ok: false, error: "ACCION_DESCONOCIDA" };
     },
+    huellaOpciones: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
+    huellaRegistrar: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
+    huellaOpcionesIngreso: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
+    huellaIngresar: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
+    huellasListar: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
+    huellaQuitar: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
     async definirConCodigo() {
       return { ok: false, error: "ACCION_DESCONOCIDA" };
     },

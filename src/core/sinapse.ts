@@ -36,7 +36,7 @@ export function validarRut(entrada: string): boolean {
   const n = normalizarRut(entrada);
   if (n === null) return false;
   const [cuerpo, dv] = n.split("-");
-  return cuerpo !== undefined && dv === digitoVerificador(cuerpo);
+  return cuerpo !== undefined && Number(cuerpo) > 0 && dv === digitoVerificador(cuerpo);
 }
 
 /** "12345678-5" -> "12.345.678-5". */

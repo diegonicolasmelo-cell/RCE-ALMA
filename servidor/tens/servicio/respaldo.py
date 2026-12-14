@@ -46,8 +46,9 @@ MARCA_FIN_SQLITE = "COMMIT;"
 # no sirve para comparar una restauración. Tablas con solo el conteo: su pk puede ser un dato personal (pid viene
 # del censo real en la etapa 5), y un sha256 sin sal de pocos valores se puede adivinar.
 # De la clínica salen las que crecen solas mientras hay gente mirando (una fila por lectura con nombre, una por tarea
-# del espejo): con ellas, casi todo respaldo de día fallaría por «la base cambió». En el volcado van igual.
-TABLAS_FUERA_DE_LA_HUELLA = {"tens_intento", "rce_x_registro_acceso", "rce_x_tarea_espejo"}
+# del espejo, las del repuesto de la bitácora que van y vienen solas): con ellas, casi todo respaldo de día fallaría por «la base cambió». En el volcado van igual.
+TABLAS_FUERA_DE_LA_HUELLA = {"tens_intento", "rce_x_registro_acceso", "rce_x_tarea_espejo",
+                             "rce_x_bitacora_repuesto"}
 TABLAS_SOLO_CONTEO = {"tens_paciente"}
 # En vez del contenido de una hoja que alguien corrigió mientras se volcaba: no se sabe cuál de las dos versiones trae
 # el volcado.

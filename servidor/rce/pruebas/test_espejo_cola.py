@@ -67,9 +67,10 @@ def test_la_tarea_no_lleva_datos_clinicos(encendido):
 
 
 @con_base
-def test_el_traslado_no_encola(encendido, exportacion):
-    carga.trasladar(exportacion, ALIAS)
-    assert _tareas() == []
+def test_con_el_espejo_encendido_no_se_traslada_lo_llame_quien_lo_llame(encendido, exportacion):
+    with pytest.raises(carga.ErrorDeTraslado, match="espejo"):
+        carga.trasladar(exportacion, ALIAS)
+    assert _tareas() == [] and repo.leer("TIMELINE") == []
 
 
 @con_base
@@ -129,6 +130,7 @@ PERMITIDOS = {
     "rce/logica/repo.py": "el único que escribe, y encola",
     "rce/logica/plantillas.py": "solo cuenta filas",
     "rce/traslado/carga.py": "el traslado: la planilla es la fuente, no encola",
+    "rce/traslado/bloqueo.py": "solo lee",
     "rce/traslado/comprobaciones.py": "solo lee",
     "rce/espejo/trabajador.py": "solo lee",
 }

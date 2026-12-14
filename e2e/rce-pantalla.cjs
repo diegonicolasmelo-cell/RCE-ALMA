@@ -149,6 +149,23 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
     ok(!(await pagina.isVisible("#rceIng.on")), "entra con correo + PIN y se cierra el ingreso");
     await esperar(pagina, () => /Paciente/.test(document.querySelector("#bedGrid").innerText));
     ok(true, "ve las camas (cama 1 con su paciente en la grilla)");
+    // RUT obligatorio (13-dic-2026): «Falta RUT» en la tarjeta, se completa y después no se puede borrar.
+    const faltan = () => pagina.evaluate(() => Array.from(document.querySelectorAll("#bedGrid .rceFaltaRut")).length);
+    ok((await faltan()) === 3, "«Falta RUT» en las tres camas ocupadas sin RUT (la libre, no)");
+    ok(await pagina.evaluate(() => /obligatorio al ingresar/.test(document.querySelector("#fRut").parentNode.querySelector("label").textContent)
+      && /ficha/.test(document.querySelector("#fCodHosp").parentNode.querySelector("label").textContent)), "el formulario rotula el RUT como obligatorio");
+    if (process.env.CAPTURA) await pagina.screenshot({ path: process.env.CAPTURA });
+    const identificar = async (rut) => {
+      await pagina.evaluate((x) => { identAbrir("2"); document.querySelector("#idRut").value = x; document.querySelector("#tc").innerHTML = ""; identGuardar(); }, rut);
+      await esperar(pagina, () => document.querySelectorAll("#tc .toast").length > 0);
+      return toasts(pagina);
+    };
+    ok(/Identificación corregida/.test(await identificar("21.555.666-2")) && (await faltan()) === 2, "al completar el RUT de la cama 2, su aviso se va");
+    ok(/no se puede borrar/.test(await identificar("")) && (await faltan()) === 2, "borrar el RUT se rechaza con un mensaje claro");
+    await pagina.evaluate(() => { identCerrar(); document.querySelector("#tc").innerHTML = ""; });
+    const sinRut = await pagina.evaluate(() => api("GUARDAR_EVOLUCION", { ID_CAMA: "3", TURNO_KEY: hoy() + "-Dia", ES_INGRESO: true,
+      PAC_NOMBRE: "Inventada Sin Rut", PLAN_FIRMA_KINE: "KE2E" }).then(() => "guardó", (e) => String(e)));
+    ok(/Falta el RUT/.test(sinRut), "el PC no ingresa a un paciente sin RUT ni código: «" + sinRut.slice(0, 90) + "»");
     ok(await pagina.evaluate(() => abrirPanel.length === 3 && medirDesdeTarjeta.length === 2),
       "el adaptador envuelve abrirPanel y medirDesdeTarjeta sin cambiar su aridad (guardia ficha_y_antes de Diego)");
     ok(/KE2E/.test(await pagina.innerText("#rceCambiar")),"botón «Cambiar de persona» con la firma");

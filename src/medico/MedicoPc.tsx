@@ -26,6 +26,7 @@ import { CLAVE_SESION } from "../celular/Login";
 import { AbrirConRut } from "../celular/AbrirConRut";
 import { VisorHoja } from "../celular/VisorHoja";
 import { useCargarPacientesRce, usePacientesRce } from "../celular/pacientesRce";
+import { datosDeLaTarjeta } from "../celular/pacienteALaVista";
 import { alertasCama, fechaIngreso, htmlListaDelDia, textoViaCama } from "../celular/listaDia";
 import type { CamaResumen } from "../celular/listaDia";
 import { useDatosUnidad } from "../estacion/datos";
@@ -66,6 +67,7 @@ export function MedicoPc() {
   const datos = useDatosUnidad();
   useCargarPacientesRce();
   const pacientes = usePacientesRce((s) => s.porCama);
+  const censo = usePacientesRce((s) => s.censo);
   const enlaces = usePacientesRce((s) => s.enlaces);
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [buscar, setBuscar] = useState("");
@@ -79,7 +81,7 @@ export function MedicoPc() {
       .map((ep) => ({ ep, ultimo: datos.controles.get(ep.id)?.at(-1) ?? null, eventos: datos.eventos.get(ep.id) ?? [], apks: datos.apks.get(ep.id) ?? [] }))
       .sort((a, b) => (orden.get(a.ep.cama) ?? 99) - (orden.get(b.ep.cama) ?? 99));
   }, [datos]);
-  const pac = (ep: Episodio) => pacientes.get(Number(camaRce(ep.cama)));
+  const pac = (ep: Episodio) => datosDeLaTarjeta(ep, censo, pacientes);
   const nombreDe = (ep: Episodio): string => pac(ep)?.nombre || "";
 
   const q = buscar.trim().toLowerCase();
@@ -124,7 +126,7 @@ export function MedicoPc() {
         {actual && <span className="mpc-volver">← Todas las camas</span>}
       </button>
       <div className="mpc-cab-der">
-        <button type="button" className="btn" onClick={() => setHoja({ titulo: "Lista de pacientes del día", html: htmlListaDelDia(camas, pacientes, ahora) })}>
+        <button type="button" className="btn" onClick={() => setHoja({ titulo: "Lista de pacientes del día", html: htmlListaDelDia(camas, pac, ahora) })}>
           <Printer size={16} aria-hidden /> Lista del día para imprimir
         </button>
         <span className="mpc-quien">{sesion.nombre} · <b>solo lectura</b></span>

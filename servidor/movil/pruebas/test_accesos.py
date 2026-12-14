@@ -7,7 +7,7 @@ import pytest
 from movil import enlace, ingreso
 from movil.pruebas.conftest import AHORA, KINE, con_bases
 from rce.enrutador import ALIAS
-from rce.logica import repo
+from rce.logica import repo, repuesto
 from rce.models import RegistroAcceso
 from rce.pruebas.test_logica_camas import sembrar
 
@@ -89,10 +89,15 @@ def test_ingreso_rce_deja_fila_con_el_pid(pedir, dotacion):
 
 @con_bases
 def test_ingreso_sin_nombre_ni_rut_no_deja_fila(pedir, dotacion):
-    """Una cama libre ingresada sin nombre ni RUT devuelve el nombre provisorio «Sin nombre · cama N»: no es
-    identidad. Los errores (OTRO_PACIENTE_EN_CAMA, CAMA_INVALIDA) tampoco la entregan."""
+    """Regla nueva (RUT obligatorio, 13-dic-2026; antes una cama libre se ingresaba sin nombre ni RUT): sin RUT ni código
+    de paciente se rechaza (FALTA_IDENTIFICACION) y no deja fila. Con un código (NN) se ingresa y devuelve el nombre
+    provisorio «Sin nombre · cama N»: no es identidad. Los errores (OTRO_PACIENTE_EN_CAMA, CAMA_INVALIDA) tampoco la
+    entregan."""
     _rce_real()
     r = pedir({"accion": "ingresoRce", "correo": KINE, "datos": {"cama": 4}})
+    assert r["ok"] is False and r["error"] == "RCE_FALTA_IDENTIFICACION"
+    assert _filas() == []
+    r = pedir({"accion": "ingresoRce", "correo": KINE, "datos": {"cama": 4, "codHospital": "CP-INV-4"}})
     assert r["ok"] is True and r["paciente"]["nombre"].startswith("Sin nombre") and r["paciente"]["rut"] == ""
     assert pedir({"accion": "ingresoRce", "correo": KINE,
                   "datos": {"cama": 5, "rut": "20.111.222-2"}})["error"] == "RCE_OTRO_PACIENTE_EN_CAMA"
@@ -128,13 +133,14 @@ def test_quien_es_el_de_la_sesion_si_la_hay(pedir, dotacion, settings):
 
 
 @con_bases
-def test_si_no_se_puede_registrar_no_sale_la_identidad(pedir, dotacion, monkeypatch):
+def test_si_no_se_puede_registrar_ni_en_el_repuesto_no_sale_la_identidad(pedir, dotacion, monkeypatch):
     _rce_real()
 
     def falla(*a, **k):
         raise RuntimeError("base caída (inventado)")
 
     monkeypatch.setattr(RegistroAcceso.objects, "using", falla)
+    monkeypatch.setattr(repuesto, "guardar", falla)
     r = pedir({"accion": "historias", "correo": KINE, "camas": [3]})
     assert r == {"ok": False, "error": "ERROR_INTERNO"}
     # ingresoRce escribe: sin registro no queda nada y la app lo vuelve a mandar (13-dic-2026).

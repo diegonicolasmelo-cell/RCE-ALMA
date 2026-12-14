@@ -15,3 +15,4 @@
 #rceCambiar.on{display:block}
 #rceSoloLectura{position:relative;z-index:51;display:none;padding:7px 14px;background:#fef3c7;color:#78350f;border-bottom:2px solid #d97706;font:700 .8rem -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.15)}
 #rceSoloLectura.on{display:block}
+.rceFaltaRut{display:inline-block;margin:3px 0;border:1px solid #d97706;border-radius:6px;padding:2px 8px;background:#fef3c7;color:#78350f;font:700 .74rem -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;cursor:pointer}

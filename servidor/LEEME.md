@@ -59,6 +59,9 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `MOVIL_CODIGO_CORREO` | `1` = crear o recuperar la clave del celular con un código por correo; apagado por defecto; exige las cinco de abajo y, sin `MOVIL_SIN_LLAVE`, queda inactivo (ver «Código por correo») |
 | `MOVIL_SMTP_HOST`, `MOVIL_SMTP_PUERTO`, `MOVIL_SMTP_USUARIO`, `MOVIL_SMTP_CLAVE`, `MOVIL_CORREO_REMITENTE` | la casilla que envía los códigos; puerto 465 = SSL, cualquier otro = STARTTLS |
 | `MOVIL_CODIGO_TOPE_ORIGEN_HORA`, `MOVIL_CODIGO_TOPE_CORREO_HORA`, `MOVIL_CODIGO_TOPE_CORREO_DIA`, `MOVIL_CODIGO_TOPE_TOTAL_DIA` | topes de los códigos; vacíos = 1000, 3, 6 y 1000 |
+| `MOVIL_CONTROLES_DESDE_INGRESO` | `1` = controles y eventos del celular con `pid`, solo desde el turno de ingreso (diferencia 45); apagado por defecto; exige el acuerdo de Manuel y Diego |
+| `MOVIL_HUELLA` | `1` = entrar con huella o Face ID verificados por el servidor; apagado por defecto; exige `MOVIL_HUELLA_ORIGEN` y la librería `fido2` (si falta una, no arranca) y, sin `MOVIL_SIN_LLAVE`, queda inactivo |
+| `MOVIL_HUELLA_ORIGEN` | la dirección exacta de la app, `https://` y sin ruta (`/app/` no va); `http://localhost` solo con `DEBUG` |
 
 ## Cuentas de coordinación (etapa 2, Tarea 4)
 Administrar se hace solo en `/coordinacion/` (diferencia 8), con una cuenta de Django que tenga el permiso
@@ -279,6 +282,34 @@ DEBUG=true .venv/bin/python manage.py rce_trasladar /tmp/exportacion-inventada
 DEBUG=true .venv/bin/python manage.py rce_comprobar /tmp/exportacion-inventada
 ```
 
+### El traslado se niega si el equipo ya trabaja en Django (14-dic-2026)
+
+Decisión de Manuel: el traslado deja la base igual a la planilla, incluso borrando, así que después del corte no puede
+correr. Código: `rce/traslado/bloqueo.py`; pruebas: `rce/pruebas/test_bloqueo_traslado.py`. Se niega, sin cambiar nada, si:
+
+1. está la **marca del corte** (tabla `rce_x_equipo_en_django`, migración `rce.0011`, que solo la crea vacía). La pone
+   `rce_equipo_en_django --marcar` (GUION, «La marca del corte») y ningún comando la quita;
+2. el espejo está encendido o tiene cola;
+3. hay filas en una tabla que solo llena Django: la cola del celular, los egresos aplicados o el repuesto de la bitácora;
+4. **algo cambió después del último traslado.** Cada corrida guarda en `CorridaTraslado.resumen["rastro"]` una huella por
+   hoja de lo que cargó; agregar, corregir o borrar una fila la cambia. Sin una corrida con rastro, las hojas tienen que estar vacías.
+
+Lo comprueba `carga.trasladar`, no el comando: rige para todo el que la llame, dentro de la transacción de la carga y con el
+candado `movil` tomado, que es el de toda escritura. El ensayo corre en su propia base vacía y no se entera.
+`rce_equipo_en_django` muestra la base y todas las razones, no solo la primera. Si alguien entra a mirar justo durante la
+carga, la base puede elegir deshacerla: no queda nada a medias y el comando dice que se repita.
+
+No cuentan, para que se pueda repetir el traslado después de entrar a mirar y antes de abrir: `AUDIT_LOG`,
+`MOVIL_AUDITORIA`, el registro de accesos y el aviso «se publicó la versión…» que agrega solo el sistema al abrir la pantalla. Una
+repetición borra esas líneas de bitácora de Django, como hasta ahora. **Con las escrituras cerradas (`RCE_SOLO_LECTURA=1`) ninguna
+lectura cambia el rastro:** dos que sí escribían ya no lo hacen en esa ventana. GENERAR_REM responde el informe sin dejar la fila
+del mes en ESTADISTICAS_REM, y el celular no baja las correcciones del RCE (las pide al abrir, desde el mismo punto). Con las
+escrituras abiertas las dos escriben como siempre, y entonces sí cuentan. Un cambio clínico siempre toca otra hoja (la prueba recorre el catálogo entero).
+
+Límites: un cambio de clave o de PIN vive en la otra base y no se detecta solo (para eso está la marca). Una migración que
+reescriba `x_huella`, o cambiar `RCE_LLAVE_HUELLA_RUT`, hace que se niegue sin que nadie haya escrito: es el lado seguro. El
+caso excepcional no tiene `--forzar`: GUION, «Trasladar otra vez cuando ya hay datos de Django».
+
 ### Formato de la exportación (`rce-exportacion/1`)
 
 Una carpeta con `manifiesto.json` (`formato`, `generado_en`, `origen`, `hojas: {HOJA: {archivo, filas}}`), un
@@ -411,7 +442,8 @@ trabajador se niega a seguir si el id cambió con la misma cola.
    o el de la última escritura es `RCE_PLANILLA_ID`, si falta una de las dos variables, si el espejo nunca confirmó una
    escritura (nada ata la cola a un ensayo), si el destino cambió, o si la confirmación no es el final del id. Lo que
    **no** puede detectar: un corte hecho con la copia todavía puesta; de eso avisan `--estado` (código 3) y cada corrida.
-12. `rce_trasladar` se niega con el espejo encendido o con cola: cargar la planilla encima borraría lo no copiado.
+12. `rce_trasladar` se niega con el espejo encendido o con cola: cargar la planilla encima borraría lo no copiado. Es una de
+   las razones de «El traslado se niega si el equipo ya trabaja en Django».
 
 **Qué NO cubre** (lo repone quien dice el guion de vuelta atrás):
 - **Propiedades del script** (turnos asignados `ASIG_TURNO_*`, claves de coordinación, llaves, época y borrados del
@@ -528,7 +560,7 @@ cd servidor
 
 ### Variables nuevas
 Solo los nombres (los valores los carga quien despliega; ver la tabla de variables y `.env.example`):
-`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`, `MOVIL_SIN_LLAVE`, `MOVIL_CODIGO_CORREO`, `MOVIL_SMTP_*`, `MOVIL_CORREO_REMITENTE`. Usa además las que ya
+`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`, `MOVIL_SIN_LLAVE`, `MOVIL_CODIGO_CORREO`, `MOVIL_SMTP_*`, `MOVIL_CORREO_REMITENTE`, `MOVIL_HUELLA`, `MOVIL_HUELLA_ORIGEN`, `MOVIL_CONTROLES_DESDE_INGRESO`. Usa además las que ya
 existían: `DATABASE_RCE_URL`, `KAPTUS_ORIGENES`, `KAPTUS_IP_CABECERA`. `RCE_KINE_DIR` es solo del oráculo.
 
 ### Registro de accesos (diseño 6.3)
@@ -695,9 +727,9 @@ de `paridad/movil/diferencias.json` citan estos números.
     puntos y guion («12.345.678-9», «9.876.543-k», también pegado a letras): en Diego un RUT con puntos o guion no
     tiene 6 dígitos seguidos y queda entero en la auditoría.
 30. guardarHistoria exige el `pid` del paciente que el celular tenía a la vista (sin él, SIN_VINCULO) y lo compara con
-    el de la cama (OTRO_PACIENTE_EN_CAMA); ingresoRce en una cama ocupada, sin `pid` ni un RUT que calce, exige
-    `pidVisto`: el paciente de la cama, o «libre» si la hora de ingreso es la misma al minuto (reintento tras un
-    corte). Un `pid` o `pidVisto` de otro paciente se rechaza aunque el RUT calce. Diego guarda por número de cama,
+    el de la cama (OTRO_PACIENTE_EN_CAMA); ingresoRce en una cama ocupada, sin `pid` ni un RUT (o, si a alguno le
+    falta, un código de paciente o número de ficha) que calce, exige en `pidVisto` al paciente de la cama: la hora de
+    ingreso ya no une, ni siquiera al minuto. Un `pid` o `pidVisto` de otro paciente se rechaza aunque el RUT calce. Diego guarda por número de cama,
     completa con la hora a menos de 36 h, deja que el RUT mande sobre el pid y descarta los dos campos nuevos.
 31. Con MOVIL_SIN_LLAVE=1 (ingreso sin enlace, apagado por defecto) una petición sin llave se atiende como la app:
     login y definirPin van sin sesión y todo lo demás (POST y GET, con o sin llave) la exige con las reglas de
@@ -737,6 +769,69 @@ de `paridad/movil/diferencias.json` citan estos números.
    respalda la sesión y como `declarado:<correo>` si solo lo dice el teléfono; si quien sube no es quien firma, se
    nombran los dos. Es una línea por paciente y autor en cada lote, con tipos, conteos e ids, y a lo más 30 por lote.
    `rce_perdido` ya no copia los registros enteros, solo lo que los ubica. Las columnas son las de Diego.
+41. El RUT es obligatorio mientras el paciente esté hospitalizado: ingresoRce en una cama libre sin RUT ni, en NN, un
+    código de paciente o número de ficha (con algún número) responde RCE_FALTA_IDENTIFICACION, y leerHistorias dice en
+    cada cama del censo si le falta (`faltaRut`), sin mandar el RUT. En Diego el RUT es opcional.
+42. Con MOVIL_HUELLA=1 (apagado por defecto; además exige MOVIL_SIN_LLAVE) se puede entrar con una llave del teléfono
+    (huella o Face ID) que el servidor verifica: `opcionesIngresoHuella` e `ingresarHuella` van sin sesión, toda
+    negativa es HUELLA_NO_RECONOCIDA y la sesión es la misma de `login`, que además trae `huella`. Activarla pide la
+    sesión y la clave; cambiar la clave la invalida, y sin su línea de auditoría no abre. Sin el ajuste responden
+    ACCION_DESCONOCIDA. En Diego la huella la mira solo el teléfono.
+43. Ninguna evaluación fuera de la hospitalización (Manuel, 14-dic-2026; en Diego, desde la 7.32), en la tarjeta, la
+    evolución, Coordinación y el celular. Una sola regla, `rce/logica/rango.py`, por turno: desde el turno de ingreso (a
+    las 02:00 del 5 es la Noche del 4; sin hora o con una futura, también la Noche del día anterior; el turno de la
+    evolución de ingreso, si es el inmediatamente anterior, cuenta mientras Coordinación no fije el ingreso); sin fecha de
+    ingreso no se bloquea. Fuera de rango se rechaza entero y sin escribir: EVAL_REGISTRAR, GUARDAR_EVOLUCION con
+    evaluaciones nuevas, el evento EVALUACION del celular (ANTES_DEL_INGRESO, aun con `pid`), la corrección de su hora y el
+    cambio de la hora de ingreso desde la evolución si deja afuera mediciones que estaban dentro. Coordinación, al cambiar
+    el ingreso (también solo la hora) o el egreso, no frena: responde cuántas quedan afuera (`fueraDeRango`). Una hora de
+    ingreso futura se rechaza sin escribir; solo de madrugada, una desde las 12:00 con la fecha de hoy pasa al día anterior
+    (`avisoIngreso`). Un ULT_MRC, ULT_FSS, ULT_PIM o TS_DATOS_VA fechado fuera del rango es de otro paciente, y también un
+    ULT_DINAMO, ULT_COOP o ULT_PS (no llevan fecha) sin un registro propio: se lee vacío (tarjeta, campana, entrega,
+    auditoría de calidad), la evolución siguiente no lo arrastra y el ingreso en una cama libre no lo hereda. Al corregir el
+    ingreso, el espejo se rehace desde lo propio. `rce_limpiar_espejo` lista cama y campo, y con `--escribir` los vacía
+    (cambio de datos: exige el OK de Manuel). Si la cama no tiene ingreso escrito y fijarlo en este turno dejaría afuera
+    mediciones propias, la evolución se guarda, el ingreso queda vacío y `avisoIngreso` pide que Coordinación lo escriba. Al
+    corregir un turno pasado se juzga con el ingreso ya guardado. En 0b22283 nada de esto se comprueba.
+44. Lo que el RCE rechaza por ANTES_DEL_INGRESO y trae `pid` queda en la cola y se reintenta en cada sincronía, sin tocar
+    la cama: si se corrige el ingreso, entra solo y una vez, siempre en su episodio. Sale si el paciente ya no está o a
+    los 7 días (`rce_perdido`). No frena el alta, y un egreso nunca espera así. Se anota al empezar a esperar y al salir
+    sin entrar. Si mientras esperaba se corrigió su hora, vale la última; si se anuló, entra como anulado y no llega a la
+    cama. En Diego todo rechazo sale de la cola.
+45. Con MOVIL_CONTROLES_DESDE_INGRESO=1 (apagado por defecto; encenderlo exige el acuerdo de Manuel y Diego) también los
+    controles y los demás eventos del celular con `pid` entran solo desde el turno de ingreso: antes, ANTES_DEL_INGRESO, y
+    esperan como en la 44. Una anulación pasa siempre (pero no hace entrar un control anterior al ingreso), y una corrección si no deja su evento antes del ingreso. Apagado es
+    como en Diego: con `pid` no hay límite (su decisión del 8-dic, para el ingreso escrito tarde en el PC).
+
+Diferencias que quedan con la versión final de RCE-KINE (7.32, 14-dic-2026), además de lo que ya difería: la evolución que
+corrige la hora de ingreso y deja afuera mediciones propias se rechaza (allá se guarda); una hora de ingreso vale hasta 10
+minutos adelante (allá, una hora, y queda en «ahora»); el turno de la evolución de ingreso se lee de la propia evolución (allá,
+de una marca `TURNO_INGRESO` en la cama) y sirve también en un egresado; ULT_COOP y ULT_PS se respaldan en cada lectura (allá,
+al guardar); en una cama sin fecha de ingreso con mediciones previas, el ingreso queda vacío (allá se fija en este turno y lo
+previo deja de verse); y en una cama antigua sin hora de ingreso, si la hora del guardado dejaría afuera lo propio, la hora queda vacía.
+La pantalla congelada en 0b22283 no manda el cambio de SOLO la hora ni muestra `avisoIngreso`: hace falta la de la 7.32.
+
+### RUT obligatorio (diferencia 41)
+
+Rige mientras el paciente esté hospitalizado (Manuel, 13-dic-2026; en Diego es opcional). Una regla para
+todas las puertas, en `rce/logica/camas.py` (`rut_identifica`, `falta_identificacion`, `vaciado_de_identificacion`):
+- ingresar (ingresoRce, INGRESAR_PACIENTE y GUARDAR_EVOLUCION con ES_INGRESO, que es la que usa la pantalla) exige un
+  RUT válido o, en NN, un código de paciente o número de ficha con algún número: «NN» no distingue a nadie. Si no,
+  FALTA_IDENTIFICACION (RCE_FALTA_IDENTIFICACION en el celular);
+- GUARDAR_IDENTIFICACION y COORD_CORREGIR corrigen el RUT, no lo vacían; a un NN no se le quita el código hasta que
+  tenga RUT. Un RUT antiguo inválido sí se puede quitar. Sin la clave `rut`, GUARDAR_IDENTIFICACION no lo toca;
+- una evolución se guarda siempre: un RUT o un código que no identifican no pisan al que la cama tiene. Un ingreso no
+  hereda el RUT ni el código que hayan quedado en una cama libre;
+- el censo del celular trae `faltaRut: true` si al paciente le falta un RUT válido, sin mandar el RUT; la pantalla del
+  PC marca «Falta RUT» en la tarjeta (`adaptador.js`, 7).
+- para decir que dos pacientes son el mismo (o son otro), el código tiene que ser fuerte (`codigo_compara`): tres cifras o
+  más, sin ser «NN», la cama o la sala con un número. «NN 7» sirve para ingresar, no para unir. Si el celular ya tenía
+  a la vista al paciente de la cama, un código distinto solo se avisa: un NN puede tener código y ficha;
+- no se ingresa a quien ya ocupa otra cama, por RUT o código fuerte (`ya_hospitalizado`; RCE_YA_HOSPITALIZADO);
+- una evolución no pisa el RUT que corrigió Coordinación, y dos pacientes llamados «NN» no la frenan.
+Pruebas: `rce/pruebas/test_rut_obligatorio.py`. Sin migración. **Residuo:** por la puerta del celular, un control o un
+traslado SIN `pid` sigue yendo a quien ocupe esa cama, como en Diego; la app ya no los manda así (`src/datos/sync.ts`),
+pero una versión anterior sí.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.
@@ -959,10 +1054,10 @@ bitácora caída.
   `solo_lectura.MOVIL_LECTURAS`), así una acción nueva entra sola. Una respuesta `ok:false` deshace todo lo que la acción
   hubiera escrito; la línea `_RECHAZADO` se anota después, aparte.
 - **Qué ve la persona si falla:** en la pantalla, «No se pudo dejar registro de este cambio. No se guardó nada: vuelve a
-  intentarlo…» (INTERNO); en el celular, OCUPADO_REINTENTAR. **Mientras la bitácora no se pueda escribir, nadie puede
-  guardar**. `/salud` lo muestra (`bitacora: "falla"`, `ok: false`, 503) y vuelve sola a «ok» (`rce/logica/bitacora_estado.py`);
-  en el log, `AUDIT_LOG_FALLO`, `MOVIL_AUDITORIA_FALLO` y `BITACORA_FALLA`. Qué hacer: GUION, «Si `/salud` dice
-  `bitacora: falla`».
+  intentarlo…» (INTERNO); en el celular, OCUPADO_REINTENTAR. Desde el 14-dic-2026 eso pasa solo si tampoco se puede
+  escribir la bitácora de repuesto (sección siguiente): **sin ninguna de las dos, nadie puede guardar**. `/salud` lo
+  muestra (`bitacora: "falla"`, `ok: false`, 503) y vuelve sola a «ok» (`rce/logica/bitacora_estado.py`); en el log,
+  `AUDIT_LOG_FALLO`, `MOVIL_AUDITORIA_FALLO` y `BITACORA_FALLA`. Qué hacer: GUION, «Si `/salud` dice `bitacora: falla`».
 - **Candado:** la escritura toma `movil` al empezar (10 s; 20 s en el celular) y lo suelta al confirmar; los de adentro no
   lo vuelven a pedir. GENERAR_REM lo toma recién al escribir, después de calcular.
 - **Interbloqueo (MariaDB 1213):** se repite la acción completa hasta 3 veces; después, LOCK_TIMEOUT u
@@ -983,6 +1078,49 @@ bitácora caída.
   lecturas historias, inventario y auditoriaLeer. Toda lectura que entrega nombre o RUT sigue exigiendo su fila en el
   registro de accesos: sin ella no sale nada.
 - **definirConCodigo** (apagado): como las demás claves, confirma su línea primero; sin ella el código sigue sirviendo.
+
+### Bitácora de repuesto (14-dic-2026)
+
+Decisión de Manuel (opción «C»): si la bitácora falla, el equipo sigue guardando y la anotación va a un cuaderno de
+repuesto. **La regla no cambia:** ningún cambio sin su anotación, en la misma transacción. Código: `rce/logica/repuesto.py`;
+tabla `rce_x_bitacora_repuesto` (migración `rce.0010`, solo la crea vacía). Pruebas: `rce/pruebas/test_repuesto.py` (también
+con las tablas quitadas de verdad) y `rce/api/pruebas/test_repuesto_catalogo.py` (el catálogo entero de la pantalla y del
+celular termina igual con la bitácora sana que con la rota, el repuesto y el traspaso).
+
+1. Se intenta la normal (`AUDIT_LOG`, `MOVIL_AUDITORIA` o el registro de accesos), en su punto de guardado.
+2. Si está dañada, la línea completa (autor, hora, paciente, acción) va al repuesto, cifrada entera.
+3. Si tampoco se puede, no se guarda nada y se avisa a la persona, como antes.
+4. `/salud` dice `bitacora: "repuesto"` con `ok: true`: se puede guardar. Si la normal ya anda y quedan líneas por devolver,
+   dice `"por_traspasar"`: una línea que espera no tapa una bitácora rota. El vigía manda un correo en cada cambio de estado.
+5. Al repararse la normal, las líneas vuelven solas: `kaptus_minuto` lo intenta cada minuto. A mano, `rce_bitacora_repuesto`.
+
+Decisiones de Claude, a la vista:
+- **Un candado ocupado (1205) o un interbloqueo (1213) no usan el repuesto:** siguen los reintentos de siempre.
+- **Automático y no un comando:** el cron del minuto ya está instalado; nadie tiene que acordarse. Copia en orden, en
+  lotes de 50 bajo el candado `movil`, con la marca (`traspasada_a`) en la misma transacción; después, en otra, relee lo
+  copiado y borra del repuesto solo lo que está igual. Cortarlo o repetirlo no duplica. Una línea que no entra no frena a
+  las demás: pasa al final de la fila (`intentos`), así que tampoco tapan a las nuevas si son muchas. Si la bitácora entera
+  sigue rota, esperan todas.
+- **El texto se limpia antes de anotar**, en la normal o en el repuesto: la app puede cortar un emoji por la mitad, la base
+  no lo acepta y esa línea quedaría atrapada en el repuesto. La mitad suelta queda como `�`. Un número que la base no admite
+  (`1e400`, uno de 400 cifras) o una lista en vez de un identificador se anotan como texto.
+- **Se cifra entera** (la normal cifra solo RESUMEN): en el repuesto nadie busca por columnas. Va en el volcado del
+  respaldo; su huella solo informa el conteo, porque las líneas entran y salen solas.
+- **También las líneas que no frenan nada** (entradas, rechazos, lecturas) usan el repuesto.
+- **Tres reglas leen o escribían la bitácora directo** y ahora cuentan el repuesto: el egreso deshecho
+  (`kaptus_lote._ultimo_desegreso`), los errores de código por correo y la copia de una evaluación anulada. Una prueba vigila
+  que no aparezca otra.
+- **`/salud` agrega `"sin_repuesto"`** (`ok: true`): hoy se guarda, pero el repuesto no está disponible. Mientras tanto
+  **los egresos del celular esperan en la cola**, sin perderse: para aceptarlos hay que saber si se deshicieron, y eso
+  también se lee del repuesto. Una línea del repuesto que no se puede descifrar los frena igual.
+- **Los códigos por correo salen aunque la bitácora no se pueda leer:** anotar los códigos errados quedó aislado
+  (`CODIGO_AUDITORIA` en el log) y se reintenta cada minuto, hasta por 24 horas: los intentos
+  más viejos se borran, y si en ese plazo no se repara, esos códigos errados quedan sin anotar (los cambios no: son otra cosa).
+
+Límites: es la misma base. No cubre una base caída, llena o en solo lectura, ni la falta de `RCE_LLAVE_IDENTIDAD`. Las
+líneas traspasadas quedan después de las que entraron por la normal entre medio, con su hora original. Mientras esperan,
+la pantalla de auditoría no las muestra. Si lo dañado es la lectura de `AUDIT_LOG`, los egresos del celular
+esperan en la cola (no se puede saber si se deshicieron).
 
 ### Quién y de qué paciente (13-dic-2026)
 
@@ -1559,6 +1697,11 @@ eligió el rechazo (no la variante «guardar sin espejo»).
 
 En paridad, 04_escalas_hitos quedó solo con flujos legítimos (pasos 8, 10, 12 y 27 ya no mandan firma ajena,
 `patientId` ajeno ni hito sin cama) y los casos hostiles, grabados con el código de Diego, están en 05_revision.
+El paso 9 corregía un MRC con fecha 01-12, anterior al ingreso (05-12): por la diferencia 43 ahora se rechaza, así que esa
+fecha pasó a 05-12 en el escenario. La grabación coincide con la del oráculo de 0b22283 (`rce-oraculo.cjs comprobar 2e`). El
+rechazo se prueba en `rce/pruebas/test_rango_hospitalizacion.py`.
+La paridad del RCE corre con el respaldo de ULT_DINAMO, ULT_COOP y ULT_PS apagado (`rango.SIN_FECHA`): los escenarios los
+siembran a mano, sin la evolución de donde salen.
 
 **2ª revisión de seguridad del PR #52 (diferencias deliberadas con Diego).** Escenario `06_revision_2` (12 pasos,
 grabado con el código de Diego, que en cada caso escribe); de 02_anexar salieron los tres pasos que ahora se rechazan
@@ -2052,7 +2195,7 @@ Con `RCE_SOLO_LECTURA=1`:
   definirPin, historias, inventario, entradaHuella, pautaListar, auditoriaLeer). Toda otra acción, también una nueva,
   responde OCUPADO_REINTENTAR (también errorCelular, como en Diego desde 8e73e64).
 - GET_BOOT no anota la «versión vista» del buzón.
-- Las lecturas solo escriben el registro de accesos, AUDIT_LOG (GENERAR_REM) y sesiones.
+- Las lecturas solo escriben el registro de accesos, la bitácora y sesiones. GENERAR_REM no deja la fila de ESTADISTICAS_REM.
 
 Pruebas: `rce/api/pruebas/test_solo_lectura.py` recorre las acciones portadas (95; las 4 retiradas de gases aparte) y comprueba que ninguna cambia la base
 clínica; `movil/pruebas/test_solo_lectura.py` hace lo mismo con las del celular. Las dos fallan si una acción de
@@ -2373,6 +2516,53 @@ queda el PIN temporal. Si el proceso muere justo después de enviar, puede llega
 **Decisiones tomadas sin preguntar:** solo cuentan para el tope por correo los pedidos aceptados (insistir no alarga la espera);
 la pregunta inicial de la app no gasta cupo; solo se aceptan correos ASCII (en MariaDB «josé@» calzaría con «jose@»); el asunto
 no lleva el código, porque se ve en la pantalla bloqueada; una fila tomada hace más de 3 minutos es de un cron que murió y se retoma.
+
+#### Huella o Face ID verificados por el servidor (`MOVIL_HUELLA`, diferencia 42)
+Aprobado por Manuel el 14-dic-2026; **apagado**. Cada persona puede activar la huella o la cara en **su** teléfono y abrir con
+ella la misma sesión del turno (hasta las 09:00 o las 21:00). La clave sigue sirviendo siempre. Código: `movil/huella.py`;
+tablas `movil.LlaveHuella` y `movil.DesafioHuella` (base default, migración `0006`); librería `fido2`; pruebas:
+`movil/pruebas/test_huella.py`, con firmas ES256 reales (`autenticador.py`), y `e2e/huella-django.cjs`.
+
+| Acción | Pide | Entrega | Errores propios |
+|---|---|---|---|
+| `opcionesRegistroHuella` | `sesion`, `pin` | `flujo`, `opciones` | `PIN_INCORRECTO`, `HUELLA_TOPE` (5 teléfonos) |
+| `registrarHuella` | `sesion`, `flujo`, `respuesta`, `equipo` | `llave` | `HUELLA_VENCIDA`, `HUELLA_NO_VALIDA`, `HUELLA_TOPE` |
+| `opcionesIngresoHuella` | nada | `flujo`, `opciones` | |
+| `ingresarHuella` | `flujo`, `respuesta` | lo mismo que `login` | `HUELLA_NO_RECONOCIDA` |
+| `listarHuellas` | `sesion` | `rpId`, `llaves` | |
+| `quitarHuella` | `sesion`, `id` | `llaves`, y `pase` si corresponde | `HUELLA_NO_EXISTE` |
+
+- **Qué se guarda:** la llave pública del teléfono. La huella y la cara no salen de él.
+- **Activar** pide la sesión y además la clave, con los mismos bloqueos de `login`: un teléfono que quedó abierto no deja a
+  otro agregar la suya.
+- **Amarrada a la clave:** cada llave guarda la marca de la clave con que se activó. Al cambiarla o recuperarla por cualquier vía
+  (`definirPin`, código por correo, PIN temporal), también con esto apagado, deja de abrir sola. Se activa de nuevo al entrar.
+- **Entrar** no pide el correo, y toda negativa es la misma. El desafío dura 5 minutos y se gasta antes de verificar. Con la fila
+  de la clave tomada se vuelve a mirar todo: clave, llave, contador y dotación. No mira ni levanta el bloqueo por claves erradas.
+- **Origen exacto y verificación de la persona obligatoria.** No sirve un subdominio, otro puerto ni la página dentro de otra.
+- **Auditoría estricta:** sin su línea no se entra con huella, ni se activa, ni se quita. Si la bitácora normal está dañada, la
+  línea va a la de repuesto y todo sigue igual; solo si fallan las dos responde `OCUPADO_REINTENTAR`, y queda la clave.
+  Líneas: `login_huella` con detalle «servidor» (vacío es la huella que mira solo el teléfono), `huella_activada`,
+  `huella_quitada` y `huella_rechazada` con el motivo (solo si la llave es conocida). Son dos bases: si el proceso muere
+  entre una y otra puede quedar la línea sin el cambio, nunca al revés.
+- **Quitar** borra la llave, cierra las demás sesiones de esa persona y todos sus pases (duran 90 días). La sesión que lo pide
+  se vuelve a mirar con la fila tomada: si la clave cambió mientras tanto, no hace nada (`SESION_INVALIDA`). Lo mismo al activar.
+- **Nunca «ok» sin haber guardado:** si al crear el pase la base deshizo todo, se reintenta o responde `OCUPADO_REINTENTAR`.
+- **Topes** por origen, aparte de los de la clave: 600 pedidos y 300 fallos en 15 minutos.
+- **Cambio de dominio:** las llaves quedan atadas al dominio de `MOVIL_HUELLA_ORIGEN`. Si cambia, las antiguas no valen: cada
+  persona entra con su clave y la activa otra vez. No sirve en la página de GitHub.
+- **En la app** (`ActivarHuella.tsx`, `huellaServidor.ts`): solo en teléfonos con lector, en ese dominio. Se ofrece tras entrar
+  con la clave, con la casilla «Este teléfono es solo mío» («Ahora no» la calla 30 días), y está en «Mi cuenta». Contra el
+  Apps Script, y con esto apagado, sigue la huella de siempre (`huella.ts`), que no abre sesión en Django.
+
+**Riesgo aceptado (Manuel, 14-dic-2026).** El teléfono confirma que lo desbloqueó alguien registrado en él (otra huella, o su PIN de
+pantalla), no quién. En teléfonos compartidos y en el PC de la unidad se usa solo la clave; la app lo pide con la casilla y no
+deja dos personas en un teléfono, pero el servidor no lo puede comprobar. En iPhone la llave se copia por iCloud a los otros
+equipos de la misma cuenta: se avisa en «Mi cuenta», y quitarla la invalida en todos.
+
+**Decisiones tomadas sin preguntar:** se invalida por la marca y no borrando filas (rige también apagado y sin migrar); `login`
+agrega `huella` solo encendido; sin `MOVIL_SIN_LLAVE` queda inactivo, sin impedir que el sitio arranque; `fido2` se carga recién
+al usarla. En los desafíos el correo queda en claro hasta que vencen y se pide otro.
 
 **Con la sesión exigida, quién firma y quién sube** (`movil/ingreso.py::marcar_quien_sube`, `src/datos/sync.ts`):
 - Controles, eventos, APK y `paraRce` siguen siendo de quien los firma: uno de otra persona, o sin autor, se rechaza.

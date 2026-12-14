@@ -16,6 +16,7 @@ interface Sonda {
   ms: number;
   codigo: number | null;
   error: string | null;
+  bitacora?: string | null;
 }
 interface Resultado extends Estado {
   evento: null | { tipo: "CAIDA" | "VUELTA"; inicio: string; fin: string | null; minutos: number | null };
@@ -36,6 +37,9 @@ function tomar<T>(nombre: string): T {
   return ((...args: unknown[]) => JSON.parse(JSON.stringify((fn as (...a: unknown[]) => unknown)(...args)))) as T;
 }
 
+const evaluarBitacora = tomar<
+  (anterior: string | null | undefined, sonda: Sonda) => { bitacora: string | null; evento: { tipo: string } | null }
+>("vigiaEvaluarBitacora");
 const evaluar = tomar<Evaluar>("vigiaEvaluar");
 const clasificar = tomar<Clasificar>("vigiaClasificar");
 const buena: Sonda = { ok: true, ms: 120, codigo: 200, error: null };
@@ -124,7 +128,17 @@ describe("vigiaEvaluar", () => {
 
 describe("vigiaClasificar (respuestas reales de /salud)", () => {
   it("200 con {ok:true} es buena", () => {
-    expect(clasificar(200, '{"ok":true,"base":"ok"}', 120, null)).toEqual({ ok: true, ms: 120, codigo: 200, error: null });
+    expect(clasificar(200, '{"ok":true,"base":"ok"}', 120, null)).toEqual({ ok: true, ms: 120, codigo: 200, error: null, bitacora: null });
+  });
+  it("con el repuesto en uso la sonda es buena y lo dice", () => {
+    const r = clasificar(200, '{"ok":true,"bitacora":"repuesto"}', 120, null);
+    expect(r).toEqual({ ok: true, ms: 120, codigo: 200, error: null, bitacora: "repuesto" });
+    expect(clasificar(200, '{"ok":true,"bitacora":"sin_repuesto"}', 120, null).bitacora).toBe("sin_repuesto");
+    expect(clasificar(200, '{"ok":true,"bitacora":"por_traspasar"}', 120, null).bitacora).toBe("por_traspasar");
+    expect(clasificar(200, '{"ok":true,"bitacora":"ok"}', 120, null).bitacora).toBe("ok");
+  });
+  it.each(["null", '"otra cosa"', "7"])("una bitacora %s no dice nada", (valor) => {
+    expect(clasificar(200, `{"ok":true,"bitacora":${valor}}`, 120, null).bitacora).toBeNull();
   });
   it("200 con {ok:false} es fallida", () => {
     const r = clasificar(200, '{"ok":false}', 80, null);
@@ -154,5 +168,99 @@ describe("vigiaClasificar (respuestas reales de /salud)", () => {
   it("no guarda el cuerpo: el error es corto", () => {
     const r = clasificar(null, null, 1, "x".repeat(500));
     expect(r.error?.length).toBeLessThanOrEqual(120);
+  });
+});
+
+describe("vigiaEvaluarBitacora", () => {
+  const con = (bitacora: string | null): Sonda => ({ ...buena, bitacora });
+  const mala: Sonda = { ok: false, ms: 50, codigo: 503, error: "HTTP 503" };
+
+  it("avisa una vez al pasar al repuesto y otra al volver", () => {
+    expect(evaluarBitacora(undefined, con("repuesto"))).toEqual({ bitacora: "repuesto", evento: { tipo: "REPUESTO" } });
+    expect(evaluarBitacora("repuesto", con("repuesto")).evento).toBeNull();
+    expect(evaluarBitacora("repuesto", con("ok"))).toEqual({ bitacora: "ok", evento: { tipo: "BITACORA_OK" } });
+  });
+  it("distingue la bitácora rota de las líneas que quedan, y una rotura nueva avisa otra vez", () => {
+    expect(evaluarBitacora("repuesto", con("por_traspasar")).evento).toEqual({ tipo: "POR_TRASPASAR" });
+    expect(evaluarBitacora("por_traspasar", con("repuesto")).evento).toEqual({ tipo: "REPUESTO" });
+    expect(evaluarBitacora("por_traspasar", con("ok")).evento).toEqual({ tipo: "BITACORA_OK" });
+  });
+  it("sin saber cómo está, no dice que volvió a la normalidad", () => {
+    expect(evaluarBitacora("repuesto", con(null))).toEqual({ bitacora: "repuesto", evento: null });
+  });
+  it("avisa si lo que falla es el repuesto", () => {
+    expect(evaluarBitacora(null, con("sin_repuesto")).evento).toEqual({ tipo: "SIN_REPUESTO" });
+  });
+  it("sin novedad no avisa, ni con un estado guardado de antes de esta versión", () => {
+    expect(evaluarBitacora(null, con("ok"))).toEqual({ bitacora: "ok", evento: null });
+    expect(evaluarBitacora(undefined, buena)).toEqual({ bitacora: "ok", evento: null });
+  });
+  it("una caída no borra lo que se sabía: no repite el aviso al volver", () => {
+    const caida = evaluarBitacora("repuesto", mala);
+    expect(caida).toEqual({ bitacora: "repuesto", evento: null });
+    expect(evaluarBitacora(caida.bitacora, con("repuesto")).evento).toBeNull();
+  });
+});
+
+describe("vigiaSondear (con los servicios de Google de mentira)", () => {
+  function montar(guardado: object, respuesta: object) {
+    const props: Record<string, string> = { URL_SALUD: "https://kaptus.inventado.test/salud", ESTADO_VIGIA: JSON.stringify(guardado) };
+    const correos: string[] = [];
+    const falla = { asunto: "" };
+    const hoja = { appendRow: () => undefined, getLastRow: () => 1, getRange: () => ({ getValues: () => [], getValue: () => "" }) };
+    const contexto = vm.createContext({
+      console: { error: () => undefined, warn: () => undefined },
+      PropertiesService: {
+        getScriptProperties: () => ({ getProperty: (k: string) => props[k] ?? null, setProperty: (k: string, v: string) => void (props[k] = v) })
+      },
+      SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => hoja }) },
+      LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => undefined }) },
+      UrlFetchApp: { fetch: () => ({ getResponseCode: () => 200, getContentText: () => JSON.stringify(respuesta) }) },
+      Session: { getEffectiveUser: () => ({ getEmail: () => "alguien@inventado.test" }) },
+      Utilities: { formatDate: () => "10:00" },
+      MailApp: {
+        sendEmail: (_a: string, asunto: string) => {
+          if (falla.asunto && asunto.includes(falla.asunto)) throw new Error("sin cuota");
+          correos.push(asunto);
+        }
+      }
+    });
+    for (const f of ["Logica.gs", "Vigia.gs"]) {
+      vm.runInContext(readFileSync(new URL(`../../backend/kaptus-vigia/${f}`, import.meta.url), "utf8"), contexto, { filename: f });
+    }
+    const estado = () => JSON.parse(props["ESTADO_VIGIA"] ?? "{}") as Estado & { bitacora: string | null };
+    return { sondear: () => vm.runInContext("vigiaSondear()", contexto) as void, correos, falla, estado };
+  }
+
+  it("si falla el correo de la bitácora, el de la caída no se repite y el de la bitácora se reintenta", () => {
+    const v = montar({ estado: "ABAJO", desde: "2026-12-14T10:00:00.000Z", fallosSeguidos: 3 }, { ok: true, bitacora: "repuesto" });
+    v.falla.asunto = "bitácora de repuesto";
+    v.sondear();
+    expect(v.correos).toHaveLength(1);
+    expect(v.estado().estado).toBe("ARRIBA");
+    v.falla.asunto = "";
+    v.sondear();
+    v.sondear();
+    expect(v.correos).toHaveLength(2);
+    expect(v.correos[1]).toContain("bitácora de repuesto");
+    expect(v.estado().bitacora).toBe("repuesto");
+  });
+
+  it("si falla el correo, se conserva lo último avisado", () => {
+    const v = montar({ estado: "ARRIBA", desde: "2026-12-14T10:00:00.000Z", fallosSeguidos: 0, bitacora: "repuesto" }, { ok: true, bitacora: "por_traspasar" });
+    v.falla.asunto = "devolver";
+    v.sondear();
+    expect(v.correos).toEqual([]);
+    expect(v.estado().bitacora).toBe("repuesto");
+  });
+
+  it.each([
+    ["por_traspasar", "quedan anotaciones por devolver"],
+    ["sin_repuesto", "no funciona"],
+    ["ok", "volvió a la normalidad"]
+  ])("cada paso tiene su correo: %s", (bitacora, asunto) => {
+    const v = montar({ estado: "ARRIBA", desde: "2026-12-14T10:00:00.000Z", fallosSeguidos: 0, bitacora: "repuesto" }, { ok: true, bitacora });
+    v.sondear();
+    expect(v.correos).toEqual([expect.stringContaining(asunto)]);
   });
 });

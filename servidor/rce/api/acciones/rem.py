@@ -16,7 +16,7 @@ general. Las diferencias con Diego están en servidor/LEEME.md («Familia 2i, pa
 from rce.logica import auditoria_calidad, rem
 from rce.logica.coordinacion import exigir_sesion
 
-from .. import topes
+from .. import solo_lectura, topes
 from ..registro import accion
 
 _TOPES = {"anio": 10, "mes": 10}
@@ -30,7 +30,7 @@ def generar_rem(datos, ctx, ahora, entregados):
         return sc
     return (topes.revisar(datos, _TOPES, ids=_IDS)
             or rem.generar_rem(datos.get("anio"), datos.get("mes"), email=ctx["email"], ahora=ahora,
-                               entregados=entregados))
+                               entregados=entregados, guardar=not solo_lectura.activo()))
 
 
 @accion("GET_AUDITORIA", identidad=True)

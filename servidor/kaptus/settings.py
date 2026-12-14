@@ -1,3 +1,4 @@
+import importlib.util
 import os
 import re
 from datetime import timedelta
@@ -222,6 +223,22 @@ if MOVIL_CODIGO_CORREO:
                                                                    MOVIL_CORREO_REMITENTE))):
         if not _bien:
             raise ImproperlyConfigured(f"MOVIL_CODIGO_CORREO exige {_nombre} (falta o está mal escrita).")
+# Con su estadía (`pid`), un control o evento del celular anterior al turno de ingreso: apagado (por defecto) entra, como
+# decidió Diego el 8-dic-2026; encendido se rechaza. Encenderlo exige el acuerdo de Manuel y Diego. Las EVALUACIONES
+# anteriores al ingreso se rechazan siempre.
+MOVIL_CONTROLES_DESDE_INGRESO = _bool("MOVIL_CONTROLES_DESDE_INGRESO", False)
+# Entrar con huella o Face ID verificado por el servidor (`movil/huella.py`). APAGADO por defecto; sin MOVIL_SIN_LLAVE queda
+# inactivo. El origen es la dirección exacta de la app, sin ruta; su dominio queda grabado en cada llave: si cambia, cada
+# persona entra con su clave y la activa de nuevo.
+MOVIL_HUELLA = _bool("MOVIL_HUELLA", False)
+MOVIL_HUELLA_ORIGEN = os.environ.get("MOVIL_HUELLA_ORIGEN", "").strip()
+if MOVIL_HUELLA:
+    if not (re.fullmatch(r"https://([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9](:[0-9]{1,5})?", MOVIL_HUELLA_ORIGEN)
+            or (DEBUG and re.fullmatch(r"http://localhost(:[0-9]{1,5})?", MOVIL_HUELLA_ORIGEN))):
+        raise ImproperlyConfigured("MOVIL_HUELLA exige MOVIL_HUELLA_ORIGEN: https:// y el dominio de la app, en minúsculas "
+                                   "y sin ruta.")
+    if importlib.util.find_spec("fido2") is None:
+        raise ImproperlyConfigured("MOVIL_HUELLA exige la librería fido2 (requirements.txt).")
 # Bloque 4a (servidor/LEEME.md, «Pantalla del RCE servida por Django»): solo lectura del corte (7.1), `token` de
 # persona en el cuerpo de /rce/api (APAGADO por defecto, revisión del PR #64 M1: vale solo la cookie; las pruebas y
 # la paridad lo encienden en kaptus/settings_pruebas.py) y la copia
@@ -296,6 +313,10 @@ KAPTUS_LIMITE_PETICIONES_ORIGEN = (600, timedelta(minutes=1))
 # Fallos de ingreso del celular por origen, solo con MOVIL_SIN_LLAVE: todo el hospital sale por una IP. La pantalla del
 # RCE, TENS y coordinación siguen con los suyos. Por cuenta siguen el bloqueo al 5.º fallo y los 10 por correo.
 MOVIL_LIMITE_FALLOS_ORIGEN = (300, timedelta(minutes=15))
+
+# Huella, por origen y aparte de los de la clave: 80 personas en el cambio de turno, varias veces cada una.
+MOVIL_HUELLA_LIMITE_OPCIONES = (600, timedelta(minutes=15))
+MOVIL_HUELLA_LIMITE_FALLOS = (300, timedelta(minutes=15))
 
 
 def _tope(nombre, defecto):

@@ -4,7 +4,6 @@ import {
   apkVigente,
   bnmEnCurso,
   bnmVigente,
-  camaRce,
   diaDeEstadia,
   estadoFlujoPve,
   estadoProno,
@@ -43,12 +42,11 @@ export function resumenControl(u: Control | null): string {
     .join(" · ");
 }
 
-/** La lista de pacientes del día para imprimir (sin RUT), en el orden de las camas. */
-export function htmlListaDelDia(camas: readonly CamaResumen[], pacientes: ReadonlyMap<number, PacienteRce>, ahora: Date): string {
+/** La lista de pacientes del día para imprimir (sin RUT), en el orden de las camas. `pacDe`: los datos del RCE de ESE paciente (datosDeLaTarjeta). */
+export function htmlListaDelDia(camas: readonly CamaResumen[], pacDe: (ep: Episodio) => PacienteRce | undefined, ahora: Date): string {
   const t = turnoDe(ahora);
-  const porCama = new Map(camas.map((c) => [c.ep.cama, c] as const));
-  const filas: FilaListaDia[] = CAMAS_UNIDAD.map((c) => porCama.get(c)).filter((f): f is CamaResumen => !!f).map((c) => {
-    const pac = pacientes.get(Number(camaRce(c.ep.cama)));
+  const filas: FilaListaDia[] = CAMAS_UNIDAD.flatMap((cama) => camas.filter((c) => c.ep.cama === cama)).map((c) => {
+    const pac = pacDe(c.ep);
     const a = apkVigente(c.apks, c.ep.id, ahora);
     return {
       cama: nombreCama(c.ep.cama), nombre: pac?.nombre ?? "", edad: pac?.edad ?? null, diaEstadia: diaDeEstadia(c.ep.ingresadoEn, ahora),

@@ -10,6 +10,11 @@
  *  - Sin estado anterior se arranca ARRIBA: una primera sonda fallida solo suma `fallosSeguidos`.
  *  - Se declara CAIDA a la 2.ª fallida seguida (cada 5 min); el inicio es la hora de la 1.ª fallida.
  *  - La VUELTA es a la primera sonda buena estando ABAJO.
+ *  - Aparte de las caidas, la bitacora (`bitacora` de /salud): con el servidor arriba puede decir "repuesto" (la normal
+ *    esta rota: los cambios se guardan, pero se anotan en la de repuesto), "por_traspasar" (la normal ya anda; quedan
+ *    anotaciones por devolver) o "sin_repuesto" (la normal anda; la de repuesto no). Avisa al cambiar, una vez, y otra
+ *    cuando vuelve a "ok". Solo un "ok" dice que volvio: una sonda fallida, null o un valor desconocido no dicen nada y
+ *    se conserva lo ultimo que se supo. Con "falla" el servidor responde 503 y sale por el aviso de caida.
  */
 
 var VIGIA_FALLOS_PARA_CAIDA = 2;
@@ -59,6 +64,7 @@ function vigiaEvaluar(anterior, sonda, ahora) {
   return { estado: "ARRIBA", desde: inicio, fallosSeguidos: fallos, evento: null };
 }
 
+var VIGIA_BITACORA = ["ok", "repuesto", "por_traspasar", "sin_repuesto"];
 var VIGIA_LIMITE_LENTO_MS = 20000;
 var VIGIA_MOTIVO_LARGO = 120;
 
@@ -76,13 +82,26 @@ function vigiaClasificar(codigo, cuerpoTexto, ms, error) {
   }
   if (codigo !== 200) return { ok: false, ms: ms, codigo: codigo, error: "HTTP " + codigo };
   var okJson = false;
+  var bitacora = null;
   try {
     var cuerpo = JSON.parse(cuerpoTexto);
     okJson = !!cuerpo && cuerpo.ok === true;
+    if (okJson && VIGIA_BITACORA.indexOf(cuerpo.bitacora) >= 0) bitacora = cuerpo.bitacora;
   } catch (e) {
     okJson = false;
   }
   if (!okJson) return { ok: false, ms: ms, codigo: codigo, error: "200 sin ok:true" };
   if (ms > VIGIA_LIMITE_LENTO_MS) return { ok: false, ms: ms, codigo: codigo, error: "Lento (>20 s)" };
-  return { ok: true, ms: ms, codigo: codigo, error: null };
+  return { ok: true, ms: ms, codigo: codigo, error: null, bitacora: bitacora };
+}
+
+/**
+ * Cambio de la bitacora entre la ultima que se supo (`anterior`; sin ninguna, "ok") y esta sonda.
+ * Devuelve {bitacora, evento}; `evento` es null o {tipo: "REPUESTO" | "POR_TRASPASAR" | "SIN_REPUESTO" | "BITACORA_OK"}.
+ */
+function vigiaEvaluarBitacora(anterior, sonda) {
+  var previa = anterior || "ok";
+  var ahora = sonda && sonda.ok === true && sonda.bitacora ? sonda.bitacora : previa;
+  if (ahora === previa) return { bitacora: previa, evento: null };
+  return { bitacora: ahora, evento: { tipo: ahora === "ok" ? "BITACORA_OK" : ahora.toUpperCase() } };
 }

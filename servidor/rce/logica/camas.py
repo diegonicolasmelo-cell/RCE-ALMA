@@ -28,7 +28,7 @@ from datetime import date, datetime, timedelta
 
 from rce import esquema
 
-from . import auditoria, candado, config, fechas, ids, js, repo
+from . import auditoria, candado, config, fechas, ids, js, rango, repo
 
 registro_log = logging.getLogger("rce")
 
@@ -417,6 +417,7 @@ def obtener_cama(id_cama, *, ahora) -> dict:
         c = buscar_completa("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama))
         if c is None:
             return err(f'Cama "{js.texto(id_cama)}" no encontrada.', NO_ENCONTRADO)
+        c = rango.espejo_vigente(c, ahora)
         hoy = fechas.hoy(ahora)
         if config.es_verdadero(c["OCUPADA"]):
             c["OCUPADA"] = True
@@ -443,7 +444,7 @@ def obtener_todas_las_camas(*, ahora) -> dict:
 
     try:
         hoy, ts_ahora = fechas.hoy(ahora), fechas.ts(ahora)
-        camas = leer_todos("CAMAS_ESTADO")
+        camas = [rango.espejo_vigente(c, ahora) for c in leer_todos("CAMAS_ESTADO")]
         for c in camas:
             if config.es_verdadero(c["OCUPADA"]):
                 c["OCUPADA"] = True

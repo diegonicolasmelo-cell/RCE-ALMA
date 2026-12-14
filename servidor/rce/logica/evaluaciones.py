@@ -20,7 +20,7 @@ import re
 
 from tens.formato import largo_utf16
 
-from . import camas, config, fechas, ids, js, repo
+from . import camas, config, fechas, ids, js, rango, repo
 from .camas import VALIDACION, con_candado, err, ok, s
 from .evoluciones_lectura import _filas_donde
 from .timeline import exigir_escrito, fecha_invalida, paciente_de_la_cama
@@ -88,8 +88,10 @@ def eval_del_episodio(pid) -> list:
     return sorted(filas, key=lambda e: (_utf16(e.get("FECHA")), _utf16(e.get("TIMESTAMP"))))
 
 
-def _ultima(pid, escala) -> "dict | None":
-    todas = [e for e in eval_del_episodio(pid) if e.get("ESCALA") == escala]
+def _ultima(pid, escala, cama, ahora) -> "dict | None":
+    """La última medición de la escala. Una fuera del rango de la hospitalización no compite por el espejo."""
+    todas = [e for e in eval_del_episodio(pid) if e.get("ESCALA") == escala and not rango.fuera(cama, e.get("FECHA"))
+             and not fecha_invalida(e.get("FECHA"), ahora)]
     return todas[-1] if todas else None
 
 
@@ -146,7 +148,7 @@ def eval_registrar_interno(datos: dict, ctx: dict, *, ahora) -> dict:
         "abrir la cama.")
     if rechazo:
         return rechazo
-    pid = hallado[1]
+    cama, pid = hallado
     rechazo = firma_ajena(js.o(datos.get("firma"), datos.get("FIRMA")), ctx)
     if rechazo:
         return rechazo
@@ -156,6 +158,12 @@ def eval_registrar_interno(datos: dict, ctx: dict, *, ahora) -> dict:
         motivo = fecha_invalida(fecha_cliente, ahora)
         if motivo:
             return err(motivo, VALIDACION)
+    fecha = js.texto(js.o(fecha_cliente, fechas.hoy(ahora)))
+    turno_cliente = js.o(datos.get("turno"), datos.get("TURNO"))
+    cual = rango.fuera(cama, fecha, turno_cliente)
+    if cual:
+        return err(rango.motivo_fuera(cama, "La medición de " + _NOMBRES.get(escala, escala), fecha, turno_cliente, cual),
+                   VALIDACION)
     anula = js.texto(datos["anulaId"]) if js.verdad(datos.get("anulaId")) else ""
     if anula:
         # Diego 0b22283 (falla 3) ya lo exige, con un solo mensaje para los cuatro casos.
@@ -164,8 +172,9 @@ def eval_registrar_interno(datos: dict, ctx: dict, *, ahora) -> dict:
                 or config.es_verdadero(previa.get("ANULADA"))):
             return err("La medición que se quería corregir no es de este paciente ni de esta escala (o ya estaba "
                        "corregida). No se guardó nada.", VALIDACION)
-    fecha = js.texto(js.o(fecha_cliente, fechas.hoy(ahora)))
-    turno = js.texto(js.o(datos.get("turno"), datos.get("TURNO"), _turno_actual(ahora)))
+    turno = js.texto(js.o(turno_cliente, _turno_actual(ahora)))
+    if not js.verdad(turno_cliente) and rango.fuera(cama, fecha, turno):
+        turno = "Noche"   # con esa fecha, el único turno en que el paciente ya estaba
     items = datos["items"] if not _nulo(datos, "items") else ("" if _nulo(datos, "ITEMS_JSON") else datos["ITEMS_JSON"])
     items = _items(items)
     fila = {
@@ -179,7 +188,7 @@ def eval_registrar_interno(datos: dict, ctx: dict, *, ahora) -> dict:
     repo.insertar("EVALUACIONES", fila)
     if anula:   # Diego: try {…} catch (e) {}; aquí ya se validó arriba y una anulación que no se escribe deshace todo
         exigir_escrito(repo.actualizar("EVALUACIONES", "ID_EVAL", anula, {"ANULADA": True}), "la medición corregida")
-    ult = _ultima(pid, escala)
+    ult = _ultima(pid, escala, cama, ahora)
     if ult and ult.get("ID_EVAL") == fila["ID_EVAL"]:
         _espejo_cama(id_cama, escala, fila)
     # Diego: try {…} catch (e) { console.warn } y responde ok sin hito. 2ª revisión del PR #52: una medición sin su

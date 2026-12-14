@@ -10,7 +10,7 @@ import re
 
 from tens.formato import cortar_utf16, largo_utf16
 
-from . import coordinacion, fechas, js, repo
+from . import coordinacion, fechas, js, rango, repo
 from .camas import (apache_norm, codigo_identifica, completa, flotante, redondear, rut_identifica, rut_normal,
                     ts_desde_hora)
 from .config import es_verdadero
@@ -279,6 +279,7 @@ def sync_cama_desde_evolucion(id_cama, cama, evo, turno, turno_key, fecha, patie
                               *, ahora) -> None:
     def ev(k):
         return evo.get(k)
+    cama = rango.espejo_vigente({**cama, "OCUPADA": True}, ahora)   # el espejo de otro paciente no se arrastra
     es_ingreso = es_verdadero(ev("ES_INGRESO"))
     va_fin = js.o(ev("VENT_VIA_AEREA_FINAL"), ev("VENT_VIA_AEREA"), "")
     sop_fin = js.o(ev("VENT_SOPORTE_FINAL"), ev("VENT_SOPORTE"), "")

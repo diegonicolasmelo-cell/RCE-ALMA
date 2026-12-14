@@ -119,6 +119,17 @@ DIFERENCIAS = (
     "HUELLA_NO_RECONOCIDA y la sesión es la misma de `login`, que además trae `huella`. Activarla pide la sesión y la "
     "clave; cambiar la clave la invalida, y sin su línea de auditoría no abre. Sin el ajuste responden "
     "ACCION_DESCONOCIDA. En Diego la huella la mira solo el teléfono.",
+    "Ninguna evaluación fuera de la hospitalización (Manuel, 14-dic-2026), en la tarjeta, la evolución, Coordinación "
+    "y el celular. Una sola regla, `rce/logica/rango.py`, por turno: desde el turno de ingreso (a las 02:00 del 5 es "
+    "la Noche del 4; sin hora, también la Noche del día anterior); sin fecha de ingreso no se bloquea. Fuera de rango"
+    " se rechaza entero y sin escribir: EVAL_REGISTRAR, GUARDAR_EVOLUCION con evaluaciones nuevas, el evento "
+    "EVALUACION del celular (ANTES_DEL_INGRESO, aun con `pid`), la corrección de su hora y el cambio de la hora de "
+    "ingreso desde la evolución si deja afuera mediciones que estaban dentro. Coordinación, al cambiar el ingreso o "
+    "el egreso, no frena: responde cuántas quedan afuera (`fueraDeRango`). Un ULT_MRC, ULT_FSS, ULT_PIM o TS_DATOS_VA"
+    " fechado fuera del rango es de otro paciente: se lee vacío (tarjeta, campana, entrega, auditoría de calidad), la"
+    " evolución siguiente no lo arrastra y el ingreso en una cama libre no lo hereda. `rce_limpiar_espejo` lista cama"
+    " y campo, y con `--escribir` los vacía (cambio de datos: exige el OK de Manuel). En 0b22283 nada de esto se "
+    "comprueba.",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")

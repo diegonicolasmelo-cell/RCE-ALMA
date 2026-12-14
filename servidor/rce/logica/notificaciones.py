@@ -8,7 +8,7 @@ from pathlib import Path
 
 from tens.formato import largo_utf16
 
-from . import cierre, config, fechas, ids, js, repo
+from . import cierre, config, fechas, ids, js, rango, repo
 from .camas import flotante, leer_todos, numero_js, s, stat_iso
 from .dispositivos import dias_js, estado_dispositivos, sumar_dias_iso, vent_nombre_de_cama, ventiladores_por_cama
 
@@ -95,7 +95,7 @@ def alertas_unidad(fecha, ahora) -> list:
     ref = js.texto(js.o(fecha, fechas.hoy(ahora)))[:10]
     alertas = []
     try:
-        camas = [c for c in leer_todos("CAMAS_ESTADO") if config.es_verdadero(c.get("OCUPADA"))]
+        camas = [rango.espejo_vigente(c, ahora) for c in leer_todos("CAMAS_ESTADO") if config.es_verdadero(c.get("OCUPADA"))]
         nom_disp = {"hme": "HME", "hepa": "Filtro HEPA", "tc": "Trach Care"}
         por_cama = ventiladores_por_cama()
         for c in camas:

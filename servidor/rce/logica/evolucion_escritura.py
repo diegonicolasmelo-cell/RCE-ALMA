@@ -30,7 +30,7 @@ from datetime import date
 from rce import esquema
 from tens.formato import cortar_utf16, largo_utf16
 
-from . import auditoria, coordinacion, fechas, ids, js, repo
+from . import auditoria, coordinacion, fechas, ids, js, rango, repo
 from .camas import (INTERNO, VALIDACION, calcular_pi, cod_unico, completa, con_candado, dias_vm_reloj, err, flotante,
                     fecha_ingreso_invalida, generar_cod_paciente, leer_donde, ok, stat_iso)
 from .camas import falta_identificacion, pid_coincide, ya_hospitalizado
@@ -40,8 +40,8 @@ from .evolucion_comun import (EVO, cama_completa, calcular_respiratorio, disp_ap
                               ts_evento_turno, ts_fecha, ts_hora, validar_payload_evolucion, validar_transicion_va,
                               vm_por_horas)
 from .evoluciones_lectura import prono_abierto_ts, ubicar_evolucion_de_turno
-from .evolucion_efectos import (eval_desde_evolucion, guardar_procedimientos, quitar_hitos_anulados, quitar_reintubacion,
-                                registrar_reintubacion, timeline_del_guardado)
+from .evolucion_efectos import (eval_desde_evolucion, evaluaciones_fuera_de_rango, guardar_procedimientos,
+                                quitar_hitos_anulados, quitar_reintubacion, registrar_reintubacion, timeline_del_guardado)
 from .kaptus_lote import controles_del_turno
 from .notificaciones import notif_registrar
 from .texto_clinico import generar_texto_evolucion
@@ -265,6 +265,9 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
             memo.append(leer_donde(EVO, "ID_CAMA", id_cama))
         return memo[0]
 
+    if ingreso_libre:
+        cama.update(rango.ESPEJO_VACIO)   # lo que quedó de otro episodio no es de quien ingresa
+    cama_antes = dict(cama)
     h_form = fechas.hora_valida(datos.get("PAC_HORA_INGRESO"))
     pfi = s(datos.get("PAC_FECHA_INGRESO"))
     f_form = pfi if _FECHA.fullmatch(pfi) and not motivo_fi else ""
@@ -278,6 +281,14 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
         cama["TS_INGRESO"] = ts_ing or fechas.ts(ahora)
     elif h_form and h_form != ts_hora(cama["TS_INGRESO"]) and not coordinacion.campo_corregido(cama, "FECHA_INGRESO"):
         cama["TS_INGRESO"] = ts_fecha(cama["TS_INGRESO"]) + " " + h_form
+    salen = [] if ingreso_libre else rango.evaluaciones_que_salen(patient_id, cama_antes, cama)
+    if salen:
+        return err(rango.motivo_que_salen(salen), VALIDACION)
+    # Sin hora declarada, TS_INGRESO es la de este guardado: no sirve para juzgar el turno que se está escribiendo.
+    con_hora = cama if ts_ing or js.verdad(cama_antes.get("TS_INGRESO")) else {**cama, "TS_INGRESO": ""}
+    rechazo = evaluaciones_fuera_de_rango(datos, con_hora, id_evolucion, fecha, turno)
+    if rechazo:
+        return rechazo
     if js.verdad(cama.get("FECHA_INGRESO")):
         datos["DIA_ESTADIA"] = fechas.dias_entre(cama["FECHA_INGRESO"], fecha)
         _contadores(datos, cama, patient_id, turno_key, fecha, turno, evos_cama)

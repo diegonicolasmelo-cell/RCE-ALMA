@@ -29,7 +29,7 @@ from django.db.models import F
 
 from rce.enrutador import ALIAS
 
-from . import auditoria, camas, config, fechas, js, kinesiologos, repo
+from . import auditoria, camas, config, fechas, js, kinesiologos, rango, repo
 from .camas import err, ok
 
 NO_AUTORIZADO, VALIDACION, NO_ENCONTRADO = "NO_AUTORIZADO", "VALIDACION", "NO_ENCONTRADO"
@@ -511,6 +511,7 @@ def _corregir(datos: dict, ahora: datetime, quien: str) -> dict:
     f_egr = js.texto(campos["FECHA_EGRESO"] if "FECHA_EGRESO" in campos else js.o(obj.get("FECHA_EGRESO"), ""))[:10]
     if f_ing and f_egr and js.menor(f_egr, f_ing):
         return err(f"La fecha de ingreso ({f_ing}) no puede ser posterior a la de egreso ({f_egr}).", VALIDACION)
+    salen = rango.evaluaciones_que_salen(s(obj.get("PATIENT_ID")), obj, {**obj, **campos})
     recalc = _recalcular_dias(ubic, campos)
     aviso_vm = bool(recalc.pop("_avisoVM", False))
     campos.update(recalc)
@@ -525,6 +526,7 @@ def _corregir(datos: dict, ahora: datetime, quien: str) -> dict:
     return ok({
         "tipo": ubic["tipo"], "idCama": ubic["id"] if ubic["tipo"] == "activo" else "", "patientId": pid,
         "corregidos": len(aplicados), "diasTotal": recalc.get("DIAS_TOTAL"), "avisoVM": aviso_vm,
+        **({"fueraDeRango": len(salen)} if salen else {}),   # se avisa, no se frena: la fecha nueva puede ser la buena
         "correcciones": previas + aplicados, "accion": "corregir_ficha", "entidad": ubic["hoja"],
     })
 
@@ -683,6 +685,12 @@ def _corregir_evento(datos: dict, ahora: datetime, quien: str) -> dict:
     motivo = js.recortar(s(datos.get("motivo")))
     if len(motivo) < 4:
         return err("Escribe por qué se corrige.", VALIDACION)
+    if js.recortar(s(fila.get("CODIGO"))) == "EVALUACION":   # una medición no se saca de la hospitalización
+        ep = (ubicar(fila.get("PATIENT_ID"), None) or {"obj": {}})["obj"]
+        t = fechas.turno_logico(fecha, hora)
+        cual = rango.fuera(ep, t["FECHA"], t["TURNO"])
+        if cual:
+            return err(rango.motivo_fuera(ep, "La evaluación", t["FECHA"], t["TURNO"], cual), VALIDACION)
     if _TS_KAPTUS.match(en):
         _aplicar_correccion(id_ev, en, motivo, g["firma"])
     repo.insertar("KAPTUS_EVENTOS", {

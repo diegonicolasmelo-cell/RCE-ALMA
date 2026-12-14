@@ -776,6 +776,16 @@ de `paridad/movil/diferencias.json` citan estos números.
     negativa es HUELLA_NO_RECONOCIDA y la sesión es la misma de `login`, que además trae `huella`. Activarla pide la
     sesión y la clave; cambiar la clave la invalida, y sin su línea de auditoría no abre. Sin el ajuste responden
     ACCION_DESCONOCIDA. En Diego la huella la mira solo el teléfono.
+43. Ninguna evaluación fuera de la hospitalización (Manuel, 14-dic-2026), en la tarjeta, la evolución, Coordinación y el
+    celular. Una sola regla, `rce/logica/rango.py`, por turno: desde el turno de ingreso (a las 02:00 del 5 es la Noche
+    del 4; sin hora, también la Noche del día anterior); sin fecha de ingreso no se bloquea. Fuera de rango se rechaza
+    entero y sin escribir: EVAL_REGISTRAR, GUARDAR_EVOLUCION con evaluaciones nuevas, el evento EVALUACION del celular
+    (ANTES_DEL_INGRESO, aun con `pid`), la corrección de su hora y el cambio de la hora de ingreso desde la evolución si
+    deja afuera mediciones que estaban dentro. Coordinación, al cambiar el ingreso o el egreso, no frena: responde
+    cuántas quedan afuera (`fueraDeRango`). Un ULT_MRC, ULT_FSS, ULT_PIM o TS_DATOS_VA fechado fuera del rango es de otro paciente: se lee vacío (tarjeta, campana,
+    entrega, auditoría de calidad), la evolución siguiente no lo arrastra y el ingreso en una cama libre no lo hereda.
+    `rce_limpiar_espejo` lista cama y campo, y con `--escribir` los vacía (cambio de datos: exige el OK de Manuel). En
+    0b22283 nada de esto se comprueba.
 
 ### RUT obligatorio (diferencia 41)
 
@@ -1663,6 +1673,9 @@ eligió el rechazo (no la variante «guardar sin espejo»).
 
 En paridad, 04_escalas_hitos quedó solo con flujos legítimos (pasos 8, 10, 12 y 27 ya no mandan firma ajena,
 `patientId` ajeno ni hito sin cama) y los casos hostiles, grabados con el código de Diego, están en 05_revision.
+El paso 9 corregía un MRC con fecha 01-12, anterior al ingreso (05-12): por la diferencia 43 ahora se rechaza, así que esa
+fecha pasó a 05-12 en el escenario y en la grabación, a mano y sin volver a grabar (solo viaja como texto). El rechazo se
+prueba en `rce/pruebas/test_rango_hospitalizacion.py`.
 
 **2ª revisión de seguridad del PR #52 (diferencias deliberadas con Diego).** Escenario `06_revision_2` (12 pasos,
 grabado con el código de Diego, que en cada caso escribe); de 02_anexar salieron los tres pasos que ahora se rechazan

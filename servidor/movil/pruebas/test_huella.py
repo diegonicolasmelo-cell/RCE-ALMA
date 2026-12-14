@@ -539,6 +539,25 @@ def test_quitar_vuelve_a_mirar_la_sesion_con_la_fila_tomada(encendida, monkeypat
 
 
 @con_bases
+def test_activar_vuelve_a_mirar_la_sesion_con_la_fila_tomada(encendida, monkeypatch):
+    """El teléfono perdido está activando la suya y, justo antes de tomar la fila, la dueña lo corta con «Quitar» desde otro."""
+    _coordinacion_con_huella()
+    pk = LlaveHuella.objects.get().pk
+    perdido, mia = entrar(COORD)["sesion"], entrar(COORD)["sesion"]
+    original, quitada = huella._bloquear, []
+
+    def bloquear(correo):
+        if not quitada:
+            quitada.append(1)
+            assert llamar("quitarHuella", sesion=mia, id=pk)["ok"]
+        return original(correo)
+
+    monkeypatch.setattr(huella, "_bloquear", bloquear)
+    assert activar(Telefono(), COORD, sesion=perdido) == {"ok": False, "error": "SESION_INVALIDA"}
+    assert quitada and not LlaveHuella.objects.exists()
+
+
+@con_bases
 def test_listar_y_quitar_exigen_sesion(telefono):
     for accion in ("listarHuellas", "quitarHuella", "registrarHuella"):
         assert llamar(accion, id=1)["error"] == "SESION_INVALIDA"

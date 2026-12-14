@@ -262,6 +262,8 @@ def registrar(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
 
     def guardar() -> dict:
         cred = _bloquear(correo)
+        if ingreso.sesion_vigente(cuerpo["sesion"], ahora) != correo:   # la cerraron desde otro teléfono («Quitar»)
+            return acceso.error("SESION_INVALIDA")
         if not _clave_vigente(cred) or _marca(cred) != desafio.clave_marca:   # cambió mientras el teléfono la creaba
             return acceso.error("HUELLA_VENCIDA")
         vigentes = [x.pk for x in _vigentes(cred)]

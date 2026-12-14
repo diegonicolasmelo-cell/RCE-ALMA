@@ -2507,7 +2507,7 @@ tablas `movil.LlaveHuella` y `movil.DesafioHuella` (base default, migración `00
   `huella_quitada` y `huella_rechazada` con el motivo (solo si la llave es conocida). Son dos bases: si el proceso muere
   entre una y otra puede quedar la línea sin el cambio, nunca al revés.
 - **Quitar** borra la llave, cierra las demás sesiones de esa persona y todos sus pases (duran 90 días). La sesión que lo pide
-  se vuelve a mirar con la fila tomada: si la clave cambió mientras tanto, no hace nada (`SESION_INVALIDA`).
+  se vuelve a mirar con la fila tomada: si la clave cambió mientras tanto, no hace nada (`SESION_INVALIDA`). Lo mismo al activar.
 - **Nunca «ok» sin haber guardado:** si al crear el pase la base deshizo todo, se reintenta o responde `OCUPADO_REINTENTAR`.
 - **Topes** por origen, aparte de los de la clave: 600 pedidos y 300 fallos en 15 minutos.
 - **Cambio de dominio:** las llaves quedan atadas al dominio de `MOVIL_HUELLA_ORIGEN`. Si cambia, las antiguas no valen: cada

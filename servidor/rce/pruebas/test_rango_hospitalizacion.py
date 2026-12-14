@@ -626,13 +626,14 @@ def test_cama_sin_ingreso_y_con_mediciones_previas_no_frena_el_turno(db, hora):
     assert _medir(fecha="2026-12-03", turno="Dia")["ok"]
     x = {"PAC_HORA_INGRESO": hora} if hora else {}
     for turno_key, ahora in (("2026-12-08-Dia", AHORA), ("2026-12-08-Dia", AHORA), ("2026-12-08-Noche", AHORA.replace(hour=22))):
-        r = _turno(turno_key, ahora, EVAL_T_MRC="48", VENT_VIA_AEREA="TOT", VENT_SOPORTE="VM", **x)
+        r = _turno(turno_key, ahora, EVAL_T_MRC="48", VENT_VIA_AEREA="TOT", VENT_SOPORTE="VM", DIA_ESTADIA="99", **x)
         assert r["ok"], r
         assert "Coordinación" in r["data"]["avisoIngreso"]
         assert (_fila()["FECHA_INGRESO"], _fila()["TS_INGRESO"]) == ("", "")
     ve = camas.obtener_cama("5", ahora=AHORA)["data"]
     assert (ve["ULT_PIM"], ve["ULT_MRC"]) == ("-30", "48")
     assert all(e["DIAS_VM"] not in ("", None) for e in repo.leer("EVOLUCIONES"))   # los contadores no dependen del ingreso
+    assert all(e["DIA_ESTADIA"] in ("", None) for e in repo.leer("EVOLUCIONES"))   # no se sabe: no vale el del formulario
 
 
 @con_base

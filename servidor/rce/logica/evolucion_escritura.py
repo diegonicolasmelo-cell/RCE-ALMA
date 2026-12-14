@@ -318,6 +318,8 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
         return rechazo
     if js.verdad(cama.get("FECHA_INGRESO")):
         datos["DIA_ESTADIA"] = fechas.dias_entre(cama["FECHA_INGRESO"], fecha)
+    elif sin_ingreso:
+        datos["DIA_ESTADIA"] = ""   # no se sabe: no vale el que mande el formulario
     if sin_ingreso or js.verdad(cama.get("FECHA_INGRESO")):
         _contadores(datos, cama, patient_id, turno_key, fecha, turno, evos_cama)
 

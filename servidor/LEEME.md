@@ -1154,6 +1154,8 @@ todas las acciones que escriben y exige el PATIENT_ID de cada fila que tocaron) 
   sesión y da la identidad real con sesión (escenario 2a/02_modo_prueba).
 - GET_DOCUMENTOS: NO_ENCONTRADO con mensaje claro (escenario 2a/08_documentos).
 - La baja de un kinesiólogo rige al instante (Apps Script: hasta 5 minutos por el caché de la firma).
+- La sesión de Coordinación vale solo para la persona que la abrió; en Diego, `coordExigirSesion` no mira quién pide. Con
+  otra persona, la respuesta es la de una sesión vencida («Pantalla 691eb09»; migración `coordinacion/0004`).
 - Excepciones sin el mensaje; registro de accesos en GET_BOOT; acciones pendientes con su familia.
 
 ### Comportamientos de Diego portados tal cual (bloque 2a, para que él decida)
@@ -1183,7 +1185,8 @@ Decisiones tomadas sin preguntar (2b):
    de la cuenta (fila ACTIVA); sin firma, «Usuario o clave incorrectos.». Un código errado cuenta como fallo y se
    audita `COORD_INTENTO_FALLIDO` («código del segundo factor incorrecto»). No hay `coord1/2/3` fijos.
 2. **Sesión e intentos fuera de Propiedades:** `coordinacion.SesionRce` (solo la huella sha256 del token, vence a
-   los 30 min sin uso y cada uso la renueva; cae si la cuenta se desactiva o pierde el permiso) y
+   los 30 min sin uso y cada uso la renueva; cae si la cuenta se desactiva o pierde el permiso; desde la pantalla 7.32 vale
+   solo para la persona que la abrió, ver «Pantalla 691eb09») y
    los intentos (ver «Revisión de seguridad del PR #46»; `coordinacion.FallosCoordRce.temporal` es
    `coord_temp_*`). Los fallos del RCE no suman al límite de `/coordinacion/` (claves `c:…`) ni al revés.
 3. COORD_CAMBIAR_CLAVE exige además las reglas de contraseña de Django (12 caracteres, no común ni solo números):
@@ -2160,14 +2163,26 @@ commit completo está en HUELLA; el repo de `--desde` tiene que tenerlo. En un c
 - **Código del segundo factor (cierra lo abierto en el PR D1).** `_coordEntrarCon` de Diego manda solo `{usuario, clave}` y
   COORD_ENTRAR exige además `codigo` (TOTP). El adaptador agrega el campo «Código de 6 dígitos» en las dos puertas, la
   pestaña 🔐 y la llave 🔒 del ➕, y lo suma a esa única petición. Sin 6 dígitos no sale nada, así no se gasta uno de los 3
-  intentos. El campo se borra al mandarlo; el código no se guarda ni se registra. Si el servidor rechaza, se ve su mensaje
+  intentos. El campo se borra al mandarlo; el código no se guarda ni se registra. Si esa petición encuentra la sesión de la
+  pantalla cerrada (15 minutos sin uso, u otra persona en otra pestaña), COORD_ENTRAR no se repite tras el PIN, a diferencia
+  de las demás acciones: se borra también la clave y se piden de nuevo las dos cosas. Con una entrada en curso, otra no sale y
+  se avisa, sin trabar el botón de la llave. Si el servidor rechaza, se ve su mensaje
   («Usuario o clave incorrectos.», el mismo para la clave y el código). La validación del servidor no cambió.
   El «usuario» es el de la cuenta de coordinación de Django (su correo), aunque el campo de Diego sugiera «coord1, coord2…».
 - **Al cambiar la persona del equipo se cierra Coordinación.** Diego guarda el token en `localStorage` para que sobreviva a
   un F5. En un PC compartido, quien entrara después lo heredaría y corregiría con la firma de otra persona. Ahora «Cambiar de
-  persona» manda COORD_SALIR y lo borra; y todo ingreso con PIN que no sea la misma persona retomando su pestaña también lo
-  borra. El F5 con la sesión viva lo conserva. Queda en el servidor: la sesión de coordinación no está atada a la persona
-  que la abrió; si se cerró por inactividad y entra otra, el token viejo sigue vivo hasta 30 minutos (solo podría tenerlo otra pestaña abierta).
+  persona» manda COORD_SALIR (también si la abrió otra pestaña) y lo borra; y todo ingreso con PIN que no sea la misma persona
+  retomando su pestaña también lo borra. El F5 con la sesión viva lo conserva. Eso no basta: una pestaña vieja devuelve su
+  token al `localStorage` con una sola tecla, y tras un cierre por inactividad nadie manda COORD_SALIR. Por eso lo exige el
+  servidor.
+- **La sesión de Coordinación es de la persona que la abrió (diferencia deliberada; en Diego el token sirve a cualquiera).**
+  `SesionRce.persona` (migración `coordinacion/0004`) guarda el correo de la sesión de la pantalla que hizo COORD_ENTRAR.
+  `coordinacion.sesion` es el único lugar que mira el token y exige la persona: para otra, o sin dueña (las abiertas antes de la
+  0004), responde como vencida («Tu sesión de coordinación expiró…») y no escribe ni la renueva. Cubre todas las COORD_* que
+  piden sesión, COORD_AVISO, las plantillas de la unidad, GENERAR_REM y los anexos del ➕. La misma persona la conserva tras un
+  F5 o el PIN. Ante ese «expiró», el adaptador olvida el token y vuelve a pedir clave y código. Pruebas:
+  `rce/api/pruebas/test_coordinacion_persona.py` y `e2e/rce-pantalla-escrituras.cjs` (esta no corre en GitHub: necesita la
+  copia de Diego).
 - **Acciones:** de las 85 que la pantalla llama, Django tiene todas menos `GET_ULT_CULTIVOS`, que tampoco existe en el
   `api.gs` de Diego.
 

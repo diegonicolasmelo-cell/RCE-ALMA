@@ -13,7 +13,7 @@ import math
 import re
 from datetime import date, datetime, timedelta, timezone
 
-from . import config, dispositivos, fechas, js, repo
+from . import config, dispositivos, fechas, js, rango, repo
 from .camas import INTERNO, VALIDACION, completa, con_candado, err, ok, stat_iso
 from .evolucion_comun import ts_evento_turno
 from .evoluciones_lectura import a_numero_js
@@ -593,7 +593,7 @@ def obtener_entrega_turno(id_camas: list, fecha, turno, *, ahora, entregados: "l
         sel = [js.texto(x) for x in id_camas]
         set_sel = set(sel)
 
-        camas = [completa("CAMAS_ESTADO", c) for c in repo.leer("CAMAS_ESTADO")]
+        camas = rango.espejos_vigentes([completa("CAMAS_ESTADO", c) for c in repo.leer("CAMAS_ESTADO")], ahora)
         cama_por_id = {}
         for c in camas:
             cama_por_id[js.texto(c.get("ID_CAMA"))] = c

@@ -223,6 +223,10 @@ if MOVIL_CODIGO_CORREO:
                                                                    MOVIL_CORREO_REMITENTE))):
         if not _bien:
             raise ImproperlyConfigured(f"MOVIL_CODIGO_CORREO exige {_nombre} (falta o está mal escrita).")
+# Con su estadía (`pid`), un control o evento del celular anterior al turno de ingreso: apagado (por defecto) entra, como
+# decidió Diego el 8-dic-2026; encendido se rechaza. Encenderlo exige el acuerdo de Manuel y Diego. Las EVALUACIONES
+# anteriores al ingreso se rechazan siempre.
+MOVIL_CONTROLES_DESDE_INGRESO = _bool("MOVIL_CONTROLES_DESDE_INGRESO", False)
 # Entrar con huella o Face ID verificado por el servidor (`movil/huella.py`). APAGADO por defecto; sin MOVIL_SIN_LLAVE queda
 # inactivo. El origen es la dirección exacta de la app, sin ruta; su dominio queda grabado en cada llave: si cambia, cada
 # persona entra con su clave y la activa de nuevo.

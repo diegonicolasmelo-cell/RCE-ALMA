@@ -11,7 +11,7 @@ para `AAAA-MM-DD-Dia|Noche`). (No confundir con `rce.logica.auditoria`, que escr
 import re
 from datetime import date, timedelta
 
-from . import config, fechas, js
+from . import config, fechas, js, rango
 from .camas import flotante, leer_todos, ok, s
 
 HUELLA = ("VENT_FIO2", "VENT_PEEP", "VENT_VT", "VENT_FR", "VENT_SPO2", "VENT_PS", "VENT_IPAP", "VENT_EPAP", "SED_TIPO",
@@ -88,7 +88,7 @@ def auditoria_calidad(*, ahora, entregados: list) -> dict:
     def inv(x) -> bool:
         return x in ("TOT", "TQT")
 
-    camas = [c for c in leer_todos("CAMAS_ESTADO") if config.es_verdadero(c["OCUPADA"])]
+    camas = rango.espejos_vigentes([c for c in leer_todos("CAMAS_ESTADO") if config.es_verdadero(c["OCUPADA"])], ahora)
     por_pid = {}
     for e in leer_todos("EVOLUCIONES"):
         if js.verdad(e["PATIENT_ID"]):

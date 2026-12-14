@@ -59,6 +59,7 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `MOVIL_CODIGO_CORREO` | `1` = crear o recuperar la clave del celular con un código por correo; apagado por defecto; exige las cinco de abajo y, sin `MOVIL_SIN_LLAVE`, queda inactivo (ver «Código por correo») |
 | `MOVIL_SMTP_HOST`, `MOVIL_SMTP_PUERTO`, `MOVIL_SMTP_USUARIO`, `MOVIL_SMTP_CLAVE`, `MOVIL_CORREO_REMITENTE` | la casilla que envía los códigos; puerto 465 = SSL, cualquier otro = STARTTLS |
 | `MOVIL_CODIGO_TOPE_ORIGEN_HORA`, `MOVIL_CODIGO_TOPE_CORREO_HORA`, `MOVIL_CODIGO_TOPE_CORREO_DIA`, `MOVIL_CODIGO_TOPE_TOTAL_DIA` | topes de los códigos; vacíos = 1000, 3, 6 y 1000 |
+| `MOVIL_CONTROLES_DESDE_INGRESO` | `1` = controles y eventos del celular con `pid`, solo desde el turno de ingreso (diferencia 45); apagado por defecto; exige el acuerdo de Manuel y Diego |
 | `MOVIL_HUELLA` | `1` = entrar con huella o Face ID verificados por el servidor; apagado por defecto; exige `MOVIL_HUELLA_ORIGEN` y la librería `fido2` (si falta una, no arranca) y, sin `MOVIL_SIN_LLAVE`, queda inactivo |
 | `MOVIL_HUELLA_ORIGEN` | la dirección exacta de la app, `https://` y sin ruta (`/app/` no va); `http://localhost` solo con `DEBUG` |
 
@@ -559,7 +560,7 @@ cd servidor
 
 ### Variables nuevas
 Solo los nombres (los valores los carga quien despliega; ver la tabla de variables y `.env.example`):
-`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`, `MOVIL_SIN_LLAVE`, `MOVIL_CODIGO_CORREO`, `MOVIL_SMTP_*`, `MOVIL_CORREO_REMITENTE`, `MOVIL_HUELLA`, `MOVIL_HUELLA_ORIGEN`. Usa además las que ya
+`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`, `MOVIL_SIN_LLAVE`, `MOVIL_CODIGO_CORREO`, `MOVIL_SMTP_*`, `MOVIL_CORREO_REMITENTE`, `MOVIL_HUELLA`, `MOVIL_HUELLA_ORIGEN`, `MOVIL_CONTROLES_DESDE_INGRESO`. Usa además las que ya
 existían: `DATABASE_RCE_URL`, `KAPTUS_ORIGENES`, `KAPTUS_IP_CABECERA`. `RCE_KINE_DIR` es solo del oráculo.
 
 ### Registro de accesos (diseño 6.3)
@@ -776,6 +777,39 @@ de `paridad/movil/diferencias.json` citan estos números.
     negativa es HUELLA_NO_RECONOCIDA y la sesión es la misma de `login`, que además trae `huella`. Activarla pide la
     sesión y la clave; cambiar la clave la invalida, y sin su línea de auditoría no abre. Sin el ajuste responden
     ACCION_DESCONOCIDA. En Diego la huella la mira solo el teléfono.
+43. Ninguna evaluación fuera de la hospitalización (Manuel, 14-dic-2026; en Diego, desde la 7.32), en la tarjeta, la
+    evolución, Coordinación y el celular. Una sola regla, `rce/logica/rango.py`, por turno: desde el turno de ingreso (a
+    las 02:00 del 5 es la Noche del 4; sin hora o con una futura, también la Noche del día anterior; el turno de la
+    evolución de ingreso, si es el inmediatamente anterior, cuenta mientras Coordinación no fije el ingreso); sin fecha de
+    ingreso no se bloquea. Fuera de rango se rechaza entero y sin escribir: EVAL_REGISTRAR, GUARDAR_EVOLUCION con
+    evaluaciones nuevas, el evento EVALUACION del celular (ANTES_DEL_INGRESO, aun con `pid`), la corrección de su hora y el
+    cambio de la hora de ingreso desde la evolución si deja afuera mediciones que estaban dentro. Coordinación, al cambiar
+    el ingreso (también solo la hora) o el egreso, no frena: responde cuántas quedan afuera (`fueraDeRango`). Una hora de
+    ingreso futura se rechaza sin escribir; solo de madrugada, una desde las 12:00 con la fecha de hoy pasa al día anterior
+    (`avisoIngreso`). Un ULT_MRC, ULT_FSS, ULT_PIM o TS_DATOS_VA fechado fuera del rango es de otro paciente, y también un
+    ULT_DINAMO, ULT_COOP o ULT_PS (no llevan fecha) sin un registro propio: se lee vacío (tarjeta, campana, entrega,
+    auditoría de calidad), la evolución siguiente no lo arrastra y el ingreso en una cama libre no lo hereda. Al corregir el
+    ingreso, el espejo se rehace desde lo propio. `rce_limpiar_espejo` lista cama y campo, y con `--escribir` los vacía
+    (cambio de datos: exige el OK de Manuel). Si la cama no tiene ingreso escrito y fijarlo en este turno dejaría afuera
+    mediciones propias, la evolución se guarda, el ingreso queda vacío y `avisoIngreso` pide que Coordinación lo escriba. Al
+    corregir un turno pasado se juzga con el ingreso ya guardado. En 0b22283 nada de esto se comprueba.
+44. Lo que el RCE rechaza por ANTES_DEL_INGRESO y trae `pid` queda en la cola y se reintenta en cada sincronía, sin tocar
+    la cama: si se corrige el ingreso, entra solo y una vez, siempre en su episodio. Sale si el paciente ya no está o a
+    los 7 días (`rce_perdido`). No frena el alta, y un egreso nunca espera así. Se anota al empezar a esperar y al salir
+    sin entrar. Si mientras esperaba se corrigió su hora, vale la última; si se anuló, entra como anulado y no llega a la
+    cama. En Diego todo rechazo sale de la cola.
+45. Con MOVIL_CONTROLES_DESDE_INGRESO=1 (apagado por defecto; encenderlo exige el acuerdo de Manuel y Diego) también los
+    controles y los demás eventos del celular con `pid` entran solo desde el turno de ingreso: antes, ANTES_DEL_INGRESO, y
+    esperan como en la 44. Una anulación pasa siempre (pero no hace entrar un control anterior al ingreso), y una corrección si no deja su evento antes del ingreso. Apagado es
+    como en Diego: con `pid` no hay límite (su decisión del 8-dic, para el ingreso escrito tarde en el PC).
+
+Diferencias que quedan con la versión final de RCE-KINE (7.32, 14-dic-2026), además de lo que ya difería: la evolución que
+corrige la hora de ingreso y deja afuera mediciones propias se rechaza (allá se guarda); una hora de ingreso vale hasta 10
+minutos adelante (allá, una hora, y queda en «ahora»); el turno de la evolución de ingreso se lee de la propia evolución (allá,
+de una marca `TURNO_INGRESO` en la cama) y sirve también en un egresado; ULT_COOP y ULT_PS se respaldan en cada lectura (allá,
+al guardar); en una cama sin fecha de ingreso con mediciones previas, el ingreso queda vacío (allá se fija en este turno y lo
+previo deja de verse); y en una cama antigua sin hora de ingreso, si la hora del guardado dejaría afuera lo propio, la hora queda vacía.
+La pantalla congelada en 0b22283 no manda el cambio de SOLO la hora ni muestra `avisoIngreso`: hace falta la de la 7.32.
 
 ### RUT obligatorio (diferencia 41)
 
@@ -1663,6 +1697,11 @@ eligió el rechazo (no la variante «guardar sin espejo»).
 
 En paridad, 04_escalas_hitos quedó solo con flujos legítimos (pasos 8, 10, 12 y 27 ya no mandan firma ajena,
 `patientId` ajeno ni hito sin cama) y los casos hostiles, grabados con el código de Diego, están en 05_revision.
+El paso 9 corregía un MRC con fecha 01-12, anterior al ingreso (05-12): por la diferencia 43 ahora se rechaza, así que esa
+fecha pasó a 05-12 en el escenario. La grabación coincide con la del oráculo de 0b22283 (`rce-oraculo.cjs comprobar 2e`). El
+rechazo se prueba en `rce/pruebas/test_rango_hospitalizacion.py`.
+La paridad del RCE corre con el respaldo de ULT_DINAMO, ULT_COOP y ULT_PS apagado (`rango.SIN_FECHA`): los escenarios los
+siembran a mano, sin la evolución de donde salen.
 
 **2ª revisión de seguridad del PR #52 (diferencias deliberadas con Diego).** Escenario `06_revision_2` (12 pasos,
 grabado con el código de Diego, que en cada caso escribe); de 02_anexar salieron los tres pasos que ahora se rechazan

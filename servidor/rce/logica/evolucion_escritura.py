@@ -30,9 +30,9 @@ from datetime import date
 from rce import esquema
 from tens.formato import cortar_utf16, largo_utf16
 
-from . import auditoria, coordinacion, fechas, ids, js, repo
+from . import auditoria, coordinacion, fechas, ids, js, rango, repo
 from .camas import (INTERNO, VALIDACION, calcular_pi, cod_unico, completa, con_candado, dias_vm_reloj, err, flotante,
-                    fecha_ingreso_invalida, generar_cod_paciente, leer_donde, ok, stat_iso)
+                    fecha_de_anoche, fecha_ingreso_invalida, ingreso_futuro, generar_cod_paciente, leer_donde, ok, stat_iso)
 from .camas import falta_identificacion, pid_coincide, ya_hospitalizado
 from .config import es_verdadero
 from .evolucion_comun import (EVO, cama_completa, calcular_respiratorio, disp_aplicar_ultima_edicion, disp_orig_de,
@@ -40,8 +40,8 @@ from .evolucion_comun import (EVO, cama_completa, calcular_respiratorio, disp_ap
                               ts_evento_turno, ts_fecha, ts_hora, validar_payload_evolucion, validar_transicion_va,
                               vm_por_horas)
 from .evoluciones_lectura import prono_abierto_ts, ubicar_evolucion_de_turno
-from .evolucion_efectos import (eval_desde_evolucion, guardar_procedimientos, quitar_hitos_anulados, quitar_reintubacion,
-                                registrar_reintubacion, timeline_del_guardado)
+from .evolucion_efectos import (eval_desde_evolucion, evaluaciones_fuera_de_rango, guardar_procedimientos,
+                                quitar_hitos_anulados, quitar_reintubacion, registrar_reintubacion, timeline_del_guardado)
 from .kaptus_lote import controles_del_turno
 from .notificaciones import notif_registrar
 from .texto_clinico import generar_texto_evolucion
@@ -194,6 +194,10 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
     # Revisión del PR #72 (M2 por esta puerta): la fecha de ingreso del formulario sigue el criterio de
     # INGRESAR_PACIENTE. En un ingreso se rechaza sin escribir; en una cama ocupada sin TS_INGRESO (filas antiguas) no
     # se usa y se cae en la hora del turno, para no trabar las evoluciones de una estadía larga.
+    anoche = "" if js.verdad(cama.get("TS_INGRESO")) else \
+        fecha_de_anoche(datos.get("PAC_FECHA_INGRESO"), datos.get("PAC_HORA_INGRESO"), ahora)
+    if anoche:   # «23:00» de hoy, escrita a las 02:30, es de anoche
+        datos["PAC_FECHA_INGRESO"] = anoche
     motivo_fi = fecha_ingreso_invalida(datos.get("PAC_FECHA_INGRESO"), datos.get("PAC_HORA_INGRESO"), ahora=ahora)
     if ingreso_libre and motivo_fi:
         return err(motivo_fi + " No se guardó nada: corrige la fecha y hora de ingreso.", VALIDACION)
@@ -265,10 +269,19 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
             memo.append(leer_donde(EVO, "ID_CAMA", id_cama))
         return memo[0]
 
+    if ingreso_libre:
+        cama.update(rango.ESPEJO_VACIO)   # lo que quedó de otro episodio no es de quien ingresa
+    cama_antes = dict(cama)
     h_form = fechas.hora_valida(datos.get("PAC_HORA_INGRESO"))
     pfi = s(datos.get("PAC_FECHA_INGRESO"))
     f_form = pfi if _FECHA.fullmatch(pfi) and not motivo_fi else ""
     ts_ing = (f_form + " " + (h_form or fechas.hora(ahora))) if f_form else (ts_evento_turno(fecha, turno, h_form) if h_form else "")
+    if ts_ing and (otra := fecha_de_anoche(ts_fecha(ts_ing), ts_hora(ts_ing), ahora)):
+        ts_ing, anoche = otra + " " + ts_hora(ts_ing), otra
+    if ts_ing and ingreso_futuro(ts_ing, ahora):
+        if ingreso_libre:
+            return err(_msg_ingreso_futuro(ts_ing), VALIDACION)
+        ts_ing = ""   # cama antigua sin hora: lo armado con la fecha del turno no sirve, y no se frena el turno
     if ingreso_libre and f_form and not coordinacion.campo_corregido(cama, "FECHA_INGRESO"):
         cama["FECHA_INGRESO"], cama["TS_INGRESO"] = f_form, ts_ing
     if not js.verdad(cama.get("FECHA_INGRESO")):
@@ -276,10 +289,38 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
     disp_aplicar_ultima_edicion(datos, cama, disp_orig)
     if not js.verdad(cama.get("TS_INGRESO")):
         cama["TS_INGRESO"] = ts_ing or fechas.ts(ahora)
-    elif h_form and h_form != ts_hora(cama["TS_INGRESO"]) and not coordinacion.campo_corregido(cama, "FECHA_INGRESO"):
-        cama["TS_INGRESO"] = ts_fecha(cama["TS_INGRESO"]) + " " + h_form
+        if not ts_ing and not ingreso_libre and (rango.fuera(cama, fecha, turno, ahora)
+                                                 or rango.evaluaciones_que_salen(patient_id, cama_antes, cama, ahora)):
+            cama["TS_INGRESO"] = ""   # la hora de este guardado no es la del ingreso: el paciente ya estaba antes
+    elif not rango.ingreso_de_coordinacion(cama):
+        hora = h_form if h_form and not coordinacion.campo_corregido(cama, "FECHA_INGRESO") else ts_hora(cama["TS_INGRESO"])
+        nuevo = ts_fecha(cama["TS_INGRESO"]) + " " + hora
+        if otra := fecha_de_anoche(ts_fecha(nuevo), hora, ahora):   # también endereza una futura ya guardada
+            nuevo, anoche = otra + " " + hora, otra
+            if js.menor(otra, stat_iso(cama["FECHA_INGRESO"])):
+                cama["FECHA_INGRESO"] = otra
+        legible = fechas.ms_de_ts(nuevo) is not None   # una hora guardada que no se entiende no frena ni se toca
+        if legible and hora != ts_hora(cama["TS_INGRESO"]) and ingreso_futuro(nuevo, ahora):
+            return err(_msg_ingreso_futuro(nuevo), VALIDACION)   # una que ya estaba guardada no frena: la corrige Coordinación
+        if nuevo != js.texto(cama["TS_INGRESO"])[:16] and legible:
+            cama["TS_INGRESO"] = nuevo
+    # Al corregir un turno pasado la cama no se guarda: lo que manda es el ingreso ya escrito, no el del formulario.
+    salen = [] if ingreso_libre or pasado else rango.evaluaciones_que_salen(patient_id, cama_antes, cama, ahora)
+    sin_ingreso = bool(salen) and rango.piso(cama_antes, ahora) is None
+    if sin_ingreso:   # no se inventa un ingreso que deje afuera lo propio: queda vacío y lo escribe Coordinación
+        cama.update({k: js.o(cama_antes.get(k), "") for k in ("FECHA_INGRESO", "TS_INGRESO")})
+    elif salen:
+        return err(rango.motivo_que_salen(salen), VALIDACION)
+    if not ingreso_libre and not pasado and cama["TS_INGRESO"] != cama_antes.get("TS_INGRESO"):
+        cama.update(rango.espejo_propio(cama, patient_id, ahora))
+    rechazo = evaluaciones_fuera_de_rango(datos, cama_antes if pasado else cama, id_evolucion, fecha, turno, ahora=ahora)
+    if rechazo:
+        return rechazo
     if js.verdad(cama.get("FECHA_INGRESO")):
         datos["DIA_ESTADIA"] = fechas.dias_entre(cama["FECHA_INGRESO"], fecha)
+    elif sin_ingreso:
+        datos["DIA_ESTADIA"] = ""   # no se sabe: no vale el que mande el formulario
+    if sin_ingreso or js.verdad(cama.get("FECHA_INGRESO")):
         _contadores(datos, cama, patient_id, turno_key, fecha, turno, evos_cama)
 
     bdt = "+" if es_verdadero(datos.get("EVAL_T_BDT_POS")) else ("-" if es_verdadero(datos.get("EVAL_T_BDT_NEG")) else "")
@@ -390,8 +431,25 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
     else:
         quitar_reintubacion(id_evolucion)
     accion = ("crear (fila aparte: la cama rotó sin alta)" if ubic.get("ajena") else "crear") if es_nuevo else "actualizar"
+    aviso = ""
+    if sin_ingreso:
+        aviso = ("La cama no tiene fecha de ingreso y el paciente tiene evaluaciones de antes de este turno. La evolución se "
+                 "guardó; pide a Coordinación que escriba la fecha de ingreso.")
+    elif anoche and not pasado and ts_fecha(cama["TS_INGRESO"]) == anoche:
+        aviso = "La hora de ingreso es de anoche: quedó el " + _dma_hora(cama["TS_INGRESO"]) + "."
     return ok({"idEvolucion": id_evolucion, "idCama": id_cama, "patientId": patient_id, "turnoKey": turno_key,
-               "accion": accion, "entidad": EVO, "TEXTO_GENERADO": js.o(evo.get("TEXTO_GENERADO"), "")})
+               "accion": accion, "entidad": EVO, "TEXTO_GENERADO": js.o(evo.get("TEXTO_GENERADO"), ""),
+               **({"avisoIngreso": aviso} if aviso else {})})
+
+
+def _dma_hora(ts) -> str:
+    t = s(ts)
+    return f"{t[8:10]}-{t[5:7]}-{t[:4]} a las {t[11:16]}"
+
+
+def _msg_ingreso_futuro(ts) -> str:
+    return (f"La hora de ingreso ({_dma_hora(ts)}) queda en el futuro. No se guardó nada. Corrige la fecha o la hora de "
+            "ingreso; si la fecha está bloqueada, la cambia Coordinación.")
 
 
 def _rechazo_por_cama(datos, fila_cama, cama, id_cama, fecha, ctx=None) -> "dict | None":

@@ -10,7 +10,7 @@ import math
 import re
 from datetime import datetime
 
-from . import auditoria, autoria, camas, config, equipos, fechas, ids, js, repo, turnos
+from . import auditoria, autoria, camas, config, equipos, fechas, ids, js, rango, repo, turnos
 from .camas import completa, con_candado, leer_donde, leer_todos, s, stat_iso, v
 from .kaptus_lote import firma_de, firmas_por_correo  # la única copia de _kaptusFirmaDe y _kaptusFirmasPorCorreo
 
@@ -99,7 +99,7 @@ def _metas_leer(json_):
     return None
 
 
-def censo(camas_pedidas) -> list:
+def censo(camas_pedidas, ahora=None) -> list:
     """_kaptusCenso: por cada cama pedida, libre u ocupada con el episodio, la vía aérea, sexo, talla, edad y filtros."""
     out = []
     for n in (camas_pedidas or []):
@@ -109,6 +109,7 @@ def censo(camas_pedidas) -> list:
         c = camas.buscar_completa("CAMAS_ESTADO", "ID_CAMA", id_)
         if c is None:
             continue
+        c = rango.espejo_vigente(c, ahora)
         if not config.es_verdadero(c["OCUPADA"]) or not js.verdad(c["PATIENT_ID"]):
             out.append({"cama": int(id_), "ocupada": False})
             continue
@@ -242,7 +243,7 @@ def historias_entrega(cuerpo, *, ahora) -> dict:
     _auditar_lectura("KAPTUS_HISTORIAS", f"{len(historias)} historias leídas ({len(pedidas)} camas pedidas)"
                      + (f" · {len(pacientes)} nombres" if pacientes else "")
                      + (" · con RUT para Synapse/cobas" if con_rut else ""), ahora=ahora)
-    res = {"ok": True, "historias": historias, "pacientes": pacientes, "censo": censo(pedidas)}
+    res = {"ok": True, "historias": historias, "pacientes": pacientes, "censo": censo(pedidas, ahora)}
     if con_rut:
         res["enlaces"] = enlaces
     return res

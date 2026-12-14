@@ -158,6 +158,37 @@ def test_un_emoji_partido_con_la_normal_rota_vuelve_a_su_lugar(client, db):
     assert client.get("/salud").json()["bitacora"] == "ok"
 
 
+def _anidado(n):
+    x = []
+    for _ in range(n):
+        x = [x]
+    return x
+
+
+RAROS = [float("inf"), float("-inf"), float("nan"), 1e300, 2 ** 70, 10 ** 400, _anidado(60), {"a": [float("inf"), "x\ud83d"]}]
+
+
+@con_bases
+@pytest.mark.parametrize("raro", RAROS, ids=lambda x: str(x)[:12])
+@pytest.mark.parametrize("rota", [False, True])
+def test_un_valor_que_la_base_no_acepta_se_anota_como_texto(db, raro, rota):
+    """Un rechazo anota lo que llegó tal cual (`idCama: 1e400`, `rutAutor` con una lista): tampoco puede quedar atrapado."""
+    with bitacora_rota(() if not rota else ("AUDIT_LOG", "MOVIL_AUDITORIA"), con_repuesto=True):
+        auditoria.auditar(AHORA, accion="X_RECHAZADO", id_entidad=raro, patient_id=raro)
+        auditoria_movil.registrar(AHORA, raro, "rechazo_identidad", "nombre", obligatoria=True)
+    assert len(en_repuesto()) == (2 if rota else 0)
+    assert repuesto.traspasar(AHORA) == {**VACIO, "traspasadas": 2 if rota else 0}
+    fila, movil = repo.leer("AUDIT_LOG")[0], repo.leer("MOVIL_AUDITORIA")[0]
+    assert isinstance(fila["ID_ENTIDAD"], str) and fila["ID_ENTIDAD"] == fila["PATIENT_ID"] != ""
+    assert isinstance(movil.get("usuario", ""), str)   # una lista ya se descartaba antes de llegar aquí
+
+
+@con_bases
+def test_un_numero_corriente_no_cambia(db):
+    auditoria.auditar(AHORA, accion="X", id_entidad=7)
+    assert repo.leer("AUDIT_LOG")[0]["ID_ENTIDAD"] == 7
+
+
 # --- 2. Reglas que se deciden leyendo la bitácora -----------------------------------------------------------------------------
 
 @con_bases
@@ -366,6 +397,18 @@ def test_si_la_normal_vuelve_a_mitad_de_un_lote_las_demas_conservan_su_orden(db,
     monkeypatch.setattr(repo, "insertar", insertar)
     assert repuesto.traspasar(AHORA)["sin_traspasar"] == 3 and resumenes() == []
     assert repuesto.traspasar(AHORA)["traspasadas"] == 3 and resumenes() == ["línea 0", "línea 1", "línea 2"]
+
+
+@con_bases
+def test_una_bitacora_rota_no_hace_esperar_a_la_otra(db, monkeypatch):
+    monkeypatch.setattr(repuesto, "LOTE", 1)
+    monkeypatch.setattr(repuesto, "LOTES_POR_CORRIDA", 2)
+    with bitacora_rota(con_repuesto=True):
+        anotar(3)
+        auditoria_movil.registrar(AHORA, "kine.uno", "x", "", obligatoria=True)
+    with bitacora_rota(("AUDIT_LOG",), con_repuesto=True):
+        assert repuesto.traspasar(AHORA)["traspasadas"] == 1
+    assert len(repo.leer("MOVIL_AUDITORIA")) == 1
 
 
 @con_bases

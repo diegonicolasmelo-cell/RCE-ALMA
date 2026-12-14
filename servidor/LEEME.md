@@ -1032,7 +1032,8 @@ Decisiones de Claude, a la vista:
   las demás: pasa al final de la fila (`intentos`), así que tampoco tapan a las nuevas si son muchas. Si la bitácora entera
   sigue rota, esperan todas.
 - **El texto se limpia antes de anotar**, en la normal o en el repuesto: la app puede cortar un emoji por la mitad, la base
-  no lo acepta y esa línea quedaría atrapada en el repuesto. La mitad suelta queda como `�`.
+  no lo acepta y esa línea quedaría atrapada en el repuesto. La mitad suelta queda como `�`. Un número que la base no admite
+  (`1e400`, uno de 400 cifras) o una lista en vez de un identificador se anotan como texto.
 - **Se cifra entera** (la normal cifra solo RESUMEN): en el repuesto nadie busca por columnas. Va en el volcado del
   respaldo; su huella solo informa el conteo, porque las líneas entran y salen solas.
 - **También las líneas que no frenan nada** (entradas, rechazos, lecturas) usan el repuesto.
@@ -1043,7 +1044,8 @@ Decisiones de Claude, a la vista:
   **los egresos del celular esperan en la cola**, sin perderse: para aceptarlos hay que saber si se deshicieron, y eso
   también se lee del repuesto. Una línea del repuesto que no se puede descifrar los frena igual.
 - **Los códigos por correo salen aunque la bitácora no se pueda leer:** anotar los códigos errados quedó aislado
-  (`CODIGO_AUDITORIA` en el log) y se reintenta al minuto siguiente.
+  (`CODIGO_AUDITORIA` en el log) y se reintenta cada minuto, hasta por 24 horas: los intentos
+  más viejos se borran, y si en ese plazo no se repara, esos códigos errados quedan sin anotar (los cambios no: son otra cosa).
 
 Límites: es la misma base. No cubre una base caída, llena o en solo lectura, ni la falta de `RCE_LLAVE_IDENTIDAD`. Las
 líneas traspasadas quedan después de las que entraron por la normal entre medio, con su hora original. Mientras esperan,

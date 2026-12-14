@@ -109,9 +109,9 @@ def test_muchas_consultas_una_sola_prueba_por_minuto(client, reloj, monkeypatch)
 def test_un_choque_de_candado_no_es_una_falla_salvo_que_dure(client, reloj):
     choque = OperationalError(1205, "Lock wait timeout exceeded")
     with bitacora_rota(error=choque):
-        assert salud(client) == BIEN
+        assert salud(client) == (200, True, None)   # un proceso recién partido no sabe: no dice «ok»
         reloj[0] += 61
-        assert salud(client) == BIEN
+        assert salud(client) == (200, True, None)
         reloj[0] += 121   # tres minutos seguidos sin poder: tampoco puede nadie más
         assert salud(client) == MAL
     reloj[0] += 61

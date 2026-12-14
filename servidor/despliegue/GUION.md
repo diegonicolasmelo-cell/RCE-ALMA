@@ -1059,7 +1059,7 @@ sigue igual, hay líneas que la normal no acepta. Se corre lo del punto 1 con `-
 **Nunca se borra ni se vacía la tabla del repuesto a mano:** es la única anotación de esos cambios.
 
 **`sin_repuesto`:** la normal anda y la de repuesto no. Se puede guardar, pero sin red. Los egresos hechos en el celular
-esperan en la cola, sin perderse, hasta que vuelva. Lo más probable es que falte la migración `rce.0010` (Paso 6).
+esperan en la cola, sin perderse, hasta que vuelva; los códigos errados esperan 24 horas y después no quedan anotados. Lo más probable es que falte la migración `rce.0010` (Paso 6).
 
 ## Si `/salud` dice `bitacora: falla`
 
@@ -1067,7 +1067,8 @@ Significa que no se puede escribir la bitácora del RCE (`AUDIT_LOG`, `MOVIL_AUD
 repuesto**. Como cada
 cambio se guarda junto con su línea, **nadie puede guardar** en la pantalla ni en el celular. Se puede entrar y mirar, salvo
 lo que entrega nombre o RUT si lo que falla es el registro de accesos. `/salud` responde 503 con `ok: false`, y el vigía
-manda el correo de caída aunque el servidor conteste. `bitacora: null` es que no hay base clínica configurada.
+manda el correo de caída aunque el servidor conteste. `bitacora: null` es que no hay base clínica configurada, o que un proceso
+recién partido encontró la base ocupada y aún no sabe (se repite al minuto).
 
 1. Mirar qué falla (solo lectura; el log trae la acción y el tipo de error, sin datos). El nombre del log no se verificó:
 

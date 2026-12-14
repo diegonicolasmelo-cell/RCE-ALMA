@@ -111,10 +111,19 @@ export function pidRceDe(ep: { readonly id: string; readonly pidRce?: string | n
   if (!ep) return "";
   return ep.pidRce || (ep.id.startsWith("rce-") ? ep.id.slice(4) : "");
 }
-function conPid<T extends object>(it: T, ep: Parameters<typeof pidRceDe>[0]): T & { pid?: string } {
-  const pid = pidRceDe(ep);
-  return pid ? { ...it, pid } : it;
-}
+
+/**
+ * 13-dic-2026: lo de un episodio SIN vínculo no va al RCE. Salía solo con el número de cama y el RCE se lo anotaba a quien
+ * ocupara esa cama allá (el paciente anterior que nadie egresó), o movía a ese al cambiar la tarjeta de cama. Se sube a
+ * Kaptus como siempre, el episodio queda marcado aquí y, cuando el RCE lo reconoce (por RUT o código, o porque alguien
+ * responde que es el mismo), lo retenido se manda de una vez. La marca es de quien lo subió: solo él puede firmarlo.
+ */
+const CLAVE_RETENIDO_RCE = "rceRetenido:";
+/** Con el enlace apagado no se insiste en cada sincronia. El valor de la marca es la hora del proximo intento. */
+const REINTENTO_RETENIDO_MS = 10 * 60_000;
+const claveRetenido = (correo: string | null, episodioId: string): string => `${CLAVE_RETENIDO_RCE}${correo ?? ""}:${episodioId}`;
+/** Viejos, los traslados, equipos, filtros y rondas no van: ya ocurrieron y en el RCE se ven de otra forma. */
+const SIN_RELLENO: ReadonlySet<string> = new Set(["TRASLADO", "EQUIPOS", "FILTRO", "RONDA"]);
 
 const txt = (x: unknown): string => (typeof x === "string" ? x.trim().toLowerCase() : "");
 
@@ -282,13 +291,18 @@ export class Sincronizador {
     // traducir, el lote sube igual: el RCE es un destino mas, nunca un freno para guardar.
     try {
       const paraRce: ItemParaRce[] = [];
+      const agregar = async (it: ItemParaRce | null, ep: Episodio | undefined): Promise<void> => {
+        if (!it || !ep) return;
+        const pid = pidRceDe(ep);
+        if (pid) paraRce.push({ ...it, pid } as ItemParaRce);
+        else await guardarMeta(this.db, claveRetenido(correo, ep.id), 0);
+      };
       for (const e of lista) {
         if (e.tipo === "apk") {
           // La pauta APK también va al RCE (28-nov-2026): la imprime con las marcas puestas.
           const a = await this.db.apk.get(e.registroId);
           const ep = a ? await this.db.episodios.get(a.episodioId) : undefined;
-          const it = a && ep ? apkParaRce(a, ep) : null;
-          if (it) paraRce.push(conPid(it, ep));
+          await agregar(a && ep ? apkParaRce(a, ep) : null, ep);
           continue;
         }
         if (e.tipo === "episodio") {
@@ -303,14 +317,12 @@ export class Sincronizador {
           const c = await this.db.controles.get(e.registroId);
           const ep = c ? await this.db.episodios.get(c.episodioId) : undefined;
           const evs = ep ? await this.db.eventos.where("episodioId").equals(ep.id).toArray() : [];
-          const it = c && ep ? controlParaRce(normalizarControl(c), ep, evs) : null;
-          if (it) paraRce.push(conPid(it, ep));
+          await agregar(c && ep ? controlParaRce(normalizarControl(c), ep, evs) : null, ep);
         } else {
           const ev = await this.db.eventos.get(e.registroId);
           const ep = ev ? await this.db.episodios.get(ev.episodioId) : undefined;
           const evsEp = ep ? await this.db.eventos.where("episodioId").equals(ep.id).toArray() : [];
-          const it = ev && ep ? eventoParaRce(ev, ep, evsEp) : null;
-          if (it) paraRce.push(conPid(it, ep));
+          await agregar(ev && ep ? eventoParaRce(ev, ep, evsEp) : null, ep);
         }
       }
       if (paraRce.length) lote.paraRce = paraRce;
@@ -498,8 +510,7 @@ export class Sincronizador {
    * RCE by Kaptus (23-nov-2026, Diego: «no veo datos aportados por Kaptus, solo los del RCE»). El
    * enlace reenvía solo lo que se sube DESPUÉS de encenderlo; lo registrado antes nunca llegó a la
    * sábana del RCE. Una vez por equipo se manda todo lo de los pacientes en cama, marcado como
-   * relleno: el RCE lo guarda por id (repetirlo no duplica) y no lo aplica. Traslados, equipos,
-   * filtros y rondas viejos no van: ya ocurrieron y en el RCE se ven de otra forma.
+   * relleno: el RCE lo guarda por id (repetirlo no duplica) y no lo aplica. Lo de SIN_RELLENO no va.
    * Devuelve cuántos se mandaron; si el enlace está apagado o algo falla, se reintenta otro día.
    */
   async rellenarRce(): Promise<number> {
@@ -511,33 +522,60 @@ export class Sincronizador {
     const intento = await leerMeta<number>(this.db, CLAVE_RELLENO_INTENTO);
     if (intento && this.ahora() - intento < 6 * 3600 * 1000) return 0;
     await guardarMeta(this.db, CLAVE_RELLENO_INTENTO, this.ahora());
-    const SIN_RELLENO = new Set(["TRASLADO", "EQUIPOS", "FILTRO", "RONDA"]);
-    let items: ItemParaRce[] = [];
+    const items: ItemParaRce[] = [];
     for (const ep of (await this.db.episodios.toArray()).filter((e) => e.activo)) {
-      const evs = await this.db.eventos.where("episodioId").equals(ep.id).toArray();
-      const ctls = await this.db.controles.where("episodioId").equals(ep.id).toArray();
-      for (const c of ctls) {
-        const it = controlParaRce(normalizarControl(c), ep, evs);
-        if (it) { const { equipos: _sinEquipos, ...resto } = it; void _sinEquipos; items.push({ ...conPid(resto, ep), relleno: true }); }
-      }
-      for (const ev of evs) {
-        const it = eventoParaRce(ev, ep, evs);
-        if (it && !SIN_RELLENO.has(String(it.evento ?? ""))) { const { equipos: _sinEquipos, ...resto } = it; void _sinEquipos; items.push({ ...conPid(resto, ep), relleno: true }); }
-      }
-      for (const a of await this.db.apk.where("episodioId").equals(ep.id).toArray()) {
-        const it = apkParaRce(a, ep);
-        if (it) items.push({ ...conPid(it, ep), relleno: true });
-      }
+      if (pidRceDe(ep)) items.push(...(await this.rellenoDe(ep, correo)));
+      else await guardarMeta(this.db, claveRetenido(correo, ep.id), 0);
     }
-    if (correo) items = items.filter((it) => txt(it.autor) === correo);
+    if (!(await this.mandarRelleno(items))) return 0;
+    await guardarMeta(this.db, hecho, this.ahora());
+    return items.length;
+  }
+
+  /** Todo lo registrado de un episodio, como relleno para el RCE. Sin vínculo, nada (CLAVE_RETENIDO_RCE). Con sesión, lo de esa persona. */
+  private async rellenoDe(ep: Episodio, correo: string | null): Promise<ItemParaRce[]> {
+    const pid = pidRceDe(ep);
+    if (!pid) return [];
+    const evs = await this.db.eventos.where("episodioId").equals(ep.id).toArray();
+    const items: ItemParaRce[] = [];
+    const agregar = (it: ItemParaRce | null): void => {
+      if (!it || SIN_RELLENO.has(String(it.evento ?? ""))) return;
+      const { equipos: _sinEquipos, ...resto } = it;
+      void _sinEquipos;
+      items.push({ ...resto, pid, relleno: true } as ItemParaRce);
+    };
+    for (const c of await this.db.controles.where("episodioId").equals(ep.id).toArray()) agregar(controlParaRce(normalizarControl(c), ep, evs));
+    for (const ev of evs) agregar(eventoParaRce(ev, ep, evs));
+    for (const a of await this.db.apk.where("episodioId").equals(ep.id).toArray()) agregar(apkParaRce(a, ep));
+    return correo ? items.filter((it) => txt(it.autor) === correo) : items;
+  }
+
+  private async mandarRelleno(items: readonly ItemParaRce[]): Promise<boolean> {
     for (let i = 0; i < items.length; i += RELLENO_POR_ENVIO) {
       const r = await this.api.sincronizar({ episodios: [], controles: [], eventos: [], apk: [], paraRce: items.slice(i, i + RELLENO_POR_ENVIO) });
       const rce = r.ok ? r.rce : undefined;
       // «en_espera»: el RCE no respondió, pero el servidor de Kaptus lo guardó y lo reintenta solo.
-      if (!r.ok || !rce || (rce.estado !== "entregado" && rce.estado !== "en_espera")) return 0;
+      if (!r.ok || !rce || (rce.estado !== "entregado" && rce.estado !== "en_espera")) return false;
     }
-    await guardarMeta(this.db, hecho, this.ahora());
-    return items.length;
+    return true;
+  }
+
+  /** Lo retenido de los episodios que ya tienen vínculo va al RCE. Si falla, la marca queda para el próximo ciclo. */
+  async mandarRetenido(): Promise<void> {
+    const correo = this.api.correoSesion();
+    const prefijo = claveRetenido(correo, "");
+    for (const m of await this.db.meta.where("clave").startsWith(prefijo).toArray()) {
+      const ep = await this.db.episodios.get(m.clave.slice(prefijo.length));
+      if (ep && !pidRceDe(ep) && ep.activo) continue;   // sigue sin saberse quién es
+      if (ep && pidRceDe(ep)) {
+        if (this.ahora() < Number(m.valor)) continue;
+        if (!(await this.mandarRelleno(await this.rellenoDe(ep, correo)))) {
+          await guardarMeta(this.db, m.clave, this.ahora() + REINTENTO_RETENIDO_MS);
+          continue;
+        }
+      }
+      await borrarMeta(this.db, m.clave);
+    }
   }
 
   /** Un ciclo completo: subir y luego traer. */
@@ -546,7 +584,7 @@ export class Sincronizador {
     const lectura = await this.traer();
     const error = empuje.error ?? lectura.error;
     // Con la base al día (traer), una sola vez: lo anterior al enlace también al RCE.
-    if (!error) { try { await this.rellenarRce(); } catch { /* se reintenta en el próximo ciclo */ } }
+    if (!error) { try { await this.rellenarRce(); await this.mandarRetenido(); } catch { /* se reintenta en el próximo ciclo */ } }
     if (error) await guardarMeta(this.db, CLAVE_ERROR_SYNC, { error, en: this.ahora() } satisfies ErrorSync);
     // Mientras queden registros esperando su reintento, el motivo sigue a la vista.
     else if (empuje.enviados > 0 || empuje.pendientes === (await this.deOtraPersona())) await borrarMeta(this.db, CLAVE_ERROR_SYNC);

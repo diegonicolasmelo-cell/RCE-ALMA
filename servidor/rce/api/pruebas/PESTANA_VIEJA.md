@@ -153,7 +153,8 @@ dos defectos **siguen abiertos allá** (salvo lo que la app ya no deja mandar). 
 - Celular, vínculo automático: **cerrado el 13-dic-2026**. Un episodio del teléfono sin vínculo se unía al paciente que el
   RCE tuviera en esa cama si sus ingresos estaban a menos de 36 h. Ahora la app nunca une por la hora
   (`src/core/reflejo-rce.ts`, `src/core/camas.ts`): une el RCE, por RUT o código, al recibir el ingreso; si no puede, la
-  tarjeta pregunta «¿Es el mismo?» y el «No» se recuerda. Queda una unión equivocada si alguien responde «Sí» por error:
+  tarjeta pregunta «¿Es el mismo?» y el «No» se recuerda. Mientras no se sepa, sus controles, eventos y traslados no salen
+  al RCE (iban solo con la cama y quedaban en el otro paciente); se mandan al vincularse. Queda una unión equivocada si alguien responde «Sí» por error:
   el botón para separarla va aparte.
 - Celular, cama ya libre: `ingresoRce` de un episodio vinculado con P1 sobre la cama que P1 dejó y nadie ocupó abre una
   estadía nueva con sus datos (como Diego). No toca a otro paciente.

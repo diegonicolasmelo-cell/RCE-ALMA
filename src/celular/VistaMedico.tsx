@@ -57,7 +57,6 @@ export function VistaMedico() {
     null
   );
   if (!filas) return <div className="cel-cuerpo"><p className="muted">Cargando camas…</p></div>;
-  const porCama = new Map(filas.map((f) => [f.ep.cama, f] as const));
   // Una cama puede traer dos tarjetas mientras no se sepa si son el mismo paciente (juntarPorCama): se ven las dos.
   const ocupadas = CAMAS_UNIDAD.flatMap((c) => filas.filter((f) => f.ep.cama === c));
 
@@ -69,7 +68,7 @@ export function VistaMedico() {
   const deMiR = miR ? ordenadas.filter((f) => rDe(f) === miR).length : 0;
   const consulta: PacienteConsulta[] = ordenadas.map((f) => ({ ep: f.ep, controles: f.controles, eventos: f.eventos }));
   const elegirR = (r: string | null): void => { setMiR(r); try { if (r) localStorage.setItem(CLAVE_R, r); else localStorage.removeItem(CLAVE_R); } catch { /* sin almacenamiento */ } };
-  const fEval = evaluando ? porCama.get(evaluando) : undefined;
+  const fEval = filas.find((f) => f.ep.id === evaluando);
   return (
     <div className="cel-cuerpo vista-medico">
       {/* 6-dic-2026 (Diego): «muy similar a la de Kine pero adaptada». En vez de «Mis camas», el R del día. La lista
@@ -138,7 +137,7 @@ export function VistaMedico() {
                 <FlaskConical size={15} aria-hidden /> Laboratorio
               </button>
               {conEscalas && (
-                <button type="button" className="btn" aria-label={`Escalas · ${nombreCama(cama)}`} onClick={() => setEvaluando(cama)}>
+                <button type="button" className="btn" aria-label={`Escalas · ${nombreCama(cama)}`} onClick={() => setEvaluando(ep.id)}>
                   <Calculator size={15} aria-hidden /> Escalas
                 </button>
               )}

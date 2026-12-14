@@ -184,7 +184,7 @@ def test_dos_pacientes_en_la_misma_cama_al_mismo_minuto_no_se_unen():
 
 
 @con_base
-@pytest.mark.parametrize("cod", ["cp 4821", "CP.4821", " Cp-48-21 "])
+@pytest.mark.parametrize("cod", ["cp 4821", "CP.4821", " Cp – 4821 "])
 def test_mismo_codigo_escrito_distinto_es_el_mismo(cod):
     sembrar()
     nn()
@@ -241,3 +241,79 @@ def test_un_ingreso_nn_no_hereda_el_rut_que_quedo_en_una_cama_libre():
     assert evo(4, ES_INGRESO=True, PAC_NOMBRE="Inventado Uno")["codigo"] == "FALTA_IDENTIFICACION"
     assert evo(4, ES_INGRESO=True, PAC_NOMBRE="NN", PAC_COD_HOSPITAL="CP-4821")["ok"]
     assert not cama(4).get("RUT") and cama(4)["COD_HOSPITAL"] == "CP-4821"
+
+
+# --- Revisión independiente (13-dic-2026) --------------------------------------------------------------------------
+
+@con_base
+@pytest.mark.parametrize("de_la_cama, que_llega", [("NN 7", "nn7"), ("Cama 6", "cama 6"), ("CP-1.1", "CP-11"), ("7", "7"),
+                                                    ("CP-1.123", "CP-11.23"), ("NN 2026", "nn 2026")])
+def test_un_codigo_debil_o_parecido_no_une(de_la_cama, que_llega):
+    sembrar()
+    nn(cod=de_la_cama)
+    antes = cama(6)
+    r = ka.ingreso({"cama": 6, "ts": "2026-07-01 08:00", "pidVisto": "libre", "codHospital": que_llega, "rut": RUT,
+                    "nombre": "Otro Inventado"}, ahora=AHORA)
+    assert r["error"] == OTRO and cama(6) == antes
+
+
+@con_base
+@pytest.mark.parametrize("clave", ["pid", "pidVisto"])
+def test_un_nn_a_la_vista_recibe_su_rut_aunque_se_escriba_la_ficha_en_vez_del_codigo(clave):
+    sembrar()
+    nn()
+    r = ka.ingreso({"cama": 6, clave: "pid-inventado-00nn", "rut": RUT, "codHospital": "Ficha 77123",
+                    "ts": "2026-07-01 08:00"}, ahora=AHORA)
+    assert r["estado"] == "completado" and len(r["avisos"]) == 1 and cama(6)["COD_HOSPITAL"] == "CP-4821"
+    assert camas.rut_normal(cama(6)["RUT"]) == "21555666-2"
+    assert ka.ingreso({"cama": 6, clave: "pid-inventado-00nn", "rut": OTRO_RUT}, ahora=AHORA)["error"] == OTRO
+
+
+@con_base
+def test_no_se_ingresa_dos_veces_al_mismo_paciente():
+    """Por las tres puertas, por RUT (con o sin puntos) o, en NN, por código; un código débil no bloquea a otro NN."""
+    sembrar()
+    nn()
+    assert ka.ingreso({"cama": 4, "rut": "20.111.222-2"}, ahora=AHORA) == {
+        "ok": False, "error": "YA_HOSPITALIZADO", "detalle": "cama 3"}
+    r = camas.ingresar_paciente({"idCama": "4", "nombre": "NN", "firmaKine": "APF", "codHospital": "cp 4821"}, ahora=AHORA)
+    assert r["ok"] is False and "cama 6" in r["error"]
+    r = evo(4, ES_INGRESO=True, PAC_NOMBRE="Inventado", PAC_RUT="201112222")
+    assert r["ok"] is False and "cama 3" in r["error"] and "20111222" not in r["error"]
+    assert not cama(4)["OCUPADA"]
+    poner(6, COD_HOSPITAL="NN 1")
+    assert ka.ingreso({"cama": 4, "codHospital": "NN 1"}, ahora=AHORA)["estado"] == "ingresado"
+
+
+@con_base
+def test_un_formulario_viejo_no_deshace_el_rut_que_corrigio_coordinacion(monkeypatch):
+    sembrar()
+    monkeypatch.setattr(coordinacion, "exigir_sesion", lambda *a, **k: {"ok": True, "firma": "MCC"})
+    assert coordinacion.corregir({"token": "x", "idCama": "3", "cambios": {"RUT": RUT}}, AHORA)["ok"]
+    assert evo(3, PATIENT_ID=P3, PAC_NOMBRE="Paciente Ficticio Tres", PAC_RUT="20111222-2")["ok"]
+    assert cama(3)["RUT"] == "21555666-2"
+
+
+@con_base
+@pytest.mark.parametrize("nombre", ["NN", "n.n.", "Sin nombre · cama 9"])
+def test_dos_nn_no_frenan_la_evolucion(nombre):
+    sembrar()
+    nn(8, cod="CP-800", pid="pid-nn-8", NOMBRE="Sin nombre · cama 8")
+    nn(9, cod="CP-900", pid="pid-nn-9", NOMBRE=nombre)
+    assert evo(8, PATIENT_ID="pid-nn-8", PAC_NOMBRE=nombre)["ok"]
+
+
+@con_base
+def test_una_cama_sin_patient_id_se_completa_nombrandola(monkeypatch):
+    sembrar()
+    poner(3, PATIENT_ID="", RUT="20111222-2", EDAD="")
+    real, vistos = camas.guardar_identificacion, []
+    monkeypatch.setattr(ka.camas, "guardar_identificacion", lambda d, c, **k: vistos.append(d["patientId"]) or real(d, c, **k))
+    assert ka.ingreso({"cama": 3, "rut": "20.111.222-2", "edad": 64}, ahora=AHORA)["estado"] == "completado"
+    assert vistos == ["sin-pid:3"]
+
+
+def test_formas_de_escribir():
+    assert camas.rut_identifica("21.555.666–2") and camas.rut_normal("21.555.666–2") == "21555666-2"
+    assert camas.rut_para_comparar("01234567-4") == camas.rut_para_comparar("1.234.567-4")
+    assert not camas.codigo_identifica("Pasaporte venezolano 4821")   # se guardan 20 letras: quedaría sin números

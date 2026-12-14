@@ -243,7 +243,7 @@ def test_reintento_del_ingreso_tras_un_corte_de_senal():
     otro código, es otro paciente."""
     sembrar()
     libre = {"cama": 4, "ts": "2026-07-01 09:30", "via": "TOT", "soporte": "VM", "pidVisto": "libre",
-             "codHospital": "CP-INV-4"}
+             "codHospital": "CP-INV-0004"}
     r1 = ka.ingreso(libre, ahora=AHORA)
     assert r1["estado"] == "ingresado"
     r2 = ka.ingreso(libre, ahora=AHORA)
@@ -252,7 +252,7 @@ def test_reintento_del_ingreso_tras_un_corte_de_senal():
     assert r3["estado"] == "completado" and r3["pid"] == r1["pid"] and cama(4)["NOMBRE"] == "Paciente Ficticia Cuatro"
     sin_codigo = {k: v for k, v in libre.items() if k != "codHospital"}
     assert ka.ingreso(sin_codigo, ahora=AHORA)["error"] == OTRO_5          # la misma hora ya no basta
-    assert ka.ingreso({**libre, "codHospital": "CP-INV-9"}, ahora=AHORA)["error"] == OTRO_5
+    assert ka.ingreso({**libre, "codHospital": "CP-INV-0009"}, ahora=AHORA)["error"] == OTRO_5
 
 
 @con_base

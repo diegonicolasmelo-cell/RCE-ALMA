@@ -1497,7 +1497,7 @@ de inmediato, y los teléfonos sin enlace quedan sin servidor hasta el paso 2.
 ## RUT obligatorio: revisar antes del corte
 
 La regla (LEEME, diferencia 41) rige apenas se despliega; no trae migración ni interruptor. Desplegar el servidor y publicar
-la app en la misma ventana: una app anterior que ingrese sin RUT recibe `RCE_FALTA_IDENTIFICACION` y lo muestra como texto
+la app en la misma ventana (los comandos de abajo van con la sesión SSH ya abierta en el hosting): una app anterior que ingrese sin RUT recibe `RCE_FALTA_IDENTIFICACION` y lo muestra como texto
 crudo (el paciente queda en el celular y no en el RCE hasta completarlo).
 
 1. **Interruptores del RUT en el celular (solo lectura; cambiarlos es un cambio de datos: OK de Manuel).** Sin la fila en
@@ -1510,7 +1510,7 @@ crudo (el paciente queda en el celular y no en el RCE hasta completarlo).
 2. **Quién quedó sin RUT, tras el traslado final.** Dice solo números de cama, nunca nombres ni RUT. Esos pacientes se
    siguen atendiendo; sus tarjetas muestran «Falta RUT» hasta completarlo.
    ```bash
-   cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py shell -c "from rce.logica import kaptus_acciones as k; print([c['cama'] for c in k.censo(range(1, 41)) if c.get('faltaRut')])"
+   cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py shell -c "from rce.logica import camas, config, repo; print([c['ID_CAMA'] for c in repo.leer('CAMAS_ESTADO') if config.es_verdadero(c.get('OCUPADA')) and not camas.rut_identifica(c.get('RUT'))])"
    ```
 3. **Después del corte:** ingresar en una cama de prueba a un paciente inventado sin RUT (se rechaza), con un código (entra
    y dice «Falta RUT») y completarle un RUT inventado (el aviso se va).

@@ -4,7 +4,6 @@ import {
   apkVigente,
   bnmEnCurso,
   bnmVigente,
- 
   diaDeEstadia,
   estadoFlujoPve,
   estadoProno,

@@ -3,7 +3,7 @@ import { Fragment, useEffect, useState } from "react";
 import {
   diaDeEstadia,
   CAMAS_UNIDAD,
-  camaRce,
+  distingueIngreso,
   contextoFiltros,
   soloLectura,
   botonExtubacion,
@@ -43,6 +43,7 @@ export { textoViaCama };
 import { usePacientesRce } from "./pacientesRce";
 import { datosDeLaTarjeta, faltaRutEnRce } from "./pacienteALaVista";
 import { PREFIJO_INGRESO_PENDIENTE } from "./ingresoPendiente";
+import type { IngresoPendiente } from "./ingresoPendiente";
 import type { PacienteConsulta } from "./ConsultaCama";
 
 interface Fila {
@@ -58,7 +59,7 @@ const cuando = (iso: string): string => new Date(iso).toLocaleString("es-CL", { 
 
 /** Camas como tarjetas: de cada una se va a un control o a una evaluacion puntual. */
 export function ListaCamas() {
-  const { repo, db } = useServicios();
+  const { repo, db, api } = useServicios();
   const sesion = useApp((s) => s.sesion)!;
   const lectura = soloLectura(sesion.rol);
   const irA = useApp((s) => s.irA);
@@ -111,11 +112,12 @@ export function ListaCamas() {
   );
 
   /** Pacientes cuyo RUT o código espera en este celular a que vuelva la señal. */
-  const esperando = useConsulta<ReadonlySet<string>>(
-    async () => new Set((await db.meta.where("clave").startsWith(PREFIJO_INGRESO_PENDIENTE).primaryKeys()).map((k) => k.slice(PREFIJO_INGRESO_PENDIENTE.length))),
+  const esperando = useConsulta<ReadonlyMap<string, IngresoPendiente>>(
+    async () => new Map((await db.meta.where("clave").startsWith(PREFIJO_INGRESO_PENDIENTE).toArray()).map((m) => m.valor as IngresoPendiente).map((p) => [p.episodioId, p] as const)),
     [db],
-    new Set()
+    new Map()
   );
+  const correoServidor = api.correoSesion();
 
   useEffect(() => {
     if (!ingresoPedido) return;
@@ -193,6 +195,7 @@ export function ListaCamas() {
         }
         const { ep, ultimo, eventos, apks } = fila;
         const pacRce = datosDeLaTarjeta(ep, censoRce, pacientesRce);
+        const espera = esperando.get(ep.id);
         const sinRut = faltaRutEnRce(ep, censoRce, pacRce?.rut, enlacesRce !== null);
         const minutos = ultimo ? Math.max(0, Math.round((ahora.getTime() - Date.parse(ultimo.registradoEn)) / 60000)) : null;
         const apk = apkVigente(apks, ep.id, ahora);
@@ -211,7 +214,7 @@ export function ListaCamas() {
           <article className="card stack tarjeta-cama" style={{ padding: 14, gap: 8 }} aria-label={`Cama ${ep.cama}`}>
             <header className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
               <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
-                <b className="cama-num">{nombreCama(ep.cama)}</b>
+                <b className="cama-num">{nombreCama(ep.cama)}{distingueIngreso(ep, tarjetas.flatMap((x) => (x.fila ? [x.fila.ep] : [])))}</b>
                 {/* Las flechas cambian al paciente de cama (solo a camas libres). */}
                 {!lectura && <button
                   type="button"
@@ -253,9 +256,14 @@ export function ListaCamas() {
                 <button type="button" className="linkbtn" onClick={() => void borrarMeta(db, CLAVE_ALTA_NO_ENVIADA + ep.id)}>Sigue en la cama</button>
               </div>
             )}
-            {esperando.has(ep.id)
-              ? <div className="small" role="status">La identificación espera en este celular y se manda sola al RCE con señal.</div>
-              : sinRut && <div className="notice warn small" role="status"><b>Falta RUT.</b> Sin él no salen completas la pauta APK ni la revisión de exámenes.</div>}
+            {espera && (
+              <div className="small" role="status">
+                {correoServidor !== null && espera.autor.toLowerCase() !== correoServidor
+                  ? "La identificación espera en este celular a que vuelva a entrar quien hizo el ingreso. Puedes mandarla tú con «Completar en el RCE»."
+                  : <>La identificación espera en este celular y se manda sola al RCE con señal.{espera.ultimoError ? ` Último intento: ${espera.ultimoError}` : ""}</>}
+              </div>
+            )}
+            {!espera && sinRut && <div className="notice warn small" role="status"><b>Falta RUT.</b> Sin él no salen completas la pauta APK ni la revisión de exámenes.</div>}
             {!lectura && !pidRceDe(ep) && dudasRce.get(ep.id) && <PreguntaMismo key={dudasRce.get(ep.id)!.pid} ep={ep} ingresoRce={dudasRce.get(ep.id)!} conRut />}
             {!lectura && (esNombreProvisorio(pacRce?.nombre) || !pacRce?.rut) && (
               <button type="button" className="linkbtn btn-completar-rce" onClick={() => setCompletar(ep)}>Completar en el RCE (nombre, RUT) ›</button>
@@ -328,7 +336,7 @@ export function ListaCamas() {
       {sabana && (
         <ConsultaCama pacientes={sabana.pacientes} inicial={sabana.episodioId} ahora={ahora} medico={false} onCerrar={() => setSabana(null)}
           extra={(e) => {
-            const pr = pacientesRce.get(Number(camaRce(e.cama)));
+            const pr = datosDeLaTarjeta(e, censoRce, pacientesRce);
             return (
               <>
                 {lectura && <span className="small ink2">{[pr?.nombre || null, pr?.edad ? `${pr.edad} años` : null, pr?.rut ? `RUT ${pr.rut}` : null, `Ingreso ${fechaIngreso(e.ingresadoEn)}`].filter(Boolean).join(" · ")}</span>}

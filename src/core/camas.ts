@@ -76,6 +76,15 @@ export function juntarPorCama<E extends EpCama, C extends { registradoEn: string
   return salida;
 }
 
+/** «· ingreso 13-12 09:05» si su cama tiene mas de una tarjeta (no se sabe si son el mismo paciente); si no, vacio. */
+export function distingueIngreso(ep: Pick<Episodio, "cama" | "ingresadoEn">, todos: readonly Pick<Episodio, "cama">[]): string {
+  if (todos.filter((e) => e.cama === ep.cama).length < 2) return "";
+  if (!ep.ingresadoEn) return " · ingreso sin hora";
+  const d = new Date(ep.ingresadoEn);
+  const p = (x: number): string => String(x).padStart(2, "0");
+  return ` · ingreso ${p(d.getDate())}-${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 /** Camas con mas de un episodio activo: un ingreso duplicado que conviene cerrar en la estacion. */
 export function camasDuplicadas(episodios: readonly Pick<Episodio, "cama">[]): string[] {
   const n = new Map<string, number>();

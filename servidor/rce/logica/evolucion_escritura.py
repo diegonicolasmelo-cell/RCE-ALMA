@@ -33,7 +33,7 @@ from tens.formato import cortar_utf16, largo_utf16
 from . import coordinacion, fechas, ids, js, repo
 from .camas import (INTERNO, VALIDACION, calcular_pi, cod_unico, completa, con_candado, dias_vm_reloj, err, flotante,
                     fecha_ingreso_invalida, generar_cod_paciente, leer_donde, ok, stat_iso)
-from .camas import falta_identificacion, pid_coincide
+from .camas import falta_identificacion, pid_coincide, ya_hospitalizado
 from .config import es_verdadero
 from .evolucion_comun import (EVO, cama_completa, calcular_respiratorio, disp_aplicar_ultima_edicion, disp_orig_de,
                               evolucion_previa, exigir, ingreso_escrito, ktm_cantidad, s, sync_cama_desde_evolucion,
@@ -411,7 +411,8 @@ def _rechazo_por_cama(datos, fila_cama, cama, id_cama, fecha, ctx=None) -> "dict
         cama["PATIENT_ID"] = ""   # un resto de un episodio anterior no se hereda
         cama["RUT"] = cama["COD_HOSPITAL"] = ""   # menos aún su identidad (RUT obligatorio, 13-dic-2026)
         # La pantalla del RCE ingresa por aquí, no por INGRESAR_PACIENTE: la misma regla en las dos puertas.
-        return falta_identificacion(datos.get("PAC_RUT"), datos.get("PAC_COD_HOSPITAL"))
+        rut, cod = datos.get("PAC_RUT"), datos.get("PAC_COD_HOSPITAL")
+        return falta_identificacion(rut, cod) or ya_hospitalizado(rut, cod, id_cama)
     if (ctx or {}).get("pantalla") and es_verdadero(datos.get("ES_INGRESO")) and not pid_cli:
         # M1 de la revisión del PR #79: un formulario de ingreso abierto con la cama libre (sin paciente, exento en
         # pid_pantalla._exige) llega cuando otro kine ya ingresó a alguien. Sin este freno ES_INGRESO se bajaba a False
@@ -456,6 +457,8 @@ def identidad_de_otra_cama(datos, cama, id_cama) -> str:
     se lo salta si el cliente manda ES_INGRESO; aquí no, porque con la cama ocupada ES_INGRESO no cuenta (el flag lo
     pone la pantalla y apagaba el freno de un formulario mezclado)."""
     nom, rut = _norm_nombre(datos.get("PAC_NOMBRE")), _rut_n(datos.get("PAC_RUT"))
+    if re.fullmatch(r"n\.?\s*n\.?|(sin nombre|desconocid[oa])\b.*", nom):
+        nom = ""   # dos NN no son un formulario mezclado: no puede frenar la evolución (13-dic-2026)
     if not cama or not es_verdadero(cama.get("OCUPADA")):
         return ""
     nom_propio = bool(nom) and bool(_norm_nombre(cama.get("NOMBRE"))) and nom != _norm_nombre(cama.get("NOMBRE"))

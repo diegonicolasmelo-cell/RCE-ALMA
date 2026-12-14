@@ -8,7 +8,7 @@ import { guardarMeta, leerMeta } from "../datos/db";
 import { pidRceDe } from "../datos/sync";
 import type { Servicios } from "../datos/servicios";
 import { useApp } from "../app/store";
-import { borrarIngresoPendiente, guardarIngresoPendiente, ingresosPendientes } from "./ingresoPendiente";
+import { anotarErrorPendiente, borrarIngresoPendiente, guardarIngresoPendiente, ingresosPendientes } from "./ingresoPendiente";
 import type { IngresoPendiente } from "./ingresoPendiente";
 import { VISTA_LIBRE, esElDeLaCama, vistaDeIngreso } from "./pacienteALaVista";
 import { usePacientesRce } from "./pacientesRce";
@@ -39,11 +39,12 @@ export function datosIngresoDe(ep: Episodio, edad: number | null = null): DatosI
 export function textoIngresoRechazado(e: string): string {
   if (/OTRO_PACIENTE_EN_CAMA/.test(e)) return "En esa cama ahora hay otro paciente en el RCE: no se guardó nada. Si el anterior ya se fue, dale el alta en el RCE; cuando aquí la cama se actualice (unos 3 minutos), toca «Completar en el RCE» en la tarjeta para ingresar al tuyo.";
   if (/FALTA_IDENTIFICACION/.test(e)) return "El RCE pide el RUT o, si es NN, el código de paciente o número de ficha: toca «Completar en el RCE» en la tarjeta.";
+  if (/YA_HOSPITALIZADO/.test(e)) return "El RCE ya tiene a este paciente (mismo RUT o código) en otra cama: no se ingresó de nuevo. Si cambió de cama, muévelo en el RCE; si es otro, revisa el RUT.";
   return /RUT_INVALIDO/.test(e) ? "El RUT no es válido: revisa el dígito verificador." : /ENLACE_APAGADO/.test(e) ? "El enlace con el RCE está apagado: el ingreso queda solo en Kaptus." : /SOLO_LECTURA/.test(e) ? "Tu perfil es de solo lectura." : `El RCE no lo aceptó (${e}).`;
 }
 
 /** El RCE recibió el envío y no lo va a aceptar así: insistir con lo mismo no sirve. Lo demás (sin señal, RCE ocupado, sesión vencida) se reintenta. */
-const DEFINITIVO = /FALTA_IDENTIFICACION|RUT_INVALIDO|OTRO_PACIENTE_EN_CAMA|SOLO_LECTURA|CAMA_INVALIDA|ENLACE_APAGADO/;
+const DEFINITIVO = /FALTA_IDENTIFICACION|RUT_INVALIDO|OTRO_PACIENTE_EN_CAMA|SOLO_LECTURA|CAMA_INVALIDA|YA_HOSPITALIZADO/;
 
 export interface ResultadoIngreso {
   readonly ok: boolean;
@@ -55,14 +56,19 @@ export interface ResultadoIngreso {
 }
 
 /**
- * El Apps Script de Diego, si no puede comparar el RUT, todavía une por la hora de ingreso (± 36 h). Contra él no se manda
- * un paciente sin vínculo a una cama que allá tiene a alguien sin RUT conocido: decide quien responde la pregunta.
+ * El Apps Script de Diego, si no puede comparar los dos RUT, todavía une por la hora de ingreso (± 36 h). Contra él, antes
+ * de mandar a un paciente sin vínculo se lee la cama en ese momento (el último censo puede tener horas): si allá hay
+ * alguien y falta el RUT en cualquiera de los dos lados, no se manda y decide quien responde la pregunta.
  * Django compara RUT y código, y rechaza lo que no calza: ahí se manda siempre.
  */
-function uniriaPorHora(ep: Episodio, cama: number): boolean {
-  if (useConexionServidor.getState().django || pidRceDe(ep)) return false;
-  const { censo, porCama } = usePacientesRce.getState();
-  return censo.get(cama)?.ocupada === true && !porCama.get(cama)?.rut;
+async function puedeUnirPorHora(api: Servicios["api"], cama: number, conRut: boolean): Promise<"no" | "si" | "sinSenal"> {
+  if (useConexionServidor.getState().django || api.local) return "no";
+  const r = await api.leerHistorias([cama]).catch(() => null);
+  if (!r) return "sinSenal";
+  if (!r.ok) return /ENLACE_APAGADO/.test(r.error ?? "") ? "no" : "sinSenal";
+  const c = r.censo?.find((x) => x.cama === cama);
+  if (c && !c.ocupada) return "no";
+  return c && conRut && r.pacientes?.find((p) => p.cama === cama)?.rut ? "no" : "si";
 }
 
 /** Episodios con un envío en curso: el reintento no manda encima el mismo ingreso. */
@@ -79,18 +85,19 @@ export async function enviarIngresoRce({ api, repo, db }: Pick<Servicios, "api" 
     ? { episodioId: ep.id, autor, rut, codHospital, residente: datos.residente ?? "", edad: datos.edad ?? null, pidVisto: datos.pidVisto ?? "", guardadoEn: Date.now() }
     : undefined);
   if (p && !pendiente) await guardarIngresoPendiente(db, p);
-  if (ep && uniriaPorHora(ep, datos.cama)) return { ok: false, espera: !!p, texto: "El RCE tiene a alguien en esta cama y no hay RUT para comparar: no se envió. Responde «¿Es el mismo?» en la tarjeta." };
   if (ep) enViaje.add(ep.id);
   try {
     const pid = pidRceDe(ep);
-    const r = await api.ingresoRce(autor, { ...datos, ...(pid ? { pid } : {}) }).catch(() => null);
+    const porHora = ep && !pid ? await puedeUnirPorHora(api, datos.cama, rut !== "") : "no";
+    if (porHora === "si") return { ok: false, espera: !!p, texto: "El RCE tiene a alguien en esta cama y no hay RUT para comparar: no se envió. Responde «¿Es el mismo?» en la tarjeta." };
+    const r = porHora === "sinSenal" ? null : await api.ingresoRce(autor, { ...datos, ...(pid ? { pid } : {}) }).catch(() => null);
     const queda = p ? "Quedó guardado en este celular y se manda solo (hasta 12 horas). El nombre y el diagnóstico no se guardan: complétalos después." : "Vuelve a intentarlo con señal (botón «Completar en el RCE» de la tarjeta).";
     if (!r) return { ok: false, sinSenal: true, espera: !!p, texto: `Sin señal: el RCE no recibió la identificación. ${queda}` };
+    if (!r.ok && p && !DEFINITIVO.test(r.error ?? "")) await anotarErrorPendiente(db, p, textoIngresoRechazado(r.error ?? ""));
     if (!r.ok && !DEFINITIVO.test(r.error ?? "")) return { ok: false, espera: !!p, texto: `${textoIngresoRechazado(r.error ?? "")} ${queda}` };
     if (p) await borrarIngresoPendiente(db, p);
     if (!r.ok) return { ok: false, texto: textoIngresoRechazado(r.error ?? "") };
-    usePacientesRce.getState().ponerUno(r.paciente);
-    if (r.pid) usePacientesRce.getState().ponerEnCama(datos.cama, r.pid, rut !== "");
+    usePacientesRce.getState().ponerIngresado(r.paciente, r.pid ?? "", rut ? false : r.estado === "ingresado" ? true : undefined);
     // Queda vinculado con el episodio del RCE: el alta, el cambio de cama y la vía aérea se reflejan.
     if (ep && r.pid) {
       const actual = await db.episodios.get(ep.id);
@@ -115,8 +122,6 @@ export async function reintentarIngresosRce(s: Pick<Servicios, "api" | "repo" | 
     if (enViaje.has(p.episodioId) || (correo !== null && correo !== p.autor.toLowerCase())) continue;
     const ep = await s.db.episodios.get(p.episodioId);
     if (!ep) continue;
-    // Contra el Apps Script se espera a saber quién está en la cama (uniriaPorHora).
-    if (!useConexionServidor.getState().django && !pidRceDe(ep) && !usePacientesRce.getState().censo.has(camaRce(ep.cama) ?? 0)) continue;
     const r = await enviarIngresoRce(s, p.autor, { ...datosIngresoDe(ep, p.edad), rut: p.rut, codHospital: p.codHospital, residente: p.residente, pidVisto: p.pidVisto }, ep, p);
     if (r.sinSenal) break;
     if (!r.espera) avisos.push({ cama: ep.cama, texto: r.texto });

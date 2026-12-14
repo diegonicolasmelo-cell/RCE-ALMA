@@ -748,7 +748,14 @@ de `paridad/movil/diferencias.json` citan estos números.
       hereda el RUT ni el código que hayan quedado en una cama libre;
     - el censo del celular trae `faltaRut: true` si al paciente le falta un RUT válido, sin mandar el RUT; la pantalla del
       PC marca «Falta RUT» en la tarjeta (`adaptador.js`, 7).
-    Pruebas: `rce/pruebas/test_rut_obligatorio.py`. Sin migración.
+    - para decir que dos pacientes son el mismo (o son otro), el código tiene que ser fuerte (`codigo_compara`): tres cifras o
+      más, sin ser «NN», la cama o la sala con un número. «NN 7» sirve para ingresar, no para unir. Si el celular ya tenía
+      a la vista al paciente de la cama, un código distinto solo se avisa: un NN puede tener código y ficha;
+    - no se ingresa a quien ya ocupa otra cama, por RUT o código fuerte (`ya_hospitalizado`; RCE_YA_HOSPITALIZADO);
+    - una evolución no pisa el RUT que corrigió Coordinación, y dos pacientes llamados «NN» no la frenan.
+    Pruebas: `rce/pruebas/test_rut_obligatorio.py`. Sin migración. **Residuo:** por la puerta del celular, un control o un
+    traslado SIN `pid` sigue yendo a quien ocupe esa cama, como en Diego; la app ya no los manda así (`src/datos/sync.ts`),
+    pero una versión anterior sí.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.

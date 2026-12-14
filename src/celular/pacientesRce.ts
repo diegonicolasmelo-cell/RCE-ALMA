@@ -22,10 +22,11 @@ interface EstadoPacientesRce {
   poner: (lista: readonly PacienteRce[], enlaces?: EnlacesRce | null, censo?: readonly CamaCensoRce[]) => void;
   /** El último censo leído, por cama: qué paciente tenía a la vista quien abre un formulario (12-dic-2026). */
   censo: ReadonlyMap<number, CamaCensoRce>;
-  /** Un paciente recién ingresado o identificado desde el celular (28-nov-2026), sin esperar la próxima lectura. */
-  ponerUno: (p: PacienteRce) => void;
-  /** Lo que el RCE acaba de responder de una cama: quién la ocupa y si ya tiene RUT, sin esperar el próximo censo. */
-  ponerEnCama: (cama: number, pid: string, conRut: boolean) => void;
+  /**
+   * Lo que el RCE acaba de responder de un ingreso, sin esperar el próximo censo: quién ocupa la cama y sus datos. Si era
+   * de otro paciente, lo del anterior se REEMPLAZA: su nombre o su RUT no pueden quedar en la tarjeta del nuevo.
+   */
+  ponerIngresado: (p: PacienteRce, pid: string, faltaRut: boolean | undefined) => void;
   /**
    * 6-dic-2026: residente a cargo (R1, R2…) por EPISODIO del RCE (pid). Se lee de la asignación vigente del RCE cada
    * vez que llega el censo: no se fija a nadie. Una cama sin asignación no aparece aquí.
@@ -40,12 +41,15 @@ export const usePacientesRce = create<EstadoPacientesRce>((set) => ({
   enlaces: null,
   censo: new Map(),
   poner: (lista, enlaces = null, censo = []) => set((s) => ({ porCama: new Map(lista.map((p) => [p.cama, p] as const)), enlaces, censo: new Map([...s.censo, ...porCamaDe(censo)]) })),
-  ponerUno: (p) => set((s) => { const m = new Map(s.porCama); m.set(p.cama, { ...(m.get(p.cama) ?? {}), ...p }); return { porCama: m }; }),
-  ponerEnCama: (cama, pid, conRut) => set((s) => {
-    const c = s.censo.get(cama);
-    const antes: CamaCensoRce = c?.pid === pid ? c : { cama, ocupada: true, pid };
-    // Sin RUT en este envío, lo que se sabía sigue igual (el RCE pudo tenerlo de antes).
-    return { censo: new Map(s.censo).set(cama, conRut ? { ...antes, faltaRut: false } : antes) };
+  ponerIngresado: (p, pid, faltaRut) => set((s) => {
+    const c = s.censo.get(p.cama);
+    const mismo = pid !== "" && c?.pid === pid;
+    const { faltaRut: _antes, ...fila }: CamaCensoRce = mismo ? c : { cama: p.cama, ocupada: true, ...(pid ? { pid } : {}) };
+    const falta = faltaRut ?? (mismo ? _antes : undefined);
+    return {
+      porCama: new Map(s.porCama).set(p.cama, { ...(mismo ? s.porCama.get(p.cama) : {}), ...p }),
+      ...(pid ? { censo: new Map(s.censo).set(p.cama, { ...fila, ...(falta === undefined ? {} : { faltaRut: falta }) }) } : {})
+    };
   }),
   residentePorPid: new Map(),
   ponerResidentes: (censo) => set({ residentePorPid: new Map(censo.filter((c) => c.ocupada && c.pid && c.residente).map((c) => [c.pid!, c.residente!] as const)) })

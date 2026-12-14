@@ -6,7 +6,8 @@ import { guardarMeta, leerMeta } from "../datos/db";
  *
  * Se guarda ANTES de enviar y se borra cuando el RCE da una respuesta definitiva. Lo mínimo: lo que identifica al
  * paciente, el residente, la edad y quién lo hizo. El nombre y el diagnóstico no se guardan. Se borra también si el
- * paciente ya no está activo aquí o a las 12 h (un turno): un RUT no se queda en un teléfono que nadie abre.
+ * paciente ya no está activo aquí o a las 12 h (un turno), en la primera apertura de la app después de eso: con la app
+ * cerrada no hay quién lo borre. Al vencer, la tarjeta vuelve a decir «Falta RUT».
  * Vive en `meta`, que no se sube, no entra al respaldo ni a la auditoría.
  */
 export const PREFIJO_INGRESO_PENDIENTE = "ingresoRcePendiente:";
@@ -23,6 +24,8 @@ export interface IngresoPendiente {
   /** Lo que tenía a la vista al abrir el formulario (pacienteALaVista.ts). */
   readonly pidVisto: string;
   readonly guardadoEn: number;
+  /** Por qué no entró el último intento (texto para la tarjeta, sin datos del paciente). */
+  readonly ultimoError?: string;
 }
 
 const claveDe = (episodioId: string): string => PREFIJO_INGRESO_PENDIENTE + episodioId;
@@ -34,6 +37,13 @@ export const leerIngresoPendiente = (db: BaseLocal, episodioId: string): Promise
 export async function borrarIngresoPendiente(db: BaseLocal, p: Pick<IngresoPendiente, "episodioId" | "guardadoEn">): Promise<void> {
   await db.transaction("rw", db.meta, async () => {
     if ((await leerIngresoPendiente(db, p.episodioId))?.guardadoEn === p.guardadoEn) await db.meta.delete(claveDe(p.episodioId));
+  });
+}
+
+export async function anotarErrorPendiente(db: BaseLocal, p: Pick<IngresoPendiente, "episodioId" | "guardadoEn">, ultimoError: string): Promise<void> {
+  await db.transaction("rw", db.meta, async () => {
+    const actual = await leerIngresoPendiente(db, p.episodioId);
+    if (actual?.guardadoEn === p.guardadoEn) await guardarIngresoPendiente(db, { ...actual, ultimoError });
   });
 }
 

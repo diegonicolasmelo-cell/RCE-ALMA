@@ -380,7 +380,10 @@ def sync_cama_desde_evolucion(id_cama, cama, evo, turno, turno_key, fecha, patie
 
     # RUT obligatorio (13-dic-2026): la evolución se guarda siempre, pero un RUT o un código que no identifican a nadie
     # («-», «NN», dígito malo) no pisan al que la cama tiene. Diego escribe lo que venga.
+    # Tampoco un formulario abierto antes pisa el RUT que Coordinación corrigió, como con las fechas.
     rut = ev("PAC_RUT") if rut_identifica(ev("PAC_RUT")) else cama.get("RUT")
+    if rut_identifica(cama.get("RUT")) and coordinacion.campo_corregido(cama, "RUT"):
+        rut = cama.get("RUT")
     cod_hosp = val(ev("PAC_COD_HOSPITAL"), cama.get("COD_HOSPITAL"))
     if codigo_identifica(cama.get("COD_HOSPITAL")) and not codigo_identifica(cod_hosp):
         cod_hosp = cama.get("COD_HOSPITAL")

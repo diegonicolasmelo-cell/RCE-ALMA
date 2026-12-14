@@ -90,7 +90,7 @@ describe("cola de subida", () => {
   it("RCE by Kaptus: el lote lleva el control ya traducido para el RCE, con la cama y sin nombre", async () => {
     const { api, paraRce } = servidorFalso();
     const sync = new Sincronizador(db, api, () => reloj);
-    const ep = unEpisodio({ cama: "UCI-05" });
+    const ep = unEpisodio({ cama: "UCI-05", pidRce: "pid-cinco-0005" });
     await db.episodios.put(ep);
     await new Repositorio(db, sync).guardarControl(unControl({ episodioId: ep.id, fc: 90 }));
     await sync.empujar();
@@ -102,7 +102,7 @@ describe("cola de subida", () => {
   it("RCE by Kaptus: la pauta APK también va traducida para el RCE (evento APK con sus marcas)", async () => {
     const { api, paraRce } = servidorFalso();
     const sync = new Sincronizador(db, api, () => reloj);
-    const ep = unEpisodio({ cama: "UCI-04" });
+    const ep = unEpisodio({ cama: "UCI-04", pidRce: "pid-cuatro-0004" });
     await db.episodios.put(ep);
     await new Repositorio(db, sync).firmarApk({
       id: "apk-sync-1", episodioId: ep.id, turno: "DIA" as never, fecha: "2026-11-28", hora: "09:40",
@@ -399,7 +399,7 @@ describe("RCE by Kaptus: relleno de lo registrado antes del enlace", () => {
     let reloj = 1_000_000;
     const db = nuevaDb();
     const sync = new Sincronizador(db, api, () => reloj);
-    const ep = unEpisodio({ cama: "UCI-04" });
+    const ep = unEpisodio({ cama: "UCI-04", pidRce: "pid-cuatro-0004" });
     const alta = unEpisodio({ id: "ep-alta", cama: "UCI-06", activo: false });
     await db.episodios.bulkPut([ep, alta]);
     await db.controles.bulkPut([unControl({ id: "c-1", episodioId: ep.id, fc: 88 }), unControl({ id: "c-2", episodioId: alta.id, fc: 70 })]);
@@ -418,7 +418,7 @@ describe("RCE by Kaptus: relleno de lo registrado antes del enlace", () => {
     let reloj = 1_000_000;
     const db = nuevaDb();
     const sync = new Sincronizador(db, api, () => reloj);
-    const ep = unEpisodio({ cama: "UCI-04" });
+    const ep = unEpisodio({ pidRce: "pid-x-0001", cama: "UCI-04" });
     await db.episodios.put(ep);
     await db.controles.put(unControl({ id: "c-1", episodioId: ep.id }));
     expect(await sync.rellenarRce()).toBe(0);
@@ -504,5 +504,35 @@ describe("Estadías unidas en el RCE (7-dic-2026)", () => {
     await repo.guardarControl(unControl({ id: "c2", episodioId: "orig", fc: 99 }));
     await sync.traer();
     expect((await db.controles.get("c2"))?.episodioId).toBe("orig");
+  });
+});
+
+describe("lo de un episodio sin vínculo no llega a otro paciente del RCE (13-dic-2026)", () => {
+  it("ni controles ni traslados salen solo con la cama; al vincularse van todos, con su pid, una vez", async () => {
+    const { api, paraRce, estado, guardado } = servidorFalso();
+    estado.rce = "entregado";
+    let reloj = 1_000_000;
+    const db = nuevaDb();
+    const sync = new Sincronizador(db, api, () => reloj);
+    const repo = new Repositorio(db, sync);
+    const ep = unEpisodio({ id: "ep-duda", cama: "UCI-04" });
+    await db.episodios.put(ep);
+    await repo.guardarControl(unControl({ id: "c-duda", episodioId: ep.id, fc: 91 }));
+    await repo.registrarEvento({ id: "ev-tras", episodioId: ep.id, tipo: "TRASLADO_CAMA", desde: "UCI-04", hasta: "UCI-07", hora: "10:00", registradoEn: new Date(reloj).toISOString(), rutAutor: "kine@hsp.cl" } as never);
+    for (let i = 0; i < 3; i++) { await sync.ciclo(); reloj += 3600_000; }
+    expect(guardado.controles.has("c-duda")).toBe(true);   // en Kaptus sí queda
+    expect(paraRce).toEqual([]);
+    estado.rce = "apagado";
+    await repo.guardarEpisodio({ ...(await db.episodios.get(ep.id))!, pidRce: "pid-suyo-0001" });
+    await sync.ciclo();
+    paraRce.length = 0;
+    await sync.ciclo();
+    expect(paraRce).toEqual([]);   // no insiste en cada ciclo
+    estado.rce = "entregado"; reloj += 3600_000;
+    await sync.ciclo();
+    expect(paraRce).toMatchObject([{ id: "c-duda", pid: "pid-suyo-0001", relleno: true }]);
+    paraRce.length = 0; reloj += 3600_000;
+    await sync.ciclo();
+    expect(paraRce).toEqual([]);
   });
 });

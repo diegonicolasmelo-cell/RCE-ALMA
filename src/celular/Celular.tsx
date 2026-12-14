@@ -33,6 +33,7 @@ import {
   mostrarCamasPrueba,
   esReintubacion
 } from "@core/index";
+import { distingueIngreso } from "@core/index";
 import type { BorradorControl, DispositivoPosterior, Episodio, EventoClinico } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { useAhora, useConsulta, useOnline } from "../app/hooks";
@@ -585,13 +586,13 @@ export function Celular() {
     <>
       {anteriorPaciente && (
         <button type="button" id="btn-guardar-anterior" className="btn guardar-lado" onClick={() => void guardar("anterior")}>
-          ‹ Guardar y anterior · {anteriorPaciente.cama.slice(-2)}
+          ‹ Guardar y anterior · {anteriorPaciente.cama.slice(-2)}{distingueIngreso(anteriorPaciente, episodios)}
         </button>
       )}
       <button type="button" id="btn-guardar-control" data-guardar className="btn guardar-principal" onClick={() => void guardar()}>Guardar</button>
       {siguientePaciente && (
         <button type="button" id="btn-guardar-siguiente" className="btn primary guardar-lado" onClick={() => void guardar("siguiente")}>
-          Guardar y siguiente · {siguientePaciente.cama.slice(-2)} ›
+          Guardar y siguiente · {siguientePaciente.cama.slice(-2)}{distingueIngreso(siguientePaciente, episodios)} ›
         </button>
       )}
     </>
@@ -632,7 +633,7 @@ export function Celular() {
   const titulo = (que: string) => (
     <div className="ctl-cabeza">
       {volver}
-      <h1>{que} · {nombreCama(ep.cama)}</h1>
+      <h1>{que} · {nombreCama(ep.cama)}{distingueIngreso(ep, episodios)}</h1>
       <span className="fecha">{fecha}</span>
       {!esMia(ep) && <Pildora>de apoyo</Pildora>}
     </div>

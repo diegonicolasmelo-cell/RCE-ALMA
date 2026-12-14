@@ -82,7 +82,7 @@ describe("el ingreso que no alcanza a llegar al RCE", () => {
     expect(await enDisco(s.db)).toBe(0);
   });
 
-  it.each(["OTRO_PACIENTE_EN_CAMA", "RCE_FALTA_IDENTIFICACION", "RUT_INVALIDO"])("una respuesta definitiva (%s) lo borra y avisa, sin unir", async (e) => {
+  it.each(["OTRO_PACIENTE_EN_CAMA", "RCE_YA_HOSPITALIZADO", "RCE_FALTA_IDENTIFICACION", "RUT_INVALIDO"])("una respuesta definitiva (%s) lo borra y avisa, sin unir", async (e) => {
     const s = await montar("sinSenal");
     await enviarIngresoRce(s, ANA, datos, ep);
     s.estado.respuesta = error(e);
@@ -91,7 +91,7 @@ describe("el ingreso que no alcanza a llegar al RCE", () => {
     expect((await s.db.episodios.get("ep-9"))?.pidRce).toBeUndefined();
   });
 
-  it.each(["OCUPADO_REINTENTAR", "RCE_SIN_RESPUESTA", "SESION_INVALIDA", "RCE_NO_SE_INGRESO"])("una pasajera (%s) lo conserva", async (e) => {
+  it.each(["OCUPADO_REINTENTAR", "RCE_ENLACE_APAGADO", "RCE_SIN_RESPUESTA", "SESION_INVALIDA", "RCE_NO_SE_INGRESO"])("una pasajera (%s) lo conserva", async (e) => {
     const s = await montar(error(e));
     expect(await enviarIngresoRce(s, ANA, datos, ep)).toMatchObject({ ok: false, espera: true });
     expect(await enDisco(s.db)).toBe(1);
@@ -120,28 +120,59 @@ describe("el ingreso que no alcanza a llegar al RCE", () => {
 });
 
 describe("contra el Apps Script, que todavía une por la hora", () => {
-  const ocupada: CamaCensoRce = { cama: 3, ocupada: true, pid: "pid-del-otro-01" };
-  beforeEach(() => useConexionServidor.setState({ django: false }));
-  it("no se manda a una cama con alguien sin RUT conocido; al responder «Sí», sale con su vínculo", async () => {
+  const OTRO = "pid-del-otro-01";
+  type Lectura = Awaited<ReturnType<ClienteApi["leerHistorias"]>>;
+  const lectura = (ocupada: boolean, rut?: string): Lectura => ({ ok: true, historias: [], censo: [ocupada ? { cama: 3, ocupada, pid: OTRO } : { cama: 3, ocupada }], pacientes: rut ? [{ cama: 3, nombre: "", edad: null, rut }] : [] });
+  async function conLectura(l: Lectura | "sinSenal") {
     const s = await montar(ok, null);
-    usePacientesRce.setState({ censo: porCamaDe([ocupada]) });
+    const vista = { l };
+    s.api.leerHistorias = async () => { if (vista.l === "sinSenal") throw new Error("Failed to fetch"); return vista.l; };
+    return { s, vista };
+  }
+  beforeEach(() => useConexionServidor.setState({ django: false }));
+
+  it("el censo guardado dice «libre», pero la cama ya la ocupa otro sin RUT: no se manda", async () => {
+    const { s, vista } = await conLectura(lectura(true));
     expect(await enviarIngresoRce(s, ANA, datos, ep)).toMatchObject({ ok: false, espera: true });
     await reintentarIngresosRce(s, Date.now());
     expect(s.enviados).toHaveLength(0);
-    await s.db.episodios.put({ ...ep, pidRce: "pid-del-otro-01" });
+    // Con el «Sí», sale con su vínculo.
+    await s.db.episodios.put({ ...ep, pidRce: OTRO });
+    vista.l = "sinSenal";
     await reintentarIngresosRce(s, Date.now());
-    expect(s.enviados).toMatchObject([{ datos: { pid: "pid-del-otro-01", rut: RUT } }]);
+    expect(s.enviados).toMatchObject([{ datos: { pid: OTRO, rut: RUT } }]);
   });
-  it("sin censo todavía, el reintento espera; con la cama libre, sale", async () => {
-    const s = await montar("sinSenal", null);
+  it("hace falta el RUT en los dos lados: un NN con código no sale aunque el RCE tenga el RUT del otro", async () => {
+    const { s } = await conLectura(lectura(true, "20.111.222-2"));
+    await enviarIngresoRce(s, ANA, { ...datos, rut: "", codHospital: "CP-4821" }, ep);
+    expect(s.enviados).toHaveLength(0);
     await enviarIngresoRce(s, ANA, datos, ep);
-    s.estado.respuesta = ok;
-    usePacientesRce.setState({ censo: new Map() });
+    expect(s.enviados).toHaveLength(1);
+  });
+  it("con la cama libre sale; sin poder leerla, espera", async () => {
+    const { s, vista } = await conLectura("sinSenal");
+    expect(await enviarIngresoRce(s, ANA, datos, ep)).toMatchObject({ espera: true, sinSenal: true });
+    expect(s.enviados).toHaveLength(0);
+    vista.l = lectura(false);
     await reintentarIngresosRce(s, Date.now());
     expect(s.enviados).toHaveLength(1);
-    usePacientesRce.setState({ censo: porCamaDe([{ cama: 3, ocupada: false }]) });
-    await reintentarIngresosRce(s, Date.now());
-    expect(s.enviados).toHaveLength(2);
+  });
+});
+
+describe("lo que queda en memoria tras un ingreso", () => {
+  it("el RUT y el nombre del paciente anterior de la cama no pasan al nuevo", async () => {
+    usePacientesRce.setState({ porCama: new Map([[3, { cama: 3, nombre: "Anterior Inventado", edad: 70, rut: "20.111.222-2" }]]), censo: porCamaDe([{ cama: 3, ocupada: true, pid: "pid-anterior-01", faltaRut: false }]) });
+    const s = await montar(ok);
+    await enviarIngresoRce(s, ANA, { ...datos, rut: "", codHospital: "CP-4821" }, ep);
+    const { porCama, censo } = usePacientesRce.getState();
+    const nuevo = { ...ep, pidRce: ok.pid };
+    expect(datosDeLaTarjeta(nuevo, censo, porCama)).toEqual({ cama: 3, nombre: "", edad: null });
+    expect(faltaRutEnRce(nuevo, censo, undefined, false)).toBe(true);
+  });
+  it("un error que se repite queda a la vista en la tarjeta", async () => {
+    const s = await montar(error("RCE_NO_SE_INGRESO"));
+    await enviarIngresoRce(s, ANA, datos, ep);
+    expect((await ingresosPendientes(s.db, Date.now()))[0]?.ultimoError).toMatch(/NO_SE_INGRESO/);
   });
 });
 

@@ -216,18 +216,41 @@ def rut_identifica(rut) -> bool:
     """¿Es el RUT de alguien? A diferencia de `rut_valido` (porte de Diego, donde vacío o «NN» son válidos), exige 7 u 8
     dígitos y su verificador: el mismo criterio de la app (`validarRut`, src/core/sinapse.ts)."""
     t = _rut_limpio(rut)
-    resto = re.sub(r"[0-9Kk.\-\s]", "", s(rut))   # «NN 12.345.678-5» no es un RUT
+    resto = re.sub("[0-9Kk.\\-\\s\u2010-\u2015\u2212]", "", s(rut))   # «NN 12.345.678-5» no es un RUT
     return not resto and bool(_RUT_QUE_IDENTIFICA.fullmatch(t)) and int(t[:-1]) > 0 and rut_valido(t)
 
 
+def rut_para_comparar(rut) -> str:
+    """rut_normal sin los ceros de la izquierda: «01.234.567-4» y «1.234.567-4» son la misma persona."""
+    return rut_normal(rut).lstrip("0")
+
+
+CODIGO_MAX = 20
+_GUIONES = re.compile("[\u2010-\u2015\u2212]")   # los que pone el teclado del teléfono
+
+
 def codigo_normal(cod) -> str:
-    """El código de paciente o número de ficha para comparar: sin espacios, puntos ni guiones y en mayúsculas."""
-    return re.sub(r"[\s.\-]", "", s(cod)).upper()
+    """El código de paciente o número de ficha para comparar: en mayúsculas y sin espacios, puntos ni guiones, salvo
+    entre dos cifras, donde separan números distintos («CP-1.1» no es «CP-11»). Cortado como se guarda."""
+    t = _GUIONES.sub("-", js.recortar(s(cod))[:CODIGO_MAX]).upper()
+    t = re.sub(r"(?<=[0-9])[\s.\-]+(?=[0-9])", "_", t)
+    return re.sub(r"[\s.\-]", "", t)
+
+
+_NO_ES_CODIGO = re.compile(r"(NN|CAMA|SALA|BOX|UCI|UTI|UPC)")
+
+
+def codigo_compara(cod) -> str:
+    """El código normalizado si alcanza para decir que dos pacientes son el mismo o son otro; si no, "". Más exigente que
+    `codigo_identifica` (que basta para ingresar): con «NN 7» o «Cama 6» dos pacientes seguidos quedaban unidos. Pide
+    tres cifras o más y que no sea «NN», la cama o la sala con un número."""
+    t = codigo_normal(cod)
+    return t if len(re.sub("[^0-9]", "", t)) >= 3 and codigo_identifica(t) and not _NO_ES_CODIGO.match(t) else ""
 
 
 def codigo_identifica(cod) -> bool:
     """Un código o ficha lleva algún número: «NN», «S/N» o «sin ficha» no distinguen a un paciente de otro."""
-    return bool(re.search(r"[1-9]", codigo_normal(cod)))
+    return bool(re.search(r"[1-9]", codigo_normal(cod)))   # ya cortado: lo que no se guarda no identifica
 
 
 def falta_identificacion(rut, cod) -> "dict | None":
@@ -239,6 +262,29 @@ def falta_identificacion(rut, cod) -> "dict | None":
         return None
     return err("Falta el RUT. Si es NN o no tiene RUT chileno, escribe su código de paciente o número de ficha (con "
                "números). No se ingresó al paciente.", FALTA_IDENTIFICACION)
+
+
+def hospitalizado_en_otra_cama(rut, cod, id_cama) -> str:
+    """La otra cama ocupada donde ya está ese paciente (por RUT o, sin RUT, por código), o "". Un ingreso repetido deja
+    al mismo paciente en dos camas; DESEGRESAR ya lo impedía."""
+    r = rut_para_comparar(rut) if rut_identifica(rut) else ""
+    c = "" if r else codigo_compara(cod)
+    if not r and not c:
+        return ""
+    for x in repo.leer("CAMAS_ESTADO"):
+        if js.texto(x.get("ID_CAMA")) == js.texto(id_cama) or not config.es_verdadero(x.get("OCUPADA")):
+            continue
+        if (r and rut_identifica(x.get("RUT")) and rut_para_comparar(x.get("RUT")) == r) \
+                or (c and codigo_compara(x.get("COD_HOSPITAL")) == c):
+            return js.texto(x.get("ID_CAMA"))
+    return ""
+
+
+def ya_hospitalizado(rut, cod, id_cama) -> "dict | None":
+    """El rechazo de un ingreso de quien ya ocupa otra cama, o None."""
+    otra = hospitalizado_en_otra_cama(rut, cod, id_cama)
+    return err(f"Ese paciente ya está hospitalizado en la cama {otra} (mismo RUT o código): si cambió de cama, muévelo; si "
+               "es otro, revisa el RUT. No se ingresó.", VALIDACION) if otra else None
 
 
 def vaciado_de_identificacion(cama: dict, rut, cod) -> "dict | None":
@@ -588,6 +634,9 @@ def ingresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora, origen_c
             return err(f'Cama "{id_cama}" no encontrada.', NO_ENCONTRADO)
         if config.es_verdadero(cama.get("OCUPADA")):
             return err(f"La cama {id_cama} ya está ocupada.", VALIDACION)
+        repetido = ya_hospitalizado(datos.get("rut"), datos.get("codHospital"), id_cama)
+        if repetido:
+            return repetido
 
         nombre = js.recortar(s(js.o(datos.get("nombre"), datos.get("NOMBRE"), "")))
         edad = js.o(datos.get("edad"), datos.get("EDAD"), "")

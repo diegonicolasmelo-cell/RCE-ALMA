@@ -184,9 +184,16 @@ def test_un_valor_que_la_base_no_acepta_se_anota_como_texto(db, raro, rota):
 
 
 @con_bases
-def test_un_numero_corriente_no_cambia(db):
-    auditoria.auditar(AHORA, accion="X", id_entidad=7)
-    assert repo.leer("AUDIT_LOG")[0]["ID_ENTIDAD"] == 7
+def test_un_numero_corriente_no_cambia_y_el_borde_es_2_53(db):
+    for n in (7, 2 ** 53 - 1, 2 ** 53):
+        auditoria.auditar(AHORA, accion="X", id_entidad=n)
+    assert [f["ID_ENTIDAD"] for f in repo.leer("AUDIT_LOG")] == [7, 2 ** 53 - 1, str(2 ** 53)]
+
+
+@con_bases
+def test_un_acceso_con_un_episodio_raro_entra_igual(db):
+    accesos.registrar(ahora=AHORA, quien="x", desde="", accion="historias", episodios=["a", float("inf")])
+    assert en_repuesto() == [] and RegistroAcceso.objects.using(ALIAS).get().episodios == ["a", "inf"]
 
 
 # --- 2. Reglas que se deciden leyendo la bitácora -----------------------------------------------------------------------------

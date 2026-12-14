@@ -130,6 +130,10 @@ DIFERENCIAS = (
     " evolución siguiente no lo arrastra y el ingreso en una cama libre no lo hereda. `rce_limpiar_espejo` lista cama"
     " y campo, y con `--escribir` los vacía (cambio de datos: exige el OK de Manuel). En 0b22283 nada de esto se "
     "comprueba.",
+    "Lo que el RCE rechaza por ANTES_DEL_INGRESO y trae `pid` queda en la cola y se reintenta en cada sincronía, sin "
+    "tocar la cama: si se corrige el ingreso, entra solo y una vez, siempre en su episodio. Sale si el paciente ya no"
+    " está o a los 7 días (`rce_perdido`). No frena el alta, y un egreso nunca espera así. Se anota al empezar a "
+    "esperar y al salir sin entrar. En Diego todo rechazo sale de la cola.",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")

@@ -114,6 +114,12 @@ def leer_fila(hoja: str, fila: int) -> "dict | None":
     return None if objeto is None else celdas_de(esquema.hoja(hoja), objeto)
 
 
+def como_queda(hoja: str, celdas: dict) -> dict:
+    """Cómo se leerán de vuelta estas celdas una vez escritas (sin escribirlas)."""
+    definicion = esquema.hoja(hoja)
+    return celdas_de(definicion, modelo(hoja)(**campos_de(definicion, celdas)))
+
+
 def buscar(hoja: str, columna_id: str, valor) -> "dict | None":
     """repoBuscarPorId: las celdas de la primera fila que calza, o None."""
     fila = buscar_fila(hoja, columna_id, valor)

@@ -311,8 +311,8 @@ def test_huella_de_la_clinica_sin_valores_y_por_comando(capsys):
     TareaEspejo.objects.using(ALIAS).create(hoja="CONFIG", fila=1, operacion="X", creado=timezone.now())
     despues = respaldo.huella(ALIAS)
     assert despues["tablas"] == antes["tablas"]
-    assert antes["aparte"] == {"rce_x_registro_acceso": 0, "rce_x_tarea_espejo": 0}
-    assert despues["aparte"] == {"rce_x_registro_acceso": 1, "rce_x_tarea_espejo": 1}  # se informa, no decide
+    assert antes["aparte"] == {"rce_x_registro_acceso": 0, "rce_x_tarea_espejo": 0, "rce_x_bitacora_repuesto": 0}
+    assert despues["aparte"] == {"rce_x_registro_acceso": 1, "rce_x_tarea_espejo": 1, "rce_x_bitacora_repuesto": 0}  # se informa, no decide
 
 
 @con_bases

@@ -640,7 +640,7 @@ muestra `pip show mysqlclient`.
 
 **Extraer (Paso 4), dependencias y migrar las dos bases van seguidos, sin pausa.** Entre medio, todo proceso que arranque
 corre el código nuevo sobre la base vieja: sin la `rce.0009`, todo `sincronizar` del celular responde error y no guarda nada (la app lo deja en su cola y lo
-reintenta). Si va a haber una pausa (p. ej. por el ensayo de la migración), antes de extraer se enciende `RCE_SOLO_LECTURA=1` en el `.env`
+reintenta); sin la `rce.0010`, tampoco entran los egresos del celular y `/salud` dice `"bitacora": "sin_repuesto"`. Si va a haber una pausa (p. ej. por el ensayo de la migración), antes de extraer se enciende `RCE_SOLO_LECTURA=1` en el `.env`
 (Manuel) y se reinicia, y se apaga después del Paso 6: así el celular recibe OCUPADO_REINTENTAR.
 
 ```bash
@@ -731,7 +731,7 @@ Salida esperada (las horas varían):
 
 `respaldoEn` es la hora del respaldo **más viejo** entre las bases (TENS y clínica), y `null` si a alguna le falta.
 `respaldo` dice `ok`, `falta` o `viejo` (más de 26 horas). Recién montada la base clínica dice `falta` hasta el primer
-respaldo nocturno. Ninguno de los dos cambia `ok`: el vigía solo mira `ok`, y un respaldo atrasado no es una caída.
+respaldo nocturno. Ninguno de los dos cambia `ok`, y un respaldo atrasado no es una caída. `bitacora` tiene que decir `ok`.
 
 `version` tiene que ser igual a `$C`, y `ok` tiene que ser `true`. Si sale `"version": "desconocida"`, falta
 `VERSION`. Si sale `503` o `"base": "falla"`, la base no contesta. En los dos casos se detiene.
@@ -811,6 +811,14 @@ Manuel. Si no hay OK, se informa el estado exacto y se espera. En la base clíni
 --database rce`, con el mismo OK, y **antes** de volver al código viejo (que no trae la migración). La `rce.0008` solo
 agrega la tabla `rce_x_egreso_aplicado`: el código anterior funciona con ella puesta, así que no hace falta revertirla.
 La `rce.0009` agrega dos columnas que admiten vacío a `rce_x_pendiente_rce` (quién subió lo que espera): tampoco.
+La `rce.0010` agrega la tabla `rce_x_bitacora_repuesto`: tampoco; pero el código anterior no la lee, así que **antes** de
+volver a él se vacía con `manage.py rce_bitacora_repuesto --traspasar` (debe decir `Repuesto vacío`). Si no se vacía porque
+la bitácora normal está rota, **no se vuelve al código anterior**: con él nadie podría guardar. Primero se repara la normal.
+Si quedan líneas con la normal sana (`por_traspasar`), se puede volver con el OK de Manuel: no se pierden, siguen en la
+tabla y entran al regresar al código nuevo; mientras tanto no se ven, y un egreso deshecho que esté ahí no cuenta. En ningún
+caso se revierte la `rce.0010` con líneas adentro: borraría la tabla.
+La `rce.0011` agrega la tabla `rce_x_equipo_en_django`: tampoco; pero el código anterior **no mira la marca**: con él puesto no se
+corre `rce_trasladar`. Revertir la `rce.0011` borra la marca: después del corte no se revierte.
 
 **Base.** Se restaura **solo con el OK explícito de Manuel**, y antes se ensaya sobre una copia siguiendo
 `RESTAURAR.md` (opción A en el Mac, u opción B en una base `kaptus_ensayo` con un usuario propio). El
@@ -1014,14 +1022,55 @@ manda otro correo. No guarda datos de pacientes.
 7. Comprobar: en **Activadores** (reloj) aparece `vigiaSondear` cada 5 minutos, y a los 5 a 10 minutos hay una
    fila en la hoja «Sondas».
 
+**Si ya estaba instalado antes del 14-dic-2026**, hay que volver a pegar `Logica.gs` y `Vigia.gs`: la versión anterior no
+avisa que se está usando la bitácora de repuesto. La propiedad, el permiso y el disparador no cambian.
+
+**Estado al 14-dic-2026:** todo indica que **no está instalado**: en los registros de visitas de `kaptus.kaironda.com` de
+diciembre no hay ninguna consulta a `/salud` hecha por Apps Script (serían 288 al día), y en el Drive de Manuel no apareció una planilla «vigía».
+Mientras no se instale, ni la caída ni el repuesto le avisan a nadie. El crontab tampoco tiene `MAILTO`: no se comprobó a dónde llega el correo del cron.
+
+**Comprobar el aviso del repuesto sin romper nada** (manda un correo de prueba a Manuel: con su OK): en el editor, ejecutar una función de una línea,
+`function probarAviso() { vigiaAvisarBitacora_({ tipo: "REPUESTO" }, new Date().toISOString()); }`, y borrarla.
+
 ---
+
+## Si `/salud` dice `bitacora: repuesto`, `por_traspasar` o `sin_repuesto`
+
+**`repuesto`: el equipo puede seguir guardando.** La bitácora normal no se deja escribir y las anotaciones van a la de
+repuesto (LEEME, «Bitácora de repuesto»). `ok` sigue en `true`.
+
+1. Qué hay y desde cuándo (solo lectura):
+
+```bash
+ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_bitacora_repuesto"
+```
+
+2. Reparar la normal ese mismo día: la causa se busca como en el paso 1 y 2 de «`bitacora: falla`» (en el log, la marca
+   es `BITACORA_REPUESTO` o `BITACORA_PRUEBA`). Si la causa también alcanza al repuesto, nadie podrá guardar.
+3. No hay que traspasar a mano: `kaptus_minuto` lo hace cada minuto y deja en `~/kaptus-data/cron.log` cuántas líneas
+   volvieron. `/salud` pasa a `por_traspasar` y en dos o tres minutos a `ok`.
+
+**`por_traspasar`: la normal ya anda y quedan anotaciones por devolver.** Se puede guardar y no hay nada roto. Si en una hora
+sigue igual, hay líneas que la normal no acepta. Se corre lo del punto 1 con `--traspasar`:
+- `sin traspasar`: la normal no acepta esas líneas. El motivo (solo el tipo de error) está en el log, en `una línea de … no
+  se pudo traspasar`. Con `ErrorDeIdentidad`, cambió la llave: se repone `RCE_LLAVE_IDENTIDAD` (la carga
+  Manuel), y mientras tanto los egresos del celular esperan en la cola. Con otro tipo, se corrige en el código y se
+  despliega: las líneas entran solas al minuto siguiente. No frenan a las nuevas ni tapan otra falla.
+- `que no calzan`: lo copiado no quedó igual a lo anotado. La línea sigue en el repuesto y no se copia otra vez. Se avisa a Manuel.
+
+**Nunca se borra ni se vacía la tabla del repuesto a mano:** es la única anotación de esos cambios.
+
+**`sin_repuesto`:** la normal anda y la de repuesto no. Se puede guardar, pero sin red. Los egresos hechos en el celular
+esperan en la cola, sin perderse, hasta que vuelva; los códigos errados esperan 24 horas y después no quedan anotados. Lo más probable es que falte la migración `rce.0010` (Paso 6).
 
 ## Si `/salud` dice `bitacora: falla`
 
-Significa que no se puede escribir la bitácora del RCE (`AUDIT_LOG`, `MOVIL_AUDITORIA` o el registro de accesos). Como cada
+Significa que no se puede escribir la bitácora del RCE (`AUDIT_LOG`, `MOVIL_AUDITORIA` o el registro de accesos) **ni la de
+repuesto**. Como cada
 cambio se guarda junto con su línea, **nadie puede guardar** en la pantalla ni en el celular. Se puede entrar y mirar, salvo
 lo que entrega nombre o RUT si lo que falla es el registro de accesos. `/salud` responde 503 con `ok: false`, y el vigía
-manda el correo de caída aunque el servidor conteste. `bitacora: null` es que no hay base clínica configurada.
+manda el correo de caída aunque el servidor conteste. `bitacora: null` es que no hay base clínica configurada, o que un proceso
+recién partido encontró la base ocupada y aún no sabe (se repite al minuto).
 
 1. Mirar qué falla (solo lectura; el log trae la acción y el tipo de error, sin datos). El nombre del log no se verificó:
 
@@ -1248,7 +1297,9 @@ E='cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_espe
    ```
 
    Salida esperada: `Cola del ensayo descartada: N tarea(s)…`. Si se niega, dice por qué y no borró nada: se detiene y
-   se avisa. La base conserva lo anotado en el ensayo; el traslado del corte la deja como la planilla real.
+   se avisa. La base conserva lo anotado en el ensayo, y por eso **el traslado del corte se va a negar** («Django
+   escribió después del último traslado»): antes hay que vaciarla, con «Trasladar otra vez cuando ya hay datos de Django».
+   Con la otra forma (proceso aparte sobre la base de ensayo) esto no pasa: es la recomendada.
 
 ### Encenderlo (en el corte, tras el traslado final y ANTES de publicar `servidor.json`)
 
@@ -1282,7 +1333,8 @@ E='cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_espe
 4. Estado — agente: `ssh kaptus-hosting "$E --estado"` debe decir `Espejo: encendido` y `Destino: … (la misma de
    RCE_PLANILLA_ID)`. Puede haber pocas filas pendientes: los ingresos dejan su línea de auditoría. Se corre el espejo
    una vez a mano y `--comprobar` de nuevo: un ingreso entre el paso 2 y el reinicio no dejó tarea y saldría aquí como
-   diferencia en `MOVIL_AUDITORIA`; en ese caso se apaga, se repite el traslado y se vuelve al paso 2.
+   diferencia en `MOVIL_AUDITORIA`; en ese caso se vacía la cola con una
+   corrida más, se apaga (con tareas en la cola el traslado se niega), se repite el traslado y se vuelve al paso 2.
 5. **Cron — portón: OK de Manuel.** Se agrega esta línea con el mismo procedimiento de «Instalación del crontab»
    (respaldo, conteo, diff). No está en `crontab.txt` a propósito, para que no se instale antes del corte:
 
@@ -1290,7 +1342,8 @@ E='cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_espe
    * * * * * cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_espejo >> ~/kaptus-data/espejo.log 2>&1
    ```
 
-6. Efecto: recién ahora se abren las escrituras (`RCE_SOLO_LECTURA=` vacío y reiniciar), se
+6. **Poner la marca del corte** (sección «La marca del corte», abajo). Es lo último antes de abrir.
+7. Efecto: recién ahora se abren las escrituras (`RCE_SOLO_LECTURA=` vacío y reiniciar), se
    anota un registro y a los 2 minutos `--estado` dice `Cola vacía.` con **código 0** y la fila se ve en la planilla real.
 
 ### Vigilar el atraso (todos los días mientras dure)
@@ -1337,7 +1390,74 @@ diferencia esperable es `CONFIG` en la fila de `ULTIMO_BACKUP`, que escribe el r
       Antes de cada una mira que esté en blanco; las que digan `(queda PIN)` o `(queda un apunte)`, las decide él. La
       que sí se nota si queda es `ARCHIVO_PACIENTES`: aparece como un egreso vacío en Archivados.
 6. Reponer `servidor.json` y la versión del Apps Script; Diego apaga el solo lectura (`soloLecturaApagar()`) y devuelve
-   la planilla a Lector para la cuenta de servicio. Para volver a cortar se repite el traslado completo.
+   la planilla a Lector para la cuenta de servicio. Para volver a cortar se repite el traslado completo: como la base ya
+   tiene la marca, antes va «Trasladar otra vez cuando ya hay datos de Django».
+
+---
+
+## La marca del corte
+
+`rce_trasladar` deja la base igual a la planilla, incluso borrando. Desde que el equipo trabaja en Django, correrlo
+borraría lo que registró. La marca «el equipo ya trabaja aquí» lo impide para siempre, y **va con o sin espejo**:
+después del último traslado y de `rce_comprobar` limpio, y **antes** de abrir las escrituras o publicar `servidor.json`.
+
+1. Ver cómo está (solo lectura):
+
+   ```bash
+   ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_equipo_en_django"
+   ```
+
+   Antes de ponerla dice `Marca del corte: NO está puesta.` (sale con código 1).
+2. Ponerla — agente con OK de Manuel (escribe en producción y no hay comando para quitarla):
+
+   ```bash
+   ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_equipo_en_django --marcar"
+   ```
+
+   Salida esperada: `Base: …` con el nombre de la base clínica del `.env`, `rce_trasladar: SE NIEGA:` con `- el equipo ya
+   trabaja en Django desde el …`, y `Marca del corte: PUESTA desde el …`. Sin eso no se abre. Si dice que no hay ningún traslado, es la base equivocada: se detiene.
+3. Se comprueba repitiendo el punto 1: código 0. **No se prueba corriendo `rce_trasladar`.**
+
+Aunque nadie la ponga, `rce_trasladar` también se niega si algo cambió en la base después del último traslado (LEEME, «El
+traslado se niega si el equipo ya trabaja en Django»). Esa segunda red no reemplaza la marca: no cuenta las entradas,
+las lecturas ni los cambios de clave o PIN.
+
+## Trasladar otra vez cuando ya hay datos de Django
+
+Solo en tres casos: limpiar un ensayo hecho en la base clínica antes del corte, repetir el corte después de una vuelta
+atrás, o si Manuel y Diego deciden botar lo registrado en Django. **Borra todo lo de la base clínica**, también la bitácora
+y la marca. No hay opción para saltarse la negativa: se vacía la base entera, a propósito y a la vista.
+
+1. **Cerrar las escrituras primero:** `RCE_SOLO_LECTURA=1` en el `.env` (Manuel) y reiniciar. Se comprueba que no quede
+   ningún proceso con el `.env` anterior, como en el paso 3 de «Encenderlo». Siguen cerradas hasta el paso 8, **por menos
+   de 24 horas**: el celular solo vuelve a pedir lo del último día, y un ajuste hecho en el PC antes no le llegaría al abrir.
+2. `rce_equipo_en_django` (solo lectura) dice la base y **todas** las razones por las que se niega. Se le muestra a Manuel:
+   - Limpiar un ensayo: la marca **no** tiene que estar. Si está, o si la lista trae hojas que el ensayo no tocó, **no se
+     sigue**: hay trabajo del equipo adentro.
+   - Repetir el corte tras una vuelta atrás, o botar lo registrado: la marca está siempre y es lo esperado. Lo que decide es
+     el resto de la lista: cada hoja y cada cola nombrada es trabajo del equipo, y tiene que salir en el paso 3.
+3. Que todo lo de Django ya esté en la planilla o se acepte perderlo, por escrito: «Volver atrás», pasos 1 a 4. El repuesto
+   vacío (`rce_bitacora_repuesto`) y el espejo apagado y sin cola.
+4. Respaldo nuevo de la base clínica (Paso 1 de «Despliegue»), **restaurado en una base de ensayo** y con `HUELLA IGUAL`
+   (`RESTAURAR.md`, «La base clínica»). Ese respaldo se guarda: es lo único que queda de lo que se va a borrar.
+5. **OK explícito de Manuel para esta acción**, con la base y la fecha del respaldo a la vista. Justo antes de borrar se repiten la
+   huella de la base y el paso 2: tienen que dar lo mismo que el respaldo y que la primera vez. La huella puede
+   diferir **solo** en `rce_audit_log` y `rce_movil_auditoria`: entrar y mirar deja líneas ahí. Si cambió cualquier otra
+   tabla, alguien escribió entre medio: se vuelve al paso 1. Recién entonces:
+
+   ```bash
+   ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py flush --database rce --noinput"
+   ```
+
+   Vacía las tablas de la base clínica y solo de ella, **también el registro de accesos** (quién vio datos con nombre o RUT): queda
+   solo en el respaldo. No toca las cuentas, los PIN ni TENS. En MariaDB usa `TRUNCATE`: necesita el permiso `DROP` y **no
+   se deshace**; si se corta a la mitad, quedan tablas vacías y otras no, y se repite el mismo comando. Este comando no se
+   corre en ningún otro momento. No se ha corrido en el hosting: antes se ensaya sobre la copia restaurada del paso 4, con
+   un usuario que tenga los mismos permisos.
+6. `rce_equipo_en_django` dice `rce_trasladar: permitido.` Termina con código 1 y `NO está puesta`: aquí es lo esperado.
+7. Se traslada y se comprueba (`rce_comprobar` limpio).
+8. Se vuelve a poner la marca y recién entonces se abren las escrituras («Encenderlo», pasos 6 y 7; si va
+   con espejo, antes los pasos 1 a 5 completos).
 
 ---
 
@@ -1359,7 +1479,7 @@ y apagado.** El orden importa: primero el servidor acepta entrar sin llave, desp
 
 ### Encenderlo
 
-Después de abrir las escrituras (paso 6 de «Encenderlo» del espejo) y **antes** de publicar `servidor.json`:
+Después de abrir las escrituras (paso 7 de «Encenderlo» del espejo) y **antes** de publicar `servidor.json`:
 
 1. `MOVIL_SIN_LLAVE=1` en el `.env` — Manuel — y reiniciar — agente: `ssh kaptus-hosting "touch ~/kaptus-app/tmp/restart.txt"`.
 2. Comprobar — agente. No manda ningún dato y tiene que decir `SESION_INVALIDA` (con el modo apagado dice `PUERTA_CERRADA`):

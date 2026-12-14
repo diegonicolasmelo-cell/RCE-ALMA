@@ -132,6 +132,7 @@ def test_fallo_de_audit_log_va_al_log_de_error_y_no_guarda(pedir, sesion, monkey
         return real(hoja, fila)
 
     monkeypatch.setattr(repo, "insertar", falla)
+    monkeypatch.setattr(auditoria.repuesto, "guardar", lambda *a: falla("AUDIT_LOG", {}))
     with caplog.at_level(logging.ERROR, logger="rce"):
         r = pedir("SET_BANNER", {"tab": "G", "valor": "azul"}, token=sesion)
     from rce.logica import config
@@ -144,17 +145,8 @@ def test_fallo_de_audit_log_va_al_log_de_error_y_no_guarda(pedir, sesion, monkey
 
 def test_fallo_de_audit_log_directo(monkeypatch, caplog):
     from datetime import datetime, timezone
-    monkeypatch.setattr(auditoria.repo, "insertar", lambda h, f: (_ for _ in ()).throw(ValueError("x")))
-    monkeypatch.setattr(auditoria.transaction, "atomic", lambda using=None: _Nada())
+    monkeypatch.setattr(auditoria.repuesto, "anotar", lambda *a: (_ for _ in ()).throw(ValueError("x")))
     with caplog.at_level(logging.ERROR, logger="rce"):
         with pytest.raises(indivisible.BitacoraFallo):
             auditoria.auditar(datetime(2026, 12, 10, tzinfo=timezone.utc), accion="WHOAMI")
     assert [r.levelname for r in caplog.records if "AUDIT_LOG_FALLO" in r.getMessage()] == ["ERROR"]
-
-
-class _Nada:
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False

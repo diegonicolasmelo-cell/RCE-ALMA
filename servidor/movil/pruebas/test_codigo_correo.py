@@ -20,6 +20,7 @@ from movil.models import CodigoCorreo, Credencial, Pase, Sesion
 from movil.pruebas.conftest import AHORA, KINE, KINE2, LLAVE_APP, LLAVE_ESTACION, auditoria, con_bases
 from rce.enrutador import ALIAS
 from rce.logica import repo
+from tens.formato import iso
 from tens.models import Intento
 from tens.pruebas.conftest import settings_produccion  # noqa: F401 — fixture
 
@@ -629,6 +630,52 @@ def test_los_errores_se_auditan_juntos_cada_quince_minutos(pedir, dotacion, ence
     assert sorted(auditoria()) == esperado
     # Juntarlos no borra el tope por origen.
     assert Intento.objects.filter(clave__startswith="mk:o:").count() == 43
+
+
+@con_bases
+def test_con_la_bitacora_en_el_repuesto_no_se_vuelven_a_anotar_cada_minuto(pedir, dotacion, encendido):
+    """Los errores se borran cuando su línea ya está escrita: la del repuesto también cuenta."""
+    from rce.api.pruebas.test_bitacora_junto_al_cambio import bitacora_rota
+    from rce.logica import repuesto
+    _usar(pedir, "12345678")
+    with bitacora_rota(con_repuesto=True):
+        for minuto in (16, 17, 18):
+            codigo.despachar(AHORA + timedelta(minutes=minuto))
+        assert len(repuesto.lineas("MOVIL_AUDITORIA")) == 1
+    repuesto.traspasar(AHORA)
+    codigo.despachar(AHORA + timedelta(minutes=19))
+    assert auditoria() == [(KINE, "codigo_fallido", "1 intentos")]
+
+
+@con_bases
+def test_otra_anotacion_en_el_repuesto_no_se_toma_por_la_de_los_errores(pedir, dotacion, encendido):
+    from rce.logica import repuesto
+    cuando = iso(AHORA)
+    repuesto.guardar("MOVIL_AUDITORIA", {"registradoEn": cuando, "usuario": KINE, "accion": "otra", "detalle": "1 intentos"}, AHORA)
+    assert codigo._errores_auditados(AHORA - timedelta(hours=1)) == set()
+    repuesto.guardar("MOVIL_AUDITORIA", {"registradoEn": cuando, "usuario": KINE, "accion": "codigo_fallido",
+                                         "detalle": "1 intentos"}, AHORA)
+    assert codigo._errores_auditados(AHORA - timedelta(hours=1)) == {(cuando, KINE, "1 intentos")}
+
+
+@con_bases
+@pytest.mark.parametrize("rota", ["rce_x_bitacora_repuesto", "rce_movil_auditoria"])
+def test_sin_poder_auditar_los_errores_los_codigos_salen_igual(pedir, dotacion, encendido, caplog, rota):
+    from django.db import OperationalError, connections
+
+    def sin_tabla(execute, sql, params, many, context):
+        if rota in sql:
+            raise OperationalError(1146, f"Table doesn't exist ({KINE})")
+        return execute(sql, params, many, context)
+
+    _usar(pedir, "12345678")
+    _pedir(pedir, ahora=AHORA + timedelta(minutes=16))
+    with connections["rce"].execute_wrapper(sin_tabla):
+        r = codigo.despachar(AHORA + timedelta(minutes=16))
+    assert r["enviados"] == 1 and len(encendido.enviados) == 1
+    assert "CODIGO_AUDITORIA" in caplog.text and "OperationalError" in caplog.text and KINE not in caplog.text
+    codigo.despachar(AHORA + timedelta(minutes=17))   # no se perdieron: entran al volver la tabla
+    assert (KINE, "codigo_fallido", "1 intentos") in auditoria()
 
 
 @con_bases

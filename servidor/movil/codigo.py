@@ -7,6 +7,7 @@ exige MOVIL_SIN_LLAVE). Es otra forma de probar que eres tú, junto al PIN tempo
   la clave y cierra todo lo abierto. Todo rechazo del código es CODIGO_INCORRECTO.
 El código nunca queda en claro: ni en la base, ni en el log, ni en la auditoría. Al log, solo conteos y tipos de error
 (la excepción de smtplib trae la dirección)."""
+import logging
 import re
 import secrets
 import smtplib
@@ -20,7 +21,7 @@ from django.db.models import F, Q
 
 from rce.enrutador import ALIAS
 from rce import esquema
-from rce.logica import js, repo
+from rce.logica import js, repo, repuesto
 from rce.logica.candado import Ocupado, bajo_candado
 from tens.formato import iso, largo_utf16, leer_iso
 from tens.models import Intento
@@ -28,6 +29,8 @@ from tens.servicio import acceso, limite
 
 from . import auditoria, correo as correos, dotacion, ingreso, llaves, pases
 from .models import CodigoCorreo, Credencial
+
+registro_log = logging.getLogger("movil")
 
 MINUTOS_VIGENCIA = 30
 MAX_INTENTOS = 5
@@ -158,7 +161,10 @@ def despachar(ahora: datetime) -> "dict | None":
     con un UPDATE condicional. Devuelve {enviados, fallidos, errores}: conteos y tipos de error, nada más."""
     if ALIAS not in settings.DATABASES:
         return None
-    _auditar_errores(ahora)   # también apagado: se apaga justo ante un ataque
+    try:
+        _auditar_errores(ahora)   # también apagado: se apaga justo ante un ataque
+    except Exception as e:  # noqa: BLE001 — quien espera su código no depende de la bitácora; se reintenta al otro minuto
+        registro_log.error("CODIGO_AUDITORIA: no se pudieron anotar los códigos errados (%s)", type(e).__name__)
     if not activo():
         return None
     purgar(ahora)
@@ -282,8 +288,9 @@ def _errores_auditados(desde: datetime) -> set:
     hoja = esquema.hoja("MOVIL_AUDITORIA")
     filtro = Q(**{hoja.columna("accion").atributo: "codigo_fallido",
                   hoja.columna("registradoEn").atributo + "__gte": desde})
-    return {(f["registradoEn"], f["usuario"], f["detalle"]) for _, f in repo.leer_columnas(
-        "MOVIL_AUDITORIA", ("registradoEn", "usuario", "detalle"), filtro=filtro)}
+    filas = [f for _, f in repo.leer_columnas("MOVIL_AUDITORIA", ("registradoEn", "usuario", "detalle"), filtro=filtro)]
+    filas += [f for f in repuesto.lineas("MOVIL_AUDITORIA") if f["accion"] == "codigo_fallido"]
+    return {(f["registradoEn"], f["usuario"], f["detalle"]) for f in filas}
 
 
 def purgar(ahora: datetime) -> None:

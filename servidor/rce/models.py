@@ -125,6 +125,15 @@ class CorridaTraslado(models.Model):
         db_table = "rce_x_corrida_traslado"
 
 
+class EquipoEnDjango(models.Model):
+    """La marca permanente del corte: «el equipo ya trabaja aquí» (una fila, id 1). Con ella no se vuelve a trasladar la
+    planilla encima (`rce/traslado/bloqueo.py`). La pone `rce_equipo_en_django --marcar`; ningún comando la quita."""
+    desde = models.DateTimeField()
+
+    class Meta:
+        db_table = "rce_x_equipo_en_django"
+
+
 class RegistroAcceso(models.Model):
     """Registro de accesos a datos con nombre o RUT (6.3): una fila por petición que los entrega, con quién, cuándo,
     desde dónde y qué episodios. La tabla nace en la etapa 2; las pantallas que la llenan llegan con el contrato."""
@@ -137,6 +146,22 @@ class RegistroAcceso(models.Model):
     class Meta:
         db_table = "rce_x_registro_acceso"
         indexes = [models.Index(fields=["en"], name="rce_acceso_en")]
+
+
+class BitacoraRepuesto(models.Model):
+    """El cuaderno de repuesto (`rce/logica/repuesto.py`): la línea de bitácora que su tabla no dejó escribir, en la misma
+    transacción del cambio. Simple a propósito: una llave automática y la línea entera cifrada en un texto. Vacía en lo
+    normal; `traspasada_a` es la llave de la fila que ya la copió, mientras se comprueba antes de borrarla de aquí; `intentos`,
+    cuántas veces no se dejó traspasar ella sola (las que fallan van al final)."""
+    destino = models.CharField(max_length=20)
+    creado = models.DateTimeField()
+    linea = models.TextField()
+    traspasada_a = models.BigIntegerField(null=True)
+    intentos = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        db_table = "rce_x_bitacora_repuesto"
+        ordering = ["id"]
 
 
 class PendienteRce(models.Model):

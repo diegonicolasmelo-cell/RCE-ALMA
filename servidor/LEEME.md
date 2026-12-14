@@ -281,6 +281,34 @@ DEBUG=true .venv/bin/python manage.py rce_trasladar /tmp/exportacion-inventada
 DEBUG=true .venv/bin/python manage.py rce_comprobar /tmp/exportacion-inventada
 ```
 
+### El traslado se niega si el equipo ya trabaja en Django (14-dic-2026)
+
+Decisión de Manuel: el traslado deja la base igual a la planilla, incluso borrando, así que después del corte no puede
+correr. Código: `rce/traslado/bloqueo.py`; pruebas: `rce/pruebas/test_bloqueo_traslado.py`. Se niega, sin cambiar nada, si:
+
+1. está la **marca del corte** (tabla `rce_x_equipo_en_django`, migración `rce.0011`, que solo la crea vacía). La pone
+   `rce_equipo_en_django --marcar` (GUION, «La marca del corte») y ningún comando la quita;
+2. el espejo está encendido o tiene cola;
+3. hay filas en una tabla que solo llena Django: la cola del celular, los egresos aplicados o el repuesto de la bitácora;
+4. **algo cambió después del último traslado.** Cada corrida guarda en `CorridaTraslado.resumen["rastro"]` una huella por
+   hoja de lo que cargó; agregar, corregir o borrar una fila la cambia. Sin una corrida con rastro, las hojas tienen que estar vacías.
+
+Lo comprueba `carga.trasladar`, no el comando: rige para todo el que la llame, dentro de la transacción de la carga y con el
+candado `movil` tomado, que es el de toda escritura. El ensayo corre en su propia base vacía y no se entera.
+`rce_equipo_en_django` muestra la base y todas las razones, no solo la primera. Si alguien entra a mirar justo durante la
+carga, la base puede elegir deshacerla: no queda nada a medias y el comando dice que se repita.
+
+No cuentan, para que se pueda repetir el traslado después de entrar a mirar y antes de abrir: `AUDIT_LOG`,
+`MOVIL_AUDITORIA`, el registro de accesos y el aviso «se publicó la versión…» que agrega solo el sistema al abrir la pantalla. Una
+repetición borra esas líneas de bitácora de Django, como hasta ahora. **Con las escrituras cerradas (`RCE_SOLO_LECTURA=1`) ninguna
+lectura cambia el rastro:** dos que sí escribían ya no lo hacen en esa ventana. GENERAR_REM responde el informe sin dejar la fila
+del mes en ESTADISTICAS_REM, y el celular no baja las correcciones del RCE (las pide al abrir, desde el mismo punto). Con las
+escrituras abiertas las dos escriben como siempre, y entonces sí cuentan. Un cambio clínico siempre toca otra hoja (la prueba recorre el catálogo entero).
+
+Límites: un cambio de clave o de PIN vive en la otra base y no se detecta solo (para eso está la marca). Una migración que
+reescriba `x_huella`, o cambiar `RCE_LLAVE_HUELLA_RUT`, hace que se niegue sin que nadie haya escrito: es el lado seguro. El
+caso excepcional no tiene `--forzar`: GUION, «Trasladar otra vez cuando ya hay datos de Django».
+
 ### Formato de la exportación (`rce-exportacion/1`)
 
 Una carpeta con `manifiesto.json` (`formato`, `generado_en`, `origen`, `hojas: {HOJA: {archivo, filas}}`), un
@@ -413,7 +441,8 @@ trabajador se niega a seguir si el id cambió con la misma cola.
    o el de la última escritura es `RCE_PLANILLA_ID`, si falta una de las dos variables, si el espejo nunca confirmó una
    escritura (nada ata la cola a un ensayo), si el destino cambió, o si la confirmación no es el final del id. Lo que
    **no** puede detectar: un corte hecho con la copia todavía puesta; de eso avisan `--estado` (código 3) y cada corrida.
-12. `rce_trasladar` se niega con el espejo encendido o con cola: cargar la planilla encima borraría lo no copiado.
+12. `rce_trasladar` se niega con el espejo encendido o con cola: cargar la planilla encima borraría lo no copiado. Es una de
+   las razones de «El traslado se niega si el equipo ya trabaja en Django».
 
 **Qué NO cubre** (lo repone quien dice el guion de vuelta atrás):
 - **Propiedades del script** (turnos asignados `ASIG_TURNO_*`, claves de coordinación, llaves, época y borrados del
@@ -991,10 +1020,10 @@ bitácora caída.
   `solo_lectura.MOVIL_LECTURAS`), así una acción nueva entra sola. Una respuesta `ok:false` deshace todo lo que la acción
   hubiera escrito; la línea `_RECHAZADO` se anota después, aparte.
 - **Qué ve la persona si falla:** en la pantalla, «No se pudo dejar registro de este cambio. No se guardó nada: vuelve a
-  intentarlo…» (INTERNO); en el celular, OCUPADO_REINTENTAR. **Mientras la bitácora no se pueda escribir, nadie puede
-  guardar**. `/salud` lo muestra (`bitacora: "falla"`, `ok: false`, 503) y vuelve sola a «ok» (`rce/logica/bitacora_estado.py`);
-  en el log, `AUDIT_LOG_FALLO`, `MOVIL_AUDITORIA_FALLO` y `BITACORA_FALLA`. Qué hacer: GUION, «Si `/salud` dice
-  `bitacora: falla`».
+  intentarlo…» (INTERNO); en el celular, OCUPADO_REINTENTAR. Desde el 14-dic-2026 eso pasa solo si tampoco se puede
+  escribir la bitácora de repuesto (sección siguiente): **sin ninguna de las dos, nadie puede guardar**. `/salud` lo
+  muestra (`bitacora: "falla"`, `ok: false`, 503) y vuelve sola a «ok» (`rce/logica/bitacora_estado.py`); en el log,
+  `AUDIT_LOG_FALLO`, `MOVIL_AUDITORIA_FALLO` y `BITACORA_FALLA`. Qué hacer: GUION, «Si `/salud` dice `bitacora: falla`».
 - **Candado:** la escritura toma `movil` al empezar (10 s; 20 s en el celular) y lo suelta al confirmar; los de adentro no
   lo vuelven a pedir. GENERAR_REM lo toma recién al escribir, después de calcular.
 - **Interbloqueo (MariaDB 1213):** se repite la acción completa hasta 3 veces; después, LOCK_TIMEOUT u
@@ -1015,6 +1044,49 @@ bitácora caída.
   lecturas historias, inventario y auditoriaLeer. Toda lectura que entrega nombre o RUT sigue exigiendo su fila en el
   registro de accesos: sin ella no sale nada.
 - **definirConCodigo** (apagado): como las demás claves, confirma su línea primero; sin ella el código sigue sirviendo.
+
+### Bitácora de repuesto (14-dic-2026)
+
+Decisión de Manuel (opción «C»): si la bitácora falla, el equipo sigue guardando y la anotación va a un cuaderno de
+repuesto. **La regla no cambia:** ningún cambio sin su anotación, en la misma transacción. Código: `rce/logica/repuesto.py`;
+tabla `rce_x_bitacora_repuesto` (migración `rce.0010`, solo la crea vacía). Pruebas: `rce/pruebas/test_repuesto.py` (también
+con las tablas quitadas de verdad) y `rce/api/pruebas/test_repuesto_catalogo.py` (el catálogo entero de la pantalla y del
+celular termina igual con la bitácora sana que con la rota, el repuesto y el traspaso).
+
+1. Se intenta la normal (`AUDIT_LOG`, `MOVIL_AUDITORIA` o el registro de accesos), en su punto de guardado.
+2. Si está dañada, la línea completa (autor, hora, paciente, acción) va al repuesto, cifrada entera.
+3. Si tampoco se puede, no se guarda nada y se avisa a la persona, como antes.
+4. `/salud` dice `bitacora: "repuesto"` con `ok: true`: se puede guardar. Si la normal ya anda y quedan líneas por devolver,
+   dice `"por_traspasar"`: una línea que espera no tapa una bitácora rota. El vigía manda un correo en cada cambio de estado.
+5. Al repararse la normal, las líneas vuelven solas: `kaptus_minuto` lo intenta cada minuto. A mano, `rce_bitacora_repuesto`.
+
+Decisiones de Claude, a la vista:
+- **Un candado ocupado (1205) o un interbloqueo (1213) no usan el repuesto:** siguen los reintentos de siempre.
+- **Automático y no un comando:** el cron del minuto ya está instalado; nadie tiene que acordarse. Copia en orden, en
+  lotes de 50 bajo el candado `movil`, con la marca (`traspasada_a`) en la misma transacción; después, en otra, relee lo
+  copiado y borra del repuesto solo lo que está igual. Cortarlo o repetirlo no duplica. Una línea que no entra no frena a
+  las demás: pasa al final de la fila (`intentos`), así que tampoco tapan a las nuevas si son muchas. Si la bitácora entera
+  sigue rota, esperan todas.
+- **El texto se limpia antes de anotar**, en la normal o en el repuesto: la app puede cortar un emoji por la mitad, la base
+  no lo acepta y esa línea quedaría atrapada en el repuesto. La mitad suelta queda como `�`. Un número que la base no admite
+  (`1e400`, uno de 400 cifras) o una lista en vez de un identificador se anotan como texto.
+- **Se cifra entera** (la normal cifra solo RESUMEN): en el repuesto nadie busca por columnas. Va en el volcado del
+  respaldo; su huella solo informa el conteo, porque las líneas entran y salen solas.
+- **También las líneas que no frenan nada** (entradas, rechazos, lecturas) usan el repuesto.
+- **Tres reglas leen o escribían la bitácora directo** y ahora cuentan el repuesto: el egreso deshecho
+  (`kaptus_lote._ultimo_desegreso`), los errores de código por correo y la copia de una evaluación anulada. Una prueba vigila
+  que no aparezca otra.
+- **`/salud` agrega `"sin_repuesto"`** (`ok: true`): hoy se guarda, pero el repuesto no está disponible. Mientras tanto
+  **los egresos del celular esperan en la cola**, sin perderse: para aceptarlos hay que saber si se deshicieron, y eso
+  también se lee del repuesto. Una línea del repuesto que no se puede descifrar los frena igual.
+- **Los códigos por correo salen aunque la bitácora no se pueda leer:** anotar los códigos errados quedó aislado
+  (`CODIGO_AUDITORIA` en el log) y se reintenta cada minuto, hasta por 24 horas: los intentos
+  más viejos se borran, y si en ese plazo no se repara, esos códigos errados quedan sin anotar (los cambios no: son otra cosa).
+
+Límites: es la misma base. No cubre una base caída, llena o en solo lectura, ni la falta de `RCE_LLAVE_IDENTIDAD`. Las
+líneas traspasadas quedan después de las que entraron por la normal entre medio, con su hora original. Mientras esperan,
+la pantalla de auditoría no las muestra. Si lo dañado es la lectura de `AUDIT_LOG`, los egresos del celular
+esperan en la cola (no se puede saber si se deshicieron).
 
 ### Quién y de qué paciente (13-dic-2026)
 
@@ -2084,7 +2156,7 @@ Con `RCE_SOLO_LECTURA=1`:
   definirPin, historias, inventario, entradaHuella, pautaListar, auditoriaLeer). Toda otra acción, también una nueva,
   responde OCUPADO_REINTENTAR (también errorCelular, como en Diego desde 8e73e64).
 - GET_BOOT no anota la «versión vista» del buzón.
-- Las lecturas solo escriben el registro de accesos, AUDIT_LOG (GENERAR_REM) y sesiones.
+- Las lecturas solo escriben el registro de accesos, la bitácora y sesiones. GENERAR_REM no deja la fila de ESTADISTICAS_REM.
 
 Pruebas: `rce/api/pruebas/test_solo_lectura.py` recorre las acciones portadas (95; las 4 retiradas de gases aparte) y comprueba que ninguna cambia la base
 clínica; `movil/pruebas/test_solo_lectura.py` hace lo mismo con las del celular. Las dos fallan si una acción de

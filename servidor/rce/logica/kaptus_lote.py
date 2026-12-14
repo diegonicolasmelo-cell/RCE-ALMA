@@ -38,7 +38,7 @@ from django.db.models import Q
 
 from rce.enrutador import ALIAS
 
-from . import autoria, candado, config, fechas, indivisible, js, repo
+from . import autoria, candado, config, fechas, indivisible, js, repo, repuesto
 from .equipos import eq_clave  # noqa: F401 — la única copia de _eqClave; se usa aquí y se reexporta
 
 registro_log = logging.getLogger("rce")
@@ -1026,9 +1026,10 @@ def _ultimo_desegreso(pid: str) -> str:
 
     Un egreso del celular con hora anterior (o del mismo minuto: no se distinguen) es de antes de deshacerlo, aunque
     venga con la hora corregida o el alta haya entrado por otra vía: se rechaza EGRESO_DESHECHO, sin dar el alta ni
-    confirmarla. Sale de AUDIT_LOG, que se escribe en la misma transacción que el desegreso."""
-    filas = repo.leer_columnas("AUDIT_LOG", ["TIMESTAMP"], filtro=Q(ACCION="DESEGRESO", PATIENT_ID=pid))
-    return max((t for t in (js.texto(c["TIMESTAMP"]) for _, c in filas) if _RE_TS.fullmatch(t[:16])), default="")
+    confirmarla. Sale de AUDIT_LOG, que se escribe en la misma transacción que el desegreso, y de su repuesto."""
+    filas = [c for _, c in repo.leer_columnas("AUDIT_LOG", ["TIMESTAMP"], filtro=Q(ACCION="DESEGRESO", PATIENT_ID=pid))]
+    filas += [c for c in repuesto.lineas("AUDIT_LOG") if c["ACCION"] == "DESEGRESO" and c["PATIENT_ID"] == pid]
+    return max((t for t in (js.texto(c["TIMESTAMP"]) for c in filas) if _RE_TS.fullmatch(t[:16])), default="")
 
 
 def _alta(a: dict, *, ahora) -> None:

@@ -652,7 +652,8 @@ muestra `pip show mysqlclient`.
 
 **Extraer (Paso 4), dependencias y migrar las dos bases van seguidos, sin pausa.** Entre medio, todo proceso que arranque
 corre el código nuevo sobre la base vieja: sin la `rce.0009`, todo `sincronizar` del celular responde error y no guarda nada (la app lo deja en su cola y lo
-reintenta); sin la `rce.0010`, tampoco entran los egresos del celular y `/salud` dice `"bitacora": "sin_repuesto"`. Si va a haber una pausa (p. ej. por el ensayo de la migración), antes de extraer se enciende `RCE_SOLO_LECTURA=1` en el `.env`
+reintenta); sin la `rce.0010`, tampoco entran los egresos del celular y `/salud` dice `"bitacora": "sin_repuesto"`;
+sin la `coordinacion.0004`, nadie puede entrar a Coordinación desde `/rce/` ni usarla. Si va a haber una pausa (p. ej. por el ensayo de la migración), antes de extraer se enciende `RCE_SOLO_LECTURA=1` en el `.env`
 (Manuel) y se reinicia, y se apaga después del Paso 6: así el celular recibe OCUPADO_REINTENTAR.
 
 ```bash
@@ -767,15 +768,12 @@ Salida esperada: `200 ` (sin redirección). Además, se pasan las «Comprobacion
 **Si el paquete lleva la pantalla del RCE:**
 
 ```bash
-curl -sS -o /dev/null -w '%{http_code}\n' https://$D/rce/
-```
-
-```bash
-curl -sS https://$D/rce/ | grep -oE 'name="rce-version" content="[^"]*"|id="rce-adaptador-cfg"|rceCoordCodigo' | sort -u
+P=$(curl -sS -w '\n%{http_code}' https://$D/rce/); printf '%s\n' "$P" | tail -n 1; printf '%s\n' "$P" | grep -oE 'name="rce-version" content="[^"]*"|id="rce-adaptador-cfg"|rceCoordCodigo' | sort -u | grep . || printf '%s\n' "$P" | head -n 5 | cut -c1-300
 ```
 
 Salida esperada: `200`; y tres líneas: la versión de Diego (hoy `7.32-rango-hospitalizacion`), `rce-adaptador-cfg` y
-`rceCoordCodigo`. Un `503` dice el motivo en el texto: «falta la copia congelada» (el paquete se armó sin `RCE_KINE_DIR`),
+`rceCoordCodigo`. Si la página no es la del RCE, en lugar de esas tres sale lo que respondió el servidor. Un `503` dice ahí el
+motivo: «falta la copia congelada» (el paquete se armó sin `RCE_KINE_DIR`),
 «la huella no calza» o «sin base clínica». Entrar con correo y PIN, y a Coordinación con el código de 6 dígitos, lo prueba
 una persona con su propia cuenta: el agente no escribe claves.
 
@@ -846,6 +844,10 @@ tabla y entran al regresar al código nuevo; mientras tanto no se ven, y un egre
 caso se revierte la `rce.0010` con líneas adentro: borraría la tabla.
 La `rce.0011` agrega la tabla `rce_x_equipo_en_django`: tampoco; pero el código anterior **no mira la marca**: con él puesto no se
 corre `rce_trasladar`. Revertir la `rce.0011` borra la marca: después del corte no se revierte.
+La `coordinacion.0004` (base `default`, la aplica el primer `migrate` del Paso 6) agrega a las sesiones de Coordinación la
+columna `persona`, que admite vacío: tampoco hace falta revertirla, pero el código anterior **no mira de quién es la sesión**.
+Al instalarla, las sesiones de Coordinación abiertas dejan de valer y hay que volver a entrar con clave y código. Para
+revertirla: `manage.py migrate coordinacion 0003`, antes de volver al código viejo; no pierde datos clínicos.
 
 **Base.** Se restaura **solo con el OK explícito de Manuel**, y antes se ensaya sobre una copia siguiendo
 `RESTAURAR.md` (opción A en el Mac, u opción B en una base `kaptus_ensayo` con un usuario propio). El

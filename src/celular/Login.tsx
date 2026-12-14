@@ -162,7 +162,7 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
     if (r.pase) await guardarPase(db, { correo: prof.correo, pase: r.pase, vence: r.paseVence ?? "" });
     // El servidor verifica la huella: se ofrece esa y no la de este equipo, que en Django no abre el turno.
     if (r.huella) {
-      const ofrecer = !pc && prof.correo !== renovar && (await conviene(db, prof.correo, api.destino(), r.huella).catch(() => false));
+      const ofrecer = (await conviene(db, prof.correo, api.destino(), r.huella, prof.correo === renovar).catch(() => false)) && !pc;
       if (!ofrecer) return abrirSesion(prof);
       setPin("");
       setOferta({ prof, clave });

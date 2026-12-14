@@ -13,14 +13,13 @@ import pytest
 from django.db import OperationalError, connection
 from django.test.utils import CaptureQueriesContext
 
-from movil import auditoria as anotador
 from movil import huella, ingreso, pases, puerta
 from movil.models import CodigoCorreo, Credencial, DesafioHuella, LlaveHuella, Pase, Sesion
 from movil.pruebas.autenticador import BE, BS, ORIGEN, RP, UP, UV, Telefono
 from movil.pruebas.conftest import AHORA, KINE, KINE2, auditoria, con_bases
-from movil.pruebas.test_clave_cambiada_al_entrar import _en_hilo, con_candados, con_hilos
-from rce.enrutador import ALIAS
-from rce.logica import repo
+from movil.pruebas.test_clave_cambiada_al_entrar import _en_hilo, _pase_que_falla, con_candados, con_hilos
+from rce.api.pruebas.test_bitacora_junto_al_cambio import bitacora_rota
+from rce.logica import repo, repuesto
 from tens.models import Intento
 
 CLAVE, NUEVA = "clave-inventada-1", "clave-inventada-2"
@@ -426,15 +425,35 @@ def test_los_desafios_vencidos_se_borran(encendida):
 
 # --- Auditoría -------------------------------------------------------------------------------------------------------
 
+def _en_repuesto():
+    return [(d["usuario"], d["accion"], d["detalle"]) for d in repuesto.lineas("MOVIL_AUDITORIA")]
+
+
 @con_bases
-def test_sin_linea_de_auditoria_la_huella_no_abre_y_la_clave_si(telefono, monkeypatch):
-    monkeypatch.setattr(anotador.repo, "insertar", lambda *a: (_ for _ in ()).throw(RuntimeError("caída")))
-    assert con_huella(telefono) == OCUPADO
-    assert not Sesion.objects.exists() and LlaveHuella.objects.get().ultimo_uso is None
-    s = entrar()["sesion"]
-    assert activar(Telefono(), sesion=s) == OCUPADO and LlaveHuella.objects.count() == 1
-    assert llamar("quitarHuella", sesion=s, id=LlaveHuella.objects.get().pk) == OCUPADO
-    assert LlaveHuella.objects.count() == 1 and Sesion.objects.count() == 1
+def test_con_la_bitacora_danada_la_huella_abre_y_su_linea_queda_en_el_repuesto(telefono):
+    antes = auditoria()
+    with bitacora_rota(con_repuesto=True):
+        r = con_huella(telefono)
+        assert r["ok"] and ingreso.sesion_vigente(r["sesion"], AHORA) == KINE
+        assert activar(Telefono(), sesion=r["sesion"])["ok"]
+        perdida = LlaveHuella.objects.order_by("id").first().pk
+        assert llamar("quitarHuella", sesion=r["sesion"], id=perdida)["ok"]
+        assert con_huella(telefono) == NO_RECONOCIDA
+    assert auditoria() == antes
+    assert _en_repuesto() == [(KINE, "login_huella", "servidor"), (KINE, "huella_activada", "iPhone"),
+                              (KINE, "huella_quitada", "iPhone")]
+
+
+@con_bases
+def test_sin_bitacora_ni_repuesto_la_huella_no_abre_y_la_clave_si(telefono):
+    with bitacora_rota():
+        assert con_huella(telefono) == OCUPADO
+        assert not Sesion.objects.exists() and LlaveHuella.objects.get().ultimo_uso is None
+        s = entrar()["sesion"]
+        assert activar(Telefono(), sesion=s) == OCUPADO and LlaveHuella.objects.count() == 1
+        assert llamar("quitarHuella", sesion=s, id=LlaveHuella.objects.get().pk) == OCUPADO
+        assert LlaveHuella.objects.count() == 1 and Sesion.objects.count() == 1
+    assert _en_repuesto() == []
 
 
 @con_bases
@@ -469,6 +488,54 @@ def test_quitar_corta_lo_demas_y_solo_lo_propio(encendida):
     assert pases.correo_de(perdido["pase"], AHORA) is None and pases.correo_de(r["pase"], AHORA) == COORD
     assert Pase.objects.count() == 1
     assert (COORD, "huella_quitada", "iPhone") in auditoria()
+
+
+def _coordinacion_con_huella():
+    t = Telefono()
+    assert activar(t, COORD)["ok"]
+    Sesion.objects.all().delete()
+    return t
+
+
+@con_hilos
+def test_si_el_pase_deshizo_todo_la_huella_no_dice_ok(encendida, monkeypatch):
+    """Solo quien recibe pase: si la conexión se corta en ese INSERT, la base deshace la sesión sin avisar."""
+    t = _coordinacion_con_huella()
+    antes = auditoria()
+    _pase_que_falla(monkeypatch, ValueError("inventado"), 99, deshace=True)
+    assert con_huella(t) == OCUPADO
+    assert not Sesion.objects.exists() and LlaveHuella.objects.get().ultimo_uso is None and auditoria() == antes
+
+
+@con_hilos
+def test_si_el_pase_deshizo_todo_quitar_no_dice_ok(encendida, monkeypatch):
+    t = _coordinacion_con_huella()
+    perdido, s = con_huella(t)["sesion"], entrar(COORD)["sesion"]
+    antes = auditoria()
+    _pase_que_falla(monkeypatch, ValueError("inventado"), 99, deshace=True)
+    assert llamar("quitarHuella", sesion=s, id=LlaveHuella.objects.get().pk) == OCUPADO
+    assert LlaveHuella.objects.count() == 1 and ingreso.sesion_vigente(perdido, AHORA) == COORD and auditoria() == antes
+
+
+@con_bases
+def test_quitar_vuelve_a_mirar_la_sesion_con_la_fila_tomada(encendida, monkeypatch):
+    """El teléfono perdido pide «Quitar» y, justo antes de tomar la fila, la dueña cambia la clave y entra de nuevo: no
+    recibe un pase nuevo ni le cierra la sesión."""
+    _coordinacion_con_huella()
+    vieja, pk = entrar(COORD)["sesion"], LlaveHuella.objects.get().pk
+    original, nueva = huella._bloquear, []
+
+    def bloquear(correo):
+        if not nueva:
+            assert ingreso.definir_pin({"correo": COORD, "pinActual": CLAVE, "pinNuevo": NUEVA}, AHORA) == {"ok": True}
+            nueva.append(entrar(COORD, NUEVA))
+        return original(correo)
+
+    monkeypatch.setattr(huella, "_bloquear", bloquear)
+    assert llamar("quitarHuella", sesion=vieja, id=pk) == {"ok": False, "error": "SESION_INVALIDA"}
+    assert ingreso.sesion_vigente(nueva[0]["sesion"], AHORA) == COORD
+    assert pases.correo_de(nueva[0]["pase"], AHORA) == COORD
+    assert LlaveHuella.objects.count() == 1 and "huella_quitada" not in [x[1] for x in auditoria()]
 
 
 @con_bases

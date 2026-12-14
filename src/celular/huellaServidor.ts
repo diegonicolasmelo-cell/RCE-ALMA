@@ -93,10 +93,13 @@ export async function ofertaPospuesta(db: BaseLocal, correo: string, ahora = Dat
   return typeof desde === "number" && ahora >= desde && ahora - desde < DIAS_OFERTA * 86_400_000;
 }
 
-/** Tras entrar con la contraseña: ¿se ofrece activarla en este teléfono? No si ya es de alguien (una persona por teléfono). */
-export async function conviene(db: BaseLocal, correo: string, destino: string | null, s: HuellasDelServidor): Promise<boolean> {
+/**
+ * Tras entrar con la contraseña: ¿se ofrece activarla en este teléfono? No si ya es de alguien (una persona por teléfono) ni al
+ * renovar el turno con la app abierta; pero también ahí se olvida la llave que el servidor ya no reconoce.
+ */
+export async function conviene(db: BaseLocal, correo: string, destino: string | null, s: HuellasDelServidor, renovando = false): Promise<boolean> {
   const h = await conciliar(db, correo, destino, s);
-  return h === null && !(await ofertaPospuesta(db, correo)) && (await telefonoSirve(s.rpId));
+  return h === null && !renovando && !(await ofertaPospuesta(db, correo)) && (await telefonoSirve(s.rpId));
 }
 
 // ---------------------------------------------------------------------------

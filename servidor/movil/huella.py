@@ -7,7 +7,8 @@ MOVIL_SIN_LLAVE). Es otra forma de abrir la sesión del turno: la clave siempre 
   por cualquier vía y aunque la función esté apagada, las llaves de esa persona dejan de valer solas.
 - Entrar no pide el correo y toda negativa es HUELLA_NO_RECONOCIDA: nada dice si alguien es de la unidad. Al log no va nada;
   a la auditoría, solo el motivo, y solo si la llave es conocida.
-- El desafío dura 5 minutos y se gasta ANTES de verificar. Sin su línea de auditoría no hay sesión, ni llave nueva ni borrada.
+- El desafío dura 5 minutos y se gasta ANTES de verificar. Sin su línea de auditoría (en la bitácora
+  o, si está dañada, en la de repuesto) no hay sesión, ni llave nueva ni borrada.
 - El teléfono confirma que lo desbloqueó alguien registrado EN ESE teléfono, no quién: por eso es solo para teléfonos propios.
 
 `fido2` se importa recién al verificar: el código se puede desplegar sin ella mientras esto siga apagado."""
@@ -207,6 +208,15 @@ def _bloquear(correo: str) -> "Credencial | None":
     return Credencial.objects.select_for_update().filter(correo=correo).first()
 
 
+def _con_pase(r: dict, ficha: "dict | None", ahora: datetime) -> None:
+    """Agrega el pase a quien le corresponde. Si falla, se sigue sin pase; pero si ese fallo se llevó la transacción entera,
+    nada de lo hecho va a quedar: se dice, y antes de anotarlo."""
+    if ficha is not None and pases.recibe_pase(ficha):
+        r.update(pases.emitir(ficha, ahora))
+        if transaction.get_rollback():
+            raise OperationalError(ingreso._INTERBLOQUEO, "deadlock")
+
+
 # ---------------------------------------------------------------------------
 # Activar (con sesión; la puerta ya la revisó)
 # ---------------------------------------------------------------------------
@@ -335,8 +345,7 @@ def _abrir(llave: LlaveHuella, contador: int, ahora: datetime) -> "dict | str":
     LlaveHuella.objects.filter(pk=hoy.pk).update(contador=contador, ultimo_uso=ahora)
     token, vence = ingreso.abrir_sesion(correo, ahora)
     r = {"ok": True, "correo": correo, "sesion": token, "vence": iso(vence)}
-    if pases.recibe_pase(ficha):
-        r.update(pases.emitir(ficha, ahora))
+    _con_pase(r, ficha, ahora)
     auditoria.registrar(ahora, correo, "login_huella", "servidor", obligatoria=True)   # al final: sin línea, nada
     return r
 
@@ -365,6 +374,9 @@ def quitar(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
 
     def borrar() -> dict:
         _bloquear(correo)
+        # Mientras se esperaba la fila pudo cambiar la clave, y con eso cerrarse esta sesión: ya no manda sobre las demás.
+        if ingreso.sesion_vigente(cuerpo["sesion"], ahora) != correo:
+            return acceso.error("SESION_INVALIDA")
         llave = LlaveHuella.objects.filter(pk=pk, correo=correo).first()
         if llave is None:
             return acceso.error("HUELLA_NO_EXISTE")
@@ -372,8 +384,7 @@ def quitar(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
         Sesion.objects.filter(correo=correo).exclude(huella=acceso.sha256(cuerpo["sesion"])).delete()
         pases.revocar(correo)
         r = {"ok": True, "llaves": _lista(correo)}
-        if ficha is not None and pases.recibe_pase(ficha):
-            r.update(pases.emitir(ficha, ahora))
+        _con_pase(r, ficha, ahora)
         auditoria.registrar(ahora, correo, "huella_quitada", llave.equipo, obligatoria=True)
         return r
 

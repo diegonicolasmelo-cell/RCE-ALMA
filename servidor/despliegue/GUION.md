@@ -1595,7 +1595,9 @@ servidor»). **Está construido y apagado.** Cada paso necesita el OK de Manuel.
 4. Efecto — Manuel y otras una o dos personas, cada una en su teléfono: `docs/probar-huella.md`.
 5. El interruptor es para todos: no hay lista de personas. Encendido, a cualquiera que entre desde un teléfono con lector se le
    ofrece. Para un piloto de 2 o 3, encenderlo cuando solo ellas usen `/app/`.
-6. Mirar `huella_activada`, `login_huella` (detalle «servidor») y `huella_rechazada` en la Auditoría.
+6. Mirar `huella_activada`, `login_huella` (detalle «servidor») y `huella_rechazada` en la Auditoría. Si `/salud` dice
+   `bitacora: repuesto`, la huella sigue abriendo y esas líneas aparecen cuando vuelvan a su lugar. Si fallan las dos
+   bitácoras, la huella responde que el servidor está ocupado y se entra con la contraseña.
 
 **Apagar:** `MOVIL_HUELLA=` vacío — Manuel — y reiniciar. Todos entran con su contraseña, sin perder nada. Si se vuelve a encender,
 las huellas siguen, salvo las de quien haya cambiado la clave. La migración se puede dejar; para deshacerla, con el

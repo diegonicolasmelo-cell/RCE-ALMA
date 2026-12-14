@@ -49,6 +49,15 @@ describe("huella del servidor: dónde se ofrece", () => {
     expect([nombreEquipo(IPHONE), nombreEquipo(ANDROID)]).toEqual(["iPhone", "Teléfono Android"]);
   });
 
+  it("al renovar no se ofrece, pero se olvida la llave que el servidor ya no reconoce", async () => {
+    navegador({});
+    await db.meta.put({ clave: CLAVE_HUELLA_SERVIDOR, valor: guardada });
+    expect(await conviene(db, YO, DJANGO, lista(ID), true)).toBe(false);
+    expect(await leerHuellaServidor(db)).toEqual(guardada);
+    expect(await conviene(db, YO, DJANGO, lista(), true)).toBe(false);
+    expect(await leerHuellaServidor(db)).toBeNull();
+  });
+
   it("no en otro dominio, sin lector, si ya es de alguien o si dijo «Ahora no» hace menos de 30 días", async () => {
     navegador({});
     expect(await conviene(db, YO, DJANGO, lista())).toBe(true);

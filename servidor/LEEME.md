@@ -2501,11 +2501,14 @@ tablas `movil.LlaveHuella` y `movil.DesafioHuella` (base default, migración `00
 - **Entrar** no pide el correo, y toda negativa es la misma. El desafío dura 5 minutos y se gasta antes de verificar. Con la fila
   de la clave tomada se vuelve a mirar todo: clave, llave, contador y dotación. No mira ni levanta el bloqueo por claves erradas.
 - **Origen exacto y verificación de la persona obligatoria.** No sirve un subdominio, otro puerto ni la página dentro de otra.
-- **Auditoría estricta:** sin su línea no se entra con huella, ni se activa, ni se quita (`OCUPADO_REINTENTAR`); queda la clave.
+- **Auditoría estricta:** sin su línea no se entra con huella, ni se activa, ni se quita. Si la bitácora normal está dañada, la
+  línea va a la de repuesto y todo sigue igual; solo si fallan las dos responde `OCUPADO_REINTENTAR`, y queda la clave.
   Líneas: `login_huella` con detalle «servidor» (vacío es la huella que mira solo el teléfono), `huella_activada`,
   `huella_quitada` y `huella_rechazada` con el motivo (solo si la llave es conocida). Son dos bases: si el proceso muere
   entre una y otra puede quedar la línea sin el cambio, nunca al revés.
-- **Quitar** borra la llave, cierra las demás sesiones de esa persona y todos sus pases (duran 90 días).
+- **Quitar** borra la llave, cierra las demás sesiones de esa persona y todos sus pases (duran 90 días). La sesión que lo pide
+  se vuelve a mirar con la fila tomada: si la clave cambió mientras tanto, no hace nada (`SESION_INVALIDA`).
+- **Nunca «ok» sin haber guardado:** si al crear el pase la base deshizo todo, se reintenta o responde `OCUPADO_REINTENTAR`.
 - **Topes** por origen, aparte de los de la clave: 600 pedidos y 300 fallos en 15 minutos.
 - **Cambio de dominio:** las llaves quedan atadas al dominio de `MOVIL_HUELLA_ORIGEN`. Si cambia, las antiguas no valen: cada
   persona entra con su clave y la activa otra vez. No sirve en la página de GitHub.

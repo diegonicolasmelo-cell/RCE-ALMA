@@ -586,6 +586,15 @@ describe("lo de un episodio sin vínculo no llega a otro paciente del RCE (13-di
     expect(await s.sync.subirAntesDelAlta(s.ep.id)).toBeNull();
     expect(s.items).toMatchObject([{ id: "c-a", pid: "pid-suyo-0001" }]);
   });
+  it("quien entra en el teléfono sin anotar nada no deja marca: no frena el alta de otro", async () => {
+    const f = servidorFalso(); f.estado.rce = "entregado"; f.api.correoSesion = () => A;
+    const db = nuevaDb();
+    await db.episodios.put(unEpisodio({ id: "ep-duda", cama: "UCI-04" }));
+    await db.controles.put(unControl({ id: "c-b", episodioId: "ep-duda", rutAutor: B }));
+    await new Sincronizador(db, f.api).rellenarRce();
+    expect(await marcas(db)).toEqual([]);
+    expect(f.paraRce).toEqual([]);
+  });
   it("un alta sin vínculo que se deshace conserva la marca", async () => {
     const s = await conRetenido();
     await s.db.episodios.update(s.ep.id, { activo: false });

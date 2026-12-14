@@ -540,18 +540,19 @@ export class Sincronizador {
     await guardarMeta(this.db, CLAVE_RELLENO_INTENTO, this.ahora());
     const items: ItemParaRce[] = [];
     for (const ep of (await this.db.episodios.toArray()).filter((e) => e.activo)) {
-      if (pidRceDe(ep)) items.push(...(await this.rellenoDe(ep, correo)));
-      else await guardarMeta(this.db, claveRetenido(correo, ep.id), 0);
+      const suyos = await this.rellenoDe(ep, correo);
+      if (pidRceDe(ep)) items.push(...suyos);
+      // Solo si registro algo: una marca de quien no anoto nada frenaria el alta esperandola.
+      else if (suyos.length > 0) await guardarMeta(this.db, claveRetenido(correo, ep.id), 0);
     }
     if (!(await this.mandarRelleno(items))) return 0;
     await guardarMeta(this.db, hecho, this.ahora());
     return items.length;
   }
 
-  /** Todo lo registrado de un episodio, como relleno para el RCE. Sin vínculo, nada (CLAVE_RETENIDO_RCE). Con sesión, lo de esa persona. */
+  /** Todo lo registrado de un episodio, como relleno para el RCE. Sin vínculo van sin `pid`: son para contar, no para mandar (CLAVE_RETENIDO_RCE). Con sesión, lo de esa persona. */
   private async rellenoDe(ep: Episodio, correo: string | null): Promise<ItemParaRce[]> {
     const pid = pidRceDe(ep);
-    if (!pid) return [];
     const evs = await this.db.eventos.where("episodioId").equals(ep.id).toArray();
     const items: ItemParaRce[] = [];
     const agregar = (it: ItemParaRce | null): void => {

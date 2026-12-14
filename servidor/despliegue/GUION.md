@@ -812,7 +812,11 @@ Manuel. Si no hay OK, se informa el estado exacto y se espera. En la base clíni
 agrega la tabla `rce_x_egreso_aplicado`: el código anterior funciona con ella puesta, así que no hace falta revertirla.
 La `rce.0009` agrega dos columnas que admiten vacío a `rce_x_pendiente_rce` (quién subió lo que espera): tampoco.
 La `rce.0010` agrega la tabla `rce_x_bitacora_repuesto`: tampoco; pero el código anterior no la lee, así que **antes** de
-volver a él se vacía con `manage.py rce_bitacora_repuesto --traspasar` (debe decir `Repuesto vacío`).
+volver a él se vacía con `manage.py rce_bitacora_repuesto --traspasar` (debe decir `Repuesto vacío`). Si no se vacía porque
+la bitácora normal está rota, **no se vuelve al código anterior**: con él nadie podría guardar. Primero se repara la normal.
+Si quedan líneas con la normal sana (`por_traspasar`), se puede volver con el OK de Manuel: no se pierden, siguen en la
+tabla y entran al regresar al código nuevo; mientras tanto no se ven, y un egreso deshecho que esté ahí no cuenta. En ningún
+caso se revierte la `rce.0010` con líneas adentro: borraría la tabla.
 
 **Base.** Se restaura **solo con el OK explícito de Manuel**, y antes se ensaya sobre una copia siguiendo
 `RESTAURAR.md` (opción A en el Mac, u opción B en una base `kaptus_ensayo` con un usuario propio). El
@@ -1028,10 +1032,10 @@ Mientras no se instale, ni la caída ni el repuesto le avisan a nadie. El cronta
 
 ---
 
-## Si `/salud` dice `bitacora: repuesto` o `sin_repuesto`
+## Si `/salud` dice `bitacora: repuesto`, `por_traspasar` o `sin_repuesto`
 
 **`repuesto`: el equipo puede seguir guardando.** La bitácora normal no se deja escribir y las anotaciones van a la de
-repuesto (LEEME, «Bitácora de repuesto»), o la normal ya anda y quedan líneas por devolver. `ok` sigue en `true`.
+repuesto (LEEME, «Bitácora de repuesto»). `ok` sigue en `true`.
 
 1. Qué hay y desde cuándo (solo lectura):
 
@@ -1042,14 +1046,20 @@ ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python m
 2. Reparar la normal ese mismo día: la causa se busca como en el paso 1 y 2 de «`bitacora: falla`» (en el log, la marca
    es `BITACORA_REPUESTO` o `BITACORA_PRUEBA`). Si la causa también alcanza al repuesto, nadie podrá guardar.
 3. No hay que traspasar a mano: `kaptus_minuto` lo hace cada minuto y deja en `~/kaptus-data/cron.log` cuántas líneas
-   volvieron. En dos o tres minutos `/salud` vuelve a `ok`. Si no, se corre lo del punto 1 con `--traspasar`:
-   - `sin traspasar`: la normal sigue sin aceptar esas líneas.
-   - `que no calzan`: lo copiado no quedó igual a lo anotado. La línea sigue en el repuesto y no se copia otra vez. Se avisa a Manuel.
+   volvieron. `/salud` pasa a `por_traspasar` y en dos o tres minutos a `ok`.
 
-   **Nunca se borra ni se vacía la tabla del repuesto a mano:** es la única anotación de esos cambios.
+**`por_traspasar`: la normal ya anda y quedan anotaciones por devolver.** Se puede guardar y no hay nada roto. Si en una hora
+sigue igual, hay líneas que la normal no acepta. Se corre lo del punto 1 con `--traspasar`:
+- `sin traspasar`: la normal no acepta esas líneas. El motivo (solo el tipo de error) está en el log, en `una línea de … no
+  se pudo traspasar`. Con `ErrorDeIdentidad`, cambió la llave: se repone `RCE_LLAVE_IDENTIDAD` (la carga
+  Manuel), y mientras tanto los egresos del celular esperan en la cola. Con otro tipo, se corrige en el código y se
+  despliega: las líneas entran solas al minuto siguiente. No frenan a las nuevas ni tapan otra falla.
+- `que no calzan`: lo copiado no quedó igual a lo anotado. La línea sigue en el repuesto y no se copia otra vez. Se avisa a Manuel.
 
-**`sin_repuesto`:** la normal anda y la de repuesto no. Se puede guardar, pero sin red. Lo más probable es que falte la
-migración `rce.0010` (Paso 6).
+**Nunca se borra ni se vacía la tabla del repuesto a mano:** es la única anotación de esos cambios.
+
+**`sin_repuesto`:** la normal anda y la de repuesto no. Se puede guardar, pero sin red. Los egresos hechos en el celular
+esperan en la cola, sin perderse, hasta que vuelva. Lo más probable es que falte la migración `rce.0010` (Paso 6).
 
 ## Si `/salud` dice `bitacora: falla`
 

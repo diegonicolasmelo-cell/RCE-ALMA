@@ -1,6 +1,7 @@
 """¿Se puede escribir la bitácora? Lo muestra GET /salud:
 - «ok»: la normal y la de repuesto se pueden escribir, y no hay nada en el repuesto.
-- «repuesto»: se puede guardar, pero con la de repuesto (`rce.logica.repuesto`), o quedan líneas suyas por traspasar.
+- «repuesto»: la normal está rota; se puede guardar, pero con la de repuesto (`rce.logica.repuesto`).
+- «por_traspasar»: las dos andan y quedan líneas en el repuesto. Lo normal es que dure un par de minutos.
 - «sin_repuesto»: la normal anda y la de repuesto no: hoy se guarda; si la normal falla, no se podrá.
 - «falla»: no se puede escribir ninguna de las dos: nadie puede guardar (`rce.logica.indivisible`).
 
@@ -64,7 +65,7 @@ def _probar(ahora: datetime) -> str:
 
 
 def estado(ahora: datetime) -> "str | None":
-    """«ok», «repuesto», «sin_repuesto», «falla», o None sin base clínica."""
+    """«ok», «repuesto», «por_traspasar», «sin_repuesto», «falla», o None sin base clínica."""
     if not hay_base():
         return None
     antes, t = cache.get(_ULTIMO) or {}, _reloj()

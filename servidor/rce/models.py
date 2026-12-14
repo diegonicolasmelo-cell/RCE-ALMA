@@ -142,11 +142,13 @@ class RegistroAcceso(models.Model):
 class BitacoraRepuesto(models.Model):
     """El cuaderno de repuesto (`rce/logica/repuesto.py`): la línea de bitácora que su tabla no dejó escribir, en la misma
     transacción del cambio. Simple a propósito: una llave automática y la línea entera cifrada en un texto. Vacía en lo
-    normal; `traspasada_a` es la llave de la fila que ya la copió, mientras se comprueba antes de borrarla de aquí."""
+    normal; `traspasada_a` es la llave de la fila que ya la copió, mientras se comprueba antes de borrarla de aquí; `intentos`,
+    cuántas veces no se dejó traspasar ella sola (las que fallan van al final)."""
     destino = models.CharField(max_length=20)
     creado = models.DateTimeField()
     linea = models.TextField()
     traspasada_a = models.BigIntegerField(null=True)
+    intentos = models.PositiveIntegerField(default=0)
 
     class Meta:
         db_table = "rce_x_bitacora_repuesto"

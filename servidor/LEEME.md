@@ -1020,7 +1020,8 @@ celular termina igual con la bitácora sana que con la rota, el repuesto y el tr
 1. Se intenta la normal (`AUDIT_LOG`, `MOVIL_AUDITORIA` o el registro de accesos), en su punto de guardado.
 2. Si está dañada, la línea completa (autor, hora, paciente, acción) va al repuesto, cifrada entera.
 3. Si tampoco se puede, no se guarda nada y se avisa a la persona, como antes.
-4. `/salud` dice `bitacora: "repuesto"` con `ok: true`: se puede guardar. El vigía manda un correo al entrar y otro al salir.
+4. `/salud` dice `bitacora: "repuesto"` con `ok: true`: se puede guardar. Si la normal ya anda y quedan líneas por devolver,
+   dice `"por_traspasar"`: una línea que espera no tapa una bitácora rota. El vigía manda un correo en cada cambio de estado.
 5. Al repararse la normal, las líneas vuelven solas: `kaptus_minuto` lo intenta cada minuto. A mano, `rce_bitacora_repuesto`.
 
 Decisiones de Claude, a la vista:
@@ -1028,14 +1029,21 @@ Decisiones de Claude, a la vista:
 - **Automático y no un comando:** el cron del minuto ya está instalado; nadie tiene que acordarse. Copia en orden, en
   lotes de 50 bajo el candado `movil`, con la marca (`traspasada_a`) en la misma transacción; después, en otra, relee lo
   copiado y borra del repuesto solo lo que está igual. Cortarlo o repetirlo no duplica. Una línea que no entra no frena a
-  las demás; si la bitácora entera sigue rota, esperan todas.
+  las demás: pasa al final de la fila (`intentos`), así que tampoco tapan a las nuevas si son muchas. Si la bitácora entera
+  sigue rota, esperan todas.
+- **El texto se limpia antes de anotar**, en la normal o en el repuesto: la app puede cortar un emoji por la mitad, la base
+  no lo acepta y esa línea quedaría atrapada en el repuesto. La mitad suelta queda como `�`.
 - **Se cifra entera** (la normal cifra solo RESUMEN): en el repuesto nadie busca por columnas. Va en el volcado del
   respaldo; su huella solo informa el conteo, porque las líneas entran y salen solas.
 - **También las líneas que no frenan nada** (entradas, rechazos, lecturas) usan el repuesto.
 - **Tres reglas leen o escribían la bitácora directo** y ahora cuentan el repuesto: el egreso deshecho
   (`kaptus_lote._ultimo_desegreso`), los errores de código por correo y la copia de una evaluación anulada. Una prueba vigila
   que no aparezca otra.
-- **`/salud` agrega `"sin_repuesto"`** (`ok: true`): hoy se guarda, pero el repuesto no está disponible.
+- **`/salud` agrega `"sin_repuesto"`** (`ok: true`): hoy se guarda, pero el repuesto no está disponible. Mientras tanto
+  **los egresos del celular esperan en la cola**, sin perderse: para aceptarlos hay que saber si se deshicieron, y eso
+  también se lee del repuesto. Una línea del repuesto que no se puede descifrar los frena igual.
+- **Los códigos por correo salen aunque la bitácora no se pueda leer:** anotar los códigos errados quedó aislado
+  (`CODIGO_AUDITORIA` en el log) y se reintenta al minuto siguiente.
 
 Límites: es la misma base. No cubre una base caída, llena o en solo lectura, ni la falta de `RCE_LLAVE_IDENTIDAD`. Las
 líneas traspasadas quedan después de las que entraron por la normal entre medio, con su hora original. Mientras esperan,

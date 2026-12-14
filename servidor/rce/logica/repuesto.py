@@ -9,9 +9,12 @@ en un cuaderno simple de la misma base y el cambio se guarda igual. La regla no 
 - Un candado ocupado o un interbloqueo no es una bitácora dañada: sube tal cual, sin tocar el repuesto.
 - La línea completa (autor, hora, paciente, acción) va cifrada en una sola columna de texto: la tabla no repite las
   columnas, los índices ni la numeración de la normal, que es por donde esa puede fallar.
+- Antes de intentar nada, la línea se limpia (`sin_sustitutos`): lo que el repuesto acepta, la normal también tiene que
+  poder aceptarlo. Si no, quedaría atrapada: la app puede mandar un emoji partido y la normal no lo admite.
 - `traspasar(ahora)`: lo corre solo `kaptus_minuto`, cada minuto, y a mano `rce_bitacora_repuesto`. Copia las líneas a su
   bitácora en orden y, en otra transacción, las borra del repuesto solo si al leerlas de vuelta son iguales. La copia y su
   marca (`traspasada_a`) se confirman juntas: repetirlo o cortarlo a la mitad no duplica ni pierde.
+  La línea que no entra o no calza pasa al final de la fila (`intentos`): por muchas que sean, no tapan a las nuevas.
 
 Lo que falla queda en el log sin datos: el destino y el tipo de error."""
 import json
@@ -21,11 +24,12 @@ from datetime import datetime
 from typing import Callable
 
 from django.db import OperationalError, transaction
+from django.db.models import F
 
 from rce import identidad
 from rce.enrutador import ALIAS
 from rce.models import BitacoraRepuesto, RegistroAcceso
-from tens.formato import iso
+from tens.formato import iso, sin_sustitutos
 from tens.servicio.acceso import base_ocupada
 
 registro_log = logging.getLogger("rce")
@@ -93,12 +97,13 @@ def es_choque(e: Exception) -> bool:
 # --- Anotar ------------------------------------------------------------------------------------------------------------
 
 def guardar(destino: str, datos: dict, ahora: datetime) -> None:
-    """La línea en el repuesto. JSON en ASCII: un emoji partido, que la tabla normal no admite, aquí no estorba."""
+    """La línea en el repuesto. Llega ya limpia desde `anotar`."""
     with transaction.atomic(using=ALIAS):
         _tabla().create(destino=destino, creado=ahora, linea=identidad.cifrar(json.dumps(datos)))
 
 
 def anotar(destino: str, datos: dict, ahora: datetime) -> None:
+    datos = sin_sustitutos(datos)
     try:
         with transaction.atomic(using=ALIAS):
             DESTINOS[destino].escribir(datos)
@@ -140,8 +145,9 @@ def _destino_sano(destino: str, ahora: datetime) -> bool:
 
 
 def probar(ahora: datetime) -> str:
-    """«ok», «repuesto» (se guarda en el repuesto, o quedan líneas suyas por traspasar), «sin_repuesto» (la normal anda
-    y el repuesto no) o «falla» (ninguno de los dos: nadie puede guardar). Escribe de verdad y lo deshace siempre."""
+    """«ok», «repuesto» (la normal está rota: se guarda en el repuesto), «por_traspasar» (las dos andan y quedan líneas
+    por devolver), «sin_repuesto» (la normal anda y el repuesto no) o «falla» (ninguna de las dos: nadie puede guardar).
+    «repuesto» manda sobre «por_traspasar»: una línea que espera no puede tapar una bitácora rota. Escribe de verdad y lo deshace siempre."""
     with transaction.atomic(using=ALIAS):
         normal = all([_destino_sano(d, ahora) for d in DESTINOS])
         esperan = []
@@ -151,7 +157,7 @@ def probar(ahora: datetime) -> str:
         return "repuesto" if repuesto else "falla"
     if not repuesto:
         return "sin_repuesto"
-    return "repuesto" if esperan[0] else "ok"
+    return "por_traspasar" if esperan[0] else "ok"
 
 
 # --- Traspasar ------------------------------------------------------------------------------------------------------------
@@ -177,32 +183,47 @@ def frase(r: dict) -> str:
 
 
 def _por_lotes(un_lote: Callable):
-    """Corre `un_lote(desde)` -> (último id visto, resultado), cada uno en su transacción con el candado, y entrega cada
-    resultado recién cuando quedó confirmado. Termina cuando un lote no encuentra líneas (None)."""
+    """Corre `un_lote(vistas)` -> (ids que miró, resultado), cada uno en su transacción con el candado, y entrega cada
+    resultado recién cuando quedó confirmado. `vistas` son los de los lotes anteriores: en una corrida ninguna línea se
+    mira dos veces. Termina cuando un lote no encuentra líneas (None)."""
     from . import indivisible
-    desde = 0
+    vistas = set()
     for _ in range(LOTES_POR_CORRIDA):
-        hecho = indivisible.todo_o_nada(lambda desde=desde: un_lote(desde), espera_s=ESPERA_CANDADO_S)
+        hecho = indivisible.todo_o_nada(lambda: un_lote(vistas), espera_s=ESPERA_CANDADO_S)
         if hecho is None:
             return
-        desde, resultado = hecho
+        ids, resultado = hecho
+        vistas.update(ids)
         yield resultado
+
+
+def _siguientes(tabla, vistas: set) -> list:
+    """El próximo lote: primero las que nunca fallaron, en el orden en que se anotaron."""
+    return list(tabla.exclude(pk__in=vistas).order_by("intentos", "pk")[:LOTE])
+
+
+def _al_final(pks: list) -> None:
+    if pks:
+        _tabla().filter(pk__in=pks).update(intentos=F("intentos") + 1)
 
 
 def _copiar(ahora: datetime) -> int:
     """Copia a su bitácora las líneas sin marca, en orden. Devuelve cuántas siguen sin traspasar."""
     rotos = set()
 
-    def lote(desde: int):
-        lineas = list(_tabla().filter(pk__gt=desde, traspasada_a=None).exclude(destino__in=rotos)
-                      .order_by("pk")[:LOTE])
+    def lote(vistas: set):
+        lineas = _siguientes(_tabla().filter(traspasada_a=None).exclude(destino__in=rotos), vistas)
+        malas = []
         for linea in lineas:
             if linea.destino in rotos or _copiar_una(linea):
                 continue
             # ¿Es esta línea o es la bitácora entera? Si es la bitácora, las demás esperan: conservan su orden.
             if linea.destino not in DESTINOS or not _sano_sin_dejar_rastro(linea.destino, ahora):
                 rotos.add(linea.destino)
-        return (lineas[-1].pk, None) if lineas else None
+            else:
+                malas.append(linea.pk)
+        _al_final(malas)
+        return ([x.pk for x in lineas], None) if lineas else None
 
     for _ in _por_lotes(lote):
         pass
@@ -236,11 +257,13 @@ def _sano_sin_dejar_rastro(destino: str, ahora: datetime) -> bool:
 
 def _comprobar_y_borrar() -> tuple:
     """Borra del repuesto las líneas que, ya confirmadas en su bitácora, se leen iguales. (borradas, las que no calzan)."""
-    def lote(desde: int):
-        lineas = list(_tabla().filter(pk__gt=desde).exclude(traspasada_a=None).order_by("pk")[:LOTE])
+    def lote(vistas: set):
+        lineas = _siguientes(_tabla().exclude(traspasada_a=None), vistas)
+        ids = [x.pk for x in lineas]
         bien = [x.pk for x in lineas if _calza(x)]
         _tabla().filter(pk__in=bien).delete()
-        return (lineas[-1].pk, (len(bien), len(lineas) - len(bien))) if lineas else None
+        _al_final([pk for pk in ids if pk not in bien])
+        return (ids, (len(bien), len(lineas) - len(bien))) if lineas else None
 
     lotes = list(_por_lotes(lote))
     return sum(b for b, _ in lotes), sum(m for _, m in lotes)

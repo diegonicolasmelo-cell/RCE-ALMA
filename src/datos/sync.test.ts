@@ -535,4 +535,86 @@ describe("lo de un episodio sin vínculo no llega a otro paciente del RCE (13-di
     await sync.ciclo();
     expect(paraRce).toEqual([]);
   });
+
+  type Item = { id: string; evento?: string; pid?: string; autor?: string };
+  const A = "a@inventado.test", B = "b@inventado.test";
+  async function conRetenido(correo: string | null = null) {
+    const f = servidorFalso();
+    f.estado.rce = "entregado";
+    const sesion = { correo };
+    f.api.correoSesion = () => sesion.correo;
+    const reloj = { t: Date.now() };
+    const db = nuevaDb();
+    const sync = new Sincronizador(db, f.api, () => reloj.t);
+    const repo = new Repositorio(db, sync, () => new Date(reloj.t));
+    const ep = unEpisodio({ id: "ep-duda", cama: "UCI-04" });
+    await repo.guardarEpisodio(ep);
+    await repo.guardarControl(unControl({ id: "c-a", episodioId: ep.id, rutAutor: A, registradoEn: new Date(reloj.t - 60_000).toISOString() }));
+    await sync.empujar();
+    expect(f.paraRce).toEqual([]);
+    const vincular = async (id = ep.id): Promise<void> => repo.guardarEpisodio({ ...(await db.episodios.get(id))!, pidRce: "pid-suyo-0001" });
+    return { ...f, sesion, reloj, db, sync, repo, ep, vincular, items: f.paraRce as Item[] };
+  }
+  const marcas = (db: ReturnType<typeof nuevaDb>) => db.meta.where("clave").startsWith("rceRetenido:").primaryKeys();
+
+  it("vincular y dar el alta enseguida: lo retenido sale antes que el egreso; sin RCE, el alta espera", async () => {
+    const s = await conRetenido();
+    await s.vincular();
+    s.estado.rce = "apagado";
+    expect(await s.sync.subirAntesDelAlta(s.ep.id)).toBe("SIN_CONEXION");
+    s.estado.rce = "entregado"; s.items.length = 0;
+    expect(await s.sync.subirAntesDelAlta(s.ep.id)).toBeNull();
+    expect(s.items.map((i) => i.id)).toEqual(["c-a"]);
+    expect(await marcas(s.db)).toEqual([]);
+  });
+  it("también cuando el alta sale por la cola", async () => {
+    const s = await conRetenido();
+    await s.vincular();
+    s.reloj.t += 1000;
+    await s.repo.darAlta(s.ep.id, "ALTA", "Medicina", { pid: "pid-suyo-0001", autor: A });
+    await s.sync.altaPorLaCola(s.ep.id);
+    for (let i = 0; i < 3; i++) await s.sync.empujar({ forzar: true });
+    expect(s.items.map((i) => i.evento ?? i.id)).toEqual(["c-a", "EGRESO"]);
+  });
+  it("lo retenido de otra persona en este teléfono frena el alta y sale cuando ella vuelve", async () => {
+    const s = await conRetenido(A);
+    s.sesion.correo = B;
+    await s.vincular();
+    await s.db.cola.clear();   // las fichas no son de nadie: aquí solo importa lo retenido
+    expect(await s.sync.subirAntesDelAlta(s.ep.id)).toBe("FALTAN_REGISTROS");
+    s.sesion.correo = A;
+    expect(await s.sync.subirAntesDelAlta(s.ep.id)).toBeNull();
+    expect(s.items).toMatchObject([{ id: "c-a", pid: "pid-suyo-0001" }]);
+  });
+  it("un alta sin vínculo que se deshace conserva la marca", async () => {
+    const s = await conRetenido();
+    await s.db.episodios.update(s.ep.id, { activo: false });
+    await s.sync.mandarRetenido();
+    expect(await marcas(s.db)).toHaveLength(1);
+    await s.vincular();
+    await s.sync.mandarRetenido();
+    expect(s.items.map((i) => i.id)).toEqual(["c-a"]);
+  });
+  it("una marca de antes de las sesiones: cada persona manda lo suyo", async () => {
+    const s = await conRetenido();
+    await s.db.controles.put(unControl({ id: "c-b", episodioId: s.ep.id, rutAutor: B }));
+    await s.vincular();
+    s.sesion.correo = A;
+    await s.sync.mandarRetenido();
+    expect(s.items.map((i) => i.id)).toEqual(["c-a"]);
+    expect(await marcas(s.db)).toEqual([`rceRetenido:${B}:ep-duda`]);
+    s.sesion.correo = B;
+    await s.sync.mandarRetenido();
+    expect(s.items.map((i) => i.id)).toEqual(["c-a", "c-b"]);
+  });
+  it("si Coordinación une las estadías, la marca pasa a la que queda", async () => {
+    const s = await conRetenido();
+    await s.repo.guardarEpisodio(unEpisodio({ id: "ep-queda", cama: "UCI-04", pidRce: "pid-suyo-0001" }));
+    const leer = s.api.leer.bind(s.api);
+    s.api.leer = async (d) => { const r = await leer(d); return r.ok ? { ...r, datos: { ...r.datos, reasignados: [{ de: "ep-duda", a: "ep-queda" }] } } : r; };
+    await s.sync.traer();
+    expect(await marcas(s.db)).toEqual(["rceRetenido::ep-queda"]);
+    await s.sync.mandarRetenido();
+    expect(s.items).toMatchObject([{ id: "c-a", pid: "pid-suyo-0001" }]);
+  });
 });

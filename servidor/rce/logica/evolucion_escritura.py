@@ -457,7 +457,7 @@ def identidad_de_otra_cama(datos, cama, id_cama) -> str:
     se lo salta si el cliente manda ES_INGRESO; aquí no, porque con la cama ocupada ES_INGRESO no cuenta (el flag lo
     pone la pantalla y apagaba el freno de un formulario mezclado)."""
     nom, rut = _norm_nombre(datos.get("PAC_NOMBRE")), _rut_n(datos.get("PAC_RUT"))
-    if re.fullmatch(r"n\.?\s*n\.?|(sin nombre|desconocid[oa])\b.*", nom):
+    if re.fullmatch(r"n\.?\s*n\.?\s*[0-9]*|(sin nombre|desconocid[oa])\b.*", nom):
         nom = ""   # dos NN no son un formulario mezclado: no puede frenar la evolución (13-dic-2026)
     if not cama or not es_verdadero(cama.get("OCUPADA")):
         return ""

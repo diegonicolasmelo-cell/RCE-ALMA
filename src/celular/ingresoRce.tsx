@@ -71,6 +71,9 @@ async function puedeUnirPorHora(api: Servicios["api"], cama: number, conRut: boo
   return c && conRut && r.pacientes?.find((p) => p.cama === cama)?.rut ? "no" : "si";
 }
 
+/** Lo retenido va como historia (sync.ts, SIN_RELLENO): no cambia la vía, los filtros ni los equipos de la cama del RCE. */
+const REVISA_EN_EL_PC = "revisa en el PC la vía aérea, los filtros y los equipos.";
+
 /** Episodios con un envío en curso: el reintento no manda encima el mismo ingreso. */
 const enViaje = new Set<string>();
 
@@ -104,7 +107,7 @@ export async function enviarIngresoRce({ api, repo, db }: Pick<Servicios, "api" 
       if (actual && actual.pidRce !== r.pid) await repo.guardarEpisodio({ ...actual, pidRce: r.pid });
     }
     const base = r.estado === "ingresado" ? "Ingresado también en el RCE. En el PC, toca 🔄 (o recarga la página) para verlo." : r.estado === "completado" ? "Identificación completada en el RCE." : "El RCE ya tenía esos datos.";
-    return { ok: true, texto: [base, ...r.avisos].join(" ") };
+    return { ok: true, texto: [base, ...r.avisos, ...(!pid && r.estado !== "ingresado" ? [`Queda vinculada: ${REVISA_EN_EL_PC}`] : [])].join(" ") };
   } finally { if (ep) enViaje.delete(ep.id); }
 }
 
@@ -294,7 +297,7 @@ export function PreguntaMismo({ ep, ingresoRce: recibido, conRut = false, onVinc
         <button type="button" className="btn sm primary" onClick={() => void (async () => {
           const actual = await db.episodios.get(ep.id);
           if (actual && ingresoRce.pid) await repo.guardarEpisodio({ ...actual, pidRce: ingresoRce.pid });
-          avisar(`${nombreCama(ep.cama)}: vinculada con el RCE.`);
+          avisar(`${nombreCama(ep.cama)}: vinculada con el RCE. Lo anotado aquí se manda ahora; ${REVISA_EN_EL_PC}`);
           if (ingresoRce.pid) onVinculada?.(ingresoRce.pid);
         })()}>Sí, es el mismo</button>
         <button type="button" className="btn sm" onClick={() => responder(true)}>No</button>

@@ -188,7 +188,7 @@ def test_dos_pacientes_en_la_misma_cama_al_mismo_minuto_no_se_unen():
 def test_mismo_codigo_escrito_distinto_es_el_mismo(cod):
     sembrar()
     nn()
-    r = ka.ingreso({"cama": 6, "ts": "2026-06-20 08:00", "pidVisto": "libre", "codHospital": cod, "rut": RUT},
+    r = ka.ingreso({"cama": 6, "ts": "2026-07-01 09:00", "pidVisto": "libre", "codHospital": cod, "rut": RUT},
                    ahora=AHORA)
     assert r["estado"] == "completado" and r["pid"] == "pid-inventado-00nn"   # el NN que después recibe su RUT
     assert camas.rut_normal(cama(6)["RUT"]) == "21555666-2" and cama(6)["COD_HOSPITAL"] == "CP-4821"
@@ -247,7 +247,9 @@ def test_un_ingreso_nn_no_hereda_el_rut_que_quedo_en_una_cama_libre():
 
 @con_base
 @pytest.mark.parametrize("de_la_cama, que_llega", [("NN 7", "nn7"), ("Cama 6", "cama 6"), ("CP-1.1", "CP-11"), ("7", "7"),
-                                                    ("CP-1.123", "CP-11.23"), ("NN 2026", "nn 2026")])
+                                                    ("CP-1.123", "CP-11.23"), ("NN 2026", "nn 2026"),
+                                                    ("13-12-2026", "13/12/2026"), ("Extranjero 2026", "extranjero 2026"),
+                                                    ("S/N 2026", "s/n 2026"), ("HAB 312", "hab 312")])
 def test_un_codigo_debil_o_parecido_no_une(de_la_cama, que_llega):
     sembrar()
     nn(cod=de_la_cama)
@@ -317,3 +319,26 @@ def test_formas_de_escribir():
     assert camas.rut_identifica("21.555.666–2") and camas.rut_normal("21.555.666–2") == "21555666-2"
     assert camas.rut_para_comparar("01234567-4") == camas.rut_para_comparar("1.234.567-4")
     assert not camas.codigo_identifica("Pasaporte venezolano 4821")   # se guardan 20 letras: quedaría sin números
+
+
+@con_base
+def test_el_mismo_codigo_no_une_si_el_nombre_o_la_fecha_dicen_que_es_otro():
+    sembrar()
+    nn(NOMBRE="Real Uno Inventado")
+    base = {"cama": 6, "pidVisto": "libre", "codHospital": "CP-4821", "rut": RUT}
+    antes = cama(6)
+    assert ka.ingreso({**base, "ts": "2026-07-01 09:00", "nombre": "Real Dos Inventado"}, ahora=AHORA)["error"] == OTRO
+    assert ka.ingreso({**base, "ts": "2026-06-01 09:00"}, ahora=AHORA)["error"] == OTRO
+    assert cama(6) == antes
+    # Con el paciente a la vista, o sin nada que lo contradiga, sí.
+    assert ka.ingreso({**base, "ts": "2026-07-01 09:00", "nombre": "NN"}, ahora=AHORA)["estado"] == "completado"
+
+
+@con_base
+def test_un_formulario_viejo_no_deshace_el_rut_que_corrigio_el_lapiz():
+    sembrar()
+    assert ident(3, P3, rut=RUT)["ok"]
+    assert "20111222" not in cama(3)["CORRECCIONES_JSON"] and "21555666" not in cama(3)["CORRECCIONES_JSON"]
+    assert evo(3, PATIENT_ID=P3, PAC_NOMBRE="Paciente Ficticio Tres", PAC_RUT="20111222-2")["ok"]
+    assert camas.rut_normal(cama(3)["RUT"]) == "21555666-2"
+    assert ident(3, P3, rut="15.999.888–6")["ok"] and cama(3)["RUT"] == "15.999.888-6"   # el lápiz sí lo vuelve a corregir

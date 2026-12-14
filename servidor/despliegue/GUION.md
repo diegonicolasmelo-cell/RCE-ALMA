@@ -1512,7 +1512,9 @@ crudo (el paciente queda en el celular y no en el RCE hasta completarlo).
    ```bash
    cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py shell -c "from rce.logica import camas, config, repo; print([c['ID_CAMA'] for c in repo.leer('CAMAS_ESTADO') if config.es_verdadero(c.get('OCUPADA')) and not camas.rut_identifica(c.get('RUT'))])"
    ```
-3. **Después del corte:** ingresar en una cama de prueba a un paciente inventado sin RUT (se rechaza), con un código (entra
+3. **Camas de prueba vacías:** nadie entra dos veces; un paciente que quedó en una cama de prueba con su RUT no se podrá
+   ingresar en la suya (`RCE_YA_HOSPITALIZADO`).
+4. **Después del corte:** ingresar en una cama de prueba a un paciente inventado sin RUT (se rechaza), con un código (entra
    y dice «Falta RUT») y completarle un RUT inventado (el aviso se va).
 
 ## Solo en dispositivo real

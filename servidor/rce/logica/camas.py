@@ -237,13 +237,14 @@ def codigo_normal(cod) -> str:
     return re.sub(r"[\s.\-]", "", t)
 
 
-_NO_ES_CODIGO = re.compile(r"(NN|CAMA|SALA|BOX|UCI|UTI|UPC)")
+_NO_ES_CODIGO = re.compile(r"NN|S/?N[0-9]|SIN|CAMA|SALA|BOX|HAB|PIEZA|UCI|UTI|UPC"
+                           r"|[^0-9]*(19|20)[0-9]{2}$|[^0-9]*[0-9]{1,4}[_/][0-9]{1,2}[_/][0-9]{1,4}$")
 
 
 def codigo_compara(cod) -> str:
     """El código normalizado si alcanza para decir que dos pacientes son el mismo o son otro; si no, "". Más exigente que
     `codigo_identifica` (que basta para ingresar): con «NN 7» o «Cama 6» dos pacientes seguidos quedaban unidos. Pide
-    tres cifras o más y que no sea «NN», la cama o la sala con un número."""
+    tres cifras o más y que no sea «NN», la cama o la sala con un número, ni una fecha o un año («Extranjero 2026»)."""
     t = codigo_normal(cod)
     return t if len(re.sub("[^0-9]", "", t)) >= 3 and codigo_identifica(t) and not _NO_ES_CODIGO.match(t) else ""
 
@@ -283,8 +284,8 @@ def hospitalizado_en_otra_cama(rut, cod, id_cama) -> str:
 def ya_hospitalizado(rut, cod, id_cama) -> "dict | None":
     """El rechazo de un ingreso de quien ya ocupa otra cama, o None."""
     otra = hospitalizado_en_otra_cama(rut, cod, id_cama)
-    return err(f"Ese paciente ya está hospitalizado en la cama {otra} (mismo RUT o código): si cambió de cama, muévelo; si "
-               "es otro, revisa el RUT. No se ingresó.", VALIDACION) if otra else None
+    return err(f"Ese paciente ya está hospitalizado en la cama {otra} (mismo RUT o código). Si cambió de cama, muévelo; si "
+               "esa estadía ya terminó, dale el alta allá; si es otro, revisa el RUT. No se ingresó.", VALIDACION) if otra else None
 
 
 def vaciado_de_identificacion(cama: dict, rut, cod) -> "dict | None":
@@ -1046,7 +1047,7 @@ def guardar_identificacion(datos: dict, ctx: "dict | None" = None, *, ahora) -> 
             return distinto
         nombre = js.recortar(s(datos.get("nombre")))[:80]
         # Sin la clave `rut` no se toca (como `codHospital`); vacío es querer borrarlo.
-        rut = js.recortar(s(datos["rut"] if "rut" in datos else cama["RUT"]))
+        rut = _GUIONES.sub("-", js.recortar(s(datos["rut"] if "rut" in datos else cama["RUT"])))
         edad = js.recortar(js.texto(datos["edad"]) if datos.get("edad") is not None else "")
         sexo = js.recortar(s(datos.get("sexo")))
         diag = js.recortar(s(datos.get("diagnostico")))[:200]
@@ -1071,6 +1072,12 @@ def guardar_identificacion(datos: dict, ctx: "dict | None" = None, *, ahora) -> 
             cambios["EDAD"] = int(edad)
         if sexo:
             cambios["SEXO"] = sexo
+        if rut_identifica(cama["RUT"]) and rut_para_comparar(rut) != rut_para_comparar(cama["RUT"]):
+            # Un RUT corregido aquí tampoco lo deshace una evolución abierta antes (como los que corrige Coordinación).
+            # La marca no lleva los RUT: esta columna no va cifrada.
+            from . import coordinacion
+            cambios["CORRECCIONES_JSON"] = js.stringify(coordinacion.correcciones(cama) + [
+                {"c": "RUT", "a": "", "n": "", "f": js.o((ctx or {}).get("firma"), ""), "ts": fechas.ts(ahora)}])
         repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, cambios)
         return ok({
             "idCama": id_cama, "nombre": nombre, "rut": rut,

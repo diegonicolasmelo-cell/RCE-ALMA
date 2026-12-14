@@ -409,6 +409,13 @@ def _nombre_provisorio(nombre) -> bool:
     return not js.recortar(s(nombre)) or js.texto(nombre).startswith(KAPTUS_SIN_NOMBRE)
 
 
+def _nombres_distintos(a, b) -> bool:
+    """¿Dos nombres de verdad, y no son el mismo? Uno provisorio o «NN» no dice nada."""
+    def real(x):
+        return "" if _nombre_provisorio(x) or re.fullmatch(r"(?i)\s*n\.?\s*n\.?\s*[0-9]*\s*", js.texto(x)) else equipos.eq_clave(x)
+    return bool(real(a)) and bool(real(b)) and real(a) != real(b)
+
+
 def _momento(ts: str) -> "datetime | None":
     """new Date('yyyy-MM-ddTHH:mm:00'): hora local del proyecto (America/Santiago)."""
     try:
@@ -484,7 +491,7 @@ def ingreso(cuerpo, *, ahora) -> dict:
     if rut and camas.rut_identifica(cama["RUT"]):
         por_id = "mismo" if camas.rut_para_comparar(rut) == camas.rut_para_comparar(cama["RUT"]) else "otro"
     elif camas.codigo_compara(cod_k) and camas.codigo_compara(cama["COD_HOSPITAL"]):
-        por_id = "mismo" if camas.codigo_compara(cod_k) == camas.codigo_compara(cama["COD_HOSPITAL"]) else "otro_codigo"
+        por_id = "mismo_codigo" if camas.codigo_compara(cod_k) == camas.codigo_compara(cama["COD_HOSPITAL"]) else "otro_codigo"
     # Diferencia con Diego (revisión del PR #112): allá un RUT que calza gana aunque el pid sea de otro. Aquí, si el
     # celular dice a quién tenía a la vista (`pid` o `pidVisto`) y no es el de la cama, se rechaza: el RUT pudo venir
     # precargado. Con la cama vista libre no hay contradicción: ese RUT lo escribió el kine y sí identifica.
@@ -493,8 +500,11 @@ def ingreso(cuerpo, *, ahora) -> dict:
     # Un mismo NN puede tener código de paciente y, además, número de ficha: si el celular ya lo tenía a la vista, otro
     # código solo se avisa (el de la cama no se pisa). Otro RUT, en cambio, siempre es otra persona.
     avisos = []
+    a_la_vista = bool(s(cama["PATIENT_ID"])) and s(cama["PATIENT_ID"]) in (pid_c, visto)
+    if por_id == "mismo_codigo":   # menos seguro que un RUT: no basta si lo demás dice que es otro
+        por_id = "mismo" if a_la_vista or not (lejos or _nombres_distintos(nombre, cama["NOMBRE"])) else "otro"
     if por_id == "otro_codigo":
-        if s(cama["PATIENT_ID"]) and s(cama["PATIENT_ID"]) in (pid_c, visto):
+        if a_la_vista:
             por_id = ""
             avisos.append(f"El RCE ya tiene otro código o ficha en la cama {n}: si es un error, corrígelo en el RCE.")
         else:

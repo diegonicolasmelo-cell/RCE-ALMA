@@ -697,7 +697,7 @@ de `paridad/movil/diferencias.json` citan estos números.
 30. guardarHistoria exige el `pid` del paciente que el celular tenía a la vista (sin él, SIN_VINCULO) y lo compara con
     el de la cama (OTRO_PACIENTE_EN_CAMA); ingresoRce en una cama ocupada, sin `pid` ni un RUT (o, si a alguno le
     falta, un código de paciente o número de ficha) que calce, exige en `pidVisto` al paciente de la cama: la hora de
-    ingreso ya no une, ni siquiera al minuto (41). Un `pid` o `pidVisto` de otro paciente se rechaza aunque el RUT calce. Diego guarda por número de cama,
+    ingreso ya no une, ni siquiera al minuto. Un `pid` o `pidVisto` de otro paciente se rechaza aunque el RUT calce. Diego guarda por número de cama,
     completa con la hora a menos de 36 h, deja que el RUT mande sobre el pid y descarta los dos campos nuevos.
 31. Con MOVIL_SIN_LLAVE=1 (ingreso sin enlace, apagado por defecto) una petición sin llave se atiende como la app:
     login y definirPin van sin sesión y todo lo demás (POST y GET, con o sin llave) la exige con las reglas de
@@ -737,25 +737,31 @@ de `paridad/movil/diferencias.json` citan estos números.
    respalda la sesión y como `declarado:<correo>` si solo lo dice el teléfono; si quien sube no es quien firma, se
    nombran los dos. Es una línea por paciente y autor en cada lote, con tipos, conteos e ids, y a lo más 30 por lote.
    `rce_perdido` ya no copia los registros enteros, solo lo que los ubica. Las columnas son las de Diego.
-41. **RUT obligatorio** mientras el paciente esté hospitalizado (Manuel, 13-dic-2026; en Diego es opcional). Una regla para
-    todas las puertas, en `rce/logica/camas.py` (`rut_identifica`, `falta_identificacion`, `vaciado_de_identificacion`):
-    - ingresar (ingresoRce, INGRESAR_PACIENTE y GUARDAR_EVOLUCION con ES_INGRESO, que es la que usa la pantalla) exige un
-      RUT válido o, en NN, un código de paciente o número de ficha con algún número: «NN» no distingue a nadie. Si no,
-      FALTA_IDENTIFICACION (RCE_FALTA_IDENTIFICACION en el celular);
-    - GUARDAR_IDENTIFICACION y COORD_CORREGIR corrigen el RUT, no lo vacían; a un NN no se le quita el código hasta que
-      tenga RUT. Un RUT antiguo inválido sí se puede quitar. Sin la clave `rut`, GUARDAR_IDENTIFICACION no lo toca;
-    - una evolución se guarda siempre: un RUT o un código que no identifican no pisan al que la cama tiene. Un ingreso no
-      hereda el RUT ni el código que hayan quedado en una cama libre;
-    - el censo del celular trae `faltaRut: true` si al paciente le falta un RUT válido, sin mandar el RUT; la pantalla del
-      PC marca «Falta RUT» en la tarjeta (`adaptador.js`, 7).
-    - para decir que dos pacientes son el mismo (o son otro), el código tiene que ser fuerte (`codigo_compara`): tres cifras o
-      más, sin ser «NN», la cama o la sala con un número. «NN 7» sirve para ingresar, no para unir. Si el celular ya tenía
-      a la vista al paciente de la cama, un código distinto solo se avisa: un NN puede tener código y ficha;
-    - no se ingresa a quien ya ocupa otra cama, por RUT o código fuerte (`ya_hospitalizado`; RCE_YA_HOSPITALIZADO);
-    - una evolución no pisa el RUT que corrigió Coordinación, y dos pacientes llamados «NN» no la frenan.
-    Pruebas: `rce/pruebas/test_rut_obligatorio.py`. Sin migración. **Residuo:** por la puerta del celular, un control o un
-    traslado SIN `pid` sigue yendo a quien ocupe esa cama, como en Diego; la app ya no los manda así (`src/datos/sync.ts`),
-    pero una versión anterior sí.
+41. El RUT es obligatorio mientras el paciente esté hospitalizado: ingresoRce en una cama libre sin RUT ni, en NN, un
+    código de paciente o número de ficha (con algún número) responde RCE_FALTA_IDENTIFICACION, y leerHistorias dice en
+    cada cama del censo si le falta (`faltaRut`), sin mandar el RUT. En Diego el RUT es opcional.
+
+### RUT obligatorio (diferencia 41)
+
+Rige mientras el paciente esté hospitalizado (Manuel, 13-dic-2026; en Diego es opcional). Una regla para
+todas las puertas, en `rce/logica/camas.py` (`rut_identifica`, `falta_identificacion`, `vaciado_de_identificacion`):
+- ingresar (ingresoRce, INGRESAR_PACIENTE y GUARDAR_EVOLUCION con ES_INGRESO, que es la que usa la pantalla) exige un
+  RUT válido o, en NN, un código de paciente o número de ficha con algún número: «NN» no distingue a nadie. Si no,
+  FALTA_IDENTIFICACION (RCE_FALTA_IDENTIFICACION en el celular);
+- GUARDAR_IDENTIFICACION y COORD_CORREGIR corrigen el RUT, no lo vacían; a un NN no se le quita el código hasta que
+  tenga RUT. Un RUT antiguo inválido sí se puede quitar. Sin la clave `rut`, GUARDAR_IDENTIFICACION no lo toca;
+- una evolución se guarda siempre: un RUT o un código que no identifican no pisan al que la cama tiene. Un ingreso no
+  hereda el RUT ni el código que hayan quedado en una cama libre;
+- el censo del celular trae `faltaRut: true` si al paciente le falta un RUT válido, sin mandar el RUT; la pantalla del
+  PC marca «Falta RUT» en la tarjeta (`adaptador.js`, 7).
+- para decir que dos pacientes son el mismo (o son otro), el código tiene que ser fuerte (`codigo_compara`): tres cifras o
+  más, sin ser «NN», la cama o la sala con un número. «NN 7» sirve para ingresar, no para unir. Si el celular ya tenía
+  a la vista al paciente de la cama, un código distinto solo se avisa: un NN puede tener código y ficha;
+- no se ingresa a quien ya ocupa otra cama, por RUT o código fuerte (`ya_hospitalizado`; RCE_YA_HOSPITALIZADO);
+- una evolución no pisa el RUT que corrigió Coordinación, y dos pacientes llamados «NN» no la frenan.
+Pruebas: `rce/pruebas/test_rut_obligatorio.py`. Sin migración. **Residuo:** por la puerta del celular, un control o un
+traslado SIN `pid` sigue yendo a quien ocupe esa cama, como en Diego; la app ya no los manda así (`src/datos/sync.ts`),
+pero una versión anterior sí.
 
 ### Reglas de equivalencia de la paridad
 Están en `movil/pruebas/paridad.py`, `REGLAS`: cuándo algo de Apps Script equivale a algo de Django.

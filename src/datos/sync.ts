@@ -205,7 +205,15 @@ export class Sincronizador {
       if (r.enviados === 0) break;
     }
     const quedan = await this.db.cola.where("estado").equals("pendiente").filter((e) => !e.alta && episodioDe(e) === episodioId).count();
-    return quedan > 0 ? "FALTAN_REGISTROS" : null;
+    if (quedan > 0) return "FALTAN_REGISTROS";
+    return this.faltaRetenido(episodioId);
+  }
+
+  /** Lo retenido de ese paciente sale antes que su egreso. null: no queda nada; si no, por que no se puede dar todavia. */
+  private async faltaRetenido(episodioId: string): Promise<string | null> {
+    if (!pidRceDe(await this.db.episodios.get(episodioId))) return null;   // sin vinculo el alta tampoco va al RCE
+    if (!(await this.mandarRetenido(episodioId))) return "SIN_CONEXION";
+    return (await this.retenidos(episodioId)).length > 0 ? "FALTAN_REGISTROS" : null;   // de otra persona en este telefono
   }
 
   /**
@@ -242,6 +250,10 @@ export class Sincronizador {
         continue;
       }
       if (pendientes.some((p) => p.id! < e.id! && episodioDe(p) === id && correo !== null && !loSube(p, correo))) {
+        retener.add(e.id!);
+        continue;
+      }
+      if ((await this.faltaRetenido(id)) !== null) {
         retener.add(e.id!);
         continue;
       }
@@ -478,6 +490,10 @@ export class Sincronizador {
         await this.db.identidades.delete(de);
         await this.db.episodios.delete(de);
         await this.db.meta.delete(prefijoVersion(de));
+        for (const m of await this.retenidos(de)) {
+          await this.db.meta.put({ clave: claveRetenido(m.correo, a), valor: 0 });
+          await this.db.meta.delete(m.clave);
+        }
       }
       await guardarMeta(this.db, CLAVE_REASIGNADOS, [...hechos, ...nuevos.map((p) => `${p.de}>${p.a}`)]);
     });
@@ -560,22 +576,40 @@ export class Sincronizador {
     return true;
   }
 
-  /** Lo retenido de los episodios que ya tienen vínculo va al RCE. Si falla, la marca queda para el próximo ciclo. */
-  async mandarRetenido(): Promise<void> {
+  /** Las marcas de lo retenido, de quien sea. El correo no lleva «:». */
+  private async retenidos(episodioId?: string): Promise<{ clave: string; correo: string; id: string; proximo: number }[]> {
+    return (await this.db.meta.where("clave").startsWith(CLAVE_RETENIDO_RCE).toArray()).map((m) => {
+      const resto = m.clave.slice(CLAVE_RETENIDO_RCE.length);
+      const corte = resto.indexOf(":");
+      return { clave: m.clave, correo: resto.slice(0, corte), id: resto.slice(corte + 1), proximo: Number(m.valor) };
+    }).filter((m) => episodioId === undefined || m.id === episodioId);
+  }
+
+  /**
+   * Lo retenido de los episodios que ya tienen vínculo va al RCE. Si falla, la marca queda para otro ciclo y devuelve
+   * false. Con `episodioId` (antes de su alta) es solo ese, y ahora mismo. Las marcas sin correo son de antes de que el
+   * servidor tuviera sesiones: se manda lo propio y lo de cada colega queda a su nombre.
+   */
+  async mandarRetenido(episodioId?: string): Promise<boolean> {
     const correo = this.api.correoSesion();
-    const prefijo = claveRetenido(correo, "");
-    for (const m of await this.db.meta.where("clave").startsWith(prefijo).toArray()) {
-      const ep = await this.db.episodios.get(m.clave.slice(prefijo.length));
-      if (ep && !pidRceDe(ep) && ep.activo) continue;   // sigue sin saberse quién es
-      if (ep && pidRceDe(ep)) {
-        if (this.ahora() < Number(m.valor)) continue;
-        if (!(await this.mandarRelleno(await this.rellenoDe(ep, correo)))) {
-          await guardarMeta(this.db, m.clave, this.ahora() + REINTENTO_RETENIDO_MS);
-          continue;
-        }
+    let todo = true;
+    for (const m of await this.retenidos(episodioId)) {
+      if (m.correo !== "" && m.correo !== (correo ?? "")) continue;
+      const ep = await this.db.episodios.get(m.id);
+      if (!ep) { await borrarMeta(this.db, m.clave); continue; }
+      if (!pidRceDe(ep)) continue;   // sigue sin saberse quién es (o se fue sin saberse: el alta se puede deshacer)
+      if (episodioId === undefined && this.ahora() < m.proximo) continue;
+      const items = await this.rellenoDe(ep, null);
+      const propio = (it: ItemParaRce): boolean => correo === null || txt(it.autor) === correo;
+      if (!(await this.mandarRelleno(items.filter(propio)))) {
+        await guardarMeta(this.db, m.clave, this.ahora() + REINTENTO_RETENIDO_MS);
+        todo = false;
+        continue;
       }
+      if (m.correo === "") for (const otro of new Set(items.filter((it) => !propio(it)).map((it) => txt(it.autor)).filter(Boolean))) await guardarMeta(this.db, claveRetenido(otro, ep.id), 0);
       await borrarMeta(this.db, m.clave);
     }
+    return todo;
   }
 
   /** Un ciclo completo: subir y luego traer. */

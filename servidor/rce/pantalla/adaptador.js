@@ -30,9 +30,12 @@
  *    tarjeta de un paciente hospitalizado sin un RUT válido. La regla vive en el servidor; aquí solo se avisa.
  * 8. Código del segundo factor para entrar a Coordinación: Django lo exige (`codigo` en COORD_ENTRAR) y la pantalla de
  *    Diego solo pide usuario y clave. Se agrega el campo en sus dos puertas (la pestaña 🔐 y la llave del ➕). El código
- *    viaja en esa única petición: no se guarda ni se registra, y el campo se borra al mandarlo. Aquí solo se mira que
- *    tenga 6 dígitos; quien decide es el servidor, y si lo rechaza se muestra su mensaje. Además, cuando cambia la
- *    persona del equipo se cierra el modo Coordinación: quien entra después no lo hereda.
+ *    viaja en esa única petición: no se guarda ni se registra, y el campo se borra al mandarlo. Si esa petición encuentra
+ *    la sesión de la pantalla cerrada, no se repite tras el PIN (como sí se hace con las demás): se borra también la
+ *    clave y se piden de nuevo las dos cosas. Aquí solo se mira que tenga 6 dígitos; quien decide es el servidor, y si
+ *    lo rechaza se muestra su mensaje. La sesión de Coordinación es de la persona que la abrió: lo exige el servidor, que
+ *    responde a cualquier otra como si hubiera vencido. Aquí, al cambiar la persona del equipo se cierra u olvida, y ante
+ *    ese «expiró» se vuelve a pedir clave y código.
  * Nada de esto escribe datos en el navegador ni guarda el PIN. */
 (function () {
   'use strict';
@@ -141,6 +144,8 @@
   var puertaCoord = null;      // el campo de la puerta por la que se está entrando
   var codigoEnViaje = '';      // solo mientras _coordEntrarCon arma la petición (es síncrono); apiDjango lo toma de ahí
   var entrandoCoord = false;   // un doble Enter no manda un segundo intento
+  var MSG_EN_CURSO = 'Ya hay una entrada a Coordinación en curso: espera un momento.';
+  var MSG_OTRA_VEZ = 'Tu sesión en este equipo se había cerrado y no se entró a Coordinación: escribe de nuevo la clave y el código.';
   function campoCodigo(idClave, id, entrar) {
     var clave = document.getElementById(idClave);
     if (!clave) { sinEnvolver.push(idClave); return null; }
@@ -172,18 +177,45 @@
   var entrarDeDiego = window._coordEntrarCon;
   if (typeof entrarDeDiego !== 'function') sinEnvolver.push('_coordEntrarCon');
   else window._coordEntrarCon = function (usuario, clave, ok, fail) {
-    if (entrandoCoord) return;
+    if (entrandoCoord) { if (fail) fail(MSG_EN_CURSO); return; }   // fail: Diego reactiva ahí el botón de la llave
     var campo = puertaCoord, codigo = campo ? campo.value.replace(/\s/g, '') : '';
     if (!/^[0-9]{6}$/.test(codigo)) {   // sin código no se gasta un intento
       if (campo) campo.focus();
       if (fail) fail('Escribe el código de 6 dígitos de tu aplicación de autenticación.');
       return;
     }
-    function alTerminar(f) { return function (x) { entrandoCoord = false; if (f) f(x); }; }
+    function alTerminar(f, bien) { return function (x) {
+      entrandoCoord = false;
+      ['coordErr', 'evLlaveErr'].forEach(function (id) {   // el aviso de la otra puerta ya no corre
+        var e = document.getElementById(id);
+        if (e && e.textContent === MSG_EN_CURSO) e.textContent = '';
+      });
+      if (f) f(x);
+      if (bien) pedirLlave();   // si se entró por la pestaña con el ➕ abierto
+    }; }
     entrandoCoord = true; codigoEnViaje = codigo; campo.value = '';
-    try { entrarDeDiego(usuario, clave, alTerminar(ok), alTerminar(fail)); }
+    try { entrarDeDiego(usuario, clave, alTerminar(ok, true), alTerminar(fail)); }
     finally { codigoEnViaje = ''; }
   };
+  function borrarClaves() {
+    borrarCodigos();
+    ['coordClave', 'evLlaveClave'].forEach(function (id) { var c = document.getElementById(id); if (c) c.value = ''; });
+  }
+  // El ➕ abierto muestra la llave o la lista según haya o no sesión de Coordinación.
+  function pedirLlave() {
+    try { if (document.getElementById('evPop').offsetHeight) { _evLlaveRefrescar(); subirLlave(); } } catch (e) { /* sin ➕ */ }
+  }
+  function tokenDelBolsillo() { try { return (_coordBolsilloLeer() || {}).token || ''; } catch (e) { return ''; } }
+  // El servidor dice que este token ya no vale (venció, o lo abrió otra persona): se olvida, y la pantalla vuelve a pedir
+  // clave y código. Solo si sigue siendo el de esta pestaña: una respuesta atrasada no cierra una sesión nueva.
+  function coordinacionVencida(tk) {
+    if (tokenDelBolsillo() === tk) try { _coordBolsilloBorrar(); } catch (e) { /* sin modo Coordinación */ }
+    try {
+      if (COORD_TK !== tk) return;
+      COORD_TK = null; COORD_FIRMA = ''; COORD_USUARIO = '';
+      coordInit(); pedirLlave();
+    } catch (e) { /* ídem */ }
+  }
   // Al cambiar la persona del equipo: el token de Coordinación sale de la memoria y del bolsillo de Diego (localStorage).
   function olvidarCoordinacion() {
     borrarCodigos();
@@ -193,6 +225,7 @@
   function cerrarCoordinacion() {
     var tk = '';
     try { tk = COORD_TK || ''; } catch (e) { /* sin modo Coordinación */ }
+    tk = tk || tokenDelBolsillo();   // la abrió otra pestaña de esta misma persona
     olvidarCoordinacion();
     if (!tk) return Promise.resolve();
     return postJson('/rce/api', { accion: 'COORD_SALIR', datos: { token: tk }, token: '' }).catch(function () {});
@@ -294,11 +327,20 @@
     return postJson('/rce/api', { accion: accion, datos: restaurar(completar(accion, datos || {})), token: '' }, true).then(function (r) {
       r = neutralizar(r);
       if (r && r.ok) return r.data;
+      if (accion === 'COORD_ENTRAR' && (sinSesion(r) || (r && r.codigo === 'PERSONA_DISTINTA'))) {
+        // 8. No se reintenta: el código ya pudo vencer, y ni él ni la clave se quedan esperando el PIN.
+        borrarClaves();
+        pedirIngreso(r.codigo === 'PERSONA_DISTINTA' ? 'otra' : r.codigo === 'SESION_INACTIVA' ? 'inactiva' : 'vencida');
+        throw new Error(MSG_OTRA_VEZ);
+      }
       if (sinSesion(r) && accion !== 'GET_LOGIN_INFO') {
         return pedirIngreso(r.codigo === 'SESION_INACTIVA' ? 'inactiva' : 'vencida').then(function () { return apiDjango(accion, datos); });
       }
       if (r && r.codigo === 'PERSONA_DISTINTA') {   // 5. en otra pestaña entró otra persona: nada se hizo
         return pedirIngreso('otra').then(function () { return apiDjango(accion, datos); });
+      }
+      if (r && r.codigo === 'NO_AUTORIZADO' && /sesi[oó]n de coordinaci[oó]n expir[oó]/i.test(String(r.error || ''))) {
+        coordinacionVencida((datos || {}).coordToken || (datos || {}).token || '');   // 8
       }
       if (r && r.codigo === 'SOLO_LECTURA') { avisoSoloLectura(); throw new Error(MSG_SOLO_LECTURA); }
       throw new Error((r && r.error) || 'Error desconocido');

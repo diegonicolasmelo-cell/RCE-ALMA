@@ -1,5 +1,5 @@
 """Siembra INVENTADA para e2e/rce-pantalla-escrituras.cjs (se corre con `manage.py shell -c`). Nada sale de la
-planilla real: un kine @inventado.test con PIN de ensayo y camas con pacientes inventados (pid-esc-*).
+planilla real: dos kines @inventado.test con PIN de ensayo y camas con pacientes inventados (pid-esc-*).
 
 Camas: 1 (alta), 2 (identificación), 3 (metas), 4 → 5 vacía (mover), 6 ⇄ 7 (intercambiar), 8 (limpiar), 9 (gas).
 Los NOMBRE llevan los caracteres que el filtro de la pantalla neutraliza (< > " ' ` \\ & y «javascript:»), con una
@@ -14,6 +14,7 @@ E2E_PASO:
   además el último código usado y la espera tras un fallo, para poder entrar dos veces en los mismos 30 segundos;
 - medir:<cama>: una MRC del 2026-12-01, turno Día, para el paciente que la cama tiene ahora;
 - sin-ingreso:<cama>: lo mismo, y borra la fecha de ingreso de la cama;
+- inactiva: la sesión de la pantalla lleva más de 15 minutos sin uso (la próxima petición responde SESION_INACTIVA);
 - leer: imprime en JSON el estado de las camas, los archivados, los gases, las evoluciones y la auditoría."""
 import json
 import os
@@ -25,6 +26,7 @@ from movil.models import Credencial
 from rce.logica import repo
 
 KINE, PIN = "kine.esc@inventado.test", os.environ.get("E2E_PIN", "1357")
+KINE_B = "kine.b.esc@inventado.test"   # otra persona en el mismo equipo
 # Cuenta de coordinación inventada (GENERAR_REM exige su sesión, Diego 7.27): clave y semilla TOTP de ensayo.
 COORD, COORD_CLAVE = "coord.esc@inventado.test", "clave-inventada-coord-esc"
 COORD_SEMILLA = "3132333435363738393031323334353637383930"
@@ -69,12 +71,20 @@ elif paso == "totp":
     d = TOTPDevice.objects.get(name="e2e-escrituras")
     TOTPDevice.objects.filter(pk=d.pk).update(last_t=-1, throttling_failure_timestamp=None, throttling_failure_count=0)
     print(json.dumps({"codigo": str(totp(d.bin_key, d.step, d.t0, d.digits, d.drift)).zfill(d.digits)}))
+elif paso == "inactiva":
+    from datetime import timedelta
+
+    from movil.models import Sesion
+    for s in Sesion.objects.filter(pantalla=True):
+        Sesion.objects.filter(pk=s.pk).update(ultimo_uso=s.ultimo_uso - timedelta(hours=1))
+    print(json.dumps({"ok": True}))
 elif paso == "leer":
     camas = {}
     for i in CAMAS:
         c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", i)
         camas[i] = {"ocupada": c.get("OCUPADA") in (True, "TRUE", 1, "1"), "pid": c.get("PATIENT_ID") or "",
                     "nombre": c.get("NOMBRE") or "", "dx": c.get("DIAGNOSTICO") or "", "metas": c.get("METAS_JSON") or "",
+                    "edad": c.get("EDAD"),
                     "ingreso": f"{c.get('FECHA_INGRESO') or ''}|{c.get('TS_INGRESO') or ''}"}
     archivo = [{"pid": f.get("PATIENT_ID"), "cama": str(f.get("CAMA_ORIGEN")), "nombre": f.get("NOMBRE"),
                 "destino": f.get("DESTINO_EGRESO"), "motivo": f.get("MOTIVO_EGRESO"), "obs": f.get("OBSERVACIONES")}
@@ -86,9 +96,10 @@ elif paso == "leer":
              "proc": e.get("PROC_JSON")} for e in repo.leer("EVOLUCIONES")]
     print(json.dumps({"camas": camas, "archivo": archivo, "gases": gases, "evos": evos, "audit": audit}, default=str))
 else:
-    repo.insertar("KINESIOLOGOS", {"FIRMA": "KESC", "NOMBRE": "Kine Escrituras Inventada", "EMAIL": KINE, "ACTIVO": True})
-    repo.insertar("MOVIL_USUARIOS", {"correo": KINE, "nombre": "Kine Escrituras Inventada", "rol": "KINE_CLINICO"})
-    Credencial.objects.update_or_create(correo=KINE, defaults={"pin_hash": make_password(PIN + settings.MOVIL_PIMIENTA)})
+    for firma, nombre, correo in (("KESC", "Kine Escrituras Inventada", KINE), ("KBBB", "Kine Otra Inventada", KINE_B)):
+        repo.insertar("KINESIOLOGOS", {"FIRMA": firma, "NOMBRE": nombre, "EMAIL": correo, "ACTIVO": True})
+        repo.insertar("MOVIL_USUARIOS", {"correo": correo, "nombre": nombre, "rol": "KINE_CLINICO"})
+        Credencial.objects.update_or_create(correo=correo, defaults={"pin_hash": make_password(PIN + settings.MOVIL_PIMIENTA)})
     for i in CAMAS:
         repo.insertar("CAMAS_ESTADO", {"ID_CAMA": i, "OCUPADA": False})
     for cama, nombre in NOMBRES.items():

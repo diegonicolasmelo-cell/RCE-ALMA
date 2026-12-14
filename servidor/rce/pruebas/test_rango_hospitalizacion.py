@@ -633,7 +633,7 @@ def test_cama_sin_ingreso_y_con_mediciones_previas_no_frena_el_turno(db, hora):
     ve = camas.obtener_cama("5", ahora=AHORA)["data"]
     assert (ve["ULT_PIM"], ve["ULT_MRC"]) == ("-30", "48")
     assert all(e["DIAS_VM"] not in ("", None) for e in repo.leer("EVOLUCIONES"))   # los contadores no dependen del ingreso
-    assert all(e["DIA_ESTADIA"] in ("", None) for e in repo.leer("EVOLUCIONES"))   # no se sabe: no vale el del formulario
+    assert all(e.get("DIA_ESTADIA") in ("", None) for e in repo.leer("EVOLUCIONES"))   # no se sabe: no vale el del formulario
 
 
 @con_base

@@ -60,3 +60,32 @@ class CodigoCorreo(models.Model):
     vence = models.DateTimeField(null=True, blank=True)
     fallos = models.PositiveIntegerField(default=0)   # intentos gastados: se descuentan antes de verificar
     usado_en = models.DateTimeField(null=True, blank=True)
+
+
+class LlaveHuella(models.Model):
+    """La llave pública de un teléfono donde esta persona activó la huella o Face ID (`movil/huella.py`, MOVIL_HUELLA). No hay
+    dato biométrico: la huella no sale del teléfono. Quitarla es borrar la fila."""
+    correo = models.CharField(max_length=254, db_index=True)
+    credencial_sha = models.CharField(max_length=64, unique=True)   # el id puede pasar de lo que cabe en un índice
+    credencial_id = models.TextField()
+    publica = models.BinaryField()
+    contador = models.BigIntegerField(default=0)
+    copiable = models.BooleanField(default=False)   # el teléfono la copia a otros de la misma cuenta (iCloud)
+    rp_id = models.CharField(max_length=253)
+    equipo = models.CharField(max_length=40)
+    clave_marca = models.CharField(max_length=64)   # SHA-256 del `pin_hash` con que se activó: otra clave, no vale
+    creada = models.DateTimeField()
+    ultimo_uso = models.DateTimeField(null=True, blank=True)
+
+
+class DesafioHuella(models.Model):
+    """Un desafío para activar o para entrar: dura 5 minutos y sirve una vez. Al entrar no tiene correo."""
+    REGISTRO, INGRESO = "registro", "ingreso"
+
+    flujo_sha = models.CharField(max_length=64, unique=True)
+    tipo = models.CharField(max_length=8)
+    correo = models.CharField(max_length=254, blank=True, default="")
+    desafio = models.CharField(max_length=64)
+    clave_marca = models.CharField(max_length=64, blank=True, default="")
+    vence = models.DateTimeField(db_index=True)
+    usado_en = models.DateTimeField(null=True, blank=True)

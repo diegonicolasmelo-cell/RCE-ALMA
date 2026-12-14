@@ -4,6 +4,7 @@
  * (lo que uno registró) y la ayuda.
  */
 
+import { HuellasDeMiCuenta } from "./ActivarHuella";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
@@ -353,6 +354,7 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
   const irA = useApp((s) => s.irA);
   // 🛡️ Auditoría (9-dic-2026): solo quien tiene «admin» en la hoja «usuarios» (el servidor lo vuelve a exigir).
   const admin = useApp((s) => (s.sesion ? buscarProfesional(s.sesion.rut)?.admin === true : false));
+  const correo = useApp((s) => s.sesion?.rut ?? null);
   // El panel sigue al dedo hacia la derecha; al soltar se va si recorrio mas de un tercio, o vuelve.
   const inicioX = useRef<number | null>(null);
   const caja = useRef<HTMLElement>(null);
@@ -443,6 +445,7 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
               <button key={k} type="button" role="radio" aria-checked={acento === k} aria-label={t} title={t} className={`acento ${k}`} onClick={() => setAcento(k)} />
             ))}
           </div>
+          {correo && <HuellasDeMiCuenta correo={correo} />}
           <button type="button" className="pc-fila" onClick={sync.sincronizar}>
             <RefreshCw size={22} aria-hidden />
             <span>Sincronizar ahora<small>{sync.online ? "En línea" : "Sin señal"}{sync.pendientes > 0 ? ` · ${sync.pendientes} por subir` : " · todo subido"}</small></span>

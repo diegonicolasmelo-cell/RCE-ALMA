@@ -7,7 +7,8 @@ Dos bases SQLite temporales nuevas (la de siempre y la clínica `rce`), migradas
 `MOVIL_EXIGIR_SESION` y `MOVIL_SIN_LLAVE` se toman del entorno, como en producción. Con MOVIL_SIN_LLAVE=1 (exige una
 MOVIL_PIMIENTA cualquiera en el entorno) kine.uno entra con «clave-ensayo-1» y kine.dos trae un PIN temporal de
 coordinación, que se imprime al arrancar. Con MOVIL_CODIGO_CORREO=1 (y MOVIL_SMTP_* inventadas) los códigos por correo
-NO salen: la tanda del cron corre cada segundo y el código se imprime aquí en vez de enviarse. Solo datos ficticios; se apaga limpio con SIGTERM o
+NO salen: la tanda del cron corre cada segundo y el código se imprime aquí en vez de enviarse. Con MOVIL_HUELLA=1 y
+MOVIL_HUELLA_ORIGEN=http://localhost:<puerto de la app> se prueba la huella (WebAuthn no acepta 127.0.0.1). Solo datos ficticios; se apaga limpio con SIGTERM o
 SIGINT y borra sus bases. SIGUSR1 adelanta su reloj 13 horas: vence el turno de verdad. Se niega sin DEBUG: no es para un servidor de verdad.
 """
 import hashlib

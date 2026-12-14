@@ -1555,6 +1555,59 @@ ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python m
 **Apagar:** `MOVIL_CODIGO_CORREO=` vacío — Manuel — y reiniciar. La app vuelve sola al formulario del PIN; las contraseñas ya
 creadas siguen. La migración se puede dejar; para deshacerla, con el ajuste apagado: `manage.py migrate movil 0004`.
 
+### Huella o Face ID verificados por el servidor (opcional, con el ingreso sin enlace ya encendido)
+
+Para entrar sin escribir la contraseña en el teléfono propio (`servidor/LEEME.md`, «Huella o Face ID verificados por el
+servidor»). **Está construido y apagado.** Cada paso necesita el OK de Manuel.
+
+**Desplegar apagado:**
+
+1. ⚠️ El `pip install -r requirements.txt` del despliegue (3.x) **instala `fido2`**. Antes, mirar qué cambiaría, sin instalar — agente. Tiene que
+   nombrar solo `fido2` (usa `cryptography`, que ya está):
+
+   ```bash
+   ssh kaptus-hosting "~/virtualenv/kaptus-app/3.13/bin/pip install --dry-run 'fido2>=2.3,<3'; ~/virtualenv/kaptus-app/3.13/bin/pip show cryptography | grep Version"
+   ```
+
+2. Instalar, `pip check` y probar que carga — agente:
+
+   ```bash
+   ssh kaptus-hosting "~/virtualenv/kaptus-app/3.13/bin/pip check && ~/virtualenv/kaptus-app/3.13/bin/python -c 'import fido2.server; print(\"bien\")'"
+   ```
+
+3. La migración `movil 0006` (dos tablas nuevas en `default`, ninguna existente cambia), ensayada antes sobre una copia — agente.
+   Con esto apagado, el sitio también funciona sin la librería y sin la migración.
+4. Comprobar que sigue apagado — agente: tiene que decir `ACCION_DESCONOCIDA` (o `PUERTA_CERRADA` si `MOVIL_SIN_LLAVE` está apagado):
+
+   ```bash
+   curl -sS -H 'Content-Type: text/plain' -d '{"accion":"opcionesIngresoHuella"}' "https://$D/movil/exec"
+   ```
+
+5. Publicar la versión de la app que la trae en `/app/` («Publicar la app en /app/»).
+
+**Encender (piloto):**
+
+1. Requisitos: `MOVIL_SIN_LLAVE=1` ya encendido, y quienes prueban abren la app en `https://kaptus.kaironda.com/app/` y hablan con
+   Django. En la página de GitHub no aparece nunca.
+2. En el `.env`, `MOVIL_HUELLA_ORIGEN=https://kaptus.kaironda.com` (sin `/app/`) y `MOVIL_HUELLA=1` — Manuel — y reiniciar — agente.
+   Si el sitio no arranca, el error nombra la variable: se vacía `MOVIL_HUELLA` y se reinicia.
+3. El `curl` de arriba ahora entrega `flujo` y `opciones` con `"rpId": "kaptus.kaironda.com"` — agente.
+4. Efecto — Manuel y otras una o dos personas, cada una en su teléfono: `docs/probar-huella.md`.
+5. El interruptor es para todos: no hay lista de personas. Encendido, a cualquiera que entre desde un teléfono con lector se le
+   ofrece. Para un piloto de 2 o 3, encenderlo cuando solo ellas usen `/app/`.
+6. Mirar `huella_activada`, `login_huella` (detalle «servidor») y `huella_rechazada` en la Auditoría. Si `/salud` dice
+   `bitacora: repuesto`, la huella sigue abriendo y esas líneas aparecen cuando vuelvan a su lugar. Si fallan las dos
+   bitácoras, la huella responde que el servidor está ocupado y se entra con la contraseña.
+
+**Apagar:** `MOVIL_HUELLA=` vacío — Manuel — y reiniciar. Todos entran con su contraseña, sin perder nada. Si se vuelve a encender,
+las huellas siguen, salvo las de quien haya cambiado la clave. La migración se puede dejar; para deshacerla, con el
+ajuste apagado: `manage.py migrate movil 0005`.
+
+**Teléfono perdido:** «Olvidé mi contraseña» o un PIN temporal lo cortan todo. También «Quitar» en «Mi cuenta», desde otro teléfono.
+
+**Cambio de dominio:** `MOVIL_HUELLA_ORIGEN` con el nuevo. Las huellas anteriores dejan de valer; cada persona entra con su
+contraseña y la activa de nuevo.
+
 ### El PC de estación el día del corte
 
 **Antes** (Manuel): la llave de estación de Django es nueva, no la de Google. Se crea en el Mac, se guarda fuera del repo y del

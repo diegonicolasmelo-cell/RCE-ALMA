@@ -22,7 +22,7 @@ CLAVE = "clave-inventada-1"
 NADIE = "nadie@inventado.test"
 
 DE_ESTACION = ("guardarReferencia", "purgarReferencia", "leerReferencia")
-SIN_SESION = ("login", "definirPin", "pedirCodigo", "definirConCodigo")
+SIN_SESION = ("login", "definirPin", "pedirCodigo", "definirConCodigo", "opcionesIngresoHuella", "ingresarHuella")
 CERRADAS = ("registrarLlaves",)   # responde REGISTRO_CERRADO siempre, con o sin llave
 CON_SESION = [a for a in puerta.ACCIONES if a not in DE_ESTACION + SIN_SESION + CERRADAS]
 
@@ -107,8 +107,9 @@ def _foto():
 @con_bases
 @pytest.mark.parametrize("token", [None, LLAVE_APP])
 @pytest.mark.parametrize("accion", CON_SESION)
-def test_toda_accion_sin_sesion_se_rechaza_sin_escribir(pedir, dotacion, sin_llave, accion, token):
+def test_toda_accion_sin_sesion_se_rechaza_sin_escribir(pedir, dotacion, sin_llave, settings, accion, token):
     """Recorre puerta.ACCIONES: una acción nueva entra sola a esta prueba."""
+    settings.MOVIL_HUELLA, settings.MOVIL_HUELLA_ORIGEN = True, "https://kaptus.inventado.test"   # si no, no existen
     antes = _foto()
     cuerpo = {"accion": accion, "correo": KINE, "camas": [1], "controles": [{"id": "c1", "rutAutor": KINE}]}
     assert pedir(cuerpo, token=token) == SESION

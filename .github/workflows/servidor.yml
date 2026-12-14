@@ -23,7 +23,7 @@ jobs:
   pruebas:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15   # tarda de 7 a 12 según el equipo que toque (14-dic-2026)
     defaults:
       run:
         working-directory: servidor
@@ -44,7 +44,7 @@ jobs:
   pruebas-mariadb:
     needs: pruebas
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25   # tarda de 12 a 14; con un equipo lento, más
     services:
       mariadb:
         image: mariadb:11.4

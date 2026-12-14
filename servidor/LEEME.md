@@ -59,6 +59,8 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `MOVIL_CODIGO_CORREO` | `1` = crear o recuperar la clave del celular con un código por correo; apagado por defecto; exige las cinco de abajo y, sin `MOVIL_SIN_LLAVE`, queda inactivo (ver «Código por correo») |
 | `MOVIL_SMTP_HOST`, `MOVIL_SMTP_PUERTO`, `MOVIL_SMTP_USUARIO`, `MOVIL_SMTP_CLAVE`, `MOVIL_CORREO_REMITENTE` | la casilla que envía los códigos; puerto 465 = SSL, cualquier otro = STARTTLS |
 | `MOVIL_CODIGO_TOPE_ORIGEN_HORA`, `MOVIL_CODIGO_TOPE_CORREO_HORA`, `MOVIL_CODIGO_TOPE_CORREO_DIA`, `MOVIL_CODIGO_TOPE_TOTAL_DIA` | topes de los códigos; vacíos = 1000, 3, 6 y 1000 |
+| `MOVIL_HUELLA` | `1` = entrar con huella o Face ID verificados por el servidor; apagado por defecto; exige `MOVIL_HUELLA_ORIGEN` y la librería `fido2` (si falta una, no arranca) y, sin `MOVIL_SIN_LLAVE`, queda inactivo |
+| `MOVIL_HUELLA_ORIGEN` | la dirección exacta de la app, `https://` y sin ruta (`/app/` no va); `http://localhost` solo con `DEBUG` |
 
 ## Cuentas de coordinación (etapa 2, Tarea 4)
 Administrar se hace solo en `/coordinacion/` (diferencia 8), con una cuenta de Django que tenga el permiso
@@ -557,7 +559,7 @@ cd servidor
 
 ### Variables nuevas
 Solo los nombres (los valores los carga quien despliega; ver la tabla de variables y `.env.example`):
-`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`, `MOVIL_SIN_LLAVE`, `MOVIL_CODIGO_CORREO`, `MOVIL_SMTP_*`, `MOVIL_CORREO_REMITENTE`. Usa además las que ya
+`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`, `MOVIL_SIN_LLAVE`, `MOVIL_CODIGO_CORREO`, `MOVIL_SMTP_*`, `MOVIL_CORREO_REMITENTE`, `MOVIL_HUELLA`, `MOVIL_HUELLA_ORIGEN`. Usa además las que ya
 existían: `DATABASE_RCE_URL`, `KAPTUS_ORIGENES`, `KAPTUS_IP_CABECERA`. `RCE_KINE_DIR` es solo del oráculo.
 
 ### Registro de accesos (diseño 6.3)
@@ -769,6 +771,11 @@ de `paridad/movil/diferencias.json` citan estos números.
 41. El RUT es obligatorio mientras el paciente esté hospitalizado: ingresoRce en una cama libre sin RUT ni, en NN, un
     código de paciente o número de ficha (con algún número) responde RCE_FALTA_IDENTIFICACION, y leerHistorias dice en
     cada cama del censo si le falta (`faltaRut`), sin mandar el RUT. En Diego el RUT es opcional.
+42. Con MOVIL_HUELLA=1 (apagado por defecto; además exige MOVIL_SIN_LLAVE) se puede entrar con una llave del teléfono
+    (huella o Face ID) que el servidor verifica: `opcionesIngresoHuella` e `ingresarHuella` van sin sesión, toda
+    negativa es HUELLA_NO_RECONOCIDA y la sesión es la misma de `login`, que además trae `huella`. Activarla pide la
+    sesión y la clave; cambiar la clave la invalida, y sin su línea de auditoría no abre. Sin el ajuste responden
+    ACCION_DESCONOCIDA. En Diego la huella la mira solo el teléfono.
 
 ### RUT obligatorio (diferencia 41)
 
@@ -2470,6 +2477,53 @@ queda el PIN temporal. Si el proceso muere justo después de enviar, puede llega
 **Decisiones tomadas sin preguntar:** solo cuentan para el tope por correo los pedidos aceptados (insistir no alarga la espera);
 la pregunta inicial de la app no gasta cupo; solo se aceptan correos ASCII (en MariaDB «josé@» calzaría con «jose@»); el asunto
 no lleva el código, porque se ve en la pantalla bloqueada; una fila tomada hace más de 3 minutos es de un cron que murió y se retoma.
+
+#### Huella o Face ID verificados por el servidor (`MOVIL_HUELLA`, diferencia 42)
+Aprobado por Manuel el 14-dic-2026; **apagado**. Cada persona puede activar la huella o la cara en **su** teléfono y abrir con
+ella la misma sesión del turno (hasta las 09:00 o las 21:00). La clave sigue sirviendo siempre. Código: `movil/huella.py`;
+tablas `movil.LlaveHuella` y `movil.DesafioHuella` (base default, migración `0006`); librería `fido2`; pruebas:
+`movil/pruebas/test_huella.py`, con firmas ES256 reales (`autenticador.py`), y `e2e/huella-django.cjs`.
+
+| Acción | Pide | Entrega | Errores propios |
+|---|---|---|---|
+| `opcionesRegistroHuella` | `sesion`, `pin` | `flujo`, `opciones` | `PIN_INCORRECTO`, `HUELLA_TOPE` (5 teléfonos) |
+| `registrarHuella` | `sesion`, `flujo`, `respuesta`, `equipo` | `llave` | `HUELLA_VENCIDA`, `HUELLA_NO_VALIDA`, `HUELLA_TOPE` |
+| `opcionesIngresoHuella` | nada | `flujo`, `opciones` | |
+| `ingresarHuella` | `flujo`, `respuesta` | lo mismo que `login` | `HUELLA_NO_RECONOCIDA` |
+| `listarHuellas` | `sesion` | `rpId`, `llaves` | |
+| `quitarHuella` | `sesion`, `id` | `llaves`, y `pase` si corresponde | `HUELLA_NO_EXISTE` |
+
+- **Qué se guarda:** la llave pública del teléfono. La huella y la cara no salen de él.
+- **Activar** pide la sesión y además la clave, con los mismos bloqueos de `login`: un teléfono que quedó abierto no deja a
+  otro agregar la suya.
+- **Amarrada a la clave:** cada llave guarda la marca de la clave con que se activó. Al cambiarla o recuperarla por cualquier vía
+  (`definirPin`, código por correo, PIN temporal), también con esto apagado, deja de abrir sola. Se activa de nuevo al entrar.
+- **Entrar** no pide el correo, y toda negativa es la misma. El desafío dura 5 minutos y se gasta antes de verificar. Con la fila
+  de la clave tomada se vuelve a mirar todo: clave, llave, contador y dotación. No mira ni levanta el bloqueo por claves erradas.
+- **Origen exacto y verificación de la persona obligatoria.** No sirve un subdominio, otro puerto ni la página dentro de otra.
+- **Auditoría estricta:** sin su línea no se entra con huella, ni se activa, ni se quita. Si la bitácora normal está dañada, la
+  línea va a la de repuesto y todo sigue igual; solo si fallan las dos responde `OCUPADO_REINTENTAR`, y queda la clave.
+  Líneas: `login_huella` con detalle «servidor» (vacío es la huella que mira solo el teléfono), `huella_activada`,
+  `huella_quitada` y `huella_rechazada` con el motivo (solo si la llave es conocida). Son dos bases: si el proceso muere
+  entre una y otra puede quedar la línea sin el cambio, nunca al revés.
+- **Quitar** borra la llave, cierra las demás sesiones de esa persona y todos sus pases (duran 90 días). La sesión que lo pide
+  se vuelve a mirar con la fila tomada: si la clave cambió mientras tanto, no hace nada (`SESION_INVALIDA`). Lo mismo al activar.
+- **Nunca «ok» sin haber guardado:** si al crear el pase la base deshizo todo, se reintenta o responde `OCUPADO_REINTENTAR`.
+- **Topes** por origen, aparte de los de la clave: 600 pedidos y 300 fallos en 15 minutos.
+- **Cambio de dominio:** las llaves quedan atadas al dominio de `MOVIL_HUELLA_ORIGEN`. Si cambia, las antiguas no valen: cada
+  persona entra con su clave y la activa otra vez. No sirve en la página de GitHub.
+- **En la app** (`ActivarHuella.tsx`, `huellaServidor.ts`): solo en teléfonos con lector, en ese dominio. Se ofrece tras entrar
+  con la clave, con la casilla «Este teléfono es solo mío» («Ahora no» la calla 30 días), y está en «Mi cuenta». Contra el
+  Apps Script, y con esto apagado, sigue la huella de siempre (`huella.ts`), que no abre sesión en Django.
+
+**Riesgo aceptado (Manuel, 14-dic-2026).** El teléfono confirma que lo desbloqueó alguien registrado en él (otra huella, o su PIN de
+pantalla), no quién. En teléfonos compartidos y en el PC de la unidad se usa solo la clave; la app lo pide con la casilla y no
+deja dos personas en un teléfono, pero el servidor no lo puede comprobar. En iPhone la llave se copia por iCloud a los otros
+equipos de la misma cuenta: se avisa en «Mi cuenta», y quitarla la invalida en todos.
+
+**Decisiones tomadas sin preguntar:** se invalida por la marca y no borrando filas (rige también apagado y sin migrar); `login`
+agrega `huella` solo encendido; sin `MOVIL_SIN_LLAVE` queda inactivo, sin impedir que el sitio arranque; `fido2` se carga recién
+al usarla. En los desafíos el correo queda en claro hasta que vencen y se pide otro.
 
 **Con la sesión exigida, quién firma y quién sube** (`movil/ingreso.py::marcar_quien_sube`, `src/datos/sync.ts`):
 - Controles, eventos, APK y `paraRce` siguen siendo de quien los firma: uno de otra persona, o sin autor, se rechaza.

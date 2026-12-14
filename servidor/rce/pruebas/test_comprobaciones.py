@@ -117,7 +117,7 @@ def test_detecta_una_marca_de_huerfana_perdida_o_de_mas(cargada, exportacion):
 def test_detecta_una_propiedad_distinta_y_una_secreta_que_se_cuela(cargada, exportacion):
     models.PropiedadScript.objects.filter(clave="MOVIL_DATOS_EPOCA").update(valor="4")
     assert _fallan(comprobaciones.comprobar(exportacion, ALIAS)) == ["Propiedades del script"]
-    carga.trasladar(exportacion, ALIAS)
+    models.PropiedadScript.objects.filter(clave="MOVIL_DATOS_EPOCA").update(valor=exportacion.propiedades()["MOVIL_DATOS_EPOCA"])
     models.PropiedadScript.objects.create(clave="KAPTUS_SERVIDOR_TOKEN", valor="x")
     assert _fallan(comprobaciones.comprobar(exportacion, ALIAS)) == ["Propiedades del script"]
 

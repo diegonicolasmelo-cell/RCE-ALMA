@@ -125,6 +125,15 @@ class CorridaTraslado(models.Model):
         db_table = "rce_x_corrida_traslado"
 
 
+class EquipoEnDjango(models.Model):
+    """La marca permanente del corte: «el equipo ya trabaja aquí» (una fila, id 1). Con ella no se vuelve a trasladar la
+    planilla encima (`rce/traslado/bloqueo.py`). La pone `rce_equipo_en_django --marcar`; ningún comando la quita."""
+    desde = models.DateTimeField()
+
+    class Meta:
+        db_table = "rce_x_equipo_en_django"
+
+
 class RegistroAcceso(models.Model):
     """Registro de accesos a datos con nombre o RUT (6.3): una fila por petición que los entrega, con quién, cuándo,
     desde dónde y qué episodios. La tabla nace en la etapa 2; las pantallas que la llenan llegan con el contrato."""

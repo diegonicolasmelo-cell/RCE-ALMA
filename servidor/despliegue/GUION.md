@@ -813,6 +813,8 @@ agrega la tabla `rce_x_egreso_aplicado`: el código anterior funciona con ella p
 La `rce.0009` agrega dos columnas que admiten vacío a `rce_x_pendiente_rce` (quién subió lo que espera): tampoco.
 La `rce.0010` agrega la tabla `rce_x_bitacora_repuesto`: tampoco; pero el código anterior no la lee, así que **antes** de
 volver a él se vacía con `manage.py rce_bitacora_repuesto --traspasar` (debe decir `Repuesto vacío`).
+La `rce.0011` agrega la tabla `rce_x_equipo_en_django`: tampoco; pero el código anterior **no mira la marca**: con él puesto no se
+corre `rce_trasladar`.
 
 **Base.** Se restaura **solo con el OK explícito de Manuel**, y antes se ensaya sobre una copia siguiendo
 `RESTAURAR.md` (opción A en el Mac, u opción B en una base `kaptus_ensayo` con un usuario propio). El
@@ -1284,7 +1286,9 @@ E='cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_espe
    ```
 
    Salida esperada: `Cola del ensayo descartada: N tarea(s)…`. Si se niega, dice por qué y no borró nada: se detiene y
-   se avisa. La base conserva lo anotado en el ensayo; el traslado del corte la deja como la planilla real.
+   se avisa. La base conserva lo anotado en el ensayo, y por eso **el traslado del corte se va a negar** («Django
+   escribió después del último traslado»): antes hay que vaciarla, con «Trasladar otra vez cuando ya hay datos de Django».
+   Con la otra forma (proceso aparte sobre la base de ensayo) esto no pasa: es la recomendada.
 
 ### Encenderlo (en el corte, tras el traslado final y ANTES de publicar `servidor.json`)
 
@@ -1326,7 +1330,8 @@ E='cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_espe
    * * * * * cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_espejo >> ~/kaptus-data/espejo.log 2>&1
    ```
 
-6. Efecto: recién ahora se abren las escrituras (`RCE_SOLO_LECTURA=` vacío y reiniciar), se
+6. **Poner la marca del corte** (sección «La marca del corte», abajo). Es lo último antes de abrir.
+7. Efecto: recién ahora se abren las escrituras (`RCE_SOLO_LECTURA=` vacío y reiniciar), se
    anota un registro y a los 2 minutos `--estado` dice `Cola vacía.` con **código 0** y la fila se ve en la planilla real.
 
 ### Vigilar el atraso (todos los días mientras dure)
@@ -1373,7 +1378,60 @@ diferencia esperable es `CONFIG` en la fila de `ULTIMO_BACKUP`, que escribe el r
       Antes de cada una mira que esté en blanco; las que digan `(queda PIN)` o `(queda un apunte)`, las decide él. La
       que sí se nota si queda es `ARCHIVO_PACIENTES`: aparece como un egreso vacío en Archivados.
 6. Reponer `servidor.json` y la versión del Apps Script; Diego apaga el solo lectura (`soloLecturaApagar()`) y devuelve
-   la planilla a Lector para la cuenta de servicio. Para volver a cortar se repite el traslado completo.
+   la planilla a Lector para la cuenta de servicio. Para volver a cortar se repite el traslado completo: como la base ya
+   tiene la marca, antes va «Trasladar otra vez cuando ya hay datos de Django».
+
+---
+
+## La marca del corte
+
+`rce_trasladar` deja la base igual a la planilla, incluso borrando. Desde que el equipo trabaja en Django, correrlo
+borraría lo que registró. La marca «el equipo ya trabaja aquí» lo impide para siempre, y **va con o sin espejo**:
+después del último traslado y de `rce_comprobar` limpio, y **antes** de abrir las escrituras o publicar `servidor.json`.
+
+1. Ver cómo está (solo lectura):
+
+   ```bash
+   ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_equipo_en_django"
+   ```
+
+   Antes de ponerla dice `Marca del corte: NO está puesta.` (sale con código 1).
+2. Ponerla — agente con OK de Manuel (escribe en producción y no hay comando para quitarla):
+
+   ```bash
+   ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_equipo_en_django --marcar"
+   ```
+
+   Salida esperada: `rce_trasladar: SE NIEGA, el equipo ya trabaja en Django desde el …` y `Marca del corte: PUESTA desde
+   el …`. Sin las dos líneas no se abre. Si dice que no hay ningún traslado, es la base equivocada: se detiene.
+3. Se comprueba repitiendo el punto 1: código 0. **No se prueba corriendo `rce_trasladar`.**
+
+Aunque nadie la ponga, `rce_trasladar` también se niega si algo cambió en la base después del último traslado (LEEME, «El
+traslado se niega si el equipo ya trabaja en Django»). Esa segunda red no reemplaza la marca: no cuenta las entradas,
+las lecturas ni los cambios de clave o PIN.
+
+## Trasladar otra vez cuando ya hay datos de Django
+
+Solo en tres casos: limpiar un ensayo hecho en la base clínica antes del corte, repetir el corte después de una vuelta
+atrás, o si Manuel y Diego deciden botar lo registrado en Django. **Borra todo lo de la base clínica**, también la bitácora
+y la marca. No hay opción para saltarse la negativa: se vacía la base entera, a propósito y a la vista.
+
+1. `rce_equipo_en_django` (solo lectura) dice por qué se niega. Se le muestra a Manuel. Si la marca está puesta o la
+   lista trae hojas clínicas que nadie esperaba, **no se sigue**: hay trabajo del equipo adentro.
+2. Que todo lo de Django ya esté en la planilla o se acepte perderlo, por escrito: «Volver atrás», pasos 1 a 4. El repuesto
+   vacío (`rce_bitacora_repuesto`) y el espejo apagado y sin cola.
+3. Escrituras cerradas: `RCE_SOLO_LECTURA=1` en el `.env` (Manuel) y reiniciar.
+4. Respaldo nuevo de la base clínica (Paso 1 de «Despliegue»), **restaurado en una base de ensayo** y con `HUELLA IGUAL`
+   (`RESTAURAR.md`, «La base clínica»). Ese respaldo se guarda: es lo único que queda de lo que se va a borrar.
+5. **OK explícito de Manuel para esta acción**, con la fecha del respaldo a la vista. Recién entonces:
+
+   ```bash
+   ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py flush --database rce --noinput"
+   ```
+
+   Vacía las tablas de la base clínica y solo de ella; no toca las cuentas, los PIN ni TENS. Este comando no se corre en
+   ningún otro momento. No se ha corrido en el hosting: la primera vez se ensaya sobre la copia restaurada del paso 4.
+6. `rce_equipo_en_django` dice `rce_trasladar: permitido.`; se traslada, se comprueba y se vuelve a poner la marca.
 
 ---
 

@@ -29,7 +29,7 @@ function Activar({ correo, clave, onListo }: { readonly correo: string; readonly
   };
   return (
     <>
-      <label className="row" style={{ gap: 10, alignItems: "flex-start" }}>
+      <label className="row" style={{ gap: 10, alignItems: "flex-start", flexWrap: "nowrap" }}>
         <input type="checkbox" checked={mio} onChange={(e) => setMio(e.target.checked)} style={{ width: 22, height: 22, flex: "none" }} />
         <span><b>Este teléfono es solo mío</b><br /><span className="small muted">Si otra persona puede desbloquearlo, entraría con tu nombre: ahí usa solo la contraseña.</span></span>
       </label>
@@ -103,7 +103,7 @@ export function HuellasDeMiCuenta({ correo }: { readonly correo: string }) {
         <span>Entrar con huella o Face ID<small>{NO_SALE}</small></span>
       </div>
       {servidor.llaves.map((l) => (
-        <div key={l.id} className="row" style={{ gap: 8, justifyContent: "space-between" }}>
+        <div key={l.id} className="row" style={{ gap: 8, justifyContent: "space-between", flexWrap: "nowrap" }}>
           <span className="small">
             <b>{l.equipo}</b>{aqui?.credencial === l.credencial ? " · este teléfono" : ""}<br />
             {l.ultimoUso ? `Último uso: ${fechaCorta(l.ultimoUso)}` : `Activada: ${fechaCorta(l.creada)}`}

@@ -194,6 +194,8 @@ async function principal() {
       await abrirCuenta(p);
       await p.waitForSelector("text=· este teléfono");
       assert.ok(/Último uso: \d\d-\d\d/.test(await p.textContent('section[aria-label="Entrar con huella o Face ID"]')));
+      await p.locator('section[aria-label="Entrar con huella o Face ID"] button').scrollIntoViewIfNeeded();
+      await p.waitForTimeout(400);
       await foto(p, "huella-cuenta");
       await cerrarSesion(p);
       await entrarConClave(p, DOS);

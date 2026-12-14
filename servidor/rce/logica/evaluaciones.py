@@ -88,6 +88,7 @@ def eval_del_episodio(pid) -> list:
     return sorted(filas, key=lambda e: (_utf16(e.get("FECHA")), _utf16(e.get("TIMESTAMP"))))
 
 
+@config.una_lectura()
 def _ultima(pid, escala, cama, ahora) -> "dict | None":
     """La última medición de la escala. Una fuera del rango de la hospitalización no compite por el espejo."""
     todas = [e for e in eval_del_episodio(pid) if e.get("ESCALA") == escala and not rango.fuera(cama, e.get("FECHA"), None, ahora)

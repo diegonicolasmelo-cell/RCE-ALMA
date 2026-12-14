@@ -32,6 +32,7 @@ import re
 import unicodedata
 from datetime import date, datetime
 
+from django.conf import settings
 from django.db import (InterfaceError, InternalError, NotSupportedError, OperationalError, ProgrammingError,
                        transaction)
 from django.db.models import Q
@@ -897,6 +898,14 @@ def _lote(lista: list, *, ahora: datetime) -> dict:
     return {"ok": True, "recibidos": recibidos, "rechazados": rechazados, "avisosEquipos": avisos_equipos}
 
 
+def _con_piso(codigo: str) -> bool:
+    """¿Este registro se rechaza si es anterior al turno de ingreso, aunque traiga su estadía? Una EVALUACION, siempre
+    (diferencia 43). Controles ('') y demás eventos, solo con MOVIL_CONTROLES_DESDE_INGRESO (diferencia 45, apagada)."""
+    if codigo in ("ANULACION", "CORRECCION"):
+        return False
+    return codigo == "EVALUACION" or settings.MOVIL_CONTROLES_DESDE_INGRESO
+
+
 def _antes_del_ingreso(cama_est: dict, ts: str, ahora) -> bool:
     """¿La hora de la toma cae en un turno anterior al de ingreso? Sin fecha de ingreso no se sabe: False."""
     t = fechas.turno_logico(ts[:10], ts[11:16])
@@ -946,26 +955,26 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
         return no("CAMA_VACIA")
     # 8-dic-2026 (svc_kaptus.gs l. 442-448, 0b22283; Diego: «basta que coincida con el RUT, la hora que vale es la del
     # celular»): si el celular dice de qué estadía es y es la que el SERVIDOR tiene en esta cama (después de seguir al
-    # episodio a su cama de hoy), entra aunque sea anterior a la hora de ingreso escrita en el PC (desde su turno, ver abajo). Sin estadía, la hora
+    # episodio a su cama de hoy), entra aunque sea anterior a la hora de ingreso escrita en el PC. Sin estadía, la hora
     # sigue protegiendo: un control solo con número de cama, anterior al ingreso, puede ser del paciente de antes.
     por_estadia = bool(pid_cel) and pid == pid_cel
     ingreso = _celda(cama_est, "TS_INGRESO")[:16]
     if not por_estadia and ingreso and _RE_TS.fullmatch(ingreso) and js.menor(ts, ingreso):
         return no("ANTES_DEL_INGRESO")
-    # Con la estadía, desde el turno de ingreso (Manuel, 14-dic-2026; en Diego, sin límite): antes, lo más probable es que
-    # la cama fuera de otro. Una anulación o corrección pasa por su hora; lo que no puede es dejar el evento antes.
-    # Si su corrección llegó antes (el evento esperaba), vale la última hora corregida.
+    # Marcas que llegaron antes que este evento (esperaba): vale su última hora corregida, y lo anulado no toca la cama.
+    cod_ev = _arriba(_t(_campo(it, "evento"))) if _campo(it, "tipo") == "EVENTO" else ""
     suyas = [m for m in marcas.get(id_, []) if m["pid"] == pid]
     anulada = any(m["cod"] == "ANULACION" or m["datos"].get("anula") is True for m in suyas)
     horas = [_t(m["datos"].get("en")) for m in suyas if m["cod"] == "CORRECCION" and m["datos"].get("anula") is not True
              and _RE_TS.fullmatch(_t(m["datos"].get("en")))]
-    hora_que_vale = horas[-1] if horas else ts
-    cod_ev = _arriba(_t(_campo(it, "evento"))) if _campo(it, "tipo") == "EVENTO" else ""
-    if cod_ev not in ("ANULACION", "CORRECCION") and _antes_del_ingreso(cama_est, hora_que_vale, ahora):
+    if not anulada and _con_piso(cod_ev) and _antes_del_ingreso(cama_est, horas[-1] if horas else ts, ahora):
         return no("ANTES_DEL_INGRESO")
+    # Una corrección tampoco deja su evento antes del ingreso. Si el evento aún no llega, se juzga cuando llegue.
     en = _t(_obj(_campo(it, "datos")).get("en")) if cod_ev == "CORRECCION" else ""
     if _RE_TS.fullmatch(en) and _antes_del_ingreso(cama_est, en, ahora):
-        return no("ANTES_DEL_INGRESO")
+        corregido = repo.buscar("KAPTUS_EVENTOS", "ID_EVENTO", _t(_obj(_campo(it, "datos")).get("corrige"))) or {}
+        if _celda(corregido, "PATIENT_ID") == pid and _con_piso(_celda(corregido, "CODIGO")):
+            return no("ANTES_DEL_INGRESO")
     firma = firma_de(it, firmas)
     t = fechas.turno_logico(ts[:10], ts[11:16])
     id_cama = _num_txt(cama)

@@ -350,9 +350,9 @@ def _ya_registrada(evo, escala, total, id_evolucion, pid, fecha) -> tuple:
 
 def evaluaciones_fuera_de_rango(evo, cama, id_evolucion, fecha, turno, *, ahora) -> "dict | None":
     """El rechazo si la evolución trae evaluaciones NUEVAS de un turno fuera de la hospitalización, antes de escribir. Lo ya
-    registrado no traba el re-guardado. La evolución de ingreso vale por su día: suele escribirse al final del turno y la
-    hora de ingreso puede ser la del guardado."""
-    cual = rango.fuera(cama, fecha, None if es_verdadero(evo.get("ES_INGRESO")) else turno, ahora)
+    registrado no traba el re-guardado. La evolución de ingreso vale también en el turno anterior a la hora escrita: suele
+    escribirse tarde y la hora de ingreso puede ser la del guardado."""
+    cual = rango.fuera(cama, fecha, turno, ahora, de_ingreso=es_verdadero(evo.get("ES_INGRESO")))
     if not cual:
         return None
     pid = s(evo.get("PATIENT_ID"))

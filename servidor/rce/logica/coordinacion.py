@@ -490,14 +490,18 @@ def _corregir(datos: dict, ahora: datetime, quien: str) -> dict:
             return err(val["error"], VALIDACION)
         antes = _texto_celda(obj.get(campo))
         antes_n = antes[:10] if meta["tipo"] == "fecha" else antes
-        if js.texto(val["valor"]) == antes_n:
-            continue
+        h = js.recortar(s(horas.get(campo) if isinstance(horas, dict) else None))
+        h = h if _HH_MM.match(h) else ""
+        a, n = antes_n, js.texto(val["valor"])
+        if n == a:
+            # Solo la HORA de ingreso también es un cambio (RCE-KINE 7.32): de ella depende qué entra a la hospitalización.
+            hora_antes = s(obj.get("TS_INGRESO"))[11:16]
+            if campo != "FECHA_INGRESO" or not n or not _HORA_VALIDA.match(h) or h == hora_antes:
+                continue
+            a, n = js.recortar(a + " " + hora_antes), n + " " + h
         campos[campo] = val["valor"]
-        aplicados.append({"c": campo, "a": antes_n, "n": js.texto(val["valor"]), "f": g["firma"], "ts": fechas.ts(ahora)})
+        aplicados.append({"c": campo, "a": a, "n": n, "f": g["firma"], "ts": fechas.ts(ahora)})
         if meta.get("ts"):
-            h = horas.get(campo) if isinstance(horas, dict) else None
-            h = js.recortar(s(h))
-            h = h if _HH_MM.match(h) else ""
             if val["valor"] == "":
                 campos[meta["ts"]] = ""
             elif h:
@@ -511,14 +515,17 @@ def _corregir(datos: dict, ahora: datetime, quien: str) -> dict:
     f_egr = js.texto(campos["FECHA_EGRESO"] if "FECHA_EGRESO" in campos else js.o(obj.get("FECHA_EGRESO"), ""))[:10]
     if f_ing and f_egr and js.menor(f_egr, f_ing):
         return err(f"La fecha de ingreso ({f_ing}) no puede ser posterior a la de egreso ({f_egr}).", VALIDACION)
+    if ubic["tipo"] == "activo" and js.verdad(campos.get("TS_INGRESO")) and _HORA_VALIDA.match(campos["TS_INGRESO"][11:16]) \
+            and _fecha_real(f_ing) and camas.ingreso_futuro(campos["TS_INGRESO"], ahora):
+        return err(f"El ingreso no puede quedar en el futuro ({campos['TS_INGRESO']}). Revisa la fecha y la hora.", VALIDACION)
+    previas = correcciones(obj)
+    campos["CORRECCIONES_JSON"] = js.stringify(previas + aplicados)
     salen = rango.evaluaciones_que_salen(s(obj.get("PATIENT_ID")), obj, {**obj, **campos}, ahora)
     if ubic["tipo"] == "activo" and "FECHA_INGRESO" in campos:
         campos.update(rango.espejo_propio({**obj, **campos}, s(obj.get("PATIENT_ID")), ahora))
     recalc = _recalcular_dias(ubic, campos)
     aviso_vm = bool(recalc.pop("_avisoVM", False))
     campos.update(recalc)
-    previas = correcciones(obj)
-    campos["CORRECCIONES_JSON"] = js.stringify(previas + aplicados)
     repo.actualizar(ubic["hoja"], ubic["col"], ubic["id"], campos)
     pid = s(obj.get("PATIENT_ID"))
     for x in aplicados:

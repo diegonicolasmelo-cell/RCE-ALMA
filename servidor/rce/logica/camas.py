@@ -574,6 +574,21 @@ INGRESO_DIAS_ATRAS = 60        # tope hacia atrás de la fecha de ingreso que ma
 INGRESO_MARGEN_FUTURO_MIN = 10  # reloj del equipo adelantado (el mismo margen de _futura en kaptus_lote)
 
 
+def ingreso_futuro(ts: str, ahora) -> bool:
+    """¿Ese «AAAA-MM-DD HH:MM» pasa de ahora + INGRESO_MARGEN_FUTURO_MIN (reloj adelantado)?"""
+    limite = datetime.strptime(fechas.ts(ahora), "%Y-%m-%d %H:%M") + timedelta(minutes=INGRESO_MARGEN_FUTURO_MIN)
+    return datetime.strptime(ts[:16], "%Y-%m-%d %H:%M") > limite
+
+
+def fecha_de_anoche(fecha, hora, ahora) -> str:
+    """El único caso en que una hora de ingreso futura se corre al día anterior (RCE-KINE 7.32): de madrugada, antes de que
+    parta el turno Día, con la fecha de hoy y una hora desde las 12:00. Devuelve la fecha de ayer; si no es eso, ''."""
+    h, hoy = fechas.hora_valida(hora), fechas.hoy(ahora)
+    if h and h >= "12:00" and js.texto(fecha) == hoy and fechas.ts(ahora) < fechas.ts_inicio_turno(hoy, "Dia"):
+        return fechas.restar_dias(hoy, 1)
+    return ""
+
+
 def fecha_ingreso_invalida(fecha_ingreso, hora_ingreso, *, ahora) -> "str | None":
     """Revisión del PR #72 (M2): el motivo del rechazo de una fechaIngreso con forma AAAA-MM-DD que no existe, es
     futura (o, con hora, pasa de ahora + INGRESO_MARGEN_FUTURO_MIN) o queda a más de INGRESO_DIAS_ATRAS días atrás; si
@@ -597,10 +612,8 @@ def fecha_ingreso_invalida(fecha_ingreso, hora_ingreso, *, ahora) -> "str | None
     if (hoy - d).days > INGRESO_DIAS_ATRAS:
         return f"La fecha de ingreso {f} queda a más de {INGRESO_DIAS_ATRAS} días atrás."
     h = fechas.hora_valida(hora_ingreso)
-    if h:
-        limite = datetime.strptime(fechas.ts(ahora), "%Y-%m-%d %H:%M") + timedelta(minutes=INGRESO_MARGEN_FUTURO_MIN)
-        if datetime.strptime(f + " " + h, "%Y-%m-%d %H:%M") > limite:
-            return f"El ingreso {f} {h} está en el futuro."
+    if h and ingreso_futuro(f + " " + h, ahora):
+        return f"El ingreso {f} {h} está en el futuro."
     return None
 
 
@@ -624,6 +637,8 @@ def ingresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora, origen_c
     sin_identificar = falta_identificacion(datos.get("rut"), datos.get("codHospital"))
     if sin_identificar:
         return sin_identificar
+    if anoche := fecha_de_anoche(datos.get("fechaIngreso"), datos.get("horaIngreso"), ahora):
+        datos = {**datos, "fechaIngreso": anoche}
     motivo_fecha = fecha_ingreso_invalida(datos.get("fechaIngreso"), datos.get("horaIngreso"), ahora=ahora)
     if motivo_fecha:   # rechazo y no «ahora»: caer en ahora dejaría una hora falsa (con la marca CELULAR, que manda)
         return err(motivo_fecha + " No se ingresó al paciente: corrige la fecha y hora de ingreso.", VALIDACION)

@@ -3,7 +3,8 @@
 Una sola definición, para quien escribe y para quien lee. Todo se compara por turno, no por hora:
 - Piso: el turno en que ingresó. Con TS_INGRESO, su turno lógico (a las 02:00 del 5 es la Noche del 4). Solo con
   FECHA_INGRESO, ese día y además la Noche del anterior, porque no se sabe si ingresó de madrugada. Un TS_INGRESO futuro
-  no sirve. Si la evolución de ingreso de ese día es de un turno anterior a la hora escrita, manda ese turno.
+  no sirve. Si la evolución de ingreso es del turno inmediatamente anterior a la hora escrita (se escribió tarde, con la
+  hora sugerida), ese turno también vale, salvo que Coordinación haya fijado el ingreso.
 - Techo: con FECHA_EGRESO, la Noche de ese día. Sigue ingresado: la tolerancia hacia el futuro que ya existe
   (`timeline.fecha_invalida`).
 - Sin fecha de ingreso legible no hay piso y no se bloquea nada: no se inventa uno.
@@ -50,14 +51,22 @@ def piso(episodio: dict, ahora=None) -> "tuple | None":
     return min(con_hora, solo_fecha)   # no calzan (p. ej. hora puesta al guardar mucho después): la más temprana
 
 
-def _turno_de_ingreso(episodio: dict, dia: str) -> bool:
-    """¿La evolución de ingreso del paciente es del turno Día de ese día? Con la hora escrita al final del turno, o ya en el
-    siguiente, el piso por hora dejaría afuera el turno que la propia evolución de ingreso cubre."""
+def _turno_de_ingreso(episodio: dict, turno: tuple, desde: tuple, de_ingreso: bool) -> bool:
+    """¿Ese turno es el inmediatamente anterior al piso y lo cubre la evolución de ingreso (`de_ingreso`: es la que se está
+    guardando)? Solo consulta la base en ese turno justo. Si Coordinación fijó el ingreso, manda su hora."""
+    previo = (desde[0], 0) if desde[1] else (fechas.restar_dias(desde[0], 1), 1)
     pid = js.texto(js.o(episodio.get("PATIENT_ID"), ""))
-    if not pid or dia != _dia(episodio.get("FECHA_INGRESO")):
+    if turno != previo or ingreso_de_coordinacion(episodio):
         return False
-    return any(config.es_verdadero(e.get("ES_INGRESO")) and _dia(e.get("FECHA")) == dia and js.texto(e.get("TURNO")) != "Noche"
-               for hoja in ("EVOLUCIONES", "EVOLUCIONES_ARCHIVO") for e in _propios(hoja, {pid}, ("ES_INGRESO", "FECHA", "TURNO")))
+    return de_ingreso or bool(pid) and any(
+        config.es_verdadero(e.get("ES_INGRESO")) and _orden(_dia(e.get("FECHA")), e.get("TURNO")) == previo
+        for hoja in ("EVOLUCIONES", "EVOLUCIONES_ARCHIVO") for e in _propios(hoja, {pid}, ("ES_INGRESO", "FECHA", "TURNO")))
+
+
+def ingreso_de_coordinacion(episodio: dict) -> bool:
+    """¿La fecha u hora de ingreso la fijó Coordinación? (La marca CELULAR la pone sola el ingreso desde el celular.)"""
+    from .coordinacion import correcciones
+    return any(isinstance(x, dict) and x.get("c") == "FECHA_INGRESO" and x.get("f") != "CELULAR" for x in correcciones(episodio))
 
 
 def _propios(hoja: str, pids: set, columnas: tuple) -> list:
@@ -73,13 +82,15 @@ def _propios(hoja: str, pids: set, columnas: tuple) -> list:
             if js.texto(c.get("PATIENT_ID", "")) in pids]
 
 
-def fuera(episodio: dict, fecha, turno=None, ahora=None) -> str:
-    """'antes', 'despues' o '' (dentro, o no se puede saber). Sin `turno` basta con que algún turno de ese día sirva."""
+def fuera(episodio: dict, fecha, turno=None, ahora=None, de_ingreso=False) -> str:
+    """'antes', 'despues' o '' (dentro, o no se puede saber). Sin `turno` basta con que algún turno de ese día sirva.
+    `de_ingreso`: la fecha es la de la evolución de ingreso que se está guardando."""
     dia = _dia(fecha)
     if not dia:
         return ""
     desde, egreso = piso(episodio, ahora), _dia(episodio.get("FECHA_EGRESO"))
-    if desde and _orden(dia, turno or "Noche") < desde and not _turno_de_ingreso(episodio, dia):
+    este = _orden(dia, turno or "Noche")
+    if desde and este < desde and not _turno_de_ingreso(episodio, este, desde, de_ingreso):
         return "antes"
     if egreso and dia > egreso:
         return "despues"
@@ -88,13 +99,16 @@ def fuera(episodio: dict, fecha, turno=None, ahora=None) -> str:
 
 def espejo_fuera(cama: dict, ahora=None) -> list:
     """Los campos del espejo con algo escrito cuya fecha cae fuera del rango del paciente que ocupa la cama."""
-    if not config.es_verdadero(cama.get("OCUPADA")) or piso(cama) is None:
+    if not config.es_verdadero(cama.get("OCUPADA")) or piso(cama, ahora) is None:
         return []
     manana = (date.fromisoformat(fechas.hoy(ahora)) + timedelta(days=1)).isoformat() if ahora else "9999-12-31"
     campos = []
     for grupo in ESPEJO:
-        dia = _dia(cama.get(grupo[1]))
-        if dia and (fuera(cama, dia, None, ahora) or dia > manana):
+        dia, turno = _dia(cama.get(grupo[1])), None
+        if dia and grupo[1] == "TS_DATOS_VA" and fechas.ms_de_ts(ts := js.texto(cama[grupo[1]])) is not None:
+            t = fechas.turno_logico(ts[:10], ts[11:16])   # este sí lleva hora
+            dia, turno = t["FECHA"], t["TURNO"]
+        if dia and (fuera(cama, dia, turno, ahora) or dia > manana):
             campos += [c for c in dict.fromkeys(grupo) if cama.get(c) not in ("", None)]
     return campos
 
@@ -107,6 +121,20 @@ def espejo_vigente(cama: dict, ahora) -> dict:
 SIN_FECHA = {"ULT_DINAMO": "EVAL_T_DINAMO", "ULT_COOP": "SED_COOPERACION", "ULT_PS": "VENT_PS"}
 
 
+def _escala_del_celular(evento: dict) -> str:
+    """La escala de un evento EVALUACION vigente del celular; '' si no lo es."""
+    from .evaluaciones import eval_escala
+    if evento.get("CODIGO") != "EVALUACION" or evento.get("ESTADO") == "anulado":
+        return ""
+    d = evento.get("DATOS_JSON")
+    try:
+        d = js.parse(js.texto(d)) if not isinstance(d, dict) else d
+    except ValueError:
+        return ""
+    return js.texto(js.o(eval_escala(d.get("escala")), "")) if isinstance(d, dict) else ""
+
+
+@config.una_lectura()
 def campos_ajenos(camas: list, ahora=None) -> list:
     """Por cada cama, los campos del espejo que no son de quien la ocupa: los fechados fuera del rango y los que no llevan
     fecha si el paciente no tiene ningún registro propio en rango que los respalde. A lo más tres consultas en total."""
@@ -129,16 +157,11 @@ def campos_ajenos(camas: list, ahora=None) -> list:
                               if not campo_de(f, campo) or fuera(camas[i], f.get("FECHA"), f.get("TURNO"), ahora)]
 
     def es_dinamo(f, campo) -> bool:
-        if campo != "ULT_DINAMO" or config.es_verdadero(f.get("ANULADA")) or f.get("ESTADO") == "anulado":
+        if campo != "ULT_DINAMO":
             return False
-        if "DATOS_JSON" not in f:
-            return f.get("ESCALA") == "DINAMO"
-        from .evaluaciones import eval_escala
-        try:
-            d = js.parse(js.texto(f["DATOS_JSON"]))
-        except ValueError:
-            return False
-        return f.get("CODIGO") == "EVALUACION" and isinstance(d, dict) and eval_escala(d.get("escala")) == "DINAMO"
+        if "DATOS_JSON" in f:
+            return _escala_del_celular(f) == "DINAMO"
+        return f.get("ESCALA") == "DINAMO" and not config.es_verdadero(f.get("ANULADA"))
 
     respaldados(_propios("EVOLUCIONES", set(dudas), ("FECHA", "TURNO", *SIN_FECHA.values())),
                 lambda f, campo: f.get(SIN_FECHA[campo]) not in ("", None))
@@ -157,26 +180,37 @@ def espejos_vigentes(camas: list, ahora=None) -> list:
     return [{**c, **dict.fromkeys(campos, "")} if campos else c for c, campos in zip(camas, campos_ajenos(camas, ahora))]
 
 
+@config.una_lectura()
 def espejo_propio(cama: dict, pid, ahora) -> dict:
-    """Los campos del espejo que cambian al rehacerlo desde las mediciones propias en rango (EVALUACIONES). Una escala sin
-    medición propia no se toca: de lo ajeno se ocupa la lectura. Se usa al corregir el ingreso."""
+    """Los campos del espejo que cambian al rehacerlo desde lo propio en rango: las mediciones (EVALUACIONES) y, para
+    cooperación y PS, las evoluciones. Lo que no tiene registro propio no se toca (de lo ajeno se ocupa la lectura) y un
+    valor vigente más nuevo no retrocede. Se usa al corregir el ingreso."""
     from .evaluaciones import EVAL_SERIE, eval_del_episodio
-    cambios = {}
+    cambios, vigente = {}, espejo_vigente({**cama, "OCUPADA": True}, ahora)
     for e in eval_del_episodio(pid):   # en orden: la última gana
         d = EVAL_SERIE.get(e.get("ESCALA"), {})
-        if "ult" in d and not fuera(cama, e.get("FECHA"), e.get("TURNO"), ahora):
+        if "ult" in d and not fuera(cama, e.get("FECHA"), e.get("TURNO"), ahora) \
+                and not ("fecha" in d and _dia(vigente.get(d["fecha"])) > _dia(e.get("FECHA"))):
             cambios.update({d[k]: js.o(e.get(c), "") for k, c in (("ult", "TOTAL"), ("fecha", "FECHA"), ("firma", "FIRMA"))
                             if k in d})
+    evos = _propios("EVOLUCIONES", {js.texto(pid)}, ("FECHA", "TURNO", "SED_COOPERACION", "VENT_PS")) if pid else []
+    for e in sorted(evos, key=lambda e: _orden(_dia(e.get("FECHA")), e.get("TURNO"))):
+        if not fuera(cama, e.get("FECHA"), e.get("TURNO"), ahora):
+            cambios.update({k: e[SIN_FECHA[k]] for k in ("ULT_COOP", "ULT_PS") if e.get(SIN_FECHA[k]) not in ("", None)})
     return {k: v for k, v in cambios.items() if js.texto(js.o(cama.get(k), "")) != js.texto(v)}
 
 
+@config.una_lectura()
 def evaluaciones_que_salen(pid, antes: dict, despues: dict, ahora=None) -> list:
-    """Las mediciones vigentes del episodio que hoy están dentro del rango y con el cambio quedarían fuera."""
-    if piso(antes, ahora) == piso(despues, ahora) and _dia(antes.get("FECHA_EGRESO")) == _dia(despues.get("FECHA_EGRESO")):
+    """Las mediciones vigentes del episodio (del PC y del celular) que hoy están dentro y con el cambio quedarían fuera."""
+    if piso(antes, ahora) == piso(despues, ahora) and _dia(antes.get("FECHA_EGRESO")) == _dia(despues.get("FECHA_EGRESO")) \
+            and ingreso_de_coordinacion(antes) == ingreso_de_coordinacion(despues):
         return []
     from .evaluaciones import eval_del_episodio
 
-    return [e for e in eval_del_episodio(pid) if fuera(despues, e.get("FECHA"), e.get("TURNO"), ahora)
+    celular = [{**e, "ESCALA": _escala_del_celular(e)} for e in
+               (_propios("KAPTUS_EVENTOS", {js.texto(pid)}, ("FECHA", "TURNO", "CODIGO", "ESTADO", "DATOS_JSON")) if pid else [])]
+    return [e for e in eval_del_episodio(pid) + [e for e in celular if e["ESCALA"]] if fuera(despues, e.get("FECHA"), e.get("TURNO"), ahora)
             and not fuera(antes, e.get("FECHA"), e.get("TURNO"), ahora)]
 
 

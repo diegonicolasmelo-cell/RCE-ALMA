@@ -271,7 +271,24 @@ def test_evaluacion_del_celular(db):
 
 @con_base
 @pytest.mark.parametrize("relleno", (False, True))
-def test_control_y_evento_con_estadia_desde_el_turno_de_ingreso(db, relleno):
+def test_control_y_evento_con_estadia_apagado_entran_como_hoy(db, relleno):
+    """Por defecto (decisión de Diego del 8-dic): solo la evaluación tiene piso."""
+    repo.insertar("CONFIG", {"CLAVE": "NUM_CAMAS", "VALOR": "12"})
+    _cama()
+    control = {"id": "ctl-inventado-01", "tipo": "CONTROL", "cama": 5, "horaToma": "2026-12-02 10:00", "pid": PID,
+               "datos": {"KAP_FC": 90}, "relleno": relleno}
+    pve = _item("ev-inventado-01", "2026-12-02 10:00", evento="PVE", datos={}, relleno=relleno)
+    corr = _item("ev-inventado-03", "2026-12-08 10:00", evento="CORRECCION",
+                 datos={"corrige": "ev-inventado-01", "en": "2026-12-02 11:00"}, relleno=relleno)
+    assert _lote(control, pve, _item("ev-inventado-02", "2026-12-02 10:00", relleno=relleno), corr) \
+        == (["ctl-inventado-01", "ev-inventado-01", "ev-inventado-03"], [("ev-inventado-02", "ANTES_DEL_INGRESO")])
+    assert repo.buscar("KAPTUS_EVENTOS", "ID_EVENTO", "ev-inventado-01")["HORA"] == "2026-12-02 11:00"
+
+
+@con_base
+@pytest.mark.parametrize("relleno", (False, True))
+def test_control_y_evento_con_estadia_encendido_desde_el_turno_de_ingreso(db, settings, relleno):
+    settings.MOVIL_CONTROLES_DESDE_INGRESO = True
     repo.insertar("CONFIG", {"CLAVE": "NUM_CAMAS", "VALOR": "12"})
     _cama()
 
@@ -414,3 +431,180 @@ def test_correccion_o_anulacion_que_llega_antes_que_su_evento(db):
                  _item("ev-inventado-04", "2026-12-06 11:00", evento="METAS", datos={"fase": "Destete inventado"}))[1] == []
     assert _fila() == antes
     assert repo.buscar("KAPTUS_EVENTOS", "ID_EVENTO", "ev-inventado-03")["ESTADO"] == "anulado"
+
+
+# --- Revisión independiente: igualar con la versión final del Apps Script (A4) ---------------------------------------------
+
+def _coordinacion(monkeypatch):
+    monkeypatch.setattr(coordinacion, "exigir_sesion", lambda *a, **k: {"ok": True, "firma": "COO"})
+
+    def corregir(fecha, hora="", ahora=AHORA):
+        return coordinacion.corregir({"patientId": PID, "cambios": {"FECHA_INGRESO": fecha}, "horas": {"FECHA_INGRESO": hora}}, ahora)
+    return corregir
+
+
+@con_base
+def test_coordinacion_corrige_solo_la_hora(db, monkeypatch):
+    corregir = _coordinacion(monkeypatch)
+    _cama(FECHA_INGRESO="2026-12-07", TS_INGRESO="2026-12-07 21:15")
+    assert not _medir(fecha="2026-12-07", turno="Dia")["ok"]
+    r = corregir("2026-12-07", "16:00")
+    assert r["ok"] and r["data"]["corregidos"] == 1
+    assert (_fila()["FECHA_INGRESO"], _fila()["TS_INGRESO"]) == ("2026-12-07", "2026-12-07 16:00")
+    marca, = coordinacion.correcciones(_fila())
+    assert (marca["a"], marca["n"], marca["f"]) == ("2026-12-07 21:15", "2026-12-07 16:00", "COO")
+    assert "21:15" in repo.leer("AUDIT_LOG")[-1]["RESUMEN"] and "16:00" in repo.leer("AUDIT_LOG")[-1]["RESUMEN"]
+    assert _medir(fecha="2026-12-07", turno="Dia")["ok"]
+    assert corregir("2026-12-07", "16:00")["data"]["sinCambios"] and corregir("2026-12-07")["data"]["sinCambios"]
+    assert corregir("2026-12-07", "22:00")["data"]["fueraDeRango"] == 1
+
+
+@con_base
+def test_coordinacion_no_deja_el_ingreso_en_el_futuro(db, monkeypatch):
+    corregir = _coordinacion(monkeypatch)
+    _cama()
+    antes = _hojas()
+    for fecha, hora in (("2026-12-08", "23:30"), ("2026-12-10", "02:00")):
+        r = corregir(fecha, hora)
+        assert not r["ok"] and "futuro" in r["error"]
+    assert _hojas() == antes
+
+
+@con_base
+def test_coordinacion_avisa_tambien_de_las_del_celular(db, monkeypatch):
+    corregir = _coordinacion(monkeypatch)
+    repo.insertar("CONFIG", {"CLAVE": "NUM_CAMAS", "VALOR": "12"})
+    _cama()
+    _lote(_item("ev-inventado-01", "2026-12-06 10:00"))
+    assert corregir("2026-12-07", "10:00")["data"]["fueraDeRango"] == 1
+
+
+@con_base
+def test_coordinacion_fija_el_ingreso_y_la_evolucion_de_ingreso_ya_no_manda(db, monkeypatch):
+    corregir = _coordinacion(monkeypatch)
+    _cama(FECHA_INGRESO="2026-12-07", TS_INGRESO="2026-12-07 21:15")
+    repo.insertar("EVOLUCIONES", {"ID_EVOLUCION": "evo-ing", "ID_CAMA": "5", "PATIENT_ID": PID, "FECHA": "2026-12-07",
+                                  "TURNO": "Dia", "TURNO_KEY": "2026-12-07-Dia", "ES_INGRESO": True})
+    assert _medir(fecha="2026-12-07", turno="Dia")["ok"]
+    assert corregir("2026-12-07", "21:30")["data"]["fueraDeRango"] == 1
+    assert not _medir(fecha="2026-12-07", turno="Dia")["ok"]
+
+
+@con_base
+@pytest.mark.parametrize("cuando, hora", (({"hour": 11}, "14:00"), ({"hour": 2}, "05:00"), ({"hour": 11}, "23:00")))
+def test_una_hora_futura_se_rechaza_sin_escribir(db, cuando, hora):
+    _cama(FECHA_INGRESO="2026-12-08", TS_INGRESO="2026-12-08 01:00")
+    antes = _hojas()
+    r = evolucion_escritura.guardar_evolucion(
+        {"ID_CAMA": "5", "TURNO_KEY": "2026-12-07-Noche", "PAC_NOMBRE": "Paciente Inventado", "PLAN_FIRMA_KINE": "APF",
+         "PAC_HORA_INGRESO": hora}, CTX, ahora=AHORA.replace(**cuando))
+    assert not r["ok"] and "futuro" in r["error"] and "No se guardó nada" in r["error"]
+    assert _hojas() == antes
+
+
+@con_base
+def test_un_ingreso_futuro_ya_guardado_no_frena_y_de_madrugada_se_endereza(db):
+    _cama(FECHA_INGRESO="2026-12-08", TS_INGRESO="2026-12-08 23:00")
+    assert _evolucion("2026-12-08-Dia", PAC_HORA_INGRESO="23:00", EVAL_T_MRC="48")["ok"]
+    assert _fila()["TS_INGRESO"] == "2026-12-08 23:00"   # de día no se adivina
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "5", {"ULTIMO_TURNO_KEY": ""})
+    r = evolucion_escritura.guardar_evolucion(
+        {"ID_CAMA": "5", "TURNO_KEY": "2026-12-07-Noche", "PAC_NOMBRE": "Paciente Inventado", "PLAN_FIRMA_KINE": "APF"}, CTX,
+        ahora=AHORA.replace(hour=3))
+    assert r["ok"] and "07-12-2026 a las 23:00" in r["data"]["avisoIngreso"]
+    assert (_fila()["FECHA_INGRESO"], _fila()["TS_INGRESO"]) == ("2026-12-07", "2026-12-07 23:00")
+
+
+NUEVO = {"ID_CAMA": "5", "ES_INGRESO": True, "PAC_NOMBRE": "Paciente Inventado", "PAC_RUT": "11111111-1", "PLAN_FIRMA_KINE": "APF"}
+
+
+@con_base
+def test_ingreso_de_anoche_escrito_con_la_fecha_de_hoy(db):
+    repo.insertar("CAMAS_ESTADO", {"ID_CAMA": "5", "OCUPADA": False})
+    repo.insertar("CAMAS_ESTADO", {"ID_CAMA": "6", "OCUPADA": False})
+    madrugada = AHORA.replace(hour=2, minute=30)
+    r = evolucion_escritura.guardar_evolucion({**NUEVO, "TURNO_KEY": "2026-12-07-Noche", "PAC_FECHA_INGRESO": "2026-12-08",
+                                               "PAC_HORA_INGRESO": "23:00", "EVAL_T_MRC": "48"}, CTX, ahora=madrugada)
+    assert r["ok"] and "07-12-2026 a las 23:00" in r["data"]["avisoIngreso"]
+    assert (_fila()["FECHA_INGRESO"], _fila()["TS_INGRESO"]) == ("2026-12-07", "2026-12-07 23:00")
+    r = camas.ingresar_paciente({"idCama": "6", "nombre": "Otra Inventada", "codHospital": "CP-INV-6", "firmaKine": "APF",
+                                 "fechaIngreso": "2026-12-08", "horaIngreso": "23:00"}, CTX, ahora=madrugada)
+    assert r["ok"], r
+    c = camas.buscar_completa("CAMAS_ESTADO", "ID_CAMA", "6")
+    assert (c["FECHA_INGRESO"], c["TS_INGRESO"]) == ("2026-12-07", "2026-12-07 23:00")
+
+
+@con_base
+def test_ingreso_sin_fecha_y_con_hora_futura_se_rechaza(db):
+    repo.insertar("CAMAS_ESTADO", {"ID_CAMA": "5", "OCUPADA": False})
+    antes = _hojas()
+    r = evolucion_escritura.guardar_evolucion({**NUEVO, "TURNO_KEY": "2026-12-08-Dia", "PAC_HORA_INGRESO": "14:00"}, CTX, ahora=AHORA)
+    assert not r["ok"] and "futuro" in r["error"]
+    assert _hojas() == antes
+
+
+@con_base
+def test_evolucion_de_ingreso_de_la_noche_escrita_en_la_manana(db):
+    """Noche del 7 escrita a las 09:20 del 8 con la hora sugerida: lo medido en ese turno entra y se ve."""
+    repo.insertar("CAMAS_ESTADO", {"ID_CAMA": "5", "OCUPADA": False})
+    ahora = AHORA.replace(hour=9, minute=20)
+    r = evolucion_escritura.guardar_evolucion({**NUEVO, "TURNO_KEY": "2026-12-07-Noche", "PAC_FECHA_INGRESO": "2026-12-08",
+                                               "PAC_HORA_INGRESO": "09:20", "EVAL_T_MRC": "48"}, CTX, ahora=ahora)
+    assert r["ok"], r
+    assert str(camas.obtener_cama("5", ahora=ahora)["data"]["ULT_MRC"]) == "48"
+    assert _medir(escala="FSS", total="20", fecha="2026-12-07", turno="Noche")["ok"]
+    assert not _medir(escala="FSS", total="20", fecha="2026-12-07", turno="Dia")["ok"]
+
+
+@con_base
+def test_cama_sin_hora_con_una_medicion_previa_no_frena_el_turno(db):
+    _cama(FECHA_INGRESO="2026-12-08", TS_INGRESO="")
+    assert _medir(fecha="2026-12-08", turno="Dia")["ok"]
+    r = evolucion_escritura.guardar_evolucion({"ID_CAMA": "5", "TURNO_KEY": "2026-12-08-Noche", "PAC_NOMBRE": "Paciente Inventado",
+                                               "PLAN_FIRMA_KINE": "APF"}, CTX, ahora=AHORA.replace(hour=22))
+    assert r["ok"], r
+    assert camas.obtener_cama("5", ahora=AHORA.replace(hour=22))["data"]["ULT_PIM"] == "-30"
+
+
+@con_base
+def test_rehacer_el_espejo_no_retrocede_y_trae_cooperacion_y_ps(db, monkeypatch):
+    corregir = _coordinacion(monkeypatch)
+    _cama(ULT_PIM="-50", ULT_PIM_FECHA="2026-12-07", ULT_PIM_FIRMA="APF")   # propia, sin fila en EVALUACIONES (dato antiguo)
+    base = {"ID_CAMA": "5", "PATIENT_ID": PID, "ESCALA": "PIM", "TOTAL": "-30", "TURNO": "Dia", "ANULADA": False}
+    repo.insertar("EVALUACIONES", {**base, "ID_EVAL": "e1", "FECHA": "2026-12-06"})
+    for n, (fecha, coop) in enumerate((("2026-12-05", "No cooperador"), ("2026-12-06", "Cooperador"))):
+        repo.insertar("EVOLUCIONES", {"ID_EVOLUCION": f"evo-{n}", "ID_CAMA": "5", "PATIENT_ID": PID, "FECHA": fecha, "TURNO": "Dia",
+                                      "TURNO_KEY": fecha + "-Dia", "SED_COOPERACION": coop, "VENT_PS": str(8 + n)})
+    assert corregir("2026-12-04", "10:00")["ok"]
+    f = _fila()
+    assert (f["ULT_PIM"], f["ULT_PIM_FECHA"], f["ULT_COOP"], str(f["ULT_PS"])) == ("-50", "2026-12-07", "Cooperador", "9")
+
+
+@con_base
+def test_la_via_aerea_del_turno_dia_del_anterior_no_viaja(db):
+    """TS_DATOS_VA lleva hora: el día del ingreso de madrugada se distingue por turno."""
+    _cama(TS_DATOS_VA="2026-12-04 10:00")
+    assert camas.obtener_cama("5", ahora=AHORA)["data"]["TS_DATOS_VA"] == ""
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "5", {"TS_DATOS_VA": "2026-12-04 22:00"})
+    assert camas.obtener_cama("5", ahora=AHORA)["data"]["TS_DATOS_VA"] == "2026-12-04 22:00"
+
+
+@con_base
+def test_evaluacion_anulada_en_espera_entra_anulada(db):
+    """Aunque siga antes del ingreso: queda como anulada y deja de esperar; nada se muestra."""
+    repo.insertar("CONFIG", {"CLAVE": "NUM_CAMAS", "VALOR": "12"})
+    _cama()
+    _lote(_item("ev-inventado-20", "2026-12-08 10:00", evento="ANULACION", datos={"anula": "ev-inventado-01"}))
+    assert _lote(_item("ev-inventado-01", "2026-12-03 10:00"))[1] == []
+    assert repo.buscar("KAPTUS_EVENTOS", "ID_EVENTO", "ev-inventado-01")["ESTADO"] == "anulado"
+
+
+@con_base
+def test_las_consultas_no_crecen_con_las_camas(db, django_assert_max_num_queries):
+    for n in range(1, 13):
+        repo.insertar("CAMAS_ESTADO", {"ID_CAMA": str(n), "OCUPADA": True, "PATIENT_ID": f"pid-inv-{n}", "FECHA_INGRESO": "2026-12-05",
+                                       "TS_INGRESO": "2026-12-05 02:00", "ULT_DINAMO": "12", "ULT_COOP": "Cooperador", **DE_OTRO})
+    from rce.logica import rango
+    filas = camas.leer_todos("CAMAS_ESTADO")
+    with django_assert_max_num_queries(6, using="rce"):
+        assert all(c["ULT_PIM"] == c["ULT_DINAMO"] == "" for c in rango.espejos_vigentes(filas, AHORA))

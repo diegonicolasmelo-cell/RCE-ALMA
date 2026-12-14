@@ -7,6 +7,8 @@
 - Propiedades: la tabla `PropiedadScript` de la base clínica, la misma que llena el traslado (diseño 6.2). Solo
   admite las claves que son datos (`rce.esquema.propiedad_se_traslada`: épocas, episodios borrados, cursores,
   turnos asignados): llaves, secretos y pases van al `.env`, nunca aquí."""
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
 
 from rce import esquema
@@ -86,9 +88,27 @@ def tabla() -> dict:
     return m
 
 
+_leida = ContextVar("config_leida", default=None)
+
+
+@contextmanager
+def una_lectura():
+    """Dentro, CONFIG se lee una sola vez: para recorrer camas o mediciones sin una consulta por cada una. También sirve
+    de decorador. Solo para código que no escribe CONFIG."""
+    if _leida.get() is not None:
+        yield
+        return
+    ficha = _leida.set(tabla())
+    try:
+        yield
+    finally:
+        _leida.reset(ficha)
+
+
 def valor(clave: str, defecto: "str | None" = None) -> str:
     """leerConfig(clave, defecto): el de la hoja; si falta, `defecto` o el que siembra Diego ("" si no siembra)."""
-    m = tabla()
+    m = _leida.get()
+    m = tabla() if m is None else m
     if clave in m:
         return m[clave]
     return POR_DEFECTO.get(clave, "") if defecto is None else defecto

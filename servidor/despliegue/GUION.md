@@ -818,7 +818,7 @@ Si quedan líneas con la normal sana (`por_traspasar`), se puede volver con el O
 tabla y entran al regresar al código nuevo; mientras tanto no se ven, y un egreso deshecho que esté ahí no cuenta. En ningún
 caso se revierte la `rce.0010` con líneas adentro: borraría la tabla.
 La `rce.0011` agrega la tabla `rce_x_equipo_en_django`: tampoco; pero el código anterior **no mira la marca**: con él puesto no se
-corre `rce_trasladar`.
+corre `rce_trasladar`. Revertir la `rce.0011` borra la marca: después del corte no se revierte.
 
 **Base.** Se restaura **solo con el OK explícito de Manuel**, y antes se ensaya sobre una copia siguiendo
 `RESTAURAR.md` (opción A en el Mac, u opción B en una base `kaptus_ensayo` con un usuario propio). El
@@ -1333,7 +1333,8 @@ E='cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_espe
 4. Estado — agente: `ssh kaptus-hosting "$E --estado"` debe decir `Espejo: encendido` y `Destino: … (la misma de
    RCE_PLANILLA_ID)`. Puede haber pocas filas pendientes: los ingresos dejan su línea de auditoría. Se corre el espejo
    una vez a mano y `--comprobar` de nuevo: un ingreso entre el paso 2 y el reinicio no dejó tarea y saldría aquí como
-   diferencia en `MOVIL_AUDITORIA`; en ese caso se apaga, se repite el traslado y se vuelve al paso 2.
+   diferencia en `MOVIL_AUDITORIA`; en ese caso se vacía la cola con una
+   corrida más, se apaga (con tareas en la cola el traslado se niega), se repite el traslado y se vuelve al paso 2.
 5. **Cron — portón: OK de Manuel.** Se agrega esta línea con el mismo procedimiento de «Instalación del crontab»
    (respaldo, conteo, diff). No está en `crontab.txt` a propósito, para que no se instale antes del corte:
 
@@ -1428,7 +1429,8 @@ atrás, o si Manuel y Diego deciden botar lo registrado en Django. **Borra todo 
 y la marca. No hay opción para saltarse la negativa: se vacía la base entera, a propósito y a la vista.
 
 1. **Cerrar las escrituras primero:** `RCE_SOLO_LECTURA=1` en el `.env` (Manuel) y reiniciar. Se comprueba que no quede
-   ningún proceso con el `.env` anterior, como en el paso 3 de «Encenderlo». Siguen cerradas hasta el paso 8.
+   ningún proceso con el `.env` anterior, como en el paso 3 de «Encenderlo». Siguen cerradas hasta el paso 8, **por menos
+   de 24 horas**: el celular solo vuelve a pedir lo del último día, y un ajuste hecho en el PC antes no le llegaría al abrir.
 2. `rce_equipo_en_django` (solo lectura) dice la base y **todas** las razones por las que se niega. Se le muestra a Manuel:
    - Limpiar un ensayo: la marca **no** tiene que estar. Si está, o si la lista trae hojas que el ensayo no tocó, **no se
      sigue**: hay trabajo del equipo adentro.
@@ -1439,8 +1441,9 @@ y la marca. No hay opción para saltarse la negativa: se vacía la base entera, 
 4. Respaldo nuevo de la base clínica (Paso 1 de «Despliegue»), **restaurado en una base de ensayo** y con `HUELLA IGUAL`
    (`RESTAURAR.md`, «La base clínica»). Ese respaldo se guarda: es lo único que queda de lo que se va a borrar.
 5. **OK explícito de Manuel para esta acción**, con la base y la fecha del respaldo a la vista. Justo antes de borrar se repiten la
-   huella de la base y el paso 2: tienen que dar lo mismo que el respaldo y que la primera vez. Si algo cambió, alguien
-   escribió entre medio: se vuelve al paso 1. Recién entonces:
+   huella de la base y el paso 2: tienen que dar lo mismo que el respaldo y que la primera vez. La huella puede
+   diferir **solo** en `rce_audit_log` y `rce_movil_auditoria`: entrar y mirar deja líneas ahí. Si cambió cualquier otra
+   tabla, alguien escribió entre medio: se vuelve al paso 1. Recién entonces:
 
    ```bash
    ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py flush --database rce --noinput"
@@ -1451,9 +1454,10 @@ y la marca. No hay opción para saltarse la negativa: se vacía la base entera, 
    se deshace**; si se corta a la mitad, quedan tablas vacías y otras no, y se repite el mismo comando. Este comando no se
    corre en ningún otro momento. No se ha corrido en el hosting: antes se ensaya sobre la copia restaurada del paso 4, con
    un usuario que tenga los mismos permisos.
-6. `rce_equipo_en_django` dice `rce_trasladar: permitido.`
+6. `rce_equipo_en_django` dice `rce_trasladar: permitido.` Termina con código 1 y `NO está puesta`: aquí es lo esperado.
 7. Se traslada y se comprueba (`rce_comprobar` limpio).
-8. Se vuelve a poner la marca y recién entonces se abren las escrituras (el mismo orden de «Encenderlo», pasos 6 y 7).
+8. Se vuelve a poner la marca y recién entonces se abren las escrituras («Encenderlo», pasos 6 y 7; si va
+   con espejo, antes los pasos 1 a 5 completos).
 
 ---
 

@@ -8,7 +8,7 @@ Repetible: la base queda como espejo de la exportación. Antes de usarlo con dat
 Se niega si el equipo ya trabaja en Django: con la marca del corte, con el espejo encendido o con cola, o si algo cambió en
 la base después del último traslado (`rce/traslado/bloqueo.py`). Cargar la planilla encima lo borraría."""
 from django.core.management.base import BaseCommand, CommandError
-from django.db import DatabaseError
+from django.db import Error
 
 from rce.traslado import carga
 from rce.traslado.lector import ErrorDeExportacion, Exportacion
@@ -27,7 +27,7 @@ class Command(BaseCommand):
         alias = alias_clinico()
         try:
             resumen = carga.trasladar(Exportacion(carpeta), alias, ignorar_hoja)
-        except DatabaseError as error:
+        except Error as error:
             raise CommandError(error_de_la_base("no se trasladó nada", error)) from None
         except (ErrorDeExportacion, carga.ErrorDeTraslado) as error:
             raise CommandError(str(error)) from None

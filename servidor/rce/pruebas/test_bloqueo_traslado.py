@@ -6,7 +6,7 @@ from io import StringIO
 import pytest
 from django.core.cache import cache
 from django.core.management import CommandError, call_command
-from django.db import OperationalError, ProgrammingError, connections, transaction
+from django.db import InterfaceError, OperationalError, ProgrammingError, connections, transaction
 from django.db.backends.base.base import BaseDatabaseWrapper
 
 from movil.pruebas import paridad as paridad_movil
@@ -332,6 +332,34 @@ def test_sin_la_migracion_lo_dice_sin_traza(carpeta_inventada):
         for hacer in (lambda: trasladar(carpeta_inventada), marcar):
             with pytest.raises(CommandError, match="migra"):
                 hacer()
+
+
+@con_base
+@pytest.mark.parametrize("error", [OperationalError(2013, "Paciente Inventado"), InterfaceError("Paciente Inventado")])
+def test_si_falla_despues_de_marcar_dice_que_la_marca_quedo(carpeta_inventada, monkeypatch, error):
+    """Ningún comando la quita: no puede decir que no se marcó."""
+    trasladar(carpeta_inventada)
+    monkeypatch.setattr(bloqueo, "motivos", lambda a: (_ for _ in ()).throw(error))
+    with pytest.raises(CommandError, match="SÍ quedó puesta") as e:
+        marcar("--marcar")
+    assert "nventado" not in str(e.value) and models.EquipoEnDjango.objects.using(ALIAS).exists()
+
+
+@con_bases
+def test_al_abrir_bajan_las_correcciones_que_esperaron(settings, monkeypatch):
+    from types import SimpleNamespace
+
+    from movil import enlace
+    repo.insertar("MOVIL_EVENTOS", {"id": "ev-1", "episodioId": "ep-1", "json": "{}"})
+    correccion = {"id": "c-1", "corrige": "ev-1", "anula": True, "en": "2026-12-10 09:00", "recibido": "2026-12-10 09:01:00"}
+    monkeypatch.setattr(enlace, "_kaptus", lambda: SimpleNamespace(
+        correcciones_eventos=lambda p, ahora: {"ok": True, "correcciones": [correccion]}))
+    monkeypatch.setattr(enlace, "activo", lambda: True)
+    cache.clear()
+    settings.RCE_SOLO_LECTURA = True
+    assert enlace.traer_correcciones_rce(AHORA) == 0 and len(repo.leer("MOVIL_EVENTOS")) == 1
+    settings.RCE_SOLO_LECTURA = False
+    assert enlace.traer_correcciones_rce(AHORA) == 1 and len(repo.leer("MOVIL_EVENTOS")) == 2
 
 
 # --- Comprobar y cargar bajo el mismo candado ------------------------------------------------------------------------------------------

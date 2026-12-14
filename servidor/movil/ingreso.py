@@ -278,6 +278,46 @@ def _abrir_con_reintento(cred: Credencial, ficha: "dict | None", ahora: datetime
     raise AssertionError("inalcanzable")
 
 
+def _verificar_clave(correo: str, pin, ahora: datetime, origen: str, pantalla: bool) -> tuple:
+    """(credencial, None) si es la clave de esta persona de la dotación; si no, (None, respuesta), ya contado y anotado."""
+    parejo = llaves.modo_sin_llave()
+
+    def rechazo(respuesta: dict) -> dict:
+        return {"ok": False, "error": "PIN_INCORRECTO"} if parejo else respuesta
+
+    cred = Credencial.objects.filter(correo=correo).first()
+    espera = _bloqueo_restante(cred, ahora)
+    if espera:
+        _gastar_hash_de_relleno(pin)
+        if parejo:
+            _contar_fallo(origen, correo, ahora, pantalla)
+        auditoria.registrar(ahora, correo, "login_bloqueado", "")
+        return None, rechazo(_bloqueado(espera))
+    if cred is None or not cred.pin_hash or cred.temporal:  # un PIN temporal no sirve para entrar (G2)
+        _gastar_hash_de_relleno(pin)
+        if parejo:
+            _contar_fallo(origen, correo, ahora, pantalla)
+        return None, rechazo({"ok": False, "error": "PIN_NO_DEFINIDO"})
+    if not _pin_correcto(pin, cred.pin_hash):
+        _contar_fallo(origen, correo, ahora, pantalla)
+        if _sumar_fallo(correo, ahora):
+            auditoria.registrar(ahora, correo, "login_fallido", f"bloqueo {MINUTOS_BLOQUEO} min")
+            return None, rechazo(_bloqueado(MINUTOS_BLOQUEO))
+        auditoria.registrar(ahora, correo, "login_fallido", "")
+        return None, {"ok": False, "error": "PIN_INCORRECTO"}
+    return cred, None
+
+
+def probar_clave(correo: str, pin, ahora: datetime, origen: str) -> tuple:
+    """La clave de quien ya tiene sesión, para activar la huella: mismos topes, bloqueo y líneas que `login`."""
+    if _limite_excedido(origen, correo, ahora, False):
+        return None, acceso.error("OCUPADO_REINTENTAR")
+    cred, negado = _verificar_clave(correo, pin, ahora, origen, False)
+    if cred is not None:
+        Credencial.objects.filter(pk=cred.pk, pin_hash=cred.pin_hash).update(fallos=0, actualizado=ahora)
+    return cred, negado
+
+
 def login(cuerpo: dict, ahora: datetime, origen: str = "", pantalla: bool = False, admitir=None) -> dict:
     """`pantalla` y `admitir` son de la pantalla del RCE (Ingreso m4): con el PIN correcto, si `admitir(correo)` es
     falso responde SIN_PERMISO sin abrir sesión (y lo anota como `login_sin_permiso`); si no, la sesión nace marcada
@@ -295,26 +335,9 @@ def login(cuerpo: dict, ahora: datetime, origen: str = "", pantalla: bool = Fals
         _gastar_hash_de_relleno(cuerpo.get("pin"))
         _contar_fallo(origen, correo_pedido if parejo else "", ahora, pantalla)
         return rechazo({"ok": False, "error": "USUARIO_NO_ENCONTRADO"})
-    cred = Credencial.objects.filter(correo=correo).first()
-    espera = _bloqueo_restante(cred, ahora)
-    if espera:
-        _gastar_hash_de_relleno(cuerpo.get("pin"))
-        if parejo:
-            _contar_fallo(origen, correo, ahora, pantalla)
-        auditoria.registrar(ahora, correo, "login_bloqueado", "")
-        return rechazo(_bloqueado(espera))
-    if cred is None or not cred.pin_hash or cred.temporal:  # un PIN temporal no sirve para entrar (G2)
-        _gastar_hash_de_relleno(cuerpo.get("pin"))
-        if parejo:
-            _contar_fallo(origen, correo, ahora, pantalla)
-        return rechazo({"ok": False, "error": "PIN_NO_DEFINIDO"})
-    if not _pin_correcto(cuerpo.get("pin"), cred.pin_hash):
-        _contar_fallo(origen, correo, ahora, pantalla)
-        if _sumar_fallo(correo, ahora):
-            auditoria.registrar(ahora, correo, "login_fallido", f"bloqueo {MINUTOS_BLOQUEO} min")
-            return rechazo(_bloqueado(MINUTOS_BLOQUEO))
-        auditoria.registrar(ahora, correo, "login_fallido", "")
-        return {"ok": False, "error": "PIN_INCORRECTO"}
+    cred, negado = _verificar_clave(correo, cuerpo.get("pin"), ahora, origen, pantalla)
+    if negado:
+        return negado
     admitido = admitir(correo) if admitir is not None else None
     if admitir is not None and not admitido:
         auditoria.registrar(ahora, correo, "login_sin_permiso", "")   # menor 4 de la revisión del PR #69
@@ -335,6 +358,9 @@ def login(cuerpo: dict, ahora: datetime, origen: str = "", pantalla: bool = Fals
         return {"ok": False, "error": "PIN_INCORRECTO"}
     auditoria.registrar(ahora, correo, "login", "")
     r = {"ok": True, "correo": correo, **abierta}
+    if not pantalla:
+        from . import huella   # aquí y no arriba: huella usa este módulo
+        r.update(huella.para_el_ingreso(correo))
     if admitir is not None:
         r["admitido"] = admitido   # lo que `admitir` validó (la firma, en la pantalla): no se vuelve a consultar
     return r

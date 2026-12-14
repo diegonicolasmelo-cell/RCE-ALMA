@@ -59,12 +59,14 @@ ESCRITURAS = frozenset((
 # escriben solo MOVIL_AUDITORIA (y pautaListar el registro de accesos), no dato clínico: siguen en el corte.
 # errorCelular se corta como en Diego (no está en su lista). login, definirPin y los registros cerrados siguen (Django).
 # cerrarSesion solo borra una sesión de la base default; pedirCodigo y definirConCodigo, como definirPin, solo tocan la
-# base default y la auditoría.
+# base default y la auditoría. Las seis de la huella (movil/huella.py), igual.
 # pautaGuardar y pautaAnular escriben PAUTAS_APLICADAS: se cortan.
 MOVIL_LECTURAS = frozenset(("registrarLlaves", "registrarEstacion", "login", "definirPin", "pedirCodigo",
                             "definirConCodigo", "historias", "inventario",
                             "entradaHuella", "pautaListar", "auditoriaLeer", "leer", "dotacion",
-                            "leerReferencia", "cerrarSesion"))
+                            "leerReferencia", "cerrarSesion",
+                            "opcionesRegistroHuella", "registrarHuella", "opcionesIngresoHuella",
+                            "ingresarHuella", "listarHuellas", "quitarHuella"))
 MOVIL_ESCRITURAS = frozenset((
     "sincronizar", "guardarReferencia", "purgarReferencia", "ubicarEquipos", "ingresoRce", "egresoRce",
     "altaEquipo", "fichaEquipo", "misCamas", "guardarHistoria", "errorCelular", "pautaGuardar", "pautaAnular",

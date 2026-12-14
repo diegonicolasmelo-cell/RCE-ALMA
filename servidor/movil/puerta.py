@@ -9,7 +9,7 @@ from rce.api import solo_lectura
 from rce.logica import autoria, indivisible, js
 from rce.logica.candado import Ocupado
 
-from . import accesos, acciones, auditoria_admin, avisos, codigo, dotacion, ingreso, llaves, pases, pautas, registros
+from . import accesos, acciones, auditoria_admin, avisos, codigo, dotacion, huella, ingreso, llaves, pases, pautas, registros
 
 # Diferencias deliberadas con svc_movil.gs / webapp.gs (se copian a servidor/LEEME.md).
 DIFERENCIAS = (
@@ -114,15 +114,22 @@ DIFERENCIAS = (
     "El RUT es obligatorio mientras el paciente esté hospitalizado: ingresoRce en una cama libre sin RUT ni, en NN, un "
     "código de paciente o número de ficha (con algún número) responde RCE_FALTA_IDENTIFICACION, y leerHistorias dice en "
     "cada cama del censo si le falta (`faltaRut`), sin mandar el RUT. En Diego el RUT es opcional.",
+    "Con MOVIL_HUELLA=1 (apagado por defecto; además exige MOVIL_SIN_LLAVE) se puede entrar con una llave del teléfono (huella o "
+    "Face ID) que el servidor verifica: `opcionesIngresoHuella` e `ingresarHuella` van sin sesión, toda negativa es "
+    "HUELLA_NO_RECONOCIDA y la sesión es la misma de `login`, que además trae `huella`. Activarla pide la sesión y la "
+    "clave; cambiar la clave la invalida, y sin su línea de auditoría no abre. Sin el ajuste responden "
+    "ACCION_DESCONOCIDA. En Diego la huella la mira solo el teléfono.",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")
 
 _IDENTIDAD = ("guardarReferencia", "purgarReferencia", "leerReferencia")
-_SIN_SESION = ("login", "definirPin", "pedirCodigo", "definirConCodigo")
+_SIN_SESION = ("login", "definirPin", "pedirCodigo", "definirConCodigo", "opcionesIngresoHuella", "ingresarHuella")
 # Acciones que Diego no tiene: solo existen con la sesión exigida.
 _SOLO_CON_SESION_EXIGIDA = ("leer", "dotacion", "leerReferencia", "cerrarSesion")
 _SOLO_CON_CODIGO = ("pedirCodigo", "definirConCodigo")
+_SOLO_CON_HUELLA = ("opcionesRegistroHuella", "registrarHuella", "opcionesIngresoHuella", "ingresarHuella",
+                    "listarHuellas", "quitarHuella")
 # Toda otra acción que no sea lectura corre en una transacción con su línea de bitácora (`rce.logica.indivisible`).
 # `sincronizar` arma las suyas: lo del celular se guarda aunque el RCE no responda. `errorCelular` solo escribe su línea: no
 # espera el candado de las escrituras clínicas.
@@ -155,6 +162,12 @@ def _acciones() -> dict:
         "definirPin": ingreso.definir_pin,
         "pedirCodigo": codigo.pedir_codigo,
         "definirConCodigo": codigo.definir_con_codigo,
+        "opcionesRegistroHuella": huella.opciones_registro,
+        "registrarHuella": huella.registrar,
+        "opcionesIngresoHuella": huella.opciones_ingreso,
+        "ingresarHuella": huella.ingresar,
+        "listarHuellas": huella.listar,
+        "quitarHuella": huella.quitar,
         "entradaHuella": avisos.entrada_huella,
         "errorCelular": avisos.error_celular,
         "registrarEstacion": lambda c, a, o: dict(REGISTRO_CERRADO),
@@ -225,7 +238,8 @@ def procesar_post(cuerpo, ahora: datetime, origen: str = "") -> dict:
         return dict(TOKEN_INVALIDO)
     hacer = _acciones().get(accion) if isinstance(accion, str) else None
     if (hacer is None or (accion in _SOLO_CON_SESION_EXIGIDA and not ingreso.sesion_exigida())
-            or (accion in _SOLO_CON_CODIGO and not codigo.activo())):
+            or (accion in _SOLO_CON_CODIGO and not codigo.activo())
+            or (accion in _SOLO_CON_HUELLA and not huella.activo())):
         return {"ok": False, "error": "ACCION_DESCONOCIDA"}
     cortada = solo_lectura.corta_movil(accion)   # interruptor de solo lectura (bloque 4a; diseño 7.1, paso 2)
     if cortada:

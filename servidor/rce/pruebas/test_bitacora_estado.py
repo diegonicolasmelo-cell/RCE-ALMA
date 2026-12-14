@@ -3,11 +3,12 @@ import pytest
 from django.core.cache import cache
 from django.db import OperationalError, connections
 
+from movil import auditoria as auditoria_movil
 from rce.api.pruebas.test_bitacora_junto_al_cambio import bitacora_rota, falla_al_insertar
-from rce.api.pruebas.test_despachador import con_bases
+from rce.api.pruebas.test_despachador import AHORA, con_bases
 from rce.enrutador import ALIAS
-from rce.logica import bitacora_estado, repo
-from rce.models import RegistroAcceso
+from rce.logica import auditoria, bitacora_estado, repo, repuesto
+from rce.models import BitacoraRepuesto, RegistroAcceso
 
 
 @pytest.fixture(autouse=True)
@@ -26,6 +27,35 @@ def salud(client):
 
 
 BIEN, MAL = (200, True, "ok"), (503, False, "falla")
+CON_REPUESTO, SIN_REPUESTO = (200, True, "repuesto"), (200, True, "sin_repuesto")
+
+
+@con_bases
+@pytest.mark.parametrize("hoja", ["AUDIT_LOG", "MOVIL_AUDITORIA"])
+def test_con_el_repuesto_se_puede_guardar_y_se_ve_hasta_que_todo_volvio(client, reloj, hoja):
+    with bitacora_rota((hoja,), con_repuesto=True):
+        assert salud(client) == CON_REPUESTO
+        auditoria.auditar(AHORA, accion="X")
+        auditoria_movil.registrar(AHORA, "", "x", "", obligatoria=True)
+    reloj[0] += 61
+    assert salud(client) == CON_REPUESTO   # la normal ya anda, pero queda una línea por traspasar
+    repuesto.traspasar(AHORA)
+    reloj[0] += 61
+    assert salud(client) == BIEN
+    assert len(repo.leer("AUDIT_LOG")) == len(repo.leer("MOVIL_AUDITORIA")) == 1   # las de prueba se deshacen
+    assert not BitacoraRepuesto.objects.using(ALIAS).exists()
+
+
+@con_bases
+def test_con_el_registro_de_accesos_roto_tambien(client):
+    with falla_al_insertar(RegistroAcceso._meta.db_table, 9, OperationalError("tabla rota")):
+        assert salud(client) == CON_REPUESTO
+
+
+@con_bases
+def test_el_repuesto_roto_se_avisa_aunque_hoy_se_pueda_guardar(client):
+    with falla_al_insertar(BitacoraRepuesto._meta.db_table, 9, OperationalError("tabla rota")):
+        assert salud(client) == SIN_REPUESTO
 
 
 @con_bases
@@ -44,7 +74,8 @@ def test_se_ve_sin_que_nadie_haya_guardado_y_se_recupera(client, reloj, hoja):
 
 @con_bases
 def test_tambien_el_registro_de_accesos(client, reloj):
-    with falla_al_insertar(RegistroAcceso._meta.db_table, 9, OperationalError("tabla rota")):
+    with (falla_al_insertar(RegistroAcceso._meta.db_table, 9, OperationalError("tabla rota")),
+          falla_al_insertar(BitacoraRepuesto._meta.db_table, 9, OperationalError("tabla rota"))):
         assert salud(client) == MAL
 
 

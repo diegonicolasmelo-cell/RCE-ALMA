@@ -6,7 +6,7 @@ from django.db import OperationalError
 
 from rce import esquema, identidad
 from rce.enrutador import ALIAS
-from rce.logica import auditoria, candado, config, ids, indivisible, repo
+from rce.logica import auditoria, candado, config, ids, indivisible, repo, repuesto
 from rce.models import PropiedadScript, modelo
 from rce.pruebas.conftest import con_base
 from rce.traslado.filas import celdas_de
@@ -138,6 +138,7 @@ def test_auditar_es_obligatoria_salvo_que_se_pida_tolerante(monkeypatch, caplog)
         raise OperationalError("tabla rota")
 
     monkeypatch.setattr(repo, "insertar", falla)
+    monkeypatch.setattr(repuesto, "guardar", falla)
     with pytest.raises(indivisible.BitacoraFallo):
         auditoria.auditar(AHORA, accion="X")
     assert "OperationalError" in caplog.text and "tabla rota" not in caplog.text

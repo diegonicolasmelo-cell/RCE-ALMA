@@ -16,6 +16,7 @@ interface Sonda {
   ms: number;
   codigo: number | null;
   error: string | null;
+  bitacora?: string | null;
 }
 interface Resultado extends Estado {
   evento: null | { tipo: "CAIDA" | "VUELTA"; inicio: string; fin: string | null; minutos: number | null };
@@ -36,6 +37,9 @@ function tomar<T>(nombre: string): T {
   return ((...args: unknown[]) => JSON.parse(JSON.stringify((fn as (...a: unknown[]) => unknown)(...args)))) as T;
 }
 
+const evaluarBitacora = tomar<
+  (anterior: string | null | undefined, sonda: Sonda) => { bitacora: string | null; evento: { tipo: string } | null }
+>("vigiaEvaluarBitacora");
 const evaluar = tomar<Evaluar>("vigiaEvaluar");
 const clasificar = tomar<Clasificar>("vigiaClasificar");
 const buena: Sonda = { ok: true, ms: 120, codigo: 200, error: null };
@@ -124,7 +128,15 @@ describe("vigiaEvaluar", () => {
 
 describe("vigiaClasificar (respuestas reales de /salud)", () => {
   it("200 con {ok:true} es buena", () => {
-    expect(clasificar(200, '{"ok":true,"base":"ok"}', 120, null)).toEqual({ ok: true, ms: 120, codigo: 200, error: null });
+    expect(clasificar(200, '{"ok":true,"base":"ok"}', 120, null)).toEqual({ ok: true, ms: 120, codigo: 200, error: null, bitacora: null });
+  });
+  it("con el repuesto en uso la sonda es buena y lo dice", () => {
+    const r = clasificar(200, '{"ok":true,"bitacora":"repuesto"}', 120, null);
+    expect(r).toEqual({ ok: true, ms: 120, codigo: 200, error: null, bitacora: "repuesto" });
+    expect(clasificar(200, '{"ok":true,"bitacora":"sin_repuesto"}', 120, null).bitacora).toBe("sin_repuesto");
+  });
+  it.each(['"ok"', "null", '"otra cosa"', "7"])("una bitacora %s no avisa", (valor) => {
+    expect(clasificar(200, `{"ok":true,"bitacora":${valor}}`, 120, null).bitacora).toBeNull();
   });
   it("200 con {ok:false} es fallida", () => {
     const r = clasificar(200, '{"ok":false}', 80, null);
@@ -154,5 +166,28 @@ describe("vigiaClasificar (respuestas reales de /salud)", () => {
   it("no guarda el cuerpo: el error es corto", () => {
     const r = clasificar(null, null, 1, "x".repeat(500));
     expect(r.error?.length).toBeLessThanOrEqual(120);
+  });
+});
+
+describe("vigiaEvaluarBitacora", () => {
+  const con = (bitacora: string | null): Sonda => ({ ...buena, bitacora });
+  const mala: Sonda = { ok: false, ms: 50, codigo: 503, error: "HTTP 503" };
+
+  it("avisa una vez al pasar al repuesto y otra al volver", () => {
+    expect(evaluarBitacora(undefined, con("repuesto"))).toEqual({ bitacora: "repuesto", evento: { tipo: "REPUESTO" } });
+    expect(evaluarBitacora("repuesto", con("repuesto")).evento).toBeNull();
+    expect(evaluarBitacora("repuesto", con(null))).toEqual({ bitacora: null, evento: { tipo: "BITACORA_OK" } });
+  });
+  it("avisa si lo que falla es el repuesto", () => {
+    expect(evaluarBitacora(null, con("sin_repuesto")).evento).toEqual({ tipo: "SIN_REPUESTO" });
+  });
+  it("sin novedad no avisa, ni con un estado guardado de antes de esta versión", () => {
+    expect(evaluarBitacora(null, con(null))).toEqual({ bitacora: null, evento: null });
+    expect(evaluarBitacora(undefined, buena)).toEqual({ bitacora: null, evento: null });
+  });
+  it("una caída no borra lo que se sabía: no repite el aviso al volver", () => {
+    const caida = evaluarBitacora("repuesto", mala);
+    expect(caida).toEqual({ bitacora: "repuesto", evento: null });
+    expect(evaluarBitacora(caida.bitacora, con("repuesto")).evento).toBeNull();
   });
 });

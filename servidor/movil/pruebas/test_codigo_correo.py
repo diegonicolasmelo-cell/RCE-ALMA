@@ -632,6 +632,21 @@ def test_los_errores_se_auditan_juntos_cada_quince_minutos(pedir, dotacion, ence
 
 
 @con_bases
+def test_con_la_bitacora_en_el_repuesto_no_se_vuelven_a_anotar_cada_minuto(pedir, dotacion, encendido):
+    """Los errores se borran cuando su línea ya está escrita: la del repuesto también cuenta."""
+    from rce.api.pruebas.test_bitacora_junto_al_cambio import bitacora_rota
+    from rce.logica import repuesto
+    _usar(pedir, "12345678")
+    with bitacora_rota(con_repuesto=True):
+        for minuto in (16, 17, 18):
+            codigo.despachar(AHORA + timedelta(minutes=minuto))
+        assert len(repuesto.lineas("MOVIL_AUDITORIA")) == 1
+    repuesto.traspasar(AHORA)
+    codigo.despachar(AHORA + timedelta(minutes=19))
+    assert auditoria() == [(KINE, "codigo_fallido", "1 intentos")]
+
+
+@con_bases
 def test_apagarlo_no_pierde_los_errores_por_auditar(pedir, dotacion, encendido, settings):
     """Justo lo que se hace ante un ataque."""
     _usar(pedir, "12345678")

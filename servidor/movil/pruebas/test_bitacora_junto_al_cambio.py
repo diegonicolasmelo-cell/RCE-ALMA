@@ -13,7 +13,7 @@ from movil.pruebas.conftest import AHORA, KINE, LLAVE_APP, con_bases, filas
 from movil.pruebas.test_revision import ANA, RCE_AHORA, _sinc, control, rce  # noqa: F401 — fixture
 from rce.api.pruebas.test_bitacora_junto_al_cambio import (bitacora_rota, distintas, foto, interbloqueo_al_insertar)
 from rce.enrutador import ALIAS
-from rce.logica import indivisible, repo
+from rce.logica import indivisible, repo, repuesto
 from rce.models import PendienteRce
 
 
@@ -46,7 +46,7 @@ def test_lote_al_rce_sin_bitacora_espera_en_la_cola_y_entra_una_sola_vez(pedir, 
 
 
 @con_bases
-def test_egreso_del_lote_sin_bitacora_no_da_el_alta_ni_se_pierde(pedir, rce):
+def test_egreso_del_lote_sin_bitacora_no_da_el_alta_ni_se_pierde(pedir, rce, monkeypatch):
     """El alta del lote se traga sus errores («como Diego») y el egreso igual se confirma: si lo que falla es la
     bitácora, tiene que deshacerse el lote entero para que el egreso vuelva a salir."""
     real, fallas = repo.insertar, [1]
@@ -56,6 +56,8 @@ def test_egreso_del_lote_sin_bitacora_no_da_el_alta_ni_se_pierde(pedir, rce):
             fallas.pop()
             raise RuntimeError("una sola vez")
         return real(hoja, fila)
+
+    monkeypatch.setattr(repuesto, "guardar", lambda *a: (_ for _ in ()).throw(RuntimeError("tampoco")))
 
     repo.insertar = falla_una
     try:

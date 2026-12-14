@@ -40,10 +40,12 @@ function vigiaSondear() {
     var sonda = vigiaSonda_(url);
     var resultado = vigiaEvaluar(guardado, sonda, ahora);
     var motivo = sonda.ok ? "" : vigiaMotivo_(sonda);
+    var bitacora = vigiaEvaluarBitacora(guardado && guardado.bitacora, sonda);
 
     if (resultado.evento) {
       vigiaAvisar_(resultado.evento, motivo || (guardado && guardado.motivo) || "");
     }
+    if (bitacora.evento) vigiaAvisarBitacora_(bitacora.evento, ahora);
     vigiaRegistrarSonda_(libro, ahora, sonda, resultado);
     if (resultado.evento) vigiaRegistrarEvento_(libro, resultado.evento, guardado, motivo);
 
@@ -54,7 +56,8 @@ function vigiaSondear() {
         desde: resultado.desde,
         fallosSeguidos: resultado.fallosSeguidos,
         // Motivo de la ultima fallida; se limpia con una sonda buena (la VUELTA lo lee de `guardado`).
-        motivo: motivo
+        motivo: motivo,
+        bitacora: bitacora.bitacora
       })
     );
   } finally {
@@ -154,6 +157,30 @@ function vigiaAvisar_(evento, motivo) {
       "El servicio volvió a responder a las " + vigiaHoraLocal_(evento.fin) + " (hora de Santiago), tras " + evento.minutos + " min caído (cuenta desde la primera sonda fallida).";
   }
   MailApp.sendEmail(destino, asunto, cuerpo);
+}
+
+/** Correo cuando la bitacora pasa al repuesto, cuando falla el repuesto y cuando todo vuelve. Sin datos de pacientes. */
+var VIGIA_TEXTOS_BITACORA = {
+  REPUESTO: [
+    "Kaptus: se está usando la bitácora de repuesto",
+    "El equipo puede seguir guardando: cada cambio queda con su anotación, pero en la bitácora de repuesto. Hay que " +
+      "reparar la bitácora normal. Pasos: guion de despliegue, «Si /salud dice bitacora: repuesto»."
+  ],
+  SIN_REPUESTO: [
+    "Kaptus: la bitácora de repuesto no funciona",
+    "Hoy se puede guardar, pero si falla la bitácora normal nadie podrá. Pasos: guion de despliegue, «Si /salud dice " +
+      "bitacora: repuesto»."
+  ],
+  BITACORA_OK: ["Kaptus: la bitácora volvió a la normalidad", "La bitácora normal anda y no queda nada en la de repuesto."]
+};
+
+function vigiaAvisarBitacora_(evento, ahora) {
+  var textos = VIGIA_TEXTOS_BITACORA[evento.tipo];
+  MailApp.sendEmail(
+    Session.getEffectiveUser().getEmail(),
+    textos[0],
+    textos[1] + " Visto a las " + vigiaHoraLocal_(ahora) + " (hora de Santiago)."
+  );
 }
 
 /** Crea el disparador de 5 minutos, sin duplicarlo. Se ejecuta una vez a mano. */

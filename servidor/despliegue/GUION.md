@@ -640,7 +640,7 @@ muestra `pip show mysqlclient`.
 
 **Extraer (Paso 4), dependencias y migrar las dos bases van seguidos, sin pausa.** Entre medio, todo proceso que arranque
 corre el código nuevo sobre la base vieja: sin la `rce.0009`, todo `sincronizar` del celular responde error y no guarda nada (la app lo deja en su cola y lo
-reintenta). Si va a haber una pausa (p. ej. por el ensayo de la migración), antes de extraer se enciende `RCE_SOLO_LECTURA=1` en el `.env`
+reintenta); sin la `rce.0010`, tampoco entran los egresos del celular y `/salud` dice `"bitacora": "sin_repuesto"`. Si va a haber una pausa (p. ej. por el ensayo de la migración), antes de extraer se enciende `RCE_SOLO_LECTURA=1` en el `.env`
 (Manuel) y se reinicia, y se apaga después del Paso 6: así el celular recibe OCUPADO_REINTENTAR.
 
 ```bash
@@ -731,7 +731,7 @@ Salida esperada (las horas varían):
 
 `respaldoEn` es la hora del respaldo **más viejo** entre las bases (TENS y clínica), y `null` si a alguna le falta.
 `respaldo` dice `ok`, `falta` o `viejo` (más de 26 horas). Recién montada la base clínica dice `falta` hasta el primer
-respaldo nocturno. Ninguno de los dos cambia `ok`: el vigía solo mira `ok`, y un respaldo atrasado no es una caída.
+respaldo nocturno. Ninguno de los dos cambia `ok`, y un respaldo atrasado no es una caída. `bitacora` tiene que decir `ok`.
 
 `version` tiene que ser igual a `$C`, y `ok` tiene que ser `true`. Si sale `"version": "desconocida"`, falta
 `VERSION`. Si sale `503` o `"base": "falla"`, la base no contesta. En los dos casos se detiene.
@@ -811,6 +811,8 @@ Manuel. Si no hay OK, se informa el estado exacto y se espera. En la base clíni
 --database rce`, con el mismo OK, y **antes** de volver al código viejo (que no trae la migración). La `rce.0008` solo
 agrega la tabla `rce_x_egreso_aplicado`: el código anterior funciona con ella puesta, así que no hace falta revertirla.
 La `rce.0009` agrega dos columnas que admiten vacío a `rce_x_pendiente_rce` (quién subió lo que espera): tampoco.
+La `rce.0010` agrega la tabla `rce_x_bitacora_repuesto`: tampoco; pero el código anterior no la lee, así que **antes** de
+volver a él se vacía con `manage.py rce_bitacora_repuesto --traspasar` (debe decir `Repuesto vacío`).
 
 **Base.** Se restaura **solo con el OK explícito de Manuel**, y antes se ensaya sobre una copia siguiendo
 `RESTAURAR.md` (opción A en el Mac, u opción B en una base `kaptus_ensayo` con un usuario propio). El
@@ -1014,11 +1016,45 @@ manda otro correo. No guarda datos de pacientes.
 7. Comprobar: en **Activadores** (reloj) aparece `vigiaSondear` cada 5 minutos, y a los 5 a 10 minutos hay una
    fila en la hoja «Sondas».
 
+**Si ya estaba instalado antes del 14-dic-2026**, hay que volver a pegar `Logica.gs` y `Vigia.gs`: la versión anterior no
+avisa que se está usando la bitácora de repuesto. La propiedad, el permiso y el disparador no cambian.
+
+**Estado al 14-dic-2026:** todo indica que **no está instalado**: en los registros de visitas de `kaptus.kaironda.com` de
+diciembre no hay ninguna consulta a `/salud` hecha por Apps Script (serían 288 al día), y en el Drive de Manuel no apareció una planilla «vigía».
+Mientras no se instale, ni la caída ni el repuesto le avisan a nadie. El crontab tampoco tiene `MAILTO`: no se comprobó a dónde llega el correo del cron.
+
+**Comprobar el aviso del repuesto sin romper nada** (manda un correo de prueba a Manuel: con su OK): en el editor, ejecutar una función de una línea,
+`function probarAviso() { vigiaAvisarBitacora_({ tipo: "REPUESTO" }, new Date().toISOString()); }`, y borrarla.
+
 ---
+
+## Si `/salud` dice `bitacora: repuesto` o `sin_repuesto`
+
+**`repuesto`: el equipo puede seguir guardando.** La bitácora normal no se deja escribir y las anotaciones van a la de
+repuesto (LEEME, «Bitácora de repuesto»), o la normal ya anda y quedan líneas por devolver. `ok` sigue en `true`.
+
+1. Qué hay y desde cuándo (solo lectura):
+
+```bash
+ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_bitacora_repuesto"
+```
+
+2. Reparar la normal ese mismo día: la causa se busca como en el paso 1 y 2 de «`bitacora: falla`» (en el log, la marca
+   es `BITACORA_REPUESTO` o `BITACORA_PRUEBA`). Si la causa también alcanza al repuesto, nadie podrá guardar.
+3. No hay que traspasar a mano: `kaptus_minuto` lo hace cada minuto y deja en `~/kaptus-data/cron.log` cuántas líneas
+   volvieron. En dos o tres minutos `/salud` vuelve a `ok`. Si no, se corre lo del punto 1 con `--traspasar`:
+   - `sin traspasar`: la normal sigue sin aceptar esas líneas.
+   - `que no calzan`: lo copiado no quedó igual a lo anotado. La línea sigue en el repuesto y no se copia otra vez. Se avisa a Manuel.
+
+   **Nunca se borra ni se vacía la tabla del repuesto a mano:** es la única anotación de esos cambios.
+
+**`sin_repuesto`:** la normal anda y la de repuesto no. Se puede guardar, pero sin red. Lo más probable es que falte la
+migración `rce.0010` (Paso 6).
 
 ## Si `/salud` dice `bitacora: falla`
 
-Significa que no se puede escribir la bitácora del RCE (`AUDIT_LOG`, `MOVIL_AUDITORIA` o el registro de accesos). Como cada
+Significa que no se puede escribir la bitácora del RCE (`AUDIT_LOG`, `MOVIL_AUDITORIA` o el registro de accesos) **ni la de
+repuesto**. Como cada
 cambio se guarda junto con su línea, **nadie puede guardar** en la pantalla ni en el celular. Se puede entrar y mirar, salvo
 lo que entrega nombre o RUT si lo que falla es el registro de accesos. `/salud` responde 503 con `ok: false`, y el vigía
 manda el correo de caída aunque el servidor conteste. `bitacora: null` es que no hay base clínica configurada.

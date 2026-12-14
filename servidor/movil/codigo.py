@@ -20,7 +20,7 @@ from django.db.models import F, Q
 
 from rce.enrutador import ALIAS
 from rce import esquema
-from rce.logica import js, repo
+from rce.logica import js, repo, repuesto
 from rce.logica.candado import Ocupado, bajo_candado
 from tens.formato import iso, largo_utf16, leer_iso
 from tens.models import Intento
@@ -282,8 +282,9 @@ def _errores_auditados(desde: datetime) -> set:
     hoja = esquema.hoja("MOVIL_AUDITORIA")
     filtro = Q(**{hoja.columna("accion").atributo: "codigo_fallido",
                   hoja.columna("registradoEn").atributo + "__gte": desde})
-    return {(f["registradoEn"], f["usuario"], f["detalle"]) for _, f in repo.leer_columnas(
-        "MOVIL_AUDITORIA", ("registradoEn", "usuario", "detalle"), filtro=filtro)}
+    filas = [f for _, f in repo.leer_columnas("MOVIL_AUDITORIA", ("registradoEn", "usuario", "detalle"), filtro=filtro)]
+    filas += [f for f in repuesto.lineas("MOVIL_AUDITORIA") if f["accion"] == "codigo_fallido"]
+    return {(f["registradoEn"], f["usuario"], f["detalle"]) for f in filas}
 
 
 def purgar(ahora: datetime) -> None:

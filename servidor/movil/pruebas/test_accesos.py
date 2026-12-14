@@ -7,7 +7,7 @@ import pytest
 from movil import enlace, ingreso
 from movil.pruebas.conftest import AHORA, KINE, con_bases
 from rce.enrutador import ALIAS
-from rce.logica import repo
+from rce.logica import repo, repuesto
 from rce.models import RegistroAcceso
 from rce.pruebas.test_logica_camas import sembrar
 
@@ -133,13 +133,14 @@ def test_quien_es_el_de_la_sesion_si_la_hay(pedir, dotacion, settings):
 
 
 @con_bases
-def test_si_no_se_puede_registrar_no_sale_la_identidad(pedir, dotacion, monkeypatch):
+def test_si_no_se_puede_registrar_ni_en_el_repuesto_no_sale_la_identidad(pedir, dotacion, monkeypatch):
     _rce_real()
 
     def falla(*a, **k):
         raise RuntimeError("base caída (inventado)")
 
     monkeypatch.setattr(RegistroAcceso.objects, "using", falla)
+    monkeypatch.setattr(repuesto, "guardar", falla)
     r = pedir({"accion": "historias", "correo": KINE, "camas": [3]})
     assert r == {"ok": False, "error": "ERROR_INTERNO"}
     # ingresoRce escribe: sin registro no queda nada y la app lo vuelve a mandar (13-dic-2026).

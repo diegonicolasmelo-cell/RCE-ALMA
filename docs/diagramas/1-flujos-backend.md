@@ -73,7 +73,7 @@ flowchart TD
   S -->|no| T["Deshace todo<br/>y anota el rechazo aparte"]
   T --> X10["Rechazo de la acción"]
   S -->|sí| U["Accesos + AUDIT_LOG<br/>+ tareas del espejo"]
-  U -->|"falla la bitácora"| X11["INTERNO<br/>No se guardó nada"]
+  U -->|"fallan la bitácora y su repuesto"| X11["INTERNO<br/>No se guardó nada"]
   U --> V["COMMIT"] --> Z
 
   classDef mal fill:#fde8e8,stroke:#b42318,color:#7a1a12
@@ -120,7 +120,7 @@ flowchart TD
   P6 -->|lectura| P7["Ejecuta directo"] --> Z(["Respuesta JSON"])
   P6 -->|"sincronizar · errorCelular"| P8["Maneja su propia<br/>transacción"] --> Z
   P6 -->|"otra escritura"| P9["Transacción + candado movil<br/>(espera hasta 20 s)"]
-  P9 -->|"ocupado o falla la bitácora"| X10["OCUPADO_REINTENTAR"]
+  P9 -->|"ocupado, o fallan la bitácora y su repuesto"| X10["OCUPADO_REINTENTAR"]
   P9 --> Z
 
   classDef mal fill:#fde8e8,stroke:#b42318,color:#7a1a12

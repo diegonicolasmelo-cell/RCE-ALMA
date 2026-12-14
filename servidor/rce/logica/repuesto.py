@@ -113,7 +113,9 @@ def _celda(v):
 
 def _anotable(destino: str, datos: dict) -> dict:
     datos = sin_sustitutos(datos)
-    return datos if destino == ACCESOS else {k: _celda(v) for k, v in datos.items()}
+    if destino == ACCESOS:
+        return {**datos, "episodios": [_celda(e) for e in datos["episodios"]]}
+    return {k: _celda(v) for k, v in datos.items()}
 
 
 def anotar(destino: str, datos: dict, ahora: datetime) -> None:

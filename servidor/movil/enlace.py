@@ -181,21 +181,6 @@ def espera_algo_de(pid: str, cama: int) -> bool:
     return any(isinstance(it, dict) and _mismo_paciente(it, quien) and not _es_egreso(it) for _, it, _ in pendientes())
 
 
-_SUSTITUTO = re.compile("[\ud800-\udfff]")
-
-
-def sin_sustitutos(x):
-    """`x` (lo que llegó de un JSON) con todo sustituto UTF-16 suelto cambiado por U+FFFD, también en las llaves. La app
-    corta textos con `slice` y puede partir un emoji; la base no acepta esa mitad y el lote entero fallaría."""
-    if isinstance(x, str):
-        return _SUSTITUTO.sub("\ufffd", x)
-    if isinstance(x, list):
-        return [sin_sustitutos(v) for v in x]
-    if isinstance(x, dict):
-        return {sin_sustitutos(k): sin_sustitutos(v) for k, v in x.items()}
-    return x
-
-
 def encolar(para_rce, ahora: datetime) -> int:
     """Deja en MOVIL_PENDIENTES_RCE lo nuevo que no esté ya esperando; devuelve cuántos. Con el enlace apagado, nada.
     Dentro de la transacción de quien llama, con el candado `movil`."""
@@ -341,8 +326,14 @@ def traer_correcciones_rce(ahora: datetime) -> int:
     from rce.logica.candado import Ocupado
     from tens.formato import iso
 
+    from rce.api import solo_lectura
+
     from . import rastro, registros
 
+    # Con las escrituras cerradas (corte) bajar el celular no escribe nada, como GET_BOOT: si agregara los eventos o moviera
+    # `MOVIL_RCE_CORR_DESDE`, una lectura impediría repetir el traslado. Al abrir se piden desde el mismo punto.
+    if solo_lectura.activo():
+        return 0
     # La marca guarda hasta cuándo vale, medido con `ahora` (el reloj del servidor, que las pruebas fijan).
     hasta = cache.get(_MARCA_CORRECCIONES)
     if hasta and ahora < hasta:

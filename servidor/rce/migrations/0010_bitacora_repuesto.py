@@ -23,6 +23,7 @@ class Migration(migrations.Migration):
                 ("creado", models.DateTimeField()),
                 ("linea", models.TextField()),
                 ("traspasada_a", models.BigIntegerField(null=True)),
+                ("intentos", models.PositiveIntegerField(default=0)),
             ],
             options={"db_table": "rce_x_bitacora_repuesto", "ordering": ["id"]},
         ),

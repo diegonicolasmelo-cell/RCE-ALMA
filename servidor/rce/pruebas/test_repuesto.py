@@ -61,11 +61,11 @@ def test_con_la_normal_rota_se_guarda_con_su_linea_completa_y_cifrada(pedir, ses
     with bitacora_rota(con_repuesto=True):
         assert pedir("SET_BANNER", {"tab": "G", "valor": "azul"}, token=sesion)["ok"] is True
         auditoria.auditar(AHORA, email="kine.uno@inventado.test", firma="KU1", accion="X", patient_id="pid-inventado-1",
-                          resumen="Paciente Inventada 😀\ud83d")   # un emoji partido tampoco la frena
+                          resumen="Paciente Inventada 😀")
     assert config.valor("BANNER_G", "") == "azul" and repo.leer("AUDIT_LOG") == []
     (_, banner), (_, otra) = en_repuesto()
     assert banner["ACCION"] == "SET_BANNER" and banner["USUARIO_EMAIL"] and banner["TIMESTAMP"] and banner["ID"]
-    assert otra["PATIENT_ID"] == "pid-inventado-1" and otra["RESUMEN"].endswith("\ud83d")
+    assert otra["PATIENT_ID"] == "pid-inventado-1" and otra["RESUMEN"].endswith("😀")
     crudo = repr(list(BitacoraRepuesto.objects.using(ALIAS).values()))
     assert "nventad" not in crudo and "SET_BANNER" not in crudo
     assert "BITACORA_REPUESTO" in caplog.text and "nventad" not in caplog.text
@@ -133,6 +133,29 @@ def test_si_la_base_ya_deshizo_la_transaccion_no_se_anota_un_cambio_que_no_esta(
         indivisible.todo_o_nada(hacer)
     assert en_repuesto() == [] and repo.leer("CONFIG") == []
     assert config.escribir("A", "2") is None and config.valor("A", "") == "2"   # la conexión sigue sirviendo
+
+
+@con_bases
+def test_un_emoji_partido_se_limpia_antes_y_entra_en_la_normal(client, db):
+    """La app corta con `slice` y puede mandar medio emoji. Si el repuesto lo aceptara tal cual, la línea no volvería nunca."""
+    accesos.registrar(ahora=AHORA, quien="kine\ud83d@inventado.test", desde="1.2.3.4", accion="historias", episodios=["a\ude00"])
+    auditoria_movil.registrar(AHORA, "kine.uno\ud83d", "x", "falló 😀\ud83d", obligatoria=True)
+    auditoria.auditar(AHORA, accion="X", resumen="texto\ude00 y más")
+    assert en_repuesto() == []
+    assert resumenes() == ["texto\ufffd y más"]
+    assert [(f["usuario"], f["detalle"]) for f in repo.leer("MOVIL_AUDITORIA")] == [("kine.uno\ufffd", "falló 😀\ufffd")]
+    acceso = RegistroAcceso.objects.using(ALIAS).get()
+    assert (acceso.quien, acceso.episodios) == ("kine\ufffd@inventado.test", ["a\ufffd"])
+
+
+@con_bases
+def test_un_emoji_partido_con_la_normal_rota_vuelve_a_su_lugar(client, db):
+    with bitacora_rota(con_repuesto=True):
+        auditoria_movil.registrar(AHORA, "kine.uno", "x", "falló \ud83d", obligatoria=True)
+        anotar(1, email="kine\ud83d")
+    assert len(en_repuesto()) == 2
+    assert repuesto.traspasar(AHORA) == {**VACIO, "traspasadas": 2}
+    assert client.get("/salud").json()["bitacora"] == "ok"
 
 
 # --- 2. Reglas que se deciden leyendo la bitácora -----------------------------------------------------------------------------
@@ -275,6 +298,124 @@ def test_con_el_espejo_encendido_el_traspaso_tambien_va_a_la_planilla(db, settin
     assert not TareaEspejo.objects.using(ALIAS).exists()
     repuesto.traspasar(AHORA)
     assert list(TareaEspejo.objects.using(ALIAS).values_list("hoja", flat=True)) == ["AUDIT_LOG"] * 2
+
+
+def rechaza(monkeypatch, *resumenes_malos):
+    """La normal anda, pero no acepta esas líneas."""
+    real, pedidas = repo.insertar, []
+
+    def insertar(hoja, fila):
+        pedidas.append(fila.get("RESUMEN"))
+        if fila.get("RESUMEN") in resumenes_malos:
+            raise ValueError("no cabe")
+        return real(hoja, fila)
+
+    monkeypatch.setattr(repo, "insertar", insertar)
+    return pedidas
+
+
+@con_bases
+def test_las_trabadas_no_tapan_a_las_nuevas(db, monkeypatch):
+    monkeypatch.setattr(repuesto, "LOTE", 1)
+    monkeypatch.setattr(repuesto, "LOTES_POR_CORRIDA", 2)
+    with bitacora_rota(con_repuesto=True):
+        anotar(4)
+    rechaza(monkeypatch, "línea 0", "línea 1", "línea 2")
+    repuesto.traspasar(AHORA)
+    assert resumenes() == []
+    repuesto.traspasar(AHORA)
+    assert resumenes() == ["línea 3"]
+
+
+@con_bases
+def test_las_que_no_calzan_no_tapan_a_las_nuevas(db, monkeypatch):
+    monkeypatch.setattr(repuesto, "LOTE", 1)
+    monkeypatch.setattr(repuesto, "LOTES_POR_CORRIDA", 3)
+    with bitacora_rota(con_repuesto=True):
+        anotar(3)
+    with monkeypatch.context() as m:
+        m.setattr(repuesto, "_comprobar_y_borrar", lambda: (0, 0))
+        repuesto.traspasar(AHORA)
+    repo.borrar_filas("AUDIT_LOG", [2, 3])
+    monkeypatch.setattr(repuesto, "LOTES_POR_CORRIDA", 2)
+    assert repuesto.traspasar(AHORA)["no_calzan"] == 2
+    assert repuesto.traspasar(AHORA)["traspasadas"] == 1
+
+
+@con_bases
+def test_en_una_corrida_cada_linea_se_intenta_una_vez(db, monkeypatch):
+    with bitacora_rota(con_repuesto=True):
+        anotar(2)
+    pedidas = rechaza(monkeypatch, "línea 0", "línea 1")
+    repuesto.traspasar(AHORA)
+    assert [p for p in pedidas if p != "prueba"] == ["línea 0", "línea 1"]
+
+
+@con_bases
+def test_si_la_normal_vuelve_a_mitad_de_un_lote_las_demas_conservan_su_orden(db, monkeypatch):
+    with bitacora_rota(con_repuesto=True):
+        anotar(3)
+    real, fallan = repo.insertar, [2]   # la primera línea y la prueba que le sigue
+
+    def insertar(hoja, fila):
+        if fallan[0]:
+            fallan[0] -= 1
+            raise RuntimeError("todavía rota")
+        return real(hoja, fila)
+
+    monkeypatch.setattr(repo, "insertar", insertar)
+    assert repuesto.traspasar(AHORA)["sin_traspasar"] == 3 and resumenes() == []
+    assert repuesto.traspasar(AHORA)["traspasadas"] == 3 and resumenes() == ["línea 0", "línea 1", "línea 2"]
+
+
+@con_bases
+def test_un_acceso_que_no_quedo_igual_no_se_borra(db, monkeypatch):
+    with falla_al_insertar(RegistroAcceso._meta.db_table, 1, OperationalError("rota")):
+        accesos.registrar(ahora=AHORA, quien="kine.uno@inventado.test", desde="1.2.3.4", accion="historias", episodios=["a"])
+    real = repuesto._comprobar_y_borrar
+
+    def dana():
+        RegistroAcceso.objects.using(ALIAS).update(quien="otra@inventado.test")
+        return real()
+
+    monkeypatch.setattr(repuesto, "_comprobar_y_borrar", dana)
+    assert repuesto.traspasar(AHORA) == {**VACIO, "no_calzan": 1, "quedan": 1}
+
+
+@con_bases
+@pytest.mark.parametrize("donde", ["insertar", "leer_fila"])
+@pytest.mark.parametrize("codigo", [1205, 1213])
+def test_un_choque_al_traspasar_sube_y_no_cuenta_como_linea_mala(db, monkeypatch, donde, codigo):
+    """1205 no pasa por el reintento de `indivisible`: si se tragara, la línea quedaría como rechazada o distinta."""
+    monkeypatch.setattr(indivisible, "PAUSA_S", 0)
+    with bitacora_rota(con_repuesto=True):
+        anotar(2)
+    real, fallan = getattr(repo, donde), [1]   # una sola vez: la línea de prueba que sigue entraría
+
+    def una_vez(*a):
+        if fallan and fallan.pop():
+            raise OperationalError(codigo, "x")
+        return real(*a)
+
+    with monkeypatch.context() as m:
+        m.setattr(repo, donde, una_vez)
+        with pytest.raises(candado.Ocupado):
+            repuesto.traspasar(AHORA)
+    assert not BitacoraRepuesto.objects.using(ALIAS).filter(intentos__gt=0).exists()
+    assert repuesto.traspasar(AHORA)["traspasadas"] == 2 and resumenes() == ["línea 0", "línea 1"]
+
+
+@con_bases
+def test_copiar_y_borrar_van_con_el_candado_de_las_escrituras(db, monkeypatch):
+    with bitacora_rota(con_repuesto=True):
+        anotar(1)
+    con_candado = []
+    for nombre in ("_copiar_una", "_calza"):
+        real = getattr(repuesto, nombre)
+        monkeypatch.setattr(repuesto, nombre, lambda x, real=real: con_candado.append(
+            indivisible.tiene_candado("movil")) or real(x))
+    repuesto.traspasar(AHORA)
+    assert con_candado == [True, True]
 
 
 # --- 4. El cron y el comando -------------------------------------------------------------------------------------------------------

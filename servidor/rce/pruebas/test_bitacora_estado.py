@@ -28,6 +28,7 @@ def salud(client):
 
 BIEN, MAL = (200, True, "ok"), (503, False, "falla")
 CON_REPUESTO, SIN_REPUESTO = (200, True, "repuesto"), (200, True, "sin_repuesto")
+POR_TRASPASAR = (200, True, "por_traspasar")
 
 
 @con_bases
@@ -38,7 +39,10 @@ def test_con_el_repuesto_se_puede_guardar_y_se_ve_hasta_que_todo_volvio(client, 
         auditoria.auditar(AHORA, accion="X")
         auditoria_movil.registrar(AHORA, "", "x", "", obligatoria=True)
     reloj[0] += 61
-    assert salud(client) == CON_REPUESTO   # la normal ya anda, pero queda una línea por traspasar
+    assert salud(client) == POR_TRASPASAR   # la normal ya anda, pero queda una línea por devolver
+    reloj[0] += 61
+    with bitacora_rota((hoja,), con_repuesto=True):
+        assert salud(client) == CON_REPUESTO   # lo que espera no tapa que la normal se volvió a romper
     repuesto.traspasar(AHORA)
     reloj[0] += 61
     assert salud(client) == BIEN

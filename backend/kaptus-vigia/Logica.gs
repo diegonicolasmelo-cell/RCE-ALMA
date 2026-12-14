@@ -10,10 +10,11 @@
  *  - Sin estado anterior se arranca ARRIBA: una primera sonda fallida solo suma `fallosSeguidos`.
  *  - Se declara CAIDA a la 2.ª fallida seguida (cada 5 min); el inicio es la hora de la 1.ª fallida.
  *  - La VUELTA es a la primera sonda buena estando ABAJO.
- *  - Aparte de las caidas, la bitacora (`bitacora` de /salud): con el servidor arriba puede decir "repuesto" (los cambios
- *    se guardan, pero se anotan en la bitacora de repuesto) o "sin_repuesto" (la normal anda; la de repuesto no). Avisa
- *    al cambiar, una vez, y otra cuando vuelve a "ok". Una sonda fallida no dice nada de la bitacora: se conserva lo
- *    ultimo que se supo. Con "falla" el servidor responde 503 y sale por el aviso de caida.
+ *  - Aparte de las caidas, la bitacora (`bitacora` de /salud): con el servidor arriba puede decir "repuesto" (la normal
+ *    esta rota: los cambios se guardan, pero se anotan en la de repuesto), "por_traspasar" (la normal ya anda; quedan
+ *    anotaciones por devolver) o "sin_repuesto" (la normal anda; la de repuesto no). Avisa al cambiar, una vez, y otra
+ *    cuando vuelve a "ok". Solo un "ok" dice que volvio: una sonda fallida, null o un valor desconocido no dicen nada y
+ *    se conserva lo ultimo que se supo. Con "falla" el servidor responde 503 y sale por el aviso de caida.
  */
 
 var VIGIA_FALLOS_PARA_CAIDA = 2;
@@ -63,7 +64,7 @@ function vigiaEvaluar(anterior, sonda, ahora) {
   return { estado: "ARRIBA", desde: inicio, fallosSeguidos: fallos, evento: null };
 }
 
-var VIGIA_BITACORA_AVISA = ["repuesto", "sin_repuesto"];
+var VIGIA_BITACORA = ["ok", "repuesto", "por_traspasar", "sin_repuesto"];
 var VIGIA_LIMITE_LENTO_MS = 20000;
 var VIGIA_MOTIVO_LARGO = 120;
 
@@ -85,7 +86,7 @@ function vigiaClasificar(codigo, cuerpoTexto, ms, error) {
   try {
     var cuerpo = JSON.parse(cuerpoTexto);
     okJson = !!cuerpo && cuerpo.ok === true;
-    if (okJson && VIGIA_BITACORA_AVISA.indexOf(cuerpo.bitacora) >= 0) bitacora = cuerpo.bitacora;
+    if (okJson && VIGIA_BITACORA.indexOf(cuerpo.bitacora) >= 0) bitacora = cuerpo.bitacora;
   } catch (e) {
     okJson = false;
   }
@@ -95,13 +96,12 @@ function vigiaClasificar(codigo, cuerpoTexto, ms, error) {
 }
 
 /**
- * Cambio de la bitacora entre la ultima que se supo (`anterior`: null, "repuesto" o "sin_repuesto") y esta sonda.
- * Devuelve {bitacora, evento}; `evento` es null o {tipo: "REPUESTO" | "SIN_REPUESTO" | "BITACORA_OK"}.
+ * Cambio de la bitacora entre la ultima que se supo (`anterior`; sin ninguna, "ok") y esta sonda.
+ * Devuelve {bitacora, evento}; `evento` es null o {tipo: "REPUESTO" | "POR_TRASPASAR" | "SIN_REPUESTO" | "BITACORA_OK"}.
  */
 function vigiaEvaluarBitacora(anterior, sonda) {
-  var previa = anterior || null;
-  if (!(sonda && sonda.ok === true)) return { bitacora: previa, evento: null };
-  var ahora = sonda.bitacora || null;
+  var previa = anterior || "ok";
+  var ahora = sonda && sonda.ok === true && sonda.bitacora ? sonda.bitacora : previa;
   if (ahora === previa) return { bitacora: previa, evento: null };
-  return { bitacora: ahora, evento: { tipo: ahora === null ? "BITACORA_OK" : ahora.toUpperCase() } };
+  return { bitacora: ahora, evento: { tipo: ahora === "ok" ? "BITACORA_OK" : ahora.toUpperCase() } };
 }

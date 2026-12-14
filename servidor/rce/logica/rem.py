@@ -763,13 +763,14 @@ def validar(anio, mes):
     return a, ("0" + m if len(m) == 1 else m)
 
 
-def generar_rem(anio, mes, *, email: str, ahora, entregados: list) -> dict:
+def generar_rem(anio, mes, *, email: str, ahora, entregados: list, guardar: bool = True) -> dict:
     """generarREM(anio, mes, ctx). `entregados` recibe los PATIENT_ID cuyos nombres salen en `detalle`.
 
     El cálculo (lectura de las 5 hojas y conteo) corre FUERA del candado de escrituras de la unidad, para que un REM
     lento no deje a un kine que guarda un turno esperando LOCK_TIMEOUT; el candado se toma solo para validar de nuevo
     y escribir la fila de ESTADISTICAS_REM. Un fallo del cálculo responde como uno de escritura (`generarREM: <tipo>`,
-    INTERNO, sin escribir)."""
+    INTERNO, sin escribir). Con `guardar=False` (escrituras cerradas) responde el mismo informe sin dejar la fila del
+    mes: se rehace al pedirlo otra vez."""
     am = validar(anio, mes)
     if am is None:
         return err("Indica año y mes válidos.", VALIDACION)
@@ -791,13 +792,15 @@ def generar_rem(anio, mes, *, email: str, ahora, entregados: list) -> dict:
             return err("Indica año y mes válidos.", VALIDACION)
         n = c["dias_cama"]
         diag_count = {d: of["ingPorDiag"][d]["T"] for d in DIAGS if of["ingPorDiag"][d]["T"]}
-        repo.upsert("ESTADISTICAS_REM", "MES", {
+        fila = {
             "MES": prefijo, "INGRESOS": of["nIngresos"], "DIAS_CAMA": n, "TURNOS_VM": c["t_vm"],
             "TURNOS_KTM": c["t_ktm"], "TURNOS_KTMC": c["t_ktmc"], "SUM_KTR": of["sumKTR"],
             "KTR_PROM": numero_js(redondear((of["sumKTR"] / n) * 100) / 100) if n else 0,
             "DIAG_JSON": js.stringify(diag_count), "TEXTO_REM": texto_rem,
             "GENERADO_TS": fechas.ahora_ts(ahora), "GENERADO_POR": email or "",
-        })
+        }
+        if guardar:
+            repo.upsert("ESTADISTICAS_REM", "MES", fila)
         paralelo = None
         if cel is not None:
             paralelo = {"evolucion": _cifras(c["evo"], *eg), "celular": _cifras(cel["of"], *eg),

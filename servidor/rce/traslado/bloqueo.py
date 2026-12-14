@@ -69,20 +69,25 @@ def _rastro_del_ultimo_traslado(alias: str) -> dict:
     return resumen.get("rastro") or {}
 
 
-def motivo(alias: str) -> "str | None":
-    """Por qué no se puede trasladar sobre esta base, o None. Nombra hojas y tablas, nunca valores."""
+def motivos(alias: str) -> list:
+    """Todas las razones por las que no se puede trasladar sobre esta base. Nombra hojas y tablas, nunca valores."""
+    salida = []
     marca = EquipoEnDjango.objects.using(alias).first()
     if marca is not None:
-        return f"el equipo ya trabaja en Django desde el {marca.desde:%Y-%m-%d %H:%M} UTC (marca del corte)"
+        salida.append(f"el equipo ya trabaja en Django desde el {marca.desde:%Y-%m-%d %H:%M} UTC (marca del corte)")
     if (alias == ALIAS and cola.encendido()) or TareaEspejo.objects.using(alias).exists():
-        return ("el espejo hacia la planilla está encendido o tiene tareas en la cola: se borraría lo que Django escribió y "
-                "aún no llegó a la planilla")
+        salida.append("el espejo hacia la planilla está encendido o tiene tareas en la cola: se borraría lo que Django "
+                      "escribió y aún no llegó a la planilla")
     con_filas = [que for m, que in SOLO_DE_DJANGO.items() if m.objects.using(alias).exists()]
     if con_filas:
-        return "hay datos que solo escribe Django: " + ", ".join(con_filas)
+        salida.append("hay datos que solo escribe Django: " + ", ".join(con_filas))
     guardado, vacia, sin_propiedades = _rastro_del_ultimo_traslado(alias), rastro_de_filas([]), rastro_de_propiedades({})
     distintas = [h for h, r in _rastro_actual(alias).items()
                  if r != guardado.get(h, sin_propiedades if h == PROPIEDADES else vacia)]
     if distintas:
-        return "Django escribió después del último traslado, en: " + ", ".join(sorted(distintas))
-    return None
+        salida.append("Django escribió después del último traslado, en: " + ", ".join(sorted(distintas)))
+    return salida
+
+
+def motivo(alias: str) -> "str | None":
+    return "; ".join(motivos(alias)) or None

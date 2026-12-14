@@ -4,8 +4,9 @@ import threading
 from io import StringIO
 
 import pytest
+from django.core.cache import cache
 from django.core.management import CommandError, call_command
-from django.db import connections, transaction
+from django.db import OperationalError, ProgrammingError, connections, transaction
 from django.db.backends.base.base import BaseDatabaseWrapper
 
 from movil.pruebas import paridad as paridad_movil
@@ -201,6 +202,55 @@ def test_todo_el_catalogo_un_cambio_se_detecta_y_una_lectura_no(client, settings
     assert vistos["cambio"] > 150 and vistos["lectura"] > 150, vistos
 
 
+@con_bases
+def test_en_solo_lectura_ninguna_lectura_cambia_el_rastro(client, settings, monkeypatch):
+    """La ventana del corte: entre el traslado y la apertura se mira, y eso no puede impedir repetir el traslado. También
+    GENERAR_REM y bajar al celular las correcciones del RCE, que fuera de esa ventana sí escriben."""
+    malos, vistos, cerrado = [], set(), [False]
+    monkeypatch.setattr(solo_lectura, "activo", lambda: cerrado[0])
+
+    def revisar(accion, ejecutar):
+        rastro = bloqueo._rastro_actual(ALIAS)
+        cerrado[0] = True
+        cache.clear()   # la marca de «ya pregunté hace un minuto» no puede tapar la bajada de correcciones
+        try:
+            ejecutar()
+        finally:
+            cerrado[0] = False
+        vistos.add(accion)
+        if bloqueo._rastro_actual(ALIAS) != rastro:
+            malos.append(accion)
+
+    for familia in paridad.familias():
+        for nombre in paridad.nombres(familia):
+            esc, _ = paridad.cargar(familia, nombre)
+            with se_deshace(), paridad.corrida(esc) as ctx:
+                paridad.sembrar(ctx)
+                crudas = []
+                for paso in esc.get("pasos", []):
+                    def ejecutar(paso=paso):
+                        r = paridad.ejecutar_paso(paso, ctx, client, crudas)
+                        token = r.pop("_token", None)
+                        crudas.append({**r, "data": {**r["data"], "token": token}} if token else r)
+                    if paso.get("api") in solo_lectura.LECTURAS:
+                        revisar(paso["api"], ejecutar)
+                    else:
+                        ejecutar()
+    for nombre in paridad_movil.nombres():
+        esc, grab = paridad_movil.cargar(nombre)
+        with se_deshace(), paridad_movil.corrida(esc, settings) as ctx:
+            paridad_movil.sembrar(ctx)
+            for i, paso in enumerate(esc.get("pasos", [])):
+                ctx.acepto_registro = grab["pasos"][i].get("respuesta", {}).get("ok") is True
+                accion = (paso.get("post") or {}).get("accion") if isinstance(paso.get("post"), dict) else None
+                if accion in solo_lectura.MOVIL_LECTURAS or "get" in paso:
+                    revisar(accion or "GET", lambda paso=paso: paridad_movil.ejecutar_paso(paso, ctx, client))
+                else:
+                    paridad_movil.ejecutar_paso(paso, ctx, client)
+    assert not malos, malos
+    assert {"GENERAR_REM", "GET_BOOT", "GET"} <= vistos, vistos
+
+
 # --- El caso excepcional (GUION): vaciar la base entera, con respaldo y OK ----------------------------------------------------------
 
 @pytest.mark.django_db(transaction=True, databases=["default", ALIAS])
@@ -213,6 +263,75 @@ def test_vaciar_la_base_entera_permite_empezar_de_nuevo(carpeta_inventada, djang
     assert bloqueo.motivo(ALIAS) is None and repo.leer("TIMELINE") == []
     assert django_user_model.objects.count() == 1   # la otra base no se toca
     trasladar(carpeta_inventada)
+
+
+@con_base
+def test_una_exportacion_con_el_aviso_automatico_se_puede_repetir(copia):
+    """El aviso «se publicó la versión…» tampoco cuenta si viene en la planilla: las dos huellas se calculan igual."""
+    copia.poner("NOTIFICACIONES", 2, "TIPO", "version")
+    trasladar(copia.carpeta)
+    assert bloqueo.motivo(ALIAS) is None
+    trasladar(copia.carpeta)
+
+
+@con_base
+def test_dos_filas_que_cambian_de_lugar_se_ven(carpeta_inventada):
+    trasladar(carpeta_inventada)
+    (f1, c1), (f2, c2) = repo.leer_con_fila("TIMELINE")[:2]
+    assert c1 != c2
+    repo.escribir_fila("TIMELINE", f1, c2)
+    repo.escribir_fila("TIMELINE", f2, c1)
+    se_niega(carpeta_inventada, "TIMELINE")
+
+
+@con_base
+def test_el_motivo_dice_todas_las_causas(carpeta_inventada, settings):
+    """Con la marca puesta, quien decide tiene que ver también qué hojas cambiaron y qué quedó en las colas."""
+    trasladar(carpeta_inventada)
+    marcar("--marcar")
+    _agrega()
+    repuesto.guardar("AUDIT_LOG", {"ID": "x"}, AHORA)
+    settings.RCE_ESPEJO = True
+    motivo = bloqueo.motivo(ALIAS)
+    for parte in ("ya trabaja en Django", "espejo", "la bitácora de repuesto", "TIMELINE"):
+        assert parte in motivo
+    assert all(f"- {m}" in marcar() for m in bloqueo.motivos(ALIAS)) and len(bloqueo.motivos(ALIAS)) == 4
+
+
+@con_base
+def test_marcar_dice_en_que_base_y_toma_el_candado(carpeta_inventada, monkeypatch):
+    from rce.logica import candado
+    trasladar(carpeta_inventada)
+    tomados, real = [], candado.tomar
+    monkeypatch.setattr(candado, "tomar", lambda n, s: tomados.append(n) or real(n, s))
+    assert f"Base: {connections[ALIAS].settings_dict['NAME']}" in marcar("--marcar") and tomados == ["movil"]
+
+
+@con_base
+@pytest.mark.parametrize("codigo, que", [(1205, "no se trasladó nada"), (1213, "no se trasladó nada")])
+def test_si_la_base_esta_ocupada_lo_dice_sin_traza(carpeta_inventada, monkeypatch, codigo, que):
+    from rce.logica import candado
+    with monkeypatch.context() as m:
+        m.setattr(candado, "_tomar", lambda *a: (_ for _ in ()).throw(OperationalError(codigo, "x")))
+        with pytest.raises(carga.ErrorDeTraslado, match=que):
+            carga.trasladar(Exportacion(carpeta_inventada), ALIAS)
+    monkeypatch.setattr(carga, "_marcar_huerfanas", lambda a: (_ for _ in ()).throw(OperationalError(codigo, "Paciente Inventado")))
+    with pytest.raises(CommandError, match=f"no se trasladó nada.*{codigo}.*Repítelo") as e:
+        trasladar(carpeta_inventada)   # alguien que entra a mirar choca con la carga
+    assert "nventado" not in str(e.value) and not models.CorridaTraslado.objects.using(ALIAS).exists()
+
+
+@con_base
+def test_sin_la_migracion_lo_dice_sin_traza(carpeta_inventada):
+    def sin_tabla(execute, sql, params, many, context):
+        if "rce_x_equipo_en_django" in sql:
+            raise ProgrammingError(1146, "Table doesn't exist")
+        return execute(sql, params, many, context)
+
+    with connections[ALIAS].execute_wrapper(sin_tabla):
+        for hacer in (lambda: trasladar(carpeta_inventada), marcar):
+            with pytest.raises(CommandError, match="migra"):
+                hacer()
 
 
 # --- Comprobar y cargar bajo el mismo candado ------------------------------------------------------------------------------------------

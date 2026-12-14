@@ -15,6 +15,7 @@ from rce.api.pruebas.test_bitacora_junto_al_cambio import (bitacora_rota, distin
 from rce.enrutador import ALIAS
 from rce.logica import indivisible, repo, repuesto
 from rce.models import PendienteRce
+from tens.formato import sin_sustitutos
 
 
 DESPUES = RCE_AHORA + timedelta(minutes=2)
@@ -167,7 +168,7 @@ def test_un_emoji_partido_no_tranca_al_celular(pedir, rce):
     assert r["ok"] is True and r["rce"]["estado"] == "entregado" and r["rce"]["rechazados"] == 0
     assert json.loads(repo.leer("KAPTUS_CONTROLES")[0]["DATOS_JSON"])["KAP_OBS"] == "bien \ufffd"
     assert json.loads(filas("MOVIL_EVENTOS")[0]["json"])["texto"] == "nota \ufffd"
-    assert enlace.sin_sustitutos(it)["datos"] == {"KAP_OBS": "bien \ufffd", "lista": ["\ufffd", {"llave\ufffd": "😀"}]}
+    assert sin_sustitutos(it)["datos"] == {"KAP_OBS": "bien \ufffd", "lista": ["\ufffd", {"llave\ufffd": "😀"}]}
 
 
 @pytest.fixture

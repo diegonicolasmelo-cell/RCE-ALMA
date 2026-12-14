@@ -34,7 +34,8 @@ function vigiaSondear() {
   }
   try {
     // El estado se lee con el candado tomado y se guarda al final: si el correo o las hojas fallan,
-    // la proxima corrida vuelve a evaluar y reintenta el evento.
+    // la proxima corrida vuelve a evaluar y reintenta el evento. El correo de la bitacora va aparte: si falla, se
+    // reintenta solo ese, sin repetir el de la caida.
     var guardado = vigiaLeerEstado_(props);
     var ahora = new Date().toISOString();
     var sonda = vigiaSonda_(url);
@@ -45,7 +46,15 @@ function vigiaSondear() {
     if (resultado.evento) {
       vigiaAvisar_(resultado.evento, motivo || (guardado && guardado.motivo) || "");
     }
-    if (bitacora.evento) vigiaAvisarBitacora_(bitacora.evento, ahora);
+    var bitacoraSabida = bitacora.bitacora;
+    if (bitacora.evento) {
+      try {
+        vigiaAvisarBitacora_(bitacora.evento, ahora);
+      } catch (e) {
+        console.error("Vigia: no salio el correo de la bitacora; se reintenta en la proxima corrida.");
+        bitacoraSabida = (guardado && guardado.bitacora) || null;
+      }
+    }
     vigiaRegistrarSonda_(libro, ahora, sonda, resultado);
     if (resultado.evento) vigiaRegistrarEvento_(libro, resultado.evento, guardado, motivo);
 
@@ -57,7 +66,7 @@ function vigiaSondear() {
         fallosSeguidos: resultado.fallosSeguidos,
         // Motivo de la ultima fallida; se limpia con una sonda buena (la VUELTA lo lee de `guardado`).
         motivo: motivo,
-        bitacora: bitacora.bitacora
+        bitacora: bitacoraSabida
       })
     );
   } finally {
@@ -166,9 +175,16 @@ var VIGIA_TEXTOS_BITACORA = {
     "El equipo puede seguir guardando: cada cambio queda con su anotación, pero en la bitácora de repuesto. Hay que " +
       "reparar la bitácora normal. Pasos: guion de despliegue, «Si /salud dice bitacora: repuesto»."
   ],
+  POR_TRASPASAR: [
+    "Kaptus: la bitácora normal anda; quedan anotaciones por devolver",
+    "No hay nada que reparar por ahora: las anotaciones que quedaron en la bitácora de repuesto vuelven solas, en unos " +
+      "minutos, y llega otro correo. Si en una hora no llega, mirar el guion de despliegue, «Si /salud dice bitacora: " +
+      "por_traspasar»."
+  ],
   SIN_REPUESTO: [
     "Kaptus: la bitácora de repuesto no funciona",
-    "Hoy se puede guardar, pero si falla la bitácora normal nadie podrá. Pasos: guion de despliegue, «Si /salud dice " +
+    "Hoy se puede guardar, pero si falla la bitácora normal nadie podrá. Mientras tanto, los egresos hechos en el " +
+      "celular esperan en la cola, sin perderse. Pasos: guion de despliegue, «Si /salud dice " +
       "bitacora: repuesto»."
   ],
   BITACORA_OK: ["Kaptus: la bitácora volvió a la normalidad", "La bitácora normal anda y no queda nada en la de repuesto."]

@@ -56,6 +56,21 @@ def cabe_en_la_base(texto: str) -> bool:
     return True
 
 
+_SUSTITUTO = re.compile("[\ud800-\udfff]")
+
+
+def sin_sustitutos(x):
+    """`x` (lo que llegó de un JSON) con todo sustituto UTF-16 suelto cambiado por U+FFFD, también en las llaves. La app
+    corta textos con `slice` y puede partir un emoji; la base no acepta esa mitad y el lote entero fallaría."""
+    if isinstance(x, str):
+        return _SUSTITUTO.sub("\ufffd", x)
+    if isinstance(x, list):
+        return [sin_sustitutos(v) for v in x]
+    if isinstance(x, dict):
+        return {sin_sustitutos(k): sin_sustitutos(v) for k, v in x.items()}
+    return x
+
+
 def es_numero(v: object) -> bool:
     """typeof v === "number" && isFinite(v): int/float finito, sin bool; un int que no cabe en double no cuenta."""
     if isinstance(v, bool):

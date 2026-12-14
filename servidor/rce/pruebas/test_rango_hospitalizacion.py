@@ -608,3 +608,89 @@ def test_las_consultas_no_crecen_con_las_camas(db, django_assert_max_num_queries
     filas = camas.leer_todos("CAMAS_ESTADO")
     with django_assert_max_num_queries(6, using="rce"):
         assert all(c["ULT_PIM"] == c["ULT_DINAMO"] == "" for c in rango.espejos_vigentes(filas, AHORA))
+
+
+# --- Última revisión del PR #139 -------------------------------------------------------------------------------------------
+
+def _turno(turno_key, ahora=AHORA, **datos):
+    """Una evolución sin soporte, a la hora que se diga."""
+    return evolucion_escritura.guardar_evolucion({"ID_CAMA": "5", "TURNO_KEY": turno_key, "PAC_NOMBRE": "Paciente Inventado",
+                                                  "PLAN_FIRMA_KINE": "APF", **datos}, CTX, ahora=ahora)
+
+
+@con_base
+@pytest.mark.parametrize("hora", ("", "10:00"))
+def test_cama_sin_ingreso_y_con_mediciones_previas_no_frena_el_turno(db, hora):
+    """Sin fecha de ingreso no hay piso: no se rechaza, ni se inventa un ingreso que deje afuera lo propio."""
+    _cama(FECHA_INGRESO="", TS_INGRESO="")
+    assert _medir(fecha="2026-12-03", turno="Dia")["ok"]
+    x = {"PAC_HORA_INGRESO": hora} if hora else {}
+    for turno_key, ahora in (("2026-12-08-Dia", AHORA), ("2026-12-08-Dia", AHORA), ("2026-12-08-Noche", AHORA.replace(hour=22))):
+        r = _turno(turno_key, ahora, EVAL_T_MRC="48", VENT_VIA_AEREA="TOT", VENT_SOPORTE="VM", **x)
+        assert r["ok"], r
+        assert "Coordinación" in r["data"]["avisoIngreso"]
+        assert (_fila()["FECHA_INGRESO"], _fila()["TS_INGRESO"]) == ("", "")
+    ve = camas.obtener_cama("5", ahora=AHORA)["data"]
+    assert (ve["ULT_PIM"], ve["ULT_MRC"]) == ("-30", "48")
+    assert all(e["DIAS_VM"] not in ("", None) for e in repo.leer("EVOLUCIONES"))   # los contadores no dependen del ingreso
+
+
+@con_base
+def test_coordinacion_borra_el_ingreso_y_el_turno_se_guarda(db, monkeypatch):
+    _cama()
+    assert _medir(fecha="2026-12-05", turno="Dia")["ok"]
+    assert _coordinacion(monkeypatch)("")["ok"]
+    assert _turno("2026-12-08-Dia")["ok"]
+    assert camas.obtener_cama("5", ahora=AHORA)["data"]["ULT_PIM"] == "-30"
+
+
+@con_base
+def test_cama_sin_ingreso_ni_mediciones_previas_se_ancla_al_turno(db):
+    _cama(FECHA_INGRESO="", TS_INGRESO="")
+    r = _turno("2026-12-08-Dia")
+    assert r["ok"] and "avisoIngreso" not in r["data"] and _fila()["FECHA_INGRESO"] == "2026-12-08"
+
+
+@con_base
+def test_un_turno_pasado_se_juzga_con_el_ingreso_guardado(db):
+    """La hora del formulario no se guarda al corregir un turno pasado: ni abre ni cierra el rango."""
+    _cama(TS_INGRESO="2026-12-05 10:00", ULTIMO_TURNO_KEY="2026-12-07-Dia")
+    antes = _hojas()
+    for x in ({}, {"PAC_HORA_INGRESO": "02:00"}):
+        r = _turno("2026-12-04-Noche", EVAL_T_MRC="48", **x)
+        assert not r["ok"] and "anterior al ingreso" in r["error"] and _hojas() == antes
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "5", {"TS_INGRESO": "2026-12-05 02:00"})
+    assert _medir(fecha="2026-12-04", turno="Noche")["ok"]
+    r = _turno("2026-12-06-Dia", PAC_HORA_INGRESO="15:00", EVAL_T_MRC="48")
+    assert r["ok"], r
+    assert _fila()["TS_INGRESO"] == "2026-12-05 02:00"
+
+
+@con_base
+def test_rehacer_el_espejo_no_toma_una_medicion_futura(db, monkeypatch):
+    _cama()
+    assert _medir(fecha="2026-12-07", turno="Dia", total="-35")["ok"]
+    repo.insertar("EVALUACIONES", {"ID_EVAL": "fut", "PATIENT_ID": PID, "ID_CAMA": "5", "ESCALA": "PIM", "TOTAL": "-99",
+                                   "FECHA": "2027-12-06", "TURNO": "Dia", "ANULADA": False})
+    assert _coordinacion(monkeypatch)("2026-12-04", "10:00")["ok"]
+    assert (_fila()["ULT_PIM"], _fila()["ULT_PIM_FECHA"]) == ("-35", "2026-12-07")
+
+
+@con_base
+def test_hora_de_ingreso_ilegible_no_rompe_el_guardado(db):
+    _cama(TS_INGRESO="x")
+    for x in ({}, {"PAC_HORA_INGRESO": "10:00"}):
+        r = _turno("2026-12-08-Dia", **x)
+        assert r["ok"], r
+
+
+@con_base
+def test_control_anulado_no_se_salta_el_ingreso(db, settings):
+    """Con la diferencia 45 encendida: una anulación que apunta a un control no lo deja entrar vigente."""
+    settings.MOVIL_CONTROLES_DESDE_INGRESO = True
+    repo.insertar("CONFIG", {"CLAVE": "NUM_CAMAS", "VALOR": "12"})
+    _cama()
+    _lote(_item("ev-inventado-30", "2026-12-08 10:00", evento="ANULACION", datos={"anula": "ctl-inventado-1"}))
+    control = {"id": "ctl-inventado-1", "tipo": "CONTROL", "cama": 5, "pid": PID, "horaToma": "2026-12-01 10:00", "datos": {"fc": 80}}
+    assert _lote(control) == ([], [("ctl-inventado-1", "ANTES_DEL_INGRESO")])
+    assert repo.leer("KAPTUS_CONTROLES") == []

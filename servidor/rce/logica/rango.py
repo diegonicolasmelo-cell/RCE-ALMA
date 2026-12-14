@@ -186,16 +186,17 @@ def espejo_propio(cama: dict, pid, ahora) -> dict:
     cooperación y PS, las evoluciones. Lo que no tiene registro propio no se toca (de lo ajeno se ocupa la lectura) y un
     valor vigente más nuevo no retrocede. Se usa al corregir el ingreso."""
     from .evaluaciones import EVAL_SERIE, eval_del_episodio
+    from .timeline import fecha_invalida
     cambios, vigente = {}, espejo_vigente({**cama, "OCUPADA": True}, ahora)
     for e in eval_del_episodio(pid):   # en orden: la última gana
         d = EVAL_SERIE.get(e.get("ESCALA"), {})
-        if "ult" in d and not fuera(cama, e.get("FECHA"), e.get("TURNO"), ahora) \
+        if "ult" in d and not fuera(cama, e.get("FECHA"), e.get("TURNO"), ahora) and not fecha_invalida(_dia(e.get("FECHA")), ahora) \
                 and not ("fecha" in d and _dia(vigente.get(d["fecha"])) > _dia(e.get("FECHA"))):
             cambios.update({d[k]: js.o(e.get(c), "") for k, c in (("ult", "TOTAL"), ("fecha", "FECHA"), ("firma", "FIRMA"))
                             if k in d})
     evos = _propios("EVOLUCIONES", {js.texto(pid)}, ("FECHA", "TURNO", "SED_COOPERACION", "VENT_PS")) if pid else []
     for e in sorted(evos, key=lambda e: _orden(_dia(e.get("FECHA")), e.get("TURNO"))):
-        if not fuera(cama, e.get("FECHA"), e.get("TURNO"), ahora):
+        if not fuera(cama, e.get("FECHA"), e.get("TURNO"), ahora) and not fecha_invalida(_dia(e.get("FECHA")), ahora):
             cambios.update({k: e[SIN_FECHA[k]] for k in ("ULT_COOP", "ULT_PS") if e.get(SIN_FECHA[k]) not in ("", None)})
     return {k: v for k, v in cambios.items() if js.texto(js.o(cama.get(k), "")) != js.texto(v)}
 

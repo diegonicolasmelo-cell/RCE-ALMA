@@ -967,7 +967,8 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
     anulada = any(m["cod"] == "ANULACION" or m["datos"].get("anula") is True for m in suyas)
     horas = [_t(m["datos"].get("en")) for m in suyas if m["cod"] == "CORRECCION" and m["datos"].get("anula") is not True
              and _RE_TS.fullmatch(_t(m["datos"].get("en")))]
-    if not anulada and _con_piso(cod_ev) and _antes_del_ingreso(cama_est, horas[-1] if horas else ts, ahora):
+    # Solo un evento puede entrar ya anulado: un control quedaría vigente.
+    if not (anulada and cod_ev) and _con_piso(cod_ev) and _antes_del_ingreso(cama_est, horas[-1] if horas else ts, ahora):
         return no("ANTES_DEL_INGRESO")
     # Una corrección tampoco deja su evento antes del ingreso. Si el evento aún no llega, se juzga cuando llegue.
     en = _t(_obj(_campo(it, "datos")).get("en")) if cod_ev == "CORRECCION" else ""

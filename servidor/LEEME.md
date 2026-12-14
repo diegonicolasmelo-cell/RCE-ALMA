@@ -790,7 +790,9 @@ de `paridad/movil/diferencias.json` citan estos números.
     ULT_DINAMO, ULT_COOP o ULT_PS (no llevan fecha) sin un registro propio: se lee vacío (tarjeta, campana, entrega,
     auditoría de calidad), la evolución siguiente no lo arrastra y el ingreso en una cama libre no lo hereda. Al corregir el
     ingreso, el espejo se rehace desde lo propio. `rce_limpiar_espejo` lista cama y campo, y con `--escribir` los vacía
-    (cambio de datos: exige el OK de Manuel). En 0b22283 nada de esto se comprueba.
+    (cambio de datos: exige el OK de Manuel). Si la cama no tiene ingreso escrito y fijarlo en este turno dejaría afuera
+    mediciones propias, la evolución se guarda, el ingreso queda vacío y `avisoIngreso` pide que Coordinación lo escriba. Al
+    corregir un turno pasado se juzga con el ingreso ya guardado. En 0b22283 nada de esto se comprueba.
 44. Lo que el RCE rechaza por ANTES_DEL_INGRESO y trae `pid` queda en la cola y se reintenta en cada sincronía, sin tocar
     la cama: si se corrige el ingreso, entra solo y una vez, siempre en su episodio. Sale si el paciente ya no está o a
     los 7 días (`rce_perdido`). No frena el alta, y un egreso nunca espera así. Se anota al empezar a esperar y al salir
@@ -798,14 +800,15 @@ de `paridad/movil/diferencias.json` citan estos números.
     cama. En Diego todo rechazo sale de la cola.
 45. Con MOVIL_CONTROLES_DESDE_INGRESO=1 (apagado por defecto; encenderlo exige el acuerdo de Manuel y Diego) también los
     controles y los demás eventos del celular con `pid` entran solo desde el turno de ingreso: antes, ANTES_DEL_INGRESO, y
-    esperan como en la 44. Una anulación pasa siempre, y una corrección si no deja su evento antes del ingreso. Apagado es
+    esperan como en la 44. Una anulación pasa siempre (pero no hace entrar un control anterior al ingreso), y una corrección si no deja su evento antes del ingreso. Apagado es
     como en Diego: con `pid` no hay límite (su decisión del 8-dic, para el ingreso escrito tarde en el PC).
 
 Diferencias que quedan con la versión final de RCE-KINE (7.32, 14-dic-2026), además de lo que ya difería: la evolución que
 corrige la hora de ingreso y deja afuera mediciones propias se rechaza (allá se guarda); una hora de ingreso vale hasta 10
 minutos adelante (allá, una hora, y queda en «ahora»); el turno de la evolución de ingreso se lee de la propia evolución (allá,
 de una marca `TURNO_INGRESO` en la cama) y sirve también en un egresado; ULT_COOP y ULT_PS se respaldan en cada lectura (allá,
-al guardar); y en una cama antigua sin hora de ingreso, si la hora del guardado dejaría afuera lo propio, la hora queda vacía.
+al guardar); en una cama sin fecha de ingreso con mediciones previas, el ingreso queda vacío (allá se fija en este turno y lo
+previo deja de verse); y en una cama antigua sin hora de ingreso, si la hora del guardado dejaría afuera lo propio, la hora queda vacía.
 La pantalla congelada en 0b22283 no manda el cambio de SOLO la hora ni muestra `avisoIngreso`: hace falta la de la 7.32.
 
 ### RUT obligatorio (diferencia 41)

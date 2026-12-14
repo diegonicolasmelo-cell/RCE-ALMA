@@ -128,11 +128,12 @@ pacienteALaVista.ts`), no el que el censo diga al guardar: un refresco entremedi
    tiene el RCE (revisión del PR #112). Tampoco si el vínculo y el censo dicen pacientes distintos, ni si el RCE tiene
    la cama libre; en cada caso dice qué hacer antes de dictar. Sin censo (sin señal) deja escribir y lo advierte.
 8. `ingresoRce` (e): en una cama ocupada, sin `pid` del vínculo ni un RUT que calce, se exige `pidVisto`: el paciente que
-   la cama tiene ahora (y la regla de 36 h de Diego sigue, sumada), o `libre` si este es el propio ingreso del celular,
-   es decir, la hora de ingreso es la misma al minuto (la respuesta se perdió y reintenta). Cualquier otra cosa —una app
-   anterior que no manda nada, P1, «libre» con otra hora— rechaza OTRO_PACIENTE_EN_CAMA, también cuando no habría nada que
+   la cama tiene ahora (y la regla de 36 h de Diego sigue, sumada). Desde el 13-dic-2026 también identifica el código de
+   paciente o número de ficha, si a alguno le falta el RUT, y `libre` con la misma hora al minuto ya no basta: el
+   reintento del propio ingreso trae su RUT o su código. Cualquier otra cosa —una app anterior que no manda nada, P1,
+   «libre» sin un RUT ni un código que calcen— rechaza OTRO_PACIENTE_EN_CAMA, también cuando no habría nada que
    escribir: esa respuesta lleva el pid y el celular lo adoptaba como vínculo. El guardado compara otra vez bajo el
-   candado. Un primer ingreso en cama libre no exige nada. Si `pid` o `pidVisto` nombran a otro paciente, se rechaza
+   candado. Un primer ingreso en cama libre exige RUT o, en NN, código o ficha (FALTA_IDENTIFICACION). Si `pid` o `pidVisto` nombran a otro paciente, se rechaza
    aunque el RUT calce (en Diego el RUT manda): el formulario precargaba el RUT de la cama. Con la cama vista libre el
    RUT lo tecleó el kine y sí vale (otro kine ya lo ingresó). En la app, «Completar en el RCE» de un episodio sin vínculo
    sobre una cama ocupada pide primero confirmar que es el mismo, mostrando a quién tiene el RCE, y solo precarga nombre y
@@ -149,10 +150,12 @@ dos defectos **siguen abiertos allá** (salvo lo que la app ya no deja mandar). 
   como en Diego, se guarda sobre el que la cama tiene (desde la pantalla se rechaza: cerrado 5).
 - COORD_CORREGIR con un patientId que no está en ninguna parte cae a `idCama` (como `_coordUbicar` de Diego); la
   pantalla 0b22283 no manda `idCama` en esa acción.
-- Celular, vínculo automático: un episodio de P1 hecho en el teléfono que **nunca** se vinculó con el RCE se vincula a P2
-  si P2 ingresó en esa cama a menos de 36 h (`src/core/reflejo-rce.ts`, VINCULAR, regla de Diego del 28-nov-2026). Desde
-  ahí el pid a la vista es P2 y el servidor no puede distinguirlo. Vale también al revés (P1 sin egresar en el RCE, P2
-  en el teléfono): ocurre en la siguiente lectura del censo, hasta 3 min, y salta la pregunta «¿Es el mismo?». No se tocó: cambiar esa regla es decisión aparte.
+- Celular, vínculo automático: **cerrado el 13-dic-2026**. Un episodio del teléfono sin vínculo se unía al paciente que el
+  RCE tuviera en esa cama si sus ingresos estaban a menos de 36 h. Ahora la app nunca une por la hora
+  (`src/core/reflejo-rce.ts`, `src/core/camas.ts`): une el RCE, por RUT o código, al recibir el ingreso; si no puede, la
+  tarjeta pregunta «¿Es el mismo?» y el «No» se recuerda. Mientras no se sepa, sus controles, eventos y traslados no salen
+  al RCE (iban solo con la cama y quedaban en el otro paciente); se mandan al vincularse. Queda una unión equivocada si alguien responde «Sí» por error:
+  el botón para separarla va aparte.
 - Celular, cama ya libre: `ingresoRce` de un episodio vinculado con P1 sobre la cama que P1 dejó y nadie ocupó abre una
   estadía nueva con sus datos (como Diego). No toca a otro paciente.
 - Cama ocupada sin PATIENT_ID, o con uno que no tiene forma de pid: el censo del celular no la trae con su pid, así que su

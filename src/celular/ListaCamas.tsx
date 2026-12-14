@@ -3,7 +3,7 @@ import { Fragment, useEffect, useState } from "react";
 import {
   diaDeEstadia,
   CAMAS_UNIDAD,
-  camaRce,
+  distingueIngreso,
   contextoFiltros,
   soloLectura,
   botonExtubacion,
@@ -38,9 +38,12 @@ import { fechaIngreso, htmlListaDelDia, textoViaCama } from "./listaDia";
 import { CompletarRce, PreguntaMismo, esNombreProvisorio } from "./ingresoRce";
 import { useReflejoRce } from "./reflejoRce";
 import { borrarMeta } from "../datos/db";
-import { CLAVE_ALTA_NO_ENVIADA } from "../datos/sync";
+import { CLAVE_ALTA_NO_ENVIADA, pidRceDe } from "../datos/sync";
 export { textoViaCama };
 import { usePacientesRce } from "./pacientesRce";
+import { datosDeLaTarjeta, faltaRutEnRce } from "./pacienteALaVista";
+import { PREFIJO_INGRESO_PENDIENTE } from "./ingresoPendiente";
+import type { IngresoPendiente } from "./ingresoPendiente";
 import type { PacienteConsulta } from "./ConsultaCama";
 
 interface Fila {
@@ -56,13 +59,14 @@ const cuando = (iso: string): string => new Date(iso).toLocaleString("es-CL", { 
 
 /** Camas como tarjetas: de cada una se va a un control o a una evaluacion puntual. */
 export function ListaCamas() {
-  const { repo, db } = useServicios();
+  const { repo, db, api } = useServicios();
   const sesion = useApp((s) => s.sesion)!;
   const lectura = soloLectura(sesion.rol);
   const irA = useApp((s) => s.irA);
   // Nombre y edad (24-nov-2026, Diego: por ahora todos los ven): llegan del RCE y viven en memoria.
   const pacientesRce = usePacientesRce((s) => s.porCama);
   const enlacesRce = usePacientesRce((s) => s.enlaces);
+  const censoRce = usePacientesRce((s) => s.censo);
   const dudasRce = useReflejoRce((s) => s.dudas);
   const altasSinRce = useReflejoRce((s) => s.altas);
   const misCamas = useApp((s) => s.misCamas);
@@ -107,6 +111,14 @@ export function ListaCamas() {
     new Map()
   );
 
+  /** Pacientes cuyo RUT o código espera en este celular a que vuelva la señal. */
+  const esperando = useConsulta<ReadonlyMap<string, IngresoPendiente>>(
+    async () => new Map((await db.meta.where("clave").startsWith(PREFIJO_INGRESO_PENDIENTE).toArray()).map((m) => m.valor as IngresoPendiente).map((p) => [p.episodioId, p] as const)),
+    [db],
+    new Map()
+  );
+  const correoServidor = api.correoSesion();
+
   useEffect(() => {
     if (!ingresoPedido) return;
     setIngresando(ingresoPedido);
@@ -130,11 +142,16 @@ export function ListaCamas() {
   // demas, tambien en orden. Las libres van en su lugar, listas para ingresar.
   const orden = [...CAMAS_UNIDAD.filter(esMiaCama), ...CAMAS_UNIDAD.filter((c) => !esMiaCama(c))];
   const nMias = orden.filter(esMiaCama).length;
+  // Una cama puede traer dos tarjetas mientras no se sepa si son el mismo paciente (juntarPorCama). `i`: solo en la primera.
+  const tarjetas = orden.flatMap((cama, i): { cama: string; fila: Fila | undefined; i: number }[] => {
+    const suyas = (filas ?? []).filter((f) => f.ep.cama === cama);
+    return suyas.length ? suyas.map((fila, k) => ({ cama, fila, i: k ? -1 : i })) : [{ cama, fila: undefined, i }];
+  });
 
-  const listaDelDia = (): string => htmlListaDelDia(filas ?? [], pacientesRce, ahora);
+  const listaDelDia = (): string => htmlListaDelDia(filas ?? [], (ep) => datosDeLaTarjeta(ep, censoRce, pacientesRce), ahora);
 
   if (!filas) return <div className="cel-cuerpo"><p className="muted">Cargando camas…</p></div>;
-  const enCama = trasladando ? porCama.get(trasladando.cama)?.ep ?? trasladando : null;
+  const enCama = trasladando ? filas.find((f) => f.ep.id === trasladando.id)?.ep ?? trasladando : null;
 
   return (
     <div className="cel-cuerpo" style={{ display: "grid", gap: 12 }}>
@@ -157,9 +174,8 @@ export function ListaCamas() {
       </div>
       )}
       {!lectura && nMias === 0 && <p className="small muted">No elegiste camas. Puedes abrir cualquiera de abajo o usar «Cambiar mis camas».</p>}
-      {orden.map((cama, i) => {
+      {tarjetas.map(({ cama, fila, i }) => {
         const encabezadoOtras = i === nMias && nMias > 0 && <h3 style={{ margin: "8px 0 0" }}>Otras camas</h3>;
-        const fila = porCama.get(cama);
         if (!fila) {
           return (
             <Fragment key={cama}>
@@ -178,6 +194,9 @@ export function ListaCamas() {
           );
         }
         const { ep, ultimo, eventos, apks } = fila;
+        const pacRce = datosDeLaTarjeta(ep, censoRce, pacientesRce);
+        const espera = esperando.get(ep.id);
+        const sinRut = faltaRutEnRce(ep, censoRce, pacRce?.rut, enlacesRce !== null);
         const minutos = ultimo ? Math.max(0, Math.round((ahora.getTime() - Date.parse(ultimo.registradoEn)) / 60000)) : null;
         const apk = apkVigente(apks, ep.id, ahora);
         const flujo = estadoFlujoPve(eventos, ahora);
@@ -195,7 +214,7 @@ export function ListaCamas() {
           <article className="card stack tarjeta-cama" style={{ padding: 14, gap: 8 }} aria-label={`Cama ${ep.cama}`}>
             <header className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
               <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
-                <b className="cama-num">{nombreCama(ep.cama)}</b>
+                <b className="cama-num">{nombreCama(ep.cama)}{distingueIngreso(ep, tarjetas.flatMap((x) => (x.fila ? [x.fila.ep] : [])))}</b>
                 {/* Las flechas cambian al paciente de cama (solo a camas libres). */}
                 {!lectura && <button
                   type="button"
@@ -216,19 +235,19 @@ export function ListaCamas() {
               </button>}
             </header>
             {/* 7-dic-2026 (Diego): Synapse con su logo, al lado del nombre del paciente (también para los kines). */}
-            {(pacientesRce.get(Number(camaRce(ep.cama)))?.nombre || pacientesRce.get(Number(camaRce(ep.cama)))?.rut) && (
+            {(pacRce?.nombre || pacRce?.rut) && (
               <div className="paciente-rce con-synapse">
                 <span>
-                  {pacientesRce.get(Number(camaRce(ep.cama)))?.nombre && <b>{pacientesRce.get(Number(camaRce(ep.cama)))!.nombre}</b>}
-                  {pacientesRce.get(Number(camaRce(ep.cama)))?.edad ? <span className="small muted"> · {pacientesRce.get(Number(camaRce(ep.cama)))!.edad} años</span> : null}
+                  {pacRce?.nombre && <b>{pacRce!.nombre}</b>}
+                  {pacRce?.edad ? <span className="small muted"> · {pacRce!.edad} años</span> : null}
                 </span>
-                <AbrirConRut logo rut={pacientesRce.get(Number(camaRce(ep.cama)))?.rut ?? ""} enlaces={enlacesRce} cama={nombreCama(ep.cama)} />
+                <AbrirConRut logo rut={pacRce?.rut ?? ""} enlaces={enlacesRce} cama={nombreCama(ep.cama)} />
               </div>
             )}
             {/* Médico UCI (28-nov-2026, Diego: «el RUT, la edad, la fecha de ingreso de cada paciente»). */}
             {lectura && (
               <div className="small ink2 ficha-medico">
-                {[pacientesRce.get(Number(camaRce(ep.cama)))?.rut ? `RUT ${pacientesRce.get(Number(camaRce(ep.cama)))!.rut}` : null, `Ingreso ${fechaIngreso(ep.ingresadoEn)}`].filter(Boolean).join(" · ")}
+                {[pacRce?.rut ? `RUT ${pacRce!.rut}` : null, `Ingreso ${fechaIngreso(ep.ingresadoEn)}`].filter(Boolean).join(" · ")}
               </div>
             )}
             {!lectura && noEnviadas.has(ep.id) && (
@@ -237,8 +256,16 @@ export function ListaCamas() {
                 <button type="button" className="linkbtn" onClick={() => void borrarMeta(db, CLAVE_ALTA_NO_ENVIADA + ep.id)}>Sigue en la cama</button>
               </div>
             )}
-            {!lectura && dudasRce.get(ep.id) && <PreguntaMismo key={dudasRce.get(ep.id)!.pid} ep={ep} ingresoRce={dudasRce.get(ep.id)!} conRut />}
-            {!lectura && (esNombreProvisorio(pacientesRce.get(Number(camaRce(ep.cama)))?.nombre) || !pacientesRce.get(Number(camaRce(ep.cama)))?.rut) && (
+            {espera && (
+              <div className="small" role="status">
+                {correoServidor !== null && espera.autor.toLowerCase() !== correoServidor
+                  ? "La identificación espera en este celular a que vuelva a entrar quien hizo el ingreso. Puedes mandarla tú con «Completar en el RCE»."
+                  : <>La identificación espera en este celular y se manda sola al RCE con señal.{espera.ultimoError ? ` Último intento: ${espera.ultimoError}` : ""}</>}
+              </div>
+            )}
+            {!espera && sinRut && <div className="notice warn small" role="status"><b>Falta RUT.</b> Sin él no salen completas la pauta APK ni la revisión de exámenes.</div>}
+            {!lectura && !pidRceDe(ep) && dudasRce.get(ep.id) && <PreguntaMismo key={dudasRce.get(ep.id)!.pid} ep={ep} ingresoRce={dudasRce.get(ep.id)!} conRut />}
+            {!lectura && (esNombreProvisorio(pacRce?.nombre) || !pacRce?.rut) && (
               <button type="button" className="linkbtn btn-completar-rce" onClick={() => setCompletar(ep)}>Completar en el RCE (nombre, RUT) ›</button>
             )}
             <div className="small ink2">
@@ -309,7 +336,7 @@ export function ListaCamas() {
       {sabana && (
         <ConsultaCama pacientes={sabana.pacientes} inicial={sabana.episodioId} ahora={ahora} medico={false} onCerrar={() => setSabana(null)}
           extra={(e) => {
-            const pr = pacientesRce.get(Number(camaRce(e.cama)));
+            const pr = datosDeLaTarjeta(e, censoRce, pacientesRce);
             return (
               <>
                 {lectura && <span className="small ink2">{[pr?.nombre || null, pr?.edad ? `${pr.edad} años` : null, pr?.rut ? `RUT ${pr.rut}` : null, `Ingreso ${fechaIngreso(e.ingresadoEn)}`].filter(Boolean).join(" · ")}</span>}

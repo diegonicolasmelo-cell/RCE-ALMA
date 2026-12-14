@@ -90,7 +90,8 @@ def escenario(request, db, sesion, pedir, monkeypatch):
                                     "firmaKine": "KU1", "viaAerea": "TOT", "soporte": "VM"}, token=sesion, ahora=ayer)
     assert r["ok"], r
     e.p1 = r["data"]["patientId"]
-    r = pedir("INGRESAR_PACIENTE", {"idCama": "2", "nombre": "Paciente Tres Inventado", "firmaKine": "KU1"},
+    r = pedir("INGRESAR_PACIENTE", {"idCama": "2", "nombre": "Paciente Tres Inventado", "firmaKine": "KU1",
+                                    "codHospital": "CP-INV-3"},
               token=sesion, ahora=ayer)
     assert r["ok"], r
     e.p3 = r["data"]["patientId"]
@@ -137,6 +138,7 @@ def escenario(request, db, sesion, pedir, monkeypatch):
         assert r["ok"], r
         e.id_archivo = r["data"]["idArchivo"]
     r = pedir("INGRESAR_PACIENTE", {"idCama": "1", "nombre": "Paciente Dos Inventado", "firmaKine": "KU1",
+                                    "codHospital": "CP-INV-2",
                                     "viaAerea": "TOT", "soporte": "VM"}, token=sesion,
               ahora=AHORA - timedelta(minutes=30))
     assert r["ok"], r
@@ -213,8 +215,8 @@ ACCIONES = {
     "COORD_CORREGIR": (lambda e: {"token": COORD, "idCama": "1", "cambios": {"DIAGNOSTICO": "Diagnóstico de P1"}},
                        "patientId", None),
     # Sin campo de paciente: solo (a) y (d).
-    "INGRESAR_PACIENTE": (lambda e: {"idCama": "1", "nombre": "Paciente Uno Inventado", "firmaKine": "KU1"},
-                          None, None),
+    "INGRESAR_PACIENTE": (lambda e: {"idCama": "1", "nombre": "Paciente Uno Inventado", "firmaKine": "KU1",
+                                         "codHospital": "CP-INV-1"}, None, None),
     "DESEGRESAR": (lambda e: {"idArchivo": e.id_archivo, "idCama": "1", "motivo": "Motivo inventado"},
                    "patientId", lambda e: {"patientId": e.p1}),
     "ANULAR_ANEXO": (lambda e: {"idProc": PROC_P1}, None, lambda e: {}),   # (d) sin clave de coordinación
@@ -291,7 +293,7 @@ INGRESO_VIEJO = {"a": {}, "b": {"PATIENT_ID": ""}, "s": {"PATIENT_ID": "  \t"}}
 
 def _ingreso(cama="1"):
     return {"ID_CAMA": cama, "TURNO_KEY": TK, "PLAN_FIRMA_KINE": "KU1", "ES_INGRESO": True,
-            "PAC_NOMBRE": "Paciente Cuatro Inventado", "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM",
+            "PAC_NOMBRE": "Paciente Cuatro Inventado", "PAC_COD_HOSPITAL": "CP-INV-4", "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM",
             "TEXTO_GENERADO": "Ingreso abierto con la cama libre"}
 
 

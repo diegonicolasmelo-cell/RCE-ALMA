@@ -33,6 +33,7 @@ import {
   mostrarCamasPrueba,
   esReintubacion
 } from "@core/index";
+import { distingueIngreso } from "@core/index";
 import type { BorradorControl, DispositivoPosterior, Episodio, EventoClinico } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { useAhora, useConsulta, useOnline } from "../app/hooks";
@@ -69,6 +70,7 @@ import { CLAVE_CODIGO_PCR, CodigoPcr } from "./CodigoPcr";
 import { TabKine } from "./TabKine";
 import { TabPve } from "./TabPve";
 import { useCargarPacientesRce } from "./pacientesRce";
+import { useReintentarIngresosRce } from "./ingresoRce";
 
 // Solo el médico la abre: se carga bajo demanda y el celular del kinesiólogo parte más liviano.
 const VistaMedico = lazy(() => import("./VistaMedico").then((m) => ({ default: m.VistaMedico })));
@@ -124,6 +126,7 @@ export function Celular() {
   // tiene su propio reloj). Lo que se GUARDA usa la hora real del momento (new Date()), no este valor.
   const ahora = useAhora(30_000);
   useCargarPacientesRce();
+  useReintentarIngresosRce(online);
 
   // Camas de prueba (23-nov-2026): solo para quien ve lo que está en prueba (columna «museo») o es tester
   // (columna «tester», 28-nov-2026: Álvaro).
@@ -583,13 +586,13 @@ export function Celular() {
     <>
       {anteriorPaciente && (
         <button type="button" id="btn-guardar-anterior" className="btn guardar-lado" onClick={() => void guardar("anterior")}>
-          ‹ Guardar y anterior · {anteriorPaciente.cama.slice(-2)}
+          ‹ Guardar y anterior · {anteriorPaciente.cama.slice(-2)}{distingueIngreso(anteriorPaciente, episodios)}
         </button>
       )}
       <button type="button" id="btn-guardar-control" data-guardar className="btn guardar-principal" onClick={() => void guardar()}>Guardar</button>
       {siguientePaciente && (
         <button type="button" id="btn-guardar-siguiente" className="btn primary guardar-lado" onClick={() => void guardar("siguiente")}>
-          Guardar y siguiente · {siguientePaciente.cama.slice(-2)} ›
+          Guardar y siguiente · {siguientePaciente.cama.slice(-2)}{distingueIngreso(siguientePaciente, episodios)} ›
         </button>
       )}
     </>
@@ -630,7 +633,7 @@ export function Celular() {
   const titulo = (que: string) => (
     <div className="ctl-cabeza">
       {volver}
-      <h1>{que} · {nombreCama(ep.cama)}</h1>
+      <h1>{que} · {nombreCama(ep.cama)}{distingueIngreso(ep, episodios)}</h1>
       <span className="fecha">{fecha}</span>
       {!esMia(ep) && <Pildora>de apoyo</Pildora>}
     </div>

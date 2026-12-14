@@ -26,6 +26,8 @@
  *    y aquí se pide el PIN: si vuelve a entrar la misma persona se reintenta; si entra otra, la página se recarga.
  * 6. Solo lectura (arreglo A5): con RCE_SOLO_LECTURA encendido (CFG.soloLectura) o ante el error SOLO_LECTURA, un
  *    aviso fijo arriba y un mensaje claro en vez del error genérico. El texto es fijo y va por textContent.
+ * 7. RUT obligatorio (Manuel, 13-dic-2026): rotula el RUT como obligatorio al ingresar y marca «Falta RUT» en la
+ *    tarjeta de un paciente hospitalizado sin un RUT válido. La regla vive en el servidor; aquí solo se avisa.
  * Nada de esto escribe datos en el navegador ni guarda el PIN. */
 (function () {
   'use strict';
@@ -67,7 +69,7 @@
     pintado = f;
   }
   var sinEnvolver = window.__rceSinEnvolver = [];
-  function envolver(nombre, antes) {
+  function envolver(nombre, antes, despues) {
     try {
       var original = window[nombre];
       if (typeof original !== 'function') {   // M3: nunca en silencio (Diego renombró o cambió la función)
@@ -76,7 +78,9 @@
         return;
       }
       var envuelta = function () { try { antes.apply(this, arguments); } catch (e) { /* nunca rompe a Diego */ }
-        return original.apply(this, arguments); };
+        var r = original.apply(this, arguments);
+        if (despues) try { despues.apply(this, arguments); } catch (e) { /* nunca rompe a Diego */ }
+        return r; };
       // Misma aridad que la de Diego (su guardia ficha_y_antes mira abrirPanel.length === 3; bloque 4b).
       try { Object.defineProperty(envuelta, 'length', { value: original.length }); } catch (e) { /* sigue igual */ }
       window[nombre] = envuelta;
@@ -102,7 +106,33 @@
   envolver('eqFechaMenu', recordar('eqFecha'));            // EQUIPO_FILTRO_FECHA
   envolver('eqElegir', recordar('eqStock'));               // ASIGNAR_STOCK desde Equipos
   envolver('stkAbrirCama', function (id, n) { visto.eqStock = { cama: String(n), pid: pidCama(n) }; });   // desde Stock
-  envolver('renderGrid', fotoGrilla);
+  // ── 7. «Falta RUT» ──────────────────────────────────────────────────────────────────────────────────────
+  // El mismo criterio de camas.rut_identifica. Solo las tarjetas con el ✏️ de identificación (la vista de otro día no).
+  function rutIdentifica(r) {
+    var t = String(r === undefined || r === null ? '' : r).replace(/[.\s-]/g, '').toUpperCase();
+    return /^[0-9]{7,8}[0-9K]$/.test(t) && Number(t.slice(0, -1)) > 0 && (typeof _rutOk !== 'function' || _rutOk(t));
+  }
+  function marcarFaltaRut() {
+    Array.prototype.forEach.call(document.querySelectorAll('#bedGrid .pname-lap'), function (b) {
+      var id = (/identAbrir\('([^']*)'\)/.exec(b.getAttribute('onclick') || '') || [])[1];
+      var c = id === undefined ? null : camaEnPantalla(id);
+      if (!ocupada(c) || rutIdentifica(c.RUT)) return;
+      var m = document.createElement('button');
+      m.type = 'button'; m.className = 'rceFaltaRut'; m.textContent = '⚠️ Falta RUT';
+      m.title = 'Sin RUT quedan incompletos los documentos (pauta APK, exámenes). Toca para completarlo.';
+      m.addEventListener('click', function (e) { e.stopPropagation(); window.identAbrir(id); });
+      var fila = b.closest('.pname');
+      fila.parentNode.insertBefore(m, fila.nextSibling);
+    });
+  }
+  function rotularRut() {
+    var rut = document.querySelector('#fRut'), cod = document.querySelector('#fCodHosp');
+    var nota = rut && rut.parentNode.querySelector('label span'), lab = cod && cod.parentNode.querySelector('label');
+    if (nota) nota.textContent = '(obligatorio al ingresar; en NN, código o ficha)';
+    if (lab) lab.textContent = 'Código paciente o N° ficha';
+  }
+  rotularRut();
+  envolver('renderGrid', fotoGrilla, marcarFaltaRut);
   envolver('_eqRender', fotoGrilla);
   var hayMovecama = true;
   try { void MOVECAMA; } catch (e) {

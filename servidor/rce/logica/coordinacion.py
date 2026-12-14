@@ -420,9 +420,11 @@ def validar(campo, meta, valor) -> dict:
             return {"ok": False, "error": meta["etiqueta"] + ": debe ser un número entero."}
         return {"ok": True, "valor": int(v)}
     if tipo == "rut":
+        # RUT obligatorio (13-dic-2026; diferencia con Diego): se corrige, no se vacía. Vale también en el archivo: de
+        # ahí sale el RUT si se deshace el egreso.
         if v == "":
-            return {"ok": True, "valor": ""}
-        if not camas.rut_valido(v):
+            return {"ok": False, "error": "El RUT no se puede borrar: escribe el correcto."}
+        if not camas.rut_identifica(v):
             return {"ok": False, "error": "El RUT no es válido (dígito verificador)."}
         return {"ok": True, "valor": camas.rut_normal(v)}
     if len(v.encode("utf-16-le", "surrogatepass")) // 2 > meta.get("max", 500):

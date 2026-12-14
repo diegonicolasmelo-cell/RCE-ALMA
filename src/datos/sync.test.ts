@@ -90,7 +90,7 @@ describe("cola de subida", () => {
   it("RCE by Kaptus: el lote lleva el control ya traducido para el RCE, con la cama y sin nombre", async () => {
     const { api, paraRce } = servidorFalso();
     const sync = new Sincronizador(db, api, () => reloj);
-    const ep = unEpisodio({ cama: "UCI-05" });
+    const ep = unEpisodio({ cama: "UCI-05", pidRce: "pid-cinco-0005" });
     await db.episodios.put(ep);
     await new Repositorio(db, sync).guardarControl(unControl({ episodioId: ep.id, fc: 90 }));
     await sync.empujar();
@@ -102,7 +102,7 @@ describe("cola de subida", () => {
   it("RCE by Kaptus: la pauta APK también va traducida para el RCE (evento APK con sus marcas)", async () => {
     const { api, paraRce } = servidorFalso();
     const sync = new Sincronizador(db, api, () => reloj);
-    const ep = unEpisodio({ cama: "UCI-04" });
+    const ep = unEpisodio({ cama: "UCI-04", pidRce: "pid-cuatro-0004" });
     await db.episodios.put(ep);
     await new Repositorio(db, sync).firmarApk({
       id: "apk-sync-1", episodioId: ep.id, turno: "DIA" as never, fecha: "2026-11-28", hora: "09:40",
@@ -399,7 +399,7 @@ describe("RCE by Kaptus: relleno de lo registrado antes del enlace", () => {
     let reloj = 1_000_000;
     const db = nuevaDb();
     const sync = new Sincronizador(db, api, () => reloj);
-    const ep = unEpisodio({ cama: "UCI-04" });
+    const ep = unEpisodio({ cama: "UCI-04", pidRce: "pid-cuatro-0004" });
     const alta = unEpisodio({ id: "ep-alta", cama: "UCI-06", activo: false });
     await db.episodios.bulkPut([ep, alta]);
     await db.controles.bulkPut([unControl({ id: "c-1", episodioId: ep.id, fc: 88 }), unControl({ id: "c-2", episodioId: alta.id, fc: 70 })]);
@@ -418,7 +418,7 @@ describe("RCE by Kaptus: relleno de lo registrado antes del enlace", () => {
     let reloj = 1_000_000;
     const db = nuevaDb();
     const sync = new Sincronizador(db, api, () => reloj);
-    const ep = unEpisodio({ cama: "UCI-04" });
+    const ep = unEpisodio({ pidRce: "pid-x-0001", cama: "UCI-04" });
     await db.episodios.put(ep);
     await db.controles.put(unControl({ id: "c-1", episodioId: ep.id }));
     expect(await sync.rellenarRce()).toBe(0);
@@ -504,5 +504,126 @@ describe("Estadías unidas en el RCE (7-dic-2026)", () => {
     await repo.guardarControl(unControl({ id: "c2", episodioId: "orig", fc: 99 }));
     await sync.traer();
     expect((await db.controles.get("c2"))?.episodioId).toBe("orig");
+  });
+});
+
+describe("lo de un episodio sin vínculo no llega a otro paciente del RCE (13-dic-2026)", () => {
+  it("ni controles ni traslados salen solo con la cama; al vincularse van todos, con su pid, una vez", async () => {
+    const { api, paraRce, estado, guardado } = servidorFalso();
+    estado.rce = "entregado";
+    let reloj = 1_000_000;
+    const db = nuevaDb();
+    const sync = new Sincronizador(db, api, () => reloj);
+    const repo = new Repositorio(db, sync);
+    const ep = unEpisodio({ id: "ep-duda", cama: "UCI-04" });
+    await db.episodios.put(ep);
+    await repo.guardarControl(unControl({ id: "c-duda", episodioId: ep.id, fc: 91 }));
+    await repo.registrarEvento({ id: "ev-tras", episodioId: ep.id, tipo: "TRASLADO_CAMA", desde: "UCI-04", hasta: "UCI-07", hora: "10:00", registradoEn: new Date(reloj).toISOString(), rutAutor: "kine@hsp.cl" } as never);
+    for (let i = 0; i < 3; i++) { await sync.ciclo(); reloj += 3600_000; }
+    expect(guardado.controles.has("c-duda")).toBe(true);   // en Kaptus sí queda
+    expect(paraRce).toEqual([]);
+    estado.rce = "apagado";
+    await repo.guardarEpisodio({ ...(await db.episodios.get(ep.id))!, pidRce: "pid-suyo-0001" });
+    await sync.ciclo();
+    paraRce.length = 0;
+    await sync.ciclo();
+    expect(paraRce).toEqual([]);   // no insiste en cada ciclo
+    estado.rce = "entregado"; reloj += 3600_000;
+    await sync.ciclo();
+    expect(paraRce).toMatchObject([{ id: "c-duda", pid: "pid-suyo-0001", relleno: true }]);
+    paraRce.length = 0; reloj += 3600_000;
+    await sync.ciclo();
+    expect(paraRce).toEqual([]);
+  });
+
+  type Item = { id: string; evento?: string; pid?: string; autor?: string };
+  const A = "a@inventado.test", B = "b@inventado.test";
+  async function conRetenido(correo: string | null = null) {
+    const f = servidorFalso();
+    f.estado.rce = "entregado";
+    const sesion = { correo };
+    f.api.correoSesion = () => sesion.correo;
+    const reloj = { t: Date.now() };
+    const db = nuevaDb();
+    const sync = new Sincronizador(db, f.api, () => reloj.t);
+    const repo = new Repositorio(db, sync, () => new Date(reloj.t));
+    const ep = unEpisodio({ id: "ep-duda", cama: "UCI-04" });
+    await repo.guardarEpisodio(ep);
+    await repo.guardarControl(unControl({ id: "c-a", episodioId: ep.id, rutAutor: A, registradoEn: new Date(reloj.t - 60_000).toISOString() }));
+    await sync.empujar();
+    expect(f.paraRce).toEqual([]);
+    const vincular = async (id = ep.id): Promise<void> => repo.guardarEpisodio({ ...(await db.episodios.get(id))!, pidRce: "pid-suyo-0001" });
+    return { ...f, sesion, reloj, db, sync, repo, ep, vincular, items: f.paraRce as Item[] };
+  }
+  const marcas = (db: ReturnType<typeof nuevaDb>) => db.meta.where("clave").startsWith("rceRetenido:").primaryKeys();
+
+  it("vincular y dar el alta enseguida: lo retenido sale antes que el egreso; sin RCE, el alta espera", async () => {
+    const s = await conRetenido();
+    await s.vincular();
+    s.estado.rce = "apagado";
+    expect(await s.sync.subirAntesDelAlta(s.ep.id)).toBe("SIN_CONEXION");
+    s.estado.rce = "entregado"; s.items.length = 0;
+    expect(await s.sync.subirAntesDelAlta(s.ep.id)).toBeNull();
+    expect(s.items.map((i) => i.id)).toEqual(["c-a"]);
+    expect(await marcas(s.db)).toEqual([]);
+  });
+  it("también cuando el alta sale por la cola", async () => {
+    const s = await conRetenido();
+    await s.vincular();
+    s.reloj.t += 1000;
+    await s.repo.darAlta(s.ep.id, "ALTA", "Medicina", { pid: "pid-suyo-0001", autor: A });
+    await s.sync.altaPorLaCola(s.ep.id);
+    for (let i = 0; i < 3; i++) await s.sync.empujar({ forzar: true });
+    expect(s.items.map((i) => i.evento ?? i.id)).toEqual(["c-a", "EGRESO"]);
+  });
+  it("lo retenido de otra persona en este teléfono frena el alta y sale cuando ella vuelve", async () => {
+    const s = await conRetenido(A);
+    s.sesion.correo = B;
+    await s.vincular();
+    await s.db.cola.clear();   // las fichas no son de nadie: aquí solo importa lo retenido
+    expect(await s.sync.subirAntesDelAlta(s.ep.id)).toBe("FALTAN_REGISTROS");
+    s.sesion.correo = A;
+    expect(await s.sync.subirAntesDelAlta(s.ep.id)).toBeNull();
+    expect(s.items).toMatchObject([{ id: "c-a", pid: "pid-suyo-0001" }]);
+  });
+  it("quien entra en el teléfono sin anotar nada no deja marca: no frena el alta de otro", async () => {
+    const f = servidorFalso(); f.estado.rce = "entregado"; f.api.correoSesion = () => A;
+    const db = nuevaDb();
+    await db.episodios.put(unEpisodio({ id: "ep-duda", cama: "UCI-04" }));
+    await db.controles.put(unControl({ id: "c-b", episodioId: "ep-duda", rutAutor: B }));
+    await new Sincronizador(db, f.api).rellenarRce();
+    expect(await marcas(db)).toEqual([]);
+    expect(f.paraRce).toEqual([]);
+  });
+  it("un alta sin vínculo que se deshace conserva la marca", async () => {
+    const s = await conRetenido();
+    await s.db.episodios.update(s.ep.id, { activo: false });
+    await s.sync.mandarRetenido();
+    expect(await marcas(s.db)).toHaveLength(1);
+    await s.vincular();
+    await s.sync.mandarRetenido();
+    expect(s.items.map((i) => i.id)).toEqual(["c-a"]);
+  });
+  it("una marca de antes de las sesiones: cada persona manda lo suyo", async () => {
+    const s = await conRetenido();
+    await s.db.controles.put(unControl({ id: "c-b", episodioId: s.ep.id, rutAutor: B }));
+    await s.vincular();
+    s.sesion.correo = A;
+    await s.sync.mandarRetenido();
+    expect(s.items.map((i) => i.id)).toEqual(["c-a"]);
+    expect(await marcas(s.db)).toEqual([`rceRetenido:${B}:ep-duda`]);
+    s.sesion.correo = B;
+    await s.sync.mandarRetenido();
+    expect(s.items.map((i) => i.id)).toEqual(["c-a", "c-b"]);
+  });
+  it("si Coordinación une las estadías, la marca pasa a la que queda", async () => {
+    const s = await conRetenido();
+    await s.repo.guardarEpisodio(unEpisodio({ id: "ep-queda", cama: "UCI-04", pidRce: "pid-suyo-0001" }));
+    const leer = s.api.leer.bind(s.api);
+    s.api.leer = async (d) => { const r = await leer(d); return r.ok ? { ...r, datos: { ...r.datos, reasignados: [{ de: "ep-duda", a: "ep-queda" }] } } : r; };
+    await s.sync.traer();
+    expect(await marcas(s.db)).toEqual(["rceRetenido::ep-queda"]);
+    await s.sync.mandarRetenido();
+    expect(s.items).toMatchObject([{ id: "c-a", pid: "pid-suyo-0001" }]);
   });
 });

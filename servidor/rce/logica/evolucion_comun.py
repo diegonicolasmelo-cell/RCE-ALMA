@@ -11,7 +11,8 @@ import re
 from tens.formato import cortar_utf16, largo_utf16
 
 from . import coordinacion, fechas, js, repo
-from .camas import apache_norm, completa, flotante, redondear, rut_normal, ts_desde_hora
+from .camas import (apache_norm, codigo_identifica, completa, flotante, redondear, rut_identifica, rut_normal,
+                    ts_desde_hora)
 from .config import es_verdadero
 
 EVO = "EVOLUCIONES"
@@ -377,12 +378,22 @@ def sync_cama_desde_evolucion(id_cama, cama, evo, turno, turno_key, fecha, patie
     else:
         va_prev = js.o(cama.get("VA_PREV_DIAS"), "") if "VA_EXTERNO" not in evo else 0
 
+    # RUT obligatorio (13-dic-2026): la evolución se guarda siempre, pero un RUT o un código que no identifican a nadie
+    # («-», «NN», dígito malo) no pisan al que la cama tiene. Diego escribe lo que venga.
+    # Tampoco un formulario abierto antes pisa el RUT que Coordinación corrigió, como con las fechas.
+    rut = ev("PAC_RUT") if rut_identifica(ev("PAC_RUT")) else cama.get("RUT")
+    if rut_identifica(cama.get("RUT")) and coordinacion.campo_corregido(cama, "RUT"):
+        rut = cama.get("RUT")
+    cod_hosp = val(ev("PAC_COD_HOSPITAL"), cama.get("COD_HOSPITAL"))
+    if codigo_identifica(cama.get("COD_HOSPITAL")) and not codigo_identifica(cod_hosp):
+        cod_hosp = cama.get("COD_HOSPITAL")
+
     campos = {
         "OCUPADA": True, "STATUS_CAMA": "Ocupada", "PATIENT_ID": patient_id,
         "COD_PACIENTE": val(ev("COD_PACIENTE"), cama.get("COD_PACIENTE")),
         "NOMBRE": val(ev("PAC_NOMBRE"), cama.get("NOMBRE")), "EDAD": val(ev("PAC_EDAD"), cama.get("EDAD")),
-        "SEXO": val(ev("PAC_SEXO"), cama.get("SEXO")), "RUT": rut_normal(val(ev("PAC_RUT"), cama.get("RUT"))),
-        "COD_HOSPITAL": cortar_utf16(js.recortar(s(val(ev("PAC_COD_HOSPITAL"), cama.get("COD_HOSPITAL")))), 20),
+        "SEXO": val(ev("PAC_SEXO"), cama.get("SEXO")), "RUT": rut_normal(rut),
+        "COD_HOSPITAL": cortar_utf16(js.recortar(s(cod_hosp)), 20),
         "RESIDENTE": cortar_utf16(js.recortar(s(val(ev("PAC_RESIDENTE"), cama.get("RESIDENTE")))).upper(), 6),
         "TALLA_CM": val(ev("PAC_TALLA"), cama.get("TALLA_CM")),
         "PESO_IDEAL_KG": val(ev("PAC_PESO_IDEAL"), cama.get("PESO_IDEAL_KG")),

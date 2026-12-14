@@ -686,6 +686,12 @@
      "plan": ""
     }
    ]
+  },
+  {
+   "paso": "final",
+   "ruta": "bajada.historias.censo[3].faltaRut",
+   "motivo": "El censo de Django agrega `faltaRut: true` en la cama ocupada a la que le falta un RUT válido (sin mandar el RUT); Diego no tiene ese campo (diferencia 41).",
+   "esperadoDjango": true
   }
  ],
  "19_pase_pautas_auditoria": [
@@ -730,6 +736,14 @@
    "ruta": "hojas.AUDIT_LOG[2].RESUMEN",
    "motivo": "El nombre de un equipo que no está en el inventario lo escribió el teléfono: no se copia a la bitácora (diferencia 40).",
    "esperadoDjango": "0 equipos ubicados · un equipo que no está en el inventario del RCE | un equipo que no está en el inventario del RCE | un equipo que no está en el inventario del RCE | un equipo que no está en el inventario del RCE | un equipo que no está en el inventario del RCE | un equipo que no está en el invent"
+  }
+ ],
+ "06_efectos_via_metas_filtros": [
+  {
+   "paso": "final",
+   "ruta": "bajada.historias.censo[12].faltaRut",
+   "motivo": "El censo de Django agrega `faltaRut: true` en la cama ocupada a la que le falta un RUT válido (sin mandar el RUT); Diego no tiene ese campo (diferencia 41).",
+   "esperadoDjango": true
   }
  ]
 }

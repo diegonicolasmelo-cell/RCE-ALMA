@@ -206,14 +206,15 @@ def unidad(db):
 
 def _ingreso(pedir, sesion):
     return pedir("INGRESAR_PACIENTE", {"idCama": "2", "nombre": "Paciente Inventada Dos", "edad": 50,
-                                       "fechaIngreso": "2026-12-10", "firmaKine": "KU1"}, token=sesion)
+                                       "fechaIngreso": "2026-12-10", "firmaKine": "KU1",
+                                       "codHospital": "CP-INV-2"}, token=sesion)
 
 
 @con_bases
 @pytest.mark.parametrize("accion", ["INGRESAR_PACIENTE", "GUARDAR_IDENTIFICACION"])
 def test_si_falla_el_registro_de_accesos_no_queda_el_cambio(pedir, sesion, unidad, accion):
     datos = {"idCama": "2", "nombre": "Paciente Inventada Dos", "edad": 50, "fechaIngreso": "2026-12-10",
-             "firmaKine": "KU1"}
+             "firmaKine": "KU1", "codHospital": "CP-INV-2"}
     if accion == "GUARDAR_IDENTIFICACION":
         pid = pedir("INGRESAR_PACIENTE", datos, token=sesion)["data"]["patientId"]
         datos = {"idCama": "2", "patientId": pid, "nombre": "Otra Inventada", "rut": "", "edad": 51}

@@ -1494,6 +1494,29 @@ de inmediato, y los teléfonos sin enlace quedan sin servidor hasta el paso 2.
 
 ---
 
+## RUT obligatorio: revisar antes del corte
+
+La regla (LEEME, diferencia 41) rige apenas se despliega; no trae migración ni interruptor. Desplegar el servidor y publicar
+la app en la misma ventana (los comandos de abajo van con la sesión SSH ya abierta en el hosting): una app anterior que ingrese sin RUT recibe `RCE_FALTA_IDENTIFICACION` y lo muestra como texto
+crudo (el paciente queda en el celular y no en el RCE hasta completarlo).
+
+1. **Interruptores del RUT en el celular (solo lectura; cambiarlos es un cambio de datos: OK de Manuel).** Sin la fila en
+   CONFIG, `KAPTUS_RUT_CELULAR` vale **apagado** en Django (en el Apps Script, encendido): el celular no muestra los botones
+   de exámenes y las hojas APK del PC salen «FALTA RUN» aunque el RCE tenga el RUT. Para que lleguen hacen falta las dos
+   cosas: `KAPTUS_RUT_CELULAR` distinto de `FALSE` y al menos una dirección en `SYNAPSE_URL` o `LIS_URL`.
+   ```bash
+   cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py shell -c "from rce.logica import config; t = config.tabla(); print({k: ('con direccion' if t.get(k) else 'vacia') if 'URL' in k else t.get(k, 'SIN FILA = apagado') for k in ('KAPTUS_RUT_CELULAR', 'KAPTUS_NOMBRES_CELULAR', 'SYNAPSE_URL', 'LIS_URL')})"
+   ```
+2. **Quién quedó sin RUT, tras el traslado final.** Dice solo números de cama, nunca nombres ni RUT. Esos pacientes se
+   siguen atendiendo; sus tarjetas muestran «Falta RUT» hasta completarlo.
+   ```bash
+   cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py shell -c "from rce.logica import camas, config, repo; print([c['ID_CAMA'] for c in repo.leer('CAMAS_ESTADO') if config.es_verdadero(c.get('OCUPADA')) and not camas.rut_identifica(c.get('RUT'))])"
+   ```
+3. **Camas de prueba vacías:** nadie entra dos veces; un paciente que quedó en una cama de prueba con su RUT no se podrá
+   ingresar en la suya (`RCE_YA_HOSPITALIZADO`).
+4. **Después del corte:** ingresar en una cama de prueba a un paciente inventado sin RUT (se rechaza), con un código (entra
+   y dice «Falta RUT») y completarle un RUT inventado (el aviso se va).
+
 ## Solo en dispositivo real
 
 Estos ítems no los puede correr el agente. Quedan sin marcar en el PR o en el informe hasta que Manuel (o Diego)

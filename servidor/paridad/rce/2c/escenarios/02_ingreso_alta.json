@@ -389,7 +389,8 @@
     "idCama": "4",
     "nombre": "Otro Paciente Inventado",
     "firmaKine": "KU1",
-    "edad": 60
+    "edad": 60,
+    "codHospital": "CP-INV-4"
    }
   },
   {

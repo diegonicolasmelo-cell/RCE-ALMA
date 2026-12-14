@@ -26,6 +26,7 @@ export * from "./nota-alma";
 export * from "./texto-evolucion";
 export * from "./sanitizar";
 export * from "./sinapse";
+export * from "./identificacion";
 export * from "./apk-documento";
 export * from "./pve";
 export * from "./filtros";

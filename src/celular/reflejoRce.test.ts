@@ -9,7 +9,7 @@ import { filaDeControl, filaDeEpisodio } from "../datos/nube";
 import { unControl, unEpisodio } from "@core/fixtures";
 import { DUPLICADO_CERRADO, isoDeLocal } from "@core/index";
 import type { CamaCensoRce, Episodio } from "@core/index";
-import { aplicarReflejoRce } from "./reflejoRce";
+import { aplicarReflejoRce, useReflejoRce } from "./reflejoRce";
 
 /**
  * 6-dic-2026, «están todos los pacientes duplicados y sale que no está vinculado»: el vínculo con el RCE no viajaba
@@ -40,10 +40,14 @@ describe("Duplicados por el vínculo perdido (6-dic-2026)", () => {
     expect(await t.db.episodios.count()).toBe(0);
     await t.sync.traer();
     await aplicarReflejoRce(censo, t.repo, t.db, t.ahora);
-    expect((await activos(t.db)).map((e) => [e.id, e.pidRce])).toEqual([["local-1", "pid-4-aaaa"]]);
+    expect((await activos(t.db)).map((e) => [e.id, e.pidRce])).toEqual([["local-1", undefined]]);
+    // 13-dic-2026: sin vínculo no se une por la hora; queda la pregunta y no se crea un repetido.
+    expect(useReflejoRce.getState().dudas.get("local-1")?.pid).toBe("pid-4-aaaa");
+    for (let i = 0; i < 3; i++) await aplicarReflejoRce(censo, t.repo, t.db, t.ahora);
+    expect((await activos(t.db)).map((e) => [e.id, e.pidRce])).toEqual([["local-1", undefined]]);
   });
   it("el repetido vacío se cierra (no es egreso para el RCE) y el original queda vinculado", async () => {
-    const t = celular([orig, rep], [unControl({ id: "c1", episodioId: "local-1" })]);
+    const t = celular([{ ...orig, pidRce: "pid-4-aaaa" }, rep], [unControl({ id: "c1", episodioId: "local-1" })]);
     await t.sync.traer();
     await aplicarReflejoRce(censo, t.repo, t.db, t.ahora);
     expect((await activos(t.db)).map((e) => [e.id, e.pidRce])).toEqual([["local-1", "pid-4-aaaa"]]);

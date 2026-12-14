@@ -619,6 +619,7 @@ if (process.env.E2E_SERVIDOR === "django") {
       for (const k of ["6", "3"]) await m.tap(`.kb [data-kb="${k}"]`);
       await m.tap('.kb [data-kb="ocultar"]');
       await m.selectOption("#ir-cat", "Enfermedades respiratorias");
+      await m.fill("#ir-cod", "CP-E2E-1"); // 13-dic-2026: sin RUT, el ingreso pide un código o ficha
       await m.tap('form[aria-label="Ingreso Cama 18"] button[type=submit]');
       await m.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 18")');
       assert.match(await m.textContent(".banda .l1"), /TET 7,5 · 22 cm/);
@@ -1495,6 +1496,7 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.click('form[aria-label="Ingreso Cama 18"] button[type=submit]');
       assert.match(await cel.textContent('form[aria-label="Ingreso Cama 18"] [role=alert]'), /diagnóstico REM/);
       await cel.selectOption("#ir-cat", "Enfermedades respiratorias");
+      await cel.fill("#ir-cod", "CP-E2E-2"); // 13-dic-2026: sin RUT, el ingreso pide un código o ficha
       // 28-nov-2026: la identificación es opcional y va al RCE; un RUT con el dígito malo no deja guardar.
       await cel.fill("#ir-nom", "Paciente Prueba Dieciocho");
       await cel.fill("#ir-rut", "12.345.678-0");

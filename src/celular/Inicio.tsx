@@ -32,7 +32,7 @@ import {
   Wrench,
   WifiOff,
   ShieldCheck, X } from "lucide-react";
-import { CAMAS_UNIDAD, buscarProfesional, contextoFiltros, ETIQUETA_MODALIDAD, describirEvento, esViaAereaArtificial, hallazgosPendientes, hallazgosSugeridos, sinAnulados, etiquetaTurno, etiquetaRol, eventosSinMonitorizar, nombreCama, turnoDe, turnosVisiblesMisControles, HORAS_GRACIA_MIS_CONTROLES } from "@core/index";
+import { CAMAS_UNIDAD, buscarProfesional, contextoFiltros, ETIQUETA_MODALIDAD, describirEvento, esViaAereaArtificial, hallazgosPendientes, hallazgosSugeridos, sinAnulados, etiquetaTurno, etiquetaRol, eventosSinMonitorizar, nombreCama, turnoDe, turnosVisiblesMisControles, HORAS_GRACIA_MIS_CONTROLES, distingueIngreso } from "@core/index";
 import type { Control, ElementoCircuito, Episodio, EventoClinico, TurnoGuardia } from "@core/index";
 import { baseEvento } from "./eventos-ui";
 import { ACENTOS, useApp } from "../app/store";
@@ -325,7 +325,7 @@ export function HojaMas({ accionInicial, episodios, esMia, onCerrar }: { accionI
                   ? <p className="muted">{accion === "pve" ? "No hay pacientes con tubo o traqueostomía." : "No hay pacientes ingresados."}</p>
                   : candidatos.map((e) => (
                     <button key={e.id} type="button" className="fila-cama" onClick={() => elegir(e)}>
-                      <b>{nombreCama(e.cama)}</b>
+                      <b>{nombreCama(e.cama)}{distingueIngreso(e, episodios)}</b>
                       <span className="muted">{e.viaAereaActual === "NATURAL" ? "Vía aérea natural" : `${e.viaAereaActual} ${e.calibreVia ?? ""}`}{esMia(e) ? "" : " · de otro colega"}</span>
                       <ChevronRight size={18} aria-hidden />
                     </button>

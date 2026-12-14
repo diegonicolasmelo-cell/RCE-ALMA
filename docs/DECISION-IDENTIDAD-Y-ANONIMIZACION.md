@@ -48,9 +48,13 @@ celular **solo** para que los botones de Synapse y cobas lo copien al portapapel
 ## Ingreso desde el celular hacia el RCE (28-nov-2026)
 
 Diego: «que haga el ingreso desde el celular y no tenga que depender de un computador». Al ingresar en el
-celular se pueden escribir el nombre, el RUT y el diagnóstico (opcionales). Viajan **directo al RCE**:
+celular se escribe el RUT (obligatorio desde el 13-dic-2026; en NN, el código de paciente o el número de ficha) y se pueden
+escribir el nombre y el diagnóstico. Viajan **directo al RCE**:
 
 - el servidor de Kaptus solo los reenvía; no los guarda en hojas ni en el registro;
-- el teléfono no los escribe en su base: después vuelven del RCE y quedan solo en memoria, como el nombre;
+- el teléfono no los escribe en su base: después vuelven del RCE y quedan solo en memoria, como el nombre. **Excepción
+  (13-dic-2026, Manuel):** lo que identifica al paciente (RUT o código, con el residente, la edad y quién lo ingresó) se
+  guarda en el teléfono antes de enviarlo y se borra cuando el RCE responde, si el paciente ya no está activo o a las 12 h.
+  El nombre y el diagnóstico no. No se sube a Kaptus ni entra a respaldos o registros (`src/celular/ingresoPendiente.ts`);
 - el RCE valida el dígito verificador. En una cama ocupada no pisa un nombre ni un RUT distinto: avisa;
 - el médico no puede ingresar ni identificar (solo lectura).

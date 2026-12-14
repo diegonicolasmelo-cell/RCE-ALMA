@@ -53,7 +53,8 @@ def _respaldo(ahora: datetime) -> "tuple[str | None, str]":
 def estado(ahora: datetime) -> dict:
     """{ok, base, version, censoEn, respaldoEn, respaldo, servidorEn, bitacora}; con la base caída, ok False y lo que sale
     de la base en None. Un respaldo que falta o está viejo se ve en `respaldo`, nunca en `ok`: el vigía toma `ok` falso
-    como una caída del servidor. Una bitácora que no se puede escribir sí cuenta: nadie puede guardar."""
+    como una caída del servidor. `bitacora: "falla"` sí cuenta: nadie puede guardar. Con «repuesto», «por_traspasar» o «sin_repuesto»
+    se puede guardar: `ok` sigue en True y el vigía lo avisa aparte."""
     base_ok = _base_responde()
     censo_en = respaldo_en = respaldo_estado = bitacora = None
     if base_ok:

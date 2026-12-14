@@ -1,5 +1,6 @@
 """Cada cambio se guarda junto con su línea de bitácora, o no se guarda ninguno de los dos (decisión de Manuel,
-13-dic-2026; diferencia deliberada con Diego, cuya auditoría «nunca rompe la operación»).
+13-dic-2026; diferencia deliberada con Diego, cuya auditoría «nunca rompe la operación»). Aquí «rota» es que tampoco se
+puede escribir la bitácora de repuesto; con el repuesto sano se guarda (`test_repuesto.py`).
 
 El recorrido usa los escenarios de paridad como catálogo de pedidos válidos: cada acción de escritura se pide primero
 con la bitácora rota (no puede quedar NADA ni responder ok) y después sana. La lista de acciones sale del código, así
@@ -22,8 +23,8 @@ from rce.api.pruebas.test_despachador import AHORA, KINE, con_bases, pedir, sesi
 from rce.api.pruebas.test_equipos import JPEG, b64, fotos  # noqa: F401 — fixtures
 from rce.api.pruebas.test_equipos import unidad as equipos_sembrados  # noqa: F401 — fixture
 from rce.enrutador import ALIAS
-from rce.logica import candado, equipos, indivisible, repo
-from rce.models import RegistroAcceso, TareaEspejo
+from rce.logica import candado, equipos, indivisible, repo, repuesto
+from rce.models import BitacoraRepuesto, RegistroAcceso, TareaEspejo
 
 BITACORAS = ("AUDIT_LOG", "MOVIL_AUDITORIA")
 # Desactivadas en Django: siempre responden error y no escriben.
@@ -49,19 +50,25 @@ def distintas(a: dict, b: dict) -> list:
 
 
 @contextmanager
-def bitacora_rota(hojas=BITACORAS, error=None):
-    real = repo.insertar
+def bitacora_rota(hojas=BITACORAS, error=None, con_repuesto=False):
+    """Las hojas de bitácora no se dejan escribir. El repuesto tampoco, salvo con `con_repuesto`."""
+    real, real_repuesto = repo.insertar, repuesto.guardar
 
     def falla(hoja, fila):
         if hoja in hojas:
             raise error or RuntimeError("Paciente Inventado 1-9")
         return real(hoja, fila)
 
+    def falla_repuesto(*a):
+        raise error or RuntimeError("Paciente Inventado 1-9")
+
     repo.insertar = falla
+    if not con_repuesto:
+        repuesto.guardar = falla_repuesto
     try:
         yield
     finally:
-        repo.insertar = real
+        repo.insertar, repuesto.guardar = real, real_repuesto
 
 
 @contextmanager
@@ -212,14 +219,15 @@ def _ingreso(pedir, sesion):
 
 @con_bases
 @pytest.mark.parametrize("accion", ["INGRESAR_PACIENTE", "GUARDAR_IDENTIFICACION"])
-def test_si_falla_el_registro_de_accesos_no_queda_el_cambio(pedir, sesion, unidad, accion):
+def test_si_falla_el_registro_de_accesos_y_su_repuesto_no_queda_el_cambio(pedir, sesion, unidad, accion):
     datos = {"idCama": "2", "nombre": "Paciente Inventada Dos", "edad": 50, "fechaIngreso": "2026-12-10",
              "firmaKine": "KU1", "codHospital": "CP-INV-2"}
     if accion == "GUARDAR_IDENTIFICACION":
         pid = pedir("INGRESAR_PACIENTE", datos, token=sesion)["data"]["patientId"]
         datos = {"idCama": "2", "patientId": pid, "nombre": "Otra Inventada", "rut": "", "edad": 51}
     antes = foto()
-    with falla_al_insertar(RegistroAcceso._meta.db_table, 1, OperationalError("tabla rota")):
+    with (falla_al_insertar(RegistroAcceso._meta.db_table, 1, OperationalError("tabla rota")),
+          falla_al_insertar(BitacoraRepuesto._meta.db_table, 1, OperationalError("tabla rota"))):
         r = pedir(accion, datos, token=sesion)
     assert r["ok"] is False and not distintas(antes, foto())
     assert pedir(accion, datos, token=sesion)["ok"] is True

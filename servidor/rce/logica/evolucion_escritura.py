@@ -30,7 +30,7 @@ from datetime import date
 from rce import esquema
 from tens.formato import cortar_utf16, largo_utf16
 
-from . import coordinacion, fechas, ids, js, repo
+from . import auditoria, coordinacion, fechas, ids, js, repo
 from .camas import (INTERNO, VALIDACION, calcular_pi, cod_unico, completa, con_candado, dias_vm_reloj, err, flotante,
                     fecha_ingreso_invalida, generar_cod_paciente, leer_donde, ok, stat_iso)
 from .camas import falta_identificacion, pid_coincide, ya_hospitalizado
@@ -712,12 +712,10 @@ def _anular(evo, tipo, tipos, id_cama, turno_key, ctx, ahora, motivo="") -> dict
         if campos:
             exigir(repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, campos), "la cama " + id_cama)
     # Copia de lo anulado (RESUMEN se guarda cifrado): Diego no la deja y el borrado no se puede deshacer. Va en la
-    # misma transacción (no por `auditoria.auditar`, que traga su error): sin copia no hay anulación.
-    repo.insertar("AUDIT_LOG", {
-        "ID": ids.nuevo_uid("AUD", ahora), "TIMESTAMP": fechas.ahora_ts(ahora), "USUARIO_EMAIL": js.o(ctx.get("email"), ""),
-        "FIRMA": js.o(ctx.get("firma"), ""), "ACCION": "ANULAR_EVENTO_COPIA", "ENTIDAD": EVO,
-        "ID_ENTIDAD": js.texto(js.o(evo.get("ID_EVOLUCION"), "")), "PATIENT_ID": js.texto(js.o(evo.get("PATIENT_ID"), "")),
-        "RESUMEN": js.stringify(copia)})
+    # misma transacción, en la bitácora o en su repuesto: sin copia no hay anulación.
+    auditoria.auditar(ahora, email=js.o(ctx.get("email"), ""), firma=js.o(ctx.get("firma"), ""), accion="ANULAR_EVENTO_COPIA",
+                      entidad=EVO, id_entidad=js.texto(js.o(evo.get("ID_EVOLUCION"), "")),
+                      patient_id=js.texto(js.o(evo.get("PATIENT_ID"), "")), resumen=js.stringify(copia))
     return ok({"idEvolucion": evo.get("ID_EVOLUCION"), "idCama": id_cama, "patientId": js.o(evo.get("PATIENT_ID"), ""),
                "turnoKey": turno_key, "accion": "anular_" + "+".join(tipos), "entidad": EVO,
                "TEXTO_GENERADO": js.o(evo.get("TEXTO_GENERADO"), "")})

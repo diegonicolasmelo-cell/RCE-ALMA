@@ -5,14 +5,13 @@ quién (el correo de la sesión si la hay; si no, el `correo` declarado en el cu
 dónde (el origen de `tens.vistas.origen_de`, nada más), la acción y los episodios (`PATIENT_ID`) cuyos datos salieron.
 
 Hoy entregan identidad solo `historias` (`pacientes[]` con nombre o RUT) e `ingresoRce` (`paciente{nombre, rut}`).
-El bloque cifrado de `?recurso=referencia` no es identidad en claro y no se registra. Si escribir la fila falla, la
+El bloque cifrado de `?recurso=referencia` no es identidad en claro y no se registra. Si la tabla está dañada, la fila va a
+la bitácora de repuesto (`rce.logica.repuesto`). Si tampoco se puede, la
 excepción sube y la vista responde ERROR_INTERNO: no se entrega identidad sin registro. En una escritura va en su misma
 transacción: sin registro tampoco queda el cambio."""
 from datetime import datetime
 
-from rce.enrutador import ALIAS
-from rce.logica import indivisible
-from rce.models import RegistroAcceso
+from rce.logica import indivisible, repuesto
 
 from . import dotacion, ingreso
 
@@ -29,8 +28,8 @@ def registrar(*, ahora: datetime, quien: str, desde: str, accion: str, episodios
     if not episodios:
         return
     try:
-        RegistroAcceso.objects.using(ALIAS).create(en=ahora, quien=quien, desde=(desde or "")[:64], accion=accion,
-                                                   episodios=list(dict.fromkeys(episodios)))
+        repuesto.anotar(repuesto.ACCESOS, {"en": ahora.isoformat(), "quien": quien, "desde": (desde or "")[:64],
+                                           "accion": accion, "episodios": list(dict.fromkeys(episodios))}, ahora)
     except Exception as e:
         fallo = indivisible.BitacoraFallo("RegistroAcceso")
         indivisible.marcar_fallo(fallo)

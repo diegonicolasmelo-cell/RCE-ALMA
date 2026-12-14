@@ -34,15 +34,26 @@ function vigiaSondear() {
   }
   try {
     // El estado se lee con el candado tomado y se guarda al final: si el correo o las hojas fallan,
-    // la proxima corrida vuelve a evaluar y reintenta el evento.
+    // la proxima corrida vuelve a evaluar y reintenta el evento. El correo de la bitacora va aparte: si falla, se
+    // reintenta solo ese, sin repetir el de la caida.
     var guardado = vigiaLeerEstado_(props);
     var ahora = new Date().toISOString();
     var sonda = vigiaSonda_(url);
     var resultado = vigiaEvaluar(guardado, sonda, ahora);
     var motivo = sonda.ok ? "" : vigiaMotivo_(sonda);
+    var bitacora = vigiaEvaluarBitacora(guardado && guardado.bitacora, sonda);
 
     if (resultado.evento) {
       vigiaAvisar_(resultado.evento, motivo || (guardado && guardado.motivo) || "");
+    }
+    var bitacoraSabida = bitacora.bitacora;
+    if (bitacora.evento) {
+      try {
+        vigiaAvisarBitacora_(bitacora.evento, ahora);
+      } catch (e) {
+        console.error("Vigia: no salio el correo de la bitacora; se reintenta en la proxima corrida.");
+        bitacoraSabida = (guardado && guardado.bitacora) || null;
+      }
     }
     vigiaRegistrarSonda_(libro, ahora, sonda, resultado);
     if (resultado.evento) vigiaRegistrarEvento_(libro, resultado.evento, guardado, motivo);
@@ -54,7 +65,8 @@ function vigiaSondear() {
         desde: resultado.desde,
         fallosSeguidos: resultado.fallosSeguidos,
         // Motivo de la ultima fallida; se limpia con una sonda buena (la VUELTA lo lee de `guardado`).
-        motivo: motivo
+        motivo: motivo,
+        bitacora: bitacoraSabida
       })
     );
   } finally {
@@ -154,6 +166,37 @@ function vigiaAvisar_(evento, motivo) {
       "El servicio volvió a responder a las " + vigiaHoraLocal_(evento.fin) + " (hora de Santiago), tras " + evento.minutos + " min caído (cuenta desde la primera sonda fallida).";
   }
   MailApp.sendEmail(destino, asunto, cuerpo);
+}
+
+/** Correo cuando la bitacora pasa al repuesto, cuando falla el repuesto y cuando todo vuelve. Sin datos de pacientes. */
+var VIGIA_TEXTOS_BITACORA = {
+  REPUESTO: [
+    "Kaptus: se está usando la bitácora de repuesto",
+    "El equipo puede seguir guardando: cada cambio queda con su anotación, pero en la bitácora de repuesto. Hay que " +
+      "reparar la bitácora normal. Pasos: guion de despliegue, «Si /salud dice bitacora: repuesto»."
+  ],
+  POR_TRASPASAR: [
+    "Kaptus: la bitácora normal anda; quedan anotaciones por devolver",
+    "No hay nada que reparar por ahora: las anotaciones que quedaron en la bitácora de repuesto vuelven solas, en unos " +
+      "minutos, y llega otro correo. Si en una hora no llega, mirar el guion de despliegue, «Si /salud dice bitacora: " +
+      "por_traspasar»."
+  ],
+  SIN_REPUESTO: [
+    "Kaptus: la bitácora de repuesto no funciona",
+    "Hoy se puede guardar, pero si falla la bitácora normal nadie podrá. Mientras tanto, los egresos hechos en el " +
+      "celular esperan en la cola, sin perderse. Pasos: guion de despliegue, «Si /salud dice " +
+      "bitacora: repuesto»."
+  ],
+  BITACORA_OK: ["Kaptus: la bitácora volvió a la normalidad", "La bitácora normal anda y no queda nada en la de repuesto."]
+};
+
+function vigiaAvisarBitacora_(evento, ahora) {
+  var textos = VIGIA_TEXTOS_BITACORA[evento.tipo];
+  MailApp.sendEmail(
+    Session.getEffectiveUser().getEmail(),
+    textos[0],
+    textos[1] + " Visto a las " + vigiaHoraLocal_(ahora) + " (hora de Santiago)."
+  );
 }
 
 /** Crea el disparador de 5 minutos, sin duplicarlo. Se ejecuta una vez a mano. */

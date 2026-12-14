@@ -984,10 +984,10 @@ bitácora caída.
   `solo_lectura.MOVIL_LECTURAS`), así una acción nueva entra sola. Una respuesta `ok:false` deshace todo lo que la acción
   hubiera escrito; la línea `_RECHAZADO` se anota después, aparte.
 - **Qué ve la persona si falla:** en la pantalla, «No se pudo dejar registro de este cambio. No se guardó nada: vuelve a
-  intentarlo…» (INTERNO); en el celular, OCUPADO_REINTENTAR. **Mientras la bitácora no se pueda escribir, nadie puede
-  guardar**. `/salud` lo muestra (`bitacora: "falla"`, `ok: false`, 503) y vuelve sola a «ok» (`rce/logica/bitacora_estado.py`);
-  en el log, `AUDIT_LOG_FALLO`, `MOVIL_AUDITORIA_FALLO` y `BITACORA_FALLA`. Qué hacer: GUION, «Si `/salud` dice
-  `bitacora: falla`».
+  intentarlo…» (INTERNO); en el celular, OCUPADO_REINTENTAR. Desde el 14-dic-2026 eso pasa solo si tampoco se puede
+  escribir la bitácora de repuesto (sección siguiente): **sin ninguna de las dos, nadie puede guardar**. `/salud` lo
+  muestra (`bitacora: "falla"`, `ok: false`, 503) y vuelve sola a «ok» (`rce/logica/bitacora_estado.py`); en el log,
+  `AUDIT_LOG_FALLO`, `MOVIL_AUDITORIA_FALLO` y `BITACORA_FALLA`. Qué hacer: GUION, «Si `/salud` dice `bitacora: falla`».
 - **Candado:** la escritura toma `movil` al empezar (10 s; 20 s en el celular) y lo suelta al confirmar; los de adentro no
   lo vuelven a pedir. GENERAR_REM lo toma recién al escribir, después de calcular.
 - **Interbloqueo (MariaDB 1213):** se repite la acción completa hasta 3 veces; después, LOCK_TIMEOUT u
@@ -1008,6 +1008,49 @@ bitácora caída.
   lecturas historias, inventario y auditoriaLeer. Toda lectura que entrega nombre o RUT sigue exigiendo su fila en el
   registro de accesos: sin ella no sale nada.
 - **definirConCodigo** (apagado): como las demás claves, confirma su línea primero; sin ella el código sigue sirviendo.
+
+### Bitácora de repuesto (14-dic-2026)
+
+Decisión de Manuel (opción «C»): si la bitácora falla, el equipo sigue guardando y la anotación va a un cuaderno de
+repuesto. **La regla no cambia:** ningún cambio sin su anotación, en la misma transacción. Código: `rce/logica/repuesto.py`;
+tabla `rce_x_bitacora_repuesto` (migración `rce.0010`, solo la crea vacía). Pruebas: `rce/pruebas/test_repuesto.py` (también
+con las tablas quitadas de verdad) y `rce/api/pruebas/test_repuesto_catalogo.py` (el catálogo entero de la pantalla y del
+celular termina igual con la bitácora sana que con la rota, el repuesto y el traspaso).
+
+1. Se intenta la normal (`AUDIT_LOG`, `MOVIL_AUDITORIA` o el registro de accesos), en su punto de guardado.
+2. Si está dañada, la línea completa (autor, hora, paciente, acción) va al repuesto, cifrada entera.
+3. Si tampoco se puede, no se guarda nada y se avisa a la persona, como antes.
+4. `/salud` dice `bitacora: "repuesto"` con `ok: true`: se puede guardar. Si la normal ya anda y quedan líneas por devolver,
+   dice `"por_traspasar"`: una línea que espera no tapa una bitácora rota. El vigía manda un correo en cada cambio de estado.
+5. Al repararse la normal, las líneas vuelven solas: `kaptus_minuto` lo intenta cada minuto. A mano, `rce_bitacora_repuesto`.
+
+Decisiones de Claude, a la vista:
+- **Un candado ocupado (1205) o un interbloqueo (1213) no usan el repuesto:** siguen los reintentos de siempre.
+- **Automático y no un comando:** el cron del minuto ya está instalado; nadie tiene que acordarse. Copia en orden, en
+  lotes de 50 bajo el candado `movil`, con la marca (`traspasada_a`) en la misma transacción; después, en otra, relee lo
+  copiado y borra del repuesto solo lo que está igual. Cortarlo o repetirlo no duplica. Una línea que no entra no frena a
+  las demás: pasa al final de la fila (`intentos`), así que tampoco tapan a las nuevas si son muchas. Si la bitácora entera
+  sigue rota, esperan todas.
+- **El texto se limpia antes de anotar**, en la normal o en el repuesto: la app puede cortar un emoji por la mitad, la base
+  no lo acepta y esa línea quedaría atrapada en el repuesto. La mitad suelta queda como `�`. Un número que la base no admite
+  (`1e400`, uno de 400 cifras) o una lista en vez de un identificador se anotan como texto.
+- **Se cifra entera** (la normal cifra solo RESUMEN): en el repuesto nadie busca por columnas. Va en el volcado del
+  respaldo; su huella solo informa el conteo, porque las líneas entran y salen solas.
+- **También las líneas que no frenan nada** (entradas, rechazos, lecturas) usan el repuesto.
+- **Tres reglas leen o escribían la bitácora directo** y ahora cuentan el repuesto: el egreso deshecho
+  (`kaptus_lote._ultimo_desegreso`), los errores de código por correo y la copia de una evaluación anulada. Una prueba vigila
+  que no aparezca otra.
+- **`/salud` agrega `"sin_repuesto"`** (`ok: true`): hoy se guarda, pero el repuesto no está disponible. Mientras tanto
+  **los egresos del celular esperan en la cola**, sin perderse: para aceptarlos hay que saber si se deshicieron, y eso
+  también se lee del repuesto. Una línea del repuesto que no se puede descifrar los frena igual.
+- **Los códigos por correo salen aunque la bitácora no se pueda leer:** anotar los códigos errados quedó aislado
+  (`CODIGO_AUDITORIA` en el log) y se reintenta cada minuto, hasta por 24 horas: los intentos
+  más viejos se borran, y si en ese plazo no se repara, esos códigos errados quedan sin anotar (los cambios no: son otra cosa).
+
+Límites: es la misma base. No cubre una base caída, llena o en solo lectura, ni la falta de `RCE_LLAVE_IDENTIDAD`. Las
+líneas traspasadas quedan después de las que entraron por la normal entre medio, con su hora original. Mientras esperan,
+la pantalla de auditoría no las muestra. Si lo dañado es la lectura de `AUDIT_LOG`, los egresos del celular
+esperan en la cola (no se puede saber si se deshicieron).
 
 ### Quién y de qué paciente (13-dic-2026)
 

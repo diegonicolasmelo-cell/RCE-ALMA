@@ -25,7 +25,7 @@ _IDS = frozenset(("anio", "mes"))   # texto o número (la pantalla manda texto; 
 
 @accion("GENERAR_REM", auditada=True, identidad=True)
 def generar_rem(datos, ctx, ahora, entregados):
-    sc = exigir_sesion(datos.get("coordToken"), ahora)
+    sc = exigir_sesion(datos.get("coordToken"), ahora, ctx["email"])
     if not sc["ok"]:
         return sc
     return (topes.revisar(datos, _TOPES, ids=_IDS)

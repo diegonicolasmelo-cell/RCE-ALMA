@@ -95,7 +95,7 @@ def guardar(datos: dict, ahora, ctx: "dict | None" = None) -> dict:
                        VALIDACION)
         firma = ""
         if dueno == "UNIDAD":
-            g = coordinacion.exigir_sesion(datos.get("token"), ahora)
+            g = coordinacion.exigir_sesion(datos.get("token"), ahora, (ctx or {}).get("email"))
             if not g.get("ok"):
                 return g
             firma = g["firma"]
@@ -134,7 +134,7 @@ def desactivar(datos: dict, ahora, ctx: "dict | None" = None) -> dict:
         dueno = js.recortar(_s(datos.get("dueno"))).upper()
         mia = _firma_de_sesion(ctx)
         if js.texto(p["DUENO"]) == "UNIDAD":
-            g = coordinacion.exigir_sesion(datos.get("token"), ahora)
+            g = coordinacion.exigir_sesion(datos.get("token"), ahora, (ctx or {}).get("email"))
             if not g.get("ok"):
                 return g
             por = js.o(g.get("firma"), "coordinacion")

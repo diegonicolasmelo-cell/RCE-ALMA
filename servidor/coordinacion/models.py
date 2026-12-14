@@ -21,11 +21,13 @@ class SesionRce(models.Model):
     Reemplaza la sesión en CacheService de Diego (`coordses_<token>`, svc_coordinacion.gs): la abre una cuenta de
     coordinación de Django (contraseña + segundo factor), queda solo la huella sha256 (hex en minúsculas) del token
     y vence por INACTIVIDAD: cada uso corre `vence` 30 minutos. `firma` es la de KINESIOLOGOS para el correo de la
-    cuenta, la que queda en cada corrección y en AUDIT_LOG."""
+    cuenta, la que queda en cada corrección y en AUDIT_LOG. `persona` es el correo (en minúsculas) de la sesión de la
+    pantalla que la abrió: en manos de otra persona no vale. Vacío en las abiertas antes de la 0004, que no valen."""
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sesiones_rce")
     huella = models.CharField(max_length=64, unique=True)
     firma = models.CharField(max_length=40)
     vence = models.DateTimeField(db_index=True)
+    persona = models.CharField(max_length=254, null=True, blank=True)   # admite NULL: el código anterior no la escribe
 
 
 class FallosCoordRce(models.Model):

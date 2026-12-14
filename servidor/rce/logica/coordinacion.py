@@ -7,6 +7,9 @@ Diferencias de fondo (decisiones 2b, en servidor/LEEME.md):
   de KINESIOLOGOS por el correo de la cuenta. COORD_ENTRAR pide además `codigo` (el TOTP).
 - La sesión vive en `coordinacion.SesionRce` (huella del token, vence por inactividad a los 30 min, a lo más
   MAX_SESIONES vivas por cuenta) y los intentos fallidos en `coordinacion.IntentosCoordRce`, fuera de Propiedades.
+- La sesión de coordinación es de la PERSONA que la abrió (`SesionRce.persona`, el correo de su sesión de la pantalla): en
+  un PC compartido, el token en manos de otra persona vale lo mismo que uno vencido. `sesion` es el único lugar que lo
+  mira y pide siempre la persona.
 - Revisión de seguridad del PR #46: los fallos se cuentan por persona (el correo de la sesión de persona) + usuario
   tecleado (3 → 15 min, como Diego) y con un tope global holgado por usuario tecleado (TOPE_CUENTA en 60 min), exista
   o no la cuenta, con el mismo costo de hash; la auditoría registra al kine (`quien`) en USUARIO_EMAIL; una sesión
@@ -185,8 +188,12 @@ def _huella(token: str) -> str:
     return huella(token)
 
 
-def abrir_sesion(cuenta, firma: str, ahora: datetime) -> str:
-    """Abre una sesión; si la cuenta ya tiene MAX_SESIONES vivas, cierra las más viejas (las de vencimiento más
+def _persona(correo) -> str:
+    return js.recortar(s(correo)).lower()
+
+
+def abrir_sesion(cuenta, firma: str, ahora: datetime, persona: str) -> str:
+    """Abre una sesión de `persona` (el correo de su sesión de la pantalla); si la cuenta ya tiene MAX_SESIONES vivas, cierra las más viejas (las de vencimiento más
     próximo) para no pasar el tope."""
     from coordinacion.models import SesionRce
     SesionRce.objects.filter(vence__lte=ahora).delete()
@@ -196,29 +203,30 @@ def abrir_sesion(cuenta, firma: str, ahora: datetime) -> str:
                      .values_list("pk", flat=True))
         if len(vivas) >= MAX_SESIONES:
             SesionRce.objects.filter(pk__in=vivas[MAX_SESIONES - 1:]).delete()
-        SesionRce.objects.create(usuario=cuenta, huella=_huella(token), firma=firma,
+        SesionRce.objects.create(usuario=cuenta, huella=_huella(token), firma=firma, persona=_persona(persona),
                                  vence=ahora + timedelta(minutes=MINUTOS_SESION))
     return token
 
 
-def sesion(token, ahora: datetime) -> "dict | None":
-    """coordSesion: {usuario, firma} de una sesión viva, renovando su ventana; None si venció, no existe o la cuenta
-    ya no está activa o perdió el permiso."""
+def sesion(token, ahora: datetime, persona: str) -> "dict | None":
+    """coordSesion: {usuario, firma} de una sesión viva, renovando su ventana; None si venció, no existe, la cuenta ya no
+    está activa o perdió el permiso, o la abrió alguien distinto de `persona` (o nadie: las anteriores a la migración
+    `coordinacion/0004`). En todos esos casos no se escribe nada."""
     from coordinacion.models import SesionRce
     if not isinstance(token, str) or not token or len(token) > 200:
         return None
     ses = SesionRce.objects.select_related("usuario").filter(huella=_huella(token), vence__gt=ahora).first()
-    if ses is None or _cuenta(ses.usuario.username) is None:
+    if ses is None or not ses.persona or ses.persona != _persona(persona) or _cuenta(ses.usuario.username) is None:
         return None
     ses.vence = ahora + timedelta(minutes=MINUTOS_SESION)
     ses.save(update_fields=["vence"])
     return {"usuario": ses.usuario.username, "firma": ses.firma, "cuenta": ses.usuario, "id": ses.pk}
 
 
-def exigir_sesion(token, ahora: datetime, permitir_temporal: bool = False) -> dict:
-    """coordExigirSesion. Además (revisión del PR #46), una sesión abierta con clave temporal solo sirve para
+def exigir_sesion(token, ahora: datetime, persona: str, permitir_temporal: bool = False) -> dict:
+    """coordExigirSesion, de `persona` (quien pide, `ctx["email"]`). Además (revisión del PR #46), una sesión abierta con clave temporal solo sirve para
     cambiar la clave (`permitir_temporal`): Diego lo exige solo en la pantalla."""
-    ses = sesion(token, ahora)
+    ses = sesion(token, ahora, persona)
     if ses is None:
         return err(EXPIRADA, NO_AUTORIZADO)
     if not permitir_temporal and _temporal(ses["cuenta"]):
@@ -249,7 +257,7 @@ def entrar(datos: dict, ahora: datetime, quien: str = "") -> dict:
                        "clave incorrecta" if not clave_ok else "código del segundo factor incorrecto", bloqueos)
         return err(INCORRECTO, NO_AUTORIZADO)
     _limpiar_fallos_persona(quien, usuario)
-    token = abrir_sesion(cuenta, firma, ahora)
+    token = abrir_sesion(cuenta, firma, ahora, quien)
     _auditar(ahora, quien, firma, "COORD_ENTRADA", usuario, "entró al modo coordinación", tolerante=True)
     return ok({"token": token, "firma": firma, "minutos": MINUTOS_SESION, "debeCambiarClave": _temporal(cuenta)})
 
@@ -259,7 +267,7 @@ def cerrar(datos: dict, ahora: datetime, quien: str = "") -> dict:
     token = s(datos.get("token"))
     if not token:
         return ok({"cerrada": False, "motivo": "sin token"})
-    ses = sesion(token, ahora)
+    ses = sesion(token, ahora, quien)
     if ses is None:
         return ok({"cerrada": False, "motivo": "la sesión ya no estaba abierta"})
     SesionRce.objects.filter(pk=ses["id"]).delete()
@@ -268,12 +276,12 @@ def cerrar(datos: dict, ahora: datetime, quien: str = "") -> dict:
     return ok({"cerrada": True, "firma": ses["firma"]})
 
 
-def estado(datos: dict, ahora: datetime) -> dict:
+def estado(datos: dict, ahora: datetime, quien: str = "") -> dict:
     """coordEstado. `recuperaCorreo` es siempre false: este servidor no manda correos."""
     salida = {"recuperaCorreo": False}
     token = s(datos.get("token"))
     if token:
-        ses = sesion(token, ahora)
+        ses = sesion(token, ahora, quien)
         salida["viva"] = ses is not None
         if ses is not None:
             salida.update({"firma": ses["firma"], "usuario": ses["usuario"], "minutos": MINUTOS_SESION})
@@ -307,7 +315,7 @@ def cambiar_clave(datos: dict, ahora: datetime, quien: str = "") -> dict:
     entonces se confirma la clave. Si la línea falla, la clave no cambia. Límite: si la base `default` cae justo al
     confirmar, queda una línea de un cambio que no ocurrió (y la respuesta es error); nunca un cambio sin línea."""
     from coordinacion.models import SesionRce
-    g = exigir_sesion(datos.get("token"), ahora, permitir_temporal=True)
+    g = exigir_sesion(datos.get("token"), ahora, quien, permitir_temporal=True)
     if not g["ok"]:
         return g
     nueva = s(datos.get("nueva"))
@@ -340,7 +348,7 @@ def clave_temporal() -> str:
 
 def restablecer(datos: dict, ahora: datetime, quien: str = "") -> dict:
     from coordinacion.models import SesionRce
-    g = exigir_sesion(datos.get("token"), ahora)
+    g = exigir_sesion(datos.get("token"), ahora, quien)
     if not g["ok"]:
         return g
     destino = usuario_norm(datos.get("usuario"))
@@ -470,7 +478,7 @@ def corregir(datos: dict, ahora: datetime, quien: str = "") -> dict:
 
 
 def _corregir(datos: dict, ahora: datetime, quien: str) -> dict:
-    g = exigir_sesion(datos.get("token"), ahora)
+    g = exigir_sesion(datos.get("token"), ahora, quien)
     if not g["ok"]:
         return g
     ubic = ubicar(datos.get("patientId"), datos.get("idCama"))
@@ -540,8 +548,8 @@ def _corregir(datos: dict, ahora: datetime, quien: str) -> dict:
     })
 
 
-def ficha(datos: dict, ahora: datetime) -> dict:
-    g = exigir_sesion(datos.get("token"), ahora)
+def ficha(datos: dict, ahora: datetime, quien: str = "") -> dict:
+    g = exigir_sesion(datos.get("token"), ahora, quien)
     if not g["ok"]:
         return g
     ubic = ubicar(datos.get("patientId"), datos.get("idCama"))
@@ -659,7 +667,7 @@ def _fecha_real(v: str) -> bool:
 
 
 def _corregir_evento(datos: dict, ahora: datetime, quien: str) -> dict:
-    g = exigir_sesion(datos.get("token"), ahora)
+    g = exigir_sesion(datos.get("token"), ahora, quien)
     if not g["ok"]:
         return g
     id_ev = s(datos.get("idEvento"))
@@ -716,7 +724,7 @@ def pin_restablecer(datos: dict, ahora: datetime, quien: str = "") -> dict:
     """coordPinRestablecer sobre el PIN del celular (movil.Credencial): la firma de KINESIOLOGOS se busca sin
     distinguir mayúsculas y su EMAIL tiene que estar en la dotación (MOVIL_USUARIOS)."""
     from movil import ingreso
-    g = exigir_sesion(datos.get("token"), ahora)
+    g = exigir_sesion(datos.get("token"), ahora, quien)
     if not g["ok"]:
         return g
     buscada = js.recortar(s(datos.get("firma"))).upper()

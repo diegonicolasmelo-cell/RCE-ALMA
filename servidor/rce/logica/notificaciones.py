@@ -199,7 +199,7 @@ def alertas_unidad(fecha, ahora) -> list:
 
 # --- COORD_AVISO (familia 2f) --------------------------------------------------------------------------------------
 
-def coord_aviso(datos: dict, ahora) -> dict:
+def coord_aviso(datos: dict, ahora, quien: str = "") -> dict:
     """coordAviso: aviso de coordinación al buzón del equipo (exige la sesión de coordinación dentro de la acción).
 
     Además de Diego: corre bajo `con_candado` con la escritura sin tragar el error (Diego no toma candado y su
@@ -207,7 +207,7 @@ def coord_aviso(datos: dict, ahora) -> dict:
     (`identidad_texto`, filtro de mejor esfuerzo): NOTIFICACIONES.DETALLE va en claro."""
     from . import coordinacion, identidad_texto
     from .camas import VALIDACION, con_candado, err, ok
-    ses = coordinacion.exigir_sesion(s(datos.get("token")), ahora)
+    ses = coordinacion.exigir_sesion(s(datos.get("token")), ahora, quien)
     if not ses.get("ok"):
         return err(js.o(ses.get("error"), "Publicar un aviso requiere sesión de coordinación: entra en la pestaña 🔐 y "
                                           "vuelve a intentarlo."), coordinacion.NO_AUTORIZADO)

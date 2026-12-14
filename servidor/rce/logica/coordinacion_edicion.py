@@ -89,7 +89,7 @@ def anular_control(datos: dict, ahora: datetime, quien: str = "") -> dict:
 
 
 def _anular_control(datos: dict, ahora: datetime, quien: str) -> dict:
-    g = exigir_sesion(datos.get("token"), ahora)
+    g = exigir_sesion(datos.get("token"), ahora, quien)
     if not g["ok"]:
         return g
     id_ = s(datos.get("idControl"))
@@ -145,7 +145,7 @@ def restaurar_evento(datos: dict, ahora: datetime, quien: str = "") -> dict:
 
 
 def _restaurar_evento(datos: dict, ahora: datetime, quien: str) -> dict:
-    g = exigir_sesion(datos.get("token"), ahora)
+    g = exigir_sesion(datos.get("token"), ahora, quien)
     if not g["ok"]:
         return g
     id_ = s(datos.get("idEvento"))
@@ -176,7 +176,7 @@ def anular_gsa(datos: dict, ahora: datetime, quien: str = "") -> dict:
 
 
 def _anular_gsa(datos: dict, ahora: datetime, quien: str) -> dict:
-    g = exigir_sesion(datos.get("token"), ahora)
+    g = exigir_sesion(datos.get("token"), ahora, quien)
     if not g["ok"]:
         return g
     id_ = s(datos.get("idGsa"))
@@ -274,7 +274,7 @@ def corregir_valor(datos: dict, ahora: datetime, quien: str = "") -> dict:
 
 
 def _corregir_valor(datos: dict, ahora: datetime, quien: str) -> dict:
-    g = exigir_sesion(datos.get("token"), ahora)
+    g = exigir_sesion(datos.get("token"), ahora, quien)
     if not g["ok"]:
         return g
     id_ = s(datos.get("idControl"))
@@ -366,9 +366,9 @@ def _anulados_de_filas(kc: list, ke: list) -> dict:
     return {"controles": controles, "eventos": eventos}
 
 
-def anulados(datos: dict, ahora: datetime, entregados: list) -> dict:
+def anulados(datos: dict, ahora: datetime, entregados: list, quien: str = "") -> dict:
     """coordAnuladosEpisodio: exige la sesión (lo anulado no lo ve quien solo mira). Lectura: sin candado."""
-    g = exigir_sesion(datos.get("token"), ahora)
+    g = exigir_sesion(datos.get("token"), ahora, quien)
     if not g["ok"]:
         return g
     pid = s(datos.get("pid"))

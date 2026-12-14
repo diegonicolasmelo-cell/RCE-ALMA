@@ -2,8 +2,8 @@
 
 Como en Diego, ninguna pasa por `_auditar`: se auditan solas, con la firma de quien entró al modo, y la sesión de
 coordinación (`datos.token`) se exige DENTRO de cada acción, después de `autorizar`. La lógica vive en
-`rce/logica/coordinacion.py`; las que auditan reciben el correo de la sesión de persona (`ctx["email"]`, el kine
-que actuó) para USUARIO_EMAIL (revisión de seguridad del PR #46). Las que entregan nombre o RUT (FICHA, CORREGIR, SUPERVISIONES, MOVIL_DUPLICADOS) y COORD_ANULADOS (los gases traen
+`rce/logica/coordinacion.py`; todas reciben el correo de la sesión de persona (`ctx["email"]`, el kine
+que actuó): la sesión de coordinación vale solo para quien la abrió, y va a USUARIO_EMAIL (revisión de seguridad del PR #46). Las que entregan nombre o RUT (FICHA, CORREGIR, SUPERVISIONES, MOVIL_DUPLICADOS) y COORD_ANULADOS (los gases traen
 el archivo del laboratorio) van con `identidad`: dejan su fila en el registro de accesos.
 
 Modo edición (7.22, `rce/logica/coordinacion_edicion.py`) y unir estadías del celular (7.17,
@@ -31,7 +31,7 @@ def _con_pid(r: dict, entregados: list) -> dict:
 
 @accion("COORD_ESTADO")
 def coord_estado(datos, ctx, ahora):
-    return coord.estado(datos, ahora)
+    return coord.estado(datos, ahora, ctx["email"])
 
 
 @accion("COORD_ENTRAR")
@@ -66,7 +66,7 @@ def coord_restablecer(datos, ctx, ahora):
 
 @accion("COORD_FICHA", identidad=True)
 def coord_ficha(datos, ctx, ahora, entregados):
-    return _con_pid(coord.ficha(datos, ahora), entregados)
+    return _con_pid(coord.ficha(datos, ahora, ctx["email"]), entregados)
 
 
 @accion("COORD_CORREGIR", identidad=True)
@@ -111,12 +111,12 @@ def coord_corregir_valor(datos, ctx, ahora):
 
 @accion("COORD_ANULADOS", identidad=True)
 def coord_anulados(datos, ctx, ahora, entregados):
-    return edicion.anulados(datos, ahora, entregados)
+    return edicion.anulados(datos, ahora, entregados, ctx["email"])
 
 
 @accion("COORD_MOVIL_DUPLICADOS", identidad=True)
 def coord_movil_duplicados(datos, ctx, ahora, entregados):
-    return movil_unir.duplicados(datos, ahora, entregados)
+    return movil_unir.duplicados(datos, ahora, entregados, ctx["email"])
 
 
 @accion("COORD_MOVIL_UNIR")

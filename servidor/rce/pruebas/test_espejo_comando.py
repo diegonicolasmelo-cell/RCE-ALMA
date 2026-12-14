@@ -260,4 +260,7 @@ def test_el_traslado_se_niega_con_el_espejo_encendido_o_con_cola(entorno, settin
     _, error, codigo = _correr()
     assert codigo == 1 and "quedan filas" in error       # apagarlo con cola pendiente se nota en el log del cron
     TareaEspejo.objects.using(ALIAS).all().delete()
+    with pytest.raises(CommandError, match="Django escribió .* CONFIG"):   # sin cola, la fila de Django igual se ve
+        call_command("rce_trasladar", str(carpeta_inventada))
+    repo.borrar("CONFIG", "CLAVE", "A")
     call_command("rce_trasladar", str(carpeta_inventada), stdout=StringIO())

@@ -2,6 +2,7 @@
 import json
 import os
 from datetime import datetime, timedelta, timezone
+from unittest import mock
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -15,7 +16,7 @@ from rce.logica import repo
 from rce.models import DestinoEspejo, TareaEspejo, modelo
 from rce.pruebas.conftest import con_base
 from rce.pruebas.planilla_falsa import CENTINELA, ID_PLANILLA, PlanillaFalsa
-from rce.traslado import carga, comprobaciones, planilla
+from rce.traslado import bloqueo, carga, comprobaciones, planilla
 from rce.traslado.filas import campos_de
 from rce.traslado.lector import Exportacion, interpretar
 
@@ -78,7 +79,9 @@ def _del_esquema(hoja, celdas) -> dict:
 def _sin_diferencias(google_, credencial, destino):
     """La planilla que dejó el espejo, exportada y trasladada de nuevo: no cambia ni una fila de la base."""
     exportacion = _exportar(google_, credencial, destino)
-    resumen = carga.trasladar(exportacion, ALIAS)
+    # La base tiene escrituras de Django: en producción el traslado se negaría (`bloqueo`). Aquí es la vara para comparar.
+    with mock.patch.object(bloqueo, "motivo", lambda alias: None):
+        resumen = carga.trasladar(exportacion, ALIAS)
     assert carga.sin_cambios(resumen), {h: r for h, r in resumen["hojas"].items()
                                         if r["creadas"] or r["cambiadas"] or r["borradas"]}
     informe = comprobaciones.comprobar(exportacion, ALIAS)

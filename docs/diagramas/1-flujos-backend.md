@@ -286,7 +286,7 @@ flowchart TD
   C --> D{"¿LIMPIO?"}
   D -->|no| X2["Se corrige y se repite"]
   D -->|sí| E["rce_trasladar"]
-  E --> F{"¿Espejo apagado<br/>y sin cola?"}
+  E --> F{"¿Sin marca del corte, espejo apagado<br/>y nada escrito por Django?"}
   F -->|no| X3["Se niega"]
   F -->|sí| G{"¿Hojas completas, conocidas<br/>y cola del celular vacía?"}
   G -->|no| X4["Se niega"]

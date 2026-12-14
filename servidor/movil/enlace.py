@@ -326,8 +326,14 @@ def traer_correcciones_rce(ahora: datetime) -> int:
     from rce.logica.candado import Ocupado
     from tens.formato import iso
 
+    from rce.api import solo_lectura
+
     from . import rastro, registros
 
+    # Con las escrituras cerradas (corte) bajar el celular no escribe nada, como GET_BOOT: si agregara los eventos o moviera
+    # `MOVIL_RCE_CORR_DESDE`, una lectura impediría repetir el traslado. Al abrir se piden desde el mismo punto.
+    if solo_lectura.activo():
+        return 0
     # La marca guarda hasta cuándo vale, medido con `ahora` (el reloj del servidor, que las pruebas fijan).
     hasta = cache.get(_MARCA_CORRECCIONES)
     if hasta and ahora < hasta:

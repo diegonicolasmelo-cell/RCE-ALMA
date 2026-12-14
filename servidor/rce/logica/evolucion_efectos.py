@@ -271,7 +271,7 @@ def _eval_registrar(d: dict, ctx: dict, *, ahora) -> bool:
             "ORIGEN": "turno", "ID_EVOLUCION": js.texto(d["idEvolucion"]), "ANULADA": False,
             "TIMESTAMP": fechas.ahora_ts(ahora)}
     repo.insertar("EVALUACIONES", fila)
-    serie = [e for e in eval_del_episodio(pid) if e["ESCALA"] == escala and not rango.fuera(cama, e["FECHA"])]
+    serie = [e for e in eval_del_episodio(pid) if e["ESCALA"] == escala and not rango.fuera(cama, e["FECHA"], None, ahora)]
     if serie and serie[-1]["ID_EVAL"] == fila["ID_EVAL"]:
         defn, campos = EVAL_SERIE[escala], {}
         if "ult" in defn:
@@ -348,11 +348,11 @@ def _ya_registrada(evo, escala, total, id_evolucion, pid, fecha) -> tuple:
             or eval_ya_del_celular(pid, escala, total, fecha)), mias
 
 
-def evaluaciones_fuera_de_rango(evo, cama, id_evolucion, fecha, turno) -> "dict | None":
+def evaluaciones_fuera_de_rango(evo, cama, id_evolucion, fecha, turno, *, ahora) -> "dict | None":
     """El rechazo si la evolución trae evaluaciones NUEVAS de un turno fuera de la hospitalización, antes de escribir. Lo ya
     registrado no traba el re-guardado. La evolución de ingreso vale por su día: suele escribirse al final del turno y la
     hora de ingreso puede ser la del guardado."""
-    cual = rango.fuera(cama, fecha, None if es_verdadero(evo.get("ES_INGRESO")) else turno)
+    cual = rango.fuera(cama, fecha, None if es_verdadero(evo.get("ES_INGRESO")) else turno, ahora)
     if not cual:
         return None
     pid = s(evo.get("PATIENT_ID"))

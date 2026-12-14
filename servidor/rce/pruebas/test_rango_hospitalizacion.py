@@ -102,6 +102,8 @@ def test_corregir_no_saca_del_rango(db):
 def test_el_espejo_de_otro_paciente_no_se_muestra(db):
     _cama(ULT_COOP="Cooperador", ULT_MRC="50", ULT_MRC_FECHA="2026-11-20", ULT_FSS="22", ULT_FSS_FECHA="2026-12-06",
           ULT_PS="8", FECHA_INICIO_SOPORTE="2026-11-01", **DE_OTRO)
+    repo.insertar("EVOLUCIONES", {"ID_EVOLUCION": "evo-inv", "ID_CAMA": "5", "PATIENT_ID": PID, "FECHA": "2026-12-06", "TURNO": "Dia",
+                                  "TURNO_KEY": "2026-12-06-Dia", "SED_COOPERACION": "Cooperador", "VENT_PS": "8"})
     antes = _hojas()
     una = camas.obtener_cama("5", ahora=AHORA)["data"]
     todas = camas.obtener_todas_las_camas(ahora=AHORA)["data"][0]
@@ -320,3 +322,95 @@ def test_limpiar_espejo(db):
     assert (linea["ACCION"], linea["ID_ENTIDAD"], linea["PATIENT_ID"]) == ("LIMPIAR_ESPEJO", "5", PID)
     assert "-40" not in linea["RESUMEN"]
     assert "Nada fuera" in correr()
+
+
+# --- Casos de la revisión del Apps Script ---------------------------------------------------------------------------------
+
+@con_base
+def test_hora_de_ingreso_de_anoche_escrita_de_madrugada(db):
+    _cama(FECHA_INGRESO="2026-12-08", TS_INGRESO="2026-12-08 02:00")
+    r = evolucion_escritura.guardar_evolucion({"ID_CAMA": "5", "TURNO_KEY": "2026-12-07-Noche", "PAC_NOMBRE": "Paciente Inventado",
+                                               "PLAN_FIRMA_KINE": "APF", "PAC_HORA_INGRESO": "23:00", "EVAL_T_MRC": "48"},
+                                              CTX, ahora=AHORA.replace(hour=2, minute=30))
+    assert r["ok"], r
+    assert (_fila()["TS_INGRESO"], _fila()["FECHA_INGRESO"], str(_fila()["ULT_MRC"])) == ("2026-12-07 23:00", "2026-12-07", "48")
+
+
+@con_base
+def test_un_ingreso_futuro_no_es_piso(db):
+    _cama(FECHA_INGRESO="2026-12-08", TS_INGRESO="2026-12-08 23:00", ULT_MRC="44", ULT_MRC_FECHA="2026-12-07")
+    assert camas.obtener_cama("5", ahora=AHORA)["data"]["ULT_MRC"] == "44"
+    assert _medir(fecha="2026-12-08", turno="Dia")["ok"]
+
+
+@con_base
+def test_corregir_el_ingreso_rehace_el_espejo(db, monkeypatch):
+    monkeypatch.setattr(coordinacion, "exigir_sesion", lambda *a, **k: {"ok": True, "firma": "COO"})
+    _cama()
+    assert _medir(fecha="2026-12-06", turno="Dia")["ok"]
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "5", {"FECHA_INGRESO": "2026-12-08", "TS_INGRESO": "2026-12-08 09:00"})
+    assert _evolucion("2026-12-08-Dia")["ok"] and _fila()["ULT_PIM"] == ""
+    assert coordinacion.corregir({"patientId": PID, "cambios": {"FECHA_INGRESO": "2026-12-05"}}, AHORA)["ok"]
+    assert (_fila()["ULT_PIM"], _fila()["ULT_PIM_FECHA"], _fila()["ULT_PIM_FIRMA"]) == ("-30", "2026-12-06", "APF")
+
+
+@con_base
+def test_sin_fecha_solo_con_respaldo_propio(db):
+    _cama(ULT_DINAMO="31", ULT_COOP="Cooperador", ULT_PS="8")
+
+    def ve():
+        c = camas.obtener_cama("5", ahora=AHORA)["data"]
+        assert c["ULT_DINAMO"] == camas.obtener_todas_las_camas(ahora=AHORA)["data"][0]["ULT_DINAMO"]
+        return c["ULT_DINAMO"], c["ULT_COOP"], c["ULT_PS"]
+
+    assert ve() == ("", "", "")
+    ajena = {"ID_EVOLUCION": "evo-ajena", "ID_CAMA": "5", "PATIENT_ID": "pid-otro-inventado", "FECHA": "2026-12-06", "TURNO": "Dia",
+             "TURNO_KEY": "2026-12-06-Dia", "SED_COOPERACION": "Cooperador", "VENT_PS": "8"}
+    repo.insertar("EVOLUCIONES", ajena)
+    assert ve() == ("", "", "")
+    repo.insertar("EVOLUCIONES", {**ajena, "ID_EVOLUCION": "evo-propia", "PATIENT_ID": PID})
+    assert ve() == ("", "Cooperador", "8")
+    assert _medir(escala="DINAMO", total="18")["ok"] and ve()[0] == "18"
+
+
+@con_base
+def test_el_turno_de_la_evolucion_de_ingreso_fija_el_piso(db):
+    """Turno Día escrito a las 21:15 con esa hora de ingreso."""
+    repo.insertar("CAMAS_ESTADO", {"ID_CAMA": "5", "OCUPADA": False})
+    tarde = AHORA.replace(hour=21, minute=15)
+    assert evolucion_escritura.guardar_evolucion(
+        {"ID_CAMA": "5", "TURNO_KEY": "2026-12-08-Dia", "ES_INGRESO": True, "PAC_NOMBRE": "Paciente Inventado",
+         "PAC_RUT": "11111111-1", "PLAN_FIRMA_KINE": "APF", "PAC_FECHA_INGRESO": "2026-12-08", "PAC_HORA_INGRESO": "21:15",
+         "EVAL_T_MRC": "48"}, CTX, ahora=tarde)["ok"]
+    r = evaluaciones.eval_registrar({"idCama": "5", "escala": "FSS", "total": "20", "fecha": "2026-12-08", "turno": "Dia"}, CTX,
+                                    ahora=tarde)
+    assert r["ok"], r
+    assert not evaluaciones.eval_registrar({"idCama": "5", "escala": "FSS", "total": "20", "fecha": "2026-12-07",
+                                            "turno": "Dia"}, CTX, ahora=tarde)["ok"]
+
+
+@con_base
+def test_correccion_o_anulacion_que_llega_antes_que_su_evento(db):
+    repo.insertar("CONFIG", {"CLAVE": "NUM_CAMAS", "VALOR": "12"})
+    _cama()
+
+    def marca(id_, cod, **datos):
+        return _item(id_, "2026-12-08 10:00", evento=cod, datos=datos)
+
+    # mal fechada y corregida mientras esperaba: entra con la última hora
+    _lote(marca("ev-inventado-11", "CORRECCION", corrige="ev-inventado-01", en="2026-12-06 09:00"))
+    assert _lote(_item("ev-inventado-01", "2026-12-03 10:00"))[1] == []
+    assert repo.buscar("KAPTUS_EVENTOS", "ID_EVENTO", "ev-inventado-01")["HORA"] == "2026-12-06 09:00"
+    # bien fechada, pero su corrección la deja antes del ingreso: no entra
+    _lote(marca("ev-inventado-12", "CORRECCION", corrige="ev-inventado-02", en="2026-12-03 10:00"))
+    repo.insertar("KAPTUS_EVENTOS", {"ID_EVENTO": "ev-inventado-13", "ID_CAMA": "5", "PATIENT_ID": PID, "CODIGO": "CORRECCION",
+                                     "ESTADO": "anulado", "DATOS_JSON": json.dumps({"corrige": "ev-inventado-02",
+                                                                                   "en": "2026-12-03 10:00"})})
+    assert _lote(_item("ev-inventado-02", "2026-12-06 10:00"))[1] == [("ev-inventado-02", "ANTES_DEL_INGRESO")]
+    # anulada mientras esperaba: queda anulada y la cama no cambia
+    _lote(marca("ev-inventado-14", "ANULACION", anula="ev-inventado-03"), marca("ev-inventado-15", "ANULACION", anula="ev-inventado-04"))
+    antes = _fila()
+    assert _lote(_item("ev-inventado-03", "2026-12-06 11:00"),
+                 _item("ev-inventado-04", "2026-12-06 11:00", evento="METAS", datos={"fase": "Destete inventado"}))[1] == []
+    assert _fila() == antes
+    assert repo.buscar("KAPTUS_EVENTOS", "ID_EVENTO", "ev-inventado-03")["ESTADO"] == "anulado"

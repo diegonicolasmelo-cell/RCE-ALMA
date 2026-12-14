@@ -593,7 +593,7 @@ def obtener_entrega_turno(id_camas: list, fecha, turno, *, ahora, entregados: "l
         sel = [js.texto(x) for x in id_camas]
         set_sel = set(sel)
 
-        camas = [rango.espejo_vigente(completa("CAMAS_ESTADO", c), ahora) for c in repo.leer("CAMAS_ESTADO")]
+        camas = rango.espejos_vigentes([completa("CAMAS_ESTADO", c) for c in repo.leer("CAMAS_ESTADO")], ahora)
         cama_por_id = {}
         for c in camas:
             cama_por_id[js.texto(c.get("ID_CAMA"))] = c

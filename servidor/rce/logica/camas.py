@@ -444,7 +444,7 @@ def obtener_todas_las_camas(*, ahora) -> dict:
 
     try:
         hoy, ts_ahora = fechas.hoy(ahora), fechas.ts(ahora)
-        camas = [rango.espejo_vigente(c, ahora) for c in leer_todos("CAMAS_ESTADO")]
+        camas = rango.espejos_vigentes(leer_todos("CAMAS_ESTADO"), ahora)
         for c in camas:
             if config.es_verdadero(c["OCUPADA"]):
                 c["OCUPADA"] = True

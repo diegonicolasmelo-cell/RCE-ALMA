@@ -88,7 +88,7 @@ def auditoria_calidad(*, ahora, entregados: list) -> dict:
     def inv(x) -> bool:
         return x in ("TOT", "TQT")
 
-    camas = [rango.espejo_vigente(c, ahora) for c in leer_todos("CAMAS_ESTADO") if config.es_verdadero(c["OCUPADA"])]
+    camas = rango.espejos_vigentes([c for c in leer_todos("CAMAS_ESTADO") if config.es_verdadero(c["OCUPADA"])], ahora)
     por_pid = {}
     for e in leer_todos("EVOLUCIONES"):
         if js.verdad(e["PATIENT_ID"]):

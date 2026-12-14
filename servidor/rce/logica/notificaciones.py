@@ -95,7 +95,7 @@ def alertas_unidad(fecha, ahora) -> list:
     ref = js.texto(js.o(fecha, fechas.hoy(ahora)))[:10]
     alertas = []
     try:
-        camas = [rango.espejo_vigente(c, ahora) for c in leer_todos("CAMAS_ESTADO") if config.es_verdadero(c.get("OCUPADA"))]
+        camas = rango.espejos_vigentes([c for c in leer_todos("CAMAS_ESTADO") if config.es_verdadero(c.get("OCUPADA"))], ahora)
         nom_disp = {"hme": "HME", "hepa": "Filtro HEPA", "tc": "Trach Care"}
         por_cama = ventiladores_por_cama()
         for c in camas:

@@ -778,18 +778,18 @@ de `paridad/movil/diferencias.json` citan estos números.
     ACCION_DESCONOCIDA. En Diego la huella la mira solo el teléfono.
 43. Ninguna evaluación fuera de la hospitalización (Manuel, 14-dic-2026), en la tarjeta, la evolución, Coordinación y el
     celular. Una sola regla, `rce/logica/rango.py`, por turno: desde el turno de ingreso (a las 02:00 del 5 es la Noche
-    del 4; sin hora, también la Noche del día anterior); sin fecha de ingreso no se bloquea. Fuera de rango se rechaza
+    del 4; sin hora o con una futura, también la Noche del día anterior; el turno de la evolución de ingreso cuenta); sin fecha de ingreso no se bloquea. Fuera de rango se rechaza
     entero y sin escribir: EVAL_REGISTRAR, GUARDAR_EVOLUCION con evaluaciones nuevas, el evento EVALUACION del celular
     (ANTES_DEL_INGRESO, aun con `pid`), la corrección de su hora y el cambio de la hora de ingreso desde la evolución si
     deja afuera mediciones que estaban dentro. Coordinación, al cambiar el ingreso o el egreso, no frena: responde
-    cuántas quedan afuera (`fueraDeRango`). Un ULT_MRC, ULT_FSS, ULT_PIM o TS_DATOS_VA fechado fuera del rango es de otro paciente: se lee vacío (tarjeta, campana,
+    cuántas quedan afuera (`fueraDeRango`). Un ULT_MRC, ULT_FSS, ULT_PIM o TS_DATOS_VA fechado fuera del rango es de otro paciente, y también un ULT_DINAMO, ULT_COOP o ULT_PS (no llevan fecha) sin un registro propio: se lee vacío (tarjeta, campana,
     entrega, auditoría de calidad), la evolución siguiente no lo arrastra y el ingreso en una cama libre no lo hereda.
-    `rce_limpiar_espejo` lista cama y campo, y con `--escribir` los vacía (cambio de datos: exige el OK de Manuel). En
+    Al corregir el ingreso, el espejo se rehace desde las mediciones propias. `rce_limpiar_espejo` lista cama y campo, y con `--escribir` los vacía (cambio de datos: exige el OK de Manuel). En
     0b22283 nada de esto se comprueba.
 44. Lo que el RCE rechaza por ANTES_DEL_INGRESO y trae `pid` queda en la cola y se reintenta en cada sincronía, sin tocar
     la cama: si se corrige el ingreso, entra solo y una vez, siempre en su episodio. Sale si el paciente ya no está o a
     los 7 días (`rce_perdido`). No frena el alta, y un egreso nunca espera así. Se anota al empezar a esperar y al salir
-    sin entrar. En Diego todo rechazo sale de la cola.
+    sin entrar. Si mientras esperaba se corrigió su hora, vale la última; si se anuló, no llega a la cama. En Diego todo rechazo sale de la cola.
 45. Todo control o evento del celular con `pid` entra desde el turno de ingreso, no antes: ANTES_DEL_INGRESO (Manuel,
     14-dic-2026; misma regla de la 43, y espera como en la 44). Una anulación pasa siempre, y una corrección también si no
     deja su evento antes del ingreso. En 0b22283 con `pid` no hay límite (decisión de Diego del 8-dic, para el ingreso
@@ -1684,6 +1684,8 @@ En paridad, 04_escalas_hitos quedó solo con flujos legítimos (pasos 8, 10, 12 
 El paso 9 corregía un MRC con fecha 01-12, anterior al ingreso (05-12): por la diferencia 43 ahora se rechaza, así que esa
 fecha pasó a 05-12 en el escenario y en la grabación, a mano y sin volver a grabar (solo viaja como texto). El rechazo se
 prueba en `rce/pruebas/test_rango_hospitalizacion.py`.
+La paridad del RCE corre con el respaldo de ULT_DINAMO, ULT_COOP y ULT_PS apagado (`rango.SIN_FECHA`): los escenarios los
+siembran a mano, sin la evolución de donde salen.
 
 **2ª revisión de seguridad del PR #52 (diferencias deliberadas con Diego).** Escenario `06_revision_2` (12 pasos,
 grabado con el código de Diego, que en cada caso escribe); de 02_anexar salieron los tres pasos que ahora se rechazan

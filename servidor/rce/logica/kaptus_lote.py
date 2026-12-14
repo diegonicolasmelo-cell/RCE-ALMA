@@ -897,10 +897,10 @@ def _lote(lista: list, *, ahora: datetime) -> dict:
     return {"ok": True, "recibidos": recibidos, "rechazados": rechazados, "avisosEquipos": avisos_equipos}
 
 
-def _antes_del_ingreso(cama_est: dict, ts: str) -> bool:
+def _antes_del_ingreso(cama_est: dict, ts: str, ahora) -> bool:
     """¿La hora de la toma cae en un turno anterior al de ingreso? Sin fecha de ingreso no se sabe: False."""
     t = fechas.turno_logico(ts[:10], ts[11:16])
-    return rango.fuera(cama_est, t["FECHA"], t["TURNO"]) == "antes"
+    return rango.fuera(cama_est, t["FECHA"], t["TURNO"], ahora) == "antes"
 
 
 def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, altas, recibidos, rechazados, hechos):
@@ -954,11 +954,17 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
         return no("ANTES_DEL_INGRESO")
     # Con la estadía, desde el turno de ingreso (Manuel, 14-dic-2026; en Diego, sin límite): antes, lo más probable es que
     # la cama fuera de otro. Una anulación o corrección pasa por su hora; lo que no puede es dejar el evento antes.
+    # Si su corrección llegó antes (el evento esperaba), vale la última hora corregida.
+    suyas = [m for m in marcas.get(id_, []) if m["pid"] == pid]
+    anulada = any(m["cod"] == "ANULACION" or m["datos"].get("anula") is True for m in suyas)
+    horas = [_t(m["datos"].get("en")) for m in suyas if m["cod"] == "CORRECCION" and m["datos"].get("anula") is not True
+             and _RE_TS.fullmatch(_t(m["datos"].get("en")))]
+    hora_que_vale = horas[-1] if horas else ts
     cod_ev = _arriba(_t(_campo(it, "evento"))) if _campo(it, "tipo") == "EVENTO" else ""
-    if cod_ev not in ("ANULACION", "CORRECCION") and _antes_del_ingreso(cama_est, ts):
+    if cod_ev not in ("ANULACION", "CORRECCION") and _antes_del_ingreso(cama_est, hora_que_vale, ahora):
         return no("ANTES_DEL_INGRESO")
     en = _t(_obj(_campo(it, "datos")).get("en")) if cod_ev == "CORRECCION" else ""
-    if _RE_TS.fullmatch(en) and _antes_del_ingreso(cama_est, en):
+    if _RE_TS.fullmatch(en) and _antes_del_ingreso(cama_est, en, ahora):
         return no("ANTES_DEL_INGRESO")
     firma = firma_de(it, firmas)
     t = fechas.turno_logico(ts[:10], ts[11:16])
@@ -1011,9 +1017,9 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
             "DATOS_JSON": js.stringify(datos_evento(datos)),
             "RECIBIDO_EN": ahora_ts,
         })
-        if cod == "METAS":
+        if cod == "METAS" and not anulada:   # anulado mientras esperaba: no llega a la cama
             metas_a_cama(id_cama, pid, js.o(datos, {}), ts)
-        if not js.verdad(_campo(it, "relleno")) and js.verdad(_obj(datos).get("vaFin")):
+        if not anulada and not js.verdad(_campo(it, "relleno")) and js.verdad(_obj(datos).get("vaFin")):
             via_a_cama(id_cama, pid, datos, ts, t["TURNO_KEY"], id_)
         if not marca and marcas.get(id_):  # marcas que llegaron antes que este evento
             del_mismo = [m for m in marcas[id_] if m["pid"] == pid]

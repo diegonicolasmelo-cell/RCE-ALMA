@@ -280,13 +280,20 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
     if not js.verdad(cama.get("TS_INGRESO")):
         cama["TS_INGRESO"] = ts_ing or fechas.ts(ahora)
     elif h_form and h_form != ts_hora(cama["TS_INGRESO"]) and not coordinacion.campo_corregido(cama, "FECHA_INGRESO"):
-        cama["TS_INGRESO"] = ts_fecha(cama["TS_INGRESO"]) + " " + h_form
-    salen = [] if ingreso_libre else rango.evaluaciones_que_salen(patient_id, cama_antes, cama)
+        nuevo = ts_fecha(cama["TS_INGRESO"]) + " " + h_form
+        if js.menor(fechas.ts(ahora), nuevo):   # 23:00 escrita a las 02:30: es la de ayer
+            nuevo = fechas.restar_dias(ts_fecha(nuevo), 1) + " " + h_form
+            cama["FECHA_INGRESO"] = ts_fecha(nuevo) if ts_fecha(cama["TS_INGRESO"]) == stat_iso(cama["FECHA_INGRESO"]) \
+                else cama["FECHA_INGRESO"]
+        cama["TS_INGRESO"] = nuevo
+    salen = [] if ingreso_libre else rango.evaluaciones_que_salen(patient_id, cama_antes, cama, ahora)
     if salen:
         return err(rango.motivo_que_salen(salen), VALIDACION)
+    if not ingreso_libre and cama["TS_INGRESO"] != cama_antes.get("TS_INGRESO"):
+        cama.update(rango.espejo_propio(cama, patient_id, ahora))
     # Sin hora declarada, TS_INGRESO es la de este guardado: no sirve para juzgar el turno que se está escribiendo.
     con_hora = cama if ts_ing or js.verdad(cama_antes.get("TS_INGRESO")) else {**cama, "TS_INGRESO": ""}
-    rechazo = evaluaciones_fuera_de_rango(datos, con_hora, id_evolucion, fecha, turno)
+    rechazo = evaluaciones_fuera_de_rango(datos, con_hora, id_evolucion, fecha, turno, ahora=ahora)
     if rechazo:
         return rechazo
     if js.verdad(cama.get("FECHA_INGRESO")):

@@ -90,7 +90,7 @@ def eval_del_episodio(pid) -> list:
 
 def _ultima(pid, escala, cama, ahora) -> "dict | None":
     """La última medición de la escala. Una fuera del rango de la hospitalización no compite por el espejo."""
-    todas = [e for e in eval_del_episodio(pid) if e.get("ESCALA") == escala and not rango.fuera(cama, e.get("FECHA"))
+    todas = [e for e in eval_del_episodio(pid) if e.get("ESCALA") == escala and not rango.fuera(cama, e.get("FECHA"), None, ahora)
              and not fecha_invalida(e.get("FECHA"), ahora)]
     return todas[-1] if todas else None
 
@@ -160,7 +160,7 @@ def eval_registrar_interno(datos: dict, ctx: dict, *, ahora) -> dict:
             return err(motivo, VALIDACION)
     fecha = js.texto(js.o(fecha_cliente, fechas.hoy(ahora)))
     turno_cliente = js.o(datos.get("turno"), datos.get("TURNO"))
-    cual = rango.fuera(cama, fecha, turno_cliente)
+    cual = rango.fuera(cama, fecha, turno_cliente, ahora)
     if cual:
         return err(rango.motivo_fuera(cama, "La medición de " + _NOMBRES.get(escala, escala), fecha, turno_cliente, cual),
                    VALIDACION)
@@ -173,7 +173,7 @@ def eval_registrar_interno(datos: dict, ctx: dict, *, ahora) -> dict:
             return err("La medición que se quería corregir no es de este paciente ni de esta escala (o ya estaba "
                        "corregida). No se guardó nada.", VALIDACION)
     turno = js.texto(js.o(turno_cliente, _turno_actual(ahora)))
-    if not js.verdad(turno_cliente) and rango.fuera(cama, fecha, turno):
+    if not js.verdad(turno_cliente) and rango.fuera(cama, fecha, turno, ahora):
         turno = "Noche"   # con esa fecha, el único turno en que el paciente ya estaba
     items = datos["items"] if not _nulo(datos, "items") else ("" if _nulo(datos, "ITEMS_JSON") else datos["ITEMS_JSON"])
     items = _items(items)

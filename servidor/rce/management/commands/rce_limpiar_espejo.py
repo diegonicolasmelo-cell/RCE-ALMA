@@ -1,5 +1,5 @@
-"""Espejo de la cama (ULT_MRC, ULT_FSS y ULT_PIM con su fecha y firma) que quedó de otro paciente: su fecha cae fuera de la
-hospitalización de quien ocupa la cama (`rce/logica/rango.py`).
+"""Espejo de la cama (ULT_* y TS_DATOS_VA) que quedó de otro paciente: su fecha cae fuera de la hospitalización de quien
+ocupa la cama o, si no lleva fecha, ese paciente no tiene un registro propio que lo respalde (`rce/logica/rango.py`).
 
     python manage.py rce_limpiar_espejo            (solo mira: número de cama y campo)
     python manage.py rce_limpiar_espejo --escribir
@@ -15,7 +15,8 @@ from ._base import alias_clinico
 
 
 def _hallar(ahora) -> list:
-    return [(c, campos) for c in camas.leer_todos("CAMAS_ESTADO") if (campos := rango.espejo_fuera(c, ahora))]
+    todas = camas.leer_todos("CAMAS_ESTADO")
+    return [(c, campos) for c, campos in zip(todas, rango.campos_ajenos(todas, ahora)) if campos]
 
 
 class Command(BaseCommand):

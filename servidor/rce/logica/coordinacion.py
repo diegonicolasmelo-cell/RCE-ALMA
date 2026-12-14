@@ -511,7 +511,9 @@ def _corregir(datos: dict, ahora: datetime, quien: str) -> dict:
     f_egr = js.texto(campos["FECHA_EGRESO"] if "FECHA_EGRESO" in campos else js.o(obj.get("FECHA_EGRESO"), ""))[:10]
     if f_ing and f_egr and js.menor(f_egr, f_ing):
         return err(f"La fecha de ingreso ({f_ing}) no puede ser posterior a la de egreso ({f_egr}).", VALIDACION)
-    salen = rango.evaluaciones_que_salen(s(obj.get("PATIENT_ID")), obj, {**obj, **campos})
+    salen = rango.evaluaciones_que_salen(s(obj.get("PATIENT_ID")), obj, {**obj, **campos}, ahora)
+    if ubic["tipo"] == "activo" and "FECHA_INGRESO" in campos:
+        campos.update(rango.espejo_propio({**obj, **campos}, s(obj.get("PATIENT_ID")), ahora))
     recalc = _recalcular_dias(ubic, campos)
     aviso_vm = bool(recalc.pop("_avisoVM", False))
     campos.update(recalc)
@@ -688,7 +690,7 @@ def _corregir_evento(datos: dict, ahora: datetime, quien: str) -> dict:
     if js.recortar(s(fila.get("CODIGO"))) == "EVALUACION":   # una medición no se saca de la hospitalización
         ep = (ubicar(fila.get("PATIENT_ID"), None) or {"obj": {}})["obj"]
         t = fechas.turno_logico(fecha, hora)
-        cual = rango.fuera(ep, t["FECHA"], t["TURNO"])
+        cual = rango.fuera(ep, t["FECHA"], t["TURNO"], ahora)
         if cual:
             return err(rango.motivo_fuera(ep, "La evaluación", t["FECHA"], t["TURNO"], cual), VALIDACION)
     if _TS_KAPTUS.match(en):

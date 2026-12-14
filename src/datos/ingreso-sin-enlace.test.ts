@@ -74,6 +74,43 @@ describe("el cliente sin llave", () => {
     expect(pedidos).toEqual([]);
   });
 
+  it("huella del servidor: entrar va sin sesión y deja la suya; lo demás va con ella; a otro servidor no sale nada", async () => {
+    const pedidos: Pedido[] = [];
+    const llave = { id: 1, credencial: "abc", equipo: "iPhone", copiable: false, creada: "x", ultimoUso: "" };
+    const OTRA = "b".repeat(64);
+    const responde = (async (url: string, init?: RequestInit) => {
+      const p = leerPedido(String(url), init);
+      pedidos.push(p);
+      const pedido = { ok: true, flujo: "f", opciones: { challenge: "AA" } };
+      const r: Record<string, unknown> = {
+        login: { ok: true, correo: KINE, sesion: TOKEN, vence: VENCE, huella: { rpId: "k.test", llaves: [llave, { id: "malo" }] } },
+        opcionesIngresoHuella: pedido, opcionesRegistroHuella: pedido, registrarHuella: { ok: true, llave },
+        ingresarHuella: { ok: true, correo: KINE, sesion: OTRA, vence: VENCE, pase: "p", paseVence: VENCE },
+        listarHuellas: { ok: true, rpId: "k.test", llaves: [llave] }, quitarHuella: { ok: true, llaves: [], pase: "q", paseVence: VENCE }
+      };
+      return responder(r[String(p.cuerpo["accion"])]);
+    }) as unknown as typeof fetch;
+    const api = crearApiHttp({ url: DIRECCION_DJANGO, appToken: LLAVE, stationToken: null, admiteSinLlave: admite }, responde);
+    expect(await api.login(KINE, "x")).toMatchObject({ ok: true, huella: { rpId: "k.test", llaves: [llave] } });
+    expect(await api.huellaOpcionesIngreso()).toEqual({ ok: true, flujo: "f", opciones: { challenge: "AA" } });
+    expect(await api.huellaIngresar("f", { id: "abc" }, "https://otro.test/movil/exec")).toEqual({ ok: false, error: "SERVIDOR_CAMBIO" });
+    expect(await api.huellaIngresar("f", { id: "abc" }, DIRECCION_DJANGO)).toMatchObject({ ok: true, correo: KINE, pase: "p" });
+    expect(api.necesitaPin(KINE)).toBe(false);
+    expect((await api.huellaOpciones("clave")).ok).toBe(true);
+    expect(await api.huellaRegistrar("f", {}, "iPhone")).toEqual({ ok: true, llave });
+    expect(await api.huellasListar()).toEqual({ ok: true, rpId: "k.test", llaves: [llave] });
+    expect(await api.huellaQuitar(1)).toEqual({ ok: true, llaves: [], pase: "q", paseVence: VENCE });
+    expect(pedidos.map((p) => [p.cuerpo["accion"], p.cuerpo["sesion"], "token" in p.cuerpo])).toEqual([
+      ["login", undefined, false], ["opcionesIngresoHuella", undefined, false], ["ingresarHuella", undefined, false],
+      ["opcionesRegistroHuella", OTRA, false], ["registrarHuella", OTRA, false], ["listarHuellas", OTRA, false], ["quitarHuella", OTRA, false]
+    ]);
+    pedidos.length = 0;
+    const google = crearApiHttp({ url: GOOGLE, appToken: LLAVE, stationToken: null, admiteSinLlave: admite }, responde);
+    for (const r of [google.huellaOpciones("x"), google.huellaOpcionesIngreso(), google.huellaIngresar("f", {}, GOOGLE), google.huellaRegistrar("f", {}, "x"), google.huellasListar(), google.huellaQuitar(1)])
+      expect(await r).toEqual({ ok: false, error: "ACCION_DESCONOCIDA" });
+    expect(pedidos).toEqual([]);
+  });
+
   it("sin dirección, o con una que no es Django, no sale ninguna petición", async () => {
     for (const url of [(): null => null, GOOGLE]) {
       const pedidos: Pedido[] = [];

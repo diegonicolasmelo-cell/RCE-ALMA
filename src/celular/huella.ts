@@ -27,13 +27,13 @@ export interface HuellaGuardada {
   readonly creadaEn: string;
 }
 
-const b64u = (b: ArrayBuffer | Uint8Array): string =>
+export const b64u = (b: ArrayBuffer | Uint8Array): string =>
   btoa(String.fromCharCode(...new Uint8Array(b instanceof Uint8Array ? b : new Uint8Array(b))))
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=+$/, "");
 
-const desdeB64u = (t: string): Uint8Array => {
+export const desdeB64u = (t: string): Uint8Array => {
   const s = atob(t.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (t.length % 4)) % 4));
   return Uint8Array.from(s, (c) => c.charCodeAt(0));
 };

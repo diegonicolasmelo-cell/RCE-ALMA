@@ -17,6 +17,9 @@ import { Lock, Mail, ShieldCheck, UserRound } from "lucide-react";
 import { useApp } from "../app/store";
 import { activarHuella, huellaDisponible, leerHuellas, olvidarHuella, verificarHuella } from "./huella";
 import type { HuellaGuardada } from "./huella";
+import { OfertaHuella } from "./ActivarHuella";
+import { aparato, conQue, conviene, entrarConHuellaServidor, huellaParaEntrar, leerHuellaServidor, olvidarHuellaServidor, telefonoSirve, textoErrorEntrar } from "./huellaServidor";
+import type { HuellaServidor } from "./huellaServidor";
 
 /** Quien dijo «Ahora no» a la huella en este celular: no se le vuelve a ofrecer. */
 const CLAVE_HUELLA_NO = "huellaNo";
@@ -48,12 +51,15 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
   const [rut, setRut] = useState((!pc && renovar) || "");
   const [pin, setPin] = useState("");
   const [nuevoPin, setNuevoPin] = useState("");
-  const [fase, setFase] = useState<"ingreso" | "definir" | "primera" | "huella">("ingreso");
+  const [fase, setFase] = useState<"ingreso" | "definir" | "primera" | "huella" | "huellaServidor">("ingreso");
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
   const [conHuella, setConHuella] = useState(false);
   const [huellas, setHuellas] = useState<readonly HuellaGuardada[]>([]);
   const [porActivar, setPorActivar] = useState<Profesional | null>(null);
+  /** La huella que verifica el servidor (Django), activada en este teléfono, y la oferta de activarla. */
+  const [delServidor, setDelServidor] = useState<HuellaServidor | null>(null);
+  const [oferta, setOferta] = useState<{ readonly prof: Profesional; readonly clave: string } | null>(null);
 
   useEffect(() => {
     if (pc) return;
@@ -63,6 +69,16 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
       if (disponible) setHuellas((await leerHuellas(db)).filter((h) => buscarProfesional(h.correo)));
     })();
   }, [db, pc]);
+
+  useEffect(() => {
+    let vivo = true;
+    void (async () => {
+      const h = pc || !django ? null : huellaParaEntrar(await leerHuellaServidor(db), api.destino(), window.location.hostname, renovar);
+      const puede = h !== null && (await telefonoSirve(h.rpId));
+      if (vivo) setDelServidor(puede ? h : null);
+    })().catch(() => undefined);
+    return () => { vivo = false; };
+  }, [api, db, django, pc, renovar]);
 
   // Fue a mirar el código a su correo y el teléfono cerró la app: vuelve directo a escribirlo (una vez por apertura).
   const reviso = useRef(false);
@@ -109,6 +125,19 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
     setError(r.error === "CANCELADO" ? "No se confirmó la huella. Vuelve a intentarlo o entra con tu contraseña." : "No se pudo usar la huella en este celular. Entra con tu contraseña.");
   };
 
+  const entrarConServidor = async (h: HuellaServidor): Promise<void> => {
+    setError(null);
+    setCargando(true);
+    const r = await entrarConHuellaServidor(api, h);
+    if (r.ok && !buscarProfesional(r.correo)) await refrescarDotacion(db, api);
+    setCargando(false);
+    if (!r.ok) return setError(textoErrorEntrar(r.error));
+    const prof = buscarProfesional(r.correo);
+    if (!prof) return setError("Entraste, pero no llegó la lista de la unidad. Revisa la señal y vuelve a intentar.");
+    if (r.pase) await guardarPase(db, { correo: prof.correo, pase: r.pase, vence: r.paseVence ?? "" });
+    return abrirSesion(prof);
+  };
+
   const activar = async (): Promise<void> => {
     if (!porActivar) return;
     setError(null);
@@ -127,10 +156,18 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
   };
 
   /** La contraseña ya fue aceptada: guarda el pase, ofrece la huella una vez y abre la sesión. */
-  const terminarIngreso = async (prof: Profesional, r: Extract<ResultadoLogin, { ok: true }>): Promise<void> => {
+  const terminarIngreso = async (prof: Profesional, r: Extract<ResultadoLogin, { ok: true }>, clave = ""): Promise<void> => {
     await olvidarPedido(db).catch(() => undefined);   // aquí también: puede cerrar la app en la pregunta de la huella
     // Supervisión y Coordinación: el pase de las pautas IAAS (12 h) queda en este equipo.
     if (r.pase) await guardarPase(db, { correo: prof.correo, pase: r.pase, vence: r.paseVence ?? "" });
+    // El servidor verifica la huella: se ofrece esa y no la de este equipo, que en Django no abre el turno.
+    if (r.huella) {
+      const ofrecer = !pc && prof.correo !== renovar && (await conviene(db, prof.correo, api.destino(), r.huella).catch(() => false));
+      if (!ofrecer) return abrirSesion(prof);
+      setPin("");
+      setOferta({ prof, clave });
+      return setFase("huellaServidor");
+    }
     // En un celular con lector, se ofrece la huella una vez (salvo que ya la tenga o dijo que no).
     const yaTiene = huellas.some((h) => h.correo === prof.correo);
     const dijoNo = ((await leerMeta<string[]>(db, CLAVE_HUELLA_NO)) ?? []).includes(prof.correo);
@@ -162,7 +199,7 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
     }
     const prof = buscarProfesional(r.correo) ?? conocido;
     if (!prof) return setError("Tu contraseña es correcta, pero no llegó la lista de la unidad. Revisa la señal y vuelve a tocar «Ingresar».");
-    return terminarIngreso(prof, r);
+    return terminarIngreso(prof, r, clave);
   };
 
   const entrar = async (): Promise<void> => {
@@ -219,6 +256,9 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
     await entrar();
   };
 
+  // Quien ya entra con la que verifica el servidor no necesita la de este equipo.
+  const deEsteEquipo = huellas.filter((h) => !django || h.correo !== delServidor?.correo);
+
   if (fase === "huella" && porActivar) {
     return (
       <div className="acceso">
@@ -232,6 +272,19 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
         <button type="button" className="btn primary grande" disabled={cargando} onClick={() => void activar()}>{cargando ? "Esperando la huella…" : "Usar mi huella"}</button>
         <button type="button" className="btn" disabled={cargando} onClick={() => void sinHuella()}>Ahora no</button>
         <p className="small muted" style={{ margin: 0 }}>Solo en este celular y solo para ti. Si cambias de teléfono, entras una vez con la contraseña y la activas de nuevo.</p>
+        </div>
+        <PaisajeCoquimbo />
+      </div>
+    );
+  }
+
+  if (fase === "huellaServidor" && oferta) {
+    return (
+      <div className="acceso">
+        <CabeceraMarca />
+        <div className="acceso-tarjeta">
+          <div className="acceso-titulo"><span className="ico"><UserRound size={28} aria-hidden /></span><div><h1>Hola, {oferta.prof.nombre}</h1></div></div>
+          <OfertaHuella correo={oferta.prof.correo} clave={oferta.clave} onSeguir={() => void abrirSesion(oferta.prof)} />
         </div>
         <PaisajeCoquimbo />
       </div>
@@ -277,6 +330,18 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
         </div>
       </div>
 
+      {delServidor && django && fase !== "definir" && (
+        <div className="stack" aria-label="Entrar con huella o Face ID">
+          <div className="row" style={{ gap: 8 }}>
+            <button type="button" className="btn primary grande btn-huella" style={{ flex: 1 }} disabled={cargando} onClick={() => void entrarConServidor(delServidor)}>
+              <HuellaIcono /> {conQue(aparato().ua).entrar} · {buscarProfesional(delServidor.correo)?.nombre ?? delServidor.correo}
+            </button>
+            <button type="button" className="btn sm" disabled={cargando} aria-label="Quitar de este teléfono" onClick={() => void olvidarHuellaServidor(db).then(() => setDelServidor(null))}>Quitar</button>
+          </div>
+          <div className="o-sep"><span>o con tu correo</span></div>
+        </div>
+      )}
+
       {fase !== "definir" ? (
         <>
           <div className="f">
@@ -315,10 +380,10 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
       {django && fase !== "definir" && ["Es mi primera vez", "Olvidé mi contraseña"].map((texto) => (
         <button key={texto} type="button" className="btn" disabled={cargando} onClick={() => { setError(null); setFase("primera"); }}>{texto}</button>
       ))}
-      {fase !== "definir" && huellas.length > 0 && (
+      {fase !== "definir" && deEsteEquipo.length > 0 && (
         <div className="stack" aria-label="Entrar con huella">
           <div className="o-sep"><span>o</span></div>
-          {huellas.map((h) => (
+          {deEsteEquipo.map((h) => (
             <div key={h.correo} className="row" style={{ gap: 8 }}>
               <button type="button" className="btn grande btn-huella" style={{ flex: 1 }} disabled={cargando} onClick={() => void entrarConHuella(h)}>
                 <HuellaIcono /> Entrar con huella · {buscarProfesional(h.correo)?.nombre ?? h.correo}

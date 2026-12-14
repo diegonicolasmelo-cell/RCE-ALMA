@@ -2437,7 +2437,7 @@ tablas `movil.LlaveHuella` y `movil.DesafioHuella` (base default, migración `00
 - **Topes** por origen, aparte de los de la clave: 600 pedidos y 300 fallos en 15 minutos.
 - **Cambio de dominio:** las llaves quedan atadas al dominio de `MOVIL_HUELLA_ORIGEN`. Si cambia, las antiguas no valen: cada
   persona entra con su clave y la activa otra vez. No sirve en la página de GitHub.
-- **En la app** (`HuellaServidor.tsx`, `huellaServidor.ts`): solo en teléfonos con lector, en ese dominio. Se ofrece tras entrar
+- **En la app** (`ActivarHuella.tsx`, `huellaServidor.ts`): solo en teléfonos con lector, en ese dominio. Se ofrece tras entrar
   con la clave, con la casilla «Este teléfono es solo mío» («Ahora no» la calla 30 días), y está en «Mi cuenta». Contra el
   Apps Script, y con esto apagado, sigue la huella de siempre (`huella.ts`), que no abre sesión en Django.
 

@@ -133,8 +133,10 @@ DIFERENCIAS = (
     "también un ULT_DINAMO, ULT_COOP o ULT_PS (no llevan fecha) sin un registro propio: se lee vacío (tarjeta, "
     "campana, entrega, auditoría de calidad), la evolución siguiente no lo arrastra y el ingreso en una cama "
     "libre no lo hereda. Al corregir el ingreso, el espejo se rehace desde lo propio. `rce_limpiar_espejo` lista "
-    "cama y campo, y con `--escribir` los vacía (cambio de datos: exige el OK de Manuel). En 0b22283 nada de esto "
-    "se comprueba.",
+    "cama y campo, y con `--escribir` los vacía (cambio de datos: exige el OK de Manuel). Si la cama no tiene "
+    "ingreso escrito y fijarlo en este turno dejaría afuera mediciones propias, la evolución se guarda, el ingreso "
+    "queda vacío y `avisoIngreso` pide que Coordinación lo escriba. Al corregir un turno pasado se juzga con el "
+    "ingreso ya guardado. En 0b22283 nada de esto se comprueba.",
     "Lo que el RCE rechaza por ANTES_DEL_INGRESO y trae `pid` queda en la cola y se reintenta en cada sincronía, "
     "sin tocar la cama: si se corrige el ingreso, entra solo y una vez, siempre en su episodio. Sale si el "
     "paciente ya no está o a los 7 días (`rce_perdido`). No frena el alta, y un egreso nunca espera así. Se anota "
@@ -142,7 +144,8 @@ DIFERENCIAS = (
     "anuló, entra como anulado y no llega a la cama. En Diego todo rechazo sale de la cola.",
     "Con MOVIL_CONTROLES_DESDE_INGRESO=1 (apagado por defecto; encenderlo exige el acuerdo de Manuel y Diego) "
     "también los controles y los demás eventos del celular con `pid` entran solo desde el turno de ingreso: "
-    "antes, ANTES_DEL_INGRESO, y esperan como en la 44. Una anulación pasa siempre, y una corrección si no deja "
+    "antes, ANTES_DEL_INGRESO, y esperan como en la 44. Una anulación pasa siempre (pero no hace entrar un "
+    "control anterior al ingreso), y una corrección si no deja "
     "su evento antes del ingreso. Apagado es como en Diego: con `pid` no hay límite (su decisión del 8-dic, para "
     "el ingreso escrito tarde en el PC).",
 )

@@ -28,6 +28,11 @@
  *    aviso fijo arriba y un mensaje claro en vez del error genérico. El texto es fijo y va por textContent.
  * 7. RUT obligatorio (Manuel, 13-dic-2026): rotula el RUT como obligatorio al ingresar y marca «Falta RUT» en la
  *    tarjeta de un paciente hospitalizado sin un RUT válido. La regla vive en el servidor; aquí solo se avisa.
+ * 8. Código del segundo factor para entrar a Coordinación: Django lo exige (`codigo` en COORD_ENTRAR) y la pantalla de
+ *    Diego solo pide usuario y clave. Se agrega el campo en sus dos puertas (la pestaña 🔐 y la llave del ➕). El código
+ *    viaja en esa única petición: no se guarda ni se registra, y el campo se borra al mandarlo. Aquí solo se mira que
+ *    tenga 6 dígitos; quien decide es el servidor, y si lo rechaza se muestra su mensaje. Además, cuando cambia la
+ *    persona del equipo se cierra el modo Coordinación: quien entra después no lo hereda.
  * Nada de esto escribe datos en el navegador ni guarda el PIN. */
 (function () {
   'use strict';
@@ -93,7 +98,7 @@
   // si la cama está ocupada sin PATIENT_ID. Nunca se lee DB al enviar: la grilla puede haberse refrescado con otro.
   envolver('escalaDesdeTarjeta', function (id) { visto['escala:' + id] = pidCama(id); });
   envolver('medirDesdeTarjeta', function (kind, id) { visto['eval:' + id] = pidCama(id); });
-  envolver('evAbrir', function (id) { visto.ev = { cama: String(id), pid: pidCama(id) }; });   // ➕ ANEXAR_EVENTO
+  envolver('evAbrir', function (id) { visto.ev = { cama: String(id), pid: pidCama(id) }; borrarCodigos(); }, subirLlave);   // ➕ ANEXAR_EVENTO
   // A2: los formularios de cama recuerdan el paciente que tenía la cama al abrirse.
   function recordar(clave) { return function (id) { visto[clave] = { cama: String(id), pid: pidCama(id) }; }; }
   envolver('egreso', recordar('alta'));
@@ -101,7 +106,7 @@
   envolver('historiaAbrir', recordar('historia'));
   envolver('metasAbrir', recordar('metas'));
   envolver('labPegarAbrir', function (id) { if (id) visto.lab = { cama: String(id), pid: pidCama(id) }; });   // GSA_PEGAR
-  // GSA_ASIGNAR (bandeja de gases sin emparejar) ya no se envuelve: Diego la retiró en la 7.29 y la pantalla 0b22283
+  // GSA_ASIGNAR (bandeja de gases sin emparejar) ya no se envuelve: Diego la retiró en la 7.29 y la pantalla
   // no tiene gsaBandejaAsignar ni llama a GSA_ASIGNAR (el servidor responde el VALIDACION del retiro si alguien lo hace).
   envolver('eqFechaMenu', recordar('eqFecha'));            // EQUIPO_FILTRO_FECHA
   envolver('eqElegir', recordar('eqStock'));               // ASIGNAR_STOCK desde Equipos
@@ -132,6 +137,66 @@
     if (lab) lab.textContent = 'Código paciente o N° ficha';
   }
   rotularRut();
+  // ── 8. Código del segundo factor en las dos puertas de Coordinación ────────────────────────────────────────
+  var puertaCoord = null;      // el campo de la puerta por la que se está entrando
+  var codigoEnViaje = '';      // solo mientras _coordEntrarCon arma la petición (es síncrono); apiDjango lo toma de ahí
+  var entrandoCoord = false;   // un doble Enter no manda un segundo intento
+  function campoCodigo(idClave, id, entrar) {
+    var clave = document.getElementById(idClave);
+    if (!clave) { sinEnvolver.push(idClave); return null; }
+    var c = document.createElement('input');
+    c.type = 'text'; c.id = id; c.className = clave.className; c.style.cssText = clave.style.cssText;
+    c.placeholder = 'Código de 6 dígitos'; c.title = 'El código de tu aplicación de autenticación';
+    c.setAttribute('aria-label', 'Código de 6 dígitos de tu aplicación de autenticación');
+    c.setAttribute('inputmode', 'numeric'); c.setAttribute('autocomplete', 'one-time-code'); c.maxLength = 7;   // «123 456»
+    c.addEventListener('keydown', function (e) { if (e.key === 'Enter') window[entrar](); });
+    clave.parentNode.insertBefore(c, clave.nextSibling);
+    return c;
+  }
+  var codigoPestana = campoCodigo('coordClave', 'rceCoordCodigo', 'coordEntrar');
+  var codigoLlave = campoCodigo('evLlaveClave', 'rceEvCodigo', 'evLlaveEntrar');
+  if (codigoPestana) {   // en la pestaña cada campo lleva su rótulo
+    var rotulo = document.createElement('label');
+    rotulo.htmlFor = 'rceCoordCodigo'; rotulo.textContent = 'Código de tu aplicación de autenticación';
+    rotulo.style.cssText = 'font-size:.78rem;font-weight:700;';
+    codigoPestana.parentNode.insertBefore(rotulo, codigoPestana);
+  }
+  // La llave del ➕ queda más alta con el campo nuevo, y Diego la ubica contando 330 px: que el botón no salga de la vista.
+  function subirLlave() {
+    var pop = document.getElementById('evPop'), alto = pop.offsetHeight + 24;   // 24: un aviso de dos líneas
+    if (pop.offsetTop + alto > window.innerHeight) pop.style.top = Math.max(8, window.innerHeight - alto) + 'px';
+  }
+  function borrarCodigos() { [codigoPestana, codigoLlave].forEach(function (c) { if (c) c.value = ''; }); }
+  envolver('coordEntrar', function () { puertaCoord = codigoPestana; });
+  envolver('evLlaveEntrar', function () { puertaCoord = codigoLlave; });
+  var entrarDeDiego = window._coordEntrarCon;
+  if (typeof entrarDeDiego !== 'function') sinEnvolver.push('_coordEntrarCon');
+  else window._coordEntrarCon = function (usuario, clave, ok, fail) {
+    if (entrandoCoord) return;
+    var campo = puertaCoord, codigo = campo ? campo.value.replace(/\s/g, '') : '';
+    if (!/^[0-9]{6}$/.test(codigo)) {   // sin código no se gasta un intento
+      if (campo) campo.focus();
+      if (fail) fail('Escribe el código de 6 dígitos de tu aplicación de autenticación.');
+      return;
+    }
+    function alTerminar(f) { return function (x) { entrandoCoord = false; if (f) f(x); }; }
+    entrandoCoord = true; codigoEnViaje = codigo; campo.value = '';
+    try { entrarDeDiego(usuario, clave, alTerminar(ok), alTerminar(fail)); }
+    finally { codigoEnViaje = ''; }
+  };
+  // Al cambiar la persona del equipo: el token de Coordinación sale de la memoria y del bolsillo de Diego (localStorage).
+  function olvidarCoordinacion() {
+    borrarCodigos();
+    try { COORD_TK = null; COORD_FIRMA = ''; COORD_USUARIO = ''; } catch (e) { /* sin modo Coordinación */ }
+    try { _coordBolsilloBorrar(); } catch (e) { /* ídem */ }
+  }
+  function cerrarCoordinacion() {
+    var tk = '';
+    try { tk = COORD_TK || ''; } catch (e) { /* sin modo Coordinación */ }
+    olvidarCoordinacion();
+    if (!tk) return Promise.resolve();
+    return postJson('/rce/api', { accion: 'COORD_SALIR', datos: { token: tk }, token: '' }).catch(function () {});
+  }
   envolver('renderGrid', fotoGrilla, marcarFaltaRut);
   envolver('_eqRender', fotoGrilla);
   var hayMovecama = true;
@@ -225,6 +290,7 @@
                  (r.codigo === 'NO_AUTORIZADO' && /Sesi[oó]n no v[aá]lida/i.test(String(r.error || ''))));
   }
   function apiDjango(accion, datos) {
+    if (accion === 'COORD_ENTRAR' && codigoEnViaje) datos = Object.assign({}, datos, { codigo: codigoEnViaje });   // 8
     return postJson('/rce/api', { accion: accion, datos: restaurar(completar(accion, datos || {})), token: '' }, true).then(function (r) {
       r = neutralizar(r);
       if (r && r.ok) return r.data;
@@ -323,9 +389,10 @@
     yo = { correo: r.correo, firma: r.firma };
     ultimoUso = Date.now(); ultimoPing = Date.now();
     pintarBoton();
-    if (!arrancado) { pendiente = null; cerrarOverlay(); if (p) p.resolver(); return; }
+    if (!arrancado) { olvidarCoordinacion(); pendiente = null; cerrarOverlay(); if (p) p.resolver(); return; }
     if (antes && antes === r.correo) { pendiente = null; cerrarOverlay(); p.resolver(); return; }
     // Entró otra persona (o se cambió de persona): la pantalla parte de cero con su identidad.
+    olvidarCoordinacion();
     msg.textContent = 'Cargando…';
     location.reload();
   }
@@ -352,7 +419,7 @@
   }
   function salir() { return postJson('/rce/salir', {}).catch(function () {}); }
   function cambiarPersona() {
-    salir().then(function () {
+    cerrarCoordinacion().then(salir).then(function () {
       var antes = yo; yo = null; pintarBoton();
       pendiente = null;
       pedirIngreso('cambiar');

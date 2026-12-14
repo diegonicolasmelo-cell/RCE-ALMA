@@ -10,7 +10,10 @@ E2E_PASO:
 - cambiar:<cama>: otra pestaña dio de alta e ingresó a otro paciente en esa cama (PATIENT_ID → <pid>b);
 - evo:<cama>[:<sufijo>]: una evolución del turno 2026-12-10-Dia para el paciente que la cama tiene ahora, con un cambio de tubo
   registrado (para anular el evento desde la pantalla, ANULAR_EVENTO con motivo);
-- totp: el código vigente del segundo factor de la cuenta de coordinación inventada (COORD_ENTRAR lo exige);
+- totp: el código vigente del segundo factor de la cuenta de coordinación inventada (COORD_ENTRAR lo exige). Olvida
+  además el último código usado y la espera tras un fallo, para poder entrar dos veces en los mismos 30 segundos;
+- medir:<cama>: una MRC del 2026-12-01, turno Día, para el paciente que la cama tiene ahora;
+- sin-ingreso:<cama>: lo mismo, y borra la fecha de ingreso de la cama;
 - leer: imprime en JSON el estado de las camas, los archivados, los gases, las evoluciones y la auditoría."""
 import json
 import os
@@ -52,17 +55,27 @@ elif paso.startswith("evo:"):
                                   "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "TOT_CAMBIO": True,
                                   "TOT_CAMBIO_MOTIVO": "Inventado", "PROC_JSON": '["CAMBIO TOT"]'})
     print(json.dumps({"cama": cama, "pid": pid, "id": id_evo}))
+elif paso.startswith(("medir:", "sin-ingreso:")):
+    que, cama = paso.split(":", 1)
+    pid = repo.buscar("CAMAS_ESTADO", "ID_CAMA", cama)["PATIENT_ID"]
+    repo.insertar("EVALUACIONES", {"ID_EVAL": "eval-esc-" + cama, "ID_CAMA": cama, "PATIENT_ID": pid, "ESCALA": "MRC",
+                                   "FECHA": "2026-12-01", "TURNO": "Dia", "TOTAL": "48", "FIRMA_KINE": "KESC"})
+    if que == "sin-ingreso":
+        repo.actualizar("CAMAS_ESTADO", "ID_CAMA", cama, {"FECHA_INGRESO": "", "TS_INGRESO": ""})
+    print(json.dumps({"cama": cama, "pid": pid}))
 elif paso == "totp":
     from django_otp.oath import totp
     from django_otp.plugins.otp_totp.models import TOTPDevice
     d = TOTPDevice.objects.get(name="e2e-escrituras")
+    TOTPDevice.objects.filter(pk=d.pk).update(last_t=-1, throttling_failure_timestamp=None, throttling_failure_count=0)
     print(json.dumps({"codigo": str(totp(d.bin_key, d.step, d.t0, d.digits, d.drift)).zfill(d.digits)}))
 elif paso == "leer":
     camas = {}
     for i in CAMAS:
         c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", i)
         camas[i] = {"ocupada": c.get("OCUPADA") in (True, "TRUE", 1, "1"), "pid": c.get("PATIENT_ID") or "",
-                    "nombre": c.get("NOMBRE") or "", "dx": c.get("DIAGNOSTICO") or "", "metas": c.get("METAS_JSON") or ""}
+                    "nombre": c.get("NOMBRE") or "", "dx": c.get("DIAGNOSTICO") or "", "metas": c.get("METAS_JSON") or "",
+                    "ingreso": f"{c.get('FECHA_INGRESO') or ''}|{c.get('TS_INGRESO') or ''}"}
     archivo = [{"pid": f.get("PATIENT_ID"), "cama": str(f.get("CAMA_ORIGEN")), "nombre": f.get("NOMBRE"),
                 "destino": f.get("DESTINO_EGRESO"), "motivo": f.get("MOTIVO_EGRESO"), "obs": f.get("OBSERVACIONES")}
                for f in repo.leer("ARCHIVO_PACIENTES")]

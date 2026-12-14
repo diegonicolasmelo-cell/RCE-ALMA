@@ -9,8 +9,8 @@ en un cuaderno simple de la misma base y el cambio se guarda igual. La regla no 
 - Un candado ocupado o un interbloqueo no es una bitácora dañada: sube tal cual, sin tocar el repuesto.
 - La línea completa (autor, hora, paciente, acción) va cifrada en una sola columna de texto: la tabla no repite las
   columnas, los índices ni la numeración de la normal, que es por donde esa puede fallar.
-- Antes de intentar nada, la línea se limpia (`sin_sustitutos`): lo que el repuesto acepta, la normal también tiene que
-  poder aceptarlo. Si no, quedaría atrapada: la app puede mandar un emoji partido y la normal no lo admite.
+- Antes de intentar nada, la línea se limpia: lo que el repuesto acepta, la normal también tiene que
+  poder aceptarlo. Si no, quedaría atrapada: un emoji partido, `1e400`, un número de 400 cifras o una lista (`_anotable`).
 - `traspasar(ahora)`: lo corre solo `kaptus_minuto`, cada minuto, y a mano `rce_bitacora_repuesto`. Copia las líneas a su
   bitácora en orden y, en otra transacción, las borra del repuesto solo si al leerlas de vuelta son iguales. La copia y su
   marca (`traspasada_a`) se confirman juntas: repetirlo o cortarlo a la mitad no duplica ni pierde.
@@ -102,8 +102,22 @@ def guardar(destino: str, datos: dict, ahora: datetime) -> None:
         _tabla().create(destino=destino, creado=ahora, linea=identidad.cifrar(json.dumps(datos)))
 
 
-def anotar(destino: str, datos: dict, ahora: datetime) -> None:
+def _celda(v):
+    """Lo que una celda de bitácora admite tal cual; lo demás, como texto."""
+    if isinstance(v, (list, tuple, dict)):
+        return json.dumps(v, ensure_ascii=False, default=str)
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and not abs(v) < 2 ** 53:   # también NaN
+        return str(v)
+    return v
+
+
+def _anotable(destino: str, datos: dict) -> dict:
     datos = sin_sustitutos(datos)
+    return datos if destino == ACCESOS else {k: _celda(v) for k, v in datos.items()}
+
+
+def anotar(destino: str, datos: dict, ahora: datetime) -> None:
+    datos = _anotable(destino, datos)
     try:
         with transaction.atomic(using=ALIAS):
             DESTINOS[destino].escribir(datos)

@@ -9,7 +9,7 @@ Se prueba de verdad: una línea en cada tabla (AUDIT_LOG, MOVIL_AUDITORIA, el re
 Así se ve también un disco lleno o una base en solo lectura, sin que nadie haya intentado guardar. La prueba corre a lo
 más una vez por SEGUNDOS_ENTRE_PRUEBAS en cada proceso, por muchas consultas que lleguen (/salud es pública): entre
 medio se repite el último resultado. Un choque de candado no es una falla: se conserva el resultado anterior, salvo que
-dure SEGUNDOS_OCUPADA. Límite: como se deshace, no ve un error que aparezca recién al confirmar."""
+dure SEGUNDOS_OCUPADA; si todavía no hay ninguno, None (no se sabe). Límite: como se deshace, no ve un error que aparezca recién al confirmar."""
 import logging
 import time
 from datetime import datetime
@@ -65,7 +65,7 @@ def _probar(ahora: datetime) -> str:
 
 
 def estado(ahora: datetime) -> "str | None":
-    """«ok», «repuesto», «por_traspasar», «sin_repuesto», «falla», o None sin base clínica."""
+    """«ok», «repuesto», «por_traspasar», «sin_repuesto», «falla», o None (sin base clínica, o todavía no se sabe)."""
     if not hay_base():
         return None
     antes, t = cache.get(_ULTIMO) or {}, _reloj()
@@ -74,6 +74,6 @@ def estado(ahora: datetime) -> "str | None":
     r, ocupada_desde = _probar(ahora), None
     if r == "ocupada":
         ocupada_desde = antes.get("ocupada_desde") or t
-        r = "falla" if t - ocupada_desde >= SEGUNDOS_OCUPADA else antes.get("r", "ok")
+        r = "falla" if t - ocupada_desde >= SEGUNDOS_OCUPADA else antes.get("r")
     cache.set(_ULTIMO, {"t": t, "r": r, "ocupada_desde": ocupada_desde}, None)
     return r

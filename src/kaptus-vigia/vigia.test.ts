@@ -246,6 +246,14 @@ describe("vigiaSondear (con los servicios de Google de mentira)", () => {
     expect(v.estado().bitacora).toBe("repuesto");
   });
 
+  it("si falla el correo, se conserva lo último avisado", () => {
+    const v = montar({ estado: "ARRIBA", desde: "2026-12-14T10:00:00.000Z", fallosSeguidos: 0, bitacora: "repuesto" }, { ok: true, bitacora: "por_traspasar" });
+    v.falla.asunto = "devolver";
+    v.sondear();
+    expect(v.correos).toEqual([]);
+    expect(v.estado().bitacora).toBe("repuesto");
+  });
+
   it.each([
     ["por_traspasar", "quedan anotaciones por devolver"],
     ["sin_repuesto", "no funciona"],

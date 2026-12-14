@@ -1077,7 +1077,7 @@ def guardar_identificacion(datos: dict, ctx: "dict | None" = None, *, ahora) -> 
             # La marca no lleva los RUT: esta columna no va cifrada.
             from . import coordinacion
             cambios["CORRECCIONES_JSON"] = js.stringify(coordinacion.correcciones(cama) + [
-                {"c": "RUT", "a": "", "n": "", "f": js.o((ctx or {}).get("firma"), ""), "ts": fechas.ts(ahora)}])
+                {"c": "RUT", "a": "otro RUT", "n": "corregido con ✏️", "f": js.o((ctx or {}).get("firma"), ""), "ts": fechas.ts(ahora)}])
         repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, cambios)
         return ok({
             "idCama": id_cama, "nombre": nombre, "rut": rut,

@@ -267,6 +267,36 @@ def test_evaluacion_del_celular(db):
     assert _lote(_item("ev-inventado-01", "2026-12-04 20:59")) == (["ev-inventado-01"], [])   # corregido el ingreso, entra
 
 
+@con_base
+@pytest.mark.parametrize("relleno", (False, True))
+def test_control_y_evento_con_estadia_desde_el_turno_de_ingreso(db, relleno):
+    repo.insertar("CONFIG", {"CLAVE": "NUM_CAMAS", "VALOR": "12"})
+    _cama()
+
+    def items(n, hora):
+        control = {"id": f"ctl-inventado-{n}", "tipo": "CONTROL", "cama": 5, "horaToma": hora, "pid": PID,
+                   "datos": {"KAP_FC": 90}, "relleno": relleno}
+        return [control, _item(f"ev-inventado-{n}", hora, evento="PVE", datos={}, relleno=relleno)]
+
+    antes = _hojas()
+    recibidos, rechazados = _lote(*items("01", "2026-12-04 20:59"))
+    assert recibidos == [] and {m for _, m in rechazados} == {"ANTES_DEL_INGRESO"} and len(rechazados) == 2
+    assert _hojas() == antes
+    assert len(_lote(*items("02", "2026-12-04 21:00"))[0]) == 2   # antes de las 02:00, pero en su turno
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "5", {"TS_INGRESO": "", "FECHA_INGRESO": ""})
+    assert len(_lote(*items("01", "2026-12-04 20:59"))[0]) == 2   # reenviado: el rechazo no lo dejó marcado
+
+
+@con_base
+def test_anular_lo_mal_fechado_sigue_pasando(db):
+    repo.insertar("CONFIG", {"CLAVE": "NUM_CAMAS", "VALOR": "12"})
+    _cama()
+    repo.insertar("KAPTUS_EVENTOS", {"ID_EVENTO": "ev-inventado-09", "ID_CAMA": "5", "PATIENT_ID": PID, "CODIGO": "PVE",
+                                     "HORA": "2026-12-02 10:00", "ESTADO": "vigente", "DATOS_JSON": "{}"})
+    assert _lote(_item("ev-inventado-10", "2026-12-02 10:05", evento="ANULACION", datos={"anula": "ev-inventado-09"}))[1] == []
+    assert repo.buscar("KAPTUS_EVENTOS", "ID_EVENTO", "ev-inventado-09")["ESTADO"] == "anulado"
+
+
 # --- La limpieza ------------------------------------------------------------------------------------------------------------
 
 @con_base

@@ -946,22 +946,20 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
         return no("CAMA_VACIA")
     # 8-dic-2026 (svc_kaptus.gs l. 442-448, 0b22283; Diego: «basta que coincida con el RUT, la hora que vale es la del
     # celular»): si el celular dice de qué estadía es y es la que el SERVIDOR tiene en esta cama (después de seguir al
-    # episodio a su cama de hoy), entra aunque sea anterior a la hora de ingreso escrita en el PC. Sin estadía, la hora
+    # episodio a su cama de hoy), entra aunque sea anterior a la hora de ingreso escrita en el PC (desde su turno, ver abajo). Sin estadía, la hora
     # sigue protegiendo: un control solo con número de cama, anterior al ingreso, puede ser del paciente de antes.
     por_estadia = bool(pid_cel) and pid == pid_cel
     ingreso = _celda(cama_est, "TS_INGRESO")[:16]
     if not por_estadia and ingreso and _RE_TS.fullmatch(ingreso) and js.menor(ts, ingreso):
         return no("ANTES_DEL_INGRESO")
-    # Una evaluación nunca entra antes del turno de ingreso, aunque el celular diga la estadía (Manuel, 14-dic-2026).
-    # Tampoco se le corrige la hora para dejarla antes.
+    # Con la estadía, desde el turno de ingreso (Manuel, 14-dic-2026; en Diego, sin límite): antes, lo más probable es que
+    # la cama fuera de otro. Una anulación o corrección pasa por su hora; lo que no puede es dejar el evento antes.
     cod_ev = _arriba(_t(_campo(it, "evento"))) if _campo(it, "tipo") == "EVENTO" else ""
-    if cod_ev == "EVALUACION" and _antes_del_ingreso(cama_est, ts):
+    if cod_ev not in ("ANULACION", "CORRECCION") and _antes_del_ingreso(cama_est, ts):
         return no("ANTES_DEL_INGRESO")
     en = _t(_obj(_campo(it, "datos")).get("en")) if cod_ev == "CORRECCION" else ""
     if _RE_TS.fullmatch(en) and _antes_del_ingreso(cama_est, en):
-        corregido = repo.buscar("KAPTUS_EVENTOS", "ID_EVENTO", _t(_obj(_campo(it, "datos")).get("corrige"))) or {}
-        if _celda(corregido, "CODIGO") == "EVALUACION" and _celda(corregido, "PATIENT_ID") == pid:
-            return no("ANTES_DEL_INGRESO")
+        return no("ANTES_DEL_INGRESO")
     firma = firma_de(it, firmas)
     t = fechas.turno_logico(ts[:10], ts[11:16])
     id_cama = _num_txt(cama)

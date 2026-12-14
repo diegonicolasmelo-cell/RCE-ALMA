@@ -745,5 +745,79 @@
    "motivo": "El censo de Django agrega `faltaRut: true` en la cama ocupada a la que le falta un RUT válido (sin mandar el RUT); Diego no tiene ese campo (diferencia 41).",
    "esperadoDjango": true
   }
+ ],
+ "22_pid_intubacion": [
+  {
+   "paso": 5,
+   "ruta": "rce.rechazados",
+   "motivo": "El control es del 27-06 y el paciente de la cama 3 ingresó el 28-06: con `pid` se acepta desde el turno de ingreso, no antes (diferencia 45).",
+   "esperadoDjango": 1
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.MOVIL_AUDITORIA.length",
+   "motivo": "El control es del 27-06 y el paciente de la cama 3 ingresó el 28-06: con `pid` se acepta desde el turno de ingreso, no antes (diferencia 45).",
+   "sinEsperado": "Solo el largo de la lista (3 en Django): `.length` no es un valor que se pueda comparar; las filas sí se comparan."
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.KAPTUS_CONTROLES.length",
+   "motivo": "El control es del 27-06 y el paciente de la cama 3 ingresó el 28-06: con `pid` se acepta desde el turno de ingreso, no antes (diferencia 45).",
+   "sinEsperado": "Solo el largo de la lista (2 en Django): `.length` no es un valor que se pueda comparar; las filas sí se comparan."
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[5].RESUMEN",
+   "motivo": "El control es del 27-06 y el paciente de la cama 3 ingresó el 28-06: con `pid` se acepta desde el turno de ingreso, no antes (diferencia 45).",
+   "esperadoDjango": "0 recibidos, 1 rechazados"
+  },
+  {
+   "paso": "final",
+   "ruta": "vistaRce.porEpisodio[0].controles.length",
+   "motivo": "El control es del 27-06 y el paciente de la cama 3 ingresó el 28-06: con `pid` se acepta desde el turno de ingreso, no antes (diferencia 45).",
+   "sinEsperado": "Solo el largo de la lista (0 en Django): `.length` no es un valor que se pueda comparar; las filas sí se comparan."
+  },
+  {
+   "paso": "final",
+   "ruta": "vistaRce.porEpisodio[0].controlesDelTurno.2026-06-27-Dia",
+   "motivo": "El control es del 27-06 y el paciente de la cama 3 ingresó el 28-06: con `pid` se acepta desde el turno de ingreso, no antes (diferencia 45).",
+   "esperadoDjango": null
+  },
+  {
+   "paso": 5,
+   "ruta": "rce.enEspera",
+   "motivo": "El control es del 27-06 y el paciente de la cama 3 ingresó el 28-06: con `pid` se acepta desde el turno de ingreso, no antes (diferencia 45), y espera en la cola (diferencia 44).",
+   "esperadoDjango": 1
+  },
+  {
+   "paso": 6,
+   "ruta": "rce.enviados",
+   "motivo": "El control es del 27-06 y el paciente de la cama 3 ingresó el 28-06: con `pid` se acepta desde el turno de ingreso, no antes (diferencia 45), y espera en la cola (diferencia 44).",
+   "esperadoDjango": 2
+  },
+  {
+   "paso": 6,
+   "ruta": "rce.rechazados",
+   "motivo": "El control es del 27-06 y el paciente de la cama 3 ingresó el 28-06: con `pid` se acepta desde el turno de ingreso, no antes (diferencia 45), y espera en la cola (diferencia 44).",
+   "esperadoDjango": 1
+  },
+  {
+   "paso": 6,
+   "ruta": "rce.enEspera",
+   "motivo": "El control es del 27-06 y el paciente de la cama 3 ingresó el 28-06: con `pid` se acepta desde el turno de ingreso, no antes (diferencia 45), y espera en la cola (diferencia 44).",
+   "esperadoDjango": 1
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.AUDIT_LOG[6].RESUMEN",
+   "motivo": "El control es del 27-06 y el paciente de la cama 3 ingresó el 28-06: con `pid` se acepta desde el turno de ingreso, no antes (diferencia 45), y espera en la cola (diferencia 44).",
+   "esperadoDjango": "1 recibidos, 1 rechazados"
+  },
+  {
+   "paso": "final",
+   "ruta": "hojas.MOVIL_PENDIENTES_RCE.length",
+   "motivo": "El control es del 27-06 y el paciente de la cama 3 ingresó el 28-06: con `pid` se acepta desde el turno de ingreso, no antes (diferencia 45), y espera en la cola (diferencia 44).",
+   "sinEsperado": "Solo el largo de la lista (1 en Django): `.length` no es un valor que se pueda comparar."
+  }
  ]
 }

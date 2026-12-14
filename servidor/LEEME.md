@@ -790,6 +790,10 @@ de `paridad/movil/diferencias.json` citan estos números.
     la cama: si se corrige el ingreso, entra solo y una vez, siempre en su episodio. Sale si el paciente ya no está o a
     los 7 días (`rce_perdido`). No frena el alta, y un egreso nunca espera así. Se anota al empezar a esperar y al salir
     sin entrar. En Diego todo rechazo sale de la cola.
+45. Todo control o evento del celular con `pid` entra desde el turno de ingreso, no antes: ANTES_DEL_INGRESO (Manuel,
+    14-dic-2026; misma regla de la 43, y espera como en la 44). Una anulación pasa siempre, y una corrección también si no
+    deja su evento antes del ingreso. En 0b22283 con `pid` no hay límite (decisión de Diego del 8-dic, para el ingreso
+    escrito tarde en el PC).
 
 ### RUT obligatorio (diferencia 41)
 

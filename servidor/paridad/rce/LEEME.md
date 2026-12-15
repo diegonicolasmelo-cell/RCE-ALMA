@@ -167,3 +167,37 @@ ella. Las filas que ya se importaron se siembran tal cual en GSA_IMPORTADAS.
 | 01_importadas | GET_GSA_DIA sobre filas «ok», «sin emparejar» y «descartado» que dejó la importación: todas, por pacientes, otra fecha, sin fecha, pid vacío, sin sesión |
 | 02_retiradas | Las 4 retiradas con datos que antes escribían, con y sin sesión: no escriben nada; GET_GSA_DIA igual antes y después (diferencia declarada: el mensaje del VALIDACION) |
 | 03_pegar | GSA_PEGAR (cama libre, inexistente o sin id, sin valores, textos y no numéricos, fecha y hora del informe o las de ahora, repetido, mismo minuto con otro valor, LEUCOCITOS), GET_GSA_DIA |
+
+## Cifras mes a mes (condición 6 del corte: REM 28 e indicadores iguales en Google y Django)
+
+Corre el código de Diego y el de Django sobre la MISMA exportación `rce-exportacion/1` y compara, mes a mes, las
+casillas de la hoja REM_28, las cifras del REM (también `paralelo`), la fila de ESTADISTICAS_REM, GET_INDICADORES y
+GET_STATS. Juego inventado, casos y formato: `cifras/LEEME.md`. Las salidas traen SOLO números (se afirma al
+escribirlas); las claves que salen de los datos van como huella `h:…`.
+
+```bash
+cd ~/Developer/RCE-ALMA/servidor
+.venv/bin/python manage.py rce_cifras_juego /tmp/cifras-exp            # el juego inventado como exportación
+.venv/bin/python manage.py rce_cifras /tmp/cifras-exp --desde 2026-10 --hasta 2027-01 --fuente PARALELO --salida /tmp/d.json
+cd .. && RCE_KINE_DIR=~/Developer/rce-kine-7-32 node scripts/rce-cifras.cjs /tmp/cifras-exp \
+  --desde 2026-10 --hasta 2027-01 --fuente PARALELO --salida /tmp/g.json
+cd servidor && .venv/bin/python manage.py rce_cifras_comparar /tmp/g.json /tmp/d.json   # error si hay SIN CLASIFICAR
+.venv/bin/pytest -q rce/pruebas/test_cifras.py    # Django contra cifras/grabaciones/ (las tres fuentes)
+```
+
+Regrabar (cambio de Diego): las tres `--fuente` con `--salida servidor/paridad/rce/cifras/grabaciones/google-<FUENTE>.json`
+y actualizar `COMMIT_DIEGO` en `test_cifras.py`. Una diferencia nueva NO se tapa en `cifras/diferencias.json`: solo
+entra ahí lo que ya está declarado como deliberado en `servidor/LEEME.md` (campo `leeme`).
+
+`rce_cifras` no toca ninguna base configurada: crea su propia carpeta temporal, apunta el alias `rce` (solo en ese
+proceso) a un SQLite nuevo ahí, comprueba antes de crear tablas que es ese archivo y que no existía (si no, aborta),
+corta con error cualquier consulta a otra base mientras corre, usa llaves de cifrado de un solo uso y borra la carpeta
+al terminar, también si falla. El `.env` del servidor no pisa variables ya puestas, y `DATABASE_RCE_URL` (MariaDB de
+producción) queda configurada pero nunca se conecta. Con la copia real (etapa B, solo con OK de Manuel), en el Mac o
+en el servidor, con una sal propia igual en los dos lados y todo fuera del repositorio:
+
+```bash
+export RCE_CIFRAS_SAL="$(openssl rand -hex 16)"   # la misma en los dos lados; no se guarda
+cd ~/kaptus-app && TMPDIR=~/kaptus-data/tmp ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_cifras \
+  ~/kaptus-data/tmp/<copia> --desde 2026-10 --hasta 2027-01 --fuente PARALELO --salida ~/kaptus-data/tmp/cifras-django.json
+```

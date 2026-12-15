@@ -1,0 +1,83 @@
+{
+ "_nota": "Diferencias deliberadas entre las cifras de Google y Django sobre los mismos datos. Solo entra aquí lo que ya está declarado en servidor/LEEME.md (campo leeme: dónde). Formato: bloque, ruta (patrón fnmatch o lista), meses y fuentes (opcionales), google y django (valor esperado en cada lado, «—» = ausente; opcionales: si se dan, tienen que calzar), motivo, leeme. Las diferencias 43-45 y las de la 7.32 del LEEME cambian qué filas se guardan al escribir, no el cálculo sobre los mismos datos: no van aquí.",
+ "diferencias": [
+  {
+   "bloque": "rem28",
+   "ruta": [
+    "*,5",
+    "*,6",
+    "*,7",
+    "*,8",
+    "*,9",
+    "*,11",
+    "*,12",
+    "*,22",
+    "*,23",
+    "*,24",
+    "*,26",
+    "*,35",
+    "*,37"
+   ],
+   "google": 0,
+   "django": "—",
+   "motivo": "La hoja visual REM_28 no se escribe en Django: celdas_rem28 ubica solo las cifras calculadas. Google deja ahí un 0 fijo en columnas de la plantilla que no reciben cifra (B.2-B.4 cols 5-7, 22-24, 26; códigos 8, 9, 11, 12; sección A cols 35 y 37). Si Google escribiera ahí algo distinto de 0, la diferencia vuelve a quedar SIN CLASIFICAR.",
+   "leeme": "servidor/LEEME.md, Familia 2i parte 2, «Hoja visual REM_28 (diferencia deliberada)»"
+  },
+  {
+   "bloque": "rem28",
+   "ruta": "129,3",
+   "google": 601101,
+   "django": "—",
+   "motivo": "La hoja visual REM_28 no se escribe en Django: celdas_rem28 ubica solo las cifras calculadas. Google deja ahí el número del código 601101 en la columna de la etiqueta (no es una cifra).",
+   "leeme": "servidor/LEEME.md, Familia 2i parte 2, «Hoja visual REM_28 (diferencia deliberada)»"
+  },
+  {
+   "bloque": "rem28",
+   "ruta": "131,3",
+   "google": 601104,
+   "django": "—",
+   "motivo": "La hoja visual REM_28 no se escribe en Django: celdas_rem28 ubica solo las cifras calculadas. Google deja ahí el número del código 601104 en la columna de la etiqueta (no es una cifra).",
+   "leeme": "servidor/LEEME.md, Familia 2i parte 2, «Hoja visual REM_28 (diferencia deliberada)»"
+  },
+  {
+   "bloque": "rem28",
+   "ruta": "165,3",
+   "google": 601024,
+   "django": "—",
+   "motivo": "La hoja visual REM_28 no se escribe en Django: celdas_rem28 ubica solo las cifras calculadas. Google deja ahí el número del código 601024 en la columna de la etiqueta (no es una cifra).",
+   "leeme": "servidor/LEEME.md, Familia 2i parte 2, «Hoja visual REM_28 (diferencia deliberada)»"
+  },
+  {
+   "bloque": "rem28",
+   "ruta": "168,3",
+   "google": 601030,
+   "django": "—",
+   "motivo": "La hoja visual REM_28 no se escribe en Django: celdas_rem28 ubica solo las cifras calculadas. Google deja ahí el número del código 601030 en la columna de la etiqueta (no es una cifra).",
+   "leeme": "servidor/LEEME.md, Familia 2i parte 2, «Hoja visual REM_28 (diferencia deliberada)»"
+  },
+  {
+   "bloque": "rem28",
+   "ruta": "170,3",
+   "google": 601171,
+   "django": "—",
+   "motivo": "La hoja visual REM_28 no se escribe en Django: celdas_rem28 ubica solo las cifras calculadas. Google deja ahí el número del código 601171 en la columna de la etiqueta (no es una cifra).",
+   "leeme": "servidor/LEEME.md, Familia 2i parte 2, «Hoja visual REM_28 (diferencia deliberada)»"
+  },
+  {
+   "bloque": "rem28",
+   "ruta": "174,3",
+   "google": 102501,
+   "django": "—",
+   "motivo": "La hoja visual REM_28 no se escribe en Django: celdas_rem28 ubica solo las cifras calculadas. Google deja ahí el número del código 102501 en la columna de la etiqueta (no es una cifra).",
+   "leeme": "servidor/LEEME.md, Familia 2i parte 2, «Hoja visual REM_28 (diferencia deliberada)»"
+  },
+  {
+   "bloque": "rem28",
+   "ruta": "177,3",
+   "google": 1010922,
+   "django": "—",
+   "motivo": "La hoja visual REM_28 no se escribe en Django: celdas_rem28 ubica solo las cifras calculadas. Google deja ahí el número del código 1010922 en la columna de la etiqueta (no es una cifra).",
+   "leeme": "servidor/LEEME.md, Familia 2i parte 2, «Hoja visual REM_28 (diferencia deliberada)»"
+  }
+ ]
+}

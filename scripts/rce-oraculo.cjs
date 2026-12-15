@@ -611,4 +611,11 @@ function main() {
   if (fallas) process.exit(1);
 }
 
-main();
+// scripts/rce-cifras.cjs (comparación de REM 28 e indicadores mes a mes) reusa la carga del código de Diego, la siembra,
+// el reloj y el libro de mentira de GENERAR_REM. Como script, el comportamiento no cambia.
+module.exports = {
+  KINE, SIM_PATH, V2, RAIZ, cargar, sembrar, fijarReloj, libroDeMentira, cifrasREM28, esquema, valorCelda, commitKine,
+  formatDate, reloj: () => SIM,
+};
+
+if (require.main === module) main();

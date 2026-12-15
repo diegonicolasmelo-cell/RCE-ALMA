@@ -5,8 +5,9 @@
 
 ## 1 · Para qué
 
-Hoy los exámenes se revisan cama por cama: se abre cobas desde un PC del hospital, se busca por RUT, se copian los
-valores y se pegan en el RCE. La sesión de cobas vence rápido y al vencer hay que volver a escribir usuario y clave
+Hoy los exámenes se revisan cama por cama: se abre cobas desde un PC del hospital y se busca por RUT; cobas
+muestra el informe como PDF en una pestaña nueva, se copia entero (Ctrl+A, Ctrl+C) y se pega en el RCE (Manuel,
+15-dic-2026). La sesión de cobas vence rápido y al vencer hay que volver a escribir usuario y clave
 (Manuel, 15-dic-2026). Revisar las camas salteadas durante el turno multiplica esos reingresos.
 
 La ronda junta todas las camas en una sola pasada: se entra a cobas una vez y se recorren de corrido, antes de que la
@@ -93,7 +94,7 @@ Ronda de exámenes · turno día                      2 de 12 listas
   - **está** → muestra los valores y habilita Guardar;
   - **el texto trae otro RUT y no el de la cama** → no muestra valores, no guarda y avisa «Este informe es de otro
     paciente»;
-  - **el texto no trae ningún RUT** → no guarda y pide copiar el informe completo, con el encabezado;
+  - **el texto no trae ningún RUT** → no guarda y pide copiar el informe completo (Ctrl+A en la pestaña del PDF);
   - **la cama no tiene RUT** (paciente NN, con código o número de ficha) → pide confirmar a mano mostrando cama e
     iniciales.
 - **R5** La comparación ocurre en el PC. El texto del informe y el RUT leído de él no se guardan, no se envían y no
@@ -110,10 +111,12 @@ Ronda de exámenes · turno día                      2 de 12 listas
   se marcó «Sin exámenes nuevos». Esa marca vive solo en ese PC y dura el turno.
 - **R9** La ronda se puede dejar y retomar. Al salir o terminar se vacía el portapapeles (mejor esfuerzo: el
   navegador puede no permitirlo).
+- **R10** cobas abre una pestaña con el PDF por cada informe y Kaptus no puede cerrarlas. Quedan abiertas, con
+  nombre y RUT a la vista, hasta que la persona las cierre: al terminar la ronda, Kaptus lo recuerda.
 
 De Manuel (15-dic-2026): los valores numéricos sí se guardan; para la atención clínica bastan los 18; lo de
 investigación se ve después. De Claude, para que Manuel las corrija: R4 (texto sin RUT bloquea; cama sin RUT
-confirma a mano), R7b, R8 y R9.
+confirma a mano), R7b, R8, R9 y R10.
 
 **Pendientes (decide Manuel)**
 - **P1 · Gas venoso.** El lector lo detecta y hoy solo avisa; la tabla no tiene dónde marcarlo. Guardado sin marca,
@@ -122,11 +125,13 @@ confirma a mano), R7b, R8 y R9.
 
 ## 7 · Antes de programar
 
-- **V1** Probar en un PC del hospital, con el lector que ya existe, que el texto copiado de la pantalla de cobas se lee
-  bien: el lector se hizo para texto de informe tipo PDF. La prueba se hace allá, sin sacar el texto del hospital.
+- **V1** El lector se hizo para el texto copiado de un PDF de informe, que es justo lo que entrega cobas, así que el
+  riesgo es bajo. Igual se confirma en un PC del hospital con el lector que ya existe: Ctrl+A y Ctrl+C en la pestaña
+  del PDF, pegar, y ver que lee los valores. La prueba se hace allá, sin sacar el texto del hospital.
 - **V2** Ver en ese mismo texto si aparece más de un RUT (por ejemplo, el de quien pidió el examen). Si aparece, R4
   se mantiene como está: basta que el RUT de la cama esté en el texto.
-
+- **V2b** Ver qué trae un PDF de varias páginas o con más de una toma (dos gases del mismo día). Si trae varias
+  tomas, hay que decidir si la ronda guarda solo la más reciente o una fila por cada una.
 - **V3** Django no tiene hoy la lectura de exámenes que usa el celular (acción `examenes`, que se le pide al RCE de
   Diego). Para que lo guardado en la ronda se vea en la consulta de la cama después del corte, esa lectura tiene que
   existir en Django. Confirmar si ya está en el plan de la mudanza antes de dar la ronda por completa.

@@ -1,0 +1,113 @@
+# Ronda de exámenes — diseño corto
+
+**Estado:** borrador para aprobación de Manuel · **Fecha:** 15-dic-2026 · **Base:** `develop` = `86d9e18`
+**Cuándo se programa:** después del corte a Django, o antes solo si Manuel lo acuerda con Diego (es función nueva, no arreglo).
+
+## 1 · Para qué
+
+Hoy los exámenes se revisan cama por cama: se abre cobas desde un PC del hospital, se busca por RUT, se copian los
+valores y se pegan en el RCE. La sesión de cobas vence rápido y al vencer hay que volver a escribir usuario y clave
+(Manuel, 15-dic-2026). Revisar las camas salteadas durante el turno multiplica esos reingresos.
+
+La ronda junta todas las camas en una sola pasada: se entra a cobas una vez y se recorren de corrido, antes de que la
+sesión venza por inactividad.
+
+## 2 · Objetivos, no-objetivos y lo que sería un fracaso
+
+**Objetivos**
+- **O1** Revisar los exámenes de todas las camas ocupadas en una sola sesión de cobas.
+- **O2** Que pasar de una cama a la siguiente cueste un clic o una tecla.
+- **O3** Que un informe pegado en la cama equivocada no se guarde.
+
+**No-objetivos**
+- **NO1** Kaptus no guarda la clave de cobas, no ingresa solo y no mantiene viva la sesión.
+- **NO2** No va en el celular: cobas solo responde dentro de la red del hospital.
+- **NO3** No incluye el aviso de valores de riesgo (Hb < 7, K⁺ alterado…) pedido por Álvaro el 19-nov; queda para una
+  segunda versión.
+- **NO4** No cambia cómo guarda el servidor ni agrega tablas.
+- **NO5** No resuelve el examen urgente a mitad de turno: ese sigue pidiendo entrar a cobas.
+
+**Sería un fracaso, aunque funcione**
+- Que los exámenes del paciente A queden en la cama B.
+- Que el RUT se vea en pantalla, quede en una dirección, en el historial o en un registro.
+- Que el texto del informe se guarde o salga del PC.
+
+## 3 · Lo que ya existe y se reutiliza
+
+| Pieza | Dónde vive | Qué aporta |
+|---|---|---|
+| Lista de camas ocupadas con flechas ↑ ↓ | `src/medico/MedicoPc.tsx` | El recorrido cama a cama |
+| Botón que copia el RUT y abre cobas (`conLis`) | `src/celular/AbrirConRut.tsx` | Copiar antes de abrir; solo en PC del hospital |
+| RUT de todas las camas en memoria, refrescado cada 3 min | `src/celular/pacientesRce.ts` | «Siguiente» copia sin esperar al servidor |
+| Lector de informes (pH, PaCO2, PaO2, HCO3, EB, lactato, SatO2, FiO2, PaFi, Hb, Hto, Na, K, PCR, leucocitos) | `src/core/informe-lab.ts`, `src/celular/LectorInforme.tsx` | Sacar los valores del texto pegado |
+| Evaluación puntual con escala GSA | `src/celular/Evaluaciones.tsx` | El camino por el que los valores llegan al RCE |
+
+Hoy el lector descarta el texto sin mirar de quién es, y el servidor solo comprueba que el paciente enviado sea el de
+la cama (`servidor/rce/logica/gases.py`). Nada impide pegar el informe de otro paciente.
+
+## 4 · Caminos considerados
+
+| Camino | Qué cuesta | Decisión |
+|---|---|---|
+| **A · Vista nueva en Kaptus, en el PC** | Reutiliza las cinco piezas de arriba; hay que mover el lector del celular al PC | **Elegido** |
+| B · Dentro de la pantalla del RCE (donde se pensó el capturador «Pegar examen») | El RCE de Diego está congelado y la pantalla de Django es la suya adaptada; habría que rehacer lista, copiado y lector | Descartado |
+| C · En el celular | cobas no responde fuera de la red del hospital | Imposible |
+| D · Que Kaptus entre solo a cobas o mantenga la sesión | La clave del hospital saldría a un servidor externo y se saltaría una protección del laboratorio | Descartado por seguridad |
+
+El camino A lo propuso Claude y Manuel no lo objetó; queda confirmado al aprobar este documento.
+
+## 5 · Cómo se ve
+
+```
+Ronda de exámenes · turno día                      2 de 12 listas
+─────────────────────────────────────────────────────────────────
+ ✔ Cama 1 · J.P.    gases 07:40
+ ✔ Cama 2 · M.A.    sin exámenes nuevos
+ ▶ Cama 3 · R.S.    RUT copiado: pégalo en cobas
+      [ Pega aquí el informe ]
+      pH 7,38 · PaCO2 41 · PaO2 88 · Lactato 1,2 · Hb 9,1 · K 4,0
+      [Guardar y siguiente]  [Sin exámenes nuevos]  [Saltar]
+ ○ Cama 4 · L.T.
+```
+
+## 6 · Reglas
+
+- **R1** La ronda aparece solo donde hoy aparece el botón de cobas: un PC del hospital con la dirección del
+  laboratorio configurada.
+- **R2** La usa quien puede anotar evaluaciones. El médico no (su perfil es de solo lectura).
+- **R3** Al entrar se copia el RUT de la primera cama pendiente. «Guardar y siguiente», «Sin exámenes nuevos» y
+  «Saltar» copian el de la cama que sigue. El RUT nunca se muestra, salvo el aviso que ya existe cuando el navegador
+  no deja copiar.
+- **R4** El texto pegado trae el RUT del paciente (Manuel, 15-dic-2026). Antes de mostrar valores, el PC busca en el
+  texto el RUT de la cama, normalizado igual que el servidor (solo dígitos y K, sin ceros a la izquierda):
+  - **está** → muestra los valores y habilita Guardar;
+  - **el texto trae otro RUT y no el de la cama** → no muestra valores, no guarda y avisa «Este informe es de otro
+    paciente»;
+  - **el texto no trae ningún RUT** → no guarda y pide copiar el informe completo, con el encabezado;
+  - **la cama no tiene RUT** (paciente NN, con código o número de ficha) → pide confirmar a mano mostrando cama e
+    iniciales.
+- **R5** La comparación ocurre en el PC. El texto del informe y el RUT leído de él no se guardan, no se envían y no
+  se escriben en ningún registro; al servidor solo viajan los valores, contra el código del paciente.
+- **R6** La PaFi se calcula con la PaO2 y la FiO2; el «PO2 / FIO2» de cobas no se copia (viene 100 veces más chico).
+- **R7** Se guarda lo mismo que guarda hoy la escala GSA del celular y por el mismo camino. Na y Hto se leen pero la
+  escala no los guarda: se muestran y no se envían.
+- **R8** Una cama queda «lista» si tiene una GSA guardada en el turno o se marcó «Sin exámenes nuevos». Lo primero
+  sale de los eventos que el PC ya tiene; lo segundo vive solo en ese PC y dura el turno.
+- **R9** La ronda se puede dejar y retomar. Al salir o terminar se vacía el portapapeles (mejor esfuerzo: el
+  navegador puede no permitirlo).
+
+Las reglas R4 (texto sin RUT bloquea; cama sin RUT confirma a mano), R7, R8 y R9 son decisiones de Claude, para que
+Manuel las corrija.
+
+## 7 · Antes de programar
+
+- **V1** Probar en un PC del hospital, con el lector que ya existe, que el texto copiado de la pantalla de cobas se lee
+  bien: el lector se hizo para texto de informe tipo PDF. La prueba se hace allá, sin sacar el texto del hospital.
+- **V2** Ver en ese mismo texto si aparece más de un RUT (por ejemplo, el de quien pidió el examen). Si aparece, R4
+  se mantiene como está: basta que el RUT de la cama esté en el texto.
+
+## 8 · Lo que queda a quien lo programe
+
+- Dónde entra la vista en el menú de la estación y sus atajos de teclado.
+- Si el lector se comparte entre celular y PC o se extrae a un componente común.
+- Las pruebas: los cuatro casos de R4, el cálculo de R6, y que ni el texto ni el RUT lleguen a una llamada al servidor.

@@ -456,7 +456,9 @@
     fCorreo.value = mismo ? yo.correo : '';
     bOtra.style.display = mismo ? '' : 'none';
     ovl.classList.add('on');
-    setTimeout(function () { (mismo ? fPin : fCorreo).focus(); }, 30);
+    // En un PC ocupado el temporizador corre tarde: si la persona ya está escribiendo en el ingreso, no se le mueve el foco
+    // (se llevaba el PIN al campo del correo: «Correo o PIN incorrecto»).
+    setTimeout(function () { if (!caja.contains(document.activeElement)) (mismo ? fPin : fCorreo).focus(); }, 30);
   }
   function cerrarOverlay() { ovl.classList.remove('on'); }
   function ocupado(b, si) { b.disabled = si; }

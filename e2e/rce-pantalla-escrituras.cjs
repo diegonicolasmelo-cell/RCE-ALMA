@@ -87,6 +87,12 @@ async function esperar(pag, fn, arg, ms = 20000) {
   while (Date.now() < fin) { if (await pag.evaluate(fn, arg).catch(() => false)) return; await new Promise((r) => setTimeout(r, 150)); }
   throw new Error("No llegó a tiempo: " + String(fn).slice(0, 100));
 }
+// La pantalla terminó de arrancar: sin el ingreso a la vista, con la identidad y las camas de GET_BOOT (YO llega junto con
+// ellas) y con la carga de la sábana de la unidad que Diego pide 1,5 s después (GET_HISTORIAL_UNIDAD) ya de vuelta. Tras
+// una recarga, DB.length === 9 solo no basta: Diego pinta antes las camas guardadas en sessionStorage (sin YO), y una
+// petición de arranque atrasada que llegue después de paso("inactiva") abre la pausa del PIN por su cuenta.
+const pantallaLista = (pag) => esperar(pag, () => typeof DB !== "undefined" && DB.length === 9 && !document.querySelector("#rceIng.on")
+  && !!(YO && YO.firma) && _HU.t > 0 && !_HU.deDisco && !_HU.cargando);
 const toasts = (pag) => pag.evaluate(() => document.getElementById("tc").innerText);
 const limpiarToasts = (pag) => pag.evaluate(() => { document.getElementById("tc").innerHTML = ""; });
 async function esperarToast(pag, re) {
@@ -153,7 +159,7 @@ async function marcasXss(pag) {
     await pag.goto(BASE + "/rce/");
     await pag.waitForSelector("#rceIng.on", { timeout: 10000 });
     await pag.fill("#rceCorreo", CORREO); await pag.fill("#rcePin", PIN); await pag.click("#rceEntrar");
-    await esperar(pag, () => typeof DB !== "undefined" && DB.length === 9);
+    await pantallaLista(pag);
     await pag.waitForTimeout(800);
     ok((await pag.evaluate(() => window.__rceSinEnvolver)).length === 0, "el adaptador envolvió todas las funciones de Diego");
     const grilla = await pag.innerText("#bedGrid");
@@ -513,12 +519,12 @@ async function marcasXss(pag) {
        && await pag.evaluate(() => !COORD_TK && !localStorage.getItem("rce_coord_v1")),
       "«Cambiar de persona» cierra la sesión de coordinación en el servidor y la olvida en el navegador");
     await pag.fill("#rceCorreo", CORREO); await pag.fill("#rcePin", PIN); await pag.click("#rceEntrar");
-    await esperar(pag, () => typeof DB !== "undefined" && DB.length === 9 && !document.querySelector("#rceIng.on"));
+    await pantallaLista(pag);
     await pag.waitForTimeout(800);
     ok(!(await abierta()), "al volver a entrar, Coordinación sigue cerrada");
 
     // ── Coordinación en un PC compartido (revisión de la 7.32) ──────────────────────────────────────────────────
-    const camasListas = (p) => esperar(p, () => typeof DB !== "undefined" && DB.length === 9 && !document.querySelector("#rceIng.on"));
+    const camasListas = pantallaLista;
     const poner = async (p, correo) => { await p.fill("#rceCorreo", correo); await p.fill("#rcePin", PIN); await p.click("#rceEntrar"); };
     const otraPersona = async (p) => {   // desde «Sesión en pausa»: «Soy otra persona» y entra KBBB; la página se recarga
       await p.click("#rceOtraPersona");
@@ -550,6 +556,28 @@ async function marcasXss(pag) {
     };
     const correcciones = () => leer().audit.filter((a) => /CORR/.test(a.accion)).length;
 
+    // PC ocupado: el ingreso pone el foco en el correo con un temporizador. Si corre tarde, cuando la persona ya pasó al
+    // PIN, no debe llevarse lo que escribe al campo del correo (era la falla intermitente: «Correo o PIN incorrecto» y
+    // al servidor llegaba «correo1357»). El reloj del navegador se detiene para que el temporizador corra justo ahí.
+    {
+      const c = await navegador.newContext({ timezoneId: "America/Santiago" });
+      await c.clock.install({ time: new Date(HORA) });
+      await c.clock.pauseAt(new Date(HORA).getTime() + 1000);
+      const p = await c.newPage();
+      await p.goto(BASE + "/rce/"); await p.waitForSelector("#rceIng.on");
+      await p.fill("#rceCorreo", CORREO); await p.click("#rcePin");
+      await c.clock.runFor(100);   // el temporizador del foco corre ahora, tarde
+      await p.keyboard.type(PIN);
+      const enCorreo = await p.inputValue("#rceCorreo"), enPin = await p.inputValue("#rcePin");
+      await c.clock.resume();
+      await p.click("#rceEntrar");
+      const entro = await pantallaLista(p).then(() => true, () => false);
+      ok(enCorreo === CORREO && enPin === PIN && entro,
+        "PC lento: el foco tardío del ingreso no se lleva el PIN al campo del correo (correo «" + enCorreo + "», PIN de "
+        + enPin.length + " caracteres)");
+      await c.close();
+    }
+
     // Una pestaña: Coordinación abierta, 15 minutos sin uso, entra OTRA persona en la misma página.
     let pc = await equipo(), p1 = await abrirPestana(pc);
     await p1.waitForSelector("#rceIng.on"); await poner(p1, CORREO); await camasListas(p1);
@@ -560,6 +588,7 @@ async function marcasXss(pag) {
     ok(await p1.evaluate(() => YO.firma) === "KBBB" && !(await p1.evaluate(() => COORD_TK)) && (await bolsillo(p1)) === "" && llevan(p1, tk).length === 0,
       "cierre por inactividad y entra otra persona: la pantalla olvida Coordinación y su token no vuelve a salir");
     await pc.close();
+
 
     // Lo mismo, pero la página se recargó antes de entrar: el token estaba solo en el bolsillo de Diego (localStorage).
     pc = await equipo(); p1 = await abrirPestana(pc);

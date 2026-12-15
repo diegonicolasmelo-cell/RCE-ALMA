@@ -1,6 +1,6 @@
 # Ronda de exámenes — diseño corto
 
-**Estado:** borrador para aprobación de Manuel · **Fecha:** 15-dic-2026 · **Base:** `develop` = `86d9e18`
+**Estado:** diseño aprobado por Manuel el 15-dic-2026 («me gusta»; «Sí, abre el PR»), sin programar · **Fecha:** 15-dic-2026 · **Base:** `develop` = `86d9e18`
 **Cuándo se programa:** después del corte a Django, o antes solo si Manuel lo acuerda con Diego (es función nueva, no arreglo).
 
 ## 1 · Para qué
@@ -65,7 +65,7 @@ Tres cosas que hoy faltan o no calzan:
 | C · En el celular | cobas no responde fuera de la red del hospital | Imposible |
 | D · Que Kaptus entre solo a cobas o mantenga la sesión | La clave del hospital saldría a un servidor externo y se saltaría una protección del laboratorio | Descartado por seguridad |
 
-El camino A lo propuso Claude y Manuel no lo objetó; queda confirmado al aprobar este documento.
+El camino A lo propuso Claude; Manuel lo aprobó junto con este documento (15-dic-2026).
 
 ## 5 · Cómo se ve
 

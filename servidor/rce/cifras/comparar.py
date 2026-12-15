@@ -94,18 +94,46 @@ def _txt(v) -> str:
     return json.dumps(v) if isinstance(v, dict) else str(v)
 
 
+BLOQUES_MES = ("rem28", "rem", "estadisticasRem", "indicadores", "stats")
+BLOQUES_RANGO = ("indicadores", "stats")
+
+
+def problemas(google: dict, django: dict) -> list:
+    """Lo que hace que la comparación no valga, aunque las cifras calcen: metas que no corresponden o bloques vacíos."""
+    out = []
+    mg, md = google.get("meta", {}), django.get("meta", {})
+    if mg.get("lado") != "google" or md.get("lado") != "django":
+        out.append("las salidas no son una de Google y una de Django (meta.lado)")
+    for k in ("desde", "hasta", "fuente", "sal", "selloSal"):
+        if mg.get(k) != md.get(k):
+            out.append(f"meta.{k} distinta en los dos lados")
+    if not isinstance(mg.get("commitKine"), str) or len(mg.get("commitKine", "")) != 40:
+        out.append("falta meta.commitKine (commit de RCE-KINE) en la salida de Google")
+    for lado, doc in (("Google", google), ("Django", django)):
+        meses = doc.get("meses", {})
+        if not meses:
+            out.append(f"{lado}: no trae ningún período")
+        for p, bloques in meses.items():
+            for b in (BLOQUES_RANGO if ".." in p else BLOQUES_MES):
+                if not bloques.get(b):
+                    out.append(f"{lado}: {p} sin el bloque {b} (o vacío)")
+    return out
+
+
 def informe(google: dict, django: dict, declaradas: list) -> tuple:
-    """(líneas de la tabla, cuántas sin clasificar, cuántas cifras comparadas)."""
+    """(líneas de la tabla, cuántas sin clasificar + problemas, cuántas cifras comparadas)."""
     fuente = google.get("meta", {}).get("fuente", "")
     difs, n = diferencias(google, django)
-    lineas = [f"Cifras comparadas: {n} · diferencias: {len(difs)} · fuente: {fuente}",
-              "mes | bloque | casilla/indicador | Google | Django | clasificación"]
-    sin = 0
+    malos = problemas(google, django)
+    lineas = [f"Cifras comparadas: {n} · diferencias: {len(difs)} · fuente: {fuente}"]
+    lineas += [f"PROBLEMA: {x}" for x in malos]
+    lineas.append("mes | bloque | casilla/indicador | Google | Django | clasificación")
+    sin = len(malos)
     for dif in difs:
         x = clasificar(dif, declaradas, fuente)
         if x is None:
             sin += 1
         clase = f"deliberada: {x['motivo']} ({x['leeme']})" if x else "SIN CLASIFICAR"
         lineas.append(f"{dif[0]} | {dif[1]} | {dif[2]} | {_txt(dif[3])} | {_txt(dif[4])} | {clase}")
-    lineas.append(f"Sin clasificar: {sin}")
+    lineas.append(f"Sin clasificar: {sin - len(malos)}" + (f" · problemas: {len(malos)}" if malos else ""))
     return lineas, sin, n

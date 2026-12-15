@@ -110,4 +110,4 @@ def calcular(desde: str, hasta: str, fuente: "str | None" = None) -> dict:
 
 def meta(desde: str, hasta: str, fuente: "str | None") -> dict:
     return {"lado": "django", "desde": desde, "hasta": hasta, "fuente": fuente or "la de la exportación",
-            "sal": "propia" if salida.sal() != salida.SAL_FIJA else "fija"}
+            "sal": "propia" if salida.sal() != salida.SAL_FIJA else "fija", "selloSal": salida.sello_sal()}

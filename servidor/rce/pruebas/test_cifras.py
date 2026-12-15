@@ -44,7 +44,8 @@ def test_grabaciones_del_codigo_de_diego_7_32():
     for fuente in FUENTES:
         g = _grabacion(fuente)
         assert g["meta"] == {"lado": "google", "commitKine": COMMIT_DIEGO, "desde": DESDE, "hasta": HASTA,
-                             "fuente": fuente, "sal": "fija"}
+                             "fuente": fuente, "sal": "fija",
+                             "selloSal": salida.huella("__sal__", salida.SAL_FIJA)}
         salida.afirmar_solo_cifras(g["meses"], salida.reglas())
         assert set(g["meses"]) == {"2026-10", "2026-11", "2026-12", "2027-01", "2026-10..2027-01"}
 
@@ -93,6 +94,7 @@ def test_afirmar_se_niega_a_un_texto(malo):
 def test_comparador_detecta_y_no_tapa():
     g = _grabacion("PARALELO")
     d = json.loads(json.dumps(g))
+    d["meta"]["lado"] = "django"
     d["meses"]["2026-12"]["indicadores"]["fracaso24"] = 7
     d["meses"]["2026-11"]["rem28"] = {k: v for k, v in g["meses"]["2026-11"]["rem28"].items() if k != "27,4"}
     lineas, sin, _ = comparar.informe(g, d, comparar.leer_declaradas())
@@ -100,6 +102,7 @@ def test_comparador_detecta_y_no_tapa():
     assert any("2026-12 | indicadores | fracaso24 | 0 | 7 | SIN CLASIFICAR" == l for l in lineas)
     # Una casilla de la plantilla que Google deja en 0 y Django no escribe es deliberada; con otro valor, no.
     g2 = json.loads(json.dumps(d))
+    g2["meta"]["lado"] = "google"
     g2["meses"]["2026-11"]["rem28"]["27,35"] = 3
     d["meses"]["2026-11"]["rem28"].pop("27,35", None)
     lineas2, sin2, _ = comparar.informe(g2, d, comparar.leer_declaradas())
@@ -122,3 +125,53 @@ def test_mientras_corre_no_consulta_otras_bases():
                 c.execute("SELECT 1")
         with connections[ALIAS].cursor() as c:
             c.execute("SELECT 1")
+
+
+def test_declaradas_no_tapan_una_casilla_calculada():
+    """Revisión de b12060a (C3): si Django deja de escribir una casilla calculada que en Google vale 0, no es deliberada."""
+    g = _grabacion("PARALELO")
+    d = json.loads(json.dumps(g))
+    for m in d["meses"].values():
+        for k in [k for k in m.get("rem28", {}) if k in _solo_google()]:
+            del m["rem28"][k]
+    d["meta"]["lado"] = "django"
+    _, sin, _ = comparar.informe(g, d, comparar.leer_declaradas())
+    assert sin == 0
+    del d["meses"]["2026-11"]["rem28"]["27,5"]
+    lineas, sin, _ = comparar.informe(g, d, comparar.leer_declaradas())
+    assert sin == 1 and "2026-11 | rem28 | 27,5 | 0 | — | SIN CLASIFICAR" in lineas
+
+
+def _solo_google() -> set:
+    out = set()
+    for x in comparar.leer_declaradas():
+        out |= set(x["ruta"] if isinstance(x["ruta"], list) else [x["ruta"]])
+    assert len(out) == 119 and not any("*" in r for r in out)
+    return out
+
+
+def test_comparador_revisa_meta_y_bloques_vacios():
+    g = _grabacion("PARALELO")
+    d = json.loads(json.dumps(g))
+    d["meta"]["lado"] = "django"
+    d["meta"]["fuente"] = "CELULAR"
+    d["meses"]["2026-12"]["stats"] = {}
+    g2 = json.loads(json.dumps(g))
+    g2["meses"]["2026-12"]["stats"] = {}
+    lineas, sin, _ = comparar.informe(g2, d, comparar.leer_declaradas())
+    assert "PROBLEMA: meta.fuente distinta en los dos lados" in lineas
+    assert "PROBLEMA: Django: 2026-12 sin el bloque stats (o vacío)" in lineas
+    assert sin >= 3
+
+
+def test_con_datos_reales_exige_sal_propia(monkeypatch):
+    from django.core.management.base import CommandError
+    monkeypatch.delenv("RCE_CIFRAS_SAL", raising=False)
+    rce_cifras.exigir_sal("juego de cifras INVENTADO (paridad/rce/cifras)")
+    with pytest.raises(CommandError):
+        rce_cifras.exigir_sal("planilla del RCE")
+    monkeypatch.setenv("RCE_CIFRAS_SAL", "corta")
+    with pytest.raises(CommandError):
+        rce_cifras.exigir_sal("planilla del RCE")
+    monkeypatch.setenv("RCE_CIFRAS_SAL", "0123456789abcdef" * 2)
+    rce_cifras.exigir_sal("planilla del RCE")

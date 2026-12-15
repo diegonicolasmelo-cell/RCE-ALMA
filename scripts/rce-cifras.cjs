@@ -105,14 +105,32 @@ function esquemaRce() {
   return hojas;
 }
 
+// JSON.parse de Node puede citar un trozo del texto en su error: con datos reales, el mensaje no debe traer contenido.
+function leerJson(ruta) {
+  let texto;
+  try { texto = fs.readFileSync(ruta, "utf8"); } catch (e) { throw new Error("no se pudo leer " + path.basename(ruta)); }
+  try { return JSON.parse(texto); } catch (e) { throw new Error(path.basename(ruta) + " no es JSON válido"); }
+}
+
+const SAL_VALIDA = /^[0-9a-f]{32,}$/;
+/** Con datos que no son el juego inventado, la sal tiene que ser propia (como manage.py rce_cifras). */
+function exigirSal(origen) {
+  if (String(origen || "").includes("INVENTADO")) return;
+  if (!SAL_VALIDA.test(process.env.RCE_CIFRAS_SAL || "")) {
+    throw new Error("Esta exportación no es el juego inventado: hace falta RCE_CIFRAS_SAL (al menos 32 caracteres "
+      + "hexadecimales, la misma en los dos lados). No se hizo nada.");
+  }
+}
+
 function leerExportacion(carpeta) {
-  const man = JSON.parse(fs.readFileSync(path.join(carpeta, "manifiesto.json"), "utf8"));
+  const man = leerJson(path.join(carpeta, "manifiesto.json"));
+  exigirSal(man.origen);
   if (man.formato !== "rce-exportacion/1") throw new Error("la carpeta no es una exportación rce-exportacion/1");
   const esq = esquemaRce();
   const hojas = {};
   for (const nombre of Object.keys(man.hojas)) {
     if (HOJAS_IGNORADAS.has(nombre) || !esq[nombre] || /^MOVIL_/.test(nombre)) continue;
-    const doc = JSON.parse(fs.readFileSync(path.join(carpeta, man.hojas[nombre].archivo), "utf8"));
+    const doc = leerJson(path.join(carpeta, man.hojas[nombre].archivo));
     const valores = doc.valores || [];
     const nEnc = esq[nombre].filas_encabezado;
     const cab = (valores[nEnc === 1 ? 0 : 1] || []).map((c) => String(c === null || c === undefined ? "" : c));
@@ -135,7 +153,7 @@ function leerExportacion(carpeta) {
   }
   let propiedades = {};
   const fp = path.join(carpeta, "PROPIEDADES.json");
-  if (fs.existsSync(fp)) propiedades = JSON.parse(fs.readFileSync(fp, "utf8")).propiedades || {};
+  if (fs.existsSync(fp)) propiedades = leerJson(fp).propiedades || {};
   const datos = {};
   Object.keys(propiedades).forEach((k) => {
     if (PROP_EXACTAS.has(k) || PROP_PREFIJOS.some((p) => k.startsWith(p))) datos[k] = String(propiedades[k]);
@@ -255,10 +273,17 @@ function main() {
   if (pos.length !== 1 || !/^\d{4}-\d{2}$/.test(opt.desde || "") || !/^\d{4}-\d{2}$/.test(opt.hasta || "") || !opt.salida
     || (opt.fuente && !FUENTES.includes(opt.fuente))) { process.stdout.write(uso + "\n"); process.exit(2); }
   if (!fs.existsSync(O.SIM_PATH)) { process.stdout.write("No encuentro " + O.SIM_PATH + " (RCE_KINE_DIR).\n"); process.exit(2); }
-  const meses_ = correr(pos[0], opt.desde, opt.hasta, opt.fuente);
+  let meses_;
+  try { meses_ = correr(pos[0], opt.desde, opt.hasta, opt.fuente); } catch (e) {
+    // Sin la pila ni el mensaje de un error de Diego (podría traer datos): solo los mensajes propios de este script.
+    const propio = /^(Esta exportación|no se pudo leer|.* no es JSON válido|la carpeta no es|--desde|una función de Diego|salida con)/;
+    process.stdout.write("No se escribió la salida: " + (propio.test(e.message) ? e.message : (e.name || "Error")) + "\n");
+    process.exit(1);
+  }
   const doc = { formato: "rce-cifras/1",
     meta: { lado: "google", commitKine: O.commitKine(), desde: opt.desde, hasta: opt.hasta,
-      fuente: opt.fuente || "la de la exportación", sal: sal() === SAL_FIJA ? "fija" : "propia" },
+      fuente: opt.fuente || "la de la exportación", sal: sal() === SAL_FIJA ? "fija" : "propia",
+      selloSal: huella("__sal__", sal()) },
     meses: meses_ };
   fs.writeFileSync(opt.salida, JSON.stringify(ordenado(doc), null, 1) + "\n");
   const n = Object.values(meses_).reduce((a, b) => a + Object.keys(b).length, 0);

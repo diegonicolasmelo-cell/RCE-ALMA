@@ -511,7 +511,10 @@ function enmascarar(g) {
 let _commit = null;
 function commitKine() {
   if (_commit) return _commit;
-  try { _commit = execFileSync("git", ["-C", KINE, "rev-parse", "HEAD"], { encoding: "utf8" }).trim(); } catch (e) { _commit = "desconocido"; }
+  try { _commit = execFileSync("git", ["-C", KINE, "rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch (e) {
+    // Sin .git (código subido con `git archive` al servidor, rce-cifras.cjs): el commit va en KINE/COMMIT.
+    try { _commit = fs.readFileSync(path.join(KINE, "COMMIT"), "utf8").trim() || "desconocido"; } catch (e2) { _commit = "desconocido"; }
+  }
   return _commit;
 }
 

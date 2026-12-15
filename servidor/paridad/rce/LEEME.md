@@ -189,15 +189,17 @@ Regrabar (cambio de Diego): las tres `--fuente` con `--salida servidor/paridad/r
 y actualizar `COMMIT_DIEGO` en `test_cifras.py`. Una diferencia nueva NO se tapa en `cifras/diferencias.json`: solo
 entra ahí lo que ya está declarado como deliberado en `servidor/LEEME.md` (campo `leeme`).
 
-`rce_cifras` no toca ninguna base configurada: crea su propia carpeta temporal, apunta el alias `rce` (solo en ese
-proceso) a un SQLite nuevo ahí, comprueba antes de crear tablas que es ese archivo y que no existía (si no, aborta),
-corta con error cualquier consulta a otra base mientras corre, usa llaves de cifrado de un solo uso y borra la carpeta
-al terminar, también si falla. El `.env` del servidor no pisa variables ya puestas, y `DATABASE_RCE_URL` (MariaDB de
-producción) queda configurada pero nunca se conecta. Con la copia real (etapa B, solo con OK de Manuel), en el Mac o
-en el servidor, con una sal propia igual en los dos lados y todo fuera del repositorio:
+`rce_cifras` no toca ninguna base configurada: crea su propia carpeta temporal (prefijo fijo `rce-cifras-`), apunta
+el alias `rce` (solo en ese proceso) a un SQLite nuevo ahí y todos los demás alias al motor `dummy` (no sabe
+conectarse), comprueba antes de crear tablas que es ese archivo y que no existía (si no, aborta), usa llaves de cifrado
+de un solo uso y borra la carpeta al terminar, también si falla o le llega SIGTERM/SIGHUP/SIGINT. SIGKILL no se atrapa:
+los restos se buscan por el prefijo y se borran en el último paso del guion. El `.env` del servidor no pisa variables
+ya puestas, y `DATABASE_RCE_URL` (MariaDB de producción) queda configurada pero nunca se conecta.
 
-```bash
-export RCE_CIFRAS_SAL="$(openssl rand -hex 16)"   # la misma en los dos lados; no se guarda
-cd ~/kaptus-app && TMPDIR=~/kaptus-data/tmp ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_cifras \
-  ~/kaptus-data/tmp/<copia> --desde 2026-10 --hasta 2027-01 --fuente PARALELO --salida ~/kaptus-data/tmp/cifras-django.json
-```
+Con una exportación que no es el juego inventado, los dos lados se niegan si falta `RCE_CIFRAS_SAL` (al menos 32 hex,
+la misma en los dos): sin ella, las huellas `h:` se revertirían con la sal pública del repositorio. El comparador
+falla además si las `meta` no corresponden (rango, fuente, sal, commit de RCE-KINE) o si un mes o bloque viene vacío.
+
+**Con la copia real, los datos no salen del servidor:** los dos lados (Django y `node scripts/rce-cifras.cjs`) corren
+allá sobre la misma copia, en una sola sesión, y se trae al chat solo la tabla. Pasos exactos, portones y borrado:
+`servidor/despliegue/GUION.md`, «Comparar REM e indicadores con copia real (condición 6)». No hay variante en el Mac.

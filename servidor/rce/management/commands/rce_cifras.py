@@ -13,9 +13,20 @@ otra base (la de TENS o la clínica configurada en el .env) se corta con error: 
 bases del servidor. En el servidor el .env define DATABASE_RCE_URL (MariaDB de producción): el comando NO la usa,
 reemplaza el alias en memoria antes de abrir ninguna conexión (ver «Cifras mes a mes» en servidor/paridad/rce/LEEME.md).
 
-La salida trae solo números (`rce.cifras.salida`). Con datos reales va fuera del repositorio y se borra al terminar."""
+Limpieza: SIGTERM, SIGHUP y SIGINT (p. ej. un corte del SSH) se convierten en una salida normal, así el `finally` borra
+la carpeta. SIGKILL no se atrapa: por eso la carpeta lleva siempre el prefijo `rce-cifras-` y el guion
+(servidor/despliegue/GUION.md, «Comparar REM e indicadores con copia real») la busca y la borra al final.
+
+Sal: con una exportación que no es el juego inventado se niega si falta `RCE_CIFRAS_SAL` (al menos 32 hex), para que
+las huellas `h:` no se puedan revertir con la sal pública del repositorio.
+
+La salida trae solo números (`rce.cifras.salida`). Con datos reales se queda en el servidor y se borra al terminar."""
+import os
+import re
 import secrets
 import shutil
+import signal
+import sys
 import tempfile
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
@@ -29,6 +40,9 @@ from rce.cifras import FUENTES, calculo, salida
 from rce.enrutador import ALIAS
 from rce.traslado import carga
 from rce.traslado.lector import Exportacion
+
+
+PREFIJO = "rce-cifras-"   # fijo: el guion borra los restos de un SIGKILL por este nombre
 
 
 class Guardia(CommandError):
@@ -49,24 +63,23 @@ def _soltar(alias: str) -> None:
 
 @contextmanager
 def base_temporal(archivo: Path):
-    """El alias `rce` apunta, solo en este proceso y mientras dure el bloque, a un SQLite nuevo en `archivo`."""
+    """Solo en este proceso y mientras dure el bloque: el alias `rce` apunta a un SQLite nuevo en `archivo` y todos los
+    demás alias (la base de TENS y la que fuera) al motor `dummy`, que no sabe conectarse: por construcción, nada de
+    esta corrida abre una conexión a las bases del servidor."""
     from kaptus.settings import _base_de_datos
 
-    anterior = connections.settings.get(ALIAS)
-    _soltar(ALIAS)
-    bases = dict(connections.settings)
+    anteriores = dict(connections.settings)
+    for alias in list(anteriores):
+        _soltar(alias)
+    bases = {alias: {"ENGINE": "django.db.backends.dummy"} for alias in anteriores if alias != ALIAS}
     bases[ALIAS] = _base_de_datos("sqlite:///" + str(archivo))
     connections.settings = connections.configure_settings(bases)
     try:
         yield
     finally:
-        _soltar(ALIAS)
-        bases = dict(connections.settings)
-        if anterior is None:
-            bases.pop(ALIAS, None)
-        else:
-            bases[ALIAS] = anterior
-        connections.settings = connections.configure_settings(bases)
+        for alias in list(connections.settings):
+            _soltar(alias)
+        connections.settings = connections.configure_settings(anteriores)
 
 
 def guardia(archivo: Path, carpeta: Path) -> None:
@@ -92,8 +105,34 @@ def _sin_otras_bases():
     return pila
 
 
+SAL_VALIDA = re.compile(r"^[0-9a-f]{32,}$")
+
+
+def exigir_sal(origen: str) -> None:
+    """Con datos que no son el juego inventado, la sal tiene que ser propia (RCE_CIFRAS_SAL, al menos 32 hex)."""
+    if "INVENTADO" in (origen or ""):
+        return
+    if not SAL_VALIDA.match(os.environ.get("RCE_CIFRAS_SAL", "")):
+        raise CommandError("Esta exportación no es el juego inventado: hace falta RCE_CIFRAS_SAL (al menos 32 caracteres "
+                           "hexadecimales, la misma en los dos lados). No se hizo nada.")
+
+
+@contextmanager
+def senales_a_salida():
+    """SIGTERM/SIGHUP/SIGINT → SystemExit, para que corran los `finally` (borrar la carpeta temporal)."""
+    def salir(numero, _marco):
+        sys.exit(128 + numero)
+    previas = {}
+    for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        previas[s] = signal.signal(s, salir)
+    try:
+        yield
+    finally:
+        for s, h in previas.items():
+            signal.signal(s, h)
+
+
 def _mes(valor: str) -> str:
-    import re
     if not re.match(r"^\d{4}-(0[1-9]|1[0-2])$", valor or ""):
         raise CommandError("Mes inválido: usa AAAA-MM.")
     return valor
@@ -112,9 +151,16 @@ class Command(BaseCommand):
                             help="Hoja de la exportación que el esquema no conoce y no se carga (como rce_trasladar).")
 
     def handle(self, *args, carpeta, desde, hasta, fuente, archivo_salida, ignorar, **opciones):
+        if desde > hasta:
+            raise CommandError("--desde es posterior a --hasta. No se hizo nada.")
         exportacion = Exportacion(carpeta)
+        exigir_sal(exportacion.origen)
         destino = Path(archivo_salida).resolve()
-        temporal = Path(tempfile.mkdtemp(prefix="rce-cifras-"))
+        with senales_a_salida():
+            self._correr(exportacion, desde, hasta, fuente, ignorar, destino)
+
+    def _correr(self, exportacion, desde, hasta, fuente, ignorar, destino):
+        temporal = Path(tempfile.mkdtemp(prefix=PREFIJO))
         archivo = temporal / "rce.sqlite3"
         llaves = override_settings(RCE_LLAVE_IDENTIDAD=secrets.token_hex(32), RCE_LLAVE_HUELLA_RUT=secrets.token_hex(32))
         try:

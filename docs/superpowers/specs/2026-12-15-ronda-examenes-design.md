@@ -18,21 +18,17 @@ sesión venza por inactividad.
 - **O1** Revisar los exámenes de todas las camas ocupadas en una sola sesión de cobas.
 - **O2** Que pasar de una cama a la siguiente cueste un clic o una tecla.
 - **O3** Que un informe pegado en la cama equivocada no se guarde.
-- **O4** Que los valores numéricos queden guardados (Manuel, 15-dic-2026), en dos grupos:
-  - **los 18 de la atención clínica**, que son los que ven y usan los kinesiólogos;
-  - **los demás exámenes de un catálogo**, guardados para estudios y sin mostrarse en la atención.
-  El texto del informe y la identidad no se guardan.
+- **O4** Que los **18 valores numéricos de la atención clínica** queden guardados, para el seguimiento del paciente
+  (Manuel, 15-dic-2026). El texto del informe y la identidad no se guardan.
 
 **No-objetivos**
 - **NO1** Kaptus no guarda la clave de cobas, no ingresa solo y no mantiene viva la sesión.
 - **NO2** No va en el celular: cobas solo responde dentro de la red del hospital.
 - **NO3** No incluye el aviso de valores de riesgo (Hb < 7, K⁺ alterado…) pedido por Álvaro el 19-nov; queda para una
   segunda versión.
-- **NO4** No toca la tabla de laboratorio que ya existe (ver §3): los 18 valores siguen ahí, igual que hoy. Los
-  exámenes extra van a **una tabla nueva** (R7c).
-- **NO7** No se captura nada que no esté en el catálogo: ni números sueltos ni texto libre del informe.
-- **NO6** No incluye la exportación para estudios. Los datos quedan listos para ella: una fila por toma, con código
-  de paciente, fecha y hora, sin RUT ni nombre.
+- **NO4** No agrega tablas ni columnas: guarda en la tabla de laboratorio que ya existe (ver §3).
+- **NO6** No incluye nada de investigación: ni exámenes extra, ni catálogo, ni salida de datos para estudios.
+  Manuel lo dejó para después (15-dic-2026); lo conversado quedó anotado en §9.
 - **NO5** No resuelve el examen urgente a mitad de turno: ese sigue pidiendo entrar a cobas.
 
 **Sería un fracaso, aunque funcione**
@@ -80,7 +76,6 @@ Ronda de exámenes · turno día                      2 de 12 listas
  ▶ Cama 3 · R.S.    RUT copiado: pégalo en cobas
       [ Pega aquí el informe ]
       pH 7,38 · PaCO2 41 · PaO2 88 · Lactato 1,2 · Hb 9,1 · K 4,0
-      + 6 valores más, guardados para estudios
       [Guardar y siguiente]  [Sin exámenes nuevos]  [Saltar]
  ○ Cama 4 · L.T.
 ```
@@ -108,42 +103,22 @@ Ronda de exámenes · turno día                      2 de 12 listas
 - **R7** Los 18 valores de la atención clínica se guardan con `GSA_PEGAR`, en la tabla de laboratorio del servidor.
   No se usa la escala GSA del celular, que pierde Hto y Na. El lector se amplía a plaquetas, INR y glicemia para
   cubrir los 18. Son los únicos que se muestran en la ronda, la tarjeta y la hoja.
-- **R7c** Los exámenes extra salen de un **catálogo**: una lista con el nombre del examen, cómo aparece escrito en
-  cobas, su unidad y un rango de valores creíbles. El lector guarda solo lo que calza con el catálogo; lo demás del
-  texto se bota. Así un número que no es examen (RUT, edad, número de ficha o de orden, teléfono, rango de
-  referencia) nunca queda guardado. Agregar un examen es agregar una línea al catálogo, sin cambiar la base.
-  - Se guardan en una tabla nueva, **una fila por examen y por toma**: código de paciente, toma, fecha, hora, código
-    del examen, valor y unidad. Sin RUT, sin nombre y sin texto libre.
-  - Un valor fuera del rango creíble no se guarda y se avisa: lo más probable es que se leyó la columna equivocada.
-  - En la ronda solo se muestra cuántos se guardaron («+ 6 valores más»), no los valores.
 - **R7b** Cada toma se guarda con la **fecha y la hora del informe**, no con las del momento en que se pegó: sin eso
-  el seguimiento y los estudios quedarían con tiempos falsos. El lector se amplía para leer la fecha. Vale la regla
+  el seguimiento quedaría con tiempos falsos. El lector se amplía para leer la fecha. Vale la regla
   del 14-dic-2026: una toma fuera del rango de hospitalización se rechaza en el servidor.
 - **R8** Una cama queda «lista» si tiene una toma guardada hoy (`GET_GSA_DIA`, una llamada para todas las camas) o
   se marcó «Sin exámenes nuevos». Esa marca vive solo en ese PC y dura el turno.
 - **R9** La ronda se puede dejar y retomar. Al salir o terminar se vacía el portapapeles (mejor esfuerzo: el
   navegador puede no permitirlo).
 
-De Manuel (15-dic-2026): los valores numéricos sí se guardan; para la atención clínica bastan los 18; hay más que
-se pueden guardar para estudios. De Claude, para que Manuel las corrija: R4 (texto sin RUT bloquea; cama sin RUT
-confirma a mano), R7b, R7c (catálogo, tabla nueva de una fila por examen, rango creíble), R8 y R9.
+De Manuel (15-dic-2026): los valores numéricos sí se guardan; para la atención clínica bastan los 18; lo de
+investigación se ve después. De Claude, para que Manuel las corrija: R4 (texto sin RUT bloquea; cama sin RUT
+confirma a mano), R7b, R8 y R9.
 
 **Pendientes (decide Manuel)**
 - **P1 · Gas venoso.** El lector lo detecta y hoy solo avisa; la tabla no tiene dónde marcarlo. Guardado sin marca,
-  un estudio mezclaría PaO2 y PaFi venosas con arteriales. *Propuesta: agregar una columna «tipo de muestra» y no
+  el seguimiento mezclaría PaO2 y PaFi venosas con arteriales. *Propuesta: agregar una columna «tipo de muestra» y no
   calcular PaFi en un gas venoso. Mientras no se decida, la ronda no guarda gases venosos.*
-- **P2 · Qué exámenes entran al catálogo.** Manuel no los precisó. La lista se arma con la prueba V1: se anotan los
-  nombres y las unidades tal como salen en cobas (solo los rótulos, ningún dato de paciente) y Manuel marca cuáles
-  entran. *Mientras tanto: el catálogo parte vacío y la ronda guarda solo los 18.*
-**Resuelto por Manuel (15-dic-2026) · datos para estudios**
-- Para usar los datos en un estudio hay que pedir una dispensa al comité de ética del hospital, y la pide **cada
-  investigador**. Kaptus provee los datos ordenados de la estadía de los pacientes: «algo cercano a REDCap».
-- Por eso el catálogo lo define la unidad y puede ser amplio: el fin es el registro ordenado de la estadía, no una
-  pregunta de estudio en particular.
-- Lo que esto le deja a la plataforma (propuesta de Claude, para el diseño de la exportación, que no es parte de
-  este documento): quien entrega los datos responde por a quién se los entrega. Una salida para estudios debería
-  pedir el documento del comité, ir sin RUT ni nombre y con un código propio del estudio, y quedar anotada (quién,
-  qué y con qué aprobación).
 
 ## 7 · Antes de programar
 
@@ -161,7 +136,21 @@ confirma a mano), R7b, R7c (catálogo, tabla nueva de una fila por examen, rango
 - Dónde entra la vista en el menú de la estación y sus atajos de teclado.
 - Si el lector se comparte entre celular y PC o se extrae a un componente común.
 - Las pruebas: los cuatro casos de R4, la regla de R6, que los 18 valores lleguen a la tabla (R7), que la fecha y la
-  hora sean las del informe (R7b), que un número fuera del catálogo (RUT, edad, ficha, rango de referencia) nunca se
-  guarde (R7c), y que ni el texto ni el RUT lleguen a una llamada al servidor.
-- El orden de entrega: la ronda con los 18 valores no necesita cambiar la base; el catálogo y su tabla nueva sí
-  (una migración, con ensayo sobre copia antes de producción). Pueden salir en dos PR.
+  hora sean las del informe (R7b), y que ni el texto ni el RUT lleguen a una llamada al servidor.
+
+## 9 · Aplazado: datos para investigación
+
+Manuel, 15-dic-2026: «lo de investigación lo veremos después». Nada de esta sección se programa con la ronda. Queda
+anotado lo conversado ese día, para no partir de cero:
+
+- **De Manuel.** Hay más exámenes que se podrían guardar para estudios, además de los 18 (no precisó cuáles). Para
+  usar datos en un estudio, la dispensa del comité de ética del hospital la pide cada investigador; Kaptus provee los
+  datos ordenados de la estadía de los pacientes, «algo cercano a REDCap».
+- **Propuesta de Claude, sin aprobar.**
+  - Los exámenes extra saldrían de un catálogo (nombre, cómo aparece en cobas, unidad y rango creíble): el lector
+    guarda solo lo que calza, para que un número que no es examen (RUT, edad, ficha, rango de referencia) nunca
+    quede guardado. Agregar un examen sería agregar una línea.
+  - Irían a una tabla nueva, una fila por examen y por toma, sin RUT, nombre ni texto libre. Eso sí cambia la base.
+  - La salida de datos para estudios pediría el documento del comité, iría sin identidad y con un código propio del
+    estudio, y quedaría anotada (quién, qué y con qué aprobación).
+- **Costo de aplazarlo.** Mientras no exista, los exámenes fuera de los 18 no se guardan: el texto pegado se descarta.

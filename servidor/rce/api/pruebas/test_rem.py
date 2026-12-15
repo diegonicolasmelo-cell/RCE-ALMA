@@ -24,12 +24,12 @@ def coord(db):
     from django.contrib.auth import get_user_model
 
     from coordinacion.cuentas import permiso_administrar
-    from rce.api.pruebas.test_despachador import AHORA
+    from rce.api.pruebas.test_despachador import AHORA, KINE
     from rce.logica import coordinacion
     u = get_user_model().objects.create_user(username="mcc@inventado.test", email="mcc@inventado.test",
                                              password="clave-inventada-coord")
     u.user_permissions.add(permiso_administrar())
-    return coordinacion.abrir_sesion(u, "MCC", AHORA)
+    return coordinacion.abrir_sesion(u, "MCC", AHORA, KINE)
 
 
 @pytest.fixture
@@ -468,10 +468,10 @@ def test_coord_token_vencido_no_genera(pedir, sesion, unidad, coord):
 
 
 @con_bases
-def test_sesion_de_coordinacion_de_otra_persona_sirve_como_en_diego(pedir, sesion, unidad, coord):
-    """Como Diego (coordExigirSesion no mira quién pide): la sesión de coordinación no se liga al kine de la sesión de
-    persona. La fila de AUDIT_LOG y el registro de acceso quedan a nombre del kine que pidió, no de quien abrió la
-    sesión de coordinación (MCC). Si algún día se liga, esta prueba tiene que cambiar a propósito."""
+def test_la_cuenta_de_coordinacion_puede_ser_de_otra_que_la_persona_que_pide(pedir, sesion, unidad, coord):
+    """La cuenta (MCC) y la persona de la pantalla (KINE) pueden ser distintas: lo que se exige es que pida la persona que
+    abrió la sesión (`test_coordinacion_persona.py`; en Diego sirve a cualquiera). La fila de AUDIT_LOG y el registro de
+    acceso quedan a nombre del kine que pidió."""
     from coordinacion.models import SesionRce
     assert SesionRce.objects.get().usuario.email != KINE
     r = pedir("GENERAR_REM", {"anio": "2026", "mes": "11", "coordToken": coord}, token=sesion)

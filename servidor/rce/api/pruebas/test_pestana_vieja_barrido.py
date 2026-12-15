@@ -152,10 +152,10 @@ def escenario(request, db, sesion, pedir, monkeypatch):
     # La coordinación sin pasar por la clave (no es lo que se prueba).
     real = coordinacion.exigir_sesion
 
-    def exigir(token, ahora, permitir_temporal=False):
+    def exigir(token, ahora, persona, permitir_temporal=False):
         if token == COORD:
             return {"ok": True, "firma": "COORD-INV"}
-        return real(token, ahora, permitir_temporal)
+        return real(token, ahora, persona, permitir_temporal)
 
     for modulo in (coordinacion, coordinacion_edicion, coordinacion_movil):
         monkeypatch.setattr(modulo, "exigir_sesion", exigir, raising=False)

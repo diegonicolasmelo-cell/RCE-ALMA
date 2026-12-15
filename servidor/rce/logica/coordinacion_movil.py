@@ -91,9 +91,9 @@ def _natural(t: str) -> list:
     return [(0, int(p), "") if p.isdigit() else (1, 0, p.lower()) for p in _TROZOS.split(t) if p != ""]
 
 
-def duplicados(datos: dict, ahora: datetime, entregados: list) -> dict:
+def duplicados(datos: dict, ahora: datetime, entregados: list, quien: str = "") -> dict:
     """coordMovilDuplicados: pacientes con más de un episodio ACTIVO en el celular (mismo vínculo, o la misma cama)."""
-    g = exigir_sesion(datos.get("token"), ahora)
+    g = exigir_sesion(datos.get("token"), ahora, quien)
     if not g["ok"]:
         return g
     activos = [e for e in episodios_con_json() if e["j"].get("activo") is not False]
@@ -213,7 +213,7 @@ def _mover(origen: str, destino: str, confirmar: bool, resumen: dict, ahora: dat
 def unir(datos: dict, ahora: datetime, quien: str = "") -> dict:
     """coordMovilUnir: simulacro (sin `confirmar: true`) o unión, bajo el candado `movil` y en una transacción."""
     from movil import auditoria as movil_auditoria
-    g = exigir_sesion(datos.get("token"), ahora)
+    g = exigir_sesion(datos.get("token"), ahora, quien)
     if not g["ok"]:
         return g
     origen, destino = s(datos.get("origen")), s(datos.get("destino"))

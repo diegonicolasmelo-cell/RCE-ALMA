@@ -809,7 +809,7 @@ minutos adelante (allá, una hora, y queda en «ahora»); el turno de la evoluci
 de una marca `TURNO_INGRESO` en la cama) y sirve también en un egresado; ULT_COOP y ULT_PS se respaldan en cada lectura (allá,
 al guardar); en una cama sin fecha de ingreso con mediciones previas, el ingreso queda vacío (allá se fija en este turno y lo
 previo deja de verse); y en una cama antigua sin hora de ingreso, si la hora del guardado dejaría afuera lo propio, la hora queda vacía.
-La pantalla congelada en 0b22283 no manda el cambio de SOLO la hora ni muestra `avisoIngreso`: hace falta la de la 7.32.
+La pantalla congelada es la de la 7.32 (691eb09): manda el cambio de SOLO la hora y muestra `fueraDeRango` y `avisoIngreso`.
 
 ### RUT obligatorio (diferencia 41)
 
@@ -1154,6 +1154,8 @@ todas las acciones que escriben y exige el PATIENT_ID de cada fila que tocaron) 
   sesión y da la identidad real con sesión (escenario 2a/02_modo_prueba).
 - GET_DOCUMENTOS: NO_ENCONTRADO con mensaje claro (escenario 2a/08_documentos).
 - La baja de un kinesiólogo rige al instante (Apps Script: hasta 5 minutos por el caché de la firma).
+- La sesión de Coordinación vale solo para la persona que la abrió; en Diego, `coordExigirSesion` no mira quién pide. Con
+  otra persona, la respuesta es la de una sesión vencida («Pantalla 691eb09»; migración `coordinacion/0004`).
 - Excepciones sin el mensaje; registro de accesos en GET_BOOT; acciones pendientes con su familia.
 
 ### Comportamientos de Diego portados tal cual (bloque 2a, para que él decida)
@@ -1183,7 +1185,8 @@ Decisiones tomadas sin preguntar (2b):
    de la cuenta (fila ACTIVA); sin firma, «Usuario o clave incorrectos.». Un código errado cuenta como fallo y se
    audita `COORD_INTENTO_FALLIDO` («código del segundo factor incorrecto»). No hay `coord1/2/3` fijos.
 2. **Sesión e intentos fuera de Propiedades:** `coordinacion.SesionRce` (solo la huella sha256 del token, vence a
-   los 30 min sin uso y cada uso la renueva; cae si la cuenta se desactiva o pierde el permiso) y
+   los 30 min sin uso y cada uso la renueva; cae si la cuenta se desactiva o pierde el permiso; desde la pantalla 7.32 vale
+   solo para la persona que la abrió, ver «Pantalla 691eb09») y
    los intentos (ver «Revisión de seguridad del PR #46»; `coordinacion.FallosCoordRce.temporal` es
    `coord_temp_*`). Los fallos del RCE no suman al límite de `/coordinacion/` (claves `c:…`) ni al revés.
 3. COORD_CAMBIAR_CLAVE exige además las reglas de contraseña de Django (12 caracteres, no común ni solo números):
@@ -2103,21 +2106,22 @@ la paridad `paridad/rce/2i-2/` (3 escenarios, 15 pasos).
 
 ## Pantalla del RCE servida por Django (bloque 4a de la etapa 4)
 
-`GET /rce/` sirve el `index.html` **plano** de Diego (commit `0b22283`, versión 7.31, `v2/index.html`, sin «cohete»;
-hasta el PR D1 era `499358a`) con un adaptador inyectado justo antes del último `</body>`. El archivo de Diego no se
+`GET /rce/` sirve el `index.html` **plano** de Diego (commit `691eb09`, versión 7.32, `v2/index.html`, sin «cohete»;
+antes `0b22283` y, hasta el PR D1, `499358a`) con un adaptador inyectado justo antes del último `</body>`. El archivo de Diego no se
 versiona aquí ni se edita: lo traen `manage.py rce_pantalla_traer [--desde <repo de Diego>]` (desarrollo;
-`git show 0b22283:v2/index.html` del repo de `--desde`, o de `RCE_KINE_DIR`, o de `~/Developer/RCE-KINE`) o
+`git show 691eb09:v2/index.html` del repo de `--desde`, o de `RCE_KINE_DIR`, o de `~/Developer/RCE-KINE`) o
 `RCE_KINE_DIR=… bash servidor/despliegue/empaquetar.sh <commit>` (despliegue). Se sirve solo si su sha256 es el de
-`rce/pantalla/diego/HUELLA` (`db3ac489…9c73`); si falta o no calza, responde 503. Para actualizar la pantalla se
+`rce/pantalla/diego/HUELLA` (`8597495c…edf9`); si falta o no calza, responde 503. Para actualizar la pantalla se
 cambia HUELLA a la versión nueva y se vuelve a traer.
 
 **Adaptador** (`rce/pantalla/adaptador.js`):
-- reemplaza `api()` (`index.html:5766`, google.script.run) por `fetch('/rce/api')` con el mismo sobre
+- reemplaza `api()` (`index.html:5816`, google.script.run) por `fetch('/rce/api')` con el mismo sobre
   `{accion, datos, token}` → `{ok, data|error, codigo}`;
-- el arranque de Diego (`window.onload`, `index.html:22038`) espera a que haya sesión;
-- `mostrarLogin` (`index.html:22118`) abre el ingreso propio;
-- envuelve `abrirPanel` (`index.html:7054`), `escalaDesdeTarjeta` y `medirDesdeTarjeta` para recordar el paciente
-  que la pantalla tiene a la vista.
+- el arranque de Diego (`window.onload`, `index.html:22526`) espera a que haya sesión;
+- `mostrarLogin` (`index.html:22606`) abre el ingreso propio;
+- envuelve `abrirPanel` (`index.html:7121`), `escalaDesdeTarjeta` y `medirDesdeTarjeta` para recordar el paciente
+  que la pantalla tiene a la vista;
+- pide el código del segundo factor para entrar a Coordinación (ver «Pantalla 691eb09»).
 
 **Ingreso** (diseño 6.5):
 - Correo + PIN en `POST /rce/ingreso`. Usa el PIN, el bloqueo a los 5 fallos y el límite de intentos del celular
@@ -2147,7 +2151,54 @@ cambia HUELLA a la versión nueva y se vuelve a traer.
 - No usa `eval` ni `new Function`, así que no hace falta `'unsafe-eval'`.
 - El login de Google (GIS) queda bloqueado; en esta versión `LOGIN_UI_ACTIVO=false`.
 
-### Pantalla 0b22283 (PR D1)
+### Pantalla 691eb09 (Diego 7.32)
+
+La pantalla congelada pasó de 0b22283 a 691eb09 (7.32, publicada en Google el 14-dic-2026), sha256 `8597495c…edf9`. El
+commit completo está en HUELLA; el repo de `--desde` tiene que tenerlo. En un computador sin `.env`, el comando pide
+`DEBUG=true` delante.
+- **Qué cambia en la pantalla:** muestra `avisoIngreso` al guardar la evolución; en Coordinación, cambiar SOLO la hora de
+  ingreso ya es una corrección; y avisa `fueraDeRango`. Django ya respondía esos campos con esos nombres (PR #139): los fija
+  `test_lo_que_lee_la_pantalla_7_32` y los recorre `e2e/rce-pantalla-escrituras.cjs` con las funciones de Diego.
+- **Adaptador:** las funciones que envuelve siguen con la misma firma (`__rceSinEnvolver` vacío).
+- **Código del segundo factor (cierra lo abierto en el PR D1).** `_coordEntrarCon` de Diego manda solo `{usuario, clave}` y
+  COORD_ENTRAR exige además `codigo` (TOTP). El adaptador agrega el campo «Código de 6 dígitos» en las dos puertas, la
+  pestaña 🔐 y la llave 🔒 del ➕, y lo suma a esa única petición. Sin 6 dígitos no sale nada, así no se gasta uno de los 3
+  intentos. El campo se borra al mandarlo; el código no se guarda ni se registra. Si esa petición encuentra la sesión de la
+  pantalla cerrada (15 minutos sin uso, u otra persona en otra pestaña), COORD_ENTRAR no se repite tras el PIN, a diferencia
+  de las demás acciones: se borra también la clave y se piden de nuevo las dos cosas. Con una entrada en curso, otra no sale y
+  se avisa, sin trabar el botón de la llave. Si el servidor rechaza, se ve su mensaje
+  («Usuario o clave incorrectos.», el mismo para la clave y el código). La validación del servidor no cambió.
+  El «usuario» es el de la cuenta de coordinación de Django (su correo), aunque el campo de Diego sugiera «coord1, coord2…».
+- **Al cambiar la persona del equipo se cierra Coordinación.** Diego guarda el token en `localStorage` para que sobreviva a
+  un F5. En un PC compartido, quien entrara después lo heredaría y corregiría con la firma de otra persona. Ahora «Cambiar de
+  persona» manda COORD_SALIR (también si la abrió otra pestaña) y lo borra; y todo ingreso con PIN que no sea la misma persona
+  retomando su pestaña también lo borra. El F5 con la sesión viva lo conserva. Eso no basta: una pestaña vieja devuelve su
+  token al `localStorage` con una sola tecla, y tras un cierre por inactividad nadie manda COORD_SALIR. Por eso lo exige el
+  servidor.
+- **La sesión de Coordinación es de la persona que la abrió (diferencia deliberada; en Diego el token sirve a cualquiera).**
+  `SesionRce.persona` (migración `coordinacion/0004`) guarda el correo de la sesión de la pantalla que hizo COORD_ENTRAR.
+  `coordinacion.sesion` es el único lugar que mira el token y exige la persona: para otra, o sin dueña (las abiertas antes de la
+  0004), responde como vencida («Tu sesión de coordinación expiró…») y no escribe ni la renueva. Cubre todas las COORD_* que
+  piden sesión, COORD_AVISO, las plantillas de la unidad, GENERAR_REM y los anexos del ➕. La misma persona la conserva tras un
+  F5 o el PIN. Ante ese «expiró», el adaptador olvida el token y vuelve a pedir clave y código; el toast agrega «No se guardó
+  nada». Solo si el token es el que la pestaña tiene: una respuesta atrasada de otro token no cierra la sesión vigente. El
+  correo se compara sin mayúsculas ni espacios en los dos lados (`_persona`). Pruebas:
+  `rce/api/pruebas/test_coordinacion_persona.py` y `e2e/rce-pantalla-escrituras.cjs` (esta no corre en GitHub: necesita la
+  copia de Diego).
+- **El anexo del ➕ no se pierde si Coordinación vence o se cierra (N1 de la 2ª revisión de la 7.32).** Un anexo de un turno
+  pasado pide la sesión de Coordinación. Si vence mientras se escribe, o «Cambiar de persona» en otra pestaña la cierra, la
+  llave de Diego tapa el formulario; al volver a entrar mostraba la lista, y el primer toque en un tipo borraba lo escrito.
+  Ahora el adaptador recuerda que el formulario estaba abierto: mientras pide clave y código avisa en rojo que el evento NO se
+  guardó, y al entrar devuelve el formulario con lo escrito y el aviso «todavía NO se guardó». Nunca se reenvía solo: guarda
+  la persona con 💾 Guardar, y queda con la firma de su sesión. Si en el equipo entra otra persona, la página se recarga y lo
+  escrito no sale. Cerrar el ➕, «← Volver» o elegir otro tipo lo descartan. El index.html de Diego no se tocó: el adaptador
+  envuelve `_evLlaveRefrescar`, `evCerrar`, `evVolver` y `evTipo`.
+  La e2e fija la hora en 2026-12-14 12:00 y la cookie vence con el fin de turno de esa hora: después de las 20:00 (hora real)
+  se corre con `E2E_HORA=2026-12-14T23:00:00-03:00`.
+- **Acciones:** de las 85 que la pantalla llama, Django tiene todas menos `GET_ULT_CULTIVOS`, que tampoco existe en el
+  `api.gs` de Diego.
+
+### Pantalla 0b22283 (PR D1), reemplazada por 691eb09
 
 La pantalla congelada pasó de 499358a a 0b22283 (Diego 7.31). La HUELLA es `0b22283…` con sha256 `db3ac489…9c73`.
 Para traerla: `manage.py rce_pantalla_traer --desde <repo de Diego con ese commit>` (o `RCE_KINE_DIR`).
@@ -2162,15 +2213,9 @@ Para traerla: `manage.py rce_pantalla_traer --desde <repo de Diego con ese commi
   la pestaña vieja) y el caso (c) de `e2e/rce-pantalla-escrituras.cjs`.
 - **ANULAR_EVENTO y GENERAR_REM ya funcionan desde la pantalla.** No hubo que tocar el adaptador: `anularEvento` manda
   el `motivo` de la lista y `generarREMui` manda `coordToken: COORD_TK`.
-- **Acciones que la pantalla 0b22283 llama y Django no tiene:**
-  - las 7 COORD_* del modo edición y de los duplicados del celular (`COORD_ANULADOS`, `COORD_ANULAR_CONTROL`,
-    `COORD_ANULAR_GSA`, `COORD_CORREGIR_VALOR`, `COORD_RESTAURAR_EVENTO`, `COORD_MOVIL_DUPLICADOS`,
-    `COORD_MOVIL_UNIR`), que se portan en el PR C;
-  - `GET_ULT_CULTIVOS`, que ya faltaba con 499358a.
-- **Abierto (no es de este PR): COORD_ENTRAR desde la pantalla.** `_coordEntrarCon` manda solo
-  `{usuario, clave}`, y Django exige además `codigo` (el TOTP del segundo factor). Sin eso, la pestaña 🔐 no abre
-  sesión de coordinación, y GENERAR_REM, las COORD_* y el modo edición quedan sin token desde la pantalla servida.
-  Falta que el adaptador pida el código. El e2e abre la sesión con `api('COORD_ENTRAR', {…, codigo})`.
+- **Lo que faltaba entonces y ya está:** las 7 COORD_* del modo edición y de los duplicados del celular (`COORD_ANULADOS`,
+  `COORD_ANULAR_CONTROL`, `COORD_ANULAR_GSA`, `COORD_CORREGIR_VALOR`, `COORD_RESTAURAR_EVENTO`, `COORD_MOVIL_DUPLICADOS`,
+  `COORD_MOVIL_UNIR`) se portaron en el PR #76; y el código del segundo factor, en «Pantalla 691eb09».
 
 ### Variables nuevas
 

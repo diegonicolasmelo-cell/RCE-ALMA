@@ -1,5 +1,5 @@
 {
-  "oraculo": {"repo":"RCE-KINE","commit":"0b2228307c32ce6fdcab704e7c22e72f74394005"},
+  "oraculo": {"repo":"RCE-KINE","commit":"691eb099c56b14a1cfdeb45fed1deb4f9d9881b4"},
   "familia": "2i-2",
   "escenario": "03_auditoria",
   "reloj": {"fecha":"2026-12-10","hora":"12:00"},
@@ -17,7 +17,7 @@
           "camasRevisadas": 9,
           "camasConHallazgos": 7,
           "cortes": {"evalDias":7,"pveTurnos":2},
-          "resumen": {"huecos":6,"transicion":5,"evaluacion":2,"pve":1,"clones":1,"texto":2},
+          "resumen": {"huecos":6,"transicion":5,"evaluacion":0,"pve":1,"clones":1,"texto":2},
           "filas": [
             {
               "cama": "1",
@@ -78,8 +78,6 @@
               "nombre": "Paciente Inventado Cinco",
               "cod": "",
               "hallazgos": [
-                {"tipo":"evaluacion","sev":"ambar","texto":"Cooperador sin MRC-SS del episodio"},
-                {"tipo":"evaluacion","sev":"ambar","texto":"FSS-ICU hace 9 días (corte 7)"},
                 {"tipo":"pve","sev":"ambar","texto":"Candidato a PVE hace 3 turnos sin PVE registrada"},
                 {
                   "tipo": "clones",
@@ -131,7 +129,7 @@
           "camasRevisadas": 9,
           "camasConHallazgos": 9,
           "cortes": {"evalDias":5,"pveTurnos":4},
-          "resumen": {"huecos":11,"transicion":5,"evaluacion":2,"pve":0,"clones":1,"texto":2},
+          "resumen": {"huecos":11,"transicion":5,"evaluacion":0,"pve":0,"clones":1,"texto":2},
           "filas": [
             {
               "cama": "1",
@@ -195,8 +193,6 @@
               "cod": "",
               "hallazgos": [
                 {"tipo":"huecos","sev":"ambar","texto":"Última evolución hace 1 día(s) (2026-12-10)"},
-                {"tipo":"evaluacion","sev":"ambar","texto":"Cooperador sin MRC-SS del episodio"},
-                {"tipo":"evaluacion","sev":"ambar","texto":"FSS-ICU hace 10 días (corte 5)"},
                 {
                   "tipo": "clones",
                   "sev": "ambar",

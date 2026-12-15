@@ -1,5 +1,5 @@
 {
-  "oraculo": {"repo":"RCE-KINE","commit":"0b2228307c32ce6fdcab704e7c22e72f74394005"},
+  "oraculo": {"repo":"RCE-KINE","commit":"691eb099c56b14a1cfdeb45fed1deb4f9d9881b4"},
   "familia": "2i",
   "escenario": "05_guardia_ktm_variantes",
   "reloj": {"fecha":"2026-12-10","hora":"12:00"},

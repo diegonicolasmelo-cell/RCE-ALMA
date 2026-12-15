@@ -5,12 +5,31 @@ import pytest
 
 from rce.api.pruebas import paridad
 from rce.enrutador import ALIAS
-from rce.logica import rango
 
 con_bases = pytest.mark.django_db(databases=["default", ALIAS])
 
-# (familia, escenario) → motivo. Vacío: la familia 2a está entera en paridad.
-PENDIENTES: dict = {}
+# (familia, escenario) → motivo. Las grabaciones son de la 7.32 de Diego (691eb09, 15-dic-2026); lo que sigue es lo que
+# Django todavía hace distinto y nadie decidió como diferencia deliberada (lo decide Manuel; ver el PR de la regrabación).
+_AVISO_INGRESO = ("GUARDAR_EVOLUCION: Diego responde siempre `avisoIngreso` (\"\" si no hay aviso); Django omite la clave "
+                  "cuando no hay aviso (rce/logica/evolucion_escritura.py). Solo la forma de la respuesta.")
+PENDIENTES: dict = {
+    ("2b", "03_ficha_corregir"): "COORD_CORREGIR: Diego responde siempre `fueraDeRango` (0 si no sale ninguna medición); "
+                                 "Django omite la clave cuando es 0 (rce/logica/coordinacion.py). Solo la forma de la respuesta.",
+    ("2d", "2_01_minimo"): _AVISO_INGRESO,
+    ("2d", "2_02_vm_texto"): _AVISO_INGRESO,
+    ("2d", "2_03_soportes"): _AVISO_INGRESO,
+    ("2d", "2_04_eventos_anular"): _AVISO_INGRESO,
+    ("2d", "2_05_ingreso_rotacion"): _AVISO_INGRESO,
+    ("2d", "2_06_diego_731"): _AVISO_INGRESO,
+    ("2e", "05_revision"): "Techo del rango (regla clínica, la decide Manuel): Diego 7.32 rechaza una evaluación de un turno "
+                           "posterior al de hoy si el paciente sigue hospitalizado (paso 10: FSS de la Noche de mañana, "
+                           "VALIDACION «es posterior al día de hoy»); Django la acepta con el margen de un día de "
+                           "`timeline.fecha_invalida` (rce/logica/rango.py, «Techo»).",
+    ("2h", "02_entrega"): "ULT_COOP/ULT_PS sin fecha de ingreso (regla clínica, la decide Manuel): Diego los lee vacíos si la "
+                          "cama no tiene ULTIMO_TURNO_KEY dentro de la hospitalización, aun sin fecha de ingreso (cama 5: "
+                          "cooperación \"\"); Django sin fecha de ingreso no bloquea y los muestra (rango.campos_ajenos "
+                          "salta las camas sin piso).",
+}
 
 
 def _casos():
@@ -23,10 +42,9 @@ def _casos():
 
 @con_bases
 @pytest.mark.parametrize("familia, nombre", list(_casos()))
-def test_paridad(familia, nombre, client, monkeypatch):
-    # Los escenarios siembran ULT_COOP y ULT_PS a mano, sin la evolución que los respalde: aquí se apaga solo esa parte de
-    # la diferencia 43 (se prueba en rce/pruebas/test_rango_hospitalizacion.py); lo fechado sí se compara.
-    monkeypatch.setattr(rango, "SIN_FECHA", {})
+def test_paridad(familia, nombre, client):
+    # Desde la regrabación con la 7.32 la diferencia 43 se compara entera: Diego también lee vacíos ULT_COOP y ULT_PS
+    # sembrados sin una evolución de esta hospitalización.
     errores = paridad.errores(familia, nombre, client)
     assert not errores, f"{len(errores)} diferencias no declaradas:\n" + "\n".join(errores[:40])
 

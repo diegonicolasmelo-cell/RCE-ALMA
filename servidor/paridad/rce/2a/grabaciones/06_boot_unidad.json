@@ -1,5 +1,5 @@
 {
-  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "oraculo": {"repo":"RCE-KINE","commit":"691eb099c56b14a1cfdeb45fed1deb4f9d9881b4"},
   "familia": "2a",
   "escenario": "06_boot_unidad",
   "reloj": {"fecha":"2026-12-10","hora":"12:00"},
@@ -68,10 +68,10 @@
               "FECHA_INICIO_VA": "2026-12-01",
               "TIMELINE_JSON": "[{\"f\":\"2026-12-01\",\"t\":\"Ingreso inventado\"}]",
               "METAS_JSON": "{\"pam\":[65,90]}",
-              "ULT_COOP": "Cooperador",
+              "ULT_COOP": "",
               "ULT_FSS": 30,
               "ULT_FSS_FECHA": "2026-12-01",
-              "ULT_PS": 10,
+              "ULT_PS": "",
               "WEAN_PVE_JSON": "{\"2026-12-02\":\"frustra\",\"2026-12-03\":\"frustra\",\"2026-12-04\":\"frustra\"}",
               "DISP_HME_FECHA": "2026-12-05",
               "DISP_TC_FECHA": "2026-12-09",
@@ -114,7 +114,7 @@
               "FECHA_INGRESO": "2026-12-09",
               "SOPORTE": "VMNI",
               "VIA_AEREA": "Natural",
-              "ULT_COOP": "no cooperador",
+              "ULT_COOP": "",
               "DIA_ESTADIA": 1,
               "DIAS_VM": 0,
               "DIAS_VA": 0,
@@ -308,30 +308,6 @@
             },
             {
               "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "MRC-ss pendiente",
-              "detalle": "paciente cooperador sin medición en el episodio — evaluable desde ya"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "FSS-ICU sin re-evaluar (hace 9 días)",
-              "detalle": "última 30 el 01-12"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "🫁",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "Pendiente medir pimometría (soporte 10 cmH2O)",
-              "detalle": "destete prolongado: 3 PVE fracasadas — orienta por qué no baja el soporte y si requiere rehabilitación pulmonar"
-            },
-            {
-              "nivel": "ambar",
               "icono": "🛏️",
               "cama": "1",
               "ir": "cama",
@@ -415,10 +391,10 @@
               "FECHA_INICIO_VA": "2026-12-01",
               "TIMELINE_JSON": "[{\"f\":\"2026-12-01\",\"t\":\"Ingreso inventado\"}]",
               "METAS_JSON": "{\"pam\":[65,90]}",
-              "ULT_COOP": "Cooperador",
+              "ULT_COOP": "",
               "ULT_FSS": 30,
               "ULT_FSS_FECHA": "2026-12-01",
-              "ULT_PS": 10,
+              "ULT_PS": "",
               "WEAN_PVE_JSON": "{\"2026-12-02\":\"frustra\",\"2026-12-03\":\"frustra\",\"2026-12-04\":\"frustra\"}",
               "DISP_HME_FECHA": "2026-12-05",
               "DISP_TC_FECHA": "2026-12-09",
@@ -461,7 +437,7 @@
               "FECHA_INGRESO": "2026-12-09",
               "SOPORTE": "VMNI",
               "VIA_AEREA": "Natural",
-              "ULT_COOP": "no cooperador",
+              "ULT_COOP": "",
               "DIA_ESTADIA": 1,
               "DIAS_VM": 0,
               "DIAS_VA": 0,
@@ -630,30 +606,6 @@
             },
             {
               "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "MRC-ss pendiente",
-              "detalle": "paciente cooperador sin medición en el episodio — evaluable desde ya"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "FSS-ICU sin re-evaluar (hace 8 días)",
-              "detalle": "última 30 el 01-12"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "🫁",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "Pendiente medir pimometría (soporte 10 cmH2O)",
-              "detalle": "destete prolongado: 3 PVE fracasadas — orienta por qué no baja el soporte y si requiere rehabilitación pulmonar"
-            },
-            {
-              "nivel": "ambar",
               "icono": "🛏️",
               "cama": "1",
               "ir": "cama",
@@ -741,10 +693,10 @@
               "FECHA_INICIO_VA": "2026-12-01",
               "TIMELINE_JSON": "[{\"f\":\"2026-12-01\",\"t\":\"Ingreso inventado\"}]",
               "METAS_JSON": "{\"pam\":[65,90]}",
-              "ULT_COOP": "Cooperador",
+              "ULT_COOP": "",
               "ULT_FSS": 30,
               "ULT_FSS_FECHA": "2026-12-01",
-              "ULT_PS": 10,
+              "ULT_PS": "",
               "WEAN_PVE_JSON": "{\"2026-12-02\":\"frustra\",\"2026-12-03\":\"frustra\",\"2026-12-04\":\"frustra\"}",
               "DISP_HME_FECHA": "2026-12-05",
               "DISP_TC_FECHA": "2026-12-09",
@@ -787,7 +739,7 @@
               "FECHA_INGRESO": "2026-12-09",
               "SOPORTE": "VMNI",
               "VIA_AEREA": "Natural",
-              "ULT_COOP": "no cooperador",
+              "ULT_COOP": "",
               "DIA_ESTADIA": 3,
               "DIAS_VM": 0,
               "DIAS_VA": 0,
@@ -943,22 +895,6 @@
               "ir": "tablero",
               "titulo": "Mantención vencida — PB 1",
               "detalle": "programada para el 01-12 (hace 11 días)"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "MRC-ss pendiente",
-              "detalle": "paciente cooperador sin medición en el episodio — evaluable desde ya"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "FSS-ICU sin re-evaluar (hace 11 días)",
-              "detalle": "última 30 el 01-12"
             },
             {
               "nivel": "ambar",

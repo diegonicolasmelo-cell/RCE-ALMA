@@ -18,16 +18,19 @@ sesión venza por inactividad.
 - **O1** Revisar los exámenes de todas las camas ocupadas en una sola sesión de cobas.
 - **O2** Que pasar de una cama a la siguiente cueste un clic o una tecla.
 - **O3** Que un informe pegado en la cama equivocada no se guarde.
-- **O4** Que **todos los valores numéricos** leídos queden guardados, para el seguimiento del paciente y como datos
-  para estudios (Manuel, 15-dic-2026). El texto del informe y la identidad, no.
+- **O4** Que los valores numéricos queden guardados (Manuel, 15-dic-2026), en dos grupos:
+  - **los 18 de la atención clínica**, que son los que ven y usan los kinesiólogos;
+  - **los demás exámenes de un catálogo**, guardados para estudios y sin mostrarse en la atención.
+  El texto del informe y la identidad no se guardan.
 
 **No-objetivos**
 - **NO1** Kaptus no guarda la clave de cobas, no ingresa solo y no mantiene viva la sesión.
 - **NO2** No va en el celular: cobas solo responde dentro de la red del hospital.
 - **NO3** No incluye el aviso de valores de riesgo (Hb < 7, K⁺ alterado…) pedido por Álvaro el 19-nov; queda para una
   segunda versión.
-- **NO4** No agrega tablas: guarda en la tabla de laboratorio que ya existe (ver §3). Analitos fuera de los 18 de
-  esa tabla quedan pendientes (P2).
+- **NO4** No toca la tabla de laboratorio que ya existe (ver §3): los 18 valores siguen ahí, igual que hoy. Los
+  exámenes extra van a **una tabla nueva** (R7c).
+- **NO7** No se captura nada que no esté en el catálogo: ni números sueltos ni texto libre del informe.
 - **NO6** No incluye la exportación para estudios. Los datos quedan listos para ella: una fila por toma, con código
   de paciente, fecha y hora, sin RUT ni nombre.
 - **NO5** No resuelve el examen urgente a mitad de turno: ese sigue pidiendo entrar a cobas.
@@ -77,6 +80,7 @@ Ronda de exámenes · turno día                      2 de 12 listas
  ▶ Cama 3 · R.S.    RUT copiado: pégalo en cobas
       [ Pega aquí el informe ]
       pH 7,38 · PaCO2 41 · PaO2 88 · Lactato 1,2 · Hb 9,1 · K 4,0
+      + 6 valores más, guardados para estudios
       [Guardar y siguiente]  [Sin exámenes nuevos]  [Saltar]
  ○ Cama 4 · L.T.
 ```
@@ -101,9 +105,17 @@ Ronda de exámenes · turno día                      2 de 12 listas
   se escriben en ningún registro; al servidor solo viajan los valores, contra el código del paciente.
 - **R6** La PaFi sigue la regla que ya tiene el lector: el «PO2 / FIO2» de cobas viene 100 veces más chico y se
   corrige; si no viene, se calcula con la PaO2 y la FiO2.
-- **R7** Se guardan **todos** los valores numéricos leídos, con `GSA_PEGAR`, en la tabla de laboratorio del servidor.
+- **R7** Los 18 valores de la atención clínica se guardan con `GSA_PEGAR`, en la tabla de laboratorio del servidor.
   No se usa la escala GSA del celular, que pierde Hto y Na. El lector se amplía a plaquetas, INR y glicemia para
-  cubrir los 18 valores de la tabla.
+  cubrir los 18. Son los únicos que se muestran en la ronda, la tarjeta y la hoja.
+- **R7c** Los exámenes extra salen de un **catálogo**: una lista con el nombre del examen, cómo aparece escrito en
+  cobas, su unidad y un rango de valores creíbles. El lector guarda solo lo que calza con el catálogo; lo demás del
+  texto se bota. Así un número que no es examen (RUT, edad, número de ficha o de orden, teléfono, rango de
+  referencia) nunca queda guardado. Agregar un examen es agregar una línea al catálogo, sin cambiar la base.
+  - Se guardan en una tabla nueva, **una fila por examen y por toma**: código de paciente, toma, fecha, hora, código
+    del examen, valor y unidad. Sin RUT, sin nombre y sin texto libre.
+  - Un valor fuera del rango creíble no se guarda y se avisa: lo más probable es que se leyó la columna equivocada.
+  - En la ronda solo se muestra cuántos se guardaron («+ 6 valores más»), no los valores.
 - **R7b** Cada toma se guarda con la **fecha y la hora del informe**, no con las del momento en que se pegó: sin eso
   el seguimiento y los estudios quedarían con tiempos falsos. El lector se amplía para leer la fecha. Vale la regla
   del 14-dic-2026: una toma fuera del rango de hospitalización se rechaza en el servidor.
@@ -112,15 +124,21 @@ Ronda de exámenes · turno día                      2 de 12 listas
 - **R9** La ronda se puede dejar y retomar. Al salir o terminar se vacía el portapapeles (mejor esfuerzo: el
   navegador puede no permitirlo).
 
-R7 es de Manuel (15-dic-2026: los valores numéricos sí se guardan). R4 (texto sin RUT bloquea; cama sin RUT confirma
-a mano), R7b, R8 y R9 son decisiones de Claude, para que Manuel las corrija.
+De Manuel (15-dic-2026): los valores numéricos sí se guardan; para la atención clínica bastan los 18; hay más que
+se pueden guardar para estudios. De Claude, para que Manuel las corrija: R4 (texto sin RUT bloquea; cama sin RUT
+confirma a mano), R7b, R7c (catálogo, tabla nueva de una fila por examen, rango creíble), R8 y R9.
 
 **Pendientes (decide Manuel)**
 - **P1 · Gas venoso.** El lector lo detecta y hoy solo avisa; la tabla no tiene dónde marcarlo. Guardado sin marca,
   un estudio mezclaría PaO2 y PaFi venosas con arteriales. *Propuesta: agregar una columna «tipo de muestra» y no
   calcular PaFi en un gas venoso. Mientras no se decida, la ronda no guarda gases venosos.*
-- **P2 · Otros exámenes.** La tabla guarda 18 valores. Si los estudios necesitan más (creatinina, bilirrubina,
-  albúmina…), cada uno es una columna nueva y una línea en el lector. *Mientras tanto: solo los 18.*
+- **P2 · Qué exámenes entran al catálogo.** Manuel no los precisó. La lista se arma con la prueba V1: se anotan los
+  nombres y las unidades tal como salen en cobas (solo los rótulos, ningún dato de paciente) y Manuel marca cuáles
+  entran. *Mientras tanto: el catálogo parte vacío y la ronda guarda solo los 18.*
+- **P3 · Permiso para usar los datos en estudios.** Guardar para el seguimiento es parte de la atención; usar esos
+  datos en un estudio suele pedir la aprobación de un comité de ética (no verificado aquí). Conviene preguntarlo a
+  la jefatura antes de definir el catálogo: la lista de exámenes debería responder a una pregunta de estudio, no
+  guardarse «por si acaso».
 
 ## 7 · Antes de programar
 
@@ -138,4 +156,7 @@ a mano), R7b, R8 y R9 son decisiones de Claude, para que Manuel las corrija.
 - Dónde entra la vista en el menú de la estación y sus atajos de teclado.
 - Si el lector se comparte entre celular y PC o se extrae a un componente común.
 - Las pruebas: los cuatro casos de R4, la regla de R6, que los 18 valores lleguen a la tabla (R7), que la fecha y la
-  hora sean las del informe (R7b), y que ni el texto ni el RUT lleguen a una llamada al servidor.
+  hora sean las del informe (R7b), que un número fuera del catálogo (RUT, edad, ficha, rango de referencia) nunca se
+  guarde (R7c), y que ni el texto ni el RUT lleguen a una llamada al servidor.
+- El orden de entrega: la ronda con los 18 valores no necesita cambiar la base; el catálogo y su tabla nueva sí
+  (una migración, con ensayo sobre copia antes de producción). Pueden salir en dos PR.

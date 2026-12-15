@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { leerMeta } from "../datos/db";
-import { useConexionServidor } from "../datos/conexionServidor";
-import { useLlaveEstacion, useServicios } from "../app/contexto";
+import { useServicios } from "../app/contexto";
 import { useConsulta } from "../app/hooks";
 import { CLAVE_CARPETA_APK, archivoLocalSoportado, elegirCarpeta, leerCarpeta, pedirPermiso, permisoConcedido } from "./archivoLocal";
 import type { CarpetaHandle } from "./archivoLocal";
@@ -48,11 +47,9 @@ const INICIAL: Foto = { carpeta: null, permiso: null, deRespaldo: false, faltan:
  * cuando correr y que se muestra.
  */
 export function useArchivoApkLocal(datos: DatosUnidad, identidadesLeidas: boolean): EstadoHojas {
-  const { db, repo, api, local } = useServicios();
-  const tokenEstacion = useLlaveEstacion();
-  const django = useConexionServidor((c) => c.django);
-  const conSesion = useConexionServidor((c) => c.correoSesion !== null);
-  const puedePedir = !django || conSesion;
+  const { db, repo, api, local, tokenEstacion } = useServicios();
+  // Esta app trabaja solo con el Apps Script: la estación siempre puede pedir las firmas.
+  const puedePedir = true;
   const hojas = useMemo(() => new HojasApk(db, repo, api), [db, repo, api]);
   const carpeta = useConsulta(() => leerMeta<CarpetaHandle>(db, CLAVE_CARPETA_APK), [db], undefined);
   const [foto, setFoto] = useState<Foto>(INICIAL);

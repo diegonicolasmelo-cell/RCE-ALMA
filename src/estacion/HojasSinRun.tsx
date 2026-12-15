@@ -3,7 +3,6 @@ import { fechaCorta, formatearRut, soloLectura } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { useApp } from "../app/store";
 import { Aviso } from "../celular/componentes";
-import { useConexionServidor } from "../datos/conexionServidor";
 import type { EstadoHojas } from "./apkDocumento";
 import { useClaveUnidad } from "./claveUnidad";
 import { TEXTO_EXTRANJERO, revisarRun } from "./hojasApk";
@@ -108,15 +107,14 @@ function Completar({ h, hojas }: { readonly h: HojaSinRun; readonly hojas: Estad
 /** Las hojas APK que dicen «FALTA RUN»: las de pacientes en cama se completan solas; las de egresados, a mano. */
 export function HojasSinRun({ hojas }: { readonly hojas: EstadoHojas }) {
   const { local } = useServicios();
-  const django = useConexionServidor((c) => c.django);
   const rol = useApp((s) => s.sesion?.rol);
   const avisar = useApp((s) => s.avisar);
   const { sinRun, ultima, extranjeras } = hojas;
   if (local || (sinRun.length === 0 && extranjeras.length === 0 && !ultima)) return null;
   const enCama = sinRun.filter((h) => h.ep.activo);
   const egresados = sinRun.filter((h) => !h.ep.activo);
-  // Con el Apps Script la estación no tiene ingreso; contra Django, solo quien puede escribir.
-  const escribe = rol === undefined ? !django : !soloLectura(rol);
+  // Con el Apps Script la estación no tiene ingreso: puede completar. Con sesión, solo quien puede escribir.
+  const escribe = rol === undefined || !soloLectura(rol);
 
   const corregir = async (h: HojaSinRun): Promise<void> => {
     const r = await hojas.corregir(h.ep.id);

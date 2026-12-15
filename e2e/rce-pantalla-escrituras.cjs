@@ -589,7 +589,6 @@ async function marcasXss(pag) {
       "cierre por inactividad y entra otra persona: la pantalla olvida Coordinación y su token no vuelve a salir");
     await pc.close();
 
-
     // Lo mismo, pero la página se recargó antes de entrar: el token estaba solo en el bolsillo de Diego (localStorage).
     pc = await equipo(); p1 = await abrirPestana(pc);
     await p1.waitForSelector("#rceIng.on"); await poner(p1, CORREO); await camasListas(p1);

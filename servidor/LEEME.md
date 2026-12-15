@@ -2180,9 +2180,21 @@ commit completo está en HUELLA; el repo de `--desde` tiene que tenerlo. En un c
   `coordinacion.sesion` es el único lugar que mira el token y exige la persona: para otra, o sin dueña (las abiertas antes de la
   0004), responde como vencida («Tu sesión de coordinación expiró…») y no escribe ni la renueva. Cubre todas las COORD_* que
   piden sesión, COORD_AVISO, las plantillas de la unidad, GENERAR_REM y los anexos del ➕. La misma persona la conserva tras un
-  F5 o el PIN. Ante ese «expiró», el adaptador olvida el token y vuelve a pedir clave y código. Pruebas:
+  F5 o el PIN. Ante ese «expiró», el adaptador olvida el token y vuelve a pedir clave y código; el toast agrega «No se guardó
+  nada». Solo si el token es el que la pestaña tiene: una respuesta atrasada de otro token no cierra la sesión vigente. El
+  correo se compara sin mayúsculas ni espacios en los dos lados (`_persona`). Pruebas:
   `rce/api/pruebas/test_coordinacion_persona.py` y `e2e/rce-pantalla-escrituras.cjs` (esta no corre en GitHub: necesita la
   copia de Diego).
+- **El anexo del ➕ no se pierde si Coordinación vence o se cierra (N1 de la 2ª revisión de la 7.32).** Un anexo de un turno
+  pasado pide la sesión de Coordinación. Si vence mientras se escribe, o «Cambiar de persona» en otra pestaña la cierra, la
+  llave de Diego tapa el formulario; al volver a entrar mostraba la lista, y el primer toque en un tipo borraba lo escrito.
+  Ahora el adaptador recuerda que el formulario estaba abierto: mientras pide clave y código avisa en rojo que el evento NO se
+  guardó, y al entrar devuelve el formulario con lo escrito y el aviso «todavía NO se guardó». Nunca se reenvía solo: guarda
+  la persona con 💾 Guardar, y queda con la firma de su sesión. Si en el equipo entra otra persona, la página se recarga y lo
+  escrito no sale. Cerrar el ➕, «← Volver» o elegir otro tipo lo descartan. El index.html de Diego no se tocó: el adaptador
+  envuelve `_evLlaveRefrescar`, `evCerrar`, `evVolver` y `evTipo`.
+  La e2e fija la hora en 2026-12-14 12:00 y la cookie vence con el fin de turno de esa hora: después de las 20:00 (hora real)
+  se corre con `E2E_HORA=2026-12-14T23:00:00-03:00`.
 - **Acciones:** de las 85 que la pantalla llama, Django tiene todas menos `GET_ULT_CULTIVOS`, que tampoco existe en el
   `api.gs` de Diego.
 

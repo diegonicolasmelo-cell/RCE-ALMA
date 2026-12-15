@@ -147,6 +147,20 @@ def test_la_misma_persona_en_otra_sesion_la_conserva(pedir, entrar):
     assert pedir("COORD_ESTADO", {"token": token}, token=nueva)["data"]["viva"] is True
 
 
+@con_bases
+def test_la_persona_se_compara_sin_mayusculas_ni_espacios(entrar):
+    """N2 de la 2ª revisión de la 7.32: el mismo correo escrito con otras mayúsculas o con espacios es la misma persona,
+    al abrir la sesión y al usarla (`_persona` normaliza los dos lados); otro correo, no."""
+    token = entrar()["data"]["token"]
+    assert SesionRce.objects.get().persona == KINE
+    for variante in (KINE.upper(), "  " + KINE.capitalize() + " "):
+        assert coord.sesion(token, AHORA, variante) is not None, variante
+    otro = coord.abrir_sesion(SesionRce.objects.get().usuario, "MCC", AHORA, " " + KINE.upper())
+    assert SesionRce.objects.get(huella=coord._huella(otro)).persona == KINE
+    assert coord.sesion(otro, AHORA, KINE) is not None
+    assert coord.sesion(otro, AHORA, OTRA.upper()) is None
+
+
 # --- Por la puerta de la pantalla: dos pestañas, y cierre por inactividad ------------------------------------------------
 
 @pytest.fixture

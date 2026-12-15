@@ -35,7 +35,8 @@
  *    clave y se piden de nuevo las dos cosas. Aquí solo se mira que tenga 6 dígitos; quien decide es el servidor, y si
  *    lo rechaza se muestra su mensaje. La sesión de Coordinación es de la persona que la abrió: lo exige el servidor, que
  *    responde a cualquier otra como si hubiera vencido. Aquí, al cambiar la persona del equipo se cierra u olvida, y ante
- *    ese «expiró» se vuelve a pedir clave y código.
+ *    ese «expiró» se vuelve a pedir clave y código. Si eso tapa un anexo del ➕ a medio escribir, lo escrito se conserva
+ *    y se avisa que NO se guardó; al entrar vuelve el formulario, y guarda la persona (nunca se reenvía solo).
  * Nada de esto escribe datos en el navegador ni guarda el PIN. */
 (function () {
   'use strict';
@@ -101,7 +102,7 @@
   // si la cama está ocupada sin PATIENT_ID. Nunca se lee DB al enviar: la grilla puede haberse refrescado con otro.
   envolver('escalaDesdeTarjeta', function (id) { visto['escala:' + id] = pidCama(id); });
   envolver('medirDesdeTarjeta', function (kind, id) { visto['eval:' + id] = pidCama(id); });
-  envolver('evAbrir', function (id) { visto.ev = { cama: String(id), pid: pidCama(id) }; borrarCodigos(); }, subirLlave);   // ➕ ANEXAR_EVENTO
+  envolver('evAbrir', function (id) { visto.ev = { cama: String(id), pid: pidCama(id) }; borrarCodigos(); soltarAnexo(); }, subirLlave);   // ➕ ANEXAR_EVENTO
   // A2: los formularios de cama recuerdan el paciente que tenía la cama al abrirse.
   function recordar(clave) { return function (id) { visto[clave] = { cama: String(id), pid: pidCama(id) }; }; }
   envolver('egreso', recordar('alta'));
@@ -206,14 +207,59 @@
     try { if (document.getElementById('evPop').offsetHeight) { _evLlaveRefrescar(); subirLlave(); } } catch (e) { /* sin ➕ */ }
   }
   function tokenDelBolsillo() { try { return (_coordBolsilloLeer() || {}).token || ''; } catch (e) { return ''; } }
+  // Anexo del ➕ que no se guardó porque Coordinación venció o se cerró (N1 de la 2ª revisión de la 7.32). La llave de
+  // Diego tapa el formulario y, al volver a entrar, muestra la lista: el primer toque en un tipo borraba lo escrito. Aquí
+  // se recuerda que el formulario estaba abierto (los campos de Diego conservan su valor mientras están ocultos), y al
+  // entrar de nuevo con clave y código vuelve el formulario con lo escrito y un aviso de que NO se guardó. Nunca se
+  // reenvía solo: guarda la persona, tocando 💾 Guardar. Si en el equipo entró otra persona la página se recarga (entro).
+  var anexoPendiente = null;   // {cama, tipo, correo}
+  var MSG_ANEXO_LLAVE = '⚠️ El evento NO se guardó: tu sesión de Coordinación se cerró. Lo que escribiste sigue aquí: ' +
+    'entra con tu clave y tu código, y después toca 💾 Guardar.';
+  var MSG_ANEXO_FORM = '⚠️ El evento todavía NO se guardó. Revisa lo escrito y toca 💾 Guardar.';
+  var avisoAnexo = document.createElement('div');
+  avisoAnexo.id = 'rceEvAviso'; avisoAnexo.setAttribute('role', 'alert');
+  (function () {
+    var t = document.getElementById('evTitulo');
+    if (t && t.parentNode) t.parentNode.insertBefore(avisoAnexo, t.nextSibling); else sinEnvolver.push('evTitulo');
+  })();
+  function mostrarAvisoAnexo(texto) {
+    avisoAnexo.textContent = texto || ''; avisoAnexo.classList.toggle('on', !!texto);
+  }
+  function soltarAnexo() { anexoPendiente = null; mostrarAvisoAnexo(''); }
+  function formularioAnexoAbierto() {
+    try {
+      var f = document.getElementById('evForm');
+      return !!(_evCama && _evTipo && f && !f.classList.contains('hidden') && document.getElementById('evPop').offsetHeight);
+    } catch (e) { return false; }
+  }
+  // Después de cada _evLlaveRefrescar de Diego: con la llave a la vista, el aviso; sin ella, el formulario de vuelta.
+  function reponerAnexo() {
+    var a = anexoPendiente;
+    if (!a) return;
+    try {
+      if (String(_evCama) !== a.cama || !yo || yo.correo !== a.correo) { soltarAnexo(); return; }
+      var llave = document.getElementById('evLlave'), f = document.getElementById('evForm');
+      if (llave && !llave.classList.contains('hidden')) { mostrarAvisoAnexo(MSG_ANEXO_LLAVE); subirLlave(); return; }
+      _evTipo = a.tipo;
+      document.getElementById('evLista').classList.add('hidden');
+      f.classList.remove('hidden'); f.style.display = 'flex';
+      mostrarAvisoAnexo(MSG_ANEXO_FORM); subirLlave();
+    } catch (e) { /* sin ➕ */ }
+  }
+  envolver('_evLlaveRefrescar', function () {}, reponerAnexo);
+  envolver('evCerrar', soltarAnexo);
+  envolver('evVolver', soltarAnexo);
+  envolver('evTipo', soltarAnexo);
   // El servidor dice que este token ya no vale (venció, o lo abrió otra persona): se olvida, y la pantalla vuelve a pedir
   // clave y código. Solo si sigue siendo el de esta pestaña: una respuesta atrasada no cierra una sesión nueva.
   function coordinacionVencida(tk) {
     if (tokenDelBolsillo() === tk) try { _coordBolsilloBorrar(); } catch (e) { /* sin modo Coordinación */ }
     try {
       if (COORD_TK !== tk) return;
+      if (formularioAnexoAbierto()) anexoPendiente = { cama: String(_evCama), tipo: _evTipo, correo: yo && yo.correo };
       COORD_TK = null; COORD_FIRMA = ''; COORD_USUARIO = '';
       coordInit(); pedirLlave();
+      if (anexoPendiente) reponerAnexo();   // aunque el candado no tape el formulario, que diga que no se guardó
     } catch (e) { /* ídem */ }
   }
   // Al cambiar la persona del equipo: el token de Coordinación sale de la memoria y del bolsillo de Diego (localStorage).
@@ -341,6 +387,7 @@
       }
       if (r && r.codigo === 'NO_AUTORIZADO' && /sesi[oó]n de coordinaci[oó]n expir[oó]/i.test(String(r.error || ''))) {
         coordinacionVencida((datos || {}).coordToken || (datos || {}).token || '');   // 8
+        throw new Error(r.error + ' No se guardó nada.');   // N1: que el toast diga que no se guardó
       }
       if (r && r.codigo === 'SOLO_LECTURA') { avisoSoloLectura(); throw new Error(MSG_SOLO_LECTURA); }
       throw new Error((r && r.error) || 'Error desconocido');

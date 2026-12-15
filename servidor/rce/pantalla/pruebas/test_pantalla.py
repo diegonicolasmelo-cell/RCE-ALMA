@@ -320,11 +320,12 @@ def test_el_adaptador_envuelve_funciones_que_existen_en_la_copia_de_diego():
     adaptador = (pagina.AQUI / "adaptador.js").read_text(encoding="utf-8")
     nombres = re.findall(r"envolver\('(\w+)'", adaptador)
     # La lista exacta (pantalla 691eb09, Diego 7.32): gsaBandejaAsignar salió con la bandeja de gases por PDF (Diego 7.29); evAbrir
-    # (el ➕ de ANEXAR_EVENTO) entró con el barrido de la pestaña vieja.
+    # (el ➕ de ANEXAR_EVENTO) entró con el barrido de la pestaña vieja; _evLlaveRefrescar, evCerrar, evVolver y evTipo, con
+    # el anexo que no se pierde cuando Coordinación vence (N1 de la 2ª revisión de la 7.32).
     assert sorted(nombres) == sorted([
         "abrirPanel", "escalaDesdeTarjeta", "medirDesdeTarjeta", "evAbrir", "egreso", "identAbrir", "historiaAbrir", "metasAbrir",
         "labPegarAbrir", "eqFechaMenu", "eqElegir", "stkAbrirCama", "renderGrid", "_eqRender", "mover",
-        "coordEntrar", "evLlaveEntrar"]), nombres
+        "coordEntrar", "evLlaveEntrar", "_evLlaveRefrescar", "evCerrar", "evVolver", "evTipo"]), nombres
     faltan = [n for n in nombres if not re.search(r"\bfunction\s+" + re.escape(n) + r"\s*\(", html)]
     assert faltan == [], faltan
     assert re.search(r"\blet\s+MOVECAMA\b", html)
@@ -334,6 +335,10 @@ def test_el_adaptador_envuelve_funciones_que_existen_en_la_copia_de_diego():
     assert len(re.findall(r"(?<!function )\b_coordEntrarCon\(", html)) == 2
     for pieza in ('id="coordClave"', 'id="evLlaveClave"', "let COORD_TK = null", "function _coordBolsilloBorrar()"):
         assert html.count(pieza) == 1, pieza
+    # Lo que usa el anexo pendiente del ➕ (N1): las partes del popup y sus variables, y que evTipo borre lo escrito.
+    for pieza in ('id="evForm"', 'id="evLista"', 'id="evLlave"', 'id="evTitulo"', "let _evCama=null,_evTipo=null,"):
+        assert html.count(pieza) == 1, pieza
+    assert "['evProc','evProcSel','evCultTipo','evCultHall','evDet'].forEach(id=>{ const e=$(id); if(e) e.value=''; });" in html
 
 
 @con_bases

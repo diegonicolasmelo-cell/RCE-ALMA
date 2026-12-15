@@ -15,6 +15,8 @@ E2E_PASO:
 - medir:<cama>: una MRC del 2026-12-01, turno Día, para el paciente que la cama tiene ahora;
 - sin-ingreso:<cama>: lo mismo, y borra la fecha de ingreso de la cama;
 - inactiva: la sesión de la pantalla lleva más de 15 minutos sin uso (la próxima petición responde SESION_INACTIVA);
+- coord-vencida: las sesiones de Coordinación abiertas vencen (la próxima acción con su token responde «expiró»);
+- hitos:<texto>: cuántos hitos de TIMELINE contienen ese texto;
 - leer: imprime en JSON el estado de las camas, los archivados, los gases, las evoluciones y la auditoría."""
 import json
 import os
@@ -78,6 +80,15 @@ elif paso == "inactiva":
     for s in Sesion.objects.filter(pantalla=True):
         Sesion.objects.filter(pk=s.pk).update(ultimo_uso=s.ultimo_uso - timedelta(hours=1))
     print(json.dumps({"ok": True}))
+elif paso == "coord-vencida":
+    from datetime import datetime, timezone
+
+    from coordinacion.models import SesionRce
+    print(json.dumps({"vencidas": SesionRce.objects.update(vence=datetime(2000, 1, 1, tzinfo=timezone.utc))}))
+elif paso.startswith("hitos:"):
+    texto = paso.split(":", 1)[1]
+    hitos = [h for h in repo.leer("TIMELINE") if texto in str(h.get("TEXTO") or "")]
+    print(json.dumps({"n": len(hitos), "autores": [h.get("AUTOR") or "" for h in hitos]}))
 elif paso == "leer":
     camas = {}
     for i in CAMAS:

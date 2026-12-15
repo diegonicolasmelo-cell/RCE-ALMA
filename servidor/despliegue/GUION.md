@@ -1271,6 +1271,95 @@ temporal. Ver `servidor/LEEME.md`, «Exportar la planilla real».
 5. **El informe no trae valores — agente.** El informe se revisa por su forma (hoja, fila, columna, cuentas): no
    debe traer nombres, RUT ni texto clínico. Si trae alguno, se borra y se avisa a Manuel antes de seguir.
 
+## Comparar REM e indicadores con copia real (condición 6)
+
+Comprueba que el REM 28, el tablero de indicadores y las estadísticas de cada mes den lo mismo en el código de Diego
+y en Django, sobre la MISMA copia real (`servidor/paridad/rce/LEEME.md`, «Cifras mes a mes»). **Los datos no salen
+del servidor:** los dos lados corren allá, en una sola sesión, y al chat se trae solo la tabla de diferencias
+(totales por mes y cifra; nunca nombres, RUT ni códigos). La sal de las huellas (`RCE_CIFRAS_SAL`) se genera dentro
+de esa sesión y no se guarda ni se muestra. Portones: la credencial de la planilla, como en el ensayo de arriba;
+cada corrida con el OK de Manuel; una sola persona a la vez en el servidor. Se corre con poca carga (comparte la
+LVE con Passenger) y con `nice`.
+
+0. **Comprobaciones de solo lectura — agente.** Node ≥ 18 en el servidor (CloudLinux lo trae en `/opt/alt`) y que
+   `rce_cifras` esté instalado en `~/kaptus-app` (exige que esta rama llegue a `main` y se instale: dos pasos, cada
+   uno con OK de Manuel):
+
+   ```bash
+   ssh kaptus-hosting 'ls -d /opt/alt/alt-nodejs*/root/usr/bin/node 2>/dev/null; command -v node; for n in /opt/alt/alt-nodejs*/root/usr/bin/node $(command -v node); do [ -x "$n" ] && echo "$n $("$n" --version)"; done; ls ~/kaptus-app/rce/management/commands/rce_cifras.py ~/kaptus-app/rce/cifras/calculo.py'
+   ```
+
+   Salida esperada: al menos una línea `…/node v18` o mayor (se anota la ruta con la versión más alta como `N` para
+   los pasos 3 a 5) y las dos rutas de `rce_cifras`. **Si no hay Node ≥ 18, se detiene y se avisa a Manuel:** no hay
+   plan que saque la copia del servidor. Si falta `rce_cifras`, primero va el release y la instalación.
+
+1. **Subir solo CÓDIGO — agente con OK.** El código de Diego (7.32 = 691eb09: solo `v2/` y `build/sim/`) y del
+   repositorio solo lo que usa `rce-cifras.cjs`, empaquetados con `git archive` desde `main` (ya instalado), con su
+   sha256 y en `~/kaptus-data/tmp/oraculo-<fecha>/` (700). `COMMIT` lleva el commit de RCE-KINE a la salida (sin
+   `.git`). Desde el Mac:
+
+   ```bash
+   F=$(date +%F); T=$(mktemp -d) && mkdir $T/kine $T/alma && git -C ~/Developer/rce-kine-7-32 archive 691eb09 v2 build/sim | tar -x -C $T/kine && git -C ~/Developer/rce-kine-7-32 rev-parse 691eb09 > $T/kine/COMMIT && git -C ~/Developer/RCE-ALMA fetch -q && git -C ~/Developer/RCE-ALMA archive origin/main scripts/rce-cifras.cjs scripts/rce-oraculo.cjs servidor/paridad/rce/cifras/claves.json servidor/rce/esquema/esquema_rce.json servidor/rce/esquema/esquema_extra.json | tar -x -C $T/alma && tar -cf $T/oraculo.tar -C $T kine alma && shasum -a 256 $T/oraculo.tar && ssh kaptus-hosting "mkdir -m 700 ~/kaptus-data/tmp/oraculo-$F" && scp -q $T/oraculo.tar kaptus-hosting:kaptus-data/tmp/oraculo-$F/ && ssh kaptus-hosting "cd ~/kaptus-data/tmp/oraculo-$F && sha256sum oraculo.tar && tar -xf oraculo.tar && rm oraculo.tar && cat kine/COMMIT && ls kine/build/sim/sim_srv.js alma/scripts/rce-cifras.cjs"; rm -rf $T
+   ```
+
+   Salida esperada: el mismo sha256 en el Mac y en el servidor, `691eb099c56b14a1cfdeb45fed1deb4f9d9881b4` y
+   las dos rutas. Si un sha256 no calza, se detiene (paso 6).
+
+2. **Exportar — agente con OK.** Igual que el paso 2 del ensayo, a una carpeta propia:
+
+   ```bash
+   ssh kaptus-hosting 'cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py rce_exportar_planilla ~/kaptus-data/tmp/exportacion-cifras-$(date +%F) && stat -c "%a %n" ~/kaptus-data/tmp/exportacion-cifras-$(date +%F)'
+   ```
+
+   Salida esperada: la del ensayo y `700 …/exportacion-cifras-<fecha>`. Si se corta, se salta al paso 6.
+
+3 a 5. **Django, Google y comparar — agente con OK, en UNA sesión** (la sal vive solo en la memoria de ese shell;
+   si la sesión se corta, la sal se pierde y se repite todo desde el paso 3: las salidas de una sal no se comparan
+   con las de otra). `N` es la ruta de Node del paso 0. **Rango sin mirar datos:** `--desde` = primer mes del
+   RCE-KINE en uso (si no se sabe, `2026-01`; un mes sin datos da ceros en los dos lados) y `--hasta` = el mes en
+   curso. Lo que vuelve al chat es solo la tabla de cada fuente:
+
+   ```bash
+   ssh kaptus-hosting 'bash -s' <<'FIN'
+   set -u; umask 077
+   F=$(date +%F); DESDE=2026-01; HASTA=$(date +%Y-%m)
+   N=/opt/alt/alt-nodejs20/root/usr/bin/node          # la del paso 0
+   C=~/kaptus-data/tmp/exportacion-cifras-$F; O=~/kaptus-data/tmp/oraculo-$F; S=~/kaptus-data/tmp/cifras-$F
+   PY=~/virtualenv/kaptus-app/3.13/bin/python
+   trap 'rm -rf "$S"' EXIT HUP TERM INT
+   mkdir -m 700 "$S"
+   export RCE_CIFRAS_SAL=$($PY -c 'import secrets; print(secrets.token_hex(16))')
+   export TMPDIR=~/kaptus-data/tmp
+   cd ~/kaptus-app
+   for FU in PARALELO CELULAR EVOLUCION; do
+     nice -n 10 $PY manage.py rce_cifras "$C" --desde $DESDE --hasta $HASTA --fuente $FU --ignorar-hoja RESPALDO_REVERSION --salida "$S/django-$FU.json" || exit 1
+     RCE_KINE_DIR="$O/kine" nice -n 10 "$N" "$O/alma/scripts/rce-cifras.cjs" "$C" --desde $DESDE --hasta $HASTA --fuente $FU --salida "$S/google-$FU.json" || exit 1
+     echo "=== $FU"; $PY manage.py rce_cifras_comparar "$S/google-$FU.json" "$S/django-$FU.json"; echo "rc=$?"
+   done
+   FIN
+   ```
+
+   Salida esperada: por fuente, `Escrito … Base temporal borrada: sí`, `Escrito … RCE-KINE 691eb09`, la tabla
+   (`mes | bloque | casilla/indicador | Google | Django | clasificación`) y `Sin clasificar: 0` con `rc=0`. Las 119
+   casillas fijas de la hoja REM_28 por mes salen como deliberadas. Cada `SIN CLASIFICAR` se anota (mes, bloque,
+   cifra y los dos valores) y se clasifica con Manuel: no se corrige nada en la misma corrida. Un `PROBLEMA:` (meta o
+   bloque vacío) invalida la corrida. Las salidas JSON se borran solas al cerrar la sesión (`trap`).
+
+6. **Borrar y comprobar que no queda — agente, SIEMPRE**, salga como salga (un `SIGKILL` del límite de memoria no
+   deja correr ningún `finally` ni `trap`):
+
+   ```bash
+   ssh kaptus-hosting 'cd ~/kaptus-data/tmp && rm -rf exportacion-cifras-* cifras-20* oraculo-* rce-cifras-* && echo "quedan: $(ls -d exportacion-cifras-* cifras-20* oraculo-* rce-cifras-* 2>/dev/null | wc -l)"'
+   ```
+
+   Salida esperada: `quedan: 0`.
+
+7. **Registro — agente.** Una fila por corrida (las tres fuentes):
+
+   | Fecha | Versión (Django · RCE-KINE) | Meses | Resultado | Notas |
+   |---|---|---|---|---|
+   | | | | | |
+
 ## Espejo hacia la planilla (corte y vuelta atrás)
 
 Copia a la planilla de Google cada fila que Django escribe después del corte (`servidor/LEEME.md`, «Espejo hacia la

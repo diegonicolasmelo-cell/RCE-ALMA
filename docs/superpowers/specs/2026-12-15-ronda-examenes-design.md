@@ -135,10 +135,15 @@ confirma a mano), R7b, R7c (catálogo, tabla nueva de una fila por examen, rango
 - **P2 · Qué exámenes entran al catálogo.** Manuel no los precisó. La lista se arma con la prueba V1: se anotan los
   nombres y las unidades tal como salen en cobas (solo los rótulos, ningún dato de paciente) y Manuel marca cuáles
   entran. *Mientras tanto: el catálogo parte vacío y la ronda guarda solo los 18.*
-- **P3 · Permiso para usar los datos en estudios.** Guardar para el seguimiento es parte de la atención; usar esos
-  datos en un estudio suele pedir la aprobación de un comité de ética (no verificado aquí). Conviene preguntarlo a
-  la jefatura antes de definir el catálogo: la lista de exámenes debería responder a una pregunta de estudio, no
-  guardarse «por si acaso».
+**Resuelto por Manuel (15-dic-2026) · datos para estudios**
+- Para usar los datos en un estudio hay que pedir una dispensa al comité de ética del hospital, y la pide **cada
+  investigador**. Kaptus provee los datos ordenados de la estadía de los pacientes: «algo cercano a REDCap».
+- Por eso el catálogo lo define la unidad y puede ser amplio: el fin es el registro ordenado de la estadía, no una
+  pregunta de estudio en particular.
+- Lo que esto le deja a la plataforma (propuesta de Claude, para el diseño de la exportación, que no es parte de
+  este documento): quien entrega los datos responde por a quién se los entrega. Una salida para estudios debería
+  pedir el documento del comité, ir sin RUT ni nombre y con un código propio del estudio, y quedar anotada (quién,
+  qué y con qué aprobación).
 
 ## 7 · Antes de programar
 

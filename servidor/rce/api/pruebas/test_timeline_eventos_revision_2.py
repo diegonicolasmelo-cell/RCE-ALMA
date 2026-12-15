@@ -30,10 +30,10 @@ def coord(monkeypatch):
     """Un coordToken válido (inventado) sin pasar por la clave: la sesión de coordinación no es lo que se prueba."""
     real = coordinacion.exigir_sesion
 
-    def exigir(token, ahora, permitir_temporal=False):
+    def exigir(token, ahora, persona, permitir_temporal=False):
         if token == COORD:
             return {"ok": True, "firma": "COORD-INV"}
-        return real(token, ahora, permitir_temporal)
+        return real(token, ahora, persona, permitir_temporal)
 
     monkeypatch.setattr(coordinacion, "exigir_sesion", exigir)
     return COORD

@@ -97,7 +97,7 @@ def get_notificaciones(datos, ctx, ahora, entregados):
 @accion("COORD_AVISO", auditada=True)
 @_con_topes
 def coord_aviso(datos, ctx, ahora):
-    return notificaciones.coord_aviso(datos, ahora)
+    return notificaciones.coord_aviso(datos, ahora, ctx["email"])
 
 
 @accion("GET_SUGERENCIAS")

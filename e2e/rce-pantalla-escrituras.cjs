@@ -17,10 +17,21 @@
  * (metasAbrir/metasGuardar), MOVER_A_CAMA_VACIA e INTERCAMBIAR_CAMAS (mover + confirmación), LIMPIAR_CAMA (sin botón
  * en la pantalla de Diego: api() directo, que igual pasa por el adaptador y el filtro) y GSA_PEGAR (labPegarAbrir +
  * api(), como el e2e de la pantalla).
- * Pantalla 0b22283 (Diego 7.31): ANULAR_EVENTO desde `anularEvento` de Diego (sin motivo no sale nada; el servidor
+ * Pantalla de Diego (hoy 691eb09, 7.32): ANULAR_EVENTO desde `anularEvento` de Diego (sin motivo no sale nada; el servidor
  * rechaza un motivo vacío; con un motivo de la lista anula) y GENERAR_REM desde `generarREMui` (sin sesión de
- * coordinación no sale nada y el servidor rechaza sin coordToken; con la sesión, que se abre con COORD_ENTRAR por el
- * adaptador con su segundo factor, genera). Las 4 acciones de gases por PDF que Diego retiró ya no están en la pantalla.
+ * coordinación no sale nada y el servidor rechaza sin coordToken; con la sesión, que se abre por las dos puertas de
+ * Diego —la pestaña 🔐 y la llave del ➕— con el código del segundo factor que agrega el adaptador, genera). Con esa
+ * sesión, Coordinación corrige SOLO la hora de ingreso y avisa lo que queda fuera de la hospitalización, y al guardar la
+ * evolución se ve `avisoIngreso` (7.32). «Cambiar de persona» cierra también Coordinación. Las 4 acciones de gases por PDF que Diego retiró ya no están en la pantalla.
+ * Coordinación en un PC compartido (revisión de la 7.32): otra persona, con una o dos pestañas, por «Cambiar de persona»
+ * o tras el cierre por inactividad, no usa la sesión de quien la abrió; COORD_ENTRAR nunca se reenvía solo; y dos entradas
+ * a la vez no traban el botón de la llave. Un anexo pasado del ➕ a medio escribir no se pierde si Coordinación vence (S1) o
+ * la cierra «Cambiar de persona» en otra pestaña (S6): se avisa que NO se guardó, vuelve con lo escrito, nunca se reenvía
+ * solo y queda a nombre de quien lo escribió; un «expiró» de otro token no cierra la sesión vigente.
+ * Hora fija: el servidor (/_ensayo/reloj) y el navegador (clock de Playwright) parten juntos a las 12:00 del 14-dic-2026 y
+ * corren desde ahí; así no aparece el aviso de fin de turno de Diego ni se cruza un corte. E2E_HORA=<ISO> la cambia. La
+ * cookie de la sesión vence con el fin de turno de esa hora y el navegador la compara con la hora real: después de las 20:00
+ * correr con E2E_HORA=2026-12-14T23:00:00-03:00.
  * Puerto propio (libre, lo da el sistema) y bases SQLite temporales: no choca con e2e/rce-pantalla.cjs ni con el
  * arnés de guardias. Control negativo: con E2E_CONTROL=sin-filtro la página se sirve sin el filtro y la prueba debe
  * FALLAR en (b) (las cargas se ejecutan). Necesita la copia congelada: `cd servidor && .venv/bin/python manage.py rce_pantalla_traer`.
@@ -41,8 +52,11 @@ const ENV = {
   DATABASE_URL: `sqlite:///${TMP}/default.sqlite3`, DATABASE_RCE_URL: `sqlite:///${TMP}/rce.sqlite3`,
   RCE_LLAVE_IDENTIDAD: "e2e-no-secreto-identidad", RCE_LLAVE_HUELLA_RUT: "e2e-no-secreto-huella",
   MOVIL_PIMIENTA: "e2e-no-secreto-pimienta", RCE_API_TOKEN_CUERPO: "false", RCE_SOLO_LECTURA: "false",
+  KAPTUS_ENSAYO: "1",   // solo para fijar la hora del servidor
 };
-const CORREO = "kine.esc@inventado.test", PIN = "1357";
+const HORA = process.env.E2E_HORA || "2026-12-14T12:00:00-03:00";
+const CORREO = "kine.esc@inventado.test", CORREO_B = "kine.b.esc@inventado.test", PIN = "1357";
+const COORD = "coord.esc@inventado.test", CLAVE = "clave-inventada-coord-esc";
 // Textos con los caracteres que el filtro neutraliza en lo que llega y restaura en lo que sale.
 const TXT = {
   obs: "Obs O'Ryan \"x\" <img src=x onerror=window.__xssEscObs=1> & `t` \\ javascript:window.__xssEscJs=1",
@@ -73,6 +87,12 @@ async function esperar(pag, fn, arg, ms = 20000) {
   while (Date.now() < fin) { if (await pag.evaluate(fn, arg).catch(() => false)) return; await new Promise((r) => setTimeout(r, 150)); }
   throw new Error("No llegó a tiempo: " + String(fn).slice(0, 100));
 }
+// La pantalla terminó de arrancar: sin el ingreso a la vista, con la identidad y las camas de GET_BOOT (YO llega junto con
+// ellas) y con la carga de la sábana de la unidad que Diego pide 1,5 s después (GET_HISTORIAL_UNIDAD) ya de vuelta. Tras
+// una recarga, DB.length === 9 solo no basta: Diego pinta antes las camas guardadas en sessionStorage (sin YO), y una
+// petición de arranque atrasada que llegue después de paso("inactiva") abre la pausa del PIN por su cuenta.
+const pantallaLista = (pag) => esperar(pag, () => typeof DB !== "undefined" && DB.length === 9 && !document.querySelector("#rceIng.on")
+  && !!(YO && YO.firma) && _HU.t > 0 && !_HU.deDisco && !_HU.cargando);
 const toasts = (pag) => pag.evaluate(() => document.getElementById("tc").innerText);
 const limpiarToasts = (pag) => pag.evaluate(() => { document.getElementById("tc").innerHTML = ""; });
 async function esperarToast(pag, re) {
@@ -88,7 +108,7 @@ async function recargarHasta(pag, cama, pid) {
 }
 async function cerrarModales(pag) {
   await pag.evaluate(() => {
-    for (const id of ["egMod", "idMod", "ovl", "ucOvl"]) { const m = document.getElementById(id); if (m) m.classList.remove("on"); }
+    for (const id of ["egMod", "idMod", "ovl", "ucOvl", "sp"]) { const m = document.getElementById(id); if (m) m.classList.remove("on"); }
     for (const id of ["metasDlg", "labPegar"]) { const d = document.getElementById(id); if (d) d.classList.add("hidden"); }
   });
 }
@@ -118,7 +138,14 @@ async function marcasXss(pag) {
   const navegador = await chromium.launch();
   try {
     for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + "/salud")).ok) break; } catch (_) {} await new Promise((r) => setTimeout(r, 200)); }
-    const pag = await (await navegador.newContext()).newPage();
+    const fijada = await (await fetch(BASE + "/_ensayo/reloj", { method: "POST", body: JSON.stringify({ iso: HORA }) })).json();
+    ok(fijada.ok === true, "la hora del servidor queda fija en " + HORA);
+    const equipo = async () => {   // un navegador (un PC): sus pestañas comparten cookie y localStorage
+      const c = await navegador.newContext({ timezoneId: "America/Santiago" });
+      await c.clock.install({ time: new Date(HORA) });
+      return c;
+    };
+    const pag = await (await equipo()).newPage();
     const errores = []; pag.on("pageerror", (e) => errores.push(String(e)));
     const pedidas = [];   // las acciones que la pantalla manda a /rce/api, en orden
     pag.on("request", (r) => { if (r.url() === BASE + "/rce/api") try { pedidas.push(JSON.parse(r.postData()).accion); } catch (e) { /* sigue */ } });
@@ -132,7 +159,7 @@ async function marcasXss(pag) {
     await pag.goto(BASE + "/rce/");
     await pag.waitForSelector("#rceIng.on", { timeout: 10000 });
     await pag.fill("#rceCorreo", CORREO); await pag.fill("#rcePin", PIN); await pag.click("#rceEntrar");
-    await esperar(pag, () => typeof DB !== "undefined" && DB.length === 9);
+    await pantallaLista(pag);
     await pag.waitForTimeout(800);
     ok((await pag.evaluate(() => window.__rceSinEnvolver)).length === 0, "el adaptador envolvió todas las funciones de Diego");
     const grilla = await pag.innerText("#bedGrid");
@@ -248,7 +275,7 @@ async function marcasXss(pag) {
     await pag.click("#ucOk");
     const tIn = await esperarToast(pag, /otro paciente/);
     est = leer();
-    ok(est.camas["6"].pid === "pid-esc-6" && est.camas["7"].pid === pid7 && auditDe(est, "INTERCAMBIAR_CAMAS_RECHAZADO").length === 1,
+    ok(est.camas["6"].pid === "pid-esc-6" && est.camas["7"].pid === pid7 && auditDe(est, "INTERCAMBIAR_CAMAS_RECHAZADO").map((a) => a.pid).sort().join() === "pid-esc-6," + pid7,
       "(c) INTERCAMBIAR_CAMAS de una pestaña vieja (cambió la cama de destino) se rechaza sin intercambiar («" + tIn + "»)");
     await recargarHasta(pag, "7", pid7);
     await pag.evaluate(() => { if (MOVECAMA !== null) { MOVECAMA = null; renderGrid(); } mover("6"); mover("7"); });
@@ -293,7 +320,7 @@ async function marcasXss(pag) {
        && Number(est.gases[0].ph) === 7.31,
       "(a) GSA_PEGAR inserta el gas con el paciente correcto (" + (est.gases[0] || {}).pid + ", pH " + (est.gases[0] || {}).ph + ")");
 
-    // ── Gases por PDF (retirados por Diego en la 7.29): la pantalla 0b22283 ya no los tiene ──────────────────────
+    // ── Gases por PDF (retirados por Diego en la 7.29): la pantalla ya no los tiene ──────────────────────
     const retiradas = await pag.evaluate(() => Promise.all(["GSA_IMPORTAR", "GET_GSA_PENDIENTES", "GSA_ASIGNAR", "GSA_DESCARTAR"]
       .map((a) => api(a, { idGsa: "gsa-inventado", idCama: "9" }).then(() => a + ": respondió ok", (e) => e.message))));
     const sinBandeja = await pag.evaluate(() => ["gsaImportar", "gsaBandejaAbrir", "gsaBandejaAsignar", "gsaBandejaDescartar"]
@@ -371,10 +398,59 @@ async function marcasXss(pag) {
     const remDirecto = await pag.evaluate(() => api("GENERAR_REM", { anio: "2026", mes: "11" }).then(() => "generó", (e) => e.message));
     ok(remDirecto !== "generó" && !leer().audit.some((a) => a.accion === "GENERAR_REM"),
       "GENERAR_REM sin coordToken directo al servidor: rechazo sin auditar ni generar («" + remDirecto.slice(0, 60) + "»)");
-    const codigo = paso("totp").codigo;
-    const entrada = await pag.evaluate((c) => api("COORD_ENTRAR", { usuario: "coord.esc@inventado.test",
-      clave: "clave-inventada-coord-esc", codigo: c }).then((r) => { COORD_TK = r.token; return "ok " + r.firma; }, (e) => e.message), codigo);
-    ok(/^ok CESC$/.test(entrada), "COORD_ENTRAR (con su segundo factor) abre la sesión de coordinación («" + entrada + "»)");
+
+    // ── Entrar a Coordinación desde la pantalla, por sus dos puertas, con el código del segundo factor ─────────────
+    const malo = (c) => String((Number(c) + 500001) % 1000000).padStart(6, "0");
+    const abierta = () => pag.evaluate(() => !!COORD_TK && COORD_FIRMA);
+    const fallidos = () => auditDe(leer(), "COORD_INTENTO_FALLIDO").length;
+    const enviados = [];   // lo que viaja en cada COORD_ENTRAR
+    pag.on("request", (q) => { if (q.url() === BASE + "/rce/api") { const c = JSON.parse(q.postData()); if (c.accion === "COORD_ENTRAR") enviados.push(c.datos); } });
+    const puertas = [
+      { nombre: "pestaña 🔐", usr: "#coordUsuario", clave: "#coordClave", cod: "#rceCoordCodigo", err: "#coordErr",
+        boton: "#coordPuerta button.btn-p", abrir: () => pag.evaluate(() => setTab("C")) },
+      { nombre: "llave del ➕", usr: "#evLlaveUsr", clave: "#evLlaveClave", cod: "#rceEvCodigo", err: "#evLlaveErr",
+        boton: "#evLlaveGo", abrir: () => pag.evaluate(() => { setTab("G"); document.getElementById("gDate").value = "2026-12-01"; evAbrir("3", null, "pid-esc-3b"); }) },
+    ];
+    for (const p of puertas) {
+      await p.abrir();
+      await pag.waitForSelector(p.cod, { state: "visible", timeout: 5000 });
+      await pag.waitForTimeout(150);   // Diego enfoca la clave con un temporizador
+      const probar = async (codigo) => {
+        const antes = enviados.length;
+        await pag.fill(p.usr, COORD); await pag.fill(p.clave, CLAVE); await pag.fill(p.cod, codigo);
+        await pag.click(p.boton);
+        return antes;
+      };
+      for (const incompleto of ["", "12345"]) {
+        const antes = await probar(incompleto);
+        await esperar(pag, (s) => /6 dígitos/.test(document.querySelector(s).textContent), p.err);
+        await pag.waitForTimeout(200);
+        ok(enviados.length === antes && !(await abierta()) && !(await pag.isDisabled(p.boton)),
+          p.nombre + ": con el código " + (incompleto ? "incompleto" : "vacío") + " no sale nada y lo pide («" + (await pag.textContent(p.err)) + "»)");
+      }
+      const aLaVista = await pag.evaluate((s) => document.querySelector(s).getBoundingClientRect().bottom <= innerHeight, p.boton);
+      ok(aLaVista, p.nombre + ": con el campo nuevo y el aviso, el botón de entrar cabe en la pantalla (1280 × 720)");
+      const f0 = fallidos(), e0 = await probar(malo(paso("totp").codigo));
+      await esperar(pag, (s) => /incorrectos/.test(document.querySelector(s).textContent), p.err);
+      ok(enviados.length === e0 + 1 && fallidos() === f0 + 1 && !(await abierta()) && (await pag.inputValue(p.cod)) === ""
+         && (await pag.textContent(p.err)) === "Usuario o clave incorrectos.",
+        p.nombre + ": con el código incorrecto no entra, muestra el mensaje del servidor y borra el código");
+      const bueno = paso("totp").codigo;
+      const e1 = await probar(bueno);
+      await esperar(pag, () => !!COORD_TK);
+      const quedo = await pag.evaluate((c) => JSON.stringify(Object.assign({}, localStorage, sessionStorage)).includes(c), bueno);
+      ok(enviados.length === e1 + 1 && enviados[e1].codigo === bueno && (await abierta()) === "CESC" && !quedo
+         && (await pag.inputValue(p.cod)) === "" && (await pag.inputValue(p.clave)) === "" && !(await pag.isVisible(p.cod)),
+        p.nombre + ": con el código correcto abre la sesión de coordinación, y el código no queda en la pantalla ni en el navegador");
+      if (p === puertas[0]) {
+        await pag.evaluate(() => coordSalir());
+        await esperar(pag, () => !COORD_TK);
+      } else {
+        ok(await pag.isVisible("#evLista"), p.nombre + ": al entrar sigue en la lista de eventos");
+        await pag.evaluate(() => evCerrar());
+      }
+    }
+
     antesPedidas = pedidas.length;
     await pag.evaluate(() => generarREMui());
     let remCon = "";
@@ -383,6 +459,44 @@ async function marcasXss(pag) {
     ok(pedidas.slice(antesPedidas).includes("GENERAR_REM") && !/^❌|^🔐/.test(remCon) && remCon.length > 0
        && est.audit.some((a) => a.accion === "GENERAR_REM" && a.email === CORREO),
       "GENERAR_REM con la sesión de coordinación genera el informe («" + remCon.replace(/\s+/g, " ").slice(0, 60) + "…»)");
+
+    // ── 7.32: Coordinación corrige SOLO la hora de ingreso y avisa lo que queda fuera de la hospitalización ─────────
+    paso("medir:3");   // una MRC del 1-dic, turno Día; la cama 3 ingresó el 1-dic, sin hora
+    await pag.evaluate(() => { setTab("C"); coordAbrir("pid-esc-3b", "3"); });
+    await pag.waitForSelector("#cf_FECHA_INGRESO_h");
+    await pag.fill("#cf_FECHA_INGRESO_h", "22:30");
+    await limpiarToasts(pag);
+    await pag.evaluate(() => { coordGuardar(); });
+    await pag.waitForSelector("#ucOvl.on");
+    const confirma = (await pag.innerText("#ucOvl")).replace(/\s+/g, " ");
+    await pag.click("#ucOk");
+    await esperarToast(pag, /fuera de la hospitalización/);
+    const tHora = (await toasts(pag)).replace(/\s+/g, " ");
+    est = leer();
+    ok(/«2026-12-01» → «2026-12-01 22:30»/.test(confirma) && /1 dato corregido/.test(tHora) && /quedan 1 evaluación/.test(tHora)
+       && est.camas["3"].ingreso === "2026-12-01|2026-12-01 22:30",
+      "7.32: Coordinación corrige solo la hora de ingreso y la pantalla avisa `fueraDeRango` («" + tHora.slice(0, 150) + "…»)");
+    await esperar(pag, () => { const h = document.getElementById("cf_FECHA_INGRESO_h"); return h && h.value === "22:30"; });
+    ok(/✔ corregido/.test(await pag.innerText("#coordFicha")), "7.32: la ficha vuelve con la hora nueva y la marca «corregido»");
+
+    // ── 7.32: `avisoIngreso` al guardar la evolución (guardar() de Diego) ────────────────────────────────────────
+    const pidSinIng = paso("sin-ingreso:9").pid;   // sin fecha de ingreso y con una medición anterior
+    await pag.evaluate(() => { setTab("G"); document.getElementById("gDate").value = hoy(); });
+    await recargarHasta(pag, "9", pidSinIng);
+    await pag.evaluate(() => abrirPanel("9", false));
+    await pag.waitForTimeout(800);
+    await limpiarToasts(pag);
+    const obligatorios = await pag.evaluate(() => {   // lo que guardar() exige: firma, hemodinamia, DVA y vía aérea
+      const elegir = (id, valor) => { const s = document.getElementById(id);
+        const o = Array.from(s.options).find((x) => (valor ? x.value === valor : x.value.trim() !== ""));
+        if (!o && valor) s.add(new Option(valor, valor));
+        s.value = valor || o.value; s.dispatchEvent(new Event("change", { bubbles: true })); return id + "=" + s.value; };
+      return [elegir("fFirma", "KESC"), elegir("fHEst"), elegir("fDVA"), elegir("fVA", "Natural")].join(" ");
+    });
+    await pag.evaluate(() => guardar());
+    const tAviso = await esperarToast(pag, /La cama no tiene fecha de ingreso/).catch(async () => "NO: " + obligatorios + " " + (await toasts(pag)));
+    ok(!/^NO/.test(tAviso), "7.32: al guardar la evolución la pantalla muestra `avisoIngreso` («" + tAviso + "»)");
+    await cerrarModales(pag);
 
     // ── Ninguna carga se ejecutó: grilla, ficha y metas vueltas a pintar con los textos guardados ──────────────
     await pag.evaluate(() => { renderGrid(); identAbrir("2"); });
@@ -394,6 +508,293 @@ async function marcasXss(pag) {
     await pag.evaluate(() => metasAbrir("3"));
     const marcas = await marcasXss(pag);
     ok(marcas.length === 0, "(b) ninguna carga se ejecuta en la pantalla" + (marcas.length ? ": " + marcas.join(", ") : ""));
+
+    // ── «Cambiar de persona» cierra también el modo Coordinación: quien entra después no lo hereda ────────────────
+    await cerrarModales(pag);
+    const salidas = auditDe(leer(), "COORD_SALIDA").length;
+    const estabaAbierta = await abierta();
+    await pag.evaluate(() => document.getElementById("rceCambiar").click());
+    await pag.waitForSelector("#rceIng.on");
+    ok(estabaAbierta === "CESC" && auditDe(leer(), "COORD_SALIDA").length === salidas + 1
+       && await pag.evaluate(() => !COORD_TK && !localStorage.getItem("rce_coord_v1")),
+      "«Cambiar de persona» cierra la sesión de coordinación en el servidor y la olvida en el navegador");
+    await pag.fill("#rceCorreo", CORREO); await pag.fill("#rcePin", PIN); await pag.click("#rceEntrar");
+    await pantallaLista(pag);
+    await pag.waitForTimeout(800);
+    ok(!(await abierta()), "al volver a entrar, Coordinación sigue cerrada");
+
+    // ── Coordinación en un PC compartido (revisión de la 7.32) ──────────────────────────────────────────────────
+    const camasListas = pantallaLista;
+    const poner = async (p, correo) => { await p.fill("#rceCorreo", correo); await p.fill("#rcePin", PIN); await p.click("#rceEntrar"); };
+    const otraPersona = async (p) => {   // desde «Sesión en pausa»: «Soy otra persona» y entra KBBB; la página se recarga
+      await p.click("#rceOtraPersona");
+      await Promise.all([p.waitForEvent("load"), poner(p, CORREO_B)]);
+      await camasListas(p); await p.waitForTimeout(600);
+    };
+    const abrirPestana = async (c) => {
+      const p = await c.newPage(); p.alServidor = [];
+      p.on("pageerror", (e) => errores.push(String(e)));
+      p.on("request", (q) => { if (q.url() === BASE + "/rce/api") p.alServidor.push(JSON.parse(q.postData())); });
+      await p.goto(BASE + "/rce/");
+      return p;
+    };
+    const llenarCoord = async (p, codigo) => {
+      await p.evaluate(() => { COORD_TK = null; setTab("C"); coordInit(); }); await p.waitForTimeout(150);
+      await p.fill("#coordUsuario", COORD); await p.fill("#coordClave", CLAVE); await p.fill("#rceCoordCodigo", codigo);
+    };
+    const abrirCoord = async (p) => {
+      await llenarCoord(p, paso("totp").codigo); await p.click("#coordPuerta button.btn-p");
+      await esperar(p, () => !!COORD_TK);
+      return p.evaluate(() => COORD_TK);
+    };
+    const bolsillo = (p) => p.evaluate(() => (JSON.parse(localStorage.getItem("rce_coord_v1") || "{}")).token || "");
+    const llevan = (p, tk) => p.alServidor.filter((c) => JSON.stringify(c).includes(tk)).map((c) => c.accion);
+    const dejarSinUso = async (p) => {   // pasaron más de 15 minutos: la siguiente petición encuentra la sesión cerrada
+      paso("inactiva");
+      await p.evaluate(() => { recargar(); });
+      await p.waitForSelector("#rceOtraPersona", { state: "visible" });
+    };
+    const correcciones = () => leer().audit.filter((a) => /CORR/.test(a.accion)).length;
+
+    // PC ocupado: el ingreso pone el foco en el correo con un temporizador. Si corre tarde, cuando la persona ya pasó al
+    // PIN, no debe llevarse lo que escribe al campo del correo (era la falla intermitente: «Correo o PIN incorrecto» y
+    // al servidor llegaba «correo1357»). El reloj del navegador se detiene para que el temporizador corra justo ahí.
+    {
+      const c = await navegador.newContext({ timezoneId: "America/Santiago" });
+      await c.clock.install({ time: new Date(HORA) });
+      await c.clock.pauseAt(new Date(HORA).getTime() + 1000);
+      const p = await c.newPage();
+      await p.goto(BASE + "/rce/"); await p.waitForSelector("#rceIng.on");
+      await p.fill("#rceCorreo", CORREO); await p.click("#rcePin");
+      await c.clock.runFor(100);   // el temporizador del foco corre ahora, tarde
+      await p.keyboard.type(PIN);
+      const enCorreo = await p.inputValue("#rceCorreo"), enPin = await p.inputValue("#rcePin");
+      await c.clock.resume();
+      await p.click("#rceEntrar");
+      const entro = await pantallaLista(p).then(() => true, () => false);
+      ok(enCorreo === CORREO && enPin === PIN && entro,
+        "PC lento: el foco tardío del ingreso no se lleva el PIN al campo del correo (correo «" + enCorreo + "», PIN de "
+        + enPin.length + " caracteres)");
+      await c.close();
+    }
+
+    // Una pestaña: Coordinación abierta, 15 minutos sin uso, entra OTRA persona en la misma página.
+    let pc = await equipo(), p1 = await abrirPestana(pc);
+    await p1.waitForSelector("#rceIng.on"); await poner(p1, CORREO); await camasListas(p1);
+    let tk = await abrirCoord(p1);
+    await dejarSinUso(p1);
+    p1.alServidor.length = 0;
+    await otraPersona(p1);
+    ok(await p1.evaluate(() => YO.firma) === "KBBB" && !(await p1.evaluate(() => COORD_TK)) && (await bolsillo(p1)) === "" && llevan(p1, tk).length === 0,
+      "cierre por inactividad y entra otra persona: la pantalla olvida Coordinación y su token no vuelve a salir");
+    await pc.close();
+
+    // Lo mismo, pero la página se recargó antes de entrar: el token estaba solo en el bolsillo de Diego (localStorage).
+    pc = await equipo(); p1 = await abrirPestana(pc);
+    await p1.waitForSelector("#rceIng.on"); await poner(p1, CORREO); await camasListas(p1);
+    tk = await abrirCoord(p1);
+    paso("inactiva");
+    await p1.reload(); await p1.waitForSelector("#rceIng.on");
+    const quedaba = await bolsillo(p1);
+    p1.alServidor.length = 0;
+    await poner(p1, CORREO_B); await camasListas(p1); await p1.waitForTimeout(600);
+    ok(quedaba === tk && (await bolsillo(p1)) === "" && llevan(p1, tk).length === 0 && !(await p1.evaluate(() => COORD_TK)),
+      "página recargada sin sesión y entra otra persona: tampoco hereda el token del navegador");
+    await pc.close();
+
+    // Dos pestañas: en la segunda (que no tiene el token en memoria) se cambia de persona.
+    const dosPestanas = async () => {
+      const c = await equipo(), a = await abrirPestana(c);
+      await a.waitForSelector("#rceIng.on"); await poner(a, CORREO); await camasListas(a);
+      const b = await abrirPestana(c); await camasListas(b);
+      const t = await abrirCoord(a);
+      return { c, a, b, t };
+    };
+    let dos = await dosPestanas();
+    let salidas0 = auditDe(leer(), "COORD_SALIDA").length;
+    await dos.b.click("#rceCambiar"); await dos.b.waitForSelector("#rceIng.on");
+    ok(auditDe(leer(), "COORD_SALIDA").length === salidas0 + 1 && (await bolsillo(dos.b)) === "",
+      "dos pestañas: «Cambiar de persona» en la otra pestaña también cierra en el servidor la Coordinación abierta");
+    await dos.c.close();
+
+    // Dos pestañas y cierre por inactividad: nadie pudo mandar COORD_SALIR; la pestaña vieja devuelve el token al bolsillo.
+    dos = await dosPestanas();
+    await dejarSinUso(dos.b); await otraPersona(dos.b);
+    await dos.c.clock.fastForward(20000);
+    await dos.a.bringToFront(); await dos.a.keyboard.press("Shift");
+    ok((await bolsillo(dos.b)) === dos.t, "dos pestañas: la pestaña vieja devuelve su token al navegador (así lo hace Diego)");
+    await dos.b.reload(); await camasListas(dos.b); await dos.b.waitForTimeout(600);
+    ok(await dos.b.evaluate(() => YO.firma) === "KBBB" && !(await dos.b.evaluate(() => COORD_TK)),
+      "dos pestañas: quien entró después recarga y Coordinación sigue cerrada");
+    const c0 = correcciones(), edad0 = leer().camas["3"].edad;
+    const ajena = await dos.b.evaluate((t) => api("COORD_CORREGIR", { token: t, patientId: "pid-esc-3b", cambios: { EDAD: "99" } })
+      .then(() => "corrigió", (e) => e.message), dos.t);
+    ok(/expiró/.test(ajena) && correcciones() === c0 && leer().camas["3"].edad === edad0,
+      "dos pestañas: con el token de otra persona COORD_CORREGIR se rechaza sin escribir («" + ajena + "»)");
+    await dos.b.evaluate((t) => { COORD_TK = t; COORD_FIRMA = "CESC"; setTab("C"); coordInit();   // aunque quedara en memoria
+      document.getElementById("coordAvisoTxt").value = "Aviso inventado"; coordAvisoEnviar(); }, dos.t);
+    await esperar(dos.b, () => !COORD_TK).catch(() => {});
+    ok(await dos.b.isVisible("#coordClave") && await dos.b.isVisible("#rceCoordCodigo") && !(await dos.b.evaluate(() => COORD_TK)),
+      "al rechazarla como vencida, la pantalla vuelve a pedir clave y código");
+    const tkB = await abrirCoord(dos.b);
+    ok(tkB !== dos.t && (await dos.b.evaluate((t) => api("COORD_CORREGIR", { token: t, patientId: "pid-esc-3b", cambios: { EDAD: "66" } })
+      .then(() => "corrigió", (e) => e.message), tkB)) === "corrigió" && leer().audit.some((a) => /CORR/.test(a.accion) && a.email === CORREO_B),
+      "con su propia clave y código, la segunda persona sí corrige, y queda a su nombre");
+    await dos.c.close();
+
+    // ── COORD_ENTRAR no se reenvía solo tras pedir el PIN, y no quedan ni la clave ni el código ──────────────────────
+    pc = await equipo(); p1 = await abrirPestana(pc);
+    await p1.waitForSelector("#rceIng.on"); await poner(p1, CORREO); await camasListas(p1);
+    const entradas = (p) => p.alServidor.filter((c) => c.accion === "COORD_ENTRAR").length;
+    const casos = [
+      { nombre: "sesión cerrada por inactividad (pestaña 🔐)", boton: "#coordPuerta button.btn-p", clave: "#coordClave", cod: "#rceCoordCodigo", err: "#coordErr",
+        preparar: async () => { await llenarCoord(p1, paso("totp").codigo); paso("inactiva"); } },
+      { nombre: "otra persona entró en otra pestaña (llave del ➕)", boton: "#evLlaveGo", clave: "#evLlaveClave", cod: "#rceEvCodigo", err: "#evLlaveErr",
+        preparar: async () => {
+          await p1.evaluate(() => { COORD_TK = null; setTab("G"); document.getElementById("gDate").value = "2026-12-01"; evAbrir("3", null, "pid-esc-3b"); });
+          await p1.waitForTimeout(150);
+          await p1.fill("#evLlaveUsr", COORD); await p1.fill("#evLlaveClave", CLAVE); await p1.fill("#rceEvCodigo", paso("totp").codigo);
+          const p2 = await abrirPestana(pc); await camasListas(p2);
+          await p2.click("#rceCambiar"); await p2.waitForSelector("#rceIng.on"); await Promise.all([p2.waitForEvent("load"), poner(p2, CORREO_B)]); await camasListas(p2); await p2.close();
+        } },
+    ];
+    for (const k of casos) {
+      await k.preparar();
+      const n0 = entradas(p1), f0 = fallidos();
+      await p1.click(k.boton);
+      await p1.waitForSelector("#rceIng.on"); await p1.waitForTimeout(200);
+      const vacios = (await p1.inputValue(k.clave)) === "" && (await p1.inputValue(k.cod)) === "";
+      await p1.fill("#rcePin", PIN); await p1.click("#rceEntrar");
+      await esperar(p1, () => !document.querySelector("#rceIng.on")); await p1.waitForTimeout(1200);
+      ok(entradas(p1) === n0 + 1 && fallidos() === f0 && vacios && !(await p1.evaluate(() => COORD_TK)) && !(await p1.isDisabled(k.boton))
+         && /clave y el código/.test(await p1.textContent(k.err)),
+        k.nombre + ": COORD_ENTRAR salió una sola vez, se borraron clave y código, y los pide de nuevo («" + (await p1.textContent(k.err)) + "»)");
+    }
+    await p1.evaluate(() => evCerrar());
+
+    // ── Dos entradas a la vez: una sola petición, y el botón de la llave no queda trabado ─────────────────────────
+    await pc.route(BASE + "/rce/api", async (ruta) => {
+      if (JSON.parse(ruta.request().postData()).accion === "COORD_ENTRAR") await new Promise((r) => setTimeout(r, 2500));
+      await ruta.continue();
+    });
+    await llenarCoord(p1, paso("totp").codigo);
+    const n1 = entradas(p1);
+    await p1.click("#coordPuerta button.btn-p");
+    await p1.fill("#rceCoordCodigo", "123456"); await p1.press("#rceCoordCodigo", "Enter");   // doble intento en la misma puerta
+    await p1.evaluate(() => { setTab("G"); document.getElementById("gDate").value = "2026-12-01"; evAbrir("3", null, "pid-esc-3b"); });
+    await p1.waitForTimeout(150);
+    await p1.fill("#evLlaveUsr", COORD); await p1.fill("#evLlaveClave", CLAVE); await p1.fill("#rceEvCodigo", "123456");
+    await p1.click("#evLlaveGo"); await p1.waitForTimeout(200);
+    const enCurso = await p1.textContent("#evLlaveErr"), trabado = await p1.isDisabled("#evLlaveGo");
+    await esperar(p1, () => !!COORD_TK); await p1.waitForTimeout(200);
+    ok(!trabado && /en curso/.test(enCurso) && entradas(p1) === n1 + 1 && !(await p1.isDisabled("#evLlaveGo")) && await p1.isVisible("#evLista")
+       && (await p1.textContent("#coordErr")) === "",
+      "una entrada en curso: las demás no salen, el botón de la llave sigue activo («" + enCurso + "») y al entrar el ➕ sigue");
+    await pc.close();
+
+    // ── N1 (2ª revisión de la 7.32): el anexo pasado del ➕ no se pierde si Coordinación vence o la cierra otra pestaña ──
+    // Nunca se reenvía solo: al volver a entrar con clave y código, el formulario vuelve con lo escrito y un aviso de que NO
+    // se guardó; guarda la persona con 💾 Guardar, y queda a su nombre.
+    const anexos = (p) => p.alServidor.filter((c) => c.accion === "ANEXAR_EVENTO").length;
+    const hitos = (texto) => paso("hitos:" + texto);
+    const aviso = async (p) => (await p.isVisible("#rceEvAviso")) ? (await p.textContent("#rceEvAviso")) : "";
+    const anexoEscrito = async (p, texto) => {   // ➕ de un turno pasado (1-dic), «📌 Otro» con texto y firma
+      await p.evaluate(() => { setTab("G"); document.getElementById("gDate").value = "2026-12-01"; evAbrir("3", null, "pid-esc-3b"); });
+      await p.waitForTimeout(150);
+      await p.click('#evLista button:has-text("Otro")');
+      await p.fill("#evDet", texto);
+      await p.evaluate(() => {   // la firma de la sesión (el servidor no acepta otra); el rol de Diego no la trae
+        const f = document.getElementById("evFirma");
+        if (!Array.from(f.options).some((o) => o.value === "KESC")) f.add(new Option("KESC — Kine Escrituras Inventada", "KESC"));
+        f.value = "KESC";
+      });
+    };
+    const volverAEntrarYGuardar = async (p, texto, caso) => {
+      const n0 = anexos(p);
+      await p.fill("#evLlaveUsr", COORD); await p.fill("#evLlaveClave", CLAVE); await p.fill("#rceEvCodigo", paso("totp").codigo);
+      await p.click("#evLlaveGo");
+      await esperar(p, () => !!COORD_TK); await p.waitForTimeout(500);
+      const av = await aviso(p);
+      ok(await p.isVisible("#evForm") && !(await p.isVisible("#evLista")) && (await p.inputValue("#evDet")) === texto
+         && /todavía NO se guardó/.test(av) && anexos(p) === n0 && hitos(texto).n === 0,
+        caso + ": al volver a entrar con clave y código, el formulario vuelve con lo escrito, avisa que no se guardó («" + av
+        + "») y nada se reenvió solo");
+      if (!(await p.isVisible("#evGo"))) { ok(false, caso + ": no volvió el formulario, no hay qué guardar"); return; }
+      await limpiarToasts(p); await p.click("#evGo"); await esperarToast(p, /✅/);
+      const h = hitos(texto);
+      ok(h.n === 1 && h.autores.join() === "KESC" && anexos(p) === n0 + 1 && !(await p.isVisible("#evPop")) && (await aviso(p)) === "",
+        caso + ": con 💾 Guardar se anota una sola vez, a nombre de quien lo escribió (" + h.autores.join() + ")");
+    };
+    // S1: la sesión de Coordinación vence en el servidor mientras se escribe.
+    pc = await equipo(); p1 = await abrirPestana(pc);
+    await p1.waitForSelector("#rceIng.on"); await poner(p1, CORREO); await camasListas(p1);
+    await abrirCoord(p1);
+    await anexoEscrito(p1, "Texto inventado S1");
+    paso("coord-vencida"); await limpiarToasts(p1);
+    await p1.click("#evGo");
+    const tS1 = await esperarToast(p1, /expiró/); await p1.waitForTimeout(300);
+    ok(hitos("Texto inventado S1").n === 0 && await p1.isVisible("#evLlaveUsr") && await p1.isVisible("#rceEvCodigo")
+       && /NO se guardó/.test(await aviso(p1)) && /No se guardó/.test(tS1),
+      "S1: con Coordinación vencida el anexo pasado no se guarda, se piden clave y código y se avisa que NO se guardó («" + tS1 + "»)");
+    await volverAEntrarYGuardar(p1, "Texto inventado S1", "S1");
+    await pc.close();
+
+    // S6: en otra pestaña, «Cambiar de persona» (cierra la Coordinación) y entra KBBB; la primera guarda, pide el PIN y
+    // KESC vuelve a entrar.
+    pc = await equipo(); p1 = await abrirPestana(pc);
+    await p1.waitForSelector("#rceIng.on"); await poner(p1, CORREO); await camasListas(p1);
+    await abrirCoord(p1);
+    await anexoEscrito(p1, "Texto inventado S6");
+    let p2 = await abrirPestana(pc); await camasListas(p2);
+    await p2.click("#rceCambiar"); await p2.waitForSelector("#rceIng.on");
+    await Promise.all([p2.waitForEvent("load"), poner(p2, CORREO_B)]); await camasListas(p2); await p2.close();
+    await p1.bringToFront(); await limpiarToasts(p1);
+    // Un sondeo de Diego en segundo plano puede haber pedido ya el ingreso («otra persona», o «sesión terminada» si cayó
+    // entre la salida y la entrada de la otra pestaña): el clic va igual al botón, y se entra con correo y PIN.
+    await p1.evaluate(() => document.getElementById("evGo").click());
+    await p1.waitForSelector("#rceIng.on");
+    await poner(p1, CORREO);
+    const tS6 = await esperarToast(p1, /expiró/); await p1.waitForTimeout(300);
+    ok(hitos("Texto inventado S6").n === 0 && await p1.isVisible("#evLlaveUsr") && /NO se guardó/.test(await aviso(p1))
+       && (await p1.inputValue("#evDet")) === "Texto inventado S6",
+      "S6: tras «Cambiar de persona» en otra pestaña, el anexo no se guarda, lo escrito sigue y se avisa que NO se guardó («" + tS6 + "»)");
+    await volverAEntrarYGuardar(p1, "Texto inventado S6", "S6");
+    await pc.close();
+
+    // S6 con otra persona: si en la pestaña que pide el PIN entra KBBB, la página se recarga y nada sale a su nombre.
+    pc = await equipo(); p1 = await abrirPestana(pc);
+    await p1.waitForSelector("#rceIng.on"); await poner(p1, CORREO); await camasListas(p1);
+    await abrirCoord(p1);
+    await anexoEscrito(p1, "Texto inventado S6b");
+    p2 = await abrirPestana(pc); await camasListas(p2);
+    await p2.click("#rceCambiar"); await p2.waitForSelector("#rceIng.on");
+    await Promise.all([p2.waitForEvent("load"), poner(p2, CORREO_B)]); await camasListas(p2); await p2.close();
+    await p1.bringToFront(); p1.alServidor.length = 0;
+    // Un sondeo de Diego en segundo plano puede haber abierto ya la pausa del PIN: el clic va igual al botón.
+    await p1.evaluate(() => document.getElementById("evGo").click());
+    await p1.waitForSelector("#rceIng.on");
+    if (await p1.isVisible("#rceOtraPersona")) await p1.click("#rceOtraPersona");
+    await Promise.all([p1.waitForEvent("load"), poner(p1, CORREO_B)]);
+    await camasListas(p1); await p1.waitForTimeout(600);
+    ok(hitos("Texto inventado S6b").n === 0 && anexos(p1) === 1 && await p1.evaluate(() => YO.firma) === "KBBB"
+       && !(await p1.isVisible("#evPop")),
+      "S6 y entra otra persona: el único envío (el rechazado) no se repite, la página se recarga y el anexo no queda a nombre de nadie");
+    await pc.close();
+
+    // N2: un «expiró» de un token que ya no es el de esta pestaña (una respuesta atrasada) no cierra la sesión nueva.
+    pc = await equipo(); p1 = await abrirPestana(pc);
+    await p1.waitForSelector("#rceIng.on"); await poner(p1, CORREO); await camasListas(p1);
+    const tkNuevo = await abrirCoord(p1);
+    await p1.evaluate(() => { setTab("G"); document.getElementById("gDate").value = "2026-12-01"; evAbrir("3", null, "pid-esc-3b"); });
+    await p1.waitForTimeout(150);
+    const atrasada = await p1.evaluate(() => api("COORD_CORREGIR", { token: "0".repeat(64), patientId: "pid-esc-3b", cambios: { EDAD: "55" } })
+      .then(() => "corrigió", (e) => e.message));
+    await p1.waitForTimeout(300);
+    ok(/expiró/.test(atrasada) && await p1.evaluate(() => COORD_TK) === tkNuevo && (await bolsillo(p1)) === tkNuevo
+       && await p1.isVisible("#evLista") && !(await p1.isVisible("#evLlaveUsr")),
+      "una respuesta «expiró» de otro token no cierra la Coordinación vigente ni tapa el ➕ con la llave");
+    await pc.close();
+
     ok(errores.length === 0, "sin errores de JS en la página" + (errores.length ? ": " + errores.slice(0, 2).join(" | ") : ""));
   } finally {
     await navegador.close();

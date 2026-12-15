@@ -156,9 +156,9 @@ def cambios_esta_noche(fecha, *, ahora, entregados: "list | None" = None) -> dic
 # ANEXAR_EVENTO
 # ---------------------------------------------------------------------------
 
-def _candado_coordinacion(token, ahora, mensaje: str) -> dict:
+def _candado_coordinacion(token, ahora, persona, mensaje: str) -> dict:
     """El candado del ➕: {ok, firma} o el rechazo NO_AUTORIZADO (con token vencido, el de la sesión)."""
-    ses = coordinacion.exigir_sesion(s(token), ahora)
+    ses = coordinacion.exigir_sesion(s(token), ahora, persona)
     if not ses.get("ok"):
         if js.verdad(token):
             return err(ses["error"], NO_AUTORIZADO)
@@ -248,7 +248,7 @@ def anexar_evento_rapido(datos: dict, ctx: dict, *, ahora) -> dict:
         firma_coord = ""
         if not en_cama or es_pasado:
             g = _candado_coordinacion(
-                datos.get("coordToken"), ahora,
+                datos.get("coordToken"), ahora, ctx.get("email"),
                 "Corregir un turno pasado —o de un paciente que ya no está en la cama— requiere clave de "
                 "coordinación: entra en la pestaña 🔐 COORDINACIÓN y vuelve a intentarlo.")
             if not g.get("ok"):
@@ -422,7 +422,7 @@ def anular_anexo(datos: dict, ctx: dict, *, ahora) -> dict:
         firma_coord = ""
         if not en_cama or es_pasado:
             g = _candado_coordinacion(
-                datos.get("coordToken"), ahora,
+                datos.get("coordToken"), ahora, ctx.get("email"),
                 "Borrar un anexo de un turno pasado —o de un paciente que ya no está en la cama— requiere clave de "
                 "coordinación: entra en la pestaña 🔐 COORDINACIÓN y vuelve a intentarlo.")
             if not g.get("ok"):

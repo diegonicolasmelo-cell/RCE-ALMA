@@ -517,9 +517,15 @@ cd ~/Developer/RCE-ALMA && git merge-base --is-ancestor "$C" origin/main && echo
 
 Salida esperada: `EN_MAIN`. Si no sale, se detiene: solo se despliega lo mergeado en `main`.
 
+**Con la pantalla del RCE (`/rce/`).** El paquete la lleva solo si se indica `RCE_KINE_DIR`: un repo de Diego que tenga
+el commit anotado en `servidor/rce/pantalla/diego/HUELLA`. El Paso 4 borra el código anterior, así que un paquete armado
+sin `RCE_KINE_DIR` deja `/rce/` en 503, aunque antes funcionara.
+
 ```bash
-mkdir -p ~/kaptus-paquetes && cd ~/Developer/RCE-ALMA && bash servidor/despliegue/empaquetar.sh "$C" ~/kaptus-paquetes
+mkdir -p ~/kaptus-paquetes && cd ~/Developer/RCE-ALMA && RCE_KINE_DIR=~/Developer/rce-kine-7-32 bash servidor/despliegue/empaquetar.sh "$C" ~/kaptus-paquetes
 ```
+
+El guion lee ese commit con `git show` y compara su sha256 con HUELLA; si no calza, no escribe el paquete.
 
 Salida esperada:
 
@@ -534,6 +540,12 @@ tar -tzf ~/kaptus-paquetes/kaptus-$C.tar.gz | grep -cE '(^|/)(\.env|[^/]*\.sqlit
 ```
 
 Salida esperada: `0`. La única coincidencia permitida sería `.env.example`, que este patrón no cuenta.
+
+```bash
+tar -tzf ~/kaptus-paquetes/kaptus-$C.tar.gz | grep -c '^servidor/rce/pantalla/diego/index.html$'
+```
+
+Salida esperada: `1`. Con `0`, el paquete no lleva la pantalla del RCE.
 
 ### Paso 1. Respaldo previo de la base y del código
 
@@ -640,7 +652,8 @@ muestra `pip show mysqlclient`.
 
 **Extraer (Paso 4), dependencias y migrar las dos bases van seguidos, sin pausa.** Entre medio, todo proceso que arranque
 corre el código nuevo sobre la base vieja: sin la `rce.0009`, todo `sincronizar` del celular responde error y no guarda nada (la app lo deja en su cola y lo
-reintenta); sin la `rce.0010`, tampoco entran los egresos del celular y `/salud` dice `"bitacora": "sin_repuesto"`. Si va a haber una pausa (p. ej. por el ensayo de la migración), antes de extraer se enciende `RCE_SOLO_LECTURA=1` en el `.env`
+reintenta); sin la `rce.0010`, tampoco entran los egresos del celular y `/salud` dice `"bitacora": "sin_repuesto"`;
+sin la `coordinacion.0004`, nadie puede entrar a Coordinación desde `/rce/` ni usarla. Si va a haber una pausa (p. ej. por el ensayo de la migración), antes de extraer se enciende `RCE_SOLO_LECTURA=1` en el `.env`
 (Manuel) y se reinicia, y se apaga después del Paso 6: así el celular recibe OCUPADO_REINTENTAR.
 
 ```bash
@@ -752,6 +765,18 @@ curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://$D/coordinacio
 
 Salida esperada: `200 ` (sin redirección). Además, se pasan las «Comprobaciones de IP y HTTPS» de más abajo.
 
+**Si el paquete lleva la pantalla del RCE:**
+
+```bash
+P=$(curl -sS -w '\n%{http_code}' https://$D/rce/); printf '%s\n' "$P" | tail -n 1; printf '%s\n' "$P" | grep -oE 'name="rce-version" content="[^"]*"|id="rce-adaptador-cfg"|rceCoordCodigo' | sort -u | grep . || printf '%s\n' "$P" | head -n 5 | cut -c1-300
+```
+
+Salida esperada: `200`; y tres líneas: la versión de Diego (hoy `7.32-rango-hospitalizacion`), `rce-adaptador-cfg` y
+`rceCoordCodigo`. Si la página no es la del RCE, en lugar de esas tres sale lo que respondió el servidor. Un `503` dice ahí el
+motivo: «falta la copia congelada» (el paquete se armó sin `RCE_KINE_DIR`),
+«la huella no calza» o «sin base clínica». Entrar con correo y PIN, y a Coordinación con el código de 6 dígitos, lo prueba
+una persona con su propia cuenta: el agente no escribe claves.
+
 **Al cerrar:**
 
 ```bash
@@ -819,6 +844,10 @@ tabla y entran al regresar al código nuevo; mientras tanto no se ven, y un egre
 caso se revierte la `rce.0010` con líneas adentro: borraría la tabla.
 La `rce.0011` agrega la tabla `rce_x_equipo_en_django`: tampoco; pero el código anterior **no mira la marca**: con él puesto no se
 corre `rce_trasladar`. Revertir la `rce.0011` borra la marca: después del corte no se revierte.
+La `coordinacion.0004` (base `default`, la aplica el primer `migrate` del Paso 6) agrega a las sesiones de Coordinación la
+columna `persona`, que admite vacío: tampoco hace falta revertirla, pero el código anterior **no mira de quién es la sesión**.
+Al instalarla, las sesiones de Coordinación abiertas dejan de valer y hay que volver a entrar con clave y código. Para
+revertirla: `manage.py migrate coordinacion 0003`, antes de volver al código viejo; no pierde datos clínicos.
 
 **Base.** Se restaura **solo con el OK explícito de Manuel**, y antes se ensaya sobre una copia siguiendo
 `RESTAURAR.md` (opción A en el Mac, u opción B en una base `kaptus_ensayo` con un usuario propio). El
@@ -1221,6 +1250,7 @@ temporal. Ver `servidor/LEEME.md`, «Exportar la planilla real».
    |---|---|---|
    | 12-dic-2026 | LIMPIO | 41.513 filas en 38 hojas, 893.583 celdas iguales, segunda carga sin cambios; con `--ignorar-hoja RESPALDO_REVERSION`. Antes, Manuel borró la celda J18 de `MOVIL_USUARIOS` (dato en columna sin encabezado) |
    | 13-dic-2026 | LIMPIO | 42.512 filas en 38 hojas, 903.037 celdas iguales, segunda carga sin cambios; con `--ignorar-hoja RESPALDO_REVERSION`. Exportar 2 min 11 s, ensayo 25 s. Copia e informe borrados |
+   | 14-dic-2026 | LIMPIO | 44.885 filas en 38 hojas, 928.720 celdas iguales, segunda carga sin cambios; con --ignorar-hoja RESPALDO_REVERSION, versión 8e47140. Exportar 1 min 12 s, ensayo 27 s. Copia e informe borrados |
 
    **Aviso esperado en `PAUTAS_APLICADAS`:** `PAGINA`, `RESPUESTAS` y `CUMPLE` salen con un tipo distinto al
    declarado. Es un error de `rce/esquema/esquema_extra.json` (texto, json y bool), no de la planilla: tanto

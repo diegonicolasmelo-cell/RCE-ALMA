@@ -114,7 +114,7 @@ def test_filtro_en_node():
 
 def test_la_huella_anotada_es_la_version_congelada_de_diego():
     commit, ruta, sha = pagina.huella_anotada()
-    assert commit.startswith("0b22283") and ruta == "v2/index.html" and len(sha) == 64
+    assert commit.startswith("691eb09") and ruta == "v2/index.html" and len(sha) == 64
 
 
 def test_json_de_config_no_cierra_el_script():
@@ -319,14 +319,55 @@ def test_el_adaptador_envuelve_funciones_que_existen_en_la_copia_de_diego():
     html = copia.read_text(encoding="utf-8")
     adaptador = (pagina.AQUI / "adaptador.js").read_text(encoding="utf-8")
     nombres = re.findall(r"envolver\('(\w+)'", adaptador)
-    # La lista exacta (pantalla 0b22283): gsaBandejaAsignar salió con la bandeja de gases por PDF (Diego 7.29); evAbrir
-    # (el ➕ de ANEXAR_EVENTO) entró con el barrido de la pestaña vieja.
+    # La lista exacta (pantalla 691eb09, Diego 7.32): gsaBandejaAsignar salió con la bandeja de gases por PDF (Diego 7.29); evAbrir
+    # (el ➕ de ANEXAR_EVENTO) entró con el barrido de la pestaña vieja; _evLlaveRefrescar, evCerrar, evVolver y evTipo, con
+    # el anexo que no se pierde cuando Coordinación vence (N1 de la 2ª revisión de la 7.32).
     assert sorted(nombres) == sorted([
         "abrirPanel", "escalaDesdeTarjeta", "medirDesdeTarjeta", "evAbrir", "egreso", "identAbrir", "historiaAbrir", "metasAbrir",
-        "labPegarAbrir", "eqFechaMenu", "eqElegir", "stkAbrirCama", "renderGrid", "_eqRender", "mover"]), nombres
+        "labPegarAbrir", "eqFechaMenu", "eqElegir", "stkAbrirCama", "renderGrid", "_eqRender", "mover",
+        "coordEntrar", "evLlaveEntrar", "_evLlaveRefrescar", "evCerrar", "evVolver", "evTipo"]), nombres
     faltan = [n for n in nombres if not re.search(r"\bfunction\s+" + re.escape(n) + r"\s*\(", html)]
     assert faltan == [], faltan
     assert re.search(r"\blet\s+MOVECAMA\b", html)
+    # Lo que usa el código del segundo factor (punto 8 del adaptador): la función por la que pasan las dos puertas, con su
+    # firma y lo que manda; los dos campos de clave junto a los que se agrega el código; y el bolsillo de la sesión.
+    assert "function _coordEntrarCon(usuario, clave, ok, fail){\n  gs('COORD_ENTRAR',{usuario:usuario, clave:clave}, r=>{" in html
+    assert len(re.findall(r"(?<!function )\b_coordEntrarCon\(", html)) == 2
+    for pieza in ('id="coordClave"', 'id="evLlaveClave"', "let COORD_TK = null", "function _coordBolsilloBorrar()"):
+        assert html.count(pieza) == 1, pieza
+    # Lo que usa el anexo pendiente del ➕ (N1): las partes del popup y sus variables, y que evTipo borre lo escrito.
+    for pieza in ('id="evForm"', 'id="evLista"', 'id="evLlave"', 'id="evTitulo"', "let _evCama=null,_evTipo=null,"):
+        assert html.count(pieza) == 1, pieza
+    assert "['evProc','evProcSel','evCultTipo','evCultHall','evDet'].forEach(id=>{ const e=$(id); if(e) e.value=''; });" in html
+
+
+@con_bases
+def test_lo_que_lee_la_pantalla_7_32(client, equipo, reloj_fijo, monkeypatch):
+    """Los nombres y la forma que usa la pantalla de la 7.32 por la puerta real: `campos[].hora` de COORD_FICHA, la
+    corrección de SOLO la hora de ingreso, `fueraDeRango` de COORD_CORREGIR y `avisoIngreso` de GUARDAR_EVOLUCION."""
+    from rce.logica import coordinacion
+    monkeypatch.setattr(coordinacion, "exigir_sesion", lambda *a, **k: {"ok": True, "firma": "COO"})
+    _entrar(client)
+    repo.insertar("CAMAS_ESTADO", {"ID_CAMA": "5", "OCUPADA": True, "PATIENT_ID": "pid-inv", "NOMBRE": "Paciente Inventado",
+                                   "FECHA_INGRESO": "2026-12-05", "TS_INGRESO": "2026-12-05 09:00"})
+    repo.insertar("EVALUACIONES", {"ID_EVAL": "eval-inv", "ID_CAMA": "5", "PATIENT_ID": "pid-inv", "ESCALA": "MRC",
+                                   "FECHA": "2026-12-05", "TURNO": "Dia", "TOTAL": "48"})
+
+    def ingreso_en_ficha():
+        ficha = _api(client, "COORD_FICHA", {"patientId": "pid-inv", "idCama": "5"}, persona=KINE)["data"]
+        return next(c for c in ficha["campos"] if c["campo"] == "FECHA_INGRESO")
+
+    c = ingreso_en_ficha()
+    assert (c["tipo"], c["valor"], c["hora"], c["corregido"]) == ("fecha", "2026-12-05", "09:00", False)
+    r = _api(client, "COORD_CORREGIR", {"patientId": "pid-inv", "cambios": {"FECHA_INGRESO": "2026-12-05"},
+                                        "horas": {"FECHA_INGRESO": "22:30"}}, persona=KINE)["data"]
+    assert (r["corregidos"], r["fueraDeRango"], r["idCama"]) == (1, 1, "5")
+    c = ingreso_en_ficha()
+    assert (c["valor"], c["hora"], c["corregido"]) == ("2026-12-05", "22:30", True)
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "5", {"FECHA_INGRESO": "", "TS_INGRESO": ""})
+    r = _api(client, "GUARDAR_EVOLUCION", {"ID_CAMA": "5", "TURNO_KEY": "2026-12-10-Dia", "PATIENT_ID": "pid-inv",
+                                           "PAC_NOMBRE": "Paciente Inventado", "PLAN_FIRMA_KINE": "KU1"}, persona=KINE)
+    assert r["ok"] and isinstance(r["data"]["avisoIngreso"], str) and "fecha de ingreso" in r["data"]["avisoIngreso"], r
 
 
 # --- Ingreso m4 (revisión del PR #64): la sesión nace ya marcada como de pantalla ----------------------------------

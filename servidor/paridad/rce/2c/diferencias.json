@@ -25,7 +25,7 @@
   {
    "paso": 10,
    "ruta": "",
-   "motivo": "Diferencia deliberada (revisión 2 de seguridad del PR #72, M2-a; servidor/LEEME.md): Diego 0b22283 guarda fechaIngreso tal cual («no-es-fecha» queda en FECHA_INGRESO, FECHA_INICIO_* y el hito, e infla o traba los días de estadía, VM y VA). Django rechaza toda fechaIngreso no vacía que no sea exactamente AAAA-MM-DD válida, sin escribir: la cama 3 sigue libre, no hay hito y AUDIT_LOG registra INGRESAR_PACIENTE_RECHAZADO.",
+   "motivo": "Diferencia deliberada (revisión 2 de seguridad del PR #72, M2-a; servidor/LEEME.md): Diego no valida fechaIngreso: 0b22283 la guardaba tal cual («no-es-fecha» quedaba en FECHA_INGRESO, FECHA_INICIO_* y el hito, e inflaba o trababa los días de estadía, VM y VA); 691eb09 (7.32) la compara como texto con el día del ingreso y, como «no-es-fecha» es mayor, la cambia por hoy y escribe el ingreso (código de paciente y hito con la fecha de hoy). Django rechaza toda fechaIngreso no vacía que no sea exactamente AAAA-MM-DD válida, sin escribir: la cama 3 sigue libre, no hay hito y AUDIT_LOG registra INGRESAR_PACIENTE_RECHAZADO.",
    "esperadoDjango": {
     "ok": false,
     "error": "La fecha de ingreso debe venir como AAAA-MM-DD. No se ingresó al paciente: corrige la fecha y hora de ingreso.",
@@ -35,7 +35,7 @@
   {
    "paso": 11,
    "ruta": "",
-   "motivo": "Diferencia deliberada (revisión 2 de seguridad del PR #72, M2-a; servidor/LEEME.md): Diego 0b22283 guarda fechaIngreso tal cual («no-es-fecha» queda en FECHA_INGRESO, FECHA_INICIO_* y el hito, e infla o traba los días de estadía, VM y VA). Django rechaza toda fechaIngreso no vacía que no sea exactamente AAAA-MM-DD válida, sin escribir: la cama 3 sigue libre, no hay hito y AUDIT_LOG registra INGRESAR_PACIENTE_RECHAZADO.",
+   "motivo": "Diferencia deliberada (revisión 2 de seguridad del PR #72, M2-a; servidor/LEEME.md): Diego no valida fechaIngreso: 0b22283 la guardaba tal cual («no-es-fecha» quedaba en FECHA_INGRESO, FECHA_INICIO_* y el hito, e inflaba o trababa los días de estadía, VM y VA); 691eb09 (7.32) la compara como texto con el día del ingreso y, como «no-es-fecha» es mayor, la cambia por hoy y escribe el ingreso (código de paciente y hito con la fecha de hoy). Django rechaza toda fechaIngreso no vacía que no sea exactamente AAAA-MM-DD válida, sin escribir: la cama 3 sigue libre, no hay hito y AUDIT_LOG registra INGRESAR_PACIENTE_RECHAZADO.",
    "esperadoDjango": {
     "ok": true,
     "data": {
@@ -102,7 +102,7 @@
   {
    "paso": "final",
    "ruta": "hojas.AUDIT_LOG[0]",
-   "motivo": "Diferencia deliberada (revisión 2 de seguridad del PR #72, M2-a; servidor/LEEME.md): Diego 0b22283 guarda fechaIngreso tal cual («no-es-fecha» queda en FECHA_INGRESO, FECHA_INICIO_* y el hito, e infla o traba los días de estadía, VM y VA). Django rechaza toda fechaIngreso no vacía que no sea exactamente AAAA-MM-DD válida, sin escribir: la cama 3 sigue libre, no hay hito y AUDIT_LOG registra INGRESAR_PACIENTE_RECHAZADO.",
+   "motivo": "Diferencia deliberada (revisión 2 de seguridad del PR #72, M2-a; servidor/LEEME.md): Diego no valida fechaIngreso: 0b22283 la guardaba tal cual («no-es-fecha» quedaba en FECHA_INGRESO, FECHA_INICIO_* y el hito, e inflaba o trababa los días de estadía, VM y VA); 691eb09 (7.32) la compara como texto con el día del ingreso y, como «no-es-fecha» es mayor, la cambia por hoy y escribe el ingreso (código de paciente y hito con la fecha de hoy). Django rechaza toda fechaIngreso no vacía que no sea exactamente AAAA-MM-DD válida, sin escribir: la cama 3 sigue libre, no hay hito y AUDIT_LOG registra INGRESAR_PACIENTE_RECHAZADO.",
    "esperadoDjango": {
     "ID": "«id»",
     "TIMESTAMP": "2026-12-10 12:00:00",
@@ -118,13 +118,13 @@
   {
    "paso": "final",
    "ruta": "hojas.CAMAS_ESTADO",
-   "motivo": "Diferencia deliberada (revisión 2 de seguridad del PR #72, M2-a; servidor/LEEME.md): Diego 0b22283 guarda fechaIngreso tal cual («no-es-fecha» queda en FECHA_INGRESO, FECHA_INICIO_* y el hito, e infla o traba los días de estadía, VM y VA). Django rechaza toda fechaIngreso no vacía que no sea exactamente AAAA-MM-DD válida, sin escribir: la cama 3 sigue libre, no hay hito y AUDIT_LOG registra INGRESAR_PACIENTE_RECHAZADO.",
+   "motivo": "Diferencia deliberada (revisión 2 de seguridad del PR #72, M2-a; servidor/LEEME.md): Diego no valida fechaIngreso: 0b22283 la guardaba tal cual («no-es-fecha» quedaba en FECHA_INGRESO, FECHA_INICIO_* y el hito, e inflaba o trababa los días de estadía, VM y VA); 691eb09 (7.32) la compara como texto con el día del ingreso y, como «no-es-fecha» es mayor, la cambia por hoy y escribe el ingreso (código de paciente y hito con la fecha de hoy). Django rechaza toda fechaIngreso no vacía que no sea exactamente AAAA-MM-DD válida, sin escribir: la cama 3 sigue libre, no hay hito y AUDIT_LOG registra INGRESAR_PACIENTE_RECHAZADO.",
    "esperadoDjango": null
   },
   {
    "paso": "final",
    "ruta": "hojas.TIMELINE",
-   "motivo": "Diferencia deliberada (revisión 2 de seguridad del PR #72, M2-a; servidor/LEEME.md): Diego 0b22283 guarda fechaIngreso tal cual («no-es-fecha» queda en FECHA_INGRESO, FECHA_INICIO_* y el hito, e infla o traba los días de estadía, VM y VA). Django rechaza toda fechaIngreso no vacía que no sea exactamente AAAA-MM-DD válida, sin escribir: la cama 3 sigue libre, no hay hito y AUDIT_LOG registra INGRESAR_PACIENTE_RECHAZADO.",
+   "motivo": "Diferencia deliberada (revisión 2 de seguridad del PR #72, M2-a; servidor/LEEME.md): Diego no valida fechaIngreso: 0b22283 la guardaba tal cual («no-es-fecha» quedaba en FECHA_INGRESO, FECHA_INICIO_* y el hito, e inflaba o trababa los días de estadía, VM y VA); 691eb09 (7.32) la compara como texto con el día del ingreso y, como «no-es-fecha» es mayor, la cambia por hoy y escribe el ingreso (código de paciente y hito con la fecha de hoy). Django rechaza toda fechaIngreso no vacía que no sea exactamente AAAA-MM-DD válida, sin escribir: la cama 3 sigue libre, no hay hito y AUDIT_LOG registra INGRESAR_PACIENTE_RECHAZADO.",
    "esperadoDjango": null
   }
  ],

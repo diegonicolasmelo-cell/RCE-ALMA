@@ -1,5 +1,5 @@
 {
-  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "oraculo": {"repo":"RCE-KINE","commit":"691eb099c56b14a1cfdeb45fed1deb4f9d9881b4"},
   "familia": "2f",
   "escenario": "04_identidad",
   "reloj": {"fecha":"2026-12-10","hora":"12:00"},

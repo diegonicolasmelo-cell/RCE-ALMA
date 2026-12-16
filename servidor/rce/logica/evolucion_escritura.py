@@ -439,7 +439,7 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
         aviso = "La hora de ingreso es de anoche: quedó el " + _dma_hora(cama["TS_INGRESO"]) + "."
     return ok({"idEvolucion": id_evolucion, "idCama": id_cama, "patientId": patient_id, "turnoKey": turno_key,
                "accion": accion, "entidad": EVO, "TEXTO_GENERADO": js.o(evo.get("TEXTO_GENERADO"), ""),
-               **({"avisoIngreso": aviso} if aviso else {})})
+               "avisoIngreso": aviso})   # siempre, como Diego 7.32 ("" = sin aviso; la pantalla solo mira si trae texto)
 
 
 def _dma_hora(ts) -> str:

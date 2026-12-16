@@ -23,6 +23,17 @@ node scripts/rce-oraculo.cjs ver 2a 06_boot_unidad
 cd servidor && .venv/bin/pytest -q rce/api      # repite cada escenario contra POST /rce/api y compara
 ```
 
+## Versión de Diego de las grabaciones
+
+Las 63 grabaciones están hechas con la 7.32 (691eb09, publicada en Google el 14-dic-2026; regrabadas el 15-dic-2026). Con
+la 7.31 (0b22283) cambiaron 14, casi todas por la regla del rango de hospitalización (diferencia 43 de `servidor/LEEME.md`):
+Diego ya no muestra el espejo de otro paciente (ULT_COOP, ULT_PS, MRC, FSS en la tarjeta, la campana, la entrega y la
+auditoría), rechaza la evaluación posterior al turno de hoy y responde siempre `fueraDeRango` y `avisoIngreso`. Por eso la
+corrida de Django ya no apaga `rango.SIN_FECHA`. Django adoptó lo que le faltaba (Manuel, 15-dic-2026: el techo del rango
+y ULT_COOP/ULT_PS sin fecha de ingreso; las dos claves, por criterio técnico) y `PENDIENTES` de
+`servidor/rce/api/pruebas/test_paridad.py` quedó vacío. Al regrabar con otra versión:
+`RCE_KINE_DIR=<clon en ese commit> node scripts/rce-oraculo.cjs comprobar` primero, y clasificar cada diferencia.
+
 ## Qué hace el oráculo además del simulador de Diego (`build/sim/sim_srv.js`)
 
 - Carga los `.gs` reales que el simulador no trae: `infra_lock.gs`, `infra_log.gs`, `infra_auth.gs` (reemplazan los
@@ -59,7 +70,7 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 | 04_supervisiones_eventos | COORD_SUPERVISIONES (meses, anuladas, RUT de cama y archivo), COORD_CORREGIR_EVENTO (validaciones, madrugada, segunda corrección, anular) |
 | 05_pin | COORD_PIN_RESTABLECER (PIN del celular: diferencia deliberada) |
 
-## Cobertura de la familia 2c (6 escenarios, 99 pasos; grabada contra 0b22283)
+## Cobertura de la familia 2c (6 escenarios, 99 pasos; escrita contra 0b22283, regrabada con 691eb09)
 
 | Escenario | Acciones |
 |---|---|
@@ -80,7 +91,7 @@ Las reglas de equivalencia del lado Django están en `servidor/rce/api/pruebas/p
 
 ## Familia 2d, parte 2 (base `_comun_2.json`): lo nuevo de 0b22283
 
-Grabada contra 0b22283. `2_02_vm_texto` trae además, desde el port de 7.23, tres pasos con las dosis del celular en el
+Escrita contra 0b22283 y regrabada con 691eb09. `2_02_vm_texto` trae además, desde el port de 7.23, tres pasos con las dosis del celular en el
 texto (`KAP_SED_DETALLE`, `KAP_DVA_DETALLE`, `KAP_OTRAS_DETALLE`: vigil con SAS y meta, BNM sin SAS, «(esc. N)» y
 separadores vacíos, sin sedación o sin DVA declarada la dosis no se narra). Un detalle que no es texto, con
 `< > " ' ` \` o con RUT: Django lo rechaza en GUARDAR_EVOLUCION y lo descarta en el lote del celular (Diego lo narra
@@ -120,7 +131,7 @@ hora distinta (0b22283 cuenta una vez las copias idénticas).
 | 03_sugerencias | GUARDAR_SUGERENCIA (bien, vacía, sin firma, firma ajena y texto numérico: diferencias deliberadas, más de 1000), GET_SUGERENCIAS, SET_SUGERENCIA_ESTADO (bien, con nota, estado desconocido, id que no existe) |
 | 04_identidad | Revisión del PR #54: RUT con espacios y sin DV, nombre en otro orden y egreso reciente en COORD_AVISO; RUT de ancho completo en GUARDAR_SUGERENCIA; nombre en la nota de SET_SUGERENCIA_ESTADO (diferencias deliberadas); aviso y sugerencia legítimos con camas, fechas, horas y dosis, y la nota cortada en 500 unidades UTF-16 (iguales a Diego) |
 
-## Cobertura de la familia 2e (6 escenarios, 120 pasos; grabada contra 0b22283)
+## Cobertura de la familia 2e (6 escenarios, 120 pasos; escrita contra 0b22283, regrabada con 691eb09)
 
 | Escenario | Acciones |
 |---|---|
@@ -156,7 +167,7 @@ paso, filas de `_REM_POS`) y las compara `rce/api/pruebas/test_rem.py`, no el co
 | 03_auditoria | GET_AUDITORIA: huecos, transiciones sin evento, evaluaciones, PVE, clones, textos a mano, cortes de CONFIG, orden de camas |
 | 04_rem_celular | GENERAR_REM de diciembre con KAPTUS_CONTROLES y KAPTUS_EVENTOS sembrados (Diego 7.27/7.30): FUENTE_REM por defecto (PARALELO: dos columnas, avisos y diferencias por casilla), CELULAR, «evolucion» en minúsculas, valor desconocido, FUENTE_REM_DESDE posterior y noviembre (siempre evolución); anulados, sin ficha, sin PATIENT_ID, DATOS_JSON en texto o roto, EMS una vez por turno, PTO del episodio, escalas formales (y «dinamometría» con tilde, que no cuenta), vía aérea e inicio de VNI |
 
-## Cobertura de la familia 2j (3 escenarios, 31 pasos; grabados contra 0b22283)
+## Cobertura de la familia 2j (3 escenarios, 31 pasos; escritos contra 0b22283, regrabados con 691eb09)
 
 Diego retiró en la 7.29 la importación de gases por PDF (GSA_IMPORTAR, GET_GSA_PENDIENTES, GSA_ASIGNAR,
 GSA_DESCARTAR y el disparador de las 06:30): el paso propio `importador` y el Drive de mentira del oráculo salieron con

@@ -177,12 +177,21 @@ def test_fecha_invalida_o_futura_es_rechazo(pedir, sesion, unidad, fecha, error)
     assert _hojas() == antes
 
 
-@pytest.mark.parametrize("fecha", ["2026-12-11", "2026-12-10", "2025-06-01"])
+@pytest.mark.parametrize("fecha", ["2026-12-10", "2025-06-01"])
 @con_bases
-def test_fecha_de_hoy_manana_o_pasada_entra_y_audita_paciente_y_cama(pedir, sesion, unidad, fecha):
+def test_fecha_de_hoy_o_pasada_entra_y_audita_paciente_y_cama(pedir, sesion, unidad, fecha):
     r = pedir("EVAL_REGISTRAR", {"idCama": "1", "escala": "MRC", "total": 40, "fecha": fecha}, token=sesion)
     assert r["ok"] and r["data"]["fecha"] == fecha and "_auditoria" not in r and "_auditoria" not in r["data"]
     assert _audit() == [("EVAL_REGISTRAR", "1", A, "medicion")]
+
+
+@con_bases
+def test_fecha_de_manana_se_rechaza(pedir, sesion, unidad):
+    """Techo del rango (Manuel, 15-dic-2026, como Diego 7.32): quien sigue ingresado no tiene evaluaciones de mañana. Antes
+    entraba con el día de margen de `timeline.fecha_invalida`, que sigue para las demás fechas."""
+    r = pedir("EVAL_REGISTRAR", {"idCama": "1", "escala": "MRC", "total": 40, "fecha": "2026-12-11"}, token=sesion)
+    assert not r["ok"] and r["codigo"] == "VALIDACION" and "posterior al día de hoy" in r["error"]
+    assert not repo.leer("EVALUACIONES")
 
 
 # --- 6. GET_TIMELINE deja registro de acceso -----------------------------------------------------------------------

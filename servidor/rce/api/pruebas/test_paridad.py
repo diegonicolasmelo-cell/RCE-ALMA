@@ -5,11 +5,10 @@ import pytest
 
 from rce.api.pruebas import paridad
 from rce.enrutador import ALIAS
-from rce.logica import rango
 
 con_bases = pytest.mark.django_db(databases=["default", ALIAS])
 
-# (familia, escenario) → motivo. Vacío: la familia 2a está entera en paridad.
+# (familia, escenario) → motivo. Vacío: con las grabaciones de la 7.32 de Diego (691eb09) todo está en paridad o declarado.
 PENDIENTES: dict = {}
 
 
@@ -23,10 +22,9 @@ def _casos():
 
 @con_bases
 @pytest.mark.parametrize("familia, nombre", list(_casos()))
-def test_paridad(familia, nombre, client, monkeypatch):
-    # Los escenarios siembran ULT_COOP y ULT_PS a mano, sin la evolución que los respalde: aquí se apaga solo esa parte de
-    # la diferencia 43 (se prueba en rce/pruebas/test_rango_hospitalizacion.py); lo fechado sí se compara.
-    monkeypatch.setattr(rango, "SIN_FECHA", {})
+def test_paridad(familia, nombre, client):
+    # Desde la regrabación con la 7.32 la diferencia 43 se compara entera: Diego también lee vacíos ULT_COOP y ULT_PS
+    # sembrados sin una evolución de esta hospitalización.
     errores = paridad.errores(familia, nombre, client)
     assert not errores, f"{len(errores)} diferencias no declaradas:\n" + "\n".join(errores[:40])
 

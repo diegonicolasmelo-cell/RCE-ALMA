@@ -5,12 +5,15 @@ Una sola definición, para quien escribe y para quien lee. Todo se compara por t
   FECHA_INGRESO, ese día y además la Noche del anterior, porque no se sabe si ingresó de madrugada. Un TS_INGRESO futuro
   no sirve. Si la evolución de ingreso es del turno inmediatamente anterior a la hora escrita (se escribió tarde, con la
   hora sugerida), ese turno también vale, salvo que Coordinación haya fijado el ingreso.
-- Techo: con FECHA_EGRESO, la Noche de ese día. Sigue ingresado: la tolerancia hacia el futuro que ya existe
-  (`timeline.fecha_invalida`).
-- Sin fecha de ingreso legible no hay piso y no se bloquea nada: no se inventa uno.
+- Techo: con FECHA_EGRESO, la Noche de ese día. Sigue ingresado, la Noche de hoy: un turno de mañana queda fuera (como en
+  la 7.32 de Diego; Manuel, 15-dic-2026). El día de margen de `timeline.fecha_invalida` sigue para las demás fechas.
+- Sin fecha de ingreso legible no hay piso (no se inventa uno); el techo sí vale.
 
 El espejo de la cama (ULT_* con fecha y TS_DATOS_VA) se lee con `espejo_vigente`: un valor fechado fuera del rango es de otro paciente y
-cuenta como vacío, y uno sin fecha (ULT_DINAMO, ULT_COOP, ULT_PS) solo vale si el paciente tiene un registro propio. Leer no escribe; quien limpia es `rce_limpiar_espejo`."""
+cuenta como vacío, y uno sin fecha (ULT_DINAMO, ULT_COOP, ULT_PS) solo vale si el paciente tiene un registro propio. Sin fecha de ingreso,
+ULT_COOP y ULT_PS solo valen si la cama tiene ULTIMO_TURNO_KEY y ese turno no es posterior a hoy (la regla de la 7.32 de
+Diego para ese caso; Manuel, 15-dic-2026). Leer no escribe; quien limpia es `rce_limpiar_espejo`."""
+import re
 from datetime import date, timedelta
 
 from . import config, fechas, js
@@ -18,6 +21,8 @@ from . import config, fechas, js
 ESPEJO = (("ULT_MRC", "ULT_MRC_FECHA", "ULT_MRC_FIRMA"), ("ULT_FSS", "ULT_FSS_FECHA", "ULT_FSS_FIRMA"),
           ("ULT_PIM", "ULT_PIM_FECHA", "ULT_PIM_FIRMA"), ("TS_DATOS_VA", "TS_DATOS_VA"))   # (valor, fecha, firma)
 # Lo que deja un episodio en la cama: un ingreso en una cama libre no lo hereda.
+# ULTIMO_TURNO_KEY como lo lee Diego (`_espejoFueraDeRango_`): fecha y turno.
+_TURNO_KEY = re.compile(r"^(\d{4}-\d{2}-\d{2})-(\w+)\Z", re.ASCII)
 ESPEJO_VACIO = {**{campo: "" for grupo in ESPEJO for campo in grupo}, "ULT_DINAMO": "", "ULT_PS": "", "ULT_COOP": ""}
 
 
@@ -94,6 +99,8 @@ def fuera(episodio: dict, fecha, turno=None, ahora=None, de_ingreso=False) -> st
         return "antes"
     if egreso and dia > egreso:
         return "despues"
+    if not egreso and ahora is not None and dia > fechas.hoy(ahora):
+        return "despues"   # techo de quien sigue ingresado: la Noche de hoy
     return ""
 
 
@@ -134,6 +141,16 @@ def _escala_del_celular(evento: dict) -> str:
     return js.texto(js.o(eval_escala(d.get("escala")), "")) if isinstance(d, dict) else ""
 
 
+def _sin_turno_propio(cama: dict, ahora) -> list:
+    """Cama ocupada sin fecha de ingreso: ULT_COOP y ULT_PS (solo los escribe una evolución) son ajenos si la cama no tiene
+    ULTIMO_TURNO_KEY o es de un turno posterior a hoy. Es lo que hace Diego (7.32) en ese caso; con fecha de ingreso
+    manda el respaldo por evolución de `campos_ajenos`."""
+    m = _TURNO_KEY.match(js.texto(js.o(cama.get("ULTIMO_TURNO_KEY"), "")).strip())
+    if m and not (ahora is not None and (m.group(1) > fechas.hoy(ahora) or fuera(cama, m.group(1), m.group(2), ahora))):
+        return []
+    return [k for k in ("ULT_COOP", "ULT_PS") if cama.get(k) not in ("", None)]
+
+
 @config.una_lectura()
 def campos_ajenos(camas: list, ahora=None) -> list:
     """Por cada cama, los campos del espejo que no son de quien la ocupa: los fechados fuera del rango y los que no llevan
@@ -142,7 +159,9 @@ def campos_ajenos(camas: list, ahora=None) -> list:
     dudas = {}   # pid -> [(índice, campo)]
     for i, c in enumerate(camas):
         pid = js.texto(js.o(c.get("PATIENT_ID"), ""))
-        if pid and config.es_verdadero(c.get("OCUPADA")) and piso(c, ahora) is not None:
+        if config.es_verdadero(c.get("OCUPADA")) and piso(c, ahora) is None:   # como Diego: con o sin PATIENT_ID
+            salida[i] += _sin_turno_propio(c, ahora)
+        elif pid and config.es_verdadero(c.get("OCUPADA")):
             for campo in SIN_FECHA:
                 if c.get(campo) not in ("", None):
                     dudas.setdefault(pid, []).append((i, campo))
@@ -223,6 +242,8 @@ def motivo_fuera(episodio: dict, que: str, fecha, turno, cual: str) -> str:
     """El mensaje del rechazo, sin datos del paciente."""
     nombre = {"Dia": " (turno Día)", "Noche": " (turno Noche)"}.get(js.texto(turno or ""), "")
     cuando = _dd(_dia(fecha)) + nombre
+    if cual == "despues" and not _dia(episodio.get("FECHA_EGRESO")):
+        return f"{que} es del {cuando}, posterior al día de hoy. No se guardó nada: revisa la fecha del turno."
     if cual == "despues":
         return f"{que} es del {cuando}, posterior al egreso del paciente. No se guardó nada: revisa la fecha."
     desde = piso(episodio)

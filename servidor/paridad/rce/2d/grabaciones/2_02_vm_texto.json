@@ -1,5 +1,5 @@
 {
-  "oraculo": {"repo":"RCE-KINE","commit":"0b2228307c32ce6fdcab704e7c22e72f74394005"},
+  "oraculo": {"repo":"RCE-KINE","commit":"691eb099c56b14a1cfdeb45fed1deb4f9d9881b4"},
   "familia": "2d",
   "escenario": "2_02_vm_texto",
   "reloj": {"fecha":"2026-12-10","hora":"12:00"},
@@ -8,6 +8,7 @@
       "respuesta": {
         "ok": true,
         "data": {
+          "avisoIngreso": "",
           "idEvolucion": "CAMA_1_2026-12-10-Dia",
           "idCama": "1",
           "patientId": "pid-inventado-1",
@@ -22,6 +23,7 @@
       "respuesta": {
         "ok": true,
         "data": {
+          "avisoIngreso": "",
           "idEvolucion": "CAMA_1_2026-12-10-Noche",
           "idCama": "1",
           "patientId": "pid-inventado-1",
@@ -37,6 +39,7 @@
       "respuesta": {
         "ok": true,
         "data": {
+          "avisoIngreso": "",
           "idEvolucion": "CAMA_1_2026-12-11-Dia",
           "idCama": "1",
           "patientId": "pid-inventado-1",
@@ -52,6 +55,7 @@
       "respuesta": {
         "ok": true,
         "data": {
+          "avisoIngreso": "",
           "idEvolucion": "CAMA_1_2026-12-11-Noche",
           "idCama": "1",
           "patientId": "pid-inventado-1",
@@ -67,6 +71,7 @@
       "respuesta": {
         "ok": true,
         "data": {
+          "avisoIngreso": "",
           "idEvolucion": "CAMA_1_2026-12-12-Dia",
           "idCama": "1",
           "patientId": "pid-inventado-1",
@@ -82,6 +87,7 @@
       "respuesta": {
         "ok": true,
         "data": {
+          "avisoIngreso": "",
           "idEvolucion": "CAMA_1_2026-12-12-Noche",
           "idCama": "1",
           "patientId": "pid-inventado-1",
@@ -97,6 +103,7 @@
       "respuesta": {
         "ok": true,
         "data": {
+          "avisoIngreso": "",
           "idEvolucion": "CAMA_1_2026-12-13-Dia",
           "idCama": "1",
           "patientId": "pid-inventado-1",

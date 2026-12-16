@@ -1,5 +1,5 @@
 {
-  "oraculo": {"repo":"RCE-KINE","commit":"499358a9d343ea1e80c7e863bcb341fd7f4bfbcc"},
+  "oraculo": {"repo":"RCE-KINE","commit":"691eb099c56b14a1cfdeb45fed1deb4f9d9881b4"},
   "familia": "2f",
   "escenario": "01_alertas",
   "reloj": {"fecha":"2026-12-10","hora":"12:00"},
@@ -41,30 +41,6 @@
               "ir": "tablero",
               "titulo": "Mantención vencida — PB 1",
               "detalle": "programada para el 01-12 (hace 9 días)"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "MRC-ss pendiente",
-              "detalle": "paciente cooperador sin medición en el episodio — evaluable desde ya"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "FSS-ICU sin re-evaluar (hace 9 días)",
-              "detalle": "última 30 el 01-12"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "🫁",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "Pendiente medir pimometría (soporte 10 cmH2O)",
-              "detalle": "destete prolongado: 3 PVE fracasadas — orienta por qué no baja el soporte y si requiere rehabilitación pulmonar"
             },
             {
               "nivel": "ambar",
@@ -123,30 +99,6 @@
               "ir": "tablero",
               "titulo": "Mantención vencida — PB 1",
               "detalle": "programada para el 01-12 (hace 9 días)"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "MRC-ss pendiente",
-              "detalle": "paciente cooperador sin medición en el episodio — evaluable desde ya"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "FSS-ICU sin re-evaluar (hace 9 días)",
-              "detalle": "última 30 el 01-12"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "🫁",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "Pendiente medir pimometría (soporte 10 cmH2O)",
-              "detalle": "destete prolongado: 3 PVE fracasadas — orienta por qué no baja el soporte y si requiere rehabilitación pulmonar"
             },
             {
               "nivel": "ambar",
@@ -225,30 +177,6 @@
             },
             {
               "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "MRC-ss pendiente",
-              "detalle": "paciente cooperador sin medición en el episodio — evaluable desde ya"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "FSS-ICU sin re-evaluar (hace 19 días)",
-              "detalle": "última 30 el 01-12"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "🫁",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "Pendiente medir pimometría (soporte 10 cmH2O)",
-              "detalle": "destete prolongado: 3 PVE fracasadas — orienta por qué no baja el soporte y si requiere rehabilitación pulmonar"
-            },
-            {
-              "nivel": "ambar",
               "icono": "🛏️",
               "cama": "1",
               "ir": "cama",
@@ -297,22 +225,6 @@
               "ir": "tablero",
               "titulo": "Mantención vencida — PB 1",
               "detalle": "programada para el 01-12 (hace 9 días)"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "MRC-ss pendiente",
-              "detalle": "paciente cooperador sin medición en el episodio — evaluable desde ya"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "FSS-ICU sin re-evaluar (hace 9 días)",
-              "detalle": "última 30 el 01-12"
             },
             {
               "nivel": "ambar",
@@ -371,22 +283,6 @@
               "ir": "tablero",
               "titulo": "Mantención vencida — PB 1",
               "detalle": "programada para el 01-12 (hace 9 días)"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "MRC-ss pendiente",
-              "detalle": "paciente cooperador sin medición en el episodio — evaluable desde ya"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "FSS-ICU sin re-evaluar (hace 9 días)",
-              "detalle": "última 30 el 01-12"
             },
             {
               "nivel": "ambar",
@@ -465,22 +361,6 @@
             },
             {
               "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "MRC-ss pendiente",
-              "detalle": "paciente cooperador sin medición en el episodio — evaluable desde ya"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "FSS-ICU sin re-evaluar (hace 26329 días)",
-              "detalle": "última 30 el 01-12"
-            },
-            {
-              "nivel": "ambar",
               "icono": "🛏️",
               "cama": "1",
               "ir": "cama",
@@ -504,14 +384,6 @@
               "ir": "tablero",
               "titulo": "Paciente en VM sin ventilador asignado",
               "detalle": "el tablero de equipos no tiene ninguno en esta cama"
-            },
-            {
-              "nivel": "ambar",
-              "icono": "📋",
-              "cama": "1",
-              "ir": "cama",
-              "titulo": "MRC-ss pendiente",
-              "detalle": "paciente cooperador sin medición en el episodio — evaluable desde ya"
             },
             {
               "nivel": "ambar",

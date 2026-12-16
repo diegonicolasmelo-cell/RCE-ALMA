@@ -189,6 +189,12 @@
    }
   },
   {
+   "paso": 10,
+   "ruta": "error",
+   "motivo": "Techo del rango (Manuel, 15-dic-2026: como Diego 7.32, una evaluación de un turno posterior al de hoy se rechaza). Mismo rechazo VALIDACION sin escribir; el texto sigue el formato de los demás rechazos del rango en Django (rango.motivo_fuera).",
+   "esperadoDjango": "La medición de FSS-ICU es del 11-12-2026 (turno Noche), posterior al día de hoy. No se guardó nada: revisa la fecha del turno."
+  },
+  {
    "paso": 11,
    "ruta": "",
    "motivo": "Revisión de seguridad del PR #52. EPISODIO_ESCALA con firma ajena: rechazo (Diego guarda la del cliente).",
@@ -271,23 +277,10 @@
   {
    "paso": 20,
    "ruta": "",
-   "motivo": "Revisión de seguridad del PR #52. GET_TIMELINE de la cama 1 sin los hitos que Diego aceptó en los pasos 0-1, 7-9 y 11-19 y con la nota del paso 18 firmada por la sesión (KU1), no por el autor ajeno que mandó el cliente.",
+   "motivo": "Revisión de seguridad del PR #52. GET_TIMELINE de la cama 1 sin los hitos que Diego aceptó en los pasos 0-1, 7-9 y 11-19 y sin el hito de la medición de mañana del paso 10 (rechazada desde el 15-dic-2026) y con la nota del paso 18 firmada por la sesión (KU1), no por el autor ajeno que mandó el cliente.",
    "esperadoDjango": {
     "ok": true,
     "data": [
-     {
-      "ID_HITO": "HITO_«id»",
-      "ID_CAMA": "1",
-      "PATIENT_ID": "pid-inventado-a",
-      "FECHA": "2026-12-11",
-      "TURNO": "Noche",
-      "TIPO": "evaluacion",
-      "TEXTO": "📐 FSS-ICU 21 (KU1)",
-      "AUTOR": "KU1",
-      "AUTOR_EMAIL": "kine.uno@inventado.test",
-      "TIMESTAMP": "2026-12-10 12:00:00",
-      "DATOS_JSON": "{\"escala\":\"FSS\",\"total\":\"21\",\"firma\":\"KU1\",\"fecha\":\"2026-12-11\"}"
-     },
      {
       "ID_HITO": "HITO_«id»",
       "ID_CAMA": "1",
@@ -307,7 +300,7 @@
   {
    "paso": 21,
    "ruta": "",
-   "motivo": "Revisión de seguridad del PR #52. GET_EVALUACIONES sin las mediciones que Diego aceptó en los pasos 0-1 y 7-9.",
+   "motivo": "Revisión de seguridad del PR #52. GET_EVALUACIONES sin las mediciones que Diego aceptó en los pasos 0-1 y 9, ni la de mañana del paso 10 (rechazada desde el 15-dic-2026, como en Diego 7.32).",
    "esperadoDjango": {
     "ok": true,
     "data": {
@@ -323,17 +316,6 @@
        "origen": "tarjeta",
        "n": 1,
        "items": ""
-      },
-      {
-       "id": "EVAL_«id»",
-       "escala": "FSS",
-       "total": "21",
-       "fecha": "2026-12-11",
-       "turno": "Noche",
-       "firma": "KU1",
-       "origen": "tarjeta",
-       "n": 1,
-       "items": ""
       }
      ]
     }
@@ -342,7 +324,7 @@
   {
    "paso": "final",
    "ruta": "hojas.AUDIT_LOG",
-   "motivo": "Revisión de seguridad del PR #52. Los pasos que Django rechaza quedan como <ACCION>_RECHAZADO con el motivo; los aceptados (10 y 18) llevan cama y paciente (ver 04_escalas_hitos). Desde 0b22283 Diego también rechaza los pasos 2-6 (pestaña vieja y anulaId que no calza) con el mismo mensaje y la misma fila _RECHAZADO.",
+   "motivo": "Revisión de seguridad del PR #52. Los pasos que Django rechaza quedan como <ACCION>_RECHAZADO con el motivo; el aceptado (18) lleva cama y paciente; el 10 (FSS de mañana) se rechaza desde el 15-dic-2026, como en Diego 7.32 (ver 04_escalas_hitos). Desde 0b22283 Diego también rechaza los pasos 2-6 (pestaña vieja y anulaId que no calza) con el mismo mensaje y la misma fila _RECHAZADO.",
    "esperadoDjango": [
     {
      "ID": "«id»",
@@ -459,11 +441,11 @@
      "TIMESTAMP": "2026-12-10 12:00:00",
      "USUARIO_EMAIL": "kine.uno@inventado.test",
      "FIRMA": "KU1",
-     "ACCION": "EVAL_REGISTRAR",
-     "ENTIDAD": "EVALUACIONES",
+     "ACCION": "EVAL_REGISTRAR_RECHAZADO",
+     "ENTIDAD": "",
      "ID_ENTIDAD": "1",
-     "PATIENT_ID": "pid-inventado-a",
-     "RESUMEN": "medicion"
+     "PATIENT_ID": "",
+     "RESUMEN": "La medición de FSS-ICU es del 11-12-2026 (turno Noche), posterior al día de hoy. No se guardó nada: revisa la fecha del turno."
     },
     {
      "ID": "«id»",
@@ -569,7 +551,7 @@
   {
    "paso": "final",
    "ruta": "hojas.CAMAS_ESTADO",
-   "motivo": "Revisión de seguridad del PR #52. Sin el espejo ULT_MRC de la pestaña vieja ni de la fecha imposible, sin el ECF firmado por otro y sin hitos rechazados en las tarjetas (tampoco en la cama vacía 3).",
+   "motivo": "Revisión de seguridad del PR #52. Sin el espejo ULT_MRC de la pestaña vieja ni de la fecha imposible, sin el ECF firmado por otro y sin hitos rechazados en las tarjetas (tampoco en la cama vacía 3) y sin el ULT_FSS de mañana del paso 10 (rechazado desde el 15-dic-2026).",
    "esperadoDjango": [
     {
      "ID_CAMA": "1",
@@ -605,7 +587,7 @@
      "TEXTO_EVO_DIA": "",
      "TEXTO_EVO_NOCHE": "",
      "ULTIMO_TURNO_KEY": "",
-     "TIMELINE_JSON": "[{\"ID_HITO\":\"HITO_«id»\",\"ID_CAMA\":\"1\",\"PATIENT_ID\":\"pid-inventado-a\",\"FECHA\":\"2026-12-11\",\"TURNO\":\"Noche\",\"TIPO\":\"evaluacion\",\"TEXTO\":\"📐 FSS-ICU 21 (KU1)\",\"AUTOR\":\"KU1\",\"AUTOR_EMAIL\":\"kine.uno@inventado.test\",\"TIMESTAMP\":\"2026-12-10 12:00:00\",\"DATOS_JSON\":\"{\\\"escala\\\":\\\"FSS\\\",\\\"total\\\":\\\"21\\\",\\\"firma\\\":\\\"KU1\\\",\\\"fecha\\\":\\\"2026-12-11\\\"}\"},{\"ID_HITO\":\"HITO_«id»\",\"ID_CAMA\":\"1\",\"PATIENT_ID\":\"pid-inventado-a\",\"FECHA\":\"2026-12-10\",\"TURNO\":\"Dia\",\"TIPO\":\"nota\",\"TEXTO\":\"Nota con autor ajeno\",\"AUTOR\":\"KU1\",\"AUTOR_EMAIL\":\"kine.uno@inventado.test\",\"TIMESTAMP\":\"2026-12-10 12:00:00\",\"DATOS_JSON\":\"\"}]",
+     "TIMELINE_JSON": "[{\"ID_HITO\":\"HITO_«id»\",\"ID_CAMA\":\"1\",\"PATIENT_ID\":\"pid-inventado-a\",\"FECHA\":\"2026-12-10\",\"TURNO\":\"Dia\",\"TIPO\":\"nota\",\"TEXTO\":\"Nota con autor ajeno\",\"AUTOR\":\"KU1\",\"AUTOR_EMAIL\":\"kine.uno@inventado.test\",\"TIMESTAMP\":\"2026-12-10 12:00:00\",\"DATOS_JSON\":\"\"}]",
      "KTR_DIA": "",
      "KTM_DIA": "",
      "PROC_DIA": "",
@@ -625,8 +607,8 @@
      "ULT_COOP": "",
      "ULT_MRC": "",
      "ULT_MRC_FECHA": "",
-     "ULT_FSS": "21",
-     "ULT_FSS_FECHA": "2026-12-11",
+     "ULT_FSS": "",
+     "ULT_FSS_FECHA": "",
      "ULT_DINAMO": "",
      "DISP_HME_FECHA": "2026-12-09",
      "DISP_HEPA_FECHA": "",
@@ -646,7 +628,7 @@
      "ULT_PIM": "",
      "ULT_PIM_FECHA": "",
      "ULT_MRC_FIRMA": "",
-     "ULT_FSS_FIRMA": "KU1",
+     "ULT_FSS_FIRMA": "",
      "ULT_PIM_FIRMA": "",
      "AET_ACTIVA": "",
      "AET_NIVEL": "",
@@ -1716,88 +1698,14 @@
   {
    "paso": "final",
    "ruta": "hojas.EVALUACIONES",
-   "motivo": "Revisión de seguridad del PR #52. Solo la siembra (eval-inv-1 y eval-inv-3 siguen vigentes) y la medición de mañana del paso 10.",
-   "esperadoDjango": [
-    {
-     "ID_EVAL": "eval-inv-1",
-     "PATIENT_ID": "pid-inventado-a",
-     "ID_CAMA": "1",
-     "FECHA": "2026-12-08",
-     "TURNO": "Dia",
-     "ESCALA": "MRC",
-     "TOTAL": "40",
-     "ITEMS_JSON": "",
-     "FIRMA": "KU1",
-     "ORIGEN": "tarjeta",
-     "ID_EVOLUCION": "",
-     "ANULADA": false,
-     "TIMESTAMP": "2026-12-08 10:00:00"
-    },
-    {
-     "ID_EVAL": "eval-inv-3",
-     "PATIENT_ID": "pid-inventado-b",
-     "ID_CAMA": "2",
-     "FECHA": "2026-12-08",
-     "TURNO": "Dia",
-     "ESCALA": "MRC",
-     "TOTAL": "30",
-     "ITEMS_JSON": "",
-     "FIRMA": "KU1",
-     "ORIGEN": "tarjeta",
-     "ID_EVOLUCION": "",
-     "ANULADA": false,
-     "TIMESTAMP": "2026-12-08 10:00:00"
-    },
-    {
-     "ID_EVAL": "eval-inv-4",
-     "PATIENT_ID": "pid-inventado-a",
-     "ID_CAMA": "1",
-     "FECHA": "2026-12-07",
-     "TURNO": "Dia",
-     "ESCALA": "MRC",
-     "TOTAL": "35",
-     "ITEMS_JSON": "",
-     "FIRMA": "KU1",
-     "ORIGEN": "tarjeta",
-     "ID_EVOLUCION": "",
-     "ANULADA": true,
-     "TIMESTAMP": "2026-12-07 10:00:00"
-    },
-    {
-     "ID_EVAL": "EVAL_«id»",
-     "PATIENT_ID": "pid-inventado-a",
-     "ID_CAMA": "1",
-     "FECHA": "2026-12-11",
-     "TURNO": "Noche",
-     "ESCALA": "FSS",
-     "TOTAL": "21",
-     "ITEMS_JSON": "",
-     "FIRMA": "KU1",
-     "ORIGEN": "tarjeta",
-     "ID_EVOLUCION": "",
-     "ANULADA": false,
-     "TIMESTAMP": "2026-12-10 12:00:00"
-    }
-   ]
+   "motivo": "Revisión de seguridad del PR #52. Django no escribe en EVALUACIONES: la hoja queda como la siembra y no se vuelca (la medición de mañana del paso 10 se rechaza desde el 15-dic-2026, como en Diego 7.32; Diego sí guarda la del paso 9 con la fecha 10/12/2026).",
+   "esperadoDjango": null
   },
   {
    "paso": "final",
    "ruta": "hojas.TIMELINE",
-   "motivo": "Revisión de seguridad del PR #52. Solo los hitos de los pasos 10 (escala) y 18 (nota, firmada por la sesión).",
+   "motivo": "Revisión de seguridad del PR #52. Solo el hito del paso 18 (nota, firmada por la sesión); el del paso 10 ya no existe (medición de mañana rechazada desde el 15-dic-2026).",
    "esperadoDjango": [
-    {
-     "ID_HITO": "HITO_«id»",
-     "ID_CAMA": "1",
-     "PATIENT_ID": "pid-inventado-a",
-     "FECHA": "2026-12-11",
-     "TURNO": "Noche",
-     "TIPO": "evaluacion",
-     "TEXTO": "📐 FSS-ICU 21 (KU1)",
-     "AUTOR": "KU1",
-     "AUTOR_EMAIL": "kine.uno@inventado.test",
-     "TIMESTAMP": "2026-12-10 12:00:00",
-     "DATOS_JSON": "{\"escala\":\"FSS\",\"total\":\"21\",\"firma\":\"KU1\",\"fecha\":\"2026-12-11\"}"
-    },
     {
      "ID_HITO": "HITO_«id»",
      "ID_CAMA": "1",

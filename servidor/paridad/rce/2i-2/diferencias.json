@@ -10337,19 +10337,5 @@
    "motivo": "Diferencia deliberada: aquí no hay planilla, así que la hoja visual REM_28 no se escribe. La última línea del texto dice eso en vez de «✅ Hoja «REM_28» actualizada en la planilla…»; las demás líneas (todas las cifras) son idénticas a las de Diego (lo comprueba test_rem.py).",
    "esperadoDjango": "REM 28 · ENERO DE 2027 · desde el celular 📱\n════════════════════════════════════════\nIngresos (todos con PTI):        0  (H 0 · M 0)\nEgresos por alta:                0   · fallecimiento: 0\nB.2 Eval. inicial (kine):        0\nB.3 Eval. intermedia (días):     0\nB.4 Sesiones (KTR+KTM):          0  (KTR 0 + KTM 0)\nB.6 Fisioterapia (EMS):          0\nB.6 Ejercicios terapéuticos:     0\nB.6 Educación usuario/cuidador:  0\nB.6 Terapia respiratoria:        0  (KTR 0 + IMT 0)\n102501 Reeducación tos (IMT):    0\n1010922 PTO (1ª bipedestación):  0\n601171 Asistencias vía aérea:    0  (0 IOT · 0 reintub · 0 VNI · 0 cánula)\n\nℹ️ La hoja «REM_28» (formato del formulario) no se genera en este servidor: el detalle por sexo, edad y diagnóstico va en los datos del informe."
   }
- ],
- "03_auditoria": [
-  {
-   "paso": 1,
-   "ruta": "data.filas[4].hallazgos[1].texto",
-   "motivo": "Ninguna evaluación fuera de la hospitalización (diferencia 43): el FSS de la cama 5 es del 01-12 y el paciente ingresó el 09-12, así que es de otro y cuenta como vacío; Diego lo da por propio y vencido.",
-   "esperadoDjango": "Cooperador sin FSS-ICU del episodio"
-  },
-  {
-   "paso": 3,
-   "ruta": "data.filas[4].hallazgos[2].texto",
-   "motivo": "Ninguna evaluación fuera de la hospitalización (diferencia 43): el FSS de la cama 5 es del 01-12 y el paciente ingresó el 09-12, así que es de otro y cuenta como vacío; Diego lo da por propio y vencido.",
-   "esperadoDjango": "Cooperador sin FSS-ICU del episodio"
-  }
  ]
 }

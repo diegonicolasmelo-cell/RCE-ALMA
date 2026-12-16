@@ -216,7 +216,7 @@ def test_coordinacion_no_deja_evaluaciones_fuera(db, monkeypatch, egresado):
     assert r["ok"] and r["data"]["fueraDeRango"] == 1   # avisa cuántas, no frena ni borra
     assert len(repo.leer("EVALUACIONES")) == 1
     r = corregir(FECHA_INGRESO="2026-12-03")
-    assert r["ok"] and "fueraDeRango" not in r["data"]
+    assert r["ok"] and r["data"]["fueraDeRango"] == 0   # siempre la clave, como Diego 7.32
     if egresado:
         assert corregir(FECHA_EGRESO="2026-12-05")["data"]["fueraDeRango"] == 1
 
@@ -649,7 +649,7 @@ def test_coordinacion_borra_el_ingreso_y_el_turno_se_guarda(db, monkeypatch):
 def test_cama_sin_ingreso_ni_mediciones_previas_se_ancla_al_turno(db):
     _cama(FECHA_INGRESO="", TS_INGRESO="")
     r = _turno("2026-12-08-Dia")
-    assert r["ok"] and "avisoIngreso" not in r["data"] and _fila()["FECHA_INGRESO"] == "2026-12-08"
+    assert r["ok"] and r["data"]["avisoIngreso"] == "" and _fila()["FECHA_INGRESO"] == "2026-12-08"
 
 
 @con_base
@@ -695,3 +695,95 @@ def test_control_anulado_no_se_salta_el_ingreso(db, settings):
     control = {"id": "ctl-inventado-1", "tipo": "CONTROL", "cama": 5, "pid": PID, "horaToma": "2026-12-01 10:00", "datos": {"fc": 80}}
     assert _lote(control) == ([], [("ctl-inventado-1", "ANTES_DEL_INGRESO")])
     assert repo.leer("KAPTUS_CONTROLES") == []
+
+
+# --- Lo que adoptó Django de la 7.32 de Diego (Manuel, 15-dic-2026; paridad 2e/05_revision y 2h/02_entrega) ------------
+
+@con_base
+@pytest.mark.parametrize("escala", ESCALAS)
+def test_techo_ninguna_evaluacion_de_un_turno_posterior_a_hoy(db, escala):
+    """Sigue ingresado: el techo es la Noche de hoy (AHORA es el 8 a las 11:00). La Noche de hoy todavía no empieza y vale;
+    el Día de mañana no. Antes Django dejaba pasar mañana con el margen de `timeline.fecha_invalida`."""
+    _cama()
+    antes = _hojas()
+    r = _medir(escala=escala, total=ESCALAS[escala], fecha="2026-12-09", turno="Dia")
+    assert not r["ok"] and "posterior al día de hoy" in r["error"] and "No se guardó nada" in r["error"]
+    r = _medir(escala=escala, total=ESCALAS[escala], fecha="2026-12-09")
+    assert not r["ok"] and "posterior al día de hoy" in r["error"]
+    assert _hojas() == antes
+    assert _medir(escala=escala, total=ESCALAS[escala], fecha="2026-12-08", turno="Noche")["ok"]
+
+
+@con_base
+def test_techo_la_noche_en_curso_despues_de_medianoche(db):
+    """Pasada la medianoche, la Noche en curso lleva la fecha del día en que empezó (ayer): no la frena el techo."""
+    _cama()
+    madrugada = datetime(2026, 12, 9, 2, 30, tzinfo=ZoneInfo("America/Santiago"))
+    r = evaluaciones.eval_registrar({"idCama": "5", "escala": "MRC", "total": "48", "fecha": "2026-12-08", "turno": "Noche"},
+                                    CTX, ahora=madrugada)
+    assert r["ok"]
+    assert [(e["FECHA"], e["TURNO"]) for e in repo.leer("EVALUACIONES")] == [("2026-12-08", "Noche")]
+
+
+@con_base
+@pytest.mark.parametrize("escala", ("MRC", "FSS", "DINAMO"))
+def test_techo_en_la_evolucion(db, escala):
+    """A las 23:00 del 8 la evolución acepta el turno siguiente (Día del 9), pero sus evaluaciones son de mañana: se
+    rechaza entera, como en Diego 7.32. A las 09:30 del 9 la misma evolución entra."""
+    _cama()
+    antes = _hojas()
+    datos = {"ID_CAMA": "5", "TURNO_KEY": "2026-12-09-Dia", "PAC_NOMBRE": "Paciente Inventado", "VENT_VIA_AEREA": "TOT",
+             "VENT_SOPORTE": "VM", "PLAN_FIRMA_KINE": "APF", COLUMNA[escala]: ESCALAS[escala]}
+    noche = datetime(2026, 12, 8, 23, 0, tzinfo=ZoneInfo("America/Santiago"))
+    r = evolucion_escritura.guardar_evolucion(datos, CTX, ahora=noche)
+    assert not r["ok"] and "posterior al día de hoy" in r["error"]
+    assert _hojas() == antes
+    dia = datetime(2026, 12, 9, 9, 30, tzinfo=ZoneInfo("America/Santiago"))
+    assert evolucion_escritura.guardar_evolucion(datos, CTX, ahora=dia)["ok"]
+
+
+@con_base
+def test_techo_un_egresado_sigue_con_su_egreso(db):
+    from rce.logica import rango
+    ep = {"FECHA_INGRESO": "2026-11-01", "FECHA_EGRESO": "2026-11-10"}
+    assert rango.fuera(ep, "2026-11-11", "Dia", AHORA) == "despues"
+    assert rango.fuera(ep, "2026-11-10", "Noche", AHORA) == ""
+    assert "posterior al egreso" in rango.motivo_fuera(ep, "La medición", "2026-11-11", "Dia", "despues")
+    assert rango.fuera({"FECHA_INGRESO": "2026-11-01"}, "2026-12-09", "Dia", AHORA) == "despues"
+    assert rango.fuera({"FECHA_INGRESO": "2026-11-01"}, "2026-12-09", "Dia", None) == ""   # sin hora no se juzga
+    assert rango.fuera({}, "2026-12-09", "Dia", AHORA) == "despues"   # sin ingreso no hay piso, pero sí techo (Diego)
+
+
+@con_base
+def test_techo_el_espejo_de_manana_no_se_muestra(db):
+    _cama(ULT_MRC="50", ULT_MRC_FECHA="2026-12-09", ULT_MRC_FIRMA="APF")
+    c = camas.obtener_cama("5", ahora=AHORA)["data"]
+    assert (c["ULT_MRC"], c["ULT_MRC_FECHA"]) == ("", "")
+
+
+@con_base
+@pytest.mark.parametrize("turno_key, se_ve", (("", False), ("basura", False), ("2026-12-09-Dia", False),
+                                              ("2026-12-08-Noche", True), ("2026-11-01-Dia", True)))
+def test_sin_fecha_de_ingreso_cooperacion_y_ps_segun_el_ultimo_turno(db, turno_key, se_ve):
+    """Sin fecha de ingreso no hay piso: ULT_COOP y ULT_PS valen solo si la cama tiene ULTIMO_TURNO_KEY y no es de un turno
+    posterior a hoy (Diego 7.32, `_espejoFueraDeRango_`). La dinamometría sin fecha de ingreso no cambia."""
+    _cama(FECHA_INGRESO="", TS_INGRESO="", ULT_COOP="no cooperador", ULT_PS="10", ULT_DINAMO="31",
+          ULTIMO_TURNO_KEY=turno_key)
+    antes = _hojas()
+    una = camas.obtener_cama("5", ahora=AHORA)["data"]
+    todas = camas.obtener_todas_las_camas(ahora=AHORA)["data"][0]
+    esperado = ("no cooperador", "10") if se_ve else ("", "")
+    for c in (una, todas):
+        assert (c["ULT_COOP"], c["ULT_PS"]) == esperado
+        assert c["ULT_DINAMO"] == "31"
+    ficha = entrega.obtener_entrega_turno(["5"], "2026-12-08", "Dia", ahora=AHORA)["data"]["fichas"][0]
+    assert ficha["cooperacion"] == esperado[0]
+    assert _hojas() == antes   # leer no escribe
+
+
+@con_base
+def test_con_fecha_de_ingreso_manda_el_respaldo_por_evolucion(db):
+    """Con fecha de ingreso, ULTIMO_TURNO_KEY no basta ni hace falta: sigue el respaldo por evolución propia."""
+    _cama(ULT_COOP="Cooperador", ULT_PS="8", ULTIMO_TURNO_KEY="2026-12-07-Dia")
+    c = camas.obtener_cama("5", ahora=AHORA)["data"]
+    assert (c["ULT_COOP"], c["ULT_PS"]) == ("", "")

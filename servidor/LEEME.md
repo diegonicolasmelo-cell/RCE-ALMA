@@ -781,7 +781,7 @@ de `paridad/movil/diferencias.json` citan estos números.
     evolución, Coordinación y el celular. Una sola regla, `rce/logica/rango.py`, por turno: desde el turno de ingreso (a
     las 02:00 del 5 es la Noche del 4; sin hora o con una futura, también la Noche del día anterior; el turno de la
     evolución de ingreso, si es el inmediatamente anterior, cuenta mientras Coordinación no fije el ingreso); sin fecha de
-    ingreso no se bloquea. Fuera de rango se rechaza entero y sin escribir: EVAL_REGISTRAR, GUARDAR_EVOLUCION con
+    ingreso no hay piso, pero el techo sí vale. Fuera de rango se rechaza entero y sin escribir: EVAL_REGISTRAR, GUARDAR_EVOLUCION con
     evaluaciones nuevas, el evento EVALUACION del celular (ANTES_DEL_INGRESO, aun con `pid`), la corrección de su hora y el
     cambio de la hora de ingreso desde la evolución si deja afuera mediciones que estaban dentro. Coordinación, al cambiar
     el ingreso (también solo la hora) o el egreso, no frena: responde cuántas quedan afuera (`fueraDeRango`). Una hora de

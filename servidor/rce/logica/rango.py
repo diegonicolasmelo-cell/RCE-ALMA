@@ -7,7 +7,7 @@ Una sola definición, para quien escribe y para quien lee. Todo se compara por t
   hora sugerida), ese turno también vale, salvo que Coordinación haya fijado el ingreso.
 - Techo: con FECHA_EGRESO, la Noche de ese día. Sigue ingresado, la Noche de hoy: un turno de mañana queda fuera (como en
   la 7.32 de Diego; Manuel, 15-dic-2026). El día de margen de `timeline.fecha_invalida` sigue para las demás fechas.
-- Sin fecha de ingreso legible no hay piso y no se bloquea nada: no se inventa uno.
+- Sin fecha de ingreso legible no hay piso (no se inventa uno); el techo sí vale.
 
 El espejo de la cama (ULT_* con fecha y TS_DATOS_VA) se lee con `espejo_vigente`: un valor fechado fuera del rango es de otro paciente y
 cuenta como vacío, y uno sin fecha (ULT_DINAMO, ULT_COOP, ULT_PS) solo vale si el paciente tiene un registro propio. Sin fecha de ingreso,

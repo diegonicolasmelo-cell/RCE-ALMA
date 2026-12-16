@@ -571,10 +571,12 @@ código instalado.
 volver atrás. Queda en una carpeta 700 y el archivo en 600):
 
 ```bash
-ssh kaptus-hosting "umask 077 && tar --exclude=kaptus-app/.env -czf ~/kaptus-data/predeploy/codigo-$F.tar.gz -C ~ kaptus-app && ls -l ~/kaptus-data/predeploy/codigo-$F.tar.gz && tar -tzf ~/kaptus-data/predeploy/codigo-$F.tar.gz | grep -c '^kaptus-app/.env$' || true"
+ssh kaptus-hosting "umask 077 && tar --exclude='kaptus-app/.env' --exclude='kaptus-app/.env.*' -czf ~/kaptus-data/predeploy/codigo-$F.tar.gz -C ~ kaptus-app && ls -l ~/kaptus-data/predeploy/codigo-$F.tar.gz && tar -tzf ~/kaptus-data/predeploy/codigo-$F.tar.gz | grep -c '^kaptus-app/\.env' || true"
 ```
 
-Salida esperada: el archivo, con permisos `-rw-------` y tamaño mayor que 0, y `0` (el `.env` no va adentro).
+Salida esperada: el archivo, con permisos `-rw-------` y tamaño mayor que 0, y `0`: no va adentro el `.env` ni
+ninguna copia suya (`.env.antes-…`, `.env.con-…`). También queda fuera `.env.example`, que viene en el paquete. El
+16-dic-2026 el 1b solo excluía `.env` y metió en claro tres copias que Manuel había dejado en `~/kaptus-app`.
 **Se anota la ruta completa que imprime `ls`**: «Volver atrás» la usa tal cual, sin depender de `$F`. En el primer
 despliegue respalda solo la plantilla del selector, y también se corre.
 
@@ -599,24 +601,36 @@ Salida esperada: `kaptus-<C>.tar.gz: OK`. Cualquier otra cosa detiene el desplie
 
 ### Paso 4. Extraer sobre `~/kaptus-app` conservando `.env`
 
-Primero se vacía la raíz de la app, salvo `.env`, `tmp`, `public` y los logs de Passenger. Así no quedan módulos
+Primero se vacía la raíz de la app, salvo `.env` (y todo `.env*`: `.env.example` lo pisa el paquete), `tmp`,
+`public` y los logs de Passenger. Así no quedan módulos
 ni migraciones viejas que el commit nuevo ya no trae. El respaldo 1b permite volver atrás.
+
+**4a.0 Copias del `.env` en la app** (no borra nada). Las copias de secretos no viven en `~/kaptus-app`: el 4b y
+«Volver atrás» ya no las borran, pero ahí quedan al alcance de cualquier respaldo o paquete.
+
+```bash
+ssh kaptus-hosting "find ~/kaptus-app -mindepth 1 -maxdepth 1 -name '.env*' ! -name .env ! -name .env.example -print | grep . && echo DETENER || echo SIN_COPIAS_ENV"
+```
+
+Salida esperada: `SIN_COPIAS_ENV`. Si dice `DETENER`, con OK de Manuel se mueven, sin abrirlas, a
+`~/kaptus-respaldo/env-anteriores/` (carpeta 700, archivos 600) y se repite. Si el 1b ya se corrió con una versión
+anterior de este guion, se rehace y se borra el que las tenga (`tar -tzf … | grep '^kaptus-app/\.env'`).
 
 **4a. Ver qué se va a borrar** (no borra nada):
 
 ```bash
-ssh kaptus-hosting "find ~/kaptus-app -mindepth 1 -maxdepth 1 ! -name .env ! -name tmp ! -name public ! -name '*.log' -print"
+ssh kaptus-hosting "find ~/kaptus-app -mindepth 1 -maxdepth 1 ! -name '.env*' ! -name tmp ! -name public ! -name '*.log' -print"
 ```
 
-Salida esperada: solo código de la versión anterior (`manage.py`, `passenger_wsgi.py`, `kaptus`, `tens`,
-`coordinacion`, `despliegue`, `paridad`, `requirements*.txt`, `VERSION`, `LEEME.md`, `pytest.ini`,
-`.env.example`). En el primer despliegue, solo el `passenger_wsgi.py` de plantilla. Si aparece algo distinto, se
+Salida esperada: solo código de la versión anterior (`manage.py`, `passenger_wsgi.py`, `conftest.py`, `kaptus`,
+`tens`, `coordinacion`, `movil`, `rce`, `pulse`, `despliegue`, `paridad`, `requirements.txt`,
+`requirements-dev.txt`, `VERSION`, `LEEME.md`, `pytest.ini`; lista vista el 16-dic-2026). En el primer despliegue, solo el `passenger_wsgi.py` de plantilla. Si aparece algo distinto, se
 detiene.
 
 **4b. Borrar y extraer:**
 
 ```bash
-ssh kaptus-hosting "find ~/kaptus-app -mindepth 1 -maxdepth 1 ! -name .env ! -name tmp ! -name public ! -name '*.log' -exec rm -rf {} + && tar -xzf ~/kaptus-data/paquetes/kaptus-$C.tar.gz -C ~/kaptus-app --strip-components=1 && cat ~/kaptus-app/VERSION && stat -c '%a %n' ~/kaptus-app/.env"
+ssh kaptus-hosting "find ~/kaptus-app -mindepth 1 -maxdepth 1 ! -name '.env*' ! -name tmp ! -name public ! -name '*.log' -exec rm -rf {} + && tar -xzf ~/kaptus-data/paquetes/kaptus-$C.tar.gz -C ~/kaptus-app --strip-components=1 && cat ~/kaptus-app/VERSION && stat -c '%a %n' ~/kaptus-app/.env"
 ```
 
 Salida esperada: `<C>` y `600 /home/kaptus/kaptus-app/.env`.
@@ -815,7 +829,7 @@ Manuel y la app queda como está (o, con su OK, se detiene con `cloudlinux-selec
 Recién con `TAR_OK`, borrar y extraer (la comprobación se repite en la misma línea, por si acaso):
 
 ```bash
-ssh kaptus-hosting "test -s '$T' && tar -tzf '$T' >/dev/null && find ~/kaptus-app -mindepth 1 -maxdepth 1 ! -name .env ! -name tmp ! -name public ! -name '*.log' -exec rm -rf {} + && tar -xzf '$T' -C ~ --exclude=kaptus-app/.env && cat ~/kaptus-app/VERSION && stat -c '%a %n' ~/kaptus-app/.env"
+ssh kaptus-hosting "test -s '$T' && tar -tzf '$T' >/dev/null && find ~/kaptus-app -mindepth 1 -maxdepth 1 ! -name '.env*' ! -name tmp ! -name public ! -name '*.log' -exec rm -rf {} + && tar -xzf '$T' -C ~ --exclude=kaptus-app/.env && cat ~/kaptus-app/VERSION && stat -c '%a %n' ~/kaptus-app/.env"
 ```
 
 Salida esperada: el commit corto de la versión anterior y `600 /home/kaptus/kaptus-app/.env`.

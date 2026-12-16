@@ -1,7 +1,7 @@
 {
  "nombre": "05_revision",
  "hereda": "_comun",
- "descripcion": "Revisión de seguridad del PR #52 (diferencias deliberadas): EVAL_REGISTRAR con firma ajena (también en mayúsculas), patientId de una pestaña vieja, anulaId inexistente, de otro paciente, de otra escala o ya anulado, fechas inválidas, futuras y de mañana (aceptada); EPISODIO_ESCALA con firma ajena; AGREGAR_HITO sin cama, cama inexistente, cama vacía, paciente ajeno, tipos del sistema, autor ajeno y fecha futura; GET_TIMELINE y GET_EVALUACIONES al final. Todo inventado.",
+ "descripcion": "Revisión de seguridad del PR #52 (diferencias deliberadas): EVAL_REGISTRAR con firma ajena (también en mayúsculas), patientId de una pestaña vieja, anulaId inexistente, de otro paciente, de otra escala o ya anulado, fechas inválidas, futuras y de mañana (rechazada desde la 7.32 en los dos lados); EPISODIO_ESCALA con firma ajena; AGREGAR_HITO sin cama, cama inexistente, cama vacía, paciente ajeno, tipos del sistema, autor ajeno y fecha futura; GET_TIMELINE y GET_EVALUACIONES al final. Todo inventado.",
  "siembra": {
   "EVALUACIONES": [
    {

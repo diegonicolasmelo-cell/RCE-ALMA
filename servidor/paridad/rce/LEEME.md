@@ -29,8 +29,9 @@ Las 63 grabaciones están hechas con la 7.32 (691eb09, publicada en Google el 14
 la 7.31 (0b22283) cambiaron 14, casi todas por la regla del rango de hospitalización (diferencia 43 de `servidor/LEEME.md`):
 Diego ya no muestra el espejo de otro paciente (ULT_COOP, ULT_PS, MRC, FSS en la tarjeta, la campana, la entrega y la
 auditoría), rechaza la evaluación posterior al turno de hoy y responde siempre `fueraDeRango` y `avisoIngreso`. Por eso la
-corrida de Django ya no apaga `rango.SIN_FECHA`. Lo que Django todavía hace distinto, sin decisión tomada, está en
-`PENDIENTES` de `servidor/rce/api/pruebas/test_paridad.py` (xfail estricto, con su motivo). Al regrabar con otra versión:
+corrida de Django ya no apaga `rango.SIN_FECHA`. Django adoptó lo que le faltaba (Manuel, 15-dic-2026: el techo del rango
+y ULT_COOP/ULT_PS sin fecha de ingreso; las dos claves, por criterio técnico) y `PENDIENTES` de
+`servidor/rce/api/pruebas/test_paridad.py` quedó vacío. Al regrabar con otra versión:
 `RCE_KINE_DIR=<clon en ese commit> node scripts/rce-oraculo.cjs comprobar` primero, y clasificar cada diferencia.
 
 ## Qué hace el oráculo además del simulador de Diego (`build/sim/sim_srv.js`)

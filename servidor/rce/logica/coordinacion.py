@@ -543,7 +543,7 @@ def _corregir(datos: dict, ahora: datetime, quien: str) -> dict:
     return ok({
         "tipo": ubic["tipo"], "idCama": ubic["id"] if ubic["tipo"] == "activo" else "", "patientId": pid,
         "corregidos": len(aplicados), "diasTotal": recalc.get("DIAS_TOTAL"), "avisoVM": aviso_vm,
-        **({"fueraDeRango": len(salen)} if salen else {}),   # se avisa, no se frena: la fecha nueva puede ser la buena
+        "fueraDeRango": len(salen),   # se avisa, no se frena: la fecha nueva puede ser la buena. Siempre, como Diego (0 = ninguna)
         "correcciones": previas + aplicados, "accion": "corregir_ficha", "entidad": ubic["hoja"],
     })
 

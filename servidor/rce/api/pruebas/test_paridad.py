@@ -8,28 +8,8 @@ from rce.enrutador import ALIAS
 
 con_bases = pytest.mark.django_db(databases=["default", ALIAS])
 
-# (familia, escenario) → motivo. Las grabaciones son de la 7.32 de Diego (691eb09, 15-dic-2026); lo que sigue es lo que
-# Django todavía hace distinto y nadie decidió como diferencia deliberada (lo decide Manuel; ver el PR de la regrabación).
-_AVISO_INGRESO = ("GUARDAR_EVOLUCION: Diego responde siempre `avisoIngreso` (\"\" si no hay aviso); Django omite la clave "
-                  "cuando no hay aviso (rce/logica/evolucion_escritura.py). Solo la forma de la respuesta.")
-PENDIENTES: dict = {
-    ("2b", "03_ficha_corregir"): "COORD_CORREGIR: Diego responde siempre `fueraDeRango` (0 si no sale ninguna medición); "
-                                 "Django omite la clave cuando es 0 (rce/logica/coordinacion.py). Solo la forma de la respuesta.",
-    ("2d", "2_01_minimo"): _AVISO_INGRESO,
-    ("2d", "2_02_vm_texto"): _AVISO_INGRESO,
-    ("2d", "2_03_soportes"): _AVISO_INGRESO,
-    ("2d", "2_04_eventos_anular"): _AVISO_INGRESO,
-    ("2d", "2_05_ingreso_rotacion"): _AVISO_INGRESO,
-    ("2d", "2_06_diego_731"): _AVISO_INGRESO,
-    ("2e", "05_revision"): "Techo del rango (regla clínica, la decide Manuel): Diego 7.32 rechaza una evaluación de un turno "
-                           "posterior al de hoy si el paciente sigue hospitalizado (paso 10: FSS de la Noche de mañana, "
-                           "VALIDACION «es posterior al día de hoy»); Django la acepta con el margen de un día de "
-                           "`timeline.fecha_invalida` (rce/logica/rango.py, «Techo»).",
-    ("2h", "02_entrega"): "ULT_COOP/ULT_PS sin fecha de ingreso (regla clínica, la decide Manuel): Diego los lee vacíos si la "
-                          "cama no tiene ULTIMO_TURNO_KEY dentro de la hospitalización, aun sin fecha de ingreso (cama 5: "
-                          "cooperación \"\"); Django sin fecha de ingreso no bloquea y los muestra (rango.campos_ajenos "
-                          "salta las camas sin piso).",
-}
+# (familia, escenario) → motivo. Vacío: con las grabaciones de la 7.32 de Diego (691eb09) todo está en paridad o declarado.
+PENDIENTES: dict = {}
 
 
 def _casos():

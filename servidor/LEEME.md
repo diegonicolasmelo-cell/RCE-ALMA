@@ -792,7 +792,12 @@ de `paridad/movil/diferencias.json` citan estos números.
     ingreso, el espejo se rehace desde lo propio. `rce_limpiar_espejo` lista cama y campo, y con `--escribir` los vacía
     (cambio de datos: exige el OK de Manuel). Si la cama no tiene ingreso escrito y fijarlo en este turno dejaría afuera
     mediciones propias, la evolución se guarda, el ingreso queda vacío y `avisoIngreso` pide que Coordinación lo escriba. Al
-    corregir un turno pasado se juzga con el ingreso ya guardado. En 0b22283 nada de esto se comprueba.
+    corregir un turno pasado se juzga con el ingreso ya guardado. Techo (Manuel, 15-dic-2026, como la 7.32): quien sigue
+    hospitalizado no tiene nada de un turno posterior al de hoy («posterior al día de hoy»; la Noche en curso pasada la
+    medianoche es de ayer y entra). Sin fecha de ingreso, ULT_COOP y ULT_PS se leen vacíos si la cama no tiene
+    ULTIMO_TURNO_KEY o es de un turno posterior a hoy (la regla de Diego para ese caso; con fecha de ingreso sigue el
+    respaldo por evolución). COORD_CORREGIR responde siempre `fueraDeRango` (0 = ninguna) y GUARDAR_EVOLUCION siempre
+    `avisoIngreso` ("" = sin aviso), como Diego. En 0b22283 nada de esto se comprueba.
 44. Lo que el RCE rechaza por ANTES_DEL_INGRESO y trae `pid` queda en la cola y se reintenta en cada sincronía, sin tocar
     la cama: si se corrige el ingreso, entra solo y una vez, siempre en su episodio. Sale si el paciente ya no está o a
     los 7 días (`rce_perdido`). No frena el alta, y un egreso nunca espera así. Se anota al empezar a esperar y al salir
@@ -1687,7 +1692,9 @@ eligió el rechazo (no la variante «guardar sin espejo»).
    `2e/diferencias.json`).
 5. **`fecha` de EVAL_REGISTRAR** (y de AGREGAR_HITO): AAAA-MM-DD (`re.ASCII`, `\Z`), que exista, y a lo más un día
    después de hoy (`timeline.MARGEN_FUTURO_DIAS`: el turno Noche fecha el día en que empezó, el margen cubre un reloj
-   corrido); hacia atrás no hay límite (correcciones retroactivas). Diego guarda cualquier texto y lo espeja en
+   corrido); hacia atrás no hay límite (correcciones retroactivas). Desde el 15-dic-2026 una evaluación de quien sigue
+   ingresado tampoco puede ser de mañana: la frena el techo del rango (diferencia 43), no este margen, que sigue para
+   AGREGAR_HITO. Diego guarda cualquier texto y lo espeja en
    `ULT_*_FECHA` (una fecha futura quedaría como «última» para siempre).
 6. **AUDIT_LOG con cama y paciente** en EVAL_REGISTRAR, EPISODIO_ESCALA y AGREGAR_HITO. La respuesta a la pantalla no
    cambia: la acción pasa `{idCama, patientId}` aparte (`_auditoria`) y el despachador lo saca antes de responder.

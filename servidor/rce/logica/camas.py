@@ -1079,6 +1079,10 @@ def guardar_identificacion(datos: dict, ctx: "dict | None" = None, *, ahora) -> 
             return err("Revisa la edad.", VALIDACION)
         if sexo and sexo not in ("M", "F"):
             return err("Sexo: M o F.", VALIDACION)
+        # Diego 7.33 (16-dic-2026): la talla también se corrige aquí; vacía no se toca (como la edad).
+        talla = js.recortar(js.texto(datos["talla"]) if datos.get("talla") is not None else "").replace(",", ".", 1)
+        if talla and not (re.fullmatch(r"[0-9]{2,3}(\.[0-9])?", talla) and 100 <= float(talla) <= 230):
+            return err("Revisa la talla (100 a 230 cm).", VALIDACION)
         cambios = {"NOMBRE": nombre, "RUT": rut, "DIAGNOSTICO": diag}
         if "codHospital" in datos:
             cambios["COD_HOSPITAL"] = js.recortar(s(datos["codHospital"]))[:20]
@@ -1088,6 +1092,14 @@ def guardar_identificacion(datos: dict, ctx: "dict | None" = None, *, ahora) -> 
             cambios["EDAD"] = int(edad)
         if sexo:
             cambios["SEXO"] = sexo
+        if talla:
+            cambios["TALLA_CM"] = numero_js(float(talla))
+        if talla or sexo:
+            # El peso ideal sale de sexo y talla: si cambia cualquiera de los dos, se recalcula.
+            pi = calcular_pi(js.o(cambios.get("SEXO"), cama["SEXO"]),
+                             cambios["TALLA_CM"] if "TALLA_CM" in cambios else cama["TALLA_CM"])
+            if js.verdad(pi):
+                cambios["PESO_IDEAL_KG"] = pi
         if rut_identifica(cama["RUT"]) and rut_para_comparar(rut) != rut_para_comparar(cama["RUT"]):
             # Un RUT corregido aquí tampoco lo deshace una evolución abierta antes (como los que corrige Coordinación).
             # La marca no lleva los RUT: esta columna no va cifrada.
@@ -1101,6 +1113,8 @@ def guardar_identificacion(datos: dict, ctx: "dict | None" = None, *, ahora) -> 
             "sexo": js.o(cambios.get("SEXO"), cama["SEXO"]), "diagnostico": diag,
             "codHospital": cambios["COD_HOSPITAL"] if "COD_HOSPITAL" in cambios else js.o(cama["COD_HOSPITAL"], ""),
             "residente": cambios["RESIDENTE"] if "RESIDENTE" in cambios else js.o(cama["RESIDENTE"], ""),
+            "talla": cambios["TALLA_CM"] if "TALLA_CM" in cambios else js.o(cama["TALLA_CM"], ""),
+            "pesoIdeal": cambios["PESO_IDEAL_KG"] if "PESO_IDEAL_KG" in cambios else js.o(cama["PESO_IDEAL_KG"], ""),
         })
 
     return con_candado("guardarIdentificacion", hacer)

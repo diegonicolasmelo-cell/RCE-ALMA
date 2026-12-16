@@ -16,7 +16,7 @@ PENDIENTES_DEL_ENLACE: dict = {}
 # valor ahí, se compara igual. escenario → {ruta: motivo}.
 # La columna «admin» de la dotación ya está portada (tanda 2); la regla `admin_de_0b22283` de paridad.REGLAS ya no se
 # activa en estas grabaciones (todas la traen) y queda para las de meta7, que siguen en 499358a.
-CAMPOS_DE_VERSION_PENDIENTES: dict = {}  # vacío desde la tanda 3: los 20 escenarios grabados contra 0b22283
+CAMPOS_DE_VERSION_PENDIENTES: dict = {}  # vacío desde la tanda 3: grabados contra 0b22283, salvo el 23 (7.33, d15a990)
 
 
 def _sin_campos_de_version(nombre, errores) -> list:

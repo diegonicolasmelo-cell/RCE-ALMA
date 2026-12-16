@@ -511,7 +511,10 @@ function enmascarar(g) {
 let _commit = null;
 function commitKine() {
   if (_commit) return _commit;
-  try { _commit = execFileSync("git", ["-C", KINE, "rev-parse", "HEAD"], { encoding: "utf8" }).trim(); } catch (e) { _commit = "desconocido"; }
+  try { _commit = execFileSync("git", ["-C", KINE, "rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch (e) {
+    // Sin .git (código subido con `git archive` al servidor, rce-cifras.cjs): el commit va en KINE/COMMIT.
+    try { _commit = fs.readFileSync(path.join(KINE, "COMMIT"), "utf8").trim() || "desconocido"; } catch (e2) { _commit = "desconocido"; }
+  }
   return _commit;
 }
 
@@ -611,4 +614,11 @@ function main() {
   if (fallas) process.exit(1);
 }
 
-main();
+// scripts/rce-cifras.cjs (comparación de REM 28 e indicadores mes a mes) reusa la carga del código de Diego, la siembra,
+// el reloj y el libro de mentira de GENERAR_REM. Como script, el comportamiento no cambia.
+module.exports = {
+  KINE, SIM_PATH, V2, RAIZ, cargar, sembrar, fijarReloj, libroDeMentira, cifrasREM28, esquema, valorCelda, commitKine,
+  formatDate, reloj: () => SIM,
+};
+
+if (require.main === module) main();

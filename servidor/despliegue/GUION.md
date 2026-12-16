@@ -1358,7 +1358,8 @@ LVE con Passenger) y con `nice`.
 
    | Fecha | Versión (Django · RCE-KINE) | Meses | Resultado | Notas |
    |---|---|---|---|---|
-   | | | | | |
+   | 2026-12-15 ~19:05 | a995af2 · 691eb09 | 2026-01..2026-12 | PARALELO: 15.683 cifras, 1.428 diferencias, 1.428 deliberadas, 0 sin clasificar (rc=0) | Exportación de 41 hojas. CELULAR se colgó del lado Google (la sesión ssh quedó abierta sin procesos) y EVOLUCION no corrió; borrado con `quedan: 0` |
+   | 2026-12-15 22:31–22:35 | a995af2 · 691eb09 | 2026-01..2026-12 | CELULAR: 15.691 cifras, 1.428 diferencias, 1.428 deliberadas, 0 sin clasificar (rc=0). EVOLUCION: 15.531 cifras, 1.428 diferencias, 1.428 deliberadas, 0 sin clasificar (rc=0) | Exportación nueva (41 hojas, 53.305 filas). Una sesión ssh por fuente, cada una con su sal, `timeout 2400` y Node 24 con `--max-old-space-size=1536` (memoria máxima de Node: 774 y 848 MB). Las 1.428 deliberadas son las 119 casillas fijas de REM_28 × 12 meses. Borrado con `quedan: 0` |
 
 ## Espejo hacia la planilla (corte y vuelta atrás)
 

@@ -225,6 +225,26 @@ def test_guardar_identificacion():
         "La cama no tiene paciente."
 
 
+@con_base
+def test_guardar_identificacion_talla():
+    """Diego 7.33 (16-dic-2026): la talla se corrige con ✏️ y recalcula el peso ideal (Devine)."""
+    sembrar()
+    base = {"idCama": "5", "nombre": "Paciente Ficticia Cinco", "edad": 70, "diagnostico": "Neumonía"}
+    r = camas.guardar_identificacion({**base, "sexo": "F", "talla": "160"}, ahora=AHORA)
+    assert r["ok"] and (r["data"]["talla"], r["data"]["pesoIdeal"]) == (160, 52.4)
+    assert (cama(5)["TALLA_CM"], cama(5)["PESO_IDEAL_KG"]) == (160, 52.4)
+    # Talla vacía no la borra; cambiar el sexo recalcula el peso ideal.
+    assert camas.guardar_identificacion({**base, "sexo": "M", "talla": ""}, ahora=AHORA)["ok"]
+    assert (cama(5)["TALLA_CM"], cama(5)["PESO_IDEAL_KG"]) == (160, 56.9)
+    assert camas.guardar_identificacion({**base, "talla": "172,5"}, ahora=AHORA)["data"]["talla"] == 172.5
+    for mala in ("17", "231", "abc", "99"):
+        assert camas.guardar_identificacion({**base, "talla": mala}, ahora=AHORA)["error"] == \
+            "Revisa la talla (100 a 230 cm)."
+    assert cama(5)["TALLA_CM"] == 172.5
+    # Sin la clave `talla` (el celular no la manda) la talla no se toca.
+    assert camas.guardar_identificacion({**base}, ahora=AHORA)["ok"] and cama(5)["TALLA_CM"] == 172.5
+
+
 
 @con_base
 def test_ingreso_con_fecha_y_hora_exactas_y_marca_del_celular():

@@ -114,7 +114,7 @@ def test_filtro_en_node():
 
 def test_la_huella_anotada_es_la_version_congelada_de_diego():
     commit, ruta, sha = pagina.huella_anotada()
-    assert commit.startswith("691eb09") and ruta == "v2/index.html" and len(sha) == 64
+    assert commit.startswith("d15a990") and ruta == "v2/index.html" and len(sha) == 64
 
 
 def test_json_de_config_no_cierra_el_script():

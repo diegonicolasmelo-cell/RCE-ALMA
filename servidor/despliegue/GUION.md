@@ -522,7 +522,7 @@ el commit anotado en `servidor/rce/pantalla/diego/HUELLA`. El Paso 4 borra el c�
 sin `RCE_KINE_DIR` deja `/rce/` en 503, aunque antes funcionara.
 
 ```bash
-mkdir -p ~/kaptus-paquetes && cd ~/Developer/RCE-ALMA && RCE_KINE_DIR=~/Developer/rce-kine-7-32 bash servidor/despliegue/empaquetar.sh "$C" ~/kaptus-paquetes
+mkdir -p ~/kaptus-paquetes && cd ~/Developer/RCE-ALMA && RCE_KINE_DIR=~/Developer/rce-kine-7-33 bash servidor/despliegue/empaquetar.sh "$C" ~/kaptus-paquetes
 ```
 
 El guion lee ese commit con `git show` y compara su sha256 con HUELLA; si no calza, no escribe el paquete.
@@ -771,7 +771,7 @@ Salida esperada: `200 ` (sin redirección). Además, se pasan las «Comprobacion
 P=$(curl -sS -w '\n%{http_code}' https://$D/rce/); printf '%s\n' "$P" | tail -n 1; printf '%s\n' "$P" | grep -oE 'name="rce-version" content="[^"]*"|id="rce-adaptador-cfg"|rceCoordCodigo' | sort -u | grep . || printf '%s\n' "$P" | head -n 5 | cut -c1-300
 ```
 
-Salida esperada: `200`; y tres líneas: la versión de Diego (hoy `7.32-rango-hospitalizacion`), `rce-adaptador-cfg` y
+Salida esperada: `200`; y tres líneas: la versión de Diego (hoy `7.33-talla-identificacion`), `rce-adaptador-cfg` y
 `rceCoordCodigo`. Si la página no es la del RCE, en lugar de esas tres sale lo que respondió el servidor. Un `503` dice ahí el
 motivo: «falta la copia congelada» (el paquete se armó sin `RCE_KINE_DIR`),
 «la huella no calza» o «sin base clínica». Entrar con correo y PIN, y a Coordinación con el código de 6 dígitos, lo prueba

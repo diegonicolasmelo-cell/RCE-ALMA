@@ -40,7 +40,24 @@ ordenados. `tens_paciente` va solo con su conteo (su pk puede ser un dato person
 En el Mac:
 
 ```bash
-brew install age rclone mariadb pkg-config
+brew install age rclone mariadb@11.4 pkgconf uv
+```
+
+`mariadb@11.4` es la misma serie que usa el servidor. Homebrew no la deja en el `PATH`: estas dos líneas se corren en
+**cada terminal nueva** en que se siga este archivo (la segunda la necesita `mysqlclient` para compilar):
+
+```bash
+export PATH=/opt/homebrew/opt/mariadb@11.4/bin:$PATH
+```
+
+```bash
+export PKG_CONFIG_PATH=/opt/homebrew/opt/mariadb@11.4/lib/pkgconfig
+```
+
+El entorno de Python, en el clon del repo y con la versión de código que está en producción:
+
+```bash
+cd ~/Developer/RCE-ALMA/servidor && uv venv --python 3.13 .venv && uv pip install --python .venv/bin/python -r requirements.txt
 ```
 
 ```bash
@@ -83,7 +100,8 @@ chmod 600 ~/.my.cnf ~/kaptus-respaldo/rclone.conf
 En la sección `[drive-kaptus]` de `rclone.conf` va `use_trash = false`: así los respaldos rotados se borran de
 verdad y no quedan ocupando cuota en la papelera de Drive.
 
-Configura en el Mac el mismo remoto `drive-kaptus` (`rclone config`, interactivo; lo hace Manuel con su cuenta).
+El remoto `drive-kaptus` en el Mac es **opcional** (`rclone config`, interactivo; lo hace Manuel con su cuenta). Al
+17-dic-2026 no está configurado: el paso 1 trae las otras dos maneras de bajar el respaldo.
 
 ## 1. Bajar el último respaldo
 
@@ -91,18 +109,40 @@ Configura en el Mac el mismo remoto `drive-kaptus` (`rclone config`, interactivo
 mkdir -p ~/kaptus-ensayo && chmod 700 ~/kaptus-ensayo
 ```
 
-```bash
-rclone lsf drive-kaptus:kaptus-respaldos/diarios | sort | tail -2
-```
-
-Guarda la fecha que salió en una variable (vale para toda la sesión de la terminal; los pasos que siguen la usan):
+La carpeta del remoto y la fecha van en variables: valen para toda la sesión de la terminal y las usan los pasos que
+siguen.
 
 ```bash
-F=2026-12-09
+R=drive-kaptus:kaptus-respaldos-host-nuevo
 ```
 
 ```bash
-rclone copy drive-kaptus:kaptus-respaldos/diarios ~/kaptus-ensayo --include "$F.*"
+F=2026-12-17
+```
+
+**Si el servidor responde** (solo lectura: pasa por su `rclone` y no escribe nada allá). Primero, qué fechas hay:
+
+```bash
+ssh kaptus-hosting "~/gestor-offsite/bin/rclone --config ~/kaptus-respaldo/rclone.conf lsl $R/diarios" | sort -k4 | tail -4
+```
+
+```bash
+for a in $F.sql.gz.age $F.huella.json; do ssh kaptus-hosting "~/gestor-offsite/bin/rclone --config ~/kaptus-respaldo/rclone.conf cat $R/diarios/$a" > ~/kaptus-ensayo/$a; done
+```
+
+Las sumas de los dos lados deben ser iguales:
+
+```bash
+ssh kaptus-hosting "~/gestor-offsite/bin/rclone --config ~/kaptus-respaldo/rclone.conf hashsum sha256 $R/diarios --include '$F.*'"; shasum -a 256 ~/kaptus-ensayo/$F.*
+```
+
+**Si el servidor se perdió:** Manuel entra a drive.google.com con su cuenta, abre `kaptus-respaldos-host-nuevo` →
+`diarios` (y `rce` → `diarios` para la clínica), baja los dos archivos de la fecha y los mueve a `~/kaptus-ensayo`.
+
+**Con el remoto configurado en el Mac:**
+
+```bash
+rclone copy $R/diarios ~/kaptus-ensayo --include "$F.*"
 ```
 
 ## 2. Descifrar
@@ -126,9 +166,22 @@ cifró con otra llave: se avisa **antes** de que se roten los respaldos buenos.
 
 **A (recomendada): MariaDB local con Homebrew.**
 
+Con su propia carpeta de datos dentro de `~/kaptus-ensayo` y sin red: no toca otra MariaDB del Mac y se borra entera al
+terminar.
+
 ```bash
-brew services start mariadb
+mariadb-install-db --no-defaults --basedir=/opt/homebrew/opt/mariadb@11.4 --datadir=$HOME/kaptus-ensayo/mariadb --auth-root-authentication-method=socket --auth-root-socket-user=$(whoami) --skip-test-db > /dev/null
 ```
+
+```bash
+nohup mariadbd --no-defaults --datadir=$HOME/kaptus-ensayo/mariadb --socket=/tmp/mysql.sock --skip-networking > /dev/null 2>&1 &
+```
+
+```bash
+mariadb-admin ping
+```
+
+Debe decir `mysqld is alive` (si no, se repite a los pocos segundos).
 
 ```bash
 mariadb -e "CREATE DATABASE kaptus_ensayo CHARACTER SET utf8mb4"
@@ -169,8 +222,7 @@ ssh <usuario>@<servidor> "mariadb --defaults-file=\$HOME/.my-ensayo.cnf kaptus_e
 
 ## 4. Migraciones y huella contra la base de prueba
 
-Con la opción A, desde el repo en el Mac (la primera vez, `.venv/bin/pip install -r requirements.txt`; con
-`mariadb` y `pkg-config` de Homebrew, `mysqlclient` compila):
+Con la opción A, desde el repo en el Mac (el entorno se crea en «Preparación»):
 
 ```bash
 cd ~/Developer/RCE-ALMA/servidor && DEBUG=true DATABASE_URL="mysql://$(whoami)@localhost/kaptus_ensayo" .venv/bin/python manage.py migrate --check
@@ -206,7 +258,19 @@ diff ~/kaptus-ensayo/huella-restaurada.json ~/kaptus-ensayo/$F.huella.json && ec
 Debe imprimir solo `HUELLA IGUAL`. Cualquier línea distinta es un respaldo que no restaura lo que se volcó: se
 avisa y no se da por bueno.
 
+**Django arranca contra la copia** (opción A). Se abre y se corta con `Ctrl-C`:
+
+```bash
+cd ~/Developer/RCE-ALMA/servidor && DEBUG=true DATABASE_URL="mysql://$(whoami)@localhost/kaptus_ensayo" .venv/bin/python manage.py runserver 127.0.0.1:8791 --noreload
+```
+
+En otra terminal, `curl -s http://127.0.0.1:8791/salud` debe traer `"ok": true` y `"base": "ok"`. `"respaldo": "viejo"`
+es normal en una copia (trae la hora del respaldo anterior), y `/rce/` da 503 porque la pantalla solo viene en el
+paquete.
+
 ## 6. Limpiar
+
+Si también se restauró la clínica, primero se limpia esa (paso 5 de «La base clínica»).
 
 Opción A:
 
@@ -215,7 +279,7 @@ mariadb -e "DROP DATABASE kaptus_ensayo"
 ```
 
 ```bash
-brew services stop mariadb
+mariadb-admin shutdown && sleep 3 && rm -rf ~/kaptus-ensayo/mariadb
 ```
 
 Opción B: Manuel borra en el panel la base `kaptus_ensayo` y su usuario, y en el servidor:
@@ -246,10 +310,10 @@ otra. Los archivos llevan `rce-` en el nombre. Valen todas las reglas de arriba 
 - El nombre, el RUT y el número de ficha vienen cifrados **dentro** de la base. La llave de age abre el respaldo, pero
   para leerlos hace falta además `RCE_LLAVE_IDENTIDAD`, que no está en ningún respaldo (`GUION.md`, 0.5.2).
 
-**1. Bajar y descifrar** (con `F` y `~/kaptus-ensayo` como en los pasos 1 y 2):
+**1. Bajar y descifrar** (con `R`, `F` y `~/kaptus-ensayo` como en los pasos 1 y 2; sin servidor, desde la web de Drive):
 
 ```bash
-rclone copy drive-kaptus:kaptus-respaldos/rce/diarios ~/kaptus-ensayo --include "rce-$F.*"
+for a in rce-$F.sql.gz.age rce-$F.huella.json; do ssh kaptus-hosting "~/gestor-offsite/bin/rclone --config ~/kaptus-respaldo/rclone.conf cat $R/rce/diarios/$a" > ~/kaptus-ensayo/$a; done
 ```
 
 ```bash
@@ -340,4 +404,23 @@ rce.sql`, y después se cambia por el viejo.
 **Qué se ensayó (13-dic-2026, datos inventados).** En SQLite, con `age` y `rclone` reales y una carpeta local como
 remoto: respaldar, borrar las dos bases, restaurar y comparar todas las celdas (TENS, 27 tablas y 390 filas; clínica, 47
 tablas y 633 filas; iguales, y `HUELLA IGUAL` en las dos). En MariaDB 11.4 lo repite el CI (`pruebas-mariadb`,
-`test_restaurar_las_dos_en_mariadb`) con `mariadb-dump` y `mariadb`. **Falta** el ensayo con un respaldo del servidor.
+`test_restaurar_las_dos_en_mariadb`) con `mariadb-dump` y `mariadb`.
+
+**Con un respaldo real (17-dic-2026).** El nocturno de las 03:45, bajado de Drive, en el Mac y con la llave privada de
+Manuel: `HUELLA IGUAL` en las dos bases (TENS, 30 tablas; clínica, 50), sin migraciones pendientes y Django respondiendo
+`/salud` contra la copia. Las dos bases solo tenían datos inventados.
+
+| Paso | Segundos |
+|---|---|
+| Bajar los 4 archivos de Drive, por el servidor | 21,5 |
+| Descifrar y descomprimir las dos | 0,1 |
+| Cargar TENS / clínica | 1,7 / 2,5 |
+| `migrate --check` de las dos | 3,6 |
+| Comparar las dos huellas | 3,5 |
+| `check` y arranque de Django hasta `/salud` | 2,6 |
+| **Total de máquina** | **35,5** |
+
+La primera vez se suman unos 40 s de instalación (Homebrew, dependencias y MariaDB vacía) y el tiempo de escribir los
+comandos. Los archivos eran de 15 y 24 KB: con los datos del traslado, bajar y cargar tardan más y **hay que volver a
+medirlo**. No se probó: bajar desde la web de Drive, restaurar sobre la base viva ni el paso 4 de la clínica (la llave de
+identidad del gestor), porque esa copia no tenía pacientes con nombre en esas hojas.

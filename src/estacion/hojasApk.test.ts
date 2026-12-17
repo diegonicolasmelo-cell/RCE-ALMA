@@ -9,6 +9,7 @@ import type { ClienteApi } from "../datos/api";
 import { BaseLocal, guardarMeta, leerMeta } from "../datos/db";
 import { Repositorio } from "../datos/repositorio";
 import { Sincronizador } from "../datos/sync";
+import { CLAVE_PERMISO_PC, CLAVE_PERMISO_PC_CAIDO } from "../datos/permisoPc";
 import { borrarArchivos } from "./archivoLocal";
 import type { CarpetaHandle } from "./archivoLocal";
 import { META_CLAVE_UNIDAD } from "./claveUnidad";
@@ -755,5 +756,106 @@ describe("vaciar la carpeta después de un respaldo", () => {
     const [, r] = await Promise.all([t.barrer(), t.hojas.vaciar(t.c.h, resumen)]);
     expect(r.cambiaron).toHaveLength(1);
     expect(t.c.nombres()).toEqual([COMPLETA]);
+  });
+});
+
+describe("el permiso propio del PC de respaldo", () => {
+  const URL = "https://kaptus.inventado.test/movil/exec";
+  const PERMISO = "a".repeat(64);
+  function conPermiso(ruts: Record<string, string>) {
+    const visto = { pedidos: [] as (readonly string[])[], lecturas: [] as (string | null)[], leer: { ok: false, error: "SIN_CONEXION" } as unknown, falla: false, pid: PID };
+    const api = {
+      ...crearApiLocal(), local: false, destino: () => URL,
+      async respaldoRun(p: string, ids: readonly string[]) {
+        visto.pedidos.push(ids);
+        return visto.falla || p !== PERMISO ? { ok: false, error: "SIN_CONEXION" } : { ok: true, runs: new Map(ids.filter((i) => ruts[i]).map((i) => [i, { pid: visto.pid, rut: ruts[i]! }])) };
+      },
+      async respaldoLeer(_p: string, desde: string | null) { visto.lecturas.push(desde); return visto.leer; }
+    } as unknown as ClienteApi;
+    const sync = new Sincronizador(t.db, api);
+    const hojas = new HojasApk(t.db, new Repositorio(t.db, sync), api, () => t.reloj.t);
+    t.op.puedePedir = false;   // nadie ha entrado
+    return { visto, sync, barrer: () => hojas.barrer(t.c.h, t.op) };
+  }
+  const dar = (url = URL) => guardarMeta(t.db, CLAVE_PERMISO_PC, { url, permiso: PERMISO, id: 1, nombre: "PC inventado" });
+
+  it("sin sesión completa la hoja de quien ya egresó, y el RUN no queda en la base", async () => {
+    const p = conPermiso({ "ep-aaaa1111": RUN });
+    await dar();
+    await t.poner(egresado(), apk("a1"));
+    expect((await p.barrer()).sinRun).toEqual([]);
+    expect(t.c.nombres()).toEqual([`APK UCI-02 ${CON_FORMATO}.html`]);
+    expect(await t.todaLaBase()).not.toContain("11111111");
+  });
+
+  it("si el servidor lo buscó por otro episodio del RCE, ese RUN no se usa", async () => {
+    const p = conPermiso({ "ep-aaaa1111": RUN });
+    p.visto.pid = "pid-de-otro";
+    await dar();
+    await t.poner(egresado(), apk("a1"));
+    expect((await p.barrer()).sinRun).toHaveLength(1);
+    expect(t.c.nombres().join()).not.toContain("11.111.111");
+  });
+
+  it("sin permiso, o con el de otra dirección, no pregunta nada", async () => {
+    const p = conPermiso({ "ep-aaaa1111": RUN });
+    await t.poner(egresado(), apk("a1"));
+    await p.barrer();
+    await dar("https://otro.inventado.test/movil/exec");
+    expect((await p.barrer()).sinRun).toHaveLength(1);
+    expect(p.visto.pedidos).toEqual([]);
+  });
+
+  it("no pregunta de nuevo en cada barrido", async () => {
+    const p = conPermiso({});
+    await dar();
+    await t.poner(egresado(), apk("a1"));
+    await p.barrer(); await p.barrer();
+    expect(p.visto.pedidos).toHaveLength(1);
+    t.reloj.t += ESPERA_SIN_RUN_MS;
+    await p.barrer();
+    expect(p.visto.pedidos).toHaveLength(2);
+  });
+
+  it("si la huella de la persona no coincide, la hoja sigue sin RUN", async () => {
+    const clave = await derivarClave("contraseña-inventada");
+    await guardarMeta(t.db, META_CLAVE_UNIDAD, clave);
+    const p = conPermiso({ "ep-aaaa1111": OTRO });
+    await dar();
+    await t.poner(egresado({ huellaPersona: await huellaPersona(clave, RUN) }), apk("a1"));
+    expect((await p.barrer()).sinRun).toHaveLength(1);
+    expect(t.c.nombres().join()).not.toContain("22.222.222-2");
+  });
+
+  const nube = (ep: Episodio, registradoEn: string) => { const { id, ...resto } = ep; return { ...resto, episodioId: id, id: `${id}#1`, registradoEn }; };
+  it("baja las firmas y el egreso sin que nadie entre, y no mueve la lectura de siempre", async () => {
+    const p = conPermiso({ "ep-aaaa1111": RUN });
+    await dar();
+    p.visto.leer = { ok: true, datos: { episodios: [nube(egresado(), "2026-12-05T12:00:00.000Z")], apk: [apk("a1")], servidorEn: "2026-12-13T12:00:00.000Z", epoca: "" } };
+    expect(await p.sync.traerParaHojas()).toBeNull();
+    expect((await t.ep()).activo).toBe(false);
+    expect(await t.db.apk.count()).toBe(1);
+    expect(await leerMeta(t.db, "ultimaLectura")).toBeUndefined();
+    await p.sync.traerParaHojas();
+    expect(p.visto.lecturas).toEqual([null, "2026-12-12T12:00:00.000Z"]);
+  });
+
+  it("tras una limpieza total del servidor espera a que alguien entre", async () => {
+    const p = conPermiso({});
+    await dar();
+    p.visto.leer = { ok: true, datos: { episodios: [], apk: [apk("a1")], servidorEn: "", epoca: "2026-12-12T00:00:00.000Z" } };
+    expect(await p.sync.traerParaHojas()).toBe("FALTA_ENTRAR");
+    expect(await t.db.apk.count()).toBe(0);
+  });
+
+  it("si lo quitaron, se olvida y queda el aviso; sin conexión, no", async () => {
+    const p = conPermiso({});
+    await dar();
+    expect(await p.sync.traerParaHojas()).toBe("SIN_CONEXION");
+    expect(await leerMeta(t.db, CLAVE_PERMISO_PC)).toBeDefined();
+    p.visto.leer = { ok: false, error: "PERMISO_INVALIDO" };
+    await p.sync.traerParaHojas();
+    expect(await leerMeta(t.db, CLAVE_PERMISO_PC)).toBeUndefined();
+    expect(await leerMeta(t.db, CLAVE_PERMISO_PC_CAIDO)).toBe(true);
   });
 });

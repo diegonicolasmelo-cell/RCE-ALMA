@@ -167,6 +167,49 @@ def _paciente_al_celular(nombre, edad, rut) -> dict:
             "edad": edad if con_nombres else None, "rut": rut if con_rut else ""}
 
 
+_EXAMENES_GSA = {"ph": "PH", "paco2": "PACO2", "pao2": "PAO2", "hco3": "HCO3", "eb": "EB", "sao2": "SATO2", "fio2": "FIO2",
+                 "pafi": "PAFI", "lact": "LACTATO", "hb": "HB", "hto": "HTO", "leuco": "LEUCOCITOS", "plaq": "PLAQUETAS",
+                 "pcr": "PCR", "inr": "INR", "k": "K", "na": "NA", "glic": "GLICEMIA"}
+_EXAMENES_EVO = {"ph": "GSA_PH", "paco2": "GSA_PACO2", "pao2": "GSA_PAO2", "hco3": "GSA_HCO3", "eb": "GSA_EB",
+                 "sao2": "GSA_SAO2", "fio2": "GSA_FIO2", "lact": "GSA_LACTATO"}
+EXAMENES_MAX = 200
+
+
+def examenes(cuerpo, *, ahora) -> dict:
+    """kaptusExamenes (0b22283): los exámenes de UN episodio para la pestaña «Exámenes» del celular: los importados o pegados
+    (GSA_IMPORTADAS) y los gases anotados en las evoluciones. Por episodio, nunca por cama, sin nombre ni RUT. Las
+    EXAMENES_MAX tomas más nuevas. Si una hoja no se puede leer, el error sube: no se muestra una lista a medias (Diego la
+    devolvía sin avisar)."""
+    pid = js.texto(js.o(_campo(cuerpo, "pid"), ""))
+    if not re.fullmatch(r"[A-Za-z0-9-]{8,64}", pid):
+        return {"ok": False, "error": "SIN_VINCULO"}
+
+    def valores(fila, mapa):
+        out = {}
+        for clave, columna in mapa.items():
+            n = camas.flotante(js.texto(v(fila, columna)).replace(",", ".", 1))
+            if math.isfinite(n):
+                out[clave] = int(n) if n.is_integer() else n
+        return out
+
+    tomas = []
+    for g in leer_donde("GSA_IMPORTADAS", "PATIENT_ID", pid):
+        if js.texto(g.get("ESTADO")) == "ok" and (vals := valores(g, _EXAMENES_GSA)):
+            tomas.append({"fecha": stat_iso(g.get("FECHA")), "hora": s(g.get("HORA"))[:5],
+                          "origen": "pegado" if s(g.get("ID_GSA")).startswith("pegado") else "lab", "v": vals})
+    for e in leer_donde("EVOLUCIONES", "PATIENT_ID", pid):
+        if config.es_verdadero(e.get("GSA_TOMADA")) and (vals := valores(e, _EXAMENES_EVO)):
+            fecha, hora = s(e.get("TURNO_KEY"))[:10], s(e.get("GSA_HORA"))[:5]
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", fecha) and re.fullmatch(r"\d{2}:\d{2}", hora) and s(
+                    e.get("TURNO_KEY")).endswith("-Noche"):   # un gas de las 02:00 de la Noche del 30 es del día 1
+                manana = fechas.restar_dias(fecha, -1)
+                if fechas.turno_logico(manana, hora) == fechas.turno_logico(fecha, "23:59"):
+                    fecha = manana
+            tomas.append({"fecha": fecha, "hora": hora, "origen": "evolucion", "v": vals})
+    tomas.sort(key=lambda t: t["fecha"] + t["hora"])
+    return {"ok": True, "tomas": tomas[-EXAMENES_MAX:]}
+
+
 def historias_entrega(cuerpo, *, ahora) -> dict:
     """kaptusHistoriasEntrega: historia, pendientes y plan de la última evolución, nombres/RUT según CONFIG, censo."""
     pedidas = _campo(cuerpo, "camas")

@@ -89,3 +89,16 @@ class DesafioHuella(models.Model):
     clave_marca = models.CharField(max_length=64, blank=True, default="")
     vence = models.DateTimeField(db_index=True)
     usado_en = models.DateTimeField(null=True, blank=True)
+
+
+class PcRespaldo(models.Model):
+    """El permiso de un PC que guarda las hojas APK sin sesión (`movil/pc_respaldo.py`, MOVIL_PC_RESPALDO). Solo la huella del
+    token. Quitarlo deja la fila, con su fecha."""
+    huella = models.CharField(max_length=64, unique=True)
+    nombre = models.CharField(max_length=40)
+    dado_por = models.CharField(max_length=254)
+    creado = models.DateTimeField()
+    ultimo_uso = models.DateTimeField()
+    quitado_en = models.DateTimeField(null=True, blank=True)
+    # Lo ya anotado hoy en la auditoría, para no repetirlo: "2026-12-17 u:10.0.0.1 r:10.0.0.2" (u: se usó; r: rechazado).
+    rastro = models.CharField(max_length=600, blank=True, default="")

@@ -62,6 +62,8 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `MOVIL_CONTROLES_DESDE_INGRESO` | `1` = controles y eventos del celular con `pid`, solo desde el turno de ingreso (diferencia 45); apagado por defecto; exige el acuerdo de Manuel y Diego |
 | `MOVIL_HUELLA` | `1` = entrar con huella o Face ID verificados por el servidor; apagado por defecto; exige `MOVIL_HUELLA_ORIGEN` y la librería `fido2` (si falta una, no arranca) y, sin `MOVIL_SIN_LLAVE`, queda inactivo |
 | `MOVIL_HUELLA_ORIGEN` | la dirección exacta de la app, `https://` y sin ruta (`/app/` no va); `http://localhost` solo con `DEBUG` |
+| `MOVIL_PC_RESPALDO` | `1` = el PC que guarda las hojas APK puede tener un permiso propio que no vence con el turno (diferencia 46); apagado por defecto; sin la sesión exigida queda inactivo |
+| `MOVIL_RESPALDO_DIAS_EGRESO` | hasta cuántos días después del egreso ese PC puede pedir el RUT para terminar la hoja; 30 por defecto |
 
 ## Cuentas de coordinación (etapa 2, Tarea 4)
 Administrar se hace solo en `/coordinacion/` (diferencia 8), con una cuenta de Django que tenga el permiso
@@ -560,7 +562,7 @@ cd servidor
 
 ### Variables nuevas
 Solo los nombres (los valores los carga quien despliega; ver la tabla de variables y `.env.example`):
-`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`, `MOVIL_SIN_LLAVE`, `MOVIL_CODIGO_CORREO`, `MOVIL_SMTP_*`, `MOVIL_CORREO_REMITENTE`, `MOVIL_HUELLA`, `MOVIL_HUELLA_ORIGEN`, `MOVIL_CONTROLES_DESDE_INGRESO`. Usa además las que ya
+`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`, `MOVIL_SIN_LLAVE`, `MOVIL_CODIGO_CORREO`, `MOVIL_SMTP_*`, `MOVIL_CORREO_REMITENTE`, `MOVIL_HUELLA`, `MOVIL_HUELLA_ORIGEN`, `MOVIL_PC_RESPALDO`, `MOVIL_RESPALDO_DIAS_EGRESO`, `MOVIL_CONTROLES_DESDE_INGRESO`. Usa además las que ya
 existían: `DATABASE_RCE_URL`, `KAPTUS_ORIGENES`, `KAPTUS_IP_CABECERA`. `RCE_KINE_DIR` es solo del oráculo.
 
 ### Registro de accesos (diseño 6.3)
@@ -742,7 +744,8 @@ de `paridad/movil/diferencias.json` citan estos números.
 33. Con la sesión exigida, `leer` y `dotacion` también se piden por POST, para que la sesión no quede en la URL; sin
     el ajuste responden ACCION_DESCONOCIDA, como en Diego.
 34. Con MOVIL_SIN_LLAVE los fallos de ingreso del celular tienen su propio tope por origen
-    (MOVIL_LIMITE_FALLOS_ORIGEN, 300 en 15 minutos), aparte del de la pantalla del RCE.
+    (MOVIL_LIMITE_FALLOS_ORIGEN, 300 en 15 minutos), aparte del de la pantalla del RCE, que siempre tiene el suyo
+    (RCE_LIMITE_FALLOS_ORIGEN, también 300).
 35. El PIN temporal es de 8 dígitos (en Diego, 6) y emitirlo borra el bloqueo y los fallos de esa persona, incluido el
     tope por correo: rige también con MOVIL_SIN_LLAVE y MOVIL_EXIGIR_SESION apagados.
 36. Con la sesión exigida, `cerrarSesion` borra la sesión que se presenta, y solo esa, y `leerReferencia` entrega por
@@ -807,6 +810,15 @@ de `paridad/movil/diferencias.json` citan estos números.
     controles y los demás eventos del celular con `pid` entran solo desde el turno de ingreso: antes, ANTES_DEL_INGRESO, y
     esperan como en la 44. Una anulación pasa siempre (pero no hace entrar un control anterior al ingreso), y una corrección si no deja su evento antes del ingreso. Apagado es
     como en Diego: con `pid` no hay límite (su decisión del 8-dic, para el ingreso escrito tarde en el PC).
+46. Con MOVIL_PC_RESPALDO=1 (apagado por defecto; exige la sesión) el PC de las hojas APK puede tener un permiso
+    propio que no vence con el turno: lo da y lo quita Coordinación o un administrador (`respaldoAutorizar` pide
+    además su clave, `respaldoListar`, `respaldoQuitar`). Sin sesión y con él, de los pacientes con APK firmada, en
+    cama o egresados hace a lo más MOVIL_RESPALDO_DIAS_EGRESO días, `respaldoLeer` entrega la ficha del celular (datos
+    clínicos y texto libre, sin nombre ni RUT) y sus APK, y `respaldoRun` el RUT, con su fila en el registro de accesos a
+    nombre del PC. Si a una ficha le pusieron dos episodios del RCE distintos, su RUT no sale. MOVIL_AUDITORIA lleva
+    una línea por día y por IP del uso (`pc_respaldo_uso`) y de los intentos con uno quitado o vencido (`pc_respaldo_rechazado`). No depende de
+    KAPTUS_RUT_CELULAR. No sirve para nada más ni escribe datos clínicos. Sin el ajuste responden ACCION_DESCONOCIDA.
+    Diego no lo tiene.
 
 Diferencias que quedan con la versión final de RCE-KINE (7.32, 14-dic-2026), además de lo que ya difería: la evolución que
 corrige la hora de ingreso y deja afuera mediciones propias se rechaza (allá se guarda); una hora de ingreso vale hasta 10
@@ -960,8 +972,35 @@ y `CAMPOS_DE_VERSION_PENDIENTES` quedó vacío) y se agregaron `20_perfil_medico
 - **`residente`** del censo y **`reasignados`** de la descarga, con la reasignación al llegar de lo que sube un
   celular atrasado (`movilReasignar_`, svc_movil_unir.gs l. 46-56).
 - **errorCelular** enmascara además todo RUT con puntos o guion (diferencia 29).
-- Pendiente (no portado): la acción `examenes` (`mov_examenesDesdeRce` l. 1176-1204 + `kaptusExamenes`) y el efecto
-  de una `EVALUACION` del celular en la tarjeta (`_kaptusEscalaACama`, svc_kaptus.gs l. 492 y 1659-1674).
+- **`examenes`** (`mov_examenesDesdeRce` + `kaptusExamenes`): gases y laboratorio de un episodio para la pestaña
+  «Exámenes», por `pid` y nunca por cama, sin nombre ni RUT (por eso no deja registro de accesos). Un gas de
+  madrugada sale con el día del calendario (Diego lo ponía en el día en que empezó la Noche). Es una lectura: sigue
+  en el corte. Distinto de Diego: solo existe con la sesión exigida (sin ella, ACCION_DESCONOCIDA), y si una hoja no se
+  puede leer responde error en vez de una lista a medias.
+- **La MRC-SS y la FSS-ICU del celular llegan a la tarjeta** (parte de `_kaptusEscalaACama`). Aquí es una sola regla,
+  `kaptus_lote.refrescar_escalas`: la tarjeta muestra la última medición vigente del episodio, del celular (eventos) o del
+  PC (EVALUACIONES), con su fecha y firma, dentro de la hospitalización. No escribe en EVALUACIONES y el REM da lo mismo
+  (lo cuenta del evento). Solo actúa en las escalas que el celular midió en ese episodio. Distinto de Google:
+  - **Lo anulado no sigue a la vista** (decisión de Diego, 17-dic-2026): al anular, restaurar o corregir la hora, desde el
+    celular o Coordinación, la tarjeta pasa a la última vigente o queda vacía. Tampoco vuelve al deshacer un egreso.
+  - **Se ordena por turno y hora**, no solo por día: una que llega atrasada no pisa a la más nueva, y guardar en el PC una
+    evolución o medición vieja tampoco.
+  - **Dos del celular con la misma hora** (va al minuto): vale la que llegó después.
+  - **Corregir la evolución al valor que ya midió el celular** anula lo que esa evolución había registrado antes en
+    EVALUACIONES (como cualquier corrección del mismo turno; también la CPAx); en Google esa fila sigue vigente.
+  - **Dos pacientes en la misma cama y turno** comparten ID_EVOLUCION: al guardar la del segundo solo se miran y se anulan las
+    mediciones de ese paciente. En Google, si los dos miden lo mismo, la del segundo no se registra.
+  - **Guardar de nuevo una evolución que trae el valor anulado** no lo registra ni lo muestra, y avisa (`avisoIngreso`). Si se
+    midió de nuevo y dio lo mismo, se registra otra vez en el celular. La evolución conserva lo escrito: al alta, `MRC_SS_EGRESO`
+    sale de la última evolución (igual que en Google), así que ahí hay que borrarlo a mano.
+    Lo mismo si la medición se cambió de día. Solo se recuerdan su primera y su última fecha: tras dos cambios, guardar una
+    evolución del día intermedio sí la registra.
+  - Un valor de la tarjeta que no es de ninguna medición conocida no se borra, y solo lo reemplaza una de ese día o después. Si
+    no tiene fecha, lo reemplaza cualquiera y no vuelve.
+  - El relleno no toca la tarjeta al llegar; después cuenta como una medición más.
+- La **Pimáx** del celular NO llega a la tarjeta (igual que en Google, aunque su comentario la nombra); por decisión de
+  Diego queda solo en las evaluaciones por ahora. El teléfono la manda como `FUERZA_RESPIRATORIA` y en valor absoluto; el PC la llama `PIM` y la anota en negativo.
+- Pruebas de las dos: `movil/pruebas/test_examenes_y_escala.py`.
 
 ### Qué no cubre el oráculo
 No se alcanzan sin tocar el código de Diego; los cubren pruebas propias o quedan sin cubrir:
@@ -2139,7 +2178,8 @@ cambia HUELLA a la versión nueva y se vuelve a traer.
 - Se cierra a los **15 minutos sin uso**. `ultimo_uso` lo mueven `POST /rce/uso` (la pantalla lo manda a lo más una
   vez por minuto mientras alguien toca el equipo) y las peticiones con `X-RCE-Uso: 1`. Las consultas de fondo no
   mantienen viva la sesión.
-- Botón «Cambiar de persona» (`POST /rce/salir`).
+- Botón «Cambiar de persona» (`POST /rce/salir`). Desde 1251 px de ancho va en la barra de arriba, a la derecha, y la barra ocupa todo
+  el ancho (`adaptador.css`; Manuel, 16-dic-2026): con una ventana abierta encima, primero se cierra. Más angosta, flota abajo.
 - Si la sesión se cerró por inactividad, un guardado (p. ej. GUARDAR_EVOLUCION) se detiene y se pide el PIN. Se
   reintenta solo si vuelve a entrar la misma persona. Si entra otra, la página se recarga: nada sale firmado por
   quien dejó el equipo.
@@ -2629,8 +2669,8 @@ al usarla. En los desafíos el correo queda en claro hasta que vencen y se pide 
   conoce así (sesión no exigida), donde la sesión en la URL no abre nada que la llave no abriera ya.
 
 **Topes de ingreso:** con el modo encendido el celular tiene 300 fallos por origen en 15 minutos (`MOVIL_LIMITE_FALLOS_ORIGEN`),
-porque el hospital sale por una sola IP. Es un contador aparte del de `/rce/ingreso`, que sigue en 20; ninguno gasta el del
-otro. El bloqueo al 5.º fallo y los 10 por correo son por cuenta y valen para las dos puertas.
+porque el hospital sale por una sola IP. Es un contador aparte del de `/rce/ingreso`, que también es de 300
+(`RCE_LIMITE_FALLOS_ORIGEN`, Manuel, 17-dic-2026; antes, 20); ninguno gasta el del otro. TENS y Coordinación siguen en 20. El bloqueo al 5.º fallo y los 10 por correo son por cuenta y valen para las dos puertas.
 
 **El PC de estación** (`#estacion`, pantalla «Kaptus · Administración») — **resuelto**, solo en la app (`src/estacion/PuertaEstacion.tsx`,
 e2e `estacion-con-sesion.cjs`). Contra Django pide correo y contraseña con el mismo ingreso del celular; con el Apps Script
@@ -2638,7 +2678,7 @@ e2e `estacion-con-sesion.cjs`). Contra Django pide correo y contraseña con el m
 - Sin sesión no muestra nada de la estación ni recibe ni sube. Al entrar corre un ciclo enseguida y sin esperar reintentos:
   llegan episodios, controles, eventos, APK, borrados, estadías unidas y dotación, sube la cola y se pone al día el respaldo.
 - **La sesión vence a las 09:00 y a las 21:00, y desde ahí el PC no recibe APK nuevas hasta que alguien entre.** El respaldo
-  depende de que una persona entre en ese PC en cada turno. El ingreso aparece encima y la estación no queda a la vista. Si
+  depende de que una persona entre en ese PC en cada turno, salvo que tenga el permiso propio (abajo). El ingreso aparece encima y la estación no queda a la vista. Si
   vuelve la misma persona, sigue lo que tenía abierto; si entra otra, la estación parte de nuevo (lo abierto puede mostrar el RUN
   de las hojas). La cola se conserva siempre. Sin señal no se expulsa a nadie.
 - «Cerrar sesión o cambiar de persona», arriba: la sesión se borra del PC, de sus otras pestañas y del servidor. Lo que firmó otra
@@ -2656,14 +2696,24 @@ e2e `estacion-con-sesion.cjs`). Contra Django pide correo y contraseña con el m
 - **El PC abierto en la dirección de Apps Script (`script.google.com/…/exec#estacion`) no lee `servidor.json`:** sigue con Google
   después del corte. Hay que cambiarlo a `…/app/#estacion` (`despliegue/GUION.md`, «El PC de estación el día del corte»).
 
-**Hallazgo aparte, sin tocar (viene de antes): el respaldo APK no alcanza a los pacientes nuevos.** La hoja solo se escribe si el
-episodio tiene su identidad cifrada (`MOVIL_REFERENCIA`), y hoy ninguna pantalla de la app la crea: `cifrarIdentidad`
-(`src/core/referencias.ts`) no se llama desde ninguna parte, desde que el nombre y el RUT van directo al RCE. Solo se respaldan
-los episodios que ya la tenían. Hay que decidir de dónde sale el RUN de la hoja, o si el respaldo se retira.
-
-**Hallazgo aparte, sin tocar (viene de antes, también con el Apps Script):** `src/datos/sync.ts` busca el episodio de un alta por
-`registroId` (`<id>#<versión>`) y no lo encuentra, así que el `EGRESO` de la cola nunca sale hacia el RCE; solo va el aviso directo
-`egresoRce`. Si se arregla, ese ítem tiene que llevar `autor`, o con la sesión exigida se rechaza el lote.
+**El permiso propio del PC de respaldo** (`MOVIL_PC_RESPALDO`, diferencia 46; `movil/pc_respaldo.py`, `src/estacion/PanelPermisoPc.tsx`).
+Resuelve dos cosas: que las hojas no dependan de que alguien entre en cada turno, y que la de quien ya egresó se complete con su
+RUN sin escribirlo a mano.
+- Lo da Coordinación o un administrador desde ese PC, con su sesión y su clave («Permiso del PC de respaldo»), y lo quita desde
+  cualquiera. A lo más 3 a la vez. Se apaga solo a los 30 días sin uso. En el servidor queda la huella del token; en el PC, el token.
+- Sin nadie adentro la estación corre debajo del ingreso, sin mostrarse. Cada 5 minutos baja las fichas y las APK de quienes tienen
+  una firmada, con el mismo plazo del RUT; no baja controles, eventos ni a los demás pacientes. La ficha va completa, con su texto
+  libre. Lo que firma el propio PC (`apkArchivada`) espera en la cola a que alguien entre.
+- El RUT se busca por el episodio del RCE (`PATIENT_ID`), nunca por la cama. Sale si el paciente está en cama o egresó hace a lo más
+  `MOVIL_RESPALDO_DIAS_EGRESO` días, y cada entrega queda en el registro de accesos como `pc-respaldo:<número>:<nombre>`. Con dos RUT distintos para el
+  mismo episodio, o uno que no identifica, la hoja sigue «FALTA RUN».
+- **Riesgo que queda:** quien copie el token de ese PC puede leer desde cualquier red, hasta que se quite, la ficha clínica completa
+  (con texto libre), las APK y el RUT de esos pacientes. Es **más** que lo que hay en la carpeta de hojas. Se nota porque la auditoría
+  anota el uso una vez al día por cada IP (`pc_respaldo_uso`). Si el PC se pierde, o aparece otra IP: quitar el permiso.
+- **Vínculo equivocado:** si un episodio quedó vinculado una sola vez y a otro paciente del RCE, la hoja sale con el RUT de ese otro.
+  El servidor no tiene con qué notarlo.
+- **Con la pantalla cerrada** el PC mantiene en memoria los nombres y RUN que ya podía ver, para armar las hojas, y borra del
+  servidor las referencias cuya hoja ya guardó. No los muestra.
 
 ### `OCUPADO_REINTENTAR` (7.1, paso 2): comprobado
 `src/datos/sync.ts` no descarta el registro: cualquier error que no sea `SOLO_LECTURA`, `SOLO_MEDICO` o

@@ -18,3 +18,19 @@
 .rceFaltaRut{display:inline-block;margin:3px 0;border:1px solid #d97706;border-radius:6px;padding:2px 8px;background:#fef3c7;color:#78350f;font:700 .74rem -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;cursor:pointer}
 #rceEvAviso{display:none;padding:7px 12px;background:#fef2f2;color:#991b1b;border-bottom:2px solid #dc2626;font:700 .74rem/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 #rceEvAviso.on{display:block}
+/* La barra de arriba en un PC (Manuel, 16-dic-2026: estaba apretada y sobraba espacio): ocupa todo el ancho, con el buscador al
+   centro, quien usa la app arriba a la derecha y las pestañas repartidas. Más angosta, queda como la de Diego. */
+@media screen and (min-width:1251px){
+  .hdr .hbar{gap:14px;overflow:visible}
+  .hdr .hsearch{flex:1 1 90px;min-width:90px;max-width:520px;margin:0 auto}
+  .hdr .hsearch input{width:100%;min-width:0;box-sizing:border-box}
+  .hdr .hbar-actions{order:1}
+  .hdr .hses{order:2;flex:0 1 auto;min-width:0}
+  .hdr .hses:has(#rceCambiar.on) #hSesUsr{display:none}
+  .hdr .hses #rceCambiar{position:static;z-index:auto;box-shadow:none;min-width:0;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:7px 14px;border:1px solid #ffffff38;background:#166534}
+  html .tabs .tab{flex:1 1 auto;text-align:center;font-size:.84rem}
+}
+@media screen and (min-width:1251px) and (max-width:1440px){
+  .hdr .hbar{gap:9px}
+  .hdr .htitle{display:none}
+}

@@ -536,6 +536,9 @@ def _corregir(datos: dict, ahora: datetime, quien: str) -> dict:
     campos.update(recalc)
     repo.actualizar(ubic["hoja"], ubic["col"], ubic["id"], campos)
     pid = s(obj.get("PATIENT_ID"))
+    if ubic["tipo"] == "activo" and "FECHA_INGRESO" in campos:   # y las del celular, que espejo_propio no mira
+        from . import kaptus_lote
+        kaptus_lote.refrescar_escalas(pid, ahora=ahora)
     for x in aplicados:
         etiqueta = CAMPOS[x["c"]]["etiqueta"] if x["c"] in CAMPOS else x["c"]
         _auditar(ahora, quien, g["firma"], "COORD_CORRIGE_FICHA", ubic["id"], f"{etiqueta}: «{x['a']}» → «{x['n']}»",
@@ -670,6 +673,7 @@ def _corregir_evento(datos: dict, ahora: datetime, quien: str) -> dict:
     g = exigir_sesion(datos.get("token"), ahora, quien)
     if not g["ok"]:
         return g
+    from . import kaptus_lote
     id_ev = s(datos.get("idEvento"))
     fila = camas.buscar_completa("KAPTUS_EVENTOS", "ID_EVENTO", id_ev) if id_ev else None
     if not fila:
@@ -682,6 +686,7 @@ def _corregir_evento(datos: dict, ahora: datetime, quien: str) -> dict:
         if len(motivo_a) < 4:
             return err("Escribe por qué se anula.", VALIDACION)
         repo.actualizar("KAPTUS_EVENTOS", "ID_EVENTO", id_ev, {"ESTADO": "anulado"})
+        kaptus_lote.refrescar_escalas(fila.get("PATIENT_ID"), ahora=ahora, antes=fila)
         repo.insertar("KAPTUS_EVENTOS", {
             "ID_EVENTO": _id_evento("anul", ahora), **comun, "HORA": hora_fila[:16], "CODIGO": "CORRECCION",
             "FIRMA": g["firma"], "ESTADO": "anulado",
@@ -710,6 +715,7 @@ def _corregir_evento(datos: dict, ahora: datetime, quien: str) -> dict:
             return err(rango.motivo_fuera(ep, "La evaluación", t["FECHA"], t["TURNO"], cual), VALIDACION)
     if _TS_KAPTUS.match(en):
         _aplicar_correccion(id_ev, en, motivo, g["firma"])
+        kaptus_lote.refrescar_escalas(fila.get("PATIENT_ID"), ahora=ahora, antes=fila)
     repo.insertar("KAPTUS_EVENTOS", {
         "ID_EVENTO": _id_evento("corr", ahora), **comun, "HORA": en, "CODIGO": "CORRECCION", "FIRMA": g["firma"],
         "ESTADO": "anulado",

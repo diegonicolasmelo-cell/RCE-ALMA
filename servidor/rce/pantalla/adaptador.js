@@ -442,6 +442,13 @@
     bCambiar.textContent = yo ? (soloLectura ? '🔒 Solo lectura · ' : '') + '👤 ' + (yo.firma || yo.correo) + ' · Cambiar de persona' : '';
     bCambiar.classList.toggle('on', !!yo);
   }
+  // En un PC va arriba a la derecha, junto a quien usa la app (Manuel, 16-dic-2026); en pantallas angostas, flotando abajo.
+  var ancha = window.matchMedia('(min-width:1251px)');
+  function ubicarBoton() {
+    var ses = document.getElementById('hSes');
+    (ancha.matches && ses ? ses : document.body).appendChild(bCambiar);
+  }
+  ancha.addEventListener('change', ubicarBoton);
   function abrir(modo) {
     ovl.classList.remove('temporal');
     msg.textContent = '';
@@ -560,7 +567,7 @@
   }
   window.addEventListener('load', function () {
     document.body.appendChild(ovl);
-    document.body.appendChild(bCambiar);
+    ubicarBoton();
     if (CFG.soloLectura) avisoSoloLectura();
     pintarBoton();
     if (yo) arrancar(); else pedirIngreso('inicio').then(arrancar);

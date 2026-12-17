@@ -2172,7 +2172,8 @@ cambia HUELLA a la versión nueva y se vuelve a traer.
 - Se cierra a los **15 minutos sin uso**. `ultimo_uso` lo mueven `POST /rce/uso` (la pantalla lo manda a lo más una
   vez por minuto mientras alguien toca el equipo) y las peticiones con `X-RCE-Uso: 1`. Las consultas de fondo no
   mantienen viva la sesión.
-- Botón «Cambiar de persona» (`POST /rce/salir`).
+- Botón «Cambiar de persona» (`POST /rce/salir`). Desde 1251 px de ancho va en la barra de arriba, a la derecha, y la barra ocupa todo
+  el ancho (`adaptador.css`; Manuel, 16-dic-2026): con una ventana abierta encima, primero se cierra. Más angosta, flota abajo.
 - Si la sesión se cerró por inactividad, un guardado (p. ej. GUARDAR_EVOLUCION) se detiene y se pide el PIN. Se
   reintenta solo si vuelve a entrar la misma persona. Si entra otra, la página se recarga: nada sale firmado por
   quien dejó el equipo.

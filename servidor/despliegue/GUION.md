@@ -1,6 +1,6 @@
-# Guion de despliegue de Kaptus TENS (servidor Django)
+# Guion de despliegue de RCE Kaptus (servidor Django)
 
-Este guion sirve para publicar el servidor Django de Kaptus TENS (y, después, el RCE) en la cuenta DirectAdmin
+Este guion sirve para publicar el servidor Django de RCE Kaptus (TENS, celular y RCE) en la cuenta DirectAdmin
 **`kaptus`** del servidor `da006.servidoresph.com` (CloudLinux, LiteSpeed y el selector de Python con Passenger),
 con la dirección **`kaptus.kaironda.com`** (subdominio prestado de Kaironda: `kaptussystem.com` no estaba registrado
 y Manuel renombró el dominio de la cuenta en el panel, decisión del 11-dic-2026). Se entra por el alias SSH **`kaptus-hosting`** (en `~/.ssh/config` del Mac); el

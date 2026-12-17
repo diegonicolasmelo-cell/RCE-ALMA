@@ -1,4 +1,4 @@
-# Tareas de Kaptus TENS. La zona horaria (America/Santiago) ya la define el crontab del servidor; no hace falta CRON_TZ.
+# Tareas de RCE Kaptus. La zona horaria (America/Santiago) ya la define el crontab del servidor; no hace falta CRON_TZ.
 # Cron manda correo cuando el comando escribe algo, sin mirar el código de salida.
 # Cada minuto: refresca el censo. Todo va al log (stdout y stderr) para no recibir un correo por minuto si falla.
 * * * * * cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py kaptus_minuto >> ~/kaptus-data/cron.log 2>&1

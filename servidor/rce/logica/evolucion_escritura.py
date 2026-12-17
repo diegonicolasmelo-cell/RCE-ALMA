@@ -755,6 +755,8 @@ def _anular(evo, tipo, tipos, id_cama, turno_key, ctx, ahora, motivo="") -> dict
     cama = rc["data"] if rc.get("ok") and isinstance(rc.get("data"), dict) else {}
     sync_cama_desde_evolucion(id_cama, cama, evo, evo.get("TURNO"), turno_key, fecha, evo.get("PATIENT_ID"), None, None,
                               ahora=ahora)
+    from .kaptus_lote import refrescar_escalas
+    refrescar_escalas(evo.get("PATIENT_ID"), ahora=ahora)   # la cama recibió la escala escrita en la evolución
     quitados = [p for p in (procs_antes if isinstance(procs_antes, list) else []) if p not in procs]
     copia["hitosQuitados"] = quitar_hitos_anulados(id_cama, s(evo.get("PATIENT_ID")), fecha, js.texto(evo.get("TURNO")),
                                                    quitados)

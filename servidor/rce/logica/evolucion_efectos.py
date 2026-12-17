@@ -397,9 +397,11 @@ def eval_desde_evolucion(evo, id_cama, id_evolucion, ctx, *, ahora) -> str:
         ya, mias = _ya_registrada(evo, escala, total, id_evolucion, pid_cel, fecha)
         if ya:
             if not eval_ya_del_celular(pid_cel, escala, total, fecha) and not any(
-                    js.texto(e["TOTAL"]) == js.texto(total) for e in mias) \
-                    and _retirada_del_celular(pid_cel, escala, total, fecha) == "anulada":
-                retiradas.append(f"{_NOMBRE[escala]} {js.texto(total)}")
+                    js.texto(e["TOTAL"]) == js.texto(total) for e in mias):
+                como = _retirada_del_celular(pid_cel, escala, total, fecha)
+                if como:
+                    retiradas.append(f"{_NOMBRE[escala]} {js.texto(total)} ("
+                                     + ("se anuló" if como == "anulada" else "se cambió a otra fecha") + ")")
             continue
         d = {"idCama": id_cama, "escala": escala, "total": total, "items": items, "firma": firma,
              "fecha": fecha, "turno": turno, "idEvolucion": id_evolucion}
@@ -410,8 +412,8 @@ def eval_desde_evolucion(evo, id_cama, id_evolucion, ctx, *, ahora) -> str:
     _cultivo_a_la_serie(evo, id_cama, id_evolucion, firma, fecha, turno, ctx, ahora=ahora)
     from .kaptus_lote import refrescar_escalas
     refrescar_escalas(pid_cel, ahora=ahora)   # la cama se escribió con lo del formulario: manda la última vigente
-    return ("Esta evolución trae " + ", ".join(retiradas) + ", que se anuló en el celular: no se muestra en la tarjeta. "
-            "Bórralo de la evolución o, si lo mediste de nuevo, anótalo desde la tarjeta.") if retiradas else ""
+    return ("Esta evolución trae " + ", ".join(retiradas) + ", de una medición retirada en el celular: no se registró para este día, y la "
+            "tarjeta sigue con la última vigente. Bórralo de la evolución o, si lo mediste de nuevo, anótalo desde la tarjeta.") if retiradas else ""
 
 
 def eval_ya_del_celular(pid, escala, total, fecha) -> bool:

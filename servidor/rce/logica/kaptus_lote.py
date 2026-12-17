@@ -524,6 +524,7 @@ def _medicion_del_pc(e) -> dict:
             "turno": None, "orden": orden}   # sin turno, como `_ultima`: para una del PC basta el día
 
 
+@config.una_lectura()   # el turno y el plazo de cada medición salen de CONFIG, y esto corre con el candado tomado
 def refrescar_escalas(pid, *, ahora, antes=None) -> None:
     """MRC y FSS de la tarjeta = la última medición vigente del episodio, del celular (eventos) o del PC (EVALUACIONES).
 
@@ -537,7 +538,7 @@ def refrescar_escalas(pid, *, ahora, antes=None) -> None:
     from .evaluaciones import EVAL_SERIE, espejo_cama
     from .timeline import fecha_invalida
     pid = _t(pid)
-    if not pid:
+    if not pid or (antes is not None and _celda(antes, "CODIGO") != "EVALUACION"):   # cambió otro evento
         return
     eventos = [m for f in leer_donde("KAPTUS_EVENTOS", "PATIENT_ID", pid) if (m := medicion_de_evento(f))]
     escalas = [x for x in ("MRC", "FSS") if any(m["escala"] == x for m in eventos)]

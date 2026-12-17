@@ -370,7 +370,7 @@ def test_volver_a_guardar_la_evolucion_no_revive_la_anulada(cama, coord):
     coord("corregir", anular=True)
     assert _tarjeta() == ("", "")
     aviso = _evolucion("2026-07-01-Dia", EVAL_T_MRC="48")["avisoIngreso"]
-    assert "MRC-ss 48" in aviso and "se anuló en el celular" in aviso
+    assert "MRC-ss 48 (se anuló)" in aviso
     assert _tarjeta() == ("", "") and repo.leer("EVALUACIONES") == []
     _evolucion("2026-07-01-Dia", EVAL_T_MRC="40")             # otro valor sí es una medición nueva
     assert _tarjeta() == ("40", "2026-07-01") and len(repo.leer("EVALUACIONES")) == 1
@@ -390,7 +390,7 @@ def test_corregida_de_dia_no_se_duplica_al_guardar_la_evolucion(cama, coord):
     _mandar(_item())
     _evolucion("2026-07-01-Dia", EVAL_T_MRC="48")
     coord("corregir", fecha="2026-06-30", hora="10:00")
-    assert _evolucion("2026-07-01-Dia", EVAL_T_MRC="48")["avisoIngreso"] == ""
+    assert "MRC-ss 48 (se cambió a otra fecha)" in _evolucion("2026-07-01-Dia", EVAL_T_MRC="48")["avisoIngreso"]
     assert _tarjeta() == ("48", "2026-06-30") and repo.leer("EVALUACIONES") == []
 
 
@@ -450,3 +450,75 @@ def test_la_mas_nueva_gana_tambien_si_se_guardo_despues(cama, vieja, nueva):
     _mandar(_item("ev-escala-0000", total=36, horaToma=vieja))
     _mandar(_item(total=50, horaToma=nueva))
     assert _tarjeta()[0] == "50"
+
+
+# --- Segunda revisión independiente (17-dic-2026) --------------------------------------------------------------------
+
+def _anular_desde_la_evolucion(turno_key):
+    from rce.logica import evolucion_escritura
+    r = evolucion_escritura.anular_evento({"idCama": "3", "turnoKey": turno_key, "tipo": "pve_ext", "patientId": PID,
+                                           "motivo": "motivo inventado"}, CTX, ahora=RCE_AHORA)
+    assert r["ok"], r
+
+
+@con_bases
+def test_anular_un_evento_de_la_evolucion_no_revive_la_anulada(cama, coord):
+    _mandar(_item())
+    _evolucion("2026-07-01-Dia", EVAL_T_MRC="48")
+    coord("corregir", anular=True)
+    _anular_desde_la_evolucion("2026-07-01-Dia")
+    assert _tarjeta() == ("", "")
+
+
+@con_bases
+def test_anular_un_evento_de_una_evolucion_vieja_no_pisa_la_nueva(cama):
+    _evolucion("2026-06-30-Dia", EVAL_T_MRC="20")
+    _mandar(_item())
+    _anular_desde_la_evolucion("2026-06-30-Dia")
+    assert _tarjeta() == ("48", "2026-07-01")
+
+
+@con_bases
+def test_sin_mediciones_del_celular_la_regla_no_toca_nada(cama):
+    """Ni con una del PC más nueva que la tarjeta, ni con otra escala medida en el celular."""
+    from rce.logica import kaptus_lote
+    _del_pc("2026-07-01", 55)
+    antes = _todo()
+    kaptus_lote.refrescar_escalas(PID, ahora=RCE_AHORA)
+    assert _todo() == antes
+    _mandar(_item(escala="FSS_ICU", total=20))
+    assert _tarjeta() == ("30", "2026-06-29") and _tarjeta("FSS") == ("20", "2026-07-01")
+
+
+@con_bases
+def test_corregir_el_ingreso_tambien_mira_las_del_celular(cama, coord, monkeypatch):
+    from rce.logica import coordinacion
+    _mandar(_item("ev-escala-0000", total=36, horaToma="2026-06-30 10:00"))
+    r = coordinacion.corregir({"tipo": "activo", "idCama": "3", "patientId": PID, "motivo": "motivo inventado",
+                               "cambios": {"FECHA_INGRESO": "2026-07-01"},
+                               "horas": {"FECHA_INGRESO": "08:00"}}, RCE_AHORA, "x@inventado.test")
+    assert r["ok"], r
+    assert _tarjeta() == ("", "")   # esa medición quedó antes del ingreso
+
+
+@con_bases
+def test_solo_se_retira_el_mismo_valor_de_la_misma_escala_y_del_mismo_dia(cama, coord):
+    from rce.logica.evolucion_efectos import _retirada_del_celular as retirada
+    _mandar(_item())
+    coord("corregir", anular=True)
+    assert retirada(PID, "MRC", "48", "2026-07-01") == "anulada"
+    for escala, total, fecha in (("FSS", "48", "2026-07-01"), ("PIM", "48", "2026-07-01"), ("MRC", "47", "2026-07-01"),
+                                 ("MRC", "48", "2026-06-30")):
+        assert retirada(PID, escala, total, fecha) == ""
+
+
+@con_bases
+def test_un_lote_grande_no_lee_la_configuracion_por_cada_medicion(cama):
+    from django.db import connections
+    from django.test.utils import CaptureQueriesContext
+
+    from rce.logica.repo import ALIAS
+    with CaptureQueriesContext(connections[ALIAS]) as consultas:
+        _mandar(*(_item(f"ev-escala-{n:04d}", total=n, horaToma=f"2026-07-01 09:{n:02d}") for n in range(10, 50)))
+    assert _tarjeta() == ("49", "2026-07-01")
+    assert len(consultas) < 40 * 40

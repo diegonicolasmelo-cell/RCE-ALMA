@@ -976,7 +976,10 @@ y `CAMPOS_DE_VERSION_PENDIENTES` quedó vacío) y se agregaron `20_perfil_medico
   - **Guardar de nuevo una evolución que trae el valor anulado** no lo registra ni lo muestra, y avisa (`avisoIngreso`). Si se
     midió de nuevo y dio lo mismo, se anota desde la tarjeta. La evolución conserva lo escrito: al alta, `MRC_SS_EGRESO`
     sale de la última evolución (igual que en Google), así que ahí hay que borrarlo a mano.
-  - Un valor de la tarjeta que no es de ninguna medición conocida no se borra.
+    Lo mismo si la medición se cambió de día. Solo se recuerdan su primera y su última fecha: tras dos cambios, guardar una
+    evolución del día intermedio sí la registra.
+  - Un valor de la tarjeta que no es de ninguna medición conocida no se borra, y solo lo reemplaza una de ese día o después. Si
+    no tiene fecha, lo reemplaza cualquiera y no vuelve.
   - El relleno no toca la tarjeta al llegar; después cuenta como una medición más.
 - La **Pimáx** del celular NO llega a la tarjeta (igual que en Google, aunque su comentario la nombra); por decisión de
   Diego queda solo en las evaluaciones por ahora. El teléfono la manda como `FUERZA_RESPIRATORIA` y en valor absoluto; el PC la llama `PIM` y la anota en negativo.

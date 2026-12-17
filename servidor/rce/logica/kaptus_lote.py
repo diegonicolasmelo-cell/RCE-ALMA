@@ -486,6 +486,9 @@ def metas_a_cama(id_cama, pid, datos, ts) -> None:
     repo.actualizar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama), cambios)
 
 
+_RE_PUNTAJE = re.compile(r"-?[0-9]+(?:[.,][0-9]+)?")
+
+
 def medicion_de_evento(fila) -> "dict | None":
     """La medición de un evento EVALUACION (vigente o anulado), o None. `fechas`: los días en que estuvo (el de ahora y, si se
     corrigió la hora, el original)."""
@@ -499,7 +502,7 @@ def medicion_de_evento(fila) -> "dict | None":
         return None
     total = js.recortar("" if d.get("total") is None else js.texto(d["total"]))   # 0 es un puntaje válido
     n, fecha, original = flotante(total.replace(",", ".", 1)), _celda(fila, "FECHA"), _t(d.get("_horaOriginal"))
-    if math.isnan(n):
+    if math.isnan(n) or not _RE_PUNTAJE.fullmatch(total):   # «48 y un texto» no es un puntaje: no va a la tarjeta
         return None
     dias = {fecha}
     if _RE_TS.fullmatch(original):
@@ -507,7 +510,7 @@ def medicion_de_evento(fila) -> "dict | None":
     return {"escala": eval_escala(d.get("escala")), "n": n, "fechas": dias, "TOTAL": total, "FECHA": fecha,
             "FIRMA": _celda(fila, "FIRMA"), "anulada": _celda(fila, "ESTADO") == "anulado",
             "turno": _celda(fila, "TURNO"),
-            "orden": (fecha, _celda(fila, "TURNO") == "Noche", _celda(fila, "HORA"))}
+            "orden": (fecha, _celda(fila, "TURNO") == "Noche", _celda(fila, "HORA"), _celda(fila, "RECIBIDO_EN"))}
 
 
 def _medicion_del_pc(e) -> dict:
@@ -553,7 +556,9 @@ def refrescar_escalas(pid, *, ahora, antes=None) -> None:
         mias = [m for m in todas if m["escala"] == escala]
         validas = [m for m in mias if not m["anulada"] and 0 <= m["n"] <= serie["max"] and not fecha_invalida(m["FECHA"], ahora)
                    and not rango.fuera(cama, m["FECHA"], m["turno"], ahora)]
-        ultima = max(validas, key=lambda m: m["orden"], default=None)
+        # La hora va al minuto: con la misma, vale la que llegó después (quien se equivocó la registra de nuevo). `max` deja la
+        # primera de un empate, así que se recorre desde la última fila.
+        ultima = max(reversed(validas), key=lambda m: m["orden"], default=None)
         celda = cama.get(serie["ult"])
         valor = flotante(js.texto("" if celda is None else celda).replace(",", ".", 1))
         dia = _stat_iso(cama.get(serie["fecha"]))

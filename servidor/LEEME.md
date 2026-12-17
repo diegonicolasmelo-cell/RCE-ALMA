@@ -973,8 +973,11 @@ y `CAMPOS_DE_VERSION_PENDIENTES` quedó vacío) y se agregaron `20_perfil_medico
     celular o Coordinación, la tarjeta pasa a la última vigente o queda vacía. Tampoco vuelve al deshacer un egreso.
   - **Se ordena por turno y hora**, no solo por día: una que llega atrasada no pisa a la más nueva, y guardar en el PC una
     evolución o medición vieja tampoco.
+  - **Dos del celular con la misma hora** (va al minuto): vale la que llegó después.
+  - **Corregir la evolución al valor que ya midió el celular** anula lo que esa evolución había registrado antes en
+    EVALUACIONES (como cualquier corrección del mismo turno); en Google esa fila sigue vigente.
   - **Guardar de nuevo una evolución que trae el valor anulado** no lo registra ni lo muestra, y avisa (`avisoIngreso`). Si se
-    midió de nuevo y dio lo mismo, se anota desde la tarjeta. La evolución conserva lo escrito: al alta, `MRC_SS_EGRESO`
+    midió de nuevo y dio lo mismo, se registra otra vez en el celular. La evolución conserva lo escrito: al alta, `MRC_SS_EGRESO`
     sale de la última evolución (igual que en Google), así que ahí hay que borrarlo a mano.
     Lo mismo si la medición se cambió de día. Solo se recuerdan su primera y su última fecha: tras dos cambios, guardar una
     evolución del día intermedio sí la registra.

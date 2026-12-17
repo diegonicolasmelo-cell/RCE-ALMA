@@ -1,4 +1,4 @@
-# Restaurar un respaldo de Kaptus TENS (ensayo en el Mac de Manuel)
+# Restaurar un respaldo de RCE Kaptus (ensayo en el Mac de Manuel)
 
 Un respaldo vale solo si se pudo restaurar. Este ensayo se hace **en el Mac**: una vez al mes, después de
 cualquier cambio en el respaldo y, sí o sí, **justo después del primer respaldo real** (Tarea 9, Paso 9), antes

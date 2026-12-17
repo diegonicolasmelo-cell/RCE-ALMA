@@ -172,3 +172,122 @@ def test_el_rem_da_lo_mismo_con_y_sin_el_valor_en_la_tarjeta(cama):
     sin = informe()
     assert con == sin
     assert con != vacio   # la evaluación sí se cuenta: sale del evento, no de la tarjeta
+
+
+# --- Anular, corregir y restaurar (Diego, 17-dic-2026: lo anulado no sigue en la tarjeta) ----------------------------------
+
+def _marca(id_, evento, **datos):
+    return {"id": id_, "tipo": "EVENTO", "evento": evento, "cama": 3, "pid": PID, "horaToma": "2026-07-01 09:55",
+            "autor": ANA, "datos": datos}
+
+
+def _del_pc(fecha, total, escala="MRC", **x):
+    repo.insertar("EVALUACIONES", {"ID_EVAL": f"eval-{fecha}-{total}", "ID_CAMA": "3", "PATIENT_ID": PID, "ESCALA": escala,
+                                   "FECHA": fecha, "TURNO": "Dia", "TIMESTAMP": f"{fecha} 10:00:00", "TOTAL": total,
+                                   "FIRMA": "ZZ", **x})
+
+
+@pytest.fixture
+def coord(monkeypatch):
+    """Coordinación con la sesión dada por buena: aquí se prueba la tarjeta, no el ingreso."""
+    from rce.logica import coordinacion, coordinacion_edicion
+    for m in (coordinacion, coordinacion_edicion):
+        monkeypatch.setattr(m, "exigir_sesion", lambda *a, **k: {"ok": True, "firma": "CO"})
+
+    def hacer(que, id_="ev-escala-0001", **x):
+        f = {"corregir": coordinacion.corregir_evento, "restaurar": coordinacion_edicion.restaurar_evento}[que]
+        r = f({"idEvento": id_, "motivo": "motivo inventado", **x}, RCE_AHORA, "x@inventado.test")
+        assert r["ok"], r
+    return hacer
+
+
+@con_bases
+def test_anular_en_el_celular_deja_la_tarjeta_vacia(cama):
+    _mandar(_item(), _item("ev-escala-0002", escala="FSS_ICU", total=20))
+    _mandar(_marca("ev-marca-0001", "ANULACION", anula="ev-escala-0001"))
+    assert _tarjeta() == ("", "") and _todo()["ULT_MRC_FIRMA"] == ""
+    assert _tarjeta("FSS") == ("20", "2026-07-01")   # la otra escala no se toca
+
+
+@con_bases
+def test_anular_vuelve_a_la_anterior_del_pc_o_del_celular(cama):
+    _del_pc("2026-06-29", 30)
+    _del_pc("2026-06-30", 55, ANULADA=True)
+    _del_pc("2026-06-10", 11)                       # antes del ingreso: de otra hospitalización
+    _mandar(_item("ev-escala-0000", total=36, horaToma="2026-06-30 10:00"), _item())
+    _mandar(_marca("ev-marca-0001", "ANULACION", anula="ev-escala-0001"))
+    assert _tarjeta() == ("36", "2026-06-30")
+    _mandar(_marca("ev-marca-0002", "ANULACION", anula="ev-escala-0000"))
+    assert _tarjeta() == ("30", "2026-06-29") and _todo()["ULT_MRC_FIRMA"] == "ZZ"
+
+
+@con_bases
+def test_anular_una_que_no_esta_en_la_tarjeta_no_la_cambia(cama):
+    _mandar(_item("ev-escala-0000", total=36, horaToma="2026-06-30 10:00"), _item())
+    antes = _todo()
+    _mandar(_marca("ev-marca-0001", "ANULACION", anula="ev-escala-0000"))
+    assert _todo() == antes
+
+
+@con_bases
+def test_si_el_paciente_se_traslado_se_limpia_su_cama_nueva(cama):
+    _mandar(_item())
+    valores = {k: v for k, v in _todo().items() if k != "ID_CAMA" and (k.startswith("ULT_MRC") or k in (
+        "OCUPADA", "PATIENT_ID", "FECHA_INGRESO", "TS_INGRESO"))}
+    repo.upsert("CAMAS_ESTADO", "ID_CAMA", {"ID_CAMA": "5", **valores})
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "3", {"PATIENT_ID": OTRO})   # la 3 la ocupa otro, con el mismo valor y fecha
+    from rce.logica import kaptus_lote
+    fila = camas.buscar_completa("KAPTUS_EVENTOS", "ID_EVENTO", "ev-escala-0001")
+    repo.actualizar("KAPTUS_EVENTOS", "ID_EVENTO", "ev-escala-0001", {"ESTADO": "anulado"})
+    kaptus_lote.rehacer_escala(fila, ahora=RCE_AHORA)
+    assert _tarjeta(id_cama="5") == ("", "") and _tarjeta(id_cama="3") == ("48", "2026-07-01")
+
+
+@con_bases
+def test_coordinacion_anula_y_restaura(cama, coord):
+    _del_pc("2026-06-29", 30)
+    _mandar(_item())
+    coord("corregir", anular=True)
+    assert _tarjeta() == ("30", "2026-06-29")
+    coord("restaurar")
+    assert _tarjeta() == ("48", "2026-07-01")
+
+
+@con_bases
+def test_restaurar_una_vieja_no_pisa_la_nueva(cama, coord):
+    _mandar(_item("ev-escala-0000", total=36, horaToma="2026-06-30 10:00"), _item())
+    coord("corregir", "ev-escala-0000", anular=True)
+    coord("restaurar", "ev-escala-0000")
+    assert _tarjeta() == ("48", "2026-07-01")
+
+
+@con_bases
+def test_corregir_la_hora_mueve_la_fecha_y_despues_se_puede_anular(cama, coord):
+    _mandar(_item())
+    coord("corregir", fecha="2026-06-30", hora="10:00")
+    assert _tarjeta() == ("48", "2026-06-30")
+    _mandar(_marca("ev-marca-0001", "CORRECCION", corrige="ev-escala-0001", en="2026-06-28 11:00"))
+    assert _tarjeta() == ("48", "2026-06-28")
+    coord("corregir", anular=True)
+    assert _tarjeta() == ("", "")
+
+
+@con_bases
+def test_corregida_en_google_y_anulada_aqui(cama, coord):
+    """Google no movía la fecha de la tarjeta al corregir: lo migrado puede venir así y también se limpia."""
+    _mandar(_item())
+    coord("corregir", fecha="2026-06-30", hora="10:00")
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "3", {"ULT_MRC_FECHA": "2026-07-01"})
+    coord("corregir", anular=True)
+    assert _tarjeta() == ("", "")
+
+
+@con_bases
+def test_anular_otro_evento_o_la_pimax_no_toca_la_tarjeta(cama, coord):
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "3", {"ULT_PIM": "-30", "ULT_PIM_FECHA": "2026-06-30"})
+    _mandar(_item(escala="FUERZA_RESPIRATORIA", total=30))
+    antes = _todo()
+    assert antes["ULT_PIM_FECHA"] == "2026-06-30"   # por ahora la Pimáx queda solo en las evaluaciones (Diego)
+    assert len(repo.leer("KAPTUS_EVENTOS")) == 1
+    coord("corregir", anular=True)
+    assert _todo() == antes

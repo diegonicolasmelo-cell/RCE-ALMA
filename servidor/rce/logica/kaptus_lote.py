@@ -510,6 +510,57 @@ def escala_a_cama(id_cama, pid, d, fecha, turno, firma, *, ahora) -> bool:
     return True
 
 
+def _escala_de_evento(fila) -> "dict | None":
+    """La medición de un evento EVALUACION que puede estar en la tarjeta (MRC, FSS), o None si no lo es o no es válida."""
+    from .camas import flotante
+    from .evaluaciones import EVAL_SERIE, eval_escala
+    if _celda(fila, "CODIGO") != "EVALUACION":
+        return None
+    try:
+        d = _obj(_parse(_celda(fila, "DATOS_JSON") or "{}"))
+    except ValueError:
+        return None
+    escala = eval_escala(d.get("escala"))
+    serie = EVAL_SERIE.get(escala, {})
+    total = js.recortar(_t(d.get("total")))
+    n = flotante(total.replace(",", ".", 1))
+    if "ult" not in serie or "fecha" not in serie or math.isnan(n) or n < 0 or ("max" in serie and n > serie["max"]):
+        return None
+    fecha, original = _celda(fila, "FECHA"), _t(d.get("_horaOriginal"))
+    fechas_ = {fecha}
+    if _RE_TS.fullmatch(original):   # corregido en Google: la tarjeta pudo quedar con la fecha de antes
+        fechas_.add(fechas.turno_logico(original[:10], original[11:16])["FECHA"])
+    return {"id": _celda(fila, "ID_EVENTO"), "escala": escala, "n": n, "fechas": fechas_, "TOTAL": total, "FECHA": fecha,
+            "FIRMA": _celda(fila, "FIRMA"), "TURNO": _celda(fila, "TURNO"), "cuando": _celda(fila, "HORA")}
+
+
+def rehacer_escala(antes, *, ahora) -> None:
+    """Un evento EVALUACION ya guardado se anuló, se restauró o cambió de hora (`antes`: su fila sin el cambio). Diego
+    (17-dic-2026): lo anulado no sigue en la tarjeta. Si la tarjeta muestra esa medición, pasa a la última válida que queda
+    del episodio (del PC o del celular), o queda vacía. Un valor de otra medición no se toca, salvo que la restaurada o
+    corregida sea ahora la última. La cama se busca por episodio: el paciente pudo cambiar de cama."""
+    from .camas import flotante, leer_donde
+    from .evaluaciones import EVAL_SERIE, espejo_cama, eval_del_episodio
+    m, pid = _escala_de_evento(antes), _celda(antes, "PATIENT_ID")
+    cama = next((c for c in leer_donde("CAMAS_ESTADO", "PATIENT_ID", pid) if _ocupada(c)), None) if m and pid else None
+    if cama is None:
+        return
+    serie = EVAL_SERIE[m["escala"]]
+    quedan = [x for f in leer_donde("KAPTUS_EVENTOS", "PATIENT_ID", pid)
+              if _celda(f, "ESTADO") != "anulado" and (x := _escala_de_evento(f)) and x["escala"] == m["escala"]]
+    quedan += [{"id": "", "TOTAL": e.get("TOTAL"), "FECHA": _stat_iso(e.get("FECHA")), "FIRMA": _t(e.get("FIRMA")),
+                "TURNO": _t(e.get("TURNO")), "cuando": _t(e.get("TIMESTAMP"))}
+               for e in eval_del_episodio(pid) if e.get("ESCALA") == m["escala"]]
+    quedan = [x for x in quedan if x["FECHA"] and not rango.fuera(cama, x["FECHA"], x["TURNO"], ahora)]
+    ultima = max(quedan, key=lambda x: (x["FECHA"], x["TURNO"] == "Noche", x["cuando"]), default=None)
+    valor, fecha = flotante(_t(cama.get(serie["ult"])).replace(",", ".", 1)), _stat_iso(cama.get(serie["fecha"]))
+    if valor == m["n"] and fecha in m["fechas"]:
+        espejo_cama(cama["ID_CAMA"], m["escala"], ultima or {"TOTAL": "", "FECHA": "", "FIRMA": ""})
+    elif ultima and ultima["id"] == m["id"] and ultima["FECHA"] >= _stat_iso(
+            rango.espejo_vigente(cama, ahora).get(serie["fecha"])):
+        espejo_cama(cama["ID_CAMA"], m["escala"], ultima)
+
+
 def via_a_cama(id_cama, pid, d, ts, turno_key, id_evento) -> None:
     """_kaptusViaACama (:1342): la vía aérea cambia al tiro; VA_KAPTUS_JSON guarda cómo estaba (una vez por turno)."""
     c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama))
@@ -1041,6 +1092,7 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
                     repo.actualizar("KAPTUS_EVENTOS", "ID_EVENTO", objetivo, {"ESTADO": "anulado"})
                 else:
                     aplicar_correccion(objetivo, _t(_obj(datos).get("en")), _t(_obj(datos).get("motivo")), firma)
+                rehacer_escala(fo, ahora=ahora)
             if objetivo:
                 marcas.setdefault(objetivo, []).append({"cod": cod, "pid": pid, "datos": _obj(datos),
                                                         "firma": firma, "en": ahora_ts})

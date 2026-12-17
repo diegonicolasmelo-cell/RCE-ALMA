@@ -158,6 +158,7 @@ def _restaurar_evento(datos: dict, ahora: datetime, quien: str) -> dict:
     if s(fila.get("ESTADO")) != "anulado":
         return ok({"idEvento": id_, "estado": s(fila.get("ESTADO"))})
     repo.actualizar("KAPTUS_EVENTOS", "ID_EVENTO", id_, {"ESTADO": "vigente"})
+    kaptus_lote.rehacer_escala(fila, ahora=ahora)
     _marca(fila, fila.get("HORA"), g["firma"], {"corrige": id_, "objeto": "evento", "restaura": True,
                                                 "en": s(fila.get("HORA"))[:16],
                                                 "motivo": _motivo(datos.get("motivo")) or "Restaurado"}, ahora)

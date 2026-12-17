@@ -967,9 +967,13 @@ y `CAMPOS_DE_VERSION_PENDIENTES` quedó vacío) y se agregaron `20_perfil_medico
 - **Una `EVALUACION` del celular llega a la tarjeta** (`_kaptusEscalaACama` → `kaptus_lote.escala_a_cama`): MRC-SS y
   FSS-ICU, con fecha y firma, si la cama sigue con ese episodio, dentro de la hospitalización y si no es más vieja que la
   que ya está. No escribe en EVALUACIONES y el REM da lo mismo (lo cuenta del evento). Como en Diego: el relleno no toca la
-  tarjeta, y anular o corregir la hora **después** de que llegó no la cambia.
-- Hallazgo (igual que en Diego, sin decidir): la **Pimáx** del celular NO llega a la tarjeta aunque su comentario la
-  nombra. El teléfono la manda como `FUERZA_RESPIRATORIA` y en valor absoluto; el PC la llama `PIM` y la anota en negativo.
+  tarjeta.
+- **Anular, restaurar o corregir la hora** de esa medición, desde el celular o desde Coordinación, rehace la tarjeta
+  (`kaptus_lote.rehacer_escala`; distinto de Google, decisión de Diego del 17-dic-2026: lo anulado no sigue a la vista).
+  Pasa a la última medición válida que queda (EVALUACIONES o eventos), con su fecha y firma, o queda vacía. Solo si la
+  tarjeta mostraba esa medición; la cama se busca por episodio, no por el número que trae el evento.
+- La **Pimáx** del celular NO llega a la tarjeta (igual que en Google, aunque su comentario la nombra); por decisión de
+  Diego queda solo en las evaluaciones por ahora. El teléfono la manda como `FUERZA_RESPIRATORIA` y en valor absoluto; el PC la llama `PIM` y la anota en negativo.
 - Pruebas de las dos: `movil/pruebas/test_examenes_y_escala.py`.
 
 ### Qué no cubre el oráculo

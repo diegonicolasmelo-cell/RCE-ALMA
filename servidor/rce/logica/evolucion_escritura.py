@@ -425,7 +425,7 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
         exigir(repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, {"TIMELINE_JSON": tl}), "la cama " + id_cama)
     else:
         sync_cama_desde_evolucion(id_cama, cama, evo, turno, turno_key, fecha, patient_id, fila_cama, tl, ahora=ahora)
-    eval_desde_evolucion(evo, id_cama, id_evolucion, ctx, ahora=ahora)
+    aviso_eval = eval_desde_evolucion(evo, id_cama, id_evolucion, ctx, ahora=ahora)
     if es_verdadero(evo.get("EXT_REINTUB")):
         registrar_reintubacion(evo, id_cama, id_evolucion, fecha, turno, ctx, evos_cama(), ahora=ahora)
     else:
@@ -439,7 +439,7 @@ def _guardar(datos: dict, ctx: dict, ahora) -> dict:  # noqa: C901 — sigue pas
         aviso = "La hora de ingreso es de anoche: quedó el " + _dma_hora(cama["TS_INGRESO"]) + "."
     return ok({"idEvolucion": id_evolucion, "idCama": id_cama, "patientId": patient_id, "turnoKey": turno_key,
                "accion": accion, "entidad": EVO, "TEXTO_GENERADO": js.o(evo.get("TEXTO_GENERADO"), ""),
-               "avisoIngreso": aviso})   # siempre, como Diego 7.32 ("" = sin aviso; la pantalla solo mira si trae texto)
+               "avisoIngreso": " ".join(x for x in (aviso, aviso_eval) if x)})   # siempre, como Diego 7.32 ("" = sin aviso; la pantalla solo mira si trae texto)
 
 
 def _dma_hora(ts) -> str:
@@ -755,6 +755,8 @@ def _anular(evo, tipo, tipos, id_cama, turno_key, ctx, ahora, motivo="") -> dict
     cama = rc["data"] if rc.get("ok") and isinstance(rc.get("data"), dict) else {}
     sync_cama_desde_evolucion(id_cama, cama, evo, evo.get("TURNO"), turno_key, fecha, evo.get("PATIENT_ID"), None, None,
                               ahora=ahora)
+    from .kaptus_lote import refrescar_escalas
+    refrescar_escalas(evo.get("PATIENT_ID"), ahora=ahora)   # la cama recibió la escala escrita en la evolución
     quitados = [p for p in (procs_antes if isinstance(procs_antes, list) else []) if p not in procs]
     copia["hitosQuitados"] = quitar_hitos_anulados(id_cama, s(evo.get("PATIENT_ID")), fecha, js.texto(evo.get("TURNO")),
                                                    quitados)

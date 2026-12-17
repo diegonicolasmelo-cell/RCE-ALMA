@@ -169,6 +169,8 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
     ok(await pagina.evaluate(() => abrirPanel.length === 3 && medirDesdeTarjeta.length === 2),
       "el adaptador envuelve abrirPanel y medirDesdeTarjeta sin cambiar su aridad (guardia ficha_y_antes de Diego)");
     ok(/KE2E/.test(await pagina.innerText("#rceCambiar")),"botón «Cambiar de persona» con la firma");
+    ok(await pagina.evaluate(() => { const b = document.getElementById("rceCambiar"), r = b.getBoundingClientRect();
+      return !!b.closest("#hSes") && r.top < 60 && r.right <= innerWidth; }), "y va en la barra de arriba, entero a la vista");
     const cookies = await pagina.context().cookies();
     const galleta = cookies.find((c) => c.name === "rce_sesion");
     ok(galleta && galleta.httpOnly && galleta.sameSite === "Strict", "cookie de sesión HttpOnly + SameSite=Strict");
@@ -274,6 +276,8 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
       "M3: LIMPIAR_CAMA manda el paciente que se VIO (no el de DB al enviar) y se rechaza; la cama 2 sigue ocupada");
 
     // Cambiar de persona
+    // El botón va en la barra de arriba (PC): con una ventana abierta encima, primero se cierra.
+    await pagina.evaluate(() => document.querySelectorAll(".tlmodal.on, .spanel.on").forEach((m) => m.classList.remove("on")));
     await pagina.click("#rceCambiar");
     await pagina.waitForSelector("#rceIng.on");
     ok((await pagina.inputValue("#rceCorreo")) === "", "«Cambiar de persona» cierra la sesión y pide correo + PIN");

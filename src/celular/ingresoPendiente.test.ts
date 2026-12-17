@@ -97,6 +97,17 @@ describe("el ingreso que no alcanza a llegar al RCE", () => {
     expect(await enDisco(s.db)).toBe(1);
   });
 
+  it("reintentar no renueva el plazo: las 12 h corren desde el primer intento (Diego, RCE-ALMA 11)", async () => {
+    const s = await montar("sinSenal");
+    await enviarIngresoRce(s, ANA, datos, ep);
+    const desde = (await ingresosPendientes(s.db, Date.now()))[0]!.guardadoEn;
+    s.estado.respuesta = error("OCUPADO_REINTENTAR");
+    await new Promise((r) => setTimeout(r, 5));
+    await reintentarIngresosRce(s, Date.now());
+    expect(s.enviados).toHaveLength(2);
+    expect((await ingresosPendientes(s.db, Date.now()))[0]?.guardadoEn).toBe(desde);
+  });
+
   it("con la sesión de otra persona no sale a nombre de nadie: espera", async () => {
     const s = await montar("sinSenal");
     await enviarIngresoRce(s, ANA, datos, ep);

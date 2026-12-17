@@ -16,7 +16,10 @@ _SOLO_RUT = re.compile(r"^\d{1,2}\.?\d{3}\.?\d{3}-?[\dkK]\Z", re.ASCII)
 _PID = re.compile(r"^[A-Za-z0-9-]{8,64}\Z")
 _TS = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}\Z", re.ASCII)
 _DIA = re.compile(r"^\d{4}-\d{2}-\d{2}\Z", re.ASCII)
+_HORA = re.compile(r"^\d{2}:\d{2}\Z", re.ASCII)
 _URL = re.compile(r"^https?://[^\s\"'<>]{3,300}\Z")
+_EXAMENES = ("ph", "paco2", "pao2", "hco3", "eb", "sao2", "fio2", "pafi", "lact", "hb", "hto", "leuco", "plaq", "pcr",
+             "inr", "k", "na", "glic")
 _RESIDENTE = re.compile(r"^R\d\Z", re.ASCII)
 _RESIDENTE_CENSO = re.compile(r"^R\d{1,2}\Z", re.ASCII)
 APAGADO = {"ok": False, "error": "RCE_ENLACE_APAGADO"}
@@ -90,6 +93,27 @@ def _pid_por_cama(censo) -> dict:
         if isinstance(c, dict) and c.get("ocupada") is True and js.verdad(c.get("pid")):
             out.setdefault(_cama(c.get("cama")), js.texto(c.get("pid")))
     return out
+
+
+def examenes(pid, ahora: datetime) -> dict:
+    """mov_examenesDesdeRce: gases y laboratorio de UN episodio, por su pid y nunca por cama. Sin nombre ni RUT."""
+    if not enlace.activo():
+        return {"ok": True, "tomas": [], "estado": "apagado"}
+    pid = js.texto(js.o(pid, ""))
+    if not _PID.match(pid):
+        return {"ok": False, "error": "SIN_VINCULO"}
+    resp = enlace.examenes(pid, ahora)
+    error = _respuesta_rce(resp)
+    if error:
+        return error
+    tomas = []
+    for t in _lista(js.o(resp.get("tomas"), [])):
+        if _DIA.match(js.texto(js.o(_g(t, "fecha"), ""))):
+            hora, origen = js.texto(js.o(_g(t, "hora"), "")), _g(t, "origen")
+            tomas.append({"fecha": t["fecha"], "hora": hora if _HORA.match(hora) else "",
+                          "origen": origen if origen in ("lab", "pegado", "evolucion") else "lab",
+                          "v": {k: t["v"][k] for k in _EXAMENES if k in t["v"]}})
+    return {"ok": True, "tomas": tomas}
 
 
 def historias(camas, ahora: datetime, entregados: "list | None" = None) -> dict:

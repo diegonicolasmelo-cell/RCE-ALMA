@@ -68,7 +68,8 @@ class Command(BaseCommand):
         carpeta = tempfile.mkdtemp(prefix="movil-ensayo-")
         servidor = None
         signal.signal(signal.SIGTERM, _apagar)
-        signal.signal(signal.SIGUSR1, _adelantar)
+        if hasattr(signal, "SIGUSR1"):   # Windows no la tiene
+            signal.signal(signal.SIGUSR1, _adelantar)
         try:
             self._configurar(carpeta)
             call_command("migrate", verbosity=0, interactive=False)
@@ -148,6 +149,11 @@ class Command(BaseCommand):
 
         for fila in DOTACION_ENSAYO:
             repo.insertar("MOVIL_USUARIOS", dict(fila))
+        if settings.MOVIL_PC_RESPALDO:   # kine.uno lo puede dar, y hay un egresado reciente con su RUT inventado
+            repo.actualizar("MOVIL_USUARIOS", "correo", DOTACION_ENSAYO[0]["correo"], {"admin": "SI"})
+            repo.insertar("ARCHIVO_PACIENTES", {"ID_ARCHIVO": "archivo-ensayo", "PATIENT_ID": "pid-egresado-ensayo",
+                                                "NOMBRE": "Paciente Inventada", "RUT": "12.345.678-5",
+                                                "FECHA_EGRESO": reloj.ahora().date().isoformat()})
         uno, dos = (f["correo"] for f in DOTACION_ENSAYO)
         sin_llave = settings.MOVIL_SIN_LLAVE
         r = ingreso.definir_pin({"correo": uno,

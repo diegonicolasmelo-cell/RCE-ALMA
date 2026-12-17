@@ -239,6 +239,9 @@ if MOVIL_HUELLA:
                                    "y sin ruta.")
     if importlib.util.find_spec("fido2") is None:
         raise ImproperlyConfigured("MOVIL_HUELLA exige la librería fido2 (requirements.txt).")
+# Permiso propio del PC que guarda las hojas APK (`movil/pc_respaldo.py`). APAGADO por defecto; sin la sesión exigida queda
+# inactivo.
+MOVIL_PC_RESPALDO = _bool("MOVIL_PC_RESPALDO", False)
 # Bloque 4a (servidor/LEEME.md, «Pantalla del RCE servida por Django»): solo lectura del corte (7.1), `token` de
 # persona en el cuerpo de /rce/api (APAGADO por defecto, revisión del PR #64 M1: vale solo la cookie; las pruebas y
 # la paridad lo encienden en kaptus/settings_pruebas.py) y la copia
@@ -265,7 +268,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
-OTP_TOTP_ISSUER = "Kaptus TENS"
+OTP_TOTP_ISSUER = "RCE Kaptus"   # solo el rótulo de la app de códigos; los códigos ya guardados siguen valiendo
 # Dirección pública del servidor (p. ej. https://kaptus.ejemplo.cl), para el enlace de invitación de coordinación.
 KAPTUS_URL_PUBLICA = os.environ.get("KAPTUS_URL_PUBLICA", "").strip()
 # Respaldo diario cifrado (Tarea 7). Programas y rutas; «~» se expande al usarlas. La contraseña de la base va en
@@ -310,9 +313,11 @@ KAPTUS_IP_CABECERA = _ip_cabecera(os.environ.get("KAPTUS_IP_CABECERA", ""))
 KAPTUS_LIMITE_FALLOS_ORIGEN = (20, timedelta(minutes=15))
 KAPTUS_LIMITE_FALLOS_CORREO = (10, timedelta(minutes=15))
 KAPTUS_LIMITE_PETICIONES_ORIGEN = (600, timedelta(minutes=1))
-# Fallos de ingreso del celular por origen, solo con MOVIL_SIN_LLAVE: todo el hospital sale por una IP. La pantalla del
-# RCE, TENS y coordinación siguen con los suyos. Por cuenta siguen el bloqueo al 5.º fallo y los 10 por correo.
+# Fallos de ingreso del celular por origen, solo con MOVIL_SIN_LLAVE: todo el hospital sale por una IP.
+# TENS y coordinación siguen con los suyos. Por cuenta siguen el bloqueo al 5.º fallo y los 10 por correo.
 MOVIL_LIMITE_FALLOS_ORIGEN = (300, timedelta(minutes=15))
+# Lo mismo para el ingreso a la pantalla del RCE (/rce/), con su propio contador (Manuel, 17-dic-2026; antes, 20).
+RCE_LIMITE_FALLOS_ORIGEN = (300, timedelta(minutes=15))
 
 # Huella, por origen y aparte de los de la clave: 80 personas en el cambio de turno, varias veces cada una.
 MOVIL_HUELLA_LIMITE_OPCIONES = (600, timedelta(minutes=15))
@@ -336,6 +341,8 @@ MOVIL_CODIGO_LIMITES_CORREO = ((1, timedelta(seconds=59)),
                                (_tope("MOVIL_CODIGO_TOPE_CORREO_HORA", 3), timedelta(hours=1)),
                                (_tope("MOVIL_CODIGO_TOPE_CORREO_DIA", 6), timedelta(hours=24)))
 MOVIL_CODIGO_LIMITE_TOTAL = (_tope("MOVIL_CODIGO_TOPE_TOTAL_DIA", 1000), timedelta(hours=24))
+# Hasta cuántos días después del egreso el PC de respaldo puede pedir el RUT para terminar la hoja.
+MOVIL_RESPALDO_DIAS_EGRESO = _tope("MOVIL_RESPALDO_DIAS_EGRESO", 30)
 # Límite de peticiones por origen de /movil/exec (revisión M3), con clave propia `mp:o:`. Los teléfonos del hospital
 # salen por la misma IP y sincronizan cada 30 s: 1200 por minuto alcanza para 25 teléfonos con 24 peticiones cada uno.
 MOVIL_LIMITE_PETICIONES_ORIGEN = (1200, timedelta(minutes=1))

@@ -122,10 +122,12 @@ def _gastar_hash_de_relleno(pin) -> None:
 # ---------------------------------------------------------------------------
 
 def _cupo_origen(pantalla: bool) -> tuple:
-    """(prefijo, tope) del contador de fallos por origen. Con MOVIL_SIN_LLAVE el celular tiene el suyo y uno más alto: el
-    hospital sale por una sola IP y 20 errores entre todos dejarían a todos fuera. La pantalla del RCE sigue con el de
-    siempre, y ninguno gasta el cupo del otro. Apagado, los dos comparten el de siempre."""
-    if llaves.modo_sin_llave() and not pantalla:
+    """(prefijo, tope) del contador de fallos por origen. El hospital sale por una sola IP y 20 errores entre todos dejarían a
+    todos fuera: la pantalla del RCE y, con MOVIL_SIN_LLAVE, el celular tienen cada uno el suyo, de 300, y ninguno gasta el
+    cupo del otro. Con la llave de la app, el celular sigue con el de siempre."""
+    if pantalla:
+        return "mf:p:", settings.RCE_LIMITE_FALLOS_ORIGEN
+    if llaves.modo_sin_llave():
         return "mf:m:", settings.MOVIL_LIMITE_FALLOS_ORIGEN
     return "mf:o:", settings.KAPTUS_LIMITE_FALLOS_ORIGEN
 

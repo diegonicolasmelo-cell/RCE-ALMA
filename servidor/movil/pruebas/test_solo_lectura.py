@@ -28,7 +28,7 @@ def test_toda_accion_de_la_puerta_esta_clasificada():
     assert solo_lectura.MOVIL_LECTURAS == {"registrarLlaves", "registrarEstacion", "login", "definirPin", "historias",
                                            "inventario", "entradaHuella", "pautaListar", "auditoriaLeer",
                                            "leer", "dotacion", "leerReferencia", "cerrarSesion",
-                                           "pedirCodigo", "definirConCodigo",
+                                           "pedirCodigo", "definirConCodigo", "examenes",
                                            "opcionesRegistroHuella", "registrarHuella", "opcionesIngresoHuella",
                                            "ingresarHuella", "listarHuellas", "quitarHuella"}
     assert {"errorCelular", "pautaGuardar", "pautaAnular"} <= solo_lectura.MOVIL_ESCRITURAS

@@ -96,7 +96,7 @@ def _ultima(pid, escala, cama, ahora) -> "dict | None":
     return todas[-1] if todas else None
 
 
-def _espejo_cama(id_cama, escala, fila) -> None:
+def espejo_cama(id_cama, escala, fila) -> None:
     d = EVAL_SERIE.get(escala, {})
     campos = {}
     if "ult" in d:
@@ -191,7 +191,7 @@ def eval_registrar_interno(datos: dict, ctx: dict, *, ahora) -> dict:
         exigir_escrito(repo.actualizar("EVALUACIONES", "ID_EVAL", anula, {"ANULADA": True}), "la medición corregida")
     ult = _ultima(pid, escala, cama, ahora)
     if ult and ult.get("ID_EVAL") == fila["ID_EVAL"]:
-        _espejo_cama(id_cama, escala, fila)
+        espejo_cama(id_cama, escala, fila)
     # Diego: try {…} catch (e) { console.warn } y responde ok sin hito. 2ª revisión del PR #52: una medición sin su
     # hito no pasa como hecha; el fallo sube, el candado deshace todo y responde INTERNO. El cache de la tarjeta sí
     # se traga, dentro de su propio punto de guardado (_sincronizar_timeline_cama).

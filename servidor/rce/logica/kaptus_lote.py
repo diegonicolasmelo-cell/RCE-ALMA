@@ -486,6 +486,30 @@ def metas_a_cama(id_cama, pid, datos, ts) -> None:
     repo.actualizar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama), cambios)
 
 
+def escala_a_cama(id_cama, pid, d, fecha, turno, firma, *, ahora) -> bool:
+    """_kaptusEscalaACama (Diego, 10-dic-2026): la escala medida en el celular (MRC-SS, FSS-ICU) pasa al valor que
+    muestra la tarjeta del PC, con su fecha y firma. Solo si la cama sigue con ese episodio, dentro de su hospitalización y
+    si no es más vieja que la que ya está. No escribe en EVALUACIONES: el registro es el evento, y el REM lo lee de ahí."""
+    from .camas import flotante
+    from .evaluaciones import EVAL_SERIE, espejo_cama, eval_escala
+    d = _obj(d)
+    escala = eval_escala(d.get("escala"))
+    serie = EVAL_SERIE.get(escala, {})
+    if "ult" not in serie or "fecha" not in serie:
+        return False
+    total = js.recortar(_t(d.get("total")))
+    n = flotante(total.replace(",", ".", 1))
+    if math.isnan(n) or n < 0 or ("max" in serie and n > serie["max"]):
+        return False
+    cama = _buscar_cama(id_cama)
+    if not _ocupada(cama) or _celda(cama, "PATIENT_ID") != js.texto(pid) or rango.fuera(cama, fecha, turno, ahora):
+        return False
+    if _stat_iso(rango.espejo_vigente(cama, ahora).get(serie["fecha"])) > fecha:   # un resto del anterior no bloquea
+        return False
+    espejo_cama(id_cama, escala, {"TOTAL": total, "FECHA": fecha, "FIRMA": firma or ""})
+    return True
+
+
 def via_a_cama(id_cama, pid, d, ts, turno_key, id_evento) -> None:
     """_kaptusViaACama (:1342): la vía aérea cambia al tiro; VA_KAPTUS_JSON guarda cómo estaba (una vez por turno)."""
     c = repo.buscar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama))
@@ -1029,6 +1053,10 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
         })
         if cod == "METAS" and not anulada:   # anulado mientras esperaba: no llega a la cama
             metas_a_cama(id_cama, pid, js.o(datos, {}), ts)
+        if cod == "EVALUACION" and not anulada and not js.verdad(_campo(it, "relleno")):
+            vale = horas[-1] if horas else ts   # si se corrigió mientras esperaba, la última hora
+            tv = fechas.turno_logico(vale[:10], vale[11:16])
+            escala_a_cama(id_cama, pid, datos, tv["FECHA"], tv["TURNO"], firma, ahora=ahora)
         if not anulada and not js.verdad(_campo(it, "relleno")) and js.verdad(_obj(datos).get("vaFin")):
             via_a_cama(id_cama, pid, datos, ts, t["TURNO_KEY"], id_)
         if not marca and marcas.get(id_):  # marcas que llegaron antes que este evento

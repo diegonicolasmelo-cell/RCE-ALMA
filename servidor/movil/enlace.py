@@ -478,6 +478,11 @@ def historias_entrega(camas: list, ahora: datetime) -> "dict | None":
     return _llamar("historias_entrega", {"camas": camas}, ahora)
 
 
+def examenes(pid: str, ahora: datetime) -> "dict | None":
+    """kaptusExamenes({pid}) → {ok, tomas}."""
+    return _llamar("examenes", {"pid": pid}, ahora)
+
+
 def inventario_equipos(ahora: datetime) -> "dict | None":
     """kaptusInventarioEquipos() → {ok, equipos}."""
     return _llamar("inventario_equipos", {}, ahora)

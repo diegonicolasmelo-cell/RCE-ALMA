@@ -960,8 +960,17 @@ y `CAMPOS_DE_VERSION_PENDIENTES` quedó vacío) y se agregaron `20_perfil_medico
 - **`residente`** del censo y **`reasignados`** de la descarga, con la reasignación al llegar de lo que sube un
   celular atrasado (`movilReasignar_`, svc_movil_unir.gs l. 46-56).
 - **errorCelular** enmascara además todo RUT con puntos o guion (diferencia 29).
-- Pendiente (no portado): la acción `examenes` (`mov_examenesDesdeRce` l. 1176-1204 + `kaptusExamenes`) y el efecto
-  de una `EVALUACION` del celular en la tarjeta (`_kaptusEscalaACama`, svc_kaptus.gs l. 492 y 1659-1674).
+- **`examenes`** (`mov_examenesDesdeRce` + `kaptusExamenes`): gases y laboratorio de un episodio para la pestaña
+  «Exámenes», por `pid` y nunca por cama, sin nombre ni RUT (por eso no deja registro de accesos). Es una lectura: sigue
+  en el corte. Distinto de Diego: solo existe con la sesión exigida (sin ella, ACCION_DESCONOCIDA), y si una hoja no se
+  puede leer responde error en vez de una lista a medias.
+- **Una `EVALUACION` del celular llega a la tarjeta** (`_kaptusEscalaACama` → `kaptus_lote.escala_a_cama`): MRC-SS y
+  FSS-ICU, con fecha y firma, si la cama sigue con ese episodio, dentro de la hospitalización y si no es más vieja que la
+  que ya está. No escribe en EVALUACIONES y el REM da lo mismo (lo cuenta del evento). Como en Diego: el relleno no toca la
+  tarjeta, y anular o corregir la hora **después** de que llegó no la cambia.
+- Hallazgo (igual que en Diego, sin decidir): la **Pimáx** del celular NO llega a la tarjeta aunque su comentario la
+  nombra. El teléfono la manda como `FUERZA_RESPIRATORIA` y en valor absoluto; el PC la llama `PIM` y la anota en negativo.
+- Pruebas de las dos: `movil/pruebas/test_examenes_y_escala.py`.
 
 ### Qué no cubre el oráculo
 No se alcanzan sin tocar el código de Diego; los cubren pruebas propias o quedan sin cubrir:

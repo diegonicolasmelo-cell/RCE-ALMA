@@ -18,6 +18,13 @@ const URL_SERVIDOR = "https://kaptus.kaironda.com";
 const CODIGO = fs.readFileSync(path.join(__dirname, "cuentas_prueba.py"), "utf8");
 const REMOTO = `cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python manage.py shell -c "import sys; exec(compile(sys.stdin.read(), 'cuentas_prueba', 'exec'), dict(globals()))"`;
 const ESCALONES = [[8, 2, 2, 20], [30, 10, 3, 45], [60, 20, 8, 120]]; // celulares, PC, minutos, segundos en que entran
+const CARPETA = path.join(os.tmpdir(), "kaptus-carga-80");
+fs.mkdirSync(CARPETA, { recursive: true });
+// Lo que sale en la ventana queda también en registro.txt (sin claves): si se cierra, se sabe hasta dónde llegó.
+for (const que of ["log", "error"]) {
+  const original = console[que].bind(console);
+  console[que] = (t) => { original(t); fs.appendFileSync(path.join(CARPETA, "registro.txt"), `${new Date().toISOString()} ${String(t).trim()}\n`); };
+}
 const decir = (t) => console.log(`\n${t}`);
 
 function enServidor(modo, cuantas = 0) {
@@ -51,8 +58,8 @@ function limpiar() {
 
 async function main() {
   if (process.argv[2] === "borrar") return void limpiar();
-  const carpeta = path.join(os.tmpdir(), "kaptus-carga-80");
-  fs.mkdirSync(carpeta, { recursive: true });
+  const carpeta = CARPETA;
+  decir("Revisando el servidor…");
   const archivo = path.join(carpeta, "cuentas.json");
   const informe = { inicio: new Date().toISOString(), antes: enServidor("contar").conteo, escalones: [] };
   if (informe.antes.camasOcupadas > 0 && process.argv[2] !== "pacientes-inventados") throw new Error(`Hay ${informe.antes.camasOcupadas} pacientes en el servidor: la prueba no parte sin confirmar que son inventados.`);

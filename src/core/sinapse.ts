@@ -73,3 +73,18 @@ export function construirRut(cuerpo: number): string {
   const c = String(Math.trunc(cuerpo));
   return `${c}-${digitoVerificador(c)}`;
 }
+
+/**
+ * 13-dic-2026 (Diego: «El rut debe ser obligatorio desde el celular; en NN se pide código paciente o número de
+ * ficha. Pero algo que lo identifique»): el ingreso desde el celular necesita un RUT válido o, si el paciente
+ * no está identificado, su código de paciente o número de ficha. Sin nada que lo identifique, el RCE no puede
+ * saber si la cama es del mismo paciente y vuelve a unir por la hora (± 36 h).
+ * Devuelve el texto del error, o null si alcanza.
+ */
+export function faltaIdentificacionIngreso(rut: string, codigo: string): string | null {
+  if (rut.trim()) return validarRut(rut) ? null : "Revisa el RUT: el dígito verificador no cuadra.";
+  // «NN» o «S/N» no distinguen a un paciente de otro: el código o la ficha lleva algún número (como en Django).
+  if (/[1-9]/.test(codigo)) return null;
+  if (codigo.trim()) return "El código de paciente o número de ficha tiene que llevar números: «NN» no distingue a un paciente de otro.";
+  return "Falta el RUT. Si el paciente es NN, escribe su código de paciente o número de ficha.";
+}

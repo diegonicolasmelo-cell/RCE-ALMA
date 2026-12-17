@@ -522,3 +522,47 @@ def test_un_lote_grande_no_lee_la_configuracion_por_cada_medicion(cama):
         _mandar(*(_item(f"ev-escala-{n:04d}", total=n, horaToma=f"2026-07-01 09:{n:02d}") for n in range(10, 50)))
     assert _tarjeta() == ("49", "2026-07-01")
     assert len(consultas) < 40 * 40
+
+
+# --- Revisión independiente del 17-dic-2026 ----------------------------------------------------------------------------
+
+@con_bases
+def test_dos_con_la_misma_hora_vale_la_que_llego_despues(cama):
+    _mandar(_item("ev-escala-0001", datos={"escala": "MRC_SS", "total": 36}))
+    _mandar(_item("ev-escala-0002", datos={"escala": "MRC_SS", "total": 48}))
+    assert _tarjeta()[0] == "48"
+    _mandar(_item("ev-escala-0001", datos={"escala": "MRC_SS", "total": 36}))   # un reintento de la primera no la trae de vuelta
+    assert _tarjeta()[0] == "48"
+
+
+@con_bases
+def test_dos_con_la_misma_hora_en_un_solo_envio(cama):
+    _mandar(_item("ev-escala-0001", datos={"escala": "MRC_SS", "total": 36}), _item("ev-escala-0002", datos={"escala": "MRC_SS", "total": 48}))
+    assert _tarjeta()[0] == "48"
+
+
+@con_bases
+def test_corregir_la_evolucion_al_valor_del_celular_anula_lo_anterior(cama):
+    _mandar(_item(datos={"escala": "MRC_SS", "total": 48}))
+    _evolucion("2026-07-01-Dia", EVAL_T_MRC="36")
+    _evolucion("2026-07-01-Dia", ahora=RCE_AHORA + timedelta(minutes=5), EVAL_T_MRC="48")
+    assert _tarjeta()[0] == "48"
+    assert [(str(e["TOTAL"]), bool(e["ANULADA"])) for e in repo.leer("EVALUACIONES")] == [("36", True)]
+    hitos = [h for h in repo.leer("TIMELINE") if h["TIPO"] == "evaluacion" and '"36"' in str(h["DATOS_JSON"])]
+    assert hitos == []
+
+
+@con_bases
+def test_corregir_la_evolucion_a_un_valor_anulado_no_deja_el_que_se_borro(cama):
+    _mandar(_item(datos={"escala": "MRC_SS", "total": 48}))
+    _mandar(_marca("ev-marca-0001", "ANULACION", anula="ev-escala-0001"))
+    _evolucion("2026-07-01-Dia", EVAL_T_MRC="36")
+    r = _evolucion("2026-07-01-Dia", ahora=RCE_AHORA + timedelta(minutes=5), EVAL_T_MRC="48")
+    assert "en el celular" in str(r) and _tarjeta()[0] == ""
+
+
+@con_bases
+@pytest.mark.parametrize("total", ["48 Nombre Inventado", "48<b>", "４８"])
+def test_un_puntaje_con_texto_no_llega_a_la_tarjeta(cama, total):
+    _mandar(_item(datos={"escala": "MRC_SS", "total": total}))
+    assert _tarjeta()[0] == "30"   # la que ya estaba

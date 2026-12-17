@@ -345,7 +345,22 @@ def _ya_registrada(evo, escala, total, id_evolucion, pid, fecha) -> tuple:
             if e["ESCALA"] == escala and not es_verdadero(e["ANULADA"])]
     # Diego 7.31: el MISMO valor que el celular ya midió ese día para este episodio no se repite (es del celular).
     return (any(js.texto(e["TOTAL"]) == js.texto(total) for e in mias)
-            or eval_ya_del_celular(pid, escala, total, fecha)), mias
+            or eval_ya_del_celular(pid, escala, total, fecha)
+            or bool(_retirada_del_celular(pid, escala, total, fecha))), mias
+
+
+def _retirada_del_celular(pid, escala, total, fecha) -> str:
+    """'anulada' o 'corregida' si ese valor es el de una medición del celular de ese día que ya no vale ahí: se anuló o se le
+    cambió el día. El formulario se había rellenado con ella; guardarlo de nuevo no la revive (Diego, 17-dic-2026)."""
+    from .kaptus_lote import medicion_de_evento
+    if not js.verdad(pid) or escala not in ("MRC", "FSS"):   # las que el celular lleva a la tarjeta; el resto, como Diego
+        return ""
+    dia, valor = js.texto(fecha)[:10], flotante(js.texto(total).replace(",", ".", 1))
+    for f in leer_donde("KAPTUS_EVENTOS", "PATIENT_ID", js.texto(pid)):
+        m = medicion_de_evento(f)
+        if m and m["escala"] == escala and m["n"] == valor and dia in m["fechas"] and (m["anulada"] or m["FECHA"] != dia):
+            return "anulada" if m["anulada"] else "corregida"
+    return ""
 
 
 def evaluaciones_fuera_de_rango(evo, cama, id_evolucion, fecha, turno, *, ahora) -> "dict | None":
@@ -367,18 +382,26 @@ def evaluaciones_fuera_de_rango(evo, cama, id_evolucion, fecha, turno, *, ahora)
                VALIDACION)
 
 
-def eval_desde_evolucion(evo, id_cama, id_evolucion, ctx, *, ahora) -> None:
+def eval_desde_evolucion(evo, id_cama, id_evolucion, ctx, *, ahora) -> str:
+    """Las evaluaciones del formulario a la serie. Devuelve el aviso de las que no se registraron ('' = ninguna)."""
     firma = s(js.o(evo.get("PLAN_FIRMA_KINE"), ctx.get("firma")))
     fecha = js.texto(js.o(evo.get("FECHA"), fechas.hoy(ahora)))
     turno = js.texto(js.o(evo.get("TURNO"), "Dia"))
     pid_cel = s(evo.get("PATIENT_ID"))
     if not pid_cel:
         pid_cel = s((repo.buscar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama)) or {}).get("PATIENT_ID"))
+    retiradas = []
     for escala, total, items in _pares(evo):
         if total is None or (isinstance(total, str) and total == ""):
             continue
         ya, mias = _ya_registrada(evo, escala, total, id_evolucion, pid_cel, fecha)
         if ya:
+            if not eval_ya_del_celular(pid_cel, escala, total, fecha) and not any(
+                    js.texto(e["TOTAL"]) == js.texto(total) for e in mias):
+                como = _retirada_del_celular(pid_cel, escala, total, fecha)
+                if como:
+                    retiradas.append(f"{_NOMBRE[escala]} {js.texto(total)} ("
+                                     + ("se anuló" if como == "anulada" else "se cambió a otra fecha") + ")")
             continue
         d = {"idCama": id_cama, "escala": escala, "total": total, "items": items, "firma": firma,
              "fecha": fecha, "turno": turno, "idEvolucion": id_evolucion}
@@ -387,6 +410,10 @@ def eval_desde_evolucion(evo, id_cama, id_evolucion, ctx, *, ahora) -> None:
                 _eval_reemplazada(e)
             _sincronizar_timeline_cama(id_cama)
     _cultivo_a_la_serie(evo, id_cama, id_evolucion, firma, fecha, turno, ctx, ahora=ahora)
+    from .kaptus_lote import refrescar_escalas
+    refrescar_escalas(pid_cel, ahora=ahora)   # la cama se escribió con lo del formulario: manda la última vigente
+    return ("Esta evolución trae " + ", ".join(retiradas) + ", de una medición retirada en el celular: no se registró para este día, y la "
+            "tarjeta sigue con la última vigente. Bórralo de la evolución o, si lo mediste de nuevo, anótalo desde la tarjeta.") if retiradas else ""
 
 
 def eval_ya_del_celular(pid, escala, total, fecha) -> bool:

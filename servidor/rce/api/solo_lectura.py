@@ -62,7 +62,7 @@ ESCRITURAS = frozenset((
 # base default y la auditoría. Las seis de la huella (movil/huella.py), igual.
 # pautaGuardar y pautaAnular escriben PAUTAS_APLICADAS: se cortan.
 MOVIL_LECTURAS = frozenset(("registrarLlaves", "registrarEstacion", "login", "definirPin", "pedirCodigo",
-                            "definirConCodigo", "historias", "inventario",
+                            "definirConCodigo", "historias", "inventario", "examenes",
                             "entradaHuella", "pautaListar", "auditoriaLeer", "leer", "dotacion",
                             "leerReferencia", "cerrarSesion",
                             "opcionesRegistroHuella", "registrarHuella", "opcionesIngresoHuella",

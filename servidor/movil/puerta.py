@@ -161,7 +161,7 @@ ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLee
 _IDENTIDAD = ("guardarReferencia", "purgarReferencia", "leerReferencia")
 _SIN_SESION = ("login", "definirPin", "pedirCodigo", "definirConCodigo", "opcionesIngresoHuella", "ingresarHuella")
 # Acciones que Diego no tiene: solo existen con la sesión exigida.
-_SOLO_CON_SESION_EXIGIDA = ("leer", "dotacion", "leerReferencia", "cerrarSesion")
+_SOLO_CON_SESION_EXIGIDA = ("leer", "dotacion", "leerReferencia", "cerrarSesion", "examenes")
 _SOLO_CON_CODIGO = ("pedirCodigo", "definirConCodigo")
 _SOLO_CON_HUELLA = ("opcionesRegistroHuella", "registrarHuella", "opcionesIngresoHuella", "ingresarHuella",
                     "listarHuellas", "quitarHuella")
@@ -212,6 +212,8 @@ def _acciones() -> dict:
         "dotacion": lambda c, a, o: {"ok": True, "dotacion": dotacion.leer_dotacion()},
         "historias": lambda c, a, o: _con_registro("historias", c, a, o,
                                                    lambda e: acciones.historias(c.get("camas"), a, e)),
+        # Datos clínicos sin identidad: solo con la sesión exigida (Diego, 17-dic-2026), nunca con la pura llave de la app.
+        "examenes": lambda c, a, o: acciones.examenes(c.get("pid"), a),
         "inventario": lambda c, a, o: acciones.inventario(a),
         "ubicarEquipos": lambda c, a, o: acciones.ubicar_equipos(c.get("correo"), c.get("movimientos"), a),
         "ingresoRce": lambda c, a, o: _con_registro("ingresoRce", c, a, o,

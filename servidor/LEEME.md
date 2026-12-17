@@ -988,7 +988,7 @@ y `CAMPOS_DE_VERSION_PENDIENTES` quedó vacío) y se agregaron `20_perfil_medico
   - **Corregir la evolución al valor que ya midió el celular** anula lo que esa evolución había registrado antes en
     EVALUACIONES (como cualquier corrección del mismo turno; también la CPAx); en Google esa fila sigue vigente.
   - **Dos pacientes en la misma cama y turno** comparten ID_EVOLUCION: al guardar la del segundo solo se miran y se anulan las
-    mediciones de ese paciente. En Google la del segundo anula la del que se fue, y si miden lo mismo no se registra.
+    mediciones de ese paciente. En Google, si los dos miden lo mismo, la del segundo no se registra.
   - **Guardar de nuevo una evolución que trae el valor anulado** no lo registra ni lo muestra, y avisa (`avisoIngreso`). Si se
     midió de nuevo y dio lo mismo, se registra otra vez en el celular. La evolución conserva lo escrito: al alta, `MRC_SS_EGRESO`
     sale de la última evolución (igual que en Google), así que ahí hay que borrarlo a mano.

@@ -65,6 +65,9 @@ describe("identificación obligatoria en el ingreso del celular (13-dic-2026)", 
     expect(faltaIdentificacionIngreso("", "CP123")).toBeNull();
     expect(faltaIdentificacionIngreso("  ", "4567")).toBeNull();
   });
+  it("«NN» solo no identifica a nadie", () => {
+    for (const c of ["NN", "S/N", "0"]) expect(faltaIdentificacionIngreso("", c), c).toMatch(/números/);
+  });
   it("sin RUT ni código no se puede ingresar", () => {
     expect(faltaIdentificacionIngreso("", "")).toMatch(/Falta el RUT/);
     expect(faltaIdentificacionIngreso(" ", "  ")).toMatch(/código de paciente o número de ficha/);

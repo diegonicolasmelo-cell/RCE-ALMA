@@ -14,7 +14,7 @@ import { PREFIJO_INGRESO_PENDIENTE, ingresosPendientes, leerIngresoPendiente, re
  * con la hora del celular y el RUT; el RUT se borra del celular en cuanto el RCE responde.
  */
 let n = 0;
-function montar(respuesta: "sinSenal" | "ok" | "otro") {
+function montar(respuesta: "sinSenal" | "ok" | "otro" | "ocupado") {
   const db = new BaseLocal(`ing-pend-${++n}-${Math.random()}`);
   const enviados: { autor: string; datos: DatosIngresoRce }[] = [];
   const estado = { respuesta };
@@ -24,6 +24,7 @@ function montar(respuesta: "sinSenal" | "ok" | "otro") {
     async ingresoRce(autor, datos) {
       enviados.push({ autor, datos });
       if (estado.respuesta === "sinSenal") throw new Error("Failed to fetch");
+      if (estado.respuesta === "ocupado") return { ok: false, error: "RCE_OCUPADO" };
       if (estado.respuesta === "otro") return { ok: false, error: "OTRO_PACIENTE_EN_CAMA" };
       return { ok: true, estado: "ingresado", pid: "P-77", paciente: { cama: datos.cama, nombre: "", edad: null }, avisos: [] };
     }
@@ -88,6 +89,33 @@ describe("ingreso al RCE sin señal", () => {
     const avisos = await reintentarIngresosPendientes(s.db, (p) => enviarIngresoRce(s, p.autor, datosDePendiente(ep, p), ep));
     expect(avisos[0]).toMatchObject({ ok: false });
     expect(avisos[0]!.texto).toMatch(/otro paciente/);
+    expect(await ingresosPendientes(s.db)).toHaveLength(0);
+  });
+
+  it("si el RCE está ocupado, el RUT no se pierde: espera, sin renovar el plazo, y entra después", async () => {
+    const s = montar("ocupado");
+    const ep = unEpisodio({ id: "ep-9" });
+    await s.db.episodios.put(ep);
+    const r = await enviarIngresoRce(s, "c@x.cl", { cama: 1, rut: "12.345.678-5" }, ep);
+    expect(r).toMatchObject({ ok: false, espera: true });
+    const antes = (await leerIngresoPendiente(s.db, "ep-9"))!.guardadoEn;
+    const pasada = () => reintentarIngresosPendientes(s.db, (p) => enviarIngresoRce(s, p.autor, datosDePendiente(ep, p), ep));
+    expect(await pasada()).toHaveLength(0);
+    expect((await leerIngresoPendiente(s.db, "ep-9"))!.guardadoEn).toBe(antes);
+    s.estado.respuesta = "ok";
+    expect((await pasada())[0]).toMatchObject({ ok: true });
+    expect(await ingresosPendientes(s.db)).toHaveLength(0);
+  });
+
+  it("a las 12 horas se borra el RUT y se avisa", async () => {
+    const s = montar("sinSenal");
+    const ep = unEpisodio({ id: "ep-9" });
+    await s.db.episodios.put(ep);
+    await enviarIngresoRce(s, "c@x.cl", { cama: 1, rut: "12.345.678-5" }, ep);
+    const enviados = s.enviados.length;
+    const avisos = await reintentarIngresosPendientes(s.db, (p) => enviarIngresoRce(s, p.autor, datosDePendiente(ep, p), ep), Date.now() + 12 * 3600 * 1000 + 1000);
+    expect(avisos[0]!.texto).toMatch(/12 horas/);
+    expect(s.enviados.length).toBe(enviados);
     expect(await ingresosPendientes(s.db)).toHaveLength(0);
   });
 

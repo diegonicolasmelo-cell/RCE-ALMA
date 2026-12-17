@@ -6,7 +6,7 @@ import type { DatosIngresoRce } from "../datos/api";
 import { useServicios } from "../app/contexto";
 import type { Servicios } from "../datos/servicios";
 import type { IngresoPendiente, ResultadoEnvio } from "./ingresoPendiente";
-import { borrarIngresoPendiente, guardarIngresoPendiente, reintentarIngresosPendientes } from "./ingresoPendiente";
+import { borrarIngresoPendiente, guardarIngresoPendiente, leerIngresoPendiente, reintentarIngresosPendientes } from "./ingresoPendiente";
 import { useApp } from "../app/store";
 import { usePacientesRce } from "./pacientesRce";
 
@@ -31,6 +31,9 @@ export function datosIngresoDe(ep: Episodio, edad: number | null = null): DatosI
   };
 }
 
+/** El RCE lo recibió y no lo va a aceptar así: insistir no sirve. Lo demás (RCE ocupado, candado, enlace apagado) se reintenta. */
+const DEFINITIVO = /FALTA_IDENTIFICACION|RUT_INVALIDO|OTRO_PACIENTE_EN_CAMA|SOLO_LECTURA|CAMA_INVALIDA/;
+
 /**
  * Manda el ingreso (o la identificación) al RCE y devuelve el texto para avisar.
  * 13-dic-2026 (Diego: «Guardar el RUT»): si no hay señal y es el ingreso de un episodio, el celular guarda el RUT
@@ -40,19 +43,22 @@ export async function enviarIngresoRce(
   s: Pick<Servicios, "api" | "repo" | "db">, autor: string, datos: DatosIngresoRce, ep?: Episodio
 ): Promise<ResultadoEnvio> {
   const r = await s.api.ingresoRce(autor, { ...datos, ...(ep?.pidRce ? { pid: ep.pidRce } : {}) }).catch(() => null);
-  if (!r) {
+  const ocupado = r !== null && !r.ok && !DEFINITIVO.test(r.error ?? "");
+  if (!r || ocupado) {
     const ident = (datos.rut ?? "").trim() || (datos.codHospital ?? "").trim();
     if (ep && ident) {
+      const previo = await leerIngresoPendiente(s.db, ep.id);   // un reintento no renueva el plazo
       await guardarIngresoPendiente(s.db, {
         episodioId: ep.id, autor, rut: (datos.rut ?? "").trim(), codHospital: (datos.codHospital ?? "").trim(),
-        residente: datos.residente ?? "", edad: datos.edad ?? null, guardadoEn: Date.now()
+        residente: datos.residente ?? "", edad: datos.edad ?? null, guardadoEn: previo?.guardadoEn ?? Date.now()
       });
+      if (ocupado) return { ok: false, sinSenal: false, espera: true, texto: "El RCE no pudo recibirlo ahora: el ingreso queda guardado en este celular y se manda solo, con la hora del ingreso." };
       return { ok: false, sinSenal: true, texto: "Sin señal: el ingreso queda guardado en este celular y se manda solo al RCE cuando vuelva la señal, con la hora del ingreso." };
     }
-    return { ok: false, sinSenal: true, texto: "Sin señal: el RCE no recibió la identificación. Vuelve a intentarlo con señal (botón «Completar en el RCE» de la tarjeta)." };
+    if (!r) return { ok: false, sinSenal: true, texto: "Sin señal: el RCE no recibió la identificación. Vuelve a intentarlo con señal (botón «Completar en el RCE» de la tarjeta)." };
   }
-  // El RCE respondió: lo que esperaba en el celular para este paciente ya no hace falta.
-  if (ep) await borrarIngresoPendiente(s.db, ep.id);
+  // Respuesta definitiva: lo que esperaba en el celular para este paciente ya no hace falta.
+  if (ep && !ocupado) await borrarIngresoPendiente(s.db, ep.id);
   if (!r.ok) {
     const e = r.error ?? "";
     if (/OTRO_PACIENTE_EN_CAMA/.test(e)) return { ok: false, sinSenal: false, texto: "El RCE tiene en esa cama a otro paciente (ingresado antes). Si ya se fue, dale el alta en el RCE y vuelve a intentarlo." };

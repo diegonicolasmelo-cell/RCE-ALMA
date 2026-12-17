@@ -83,6 +83,8 @@ export function construirRut(cuerpo: number): string {
  */
 export function faltaIdentificacionIngreso(rut: string, codigo: string): string | null {
   if (rut.trim()) return validarRut(rut) ? null : "Revisa el RUT: el dígito verificador no cuadra.";
-  if (codigo.trim()) return null;
+  // «NN» o «S/N» no distinguen a un paciente de otro: el código o la ficha lleva algún número (como en Django).
+  if (/[1-9]/.test(codigo)) return null;
+  if (codigo.trim()) return "El código de paciente o número de ficha tiene que llevar números: «NN» no distingue a un paciente de otro.";
   return "Falta el RUT. Si el paciente es NN, escribe su código de paciente o número de ficha.";
 }

@@ -3,7 +3,8 @@
  *
  * El celular guarda SOLO lo que identifica al paciente (RUT o, en NN, el código de paciente o el número de ficha),
  * el residente, la edad y quién ingresó, hasta que el RCE lo recibe. Nombre y diagnóstico no se guardan.
- * Se reintenta solo con señal y se borra en cuanto el RCE responde, o si el paciente ya no está activo.
+ * Se reintenta solo con señal y se borra en cuanto el RCE da una respuesta definitiva (lo acepta o lo rechaza), si el
+ * paciente ya no está activo o a las 12 h (un turno), con aviso. Un RCE ocupado no lo borra.
  * El resto del ingreso (hora, vía aérea, soporte) se vuelve a armar del episodio: la hora es la del celular.
  * Vive en la tabla `meta` del dispositivo: no se sube a la nube, no va en respaldos ni exportaciones.
  */
@@ -12,6 +13,8 @@ import type { BaseLocal } from "../datos/db";
 import { borrarMeta, guardarMeta, leerMeta } from "../datos/db";
 
 export const PREFIJO_INGRESO_PENDIENTE = "ingresoRcePendiente:";
+
+export const VENCE_INGRESO_MS = 12 * 3600 * 1000;
 
 export interface IngresoPendiente {
   readonly episodioId: string;
@@ -43,8 +46,8 @@ export async function ingresosPendientes(db: BaseLocal): Promise<readonly Ingres
   return filas.map((f) => f.valor as IngresoPendiente).sort((a, b) => a.guardadoEn - b.guardadoEn);
 }
 
-/** Lo que vuelve de un intento: `sinSenal` deja el pendiente para el próximo intento; lo demás lo borra. */
-export interface ResultadoEnvio { readonly ok: boolean; readonly texto: string; readonly sinSenal: boolean }
+/** Lo que vuelve de un intento: `sinSenal` y `espera` (el RCE no pudo recibirlo ahora) lo dejan para el próximo; lo demás lo borra. */
+export interface ResultadoEnvio { readonly ok: boolean; readonly texto: string; readonly sinSenal: boolean; readonly espera?: boolean }
 
 /**
  * Reintenta cada ingreso pendiente. `enviar` arma y manda el ingreso de ese episodio. Devuelve los avisos
@@ -52,15 +55,22 @@ export interface ResultadoEnvio { readonly ok: boolean; readonly texto: string; 
  */
 export async function reintentarIngresosPendientes(
   db: BaseLocal,
-  enviar: (p: IngresoPendiente) => Promise<ResultadoEnvio>
+  enviar: (p: IngresoPendiente) => Promise<ResultadoEnvio>,
+  ahora: number = Date.now()
 ): Promise<readonly { episodioId: string; texto: string; ok: boolean }[]> {
   const avisos: { episodioId: string; texto: string; ok: boolean }[] = [];
   for (const p of await ingresosPendientes(db)) {
     const ep = await db.episodios.get(p.episodioId);
     // Alta, traslado o limpieza: el ingreso ya no corresponde y el RUT no se queda en el celular.
     if (!ep || !ep.activo) { await borrarIngresoPendiente(db, p.episodioId); continue; }
+    if (Math.abs(ahora - p.guardadoEn) >= VENCE_INGRESO_MS) {
+      await borrarIngresoPendiente(db, p.episodioId);
+      avisos.push({ episodioId: p.episodioId, ok: false, texto: "pasaron 12 horas y el ingreso no llegó al RCE. Toca «Completar en el RCE» en la tarjeta." });
+      continue;
+    }
     const r = await enviar(p).catch((): ResultadoEnvio => ({ ok: false, texto: "", sinSenal: true }));
     if (r.sinSenal) break; // sin señal para uno, sin señal para todos: se espera al próximo intento
+    if (r.espera) continue;
     await borrarIngresoPendiente(db, p.episodioId);
     avisos.push({ episodioId: p.episodioId, texto: r.texto, ok: r.ok });
   }

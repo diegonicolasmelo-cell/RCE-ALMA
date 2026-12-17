@@ -33,6 +33,10 @@ export const nombreArchivoApk = (ep: Episodio, identidad: IdentidadPaciente | nu
 
 const claveLocal = (episodioId: string): string => `apkLocal:${episodioId}`;
 
+/** Lo que se anota en este PC tras escribir la hoja: la firma, y si se escribió sin RUN. */
+export const marcaLocalApk = (firma: string, identidad: IdentidadPaciente | null): string =>
+  identidad ? firma : `${firma}|sin-run`;
+
 /**
  * Copia de las hojas APK en la carpeta de ESTE PC (el PC de respaldo). Es el unico
  * archivo: ya no hay copia en la nube. Escribe cuando cambian las firmas y, al terminar,
@@ -55,16 +59,20 @@ export function useArchivoApkLocal(
       for (const ep of [...episodios, ...pendientes]) {
         const lista = apks.get(ep.id) ?? [];
         const identidad = identidades.get(ep.id) ?? null;
-        if (lista.length === 0 || !identidad) continue;
+        // 13-dic-2026: desde el 28-nov ninguna pantalla crea la identidad cifrada (se fue IngresoPaciente) y aquí se
+        // saltaban sin aviso los pacientes sin ella: su hoja no se respaldaba. Ahora se guarda igual, con la casilla
+        // «Ficha o RUN» en blanco y el archivo nombrado por cama y episodio (nombreArchivoApk). Si la identidad
+        // llega después, la marca local cambia y la hoja se vuelve a escribir con el RUN.
+        if (lista.length === 0) continue;
         const firma = firmaApk(lista, ep.id);
-        if ((await leerMeta<string>(db, claveLocal(ep.id))) !== firma) {
+        if ((await leerMeta<string>(db, claveLocal(ep.id))) !== marcaLocalApk(firma, identidad)) {
           try {
             await escribirHtml(carpeta, nombreArchivoApk(ep, identidad), htmlApk(ep, identidad, lista));
           } catch {
             return; // carpeta movida o sin permiso: se reintenta en el proximo cambio
           }
           if (cancelado) return;
-          await guardarMeta(db, claveLocal(ep.id), firma);
+          await guardarMeta(db, claveLocal(ep.id), marcaLocalApk(firma, identidad));
         }
         // Constancia para los demas PC: la hoja con estas firmas ya esta guardada.
         if (ep.apkArchivada !== firma) await repo.guardarEpisodio({ ...ep, apkArchivada: firma });

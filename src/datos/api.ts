@@ -180,9 +180,10 @@ export interface ClienteApi {
   respaldoAutorizar(pin: string, nombre: string): Promise<Resultado<{ permiso: string; id: number; nombre: string }>>;
   respaldoListar(): Promise<Resultado<{ equipos: readonly PcDeRespaldo[] }>>;
   respaldoQuitar(id: number): Promise<Resultado<{ equipos: readonly PcDeRespaldo[] }>>;
-  respaldoLeer(permiso: string, desde: string | null): Promise<Resultado<{ datos: Pick<DatosNube, "episodios" | "apk" | "servidorEn" | "epoca"> }>>;
+  /** `para`: la dirección que dio el permiso; si ya se habla con otra, no se le manda. */
+  respaldoLeer(permiso: string, desde: string | null, para: string): Promise<Resultado<{ datos: Pick<DatosNube, "episodios" | "apk" | "servidorEn" | "epoca"> }>>;
   /** El RUT de los pacientes con hoja, en cama o egresados hace poco. Cada entrega queda anotada en el servidor. */
-  respaldoRun(permiso: string, episodios: readonly string[]): Promise<Resultado<{ runs: ReadonlyMap<string, { readonly pid: string; readonly rut: string }> }>>;
+  respaldoRun(permiso: string, episodios: readonly string[], para: string): Promise<Resultado<{ runs: ReadonlyMap<string, { readonly pid: string; readonly rut: string }> }>>;
   /** La dotacion de la hoja «usuarios» (correo, nombre, turno, rol), sin claves. */
   leerDotacion(): Promise<Resultado<{ dotacion: readonly unknown[] }>>;
   sincronizar(lote: LoteSync): Promise<RespuestaSync>;
@@ -448,8 +449,9 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
   };
 
   /** Una acción que solo existe en Django. */
-  const aDjango = async (cuerpo: Obj): Promise<Obj> => {
+  const aDjango = async (cuerpo: Obj, para?: string): Promise<Obj> => {
     const aqui = destino();
+    if (para !== undefined && para !== aqui) return { ok: false, error: SERVIDOR_CAMBIO };
     if (!aqui || !cfg.admiteSinLlave?.(aqui)) return { ok: false, error: "ACCION_DESCONOCIDA" };
     return post({ ...llave, ...cuerpo });
   };
@@ -573,13 +575,13 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
       const r = await aDjango({ accion: "respaldoQuitar", id });
       return r["ok"] === true ? { ok: true, equipos: equiposDe(r) } : { ok: false, error: errorDe(r) };
     },
-    async respaldoLeer(permiso, desde) {
-      const r = await aDjango({ accion: "respaldoLeer", permiso, ...(desde ? { desde } : {}) });
+    async respaldoLeer(permiso, desde, para) {
+      const r = await aDjango({ accion: "respaldoLeer", permiso, ...(desde ? { desde } : {}) }, para);
       if (r["ok"] !== true || !Array.isArray(r["episodios"]) || !Array.isArray(r["apk"])) return { ok: false, error: errorDe(r) };
       return { ok: true, datos: { episodios: r["episodios"], apk: r["apk"], servidorEn: String(r["servidorEn"] ?? ""), epoca: typeof r["epoca"] === "string" ? r["epoca"] : "" } };
     },
-    async respaldoRun(permiso, episodios) {
-      const r = await aDjango({ accion: "respaldoRun", permiso, episodios });
+    async respaldoRun(permiso, episodios, para) {
+      const r = await aDjango({ accion: "respaldoRun", permiso, episodios }, para);
       if (r["ok"] !== true || !Array.isArray(r["runs"])) return { ok: false, error: errorDe(r) };
       return { ok: true, runs: new Map((r["runs"] as Obj[]).filter((x) => typeof x["episodioId"] === "string" && typeof x["pid"] === "string" && typeof x["rut"] === "string").map((x) => [x["episodioId"] as string, { pid: x["pid"] as string, rut: x["rut"] as string }])) };
     },

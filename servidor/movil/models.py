@@ -100,3 +100,5 @@ class PcRespaldo(models.Model):
     creado = models.DateTimeField()
     ultimo_uso = models.DateTimeField()
     quitado_en = models.DateTimeField(null=True, blank=True)
+    # Lo ya anotado hoy en la auditoría, para no repetirlo: "2026-12-17 u:10.0.0.1 r:10.0.0.2" (u: se usó; r: rechazado).
+    rastro = models.CharField(max_length=600, blank=True, default="")

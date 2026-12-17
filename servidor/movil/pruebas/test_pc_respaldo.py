@@ -145,7 +145,9 @@ def test_quitarlo_lo_corta_de_inmediato(permiso, unidad):
 def test_no_vence_con_el_turno_y_se_apaga_solo_sin_uso(permiso, unidad):
     for dias in (1, 29, 57):   # cada uso lo renueva
         assert llamar("respaldoLeer", permiso=permiso, ahora=AHORA + timedelta(days=dias))["ok"]
-    assert llamar("respaldoLeer", permiso=permiso, ahora=AHORA + timedelta(days=57 + 31)) == INVALIDO
+    for minutos in (0, 1, 120):   # insistir no lo revive
+        assert llamar("respaldoLeer", permiso=permiso, ahora=AHORA + timedelta(days=57 + 31, minutes=minutos)) == INVALIDO
+    assert [x[1] for x in auditoria()].count("pc_respaldo_rechazado") == 1
 
 
 @con_bases
@@ -258,10 +260,34 @@ def test_el_uso_deja_una_linea_por_dia_y_probar_uno_quitado_tambien(permiso, uni
     llamar("respaldoLeer", permiso=permiso, ahora=AHORA + timedelta(days=1))
     assert len(lineas("pc_respaldo_uso")) == 2
     dia2 = AHORA + timedelta(days=2)
+    llamar("respaldoLeer", permiso=permiso, ahora=dia2)   # usado y quitado el mismo día: el rechazo igual se anota
     llamar("respaldoQuitar", sesion=entrar(COORD, ahora=dia2)["sesion"], id=PcRespaldo.objects.get().pk, ahora=dia2)
     for _ in range(3):
         assert llamar("respaldoLeer", permiso=permiso, ahora=dia2) == INVALIDO
     assert len(lineas("pc_respaldo_rechazado")) == 1
+
+
+@con_bases
+def test_un_permiso_copiado_se_ve_por_su_otra_ip_y_no_llena_la_auditoria(permiso, unidad):
+    def usar(ip, horas=0):
+        return pc_respaldo.leer({"permiso": permiso}, AHORA + timedelta(hours=horas), ip)
+    for _ in range(3):
+        assert usar("10.0.0.1")["ok"] and usar("10.0.0.2", 1)["ok"]
+    assert [x[2] for x in auditoria() if x[1] == "pc_respaldo_uso"] == ["10.0.0.1", "10.0.0.2"]
+    for n in range(3, 40):
+        assert usar(f"2001:0db8:85a3:0000:0000:8a2e:0370:{n:04d}")["ok"]
+    assert len([x for x in auditoria() if x[1] == "pc_respaldo_uso"]) == pc_respaldo.MAX_RASTRO
+    PcRespaldo.objects.get().full_clean()   # el rastro cabe en su columna
+
+
+@con_bases
+@pytest.mark.parametrize("fecha", ["", "sin fecha"])
+def test_con_la_fecha_de_egreso_ilegible_baja_la_hoja_reciente_sin_rut(permiso, unidad, fecha):
+    egresado("P7", R3, fecha)
+    subir("episodios", "ep-7#1", "ep-7", cama="UCI-07", pidRce="P7")
+    subir("apk", "apk-ep-7", "ep-7")
+    assert "ep-7" in {e["episodioId"] for e in llamar("respaldoLeer", permiso=permiso)["episodios"]}
+    assert ruts(pedir_run(permiso, "ep-7")) == {}
 
 
 @con_bases

@@ -5,8 +5,8 @@ sesión abierta. La sesión vence a las 09:00 y a las 21:00; este permiso no, y 
 - solo baja la ficha del celular y las APK de los pacientes con APK firmada (`respaldoLeer`), sin nombre ni RUT, y pide el RUT de ellos
   (`respaldoRun`). Las dos cosas, mientras están en cama o hasta MOVIL_RESPALDO_DIAS_EGRESO días después del egreso;
 - no escribe nada clínico, no abre sesión, no sirve para ninguna otra acción, y cada RUT que sale queda en el registro de
-  accesos a nombre del PC. Sin ese registro no sale. Cada día de uso, y cada día que alguien prueba uno quitado, deja una
-  línea en la auditoría con el origen;
+  accesos a nombre del PC. Sin ese registro no sale. La auditoría lleva una línea por día y por origen, tanto del uso como de
+  los intentos con uno quitado o vencido: un permiso copiado se ve por su otra IP;
 - se apaga solo a los DIAS_SIN_USO días sin uso.
 
 Del token se guarda solo su huella SHA-256. El RUT se busca por el episodio del RCE (PATIENT_ID), nunca por la cama."""
@@ -27,6 +27,7 @@ from .models import PcRespaldo
 MAX_PC = 3
 MAX_EPISODIOS = 50
 DIAS_SIN_USO = 30
+MAX_RASTRO = 10   # líneas de auditoría por permiso y por día: dos orígenes que se alternan no la llenan
 INVALIDO = {"ok": False, "error": "PERMISO_INVALIDO"}
 
 
@@ -128,14 +129,24 @@ def _pc(cuerpo: dict, ahora: datetime, origen: str) -> "PcRespaldo | None":
     if pc is None:
         return None
     vivo = pc.quitado_en is None and pc.ultimo_uso > ahora - timedelta(days=DIAS_SIN_USO)
-    otro_dia = fechas.hoy(pc.ultimo_uso) != fechas.hoy(ahora) or pc.ultimo_uso == pc.creado
-    if not vivo and pc.quitado_en is None:
-        return None   # se apagó por falta de uso: anotar el uso lo reviviría
-    if otro_dia or ahora - pc.ultimo_uso > timedelta(hours=1):
-        PcRespaldo.objects.filter(pk=pc.pk, quitado_en=pc.quitado_en).update(ultimo_uso=ahora)
-    if otro_dia:
-        auditoria.registrar(ahora, _quien(pc), "pc_respaldo_uso" if vivo else "pc_respaldo_rechazado", origen)
+    if vivo and (ahora - pc.ultimo_uso > timedelta(hours=1) or pc.ultimo_uso == pc.creado):
+        # Solo el vivo: anotar el uso de uno vencido lo reviviría.
+        PcRespaldo.objects.filter(pk=pc.pk, quitado_en=None).update(ultimo_uso=ahora)
+    _dejar_rastro(pc, ahora, origen, vivo)
     return pc if vivo else None
+
+
+def _dejar_rastro(pc: PcRespaldo, ahora: datetime, origen: str, vivo: bool) -> None:
+    """Una línea por día, por origen y por resultado, hasta MAX_RASTRO al día."""
+    hoy = str(fechas.hoy(ahora))
+    dia, *anotados = pc.rastro.split() or [""]
+    if dia != hoy:
+        anotados = []
+    marca = ("u:" if vivo else "r:") + "".join((origen or "?").split())[:45]
+    if marca in anotados or len(anotados) >= MAX_RASTRO:
+        return
+    PcRespaldo.objects.filter(pk=pc.pk).update(rastro=" ".join([hoy, *anotados, marca]))
+    auditoria.registrar(ahora, _quien(pc), "pc_respaldo_uso" if vivo else "pc_respaldo_rechazado", origen)
 
 
 def _con_apk() -> set:
@@ -164,7 +175,8 @@ def _pids_de(episodios: set, ahora: datetime) -> dict:
 
 
 def _estadias(pids: set, ahora: datetime) -> tuple:
-    """({PATIENT_ID: sus RUT} de quien está en cama o egresó hace poco, los PATIENT_ID que egresaron hace más)."""
+    """({PATIENT_ID: sus RUT} de quien está en cama o egresó hace poco, los PATIENT_ID que egresaron hace más). Con la fecha de
+    egreso vacía o ilegible no va en ninguno: no sale su RUT, y la hoja se baja si su APK es reciente."""
     hallados, viejos = {}, set()
     for c in repo.leer("CAMAS_ESTADO"):
         pid = js.texto(c.get("PATIENT_ID", ""))
@@ -177,7 +189,9 @@ def _estadias(pids: set, ahora: datetime) -> tuple:
     for _, a in repo.leer_columnas("ARCHIVO_PACIENTES", ("PATIENT_ID", "FECHA_EGRESO", "RUT"), filas=filas) if filas else []:
         pid = js.texto(a["PATIENT_ID"])
         pasaron = fechas.dias_entre(a.get("FECHA_EGRESO"), hoy) if js.verdad(a.get("FECHA_EGRESO")) else None
-        if isinstance(pasaron, (int, float)) and pasaron == pasaron and 0 <= pasaron <= dias:
+        if not isinstance(pasaron, (int, float)) or pasaron != pasaron:
+            continue
+        if pasaron <= dias:
             hallados.setdefault(pid, set()).add(js.texto(a.get("RUT", "")))
         else:
             viejos.add(pid)
@@ -221,7 +235,7 @@ def leer(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
 def runs(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
     """El RUT de cada episodio, con el PATIENT_ID usado: el PC lo compara con el de su ficha. Ante la duda no sale: si a la
     ficha le han puesto dos PATIENT_ID distintos (se revinculó), o si el RCE tiene dos RUT para ese episodio. Esa hoja se
-    completa cuando alguien entra."""
+    completa cuando alguien entra, o a mano si el paciente ya egresó. Un único vínculo equivocado no se puede notar aquí."""
     pc = _pc(cuerpo, ahora, origen)
     if pc is None:
         return dict(INVALIDO)

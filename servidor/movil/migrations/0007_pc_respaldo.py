@@ -25,6 +25,7 @@ class Migration(migrations.Migration):
                 ('creado', models.DateTimeField()),
                 ('ultimo_uso', models.DateTimeField()),
                 ('quitado_en', models.DateTimeField(blank=True, null=True)),
+                ('rastro', models.CharField(blank=True, default='', max_length=600)),
             ],
         ),
         migrations.RunPython(colacion_binaria, migrations.RunPython.noop, atomic=False),

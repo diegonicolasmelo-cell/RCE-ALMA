@@ -468,7 +468,7 @@ export class Sincronizador {
     const p = await leerPermisoPc(this.db, this.api.destino());
     if (!p) return null;
     const ultima = await leerMeta<number>(this.db, CLAVE_LECTURA_HOJAS);
-    const r = await this.api.respaldoLeer(p.permiso, ultima === undefined ? null : new Date(ultima - VENTANA_LECTURA_MS).toISOString());
+    const r = await this.api.respaldoLeer(p.permiso, ultima === undefined ? null : new Date(ultima - VENTANA_LECTURA_MS).toISOString(), p.url);
     if (!r.ok) {
       if (r.error === "PERMISO_INVALIDO" && (await leerPermisoPc(this.db, p.url))?.permiso === p.permiso) {
         await borrarMeta(this.db, CLAVE_PERMISO_PC);

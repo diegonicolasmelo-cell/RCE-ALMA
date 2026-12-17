@@ -432,7 +432,7 @@ export class HojasApk {
     const unidad = tocan.length ? await leerClaveUnidad(this.db) : undefined;
     for (let i = 0; i < tocan.length; i += EPISODIOS_POR_PEDIDO) {
       const lote = tocan.slice(i, i + EPISODIOS_POR_PEDIDO);
-      const r = await this.api.respaldoRun(p.permiso, lote.map((c) => c.ep.id)).catch(() => null);
+      const r = await this.api.respaldoRun(p.permiso, lote.map((c) => c.ep.id), p.url).catch(() => null);
       for (const c of lote) {
         const suyo = r?.ok ? r.runs.get(c.ep.id) : undefined;
         const ep = suyo ? await this.db.episodios.get(c.ep.id) : undefined;

@@ -4,9 +4,9 @@ import { useServicios } from "../app/contexto";
 import { useConsulta } from "../app/hooks";
 import { useApp } from "../app/store";
 import { Login } from "../celular/Login";
-import { borrarMeta } from "../datos/db";
+import { borrarMeta, leerMeta } from "../datos/db";
 import { useConexionServidor } from "../datos/conexionServidor";
-import { leerPermisoPc } from "../datos/permisoPc";
+import { CLAVE_PERMISO_PC_CAIDO, leerPermisoPc } from "../datos/permisoPc";
 import { CLAVE_ERROR_SYNC } from "../datos/sync";
 import { avisoPuerta } from "./avisoPuerta";
 import { Estacion } from "./Estacion";
@@ -62,7 +62,7 @@ export function PuertaEstacion() {
 
   /** Lo último que pasó al traer lo de las hojas: no se dice que el PC guarda si hace rato que no puede. */
   const [lectura, setLectura] = useState<{ readonly bien: number | null; readonly error: string | null }>({ bien: null, error: null });
-  const [problemaHojas, setProblemaHojas] = useState<string | null>(null);
+  const [problemaHojas, setProblemaHojas] = useState<string | null | undefined>(undefined);
   const traerHojas = useCallback(() => void sync.traerParaHojas().catch(() => "ERROR").then((error) => setLectura((l) => (error ? { ...l, error } : { bien: Date.now(), error: null }))), [sync]);
   const solo = conPermiso && !abierta;
   useEffect(() => {
@@ -72,7 +72,10 @@ export function PuertaEstacion() {
     return () => clearInterval(t);
   }, [solo, traerHojas]);
 
-  const aviso = solo ? avisoPuerta(lectura, problemaHojas) : null;
+  /** El servidor rechazó el permiso: se dice aquí, porque desde entonces nadie guarda las hojas con la pantalla cerrada. */
+  const caido = useConsulta(async () => (await leerMeta<boolean>(db, CLAVE_PERMISO_PC_CAIDO)) === true, [db], false);
+  const aviso = solo ? avisoPuerta(lectura, problemaHojas)
+    : caido && django && !abierta ? { mal: true, texto: "Este PC ya NO guarda solo las hojas APK: su permiso se quitó o venció. Tiene que entrar alguien." } : null;
 
   /** PC compartido: se va la sesión de esta persona (también la del servidor). La cola y la configuración quedan. */
   const salir = (): void => {

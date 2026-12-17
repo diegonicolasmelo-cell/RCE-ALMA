@@ -52,7 +52,7 @@ function useIdentidades(): boolean {
  * la clave de la unidad y el respaldo de las hojas APK en este PC. El tablero, la entrega, la evolución
  * para ALMA, las cifras, el REM y los archivados viven en el RCE; el médico tiene su propia vista.
  */
-export function Estacion({ quien, onSalir, alCambiarHojas }: { /** Contra Django: quién tiene la sesión, y cómo salir. */ readonly quien?: string; readonly onSalir?: () => void; /** Lo que impide guardar las hojas en este PC, o null: para avisarlo con la pantalla cerrada. */ readonly alCambiarHojas?: (problema: string | null) => void } = {}) {
+export function Estacion({ quien, onSalir, alCambiarHojas }: { /** Contra Django: quién tiene la sesión, y cómo salir. */ readonly quien?: string; readonly onSalir?: () => void; /** Lo que impide guardar las hojas en este PC, o null (undefined: aún no se revisa): para avisarlo con la pantalla cerrada. */ readonly alCambiarHojas?: (problema: string | null | undefined) => void } = {}) {
   const { local } = useServicios();
   const datos = useDatosUnidad();
   const identidadesLeidas = useIdentidades();

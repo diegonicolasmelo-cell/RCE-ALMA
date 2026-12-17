@@ -94,6 +94,11 @@ describe("el cliente sin llave", () => {
     expect(await api.login(KINE, "x")).toMatchObject({ ok: true, huella: { rpId: "k.test", llaves: [llave] } });
     expect(await api.huellaOpcionesIngreso()).toEqual({ ok: true, flujo: "f", opciones: { challenge: "AA" } });
     expect(await api.huellaIngresar("f", { id: "abc" }, "https://otro.test/movil/exec")).toEqual({ ok: false, error: "SERVIDOR_CAMBIO" });
+    // El permiso del PC de respaldo tampoco sale hacia una dirección que no es la que lo dio.
+    const van = pedidos.length;
+    expect(await api.respaldoLeer("a".repeat(64), null, "https://otro.test/movil/exec")).toEqual({ ok: false, error: "SERVIDOR_CAMBIO" });
+    expect(await api.respaldoRun("a".repeat(64), ["ep-1"], "https://otro.test/movil/exec")).toEqual({ ok: false, error: "SERVIDOR_CAMBIO" });
+    expect(pedidos).toHaveLength(van);
     expect(await api.huellaIngresar("f", { id: "abc" }, DIRECCION_DJANGO)).toMatchObject({ ok: true, correo: KINE, pase: "p" });
     expect(api.necesitaPin(KINE)).toBe(false);
     expect((await api.huellaOpciones("clave")).ok).toBe(true);

@@ -814,8 +814,8 @@ de `paridad/movil/diferencias.json` citan estos números.
     además su clave, `respaldoListar`, `respaldoQuitar`). Sin sesión y con él, de los pacientes con APK firmada, en
     cama o egresados hace a lo más MOVIL_RESPALDO_DIAS_EGRESO días, `respaldoLeer` entrega la ficha del celular (datos
     clínicos y texto libre, sin nombre ni RUT) y sus APK, y `respaldoRun` el RUT, con su fila en el registro de accesos a
-    nombre del PC. Si a una ficha le pusieron dos episodios del RCE distintos, su RUT no sale. Cada día de uso queda en
-    MOVIL_AUDITORIA (`pc_respaldo_uso`), y cada día que se prueba uno quitado (`pc_respaldo_rechazado`). No depende de
+    nombre del PC. Si a una ficha le pusieron dos episodios del RCE distintos, su RUT no sale. MOVIL_AUDITORIA lleva
+    una línea por día y por IP del uso (`pc_respaldo_uso`) y de los intentos con uno quitado o vencido (`pc_respaldo_rechazado`). No depende de
     KAPTUS_RUT_CELULAR. No sirve para nada más ni escribe datos clínicos. Sin el ajuste responden ACCION_DESCONOCIDA.
     Diego no lo tiene.
 
@@ -2673,12 +2673,18 @@ RUN sin escribirlo a mano.
 - Lo da Coordinación o un administrador desde ese PC, con su sesión y su clave («Permiso del PC de respaldo»), y lo quita desde
   cualquiera. A lo más 3 a la vez. Se apaga solo a los 30 días sin uso. En el servidor queda la huella del token; en el PC, el token.
 - Sin nadie adentro la estación corre debajo del ingreso, sin mostrarse. Cada 5 minutos baja las fichas y las APK de quienes tienen
-  una firmada, y nada más. Lo que firma el propio PC (`apkArchivada`) espera en la cola a que alguien entre.
+  una firmada, con el mismo plazo del RUT; no baja controles, eventos ni a los demás pacientes. La ficha va completa, con su texto
+  libre. Lo que firma el propio PC (`apkArchivada`) espera en la cola a que alguien entre.
 - El RUT se busca por el episodio del RCE (`PATIENT_ID`), nunca por la cama. Sale si el paciente está en cama o egresó hace a lo más
-  `MOVIL_RESPALDO_DIAS_EGRESO` días, y cada entrega queda en el registro de accesos como `pc-respaldo:<nombre>`. Con dos RUT distintos para el
+  `MOVIL_RESPALDO_DIAS_EGRESO` días, y cada entrega queda en el registro de accesos como `pc-respaldo:<número>:<nombre>`. Con dos RUT distintos para el
   mismo episodio, o uno que no identifica, la hoja sigue «FALTA RUN».
-- **Riesgo que queda:** quien copie el token de ese PC puede leer, hasta que se quite, las APK y el RUT de esos mismos pacientes.
-  Es lo mismo que ya está en la carpeta de hojas del PC. Si el PC se pierde: quitar el permiso.
+- **Riesgo que queda:** quien copie el token de ese PC puede leer desde cualquier red, hasta que se quite, la ficha clínica completa
+  (con texto libre), las APK y el RUT de esos pacientes. Es **más** que lo que hay en la carpeta de hojas. Se nota porque la auditoría
+  anota el uso una vez al día por cada IP (`pc_respaldo_uso`). Si el PC se pierde, o aparece otra IP: quitar el permiso.
+- **Vínculo equivocado:** si un episodio quedó vinculado una sola vez y a otro paciente del RCE, la hoja sale con el RUT de ese otro.
+  El servidor no tiene con qué notarlo.
+- **Con la pantalla cerrada** el PC mantiene en memoria los nombres y RUN que ya podía ver, para armar las hojas, y borra del
+  servidor las referencias cuya hoja ya guardó. No los muestra.
 
 ### `OCUPADO_REINTENTAR` (7.1, paso 2): comprobado
 `src/datos/sync.ts` no descarta el registro: cualquier error que no sea `SOLO_LECTURA`, `SOLO_MEDICO` o

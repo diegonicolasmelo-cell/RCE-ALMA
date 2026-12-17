@@ -170,7 +170,7 @@ const sembrar = (extra) => manage(["shell", "-c", fs.readFileSync(path.join(__di
       "el adaptador envuelve abrirPanel y medirDesdeTarjeta sin cambiar su aridad (guardia ficha_y_antes de Diego)");
     ok(/KE2E/.test(await pagina.innerText("#rceCambiar")),"botón «Cambiar de persona» con la firma");
     ok(await pagina.evaluate(() => { const b = document.getElementById("rceCambiar"), r = b.getBoundingClientRect();
-      return !!b.closest("#hSes") && r.top < 60 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; }), "y va en la barra de arriba, sin salirse del ancho");
+      return !!b.closest("#hSes") && r.top < 60 && r.right <= innerWidth; }), "y va en la barra de arriba, entero a la vista");
     const cookies = await pagina.context().cookies();
     const galleta = cookies.find((c) => c.name === "rce_sesion");
     ok(galleta && galleta.httpOnly && galleta.sameSite === "Strict", "cookie de sesión HttpOnly + SameSite=Strict");

@@ -2,10 +2,11 @@
 sesión abierta. La sesión vence a las 09:00 y a las 21:00; este permiso no, y por eso puede muy poco:
 
 - lo da Coordinación (o un administrador) desde ese PC, con su sesión y su clave; se ve y se quita desde cualquier PC;
-- solo baja los pacientes con APK firmada y sus APK (`respaldoLeer`), sin nombre ni RUT, y pide el RUT de ellos
-  (`respaldoRun`) mientras están en cama o hasta MOVIL_RESPALDO_DIAS_EGRESO días después del egreso;
+- solo baja la ficha del celular y las APK de los pacientes con APK firmada (`respaldoLeer`), sin nombre ni RUT, y pide el RUT de ellos
+  (`respaldoRun`). Las dos cosas, mientras están en cama o hasta MOVIL_RESPALDO_DIAS_EGRESO días después del egreso;
 - no escribe nada clínico, no abre sesión, no sirve para ninguna otra acción, y cada RUT que sale queda en el registro de
-  accesos a nombre del PC. Sin ese registro no sale;
+  accesos a nombre del PC. Sin ese registro no sale. Cada día de uso, y cada día que alguien prueba uno quitado, deja una
+  línea en la auditoría con el origen;
 - se apaga solo a los DIAS_SIN_USO días sin uso.
 
 Del token se guarda solo su huella SHA-256. El RUT se busca por el episodio del RCE (PATIENT_ID), nunca por la cama."""
@@ -17,7 +18,7 @@ from django.conf import settings
 from django.db import OperationalError, transaction
 
 from rce.logica import camas, config, fechas, js, repo
-from tens.formato import iso
+from tens.formato import iso, sin_sustitutos
 from tens.servicio import acceso
 
 from . import accesos, auditoria, dotacion, ingreso, registros
@@ -71,7 +72,8 @@ def autorizar(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
     correo = _coordinador(cuerpo, ahora)
     if correo is None:
         return acceso.error("NO_AUTORIZADO")
-    nombre = js.recortar(js.texto(js.o(cuerpo.get("nombre"), "")))[:40]
+    nombre = cuerpo.get("nombre")
+    nombre = js.recortar("".join(c for c in sin_sustitutos(nombre) if c.isprintable()))[:40] if isinstance(nombre, str) else ""
     if not nombre:
         return acceso.error("FALTA_NOMBRE")
     _, rechazo = ingreso.probar_clave(correo, cuerpo.get("pin"), ahora, origen)
@@ -83,7 +85,7 @@ def autorizar(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
             return acceso.error("RESPALDO_TOPE")
         pc = PcRespaldo.objects.create(huella=acceso.sha256(token), nombre=nombre, dado_por=correo[:254], creado=ahora,
                                        ultimo_uso=ahora)
-        auditoria.registrar(ahora, correo, "pc_respaldo_autorizado", nombre, obligatoria=True)   # sin línea no hay permiso
+        auditoria.registrar(ahora, correo, "pc_respaldo_autorizado", f"{pc.pk} · {nombre}", obligatoria=True)   # sin línea no hay permiso
     return {"ok": True, "permiso": token, "id": pc.pk, "nombre": nombre}
 
 
@@ -105,7 +107,8 @@ def quitar(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
         if pc is None:
             return acceso.error("RESPALDO_NO_EXISTE")
         PcRespaldo.objects.filter(pk=pk).update(quitado_en=ahora)
-        auditoria.registrar(ahora, correo, "pc_respaldo_quitado", pc.nombre, obligatoria=True)
+    # Cortar un permiso no espera a la bitácora: si no se puede anotar, igual queda quitado.
+    auditoria.registrar(ahora, correo, "pc_respaldo_quitado", f"{pk} · {pc.nombre}")
     return {"ok": True, "equipos": _lista(ahora)}
 
 
@@ -113,14 +116,26 @@ def quitar(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
 # Lo que puede el PC (sin sesión, con su permiso)
 # ---------------------------------------------------------------------------
 
-def _pc(cuerpo: dict, ahora: datetime) -> "PcRespaldo | None":
+def _quien(pc: PcRespaldo) -> str:
+    return f"pc-respaldo:{pc.pk}:{pc.nombre}"   # con su número: dos PC pueden llamarse igual
+
+
+def _pc(cuerpo: dict, ahora: datetime, origen: str) -> "PcRespaldo | None":
     token = cuerpo.get("permiso")
     if not isinstance(token, str) or len(token) != 64:
         return None
-    pc = _vivos(ahora).filter(huella=acceso.sha256(token)).first()
-    if pc is not None and ahora - pc.ultimo_uso > timedelta(hours=1):
-        PcRespaldo.objects.filter(pk=pc.pk, quitado_en=None).update(ultimo_uso=ahora)
-    return pc
+    pc = PcRespaldo.objects.filter(huella=acceso.sha256(token)).first()
+    if pc is None:
+        return None
+    vivo = pc.quitado_en is None and pc.ultimo_uso > ahora - timedelta(days=DIAS_SIN_USO)
+    otro_dia = fechas.hoy(pc.ultimo_uso) != fechas.hoy(ahora) or pc.ultimo_uso == pc.creado
+    if not vivo and pc.quitado_en is None:
+        return None   # se apagó por falta de uso: anotar el uso lo reviviría
+    if otro_dia or ahora - pc.ultimo_uso > timedelta(hours=1):
+        PcRespaldo.objects.filter(pk=pc.pk, quitado_en=pc.quitado_en).update(ultimo_uso=ahora)
+    if otro_dia:
+        auditoria.registrar(ahora, _quien(pc), "pc_respaldo_uso" if vivo else "pc_respaldo_rechazado", origen)
+    return pc if vivo else None
 
 
 def _con_apk() -> set:
@@ -136,18 +151,60 @@ def _quitados() -> set:
     return set(registros.mapa_reasignados()) | {js.texto(b) for b in (borrados if isinstance(borrados, list) else [])}
 
 
+def _pids_de(episodios: set, ahora: datetime) -> dict:
+    """{episodio: los PATIENT_ID que le han puesto sus fichas}; `rce-<pid>` nació del RCE y ya lo trae en el id. Los escribe el
+    celular: una ficha con la hora adelantada no cuenta, para que un reloj malo no mande."""
+    salida = {ep: {ep[4:]} if ep.startswith("rce-") and ep[4:] else set() for ep in episodios}
+    tope = iso(ahora + timedelta(minutes=10))
+    for r in registros.leer_hoja(registros.HOJAS["episodios"], ""):
+        ep = js.texto(js.o(r.get("episodioId"), "")) if isinstance(r, dict) else ""
+        if ep in salida and js.texto(js.o(r.get("registradoEn"), "")) <= tope and isinstance(r.get("pidRce"), str) and r["pidRce"]:
+            salida[ep].add(r["pidRce"])
+    return salida
+
+
+def _estadias(pids: set, ahora: datetime) -> tuple:
+    """({PATIENT_ID: sus RUT} de quien está en cama o egresó hace poco, los PATIENT_ID que egresaron hace más)."""
+    hallados, viejos = {}, set()
+    for c in repo.leer("CAMAS_ESTADO"):
+        pid = js.texto(c.get("PATIENT_ID", ""))
+        if pid in pids and config.es_verdadero(c.get("OCUPADA")):
+            hallados.setdefault(pid, set()).add(js.texto(c.get("RUT", "")))
+    en_cama = set(hallados)
+    dias, hoy = settings.MOVIL_RESPALDO_DIAS_EGRESO, fechas.hoy(ahora)
+    filas = [fila for fila, pid in repo.columna("ARCHIVO_PACIENTES", "PATIENT_ID")
+             if js.texto(pid) in pids and js.texto(pid) not in en_cama]
+    for _, a in repo.leer_columnas("ARCHIVO_PACIENTES", ("PATIENT_ID", "FECHA_EGRESO", "RUT"), filas=filas) if filas else []:
+        pid = js.texto(a["PATIENT_ID"])
+        pasaron = fechas.dias_entre(a.get("FECHA_EGRESO"), hoy) if js.verdad(a.get("FECHA_EGRESO")) else None
+        if isinstance(pasaron, (int, float)) and pasaron == pasaron and 0 <= pasaron <= dias:
+            hallados.setdefault(pid, set()).add(js.texto(a.get("RUT", "")))
+        else:
+            viejos.add(pid)
+    return hallados, viejos - set(hallados)
+
+
+def _vigentes(episodios: set, ahora: datetime) -> set:
+    """Los que aún pueden tener una hoja por guardar: en cama o egresados hace poco. De quien el RCE no conoce, los que
+    tienen una APK firmada dentro del mismo plazo."""
+    pids = _pids_de(episodios, ahora)
+    hallados, viejos = _estadias(set().union(*pids.values()) if pids else set(), ahora)
+    desde = iso(ahora - timedelta(days=settings.MOVIL_RESPALDO_DIAS_EGRESO))
+    recientes = {js.texto(js.o(a.get("episodioId"), "")) for a in registros.leer_hoja(registros.HOJAS["apk"], desde)
+                 if isinstance(a, dict)}
+    return {ep for ep, suyos in pids.items() if suyos & set(hallados) or (ep in recientes and not suyos & viejos)}
+
+
 @_ocupada_se_reintenta
 def leer(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
-    if _pc(cuerpo, ahora) is None:
+    if _pc(cuerpo, ahora, origen) is None:
         return dict(INVALIDO)
     desde = js.texto(js.o(cuerpo.get("desde"), ""))
-    con_apk, fuera = _con_apk(), _quitados()
-    sirve = [e for e in con_apk if e not in fuera]
+    sirve = _vigentes(_con_apk() - _quitados(), ahora)
 
     def de(hoja: str, d: str) -> list:
-        validos = set(sirve)
         return [r for r in registros.leer_hoja(registros.HOJAS[hoja], d)
-                if isinstance(r, dict) and js.texto(js.o(r.get("episodioId"), "")) in validos]
+                if isinstance(r, dict) and js.texto(js.o(r.get("episodioId"), "")) in sirve]
 
     apk = de("apk", desde)
     # La ficha de quien recibe su primera APK puede ser muy anterior a `desde`: va entera.
@@ -160,57 +217,24 @@ def leer(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
             "servidorEn": iso(ahora)}
 
 
-def _pid_de(episodios: set) -> dict:
-    """{episodio: PATIENT_ID} según la ficha más nueva del celular, o el propio id si nació del RCE (`rce-<pid>`)."""
-    salida, marca = {}, {}
-    for r in registros.leer_hoja(registros.HOJAS["episodios"], ""):
-        ep = js.texto(js.o(r.get("episodioId"), "")) if isinstance(r, dict) else ""
-        if ep not in episodios:
-            continue
-        en = js.texto(js.o(r.get("registradoEn"), ""))
-        if ep in marca and en < marca[ep]:
-            continue
-        marca[ep] = en
-        pid = r.get("pidRce")
-        salida[ep] = pid if isinstance(pid, str) and pid else (ep[4:] if ep.startswith("rce-") else "")
-    return {ep: pid for ep, pid in salida.items() if pid}
-
-
-def _rut_de(pids: set, ahora: datetime) -> dict:
-    """{PATIENT_ID: RUT} de quien está en cama o egresó hace poco. Ante dos RUT distintos para un mismo episodio, ninguno."""
-    hallados: dict = {}
-    for c in repo.leer("CAMAS_ESTADO"):
-        pid = js.texto(c.get("PATIENT_ID", ""))
-        if pid in pids and config.es_verdadero(c.get("OCUPADA")):
-            hallados.setdefault(pid, set()).add(js.texto(c.get("RUT", "")))
-    dias, hoy = settings.MOVIL_RESPALDO_DIAS_EGRESO, fechas.hoy(ahora)
-    filas = [fila for fila, pid in repo.columna("ARCHIVO_PACIENTES", "PATIENT_ID")
-             if js.texto(pid) in pids and js.texto(pid) not in hallados]
-    archivados = repo.leer_columnas("ARCHIVO_PACIENTES", ("PATIENT_ID", "FECHA_EGRESO", "RUT"), filas=filas) if filas else []
-    for _, a in archivados:
-        pasaron = fechas.dias_entre(a.get("FECHA_EGRESO"), hoy) if js.verdad(a.get("FECHA_EGRESO")) else None
-        if isinstance(pasaron, (int, float)) and pasaron == pasaron and 0 <= pasaron <= dias:
-            hallados.setdefault(js.texto(a["PATIENT_ID"]), set()).add(js.texto(a.get("RUT", "")))
-    salida = {}
-    for pid, ruts in hallados.items():
-        buenos = {camas.rut_para_comparar(r) for r in ruts if camas.rut_identifica(r)}
-        if len(buenos) == 1:
-            salida[pid] = buenos.pop()
-    return salida
-
-
 @_ocupada_se_reintenta
 def runs(cuerpo: dict, ahora: datetime, origen: str = "") -> dict:
-    pc = _pc(cuerpo, ahora)
+    """El RUT de cada episodio, con el PATIENT_ID usado: el PC lo compara con el de su ficha. Ante la duda no sale: si a la
+    ficha le han puesto dos PATIENT_ID distintos (se revinculó), o si el RCE tiene dos RUT para ese episodio. Esa hoja se
+    completa cuando alguien entra."""
+    pc = _pc(cuerpo, ahora, origen)
     if pc is None:
         return dict(INVALIDO)
     pedidos = cuerpo.get("episodios")
     pedidos = {e for e in (pedidos if isinstance(pedidos, list) else [])[:MAX_EPISODIOS] if isinstance(e, str) and e}
     pedidos = (pedidos & _con_apk()) - _quitados()   # solo de quien tiene una hoja que guardar
-    pid_de = _pid_de(pedidos) if pedidos else {}
-    rut_de = _rut_de(set(pid_de.values()), ahora) if pid_de else {}
-    entregados = [{"episodioId": ep, "rut": rut_de[pid]} for ep, pid in pid_de.items() if pid in rut_de]
+    pid_de = {ep: next(iter(p)) for ep, p in (_pids_de(pedidos, ahora) if pedidos else {}).items() if len(p) == 1}
+    hallados = _estadias(set(pid_de.values()), ahora)[0] if pid_de else {}
+    entregados = []
+    for ep, pid in pid_de.items():
+        buenos = {camas.rut_para_comparar(r) for r in hallados.get(pid, ()) if camas.rut_identifica(r)}
+        if len(buenos) == 1:
+            entregados.append({"episodioId": ep, "pid": pid, "rut": buenos.pop()})
     # Si no se puede anotar, la excepción sube y no sale ningún RUT.
-    accesos.registrar(ahora=ahora, quien=f"pc-respaldo:{pc.nombre}", desde=origen, accion="respaldoRun",
-                      episodios=[pid_de[x["episodioId"]] for x in entregados])
+    accesos.registrar(ahora=ahora, quien=_quien(pc), desde=origen, accion="respaldoRun", episodios=[x["pid"] for x in entregados])
     return {"ok": True, "runs": entregados}

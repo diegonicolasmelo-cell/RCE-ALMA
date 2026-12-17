@@ -154,11 +154,14 @@ DIFERENCIAS = (
     "control anterior al ingreso), y una corrección si no deja "
     "su evento antes del ingreso. Apagado es como en Diego: con `pid` no hay límite (su decisión del 8-dic, para "
     "el ingreso escrito tarde en el PC).",
-    "Con MOVIL_PC_RESPALDO=1 (apagado por defecto; exige la sesión) el PC de las hojas APK puede tener un permiso "
-    "propio que no vence con el turno: lo da y lo quita Coordinación o un administrador (`respaldoAutorizar` pide "
-    "además su clave, `respaldoListar`, `respaldoQuitar`). Sin sesión y con él, `respaldoLeer` entrega solo los "
-    "episodios con APK firmada y sus APK, y `respaldoRun` el RUT de esos pacientes en cama o egresados hace a lo más "
-    "MOVIL_RESPALDO_DIAS_EGRESO días, con su fila en el registro de accesos a nombre del PC. No depende de "
+    "Con MOVIL_PC_RESPALDO=1 (apagado por defecto; exige la sesión) el PC de las hojas APK puede tener un "
+    "permiso propio que no vence con el turno: lo da y lo quita Coordinación o un administrador "
+    "(`respaldoAutorizar` pide además su clave, `respaldoListar`, `respaldoQuitar`). Sin sesión y con él, de "
+    "los pacientes con APK firmada, en cama o egresados hace a lo más MOVIL_RESPALDO_DIAS_EGRESO días, "
+    "`respaldoLeer` entrega la ficha del celular (datos clínicos y texto libre, sin nombre ni RUT) y sus APK, "
+    "y `respaldoRun` el RUT, con su fila en el registro de accesos a nombre del PC. Si a una ficha le "
+    "pusieron dos episodios del RCE distintos, su RUT no sale. Cada día de uso queda en MOVIL_AUDITORIA "
+    "(`pc_respaldo_uso`), y cada día que se prueba uno quitado (`pc_respaldo_rechazado`). No depende de "
     "KAPTUS_RUT_CELULAR. No sirve para nada más ni escribe datos clínicos. Sin el ajuste responden "
     "ACCION_DESCONOCIDA. Diego no lo tiene.",
 )

@@ -1790,6 +1790,8 @@ de persona».
 
 El PC y el navegador tienen que quedar abiertos. Si el navegador se reinicia puede pedir confirmar el permiso de la carpeta, y eso sí
 necesita a alguien. **Apagar:** «Quitar» en esa misma pantalla, o `MOVIL_PC_RESPALDO=` vacío y reiniciar.
+Apagar el ajuste no borra los permisos: al encenderlo de nuevo vuelven a servir. Si el PC se perdió, se cambió o se borró su
+configuración, hay que **«Quitar»**. El permiso tampoco se va con quien lo dio: revisar la lista cuando alguien deja la unidad.
 
 **Orden obligatorio:** primero esta versión desplegada en el servidor **y** `MOVIL_SIN_LLAVE` encendida; después `servidor.json`.
 Sin eso el PC entra y recibe datos, pero no lee los nombres ni guarda las hojas APK (la acción `leerReferencia` no existe).

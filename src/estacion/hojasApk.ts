@@ -434,10 +434,10 @@ export class HojasApk {
       const lote = tocan.slice(i, i + EPISODIOS_POR_PEDIDO);
       const r = await this.api.respaldoRun(p.permiso, lote.map((c) => c.ep.id)).catch(() => null);
       for (const c of lote) {
-        const rut = r?.ok ? r.runs.get(c.ep.id) : undefined;
-        const ep = rut ? await this.db.episodios.get(c.ep.id) : undefined;
-        // El vínculo pudo cambiar mientras respondía.
-        const v = ep && pidRceDe(ep) === pidRceDe(c.ep) ? await revisarRun(ep, rut!, unidad) : null;
+        const suyo = r?.ok ? r.runs.get(c.ep.id) : undefined;
+        const ep = suyo ? await this.db.episodios.get(c.ep.id) : undefined;
+        // El servidor dice de qué episodio del RCE es: tiene que ser el de esta ficha, también si cambió mientras respondía.
+        const v = ep && suyo && pidRceDe(ep) === suyo.pid ? await revisarRun(ep, suyo.rut, unidad) : null;
         if (v?.ok) {
           runs.set(c.ep.id, formatearRut(v.run));
           this.intentos.delete(clave(c));

@@ -763,12 +763,12 @@ describe("el permiso propio del PC de respaldo", () => {
   const URL = "https://kaptus.inventado.test/movil/exec";
   const PERMISO = "a".repeat(64);
   function conPermiso(ruts: Record<string, string>) {
-    const visto = { pedidos: [] as (readonly string[])[], lecturas: [] as (string | null)[], leer: { ok: false, error: "SIN_CONEXION" } as unknown, falla: false };
+    const visto = { pedidos: [] as (readonly string[])[], lecturas: [] as (string | null)[], leer: { ok: false, error: "SIN_CONEXION" } as unknown, falla: false, pid: PID };
     const api = {
       ...crearApiLocal(), local: false, destino: () => URL,
       async respaldoRun(p: string, ids: readonly string[]) {
         visto.pedidos.push(ids);
-        return visto.falla || p !== PERMISO ? { ok: false, error: "SIN_CONEXION" } : { ok: true, runs: new Map(ids.filter((i) => ruts[i]).map((i) => [i, ruts[i]!])) };
+        return visto.falla || p !== PERMISO ? { ok: false, error: "SIN_CONEXION" } : { ok: true, runs: new Map(ids.filter((i) => ruts[i]).map((i) => [i, { pid: visto.pid, rut: ruts[i]! }])) };
       },
       async respaldoLeer(_p: string, desde: string | null) { visto.lecturas.push(desde); return visto.leer; }
     } as unknown as ClienteApi;
@@ -786,6 +786,15 @@ describe("el permiso propio del PC de respaldo", () => {
     expect((await p.barrer()).sinRun).toEqual([]);
     expect(t.c.nombres()).toEqual([`APK UCI-02 ${CON_FORMATO}.html`]);
     expect(await t.todaLaBase()).not.toContain("11111111");
+  });
+
+  it("si el servidor lo buscó por otro episodio del RCE, ese RUN no se usa", async () => {
+    const p = conPermiso({ "ep-aaaa1111": RUN });
+    p.visto.pid = "pid-de-otro";
+    await dar();
+    await t.poner(egresado(), apk("a1"));
+    expect((await p.barrer()).sinRun).toHaveLength(1);
+    expect(t.c.nombres().join()).not.toContain("11.111.111");
   });
 
   it("sin permiso, o con el de otra dirección, no pregunta nada", async () => {

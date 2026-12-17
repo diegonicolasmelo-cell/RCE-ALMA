@@ -8,6 +8,7 @@ import { borrarMeta } from "../datos/db";
 import { useConexionServidor } from "../datos/conexionServidor";
 import { leerPermisoPc } from "../datos/permisoPc";
 import { CLAVE_ERROR_SYNC } from "../datos/sync";
+import { avisoPuerta } from "./avisoPuerta";
 import { Estacion } from "./Estacion";
 import { useIdentidadesEnMemoria } from "./identidades";
 
@@ -59,7 +60,10 @@ export function PuertaEstacion() {
     void borrarMeta(db, CLAVE_ERROR_SYNC).then(() => sync.ciclo({ forzar: true })).catch(() => undefined);
   }, [abierta, django, db, sync]);
 
-  const traerHojas = useCallback(() => void sync.traerParaHojas().catch(() => undefined), [sync]);
+  /** Lo último que pasó al traer lo de las hojas: no se dice que el PC guarda si hace rato que no puede. */
+  const [lectura, setLectura] = useState<{ readonly bien: number | null; readonly error: string | null }>({ bien: null, error: null });
+  const [problemaHojas, setProblemaHojas] = useState<string | null>(null);
+  const traerHojas = useCallback(() => void sync.traerParaHojas().catch(() => "ERROR").then((error) => setLectura((l) => (error ? { ...l, error } : { bien: Date.now(), error: null }))), [sync]);
   const solo = conPermiso && !abierta;
   useEffect(() => {
     if (!solo) return;
@@ -67,6 +71,8 @@ export function PuertaEstacion() {
     const t = setInterval(traerHojas, HOJAS_CADA_MS);
     return () => clearInterval(t);
   }, [solo, traerHojas]);
+
+  const aviso = solo ? avisoPuerta(lectura, problemaHojas) : null;
 
   /** PC compartido: se va la sesión de esta persona (también la del servidor). La cola y la configuración quedan. */
   const salir = (): void => {
@@ -78,12 +84,12 @@ export function PuertaEstacion() {
     <>
       {(abierta || montada || conPermiso) && (
         <div key={vez} style={{ display: abierta ? "contents" : "none" }}>
-          <Estacion {...(django && sesion ? { quien: sesion.nombre, onSalir: salir } : {})} />
+          <Estacion alCambiarHojas={setProblemaHojas} {...(django && sesion ? { quien: sesion.nombre, onSalir: salir } : {})} />
         </div>
       )}
       {!abierta && (
         <div className="acceso-encima" role="dialog" aria-modal="true" aria-label={montada && sesion ? "Vuelve a entrar" : "Acceso al PC de estación"}>
-          {solo && <p className="small muted" style={{ textAlign: "center" }}>Este PC sigue guardando las hojas APK.</p>}
+          {aviso && <p className={aviso.mal ? "small" : "small muted"} role="status" style={{ textAlign: "center", ...(aviso.mal ? { color: "var(--crit-ink)", fontWeight: 600 } : {}) }}>{aviso.texto}</p>}
           <Login pc renovar={montada && sesion ? sesion.rut : null} />
         </div>
       )}

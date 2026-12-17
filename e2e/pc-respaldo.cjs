@@ -109,7 +109,7 @@ async function principal() {
 
     await prueba("con nadie adentro, la hoja de quien egresó queda con su RUN, y la estación no se ve", async () => {
       await salir();
-      await pc.waitForSelector("text=Este PC sigue guardando las hojas APK.");
+      await pc.waitForSelector("text=Este PC sigue guardando las hojas APK");
       await foto("permiso-sin-nadie");
       await subir("apk-de-noche");
       const antes = pedidos.length;

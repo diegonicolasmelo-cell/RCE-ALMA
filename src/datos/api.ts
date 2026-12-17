@@ -182,7 +182,7 @@ export interface ClienteApi {
   respaldoQuitar(id: number): Promise<Resultado<{ equipos: readonly PcDeRespaldo[] }>>;
   respaldoLeer(permiso: string, desde: string | null): Promise<Resultado<{ datos: Pick<DatosNube, "episodios" | "apk" | "servidorEn" | "epoca"> }>>;
   /** El RUT de los pacientes con hoja, en cama o egresados hace poco. Cada entrega queda anotada en el servidor. */
-  respaldoRun(permiso: string, episodios: readonly string[]): Promise<Resultado<{ runs: ReadonlyMap<string, string> }>>;
+  respaldoRun(permiso: string, episodios: readonly string[]): Promise<Resultado<{ runs: ReadonlyMap<string, { readonly pid: string; readonly rut: string }> }>>;
   /** La dotacion de la hoja «usuarios» (correo, nombre, turno, rol), sin claves. */
   leerDotacion(): Promise<Resultado<{ dotacion: readonly unknown[] }>>;
   sincronizar(lote: LoteSync): Promise<RespuestaSync>;
@@ -581,7 +581,7 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     async respaldoRun(permiso, episodios) {
       const r = await aDjango({ accion: "respaldoRun", permiso, episodios });
       if (r["ok"] !== true || !Array.isArray(r["runs"])) return { ok: false, error: errorDe(r) };
-      return { ok: true, runs: new Map((r["runs"] as Obj[]).filter((x) => typeof x["episodioId"] === "string" && typeof x["rut"] === "string").map((x) => [x["episodioId"] as string, x["rut"] as string])) };
+      return { ok: true, runs: new Map((r["runs"] as Obj[]).filter((x) => typeof x["episodioId"] === "string" && typeof x["pid"] === "string" && typeof x["rut"] === "string").map((x) => [x["episodioId"] as string, { pid: x["pid"] as string, rut: x["rut"] as string }])) };
     },
 
     async leerDotacion() {

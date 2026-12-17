@@ -268,7 +268,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
-OTP_TOTP_ISSUER = "Kaptus TENS"
+OTP_TOTP_ISSUER = "RCE Kaptus"   # solo el rótulo de la app de códigos; los códigos ya guardados siguen valiendo
 # Dirección pública del servidor (p. ej. https://kaptus.ejemplo.cl), para el enlace de invitación de coordinación.
 KAPTUS_URL_PUBLICA = os.environ.get("KAPTUS_URL_PUBLICA", "").strip()
 # Respaldo diario cifrado (Tarea 7). Programas y rutas; «~» se expande al usarlas. La contraseña de la base va en

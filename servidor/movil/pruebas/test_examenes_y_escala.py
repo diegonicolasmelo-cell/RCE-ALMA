@@ -239,7 +239,7 @@ def test_si_el_paciente_se_traslado_se_limpia_su_cama_nueva(cama):
     from rce.logica import kaptus_lote
     fila = camas.buscar_completa("KAPTUS_EVENTOS", "ID_EVENTO", "ev-escala-0001")
     repo.actualizar("KAPTUS_EVENTOS", "ID_EVENTO", "ev-escala-0001", {"ESTADO": "anulado"})
-    kaptus_lote.rehacer_escala(fila, ahora=RCE_AHORA)
+    kaptus_lote.refrescar_escalas(PID, ahora=RCE_AHORA, antes=fila)
     assert _tarjeta(id_cama="5") == ("", "") and _tarjeta(id_cama="3") == ("48", "2026-07-01")
 
 
@@ -291,3 +291,162 @@ def test_anular_otro_evento_o_la_pimax_no_toca_la_tarjeta(cama, coord):
     assert len(repo.leer("KAPTUS_EVENTOS")) == 1
     coord("corregir", anular=True)
     assert _todo() == antes
+
+
+# --- Una sola regla: la última medición vigente, del celular o del PC (revisión independiente del 17-dic-2026) -----------
+
+CTX = {"firma": "APF", "email": "ana.prueba@inventado.test"}
+
+
+def _evolucion(turno_key, ahora=RCE_AHORA, **datos):
+    from rce.logica import evolucion_escritura
+    r = evolucion_escritura.guardar_evolucion(
+        {"ID_CAMA": "3", "TURNO_KEY": turno_key, "PAC_NOMBRE": "Paciente Inventado", "VENT_VIA_AEREA": "TOT",
+         "VENT_SOPORTE": "VM", "PLAN_FIRMA_KINE": "APF", **datos}, CTX, ahora=ahora)
+    assert r["ok"], r
+    return r["data"]
+
+
+@con_bases
+def test_el_cero_es_un_puntaje(cama, coord):
+    _mandar(_item("ev-escala-0000", total=0, horaToma="2026-06-30 10:00"), _item("ev-escala-0002", escala="FSS_ICU", total=0))
+    assert _tarjeta() == ("0", "2026-06-30") and _tarjeta("FSS") == ("0", "2026-07-01")
+    _mandar(_item())
+    coord("corregir", anular=True)
+    assert _tarjeta() == ("0", "2026-06-30")          # no se salta el 0
+    coord("corregir", "ev-escala-0000", anular=True)
+    assert _tarjeta() == ("", "")
+
+
+@con_bases
+@pytest.mark.parametrize("primero,despues", [
+    (("2026-07-01 09:40", 50), ("2026-07-01 09:10", 36)),      # la atrasada es del mismo turno
+    (("2026-06-30 22:00", 50), ("2026-06-30 10:00", 36)),      # del Día, y ya estaba la Noche
+    (("2026-07-01 02:00", 50), ("2026-06-30 22:00", 36)),      # misma Noche, después de medianoche
+])
+def test_una_atrasada_no_pisa_a_la_nueva(cama, primero, despues):
+    a, b = (_item(f"ev-escala-000{i}", total=t, horaToma=h) for i, (h, t) in enumerate((primero, despues)))
+    _mandar(a)
+    _mandar(b)
+    assert _tarjeta()[0] == "50"
+    _mandar(_marca("ev-marca-0001", "ANULACION", anula="ev-escala-0000"))
+    assert _tarjeta()[0] == "36"
+
+
+@con_bases
+def test_la_de_madrugada_del_pc_va_antes_que_las_del_dia(cama, coord):
+    _del_pc("2026-07-01", 33, TURNO="Noche", TIMESTAMP="2026-07-01 02:00:00", ORIGEN="tarjeta")
+    _mandar(_item("ev-escala-0000", total=44, horaToma="2026-07-01 09:10"), _item())
+    coord("corregir", anular=True)
+    assert _tarjeta()[0] == "44"
+    coord("corregir", "ev-escala-0000", anular=True)
+    assert _tarjeta() == ("33", "2026-07-01")
+
+
+@con_bases
+def test_una_vieja_del_pc_no_pisa_la_nueva_del_celular(cama):
+    from rce.logica import evaluaciones
+    _mandar(_item())
+    r = evaluaciones.eval_registrar({"idCama": "3", "escala": "MRC", "total": "22", "fecha": "2026-06-29"}, CTX, ahora=RCE_AHORA)
+    assert r["ok"] and _tarjeta() == ("48", "2026-07-01")
+    r = evaluaciones.eval_registrar({"idCama": "3", "escala": "MRC", "total": "52"}, CTX, ahora=RCE_AHORA)
+    assert r["ok"] and _tarjeta() == ("52", "2026-07-01")   # medida después, en el PC: manda
+
+
+@con_bases
+def test_guardar_una_evolucion_vieja_no_pisa_la_nueva_del_celular(cama):
+    _evolucion("2026-06-30-Dia", EVAL_T_MRC="20")
+    assert _tarjeta() == ("20", "2026-06-30")
+    _mandar(_item())
+    _evolucion("2026-06-30-Dia", EVAL_T_MRC="20")
+    assert _tarjeta() == ("48", "2026-07-01")
+
+
+@con_bases
+def test_volver_a_guardar_la_evolucion_no_revive_la_anulada(cama, coord):
+    _mandar(_item())
+    assert _evolucion("2026-07-01-Dia", EVAL_T_MRC="48")["avisoIngreso"] == ""
+    assert _tarjeta() == ("48", "2026-07-01") and repo.leer("EVALUACIONES") == []
+    coord("corregir", anular=True)
+    assert _tarjeta() == ("", "")
+    aviso = _evolucion("2026-07-01-Dia", EVAL_T_MRC="48")["avisoIngreso"]
+    assert "MRC-ss 48" in aviso and "se anuló en el celular" in aviso
+    assert _tarjeta() == ("", "") and repo.leer("EVALUACIONES") == []
+    _evolucion("2026-07-01-Dia", EVAL_T_MRC="40")             # otro valor sí es una medición nueva
+    assert _tarjeta() == ("40", "2026-07-01") and len(repo.leer("EVALUACIONES")) == 1
+
+
+@con_bases
+def test_medirla_de_nuevo_desde_la_tarjeta_con_el_mismo_valor_si_vale(cama, coord):
+    from rce.logica import evaluaciones
+    _mandar(_item())
+    coord("corregir", anular=True)
+    assert evaluaciones.eval_registrar({"idCama": "3", "escala": "MRC", "total": "48"}, CTX, ahora=RCE_AHORA)["ok"]
+    assert _tarjeta() == ("48", "2026-07-01")
+
+
+@con_bases
+def test_corregida_de_dia_no_se_duplica_al_guardar_la_evolucion(cama, coord):
+    _mandar(_item())
+    _evolucion("2026-07-01-Dia", EVAL_T_MRC="48")
+    coord("corregir", fecha="2026-06-30", hora="10:00")
+    assert _evolucion("2026-07-01-Dia", EVAL_T_MRC="48")["avisoIngreso"] == ""
+    assert _tarjeta() == ("48", "2026-06-30") and repo.leer("EVALUACIONES") == []
+
+
+@con_bases
+def test_deshacer_un_egreso_no_trae_la_anulada(cama, coord):
+    from rce.logica import pacientes
+    _evolucion("2026-07-01-Dia")
+    _mandar(_item())
+    r = camas.dar_alta_paciente({"idCama": "3", "patientId": PID, "firmaKine": "APF"}, CTX, ahora=RCE_AHORA)
+    assert r["ok"], r
+    coord("corregir", anular=True)
+    d = pacientes.desegresar_paciente({"idArchivo": r["data"]["idArchivo"], "idCama": "3", "patientId": PID,
+                                       "motivo": "egreso por error"}, CTX, ahora=RCE_AHORA)
+    assert d["ok"], d
+    assert _todo()["PATIENT_ID"] == PID and _tarjeta() == ("", "")
+
+
+@con_bases
+def test_fuera_de_la_hospitalizacion_no_vuelve(cama, coord):
+    """Lo único que queda es de antes del ingreso: la tarjeta queda vacía."""
+    _del_pc("2026-06-10", 11)
+    _mandar(_item())
+    coord("corregir", anular=True)
+    assert _tarjeta() == ("", "")
+
+
+@con_bases
+def test_un_valor_de_origen_desconocido_no_se_borra(cama, coord):
+    _mandar(_item())
+    repo.actualizar("CAMAS_ESTADO", "ID_CAMA", "3", {"ULT_MRC": "41"})   # misma fecha, otro valor: no es la del celular
+    coord("corregir", anular=True)
+    assert _tarjeta() == ("41", "2026-07-01")
+
+
+@con_bases
+def test_correccion_a_una_fecha_que_no_existe(cama):
+    _mandar(_item("ev-escala-0000", total=36, horaToma="2026-06-30 10:00"), _item())
+    _mandar(_marca("ev-marca-0001", "CORRECCION", corrige="ev-escala-0001", en="2026-99-99 10:00"))
+    assert _tarjeta() == ("36", "2026-06-30")
+
+
+@con_bases
+def test_gas_de_madrugada_con_su_dia(rce):  # noqa: F811
+    from rce.logica import kaptus_acciones
+    for i, hora in enumerate(("02:00", "22:00")):
+        repo.insertar("EVOLUCIONES", {"ID_EVOLUCION": f"evo-n{i}", "ID_CAMA": "3", "PATIENT_ID": PID, "GSA_TOMADA": True,
+                                      "TURNO_KEY": "2026-06-30-Noche", "GSA_HORA": hora, "GSA_PH": "7.4"})
+    r = kaptus_acciones.examenes({"pid": PID}, ahora=AHORA)
+    assert [(t["fecha"], t["hora"]) for t in r["tomas"]] == [("2026-06-30", "22:00"), ("2026-07-01", "02:00")]
+
+
+@con_bases
+@pytest.mark.parametrize("vieja,nueva", [("2026-07-01 09:10", "2026-07-01 09:40"), ("2026-06-30 10:00", "2026-06-30 22:00"),
+                                         ("2026-06-30 22:00", "2026-07-01 02:00")])
+def test_la_mas_nueva_gana_tambien_si_se_guardo_despues(cama, vieja, nueva):
+    """El mismo día, en el orden normal: no basta con quedarse con la primera fila."""
+    _mandar(_item("ev-escala-0000", total=36, horaToma=vieja))
+    _mandar(_item(total=50, horaToma=nueva))
+    assert _tarjeta()[0] == "50"

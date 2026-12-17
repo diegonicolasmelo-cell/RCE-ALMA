@@ -199,7 +199,13 @@ def examenes(cuerpo, *, ahora) -> dict:
                           "origen": "pegado" if s(g.get("ID_GSA")).startswith("pegado") else "lab", "v": vals})
     for e in leer_donde("EVOLUCIONES", "PATIENT_ID", pid):
         if config.es_verdadero(e.get("GSA_TOMADA")) and (vals := valores(e, _EXAMENES_EVO)):
-            tomas.append({"fecha": s(e.get("TURNO_KEY"))[:10], "hora": s(e.get("GSA_HORA"))[:5], "origen": "evolucion", "v": vals})
+            fecha, hora = s(e.get("TURNO_KEY"))[:10], s(e.get("GSA_HORA"))[:5]
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", fecha) and re.fullmatch(r"\d{2}:\d{2}", hora) and s(
+                    e.get("TURNO_KEY")).endswith("-Noche"):   # un gas de las 02:00 de la Noche del 30 es del día 1
+                manana = fechas.restar_dias(fecha, -1)
+                if fechas.turno_logico(manana, hora) == fechas.turno_logico(fecha, "23:59"):
+                    fecha = manana
+            tomas.append({"fecha": fecha, "hora": hora, "origen": "evolucion", "v": vals})
     tomas.sort(key=lambda t: t["fecha"] + t["hora"])
     return {"ok": True, "tomas": tomas[-EXAMENES_MAX:]}
 

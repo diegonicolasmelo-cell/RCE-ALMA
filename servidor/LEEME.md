@@ -961,17 +961,23 @@ y `CAMPOS_DE_VERSION_PENDIENTES` quedó vacío) y se agregaron `20_perfil_medico
   celular atrasado (`movilReasignar_`, svc_movil_unir.gs l. 46-56).
 - **errorCelular** enmascara además todo RUT con puntos o guion (diferencia 29).
 - **`examenes`** (`mov_examenesDesdeRce` + `kaptusExamenes`): gases y laboratorio de un episodio para la pestaña
-  «Exámenes», por `pid` y nunca por cama, sin nombre ni RUT (por eso no deja registro de accesos). Es una lectura: sigue
+  «Exámenes», por `pid` y nunca por cama, sin nombre ni RUT (por eso no deja registro de accesos). Un gas de
+  madrugada sale con el día del calendario (Diego lo ponía en el día en que empezó la Noche). Es una lectura: sigue
   en el corte. Distinto de Diego: solo existe con la sesión exigida (sin ella, ACCION_DESCONOCIDA), y si una hoja no se
   puede leer responde error en vez de una lista a medias.
-- **Una `EVALUACION` del celular llega a la tarjeta** (`_kaptusEscalaACama` → `kaptus_lote.escala_a_cama`): MRC-SS y
-  FSS-ICU, con fecha y firma, si la cama sigue con ese episodio, dentro de la hospitalización y si no es más vieja que la
-  que ya está. No escribe en EVALUACIONES y el REM da lo mismo (lo cuenta del evento). Como en Diego: el relleno no toca la
-  tarjeta.
-- **Anular, restaurar o corregir la hora** de esa medición, desde el celular o desde Coordinación, rehace la tarjeta
-  (`kaptus_lote.rehacer_escala`; distinto de Google, decisión de Diego del 17-dic-2026: lo anulado no sigue a la vista).
-  Pasa a la última medición válida que queda (EVALUACIONES o eventos), con su fecha y firma, o queda vacía. Solo si la
-  tarjeta mostraba esa medición; la cama se busca por episodio, no por el número que trae el evento.
+- **La MRC-SS y la FSS-ICU del celular llegan a la tarjeta** (parte de `_kaptusEscalaACama`). Aquí es una sola regla,
+  `kaptus_lote.refrescar_escalas`: la tarjeta muestra la última medición vigente del episodio, del celular (eventos) o del
+  PC (EVALUACIONES), con su fecha y firma, dentro de la hospitalización. No escribe en EVALUACIONES y el REM da lo mismo
+  (lo cuenta del evento). Solo actúa en las escalas que el celular midió en ese episodio. Distinto de Google:
+  - **Lo anulado no sigue a la vista** (decisión de Diego, 17-dic-2026): al anular, restaurar o corregir la hora, desde el
+    celular o Coordinación, la tarjeta pasa a la última vigente o queda vacía. Tampoco vuelve al deshacer un egreso.
+  - **Se ordena por turno y hora**, no solo por día: una que llega atrasada no pisa a la más nueva, y guardar en el PC una
+    evolución o medición vieja tampoco.
+  - **Guardar de nuevo una evolución que trae el valor anulado** no lo registra ni lo muestra, y avisa (`avisoIngreso`). Si se
+    midió de nuevo y dio lo mismo, se anota desde la tarjeta. La evolución conserva lo escrito: al alta, `MRC_SS_EGRESO`
+    sale de la última evolución (igual que en Google), así que ahí hay que borrarlo a mano.
+  - Un valor de la tarjeta que no es de ninguna medición conocida no se borra.
+  - El relleno no toca la tarjeta al llegar; después cuenta como una medición más.
 - La **Pimáx** del celular NO llega a la tarjeta (igual que en Google, aunque su comentario la nombra); por decisión de
   Diego queda solo en las evaluaciones por ahora. El teléfono la manda como `FUERZA_RESPIRATORIA` y en valor absoluto; el PC la llama `PIM` y la anota en negativo.
 - Pruebas de las dos: `movil/pruebas/test_examenes_y_escala.py`.

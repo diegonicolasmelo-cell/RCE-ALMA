@@ -486,79 +486,86 @@ def metas_a_cama(id_cama, pid, datos, ts) -> None:
     repo.actualizar("CAMAS_ESTADO", "ID_CAMA", js.texto(id_cama), cambios)
 
 
-def escala_a_cama(id_cama, pid, d, fecha, turno, firma, *, ahora) -> bool:
-    """_kaptusEscalaACama (Diego, 10-dic-2026): la escala medida en el celular (MRC-SS, FSS-ICU) pasa al valor que
-    muestra la tarjeta del PC, con su fecha y firma. Solo si la cama sigue con ese episodio, dentro de su hospitalización y
-    si no es más vieja que la que ya está. No escribe en EVALUACIONES: el registro es el evento, y el REM lo lee de ahí."""
+def medicion_de_evento(fila) -> "dict | None":
+    """La medición de un evento EVALUACION (vigente o anulado), o None. `fechas`: los días en que estuvo (el de ahora y, si se
+    corrigió la hora, el original)."""
     from .camas import flotante
-    from .evaluaciones import EVAL_SERIE, espejo_cama, eval_escala
-    d = _obj(d)
-    escala = eval_escala(d.get("escala"))
-    serie = EVAL_SERIE.get(escala, {})
-    if "ult" not in serie or "fecha" not in serie:
-        return False
-    total = js.recortar(_t(d.get("total")))
-    n = flotante(total.replace(",", ".", 1))
-    if math.isnan(n) or n < 0 or ("max" in serie and n > serie["max"]):
-        return False
-    cama = _buscar_cama(id_cama)
-    if not _ocupada(cama) or _celda(cama, "PATIENT_ID") != js.texto(pid) or rango.fuera(cama, fecha, turno, ahora):
-        return False
-    if _stat_iso(rango.espejo_vigente(cama, ahora).get(serie["fecha"])) > fecha:   # un resto del anterior no bloquea
-        return False
-    espejo_cama(id_cama, escala, {"TOTAL": total, "FECHA": fecha, "FIRMA": firma or ""})
-    return True
-
-
-def _escala_de_evento(fila) -> "dict | None":
-    """La medición de un evento EVALUACION que puede estar en la tarjeta (MRC, FSS), o None si no lo es o no es válida."""
-    from .camas import flotante
-    from .evaluaciones import EVAL_SERIE, eval_escala
+    from .evaluaciones import eval_escala
     if _celda(fila, "CODIGO") != "EVALUACION":
         return None
     try:
         d = _obj(_parse(_celda(fila, "DATOS_JSON") or "{}"))
     except ValueError:
         return None
-    escala = eval_escala(d.get("escala"))
-    serie = EVAL_SERIE.get(escala, {})
-    total = js.recortar(_t(d.get("total")))
-    n = flotante(total.replace(",", ".", 1))
-    if "ult" not in serie or "fecha" not in serie or math.isnan(n) or n < 0 or ("max" in serie and n > serie["max"]):
+    total = js.recortar("" if d.get("total") is None else js.texto(d["total"]))   # 0 es un puntaje válido
+    n, fecha, original = flotante(total.replace(",", ".", 1)), _celda(fila, "FECHA"), _t(d.get("_horaOriginal"))
+    if math.isnan(n):
         return None
-    fecha, original = _celda(fila, "FECHA"), _t(d.get("_horaOriginal"))
-    fechas_ = {fecha}
-    if _RE_TS.fullmatch(original):   # corregido en Google: la tarjeta pudo quedar con la fecha de antes
-        fechas_.add(fechas.turno_logico(original[:10], original[11:16])["FECHA"])
-    return {"id": _celda(fila, "ID_EVENTO"), "escala": escala, "n": n, "fechas": fechas_, "TOTAL": total, "FECHA": fecha,
-            "FIRMA": _celda(fila, "FIRMA"), "TURNO": _celda(fila, "TURNO"), "cuando": _celda(fila, "HORA")}
+    dias = {fecha}
+    if _RE_TS.fullmatch(original):
+        dias.add(fechas.turno_logico(original[:10], original[11:16])["FECHA"])
+    return {"escala": eval_escala(d.get("escala")), "n": n, "fechas": dias, "TOTAL": total, "FECHA": fecha,
+            "FIRMA": _celda(fila, "FIRMA"), "anulada": _celda(fila, "ESTADO") == "anulado",
+            "turno": _celda(fila, "TURNO"),
+            "orden": (fecha, _celda(fila, "TURNO") == "Noche", _celda(fila, "HORA"))}
 
 
-def rehacer_escala(antes, *, ahora) -> None:
-    """Un evento EVALUACION ya guardado se anuló, se restauró o cambió de hora (`antes`: su fila sin el cambio). Diego
-    (17-dic-2026): lo anulado no sigue en la tarjeta. Si la tarjeta muestra esa medición, pasa a la última válida que queda
-    del episodio (del PC o del celular), o queda vacía. Un valor de otra medición no se toca, salvo que la restaurada o
-    corregida sea ahora la última. La cama se busca por episodio: el paciente pudo cambiar de cama."""
+def _medicion_del_pc(e) -> dict:
+    """Una fila de EVALUACIONES, con el mismo orden que las del celular. Desde la tarjeta, una medición de las 02:00 queda con
+    la fecha del calendario y turno Noche: se ordena por su turno lógico, que es el del día anterior."""
+    from .camas import flotante
+    total, fecha, cuando = js.texto("" if e.get("TOTAL") is None else e["TOTAL"]), _stat_iso(e.get("FECHA")), _t(e.get("TIMESTAMP"))
+    orden = (fecha, _t(e.get("TURNO")) == "Noche", cuando)
+    if _t(e.get("ORIGEN")) == "tarjeta" and cuando[:10] == fecha and len(cuando) >= 16:
+        t = fechas.turno_logico(fecha, cuando[11:16])
+        orden = (t["FECHA"], t["TURNO"] == "Noche", cuando)
+    return {"escala": _t(e.get("ESCALA")), "n": flotante(total.replace(",", ".", 1)), "fechas": {fecha}, "TOTAL": e.get("TOTAL"),
+            "FECHA": fecha, "FIRMA": _t(e.get("FIRMA")), "anulada": config.es_verdadero(e.get("ANULADA")),
+            "turno": None, "orden": orden}   # sin turno, como `_ultima`: para una del PC basta el día
+
+
+def refrescar_escalas(pid, *, ahora, antes=None) -> None:
+    """MRC y FSS de la tarjeta = la última medición vigente del episodio, del celular (eventos) o del PC (EVALUACIONES).
+
+    Una sola regla para todo lo que las cambia: llega, se anula, se restaura o se corrige una del celular, se guarda una en
+    el PC, se corrige el ingreso o se deshace un egreso. Parte de `_kaptusEscalaACama` de Diego (10-dic-2026), más su
+    decisión del 17-dic-2026: lo anulado no sigue a la vista. No escribe en EVALUACIONES: el registro es el evento.
+    - Solo actúa en las escalas que el celular midió en este episodio; sin eventos, todo queda como estaba.
+    - Un valor de la tarjeta que no es de ninguna medición conocida no se borra, y solo lo reemplaza una de ese día o después.
+    - La cama se busca por episodio: el paciente pudo cambiar de cama. `antes`: la fila del evento antes del cambio."""
     from .camas import flotante, leer_donde
-    from .evaluaciones import EVAL_SERIE, espejo_cama, eval_del_episodio
-    m, pid = _escala_de_evento(antes), _celda(antes, "PATIENT_ID")
-    cama = next((c for c in leer_donde("CAMAS_ESTADO", "PATIENT_ID", pid) if _ocupada(c)), None) if m and pid else None
+    from .evaluaciones import EVAL_SERIE, espejo_cama
+    from .timeline import fecha_invalida
+    pid = _t(pid)
+    if not pid:
+        return
+    eventos = [m for f in leer_donde("KAPTUS_EVENTOS", "PATIENT_ID", pid) if (m := medicion_de_evento(f))]
+    escalas = [x for x in ("MRC", "FSS") if any(m["escala"] == x for m in eventos)]
+    cama = next((c for c in leer_donde("CAMAS_ESTADO", "PATIENT_ID", pid) if _ocupada(c)), None) if escalas else None
     if cama is None:
         return
-    serie = EVAL_SERIE[m["escala"]]
-    quedan = [x for f in leer_donde("KAPTUS_EVENTOS", "PATIENT_ID", pid)
-              if _celda(f, "ESTADO") != "anulado" and (x := _escala_de_evento(f)) and x["escala"] == m["escala"]]
-    quedan += [{"id": "", "TOTAL": e.get("TOTAL"), "FECHA": _stat_iso(e.get("FECHA")), "FIRMA": _t(e.get("FIRMA")),
-                "TURNO": _t(e.get("TURNO")), "cuando": _t(e.get("TIMESTAMP"))}
-               for e in eval_del_episodio(pid) if e.get("ESCALA") == m["escala"]]
-    quedan = [x for x in quedan if x["FECHA"] and not rango.fuera(cama, x["FECHA"], x["TURNO"], ahora)]
-    ultima = max(quedan, key=lambda x: (x["FECHA"], x["TURNO"] == "Noche", x["cuando"]), default=None)
-    valor, fecha = flotante(_t(cama.get(serie["ult"])).replace(",", ".", 1)), _stat_iso(cama.get(serie["fecha"]))
-    if valor == m["n"] and fecha in m["fechas"]:
-        espejo_cama(cama["ID_CAMA"], m["escala"], ultima or {"TOTAL": "", "FECHA": "", "FIRMA": ""})
-    elif ultima and ultima["id"] == m["id"] and ultima["FECHA"] >= _stat_iso(
-            rango.espejo_vigente(cama, ahora).get(serie["fecha"])):
-        espejo_cama(cama["ID_CAMA"], m["escala"], ultima)
+    previa = medicion_de_evento(antes) if antes else None
+    todas = eventos + [_medicion_del_pc(e) for e in leer_donde("EVALUACIONES", "PATIENT_ID", pid)]
+    vigente = rango.espejo_vigente(cama, ahora)
+    for escala in escalas:
+        serie = EVAL_SERIE[escala]
+        mias = [m for m in todas if m["escala"] == escala]
+        validas = [m for m in mias if not m["anulada"] and 0 <= m["n"] <= serie["max"] and not fecha_invalida(m["FECHA"], ahora)
+                   and not rango.fuera(cama, m["FECHA"], m["turno"], ahora)]
+        ultima = max(validas, key=lambda m: m["orden"], default=None)
+        celda = cama.get(serie["ult"])
+        valor = flotante(js.texto("" if celda is None else celda).replace(",", ".", 1))
+        dia = _stat_iso(cama.get(serie["fecha"]))
+        conocida = any(m["n"] == valor and dia in m["fechas"] for m in mias + ([previa] if previa and previa["escala"] == escala else []))
+        if ultima is None:
+            if not conocida:
+                continue
+            ultima = {"TOTAL": "", "FECHA": "", "FIRMA": ""}
+        elif not conocida and _stat_iso(vigente.get(serie["fecha"])) > ultima["FECHA"]:
+            continue
+        nuevo = {serie["ult"]: ultima["TOTAL"], serie["fecha"]: ultima["FECHA"], serie["firma"]: ultima["FIRMA"]}
+        if any(js.texto("" if cama.get(k) is None else cama[k]) != js.texto(v) for k, v in nuevo.items()):
+            espejo_cama(cama["ID_CAMA"], escala, ultima)
 
 
 def via_a_cama(id_cama, pid, d, ts, turno_key, id_evento) -> None:
@@ -1092,7 +1099,7 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
                     repo.actualizar("KAPTUS_EVENTOS", "ID_EVENTO", objetivo, {"ESTADO": "anulado"})
                 else:
                     aplicar_correccion(objetivo, _t(_obj(datos).get("en")), _t(_obj(datos).get("motivo")), firma)
-                rehacer_escala(fo, ahora=ahora)
+                refrescar_escalas(pid, ahora=ahora, antes=fo)
             if objetivo:
                 marcas.setdefault(objetivo, []).append({"cod": cod, "pid": pid, "datos": _obj(datos),
                                                         "firma": firma, "en": ahora_ts})
@@ -1105,10 +1112,6 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
         })
         if cod == "METAS" and not anulada:   # anulado mientras esperaba: no llega a la cama
             metas_a_cama(id_cama, pid, js.o(datos, {}), ts)
-        if cod == "EVALUACION" and not anulada and not js.verdad(_campo(it, "relleno")):
-            vale = horas[-1] if horas else ts   # si se corrigió mientras esperaba, la última hora
-            tv = fechas.turno_logico(vale[:10], vale[11:16])
-            escala_a_cama(id_cama, pid, datos, tv["FECHA"], tv["TURNO"], firma, ahora=ahora)
         if not anulada and not js.verdad(_campo(it, "relleno")) and js.verdad(_obj(datos).get("vaFin")):
             via_a_cama(id_cama, pid, datos, ts, t["TURNO_KEY"], id_)
         if not marca and marcas.get(id_):  # marcas que llegaron antes que este evento
@@ -1120,6 +1123,8 @@ def _uno(it, *, ahora, ahora_ts, n_camas, firmas, vistos, ya_movidos, marcas, al
             if corr:
                 c = corr[-1]
                 aplicar_correccion(id_, js.texto(c["datos"]["en"]), _t(c["datos"].get("motivo")), c["firma"])
+        if cod == "EVALUACION" and not js.verdad(_campo(it, "relleno")):   # al final: ya con sus marcas aplicadas
+            refrescar_escalas(pid, ahora=ahora)
     else:
         return no("TIPO_INVALIDO")
     hechos.append(hecho)

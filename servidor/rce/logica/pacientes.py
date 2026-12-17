@@ -309,6 +309,9 @@ def desegresar_paciente(datos: dict, ctx: "dict | None" = None, *, ahora) -> dic
             if cambios:
                 repo.actualizar("CAMAS_ESTADO", "ID_CAMA", id_cama, cambios)
 
+        from . import kaptus_lote
+        kaptus_lote.refrescar_escalas(pid, ahora=ahora)   # la foto puede traer una escala del celular anulada después
+
         # 3 · Vuelven EXACTAMENTE las evoluciones que el alta archivó (ID + PATIENT_ID; la última fila gana).
         quiero = {f"{js.texto(e.get('id'))}|{js.texto(e.get('pid'))}" for e in (inst.get("evos") or [])
                   if isinstance(e, dict)}

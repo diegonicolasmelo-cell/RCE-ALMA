@@ -192,6 +192,8 @@ def eval_registrar_interno(datos: dict, ctx: dict, *, ahora) -> dict:
     ult = _ultima(pid, escala, cama, ahora)
     if ult and ult.get("ID_EVAL") == fila["ID_EVAL"]:
         espejo_cama(id_cama, escala, fila)
+    from . import kaptus_lote   # al usarla: kaptus_lote importa esta lógica
+    kaptus_lote.refrescar_escalas(pid, ahora=ahora)   # una más nueva del celular no queda pisada
     # Diego: try {…} catch (e) { console.warn } y responde ok sin hito. 2ª revisión del PR #52: una medición sin su
     # hito no pasa como hecha; el fallo sube, el candado deshace todo y responde INTERNO. El cache de la tarjeta sí
     # se traga, dentro de su propio punto de guardado (_sincronizar_timeline_cama).

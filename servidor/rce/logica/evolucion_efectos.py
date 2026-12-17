@@ -339,10 +339,19 @@ def _pares(evo) -> list:
             ("ECO", evo.get("EVAL_T_GROSOR"), eco), ("DEGLUCION", evo.get("EVAL_DEGLUCION"), None)]
 
 
+def _puntaje(total) -> "float | str":
+    """El total como número («48,0» es 48); si no es un número, su texto."""
+    t = js.texto("" if total is None else total)
+    n = flotante(t.replace(",", ".", 1))
+    return t if n != n else n
+
+
 def _ya_registrada(evo, escala, total, id_evolucion, pid, fecha) -> tuple:
     """(¿ya está?, las vigentes de esta evolución y escala): con el mismo valor, aquí o desde el celular, no se repite."""
     mias = [e for e in leer_donde("EVALUACIONES", "ID_EVOLUCION", js.texto(id_evolucion))
-            if e["ESCALA"] == escala and not es_verdadero(e["ANULADA"])]
+            if e["ESCALA"] == escala and not es_verdadero(e["ANULADA"])
+            # ID_EVOLUCION es cama + turno: tras un alta lo repite quien ingresa después. Solo las de ESTE paciente.
+            and (not s(pid) or s(e["PATIENT_ID"]) in ("", s(pid)))]
     # Diego 7.31: el MISMO valor que el celular ya midió ese día para este episodio no se repite (es del celular).
     return (any(js.texto(e["TOTAL"]) == js.texto(total) for e in mias)
             or eval_ya_del_celular(pid, escala, total, fecha)
@@ -404,7 +413,7 @@ def eval_desde_evolucion(evo, id_cama, id_evolucion, ctx, *, ahora) -> str:
                                      + ("se anuló" if como == "anulada" else "se cambió a otra fecha") + ")")
             # Corregida al valor del celular: lo que esta evolución había registrado antes ya no dice eso, y sin esto seguiría
             # vigente y, por ser más nuevo, volvería a la tarjeta.
-            atras = [e for e in mias if js.texto(e["TOTAL"]) != js.texto(total)]
+            atras = [e for e in mias if _puntaje(e["TOTAL"]) != _puntaje(total)]   # «48» y «48,0» son el mismo
             for e in atras:
                 _eval_reemplazada(e)
             if atras:

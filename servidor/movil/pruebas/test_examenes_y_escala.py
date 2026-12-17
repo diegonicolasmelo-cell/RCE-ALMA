@@ -566,3 +566,34 @@ def test_corregir_la_evolucion_a_un_valor_anulado_no_deja_el_que_se_borro(cama):
 def test_un_puntaje_con_texto_no_llega_a_la_tarjeta(cama, total):
     _mandar(_item(datos={"escala": "MRC_SS", "total": total}))
     assert _tarjeta()[0] == "30"   # la que ya estaba
+
+
+@con_bases
+@pytest.mark.parametrize("con_celular,valor", [(True, "48"), (False, "48"), (False, "36")])
+def test_la_evolucion_del_que_ingresa_no_toca_la_medicion_del_que_se_fue(cama, con_celular, valor):
+    """Alta e ingreso en la misma cama y turno: las dos evoluciones llevan el mismo ID_EVOLUCION."""
+    from rce.logica import evolucion_escritura
+    _evolucion("2026-07-01-Dia", EVAL_T_MRC="36")
+    assert camas.dar_alta_paciente({"idCama": "3", "patientId": PID, "firmaKine": "APF"}, CTX, ahora=RCE_AHORA + timedelta(minutes=5))["ok"]
+    luego = RCE_AHORA + timedelta(minutes=30)
+    r = evolucion_escritura.guardar_evolucion({
+        "ID_CAMA": "3", "TURNO_KEY": "2026-07-01-Dia", "ES_INGRESO": True, "PAC_NOMBRE": "Otra Inventada", "PAC_RUT": "11.111.111-1",
+        "PAC_EDAD": 50, "PAC_SEXO": "F", "PAC_DIAGNOSTICO": "Inventado", "PAC_FECHA_INGRESO": "2026-07-01", "PAC_HORA_INGRESO": "10:10",
+        "VENT_VIA_AEREA": "TOT", "VENT_SOPORTE": "VM", "PLAN_FIRMA_KINE": "APF"}, CTX, ahora=luego)
+    assert r["ok"], r
+    nuevo = r["data"]["patientId"]
+    if con_celular:
+        enlace.reenviar_al_rce([_item("ev-nuevo-0001", pid=nuevo, horaToma="2026-07-01 10:35")], luego + timedelta(minutes=10))
+    _evolucion("2026-07-01-Dia", ahora=luego + timedelta(minutes=15), EVAL_T_MRC=valor)
+    filas = [(e["PATIENT_ID"], str(e["TOTAL"]), bool(e["ANULADA"])) for e in repo.leer("EVALUACIONES")]
+    assert (PID, "36", False) in filas
+    assert con_celular or (nuevo, valor, False) in filas
+    assert _tarjeta()[0] == valor
+
+
+@con_bases
+def test_el_mismo_puntaje_escrito_con_coma_no_anula(cama):
+    _evolucion("2026-07-01-Dia", EVAL_T_MRC="48")
+    _mandar(_item())
+    _evolucion("2026-07-01-Dia", EVAL_T_MRC="48,0")
+    assert [bool(e["ANULADA"]) for e in repo.leer("EVALUACIONES")] == [False]

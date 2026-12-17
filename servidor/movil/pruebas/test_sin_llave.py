@@ -393,7 +393,8 @@ def test_g1_apagado_no_agrega_nada_a_lo_guardado(pedir, dotacion):
 @con_bases
 def test_g2_tope_propio_de_300_por_origen_y_cupos_separados(pedir, client, dotacion, sin_llave, settings):
     assert settings.MOVIL_LIMITE_FALLOS_ORIGEN == (300, timedelta(minutes=15))
-    assert settings.KAPTUS_LIMITE_FALLOS_ORIGEN == (20, timedelta(minutes=15))
+    assert settings.RCE_LIMITE_FALLOS_ORIGEN == (300, timedelta(minutes=15))
+    assert settings.KAPTUS_LIMITE_FALLOS_ORIGEN == (20, timedelta(minutes=15))   # TENS y coordinación, sin cambios
     _enrolar(pedir)
     for i in range(25):   # 25 personas distintas se equivocan una vez desde la misma IP
         assert _login(pedir, correo=f"nadie{i}@inventado.test") == NO_ENTRA
@@ -402,8 +403,9 @@ def test_g2_tope_propio_de_300_por_origen_y_cupos_separados(pedir, client, dotac
     ip = "127.0.0.1"
     pantalla = {"correo": "x@inventado.test", "pin": "errada"}
     assert ingreso.login(pantalla, AHORA, ip, pantalla=True) == NO_ENTRA   # el celular no gastó su cupo
-    for i in range(19):
-        ingreso.login({**pantalla, "correo": f"x{i}@inventado.test"}, AHORA, ip, pantalla=True)
+    for i in range(25):   # pasados los 20 de antes, la pantalla sigue atendiendo
+        assert ingreso.login({**pantalla, "correo": f"x{i}@inventado.test"}, AHORA, ip, pantalla=True) == NO_ENTRA
+    settings.RCE_LIMITE_FALLOS_ORIGEN = (26, timedelta(minutes=15))
     assert ingreso.login({**pantalla, "correo": "y@inventado.test"}, AHORA, ip, pantalla=True) == ocupado
     assert ingreso.definir_pin({"correo": "y@inventado.test", "pinNuevo": CLAVE}, AHORA, ip,
                                exigir_temporal=True) == ocupado
@@ -414,11 +416,11 @@ def test_g2_tope_propio_de_300_por_origen_y_cupos_separados(pedir, client, dotac
 
 
 @con_bases
-def test_g2_apagado_siguen_los_20_compartidos(pedir, dotacion):
+def test_g2_apagado_el_celular_sigue_con_20_y_la_pantalla_no_se_corta(pedir, dotacion):
     for i in range(20):
         _login(pedir, correo=f"nadie{i}@inventado.test", token=LLAVE_APP)
     assert _login(pedir, token=LLAVE_APP) == {"ok": False, "error": "OCUPADO_REINTENTAR"}
-    assert ingreso.login({"correo": KINE}, AHORA, "127.0.0.1", pantalla=True)["error"] == "OCUPADO_REINTENTAR"
+    assert ingreso.login({"correo": KINE}, AHORA, "127.0.0.1", pantalla=True)["error"] == "PIN_NO_DEFINIDO"   # la atiende
 
 
 @con_bases

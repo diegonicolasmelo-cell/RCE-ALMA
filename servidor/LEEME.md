@@ -744,7 +744,8 @@ de `paridad/movil/diferencias.json` citan estos números.
 33. Con la sesión exigida, `leer` y `dotacion` también se piden por POST, para que la sesión no quede en la URL; sin
     el ajuste responden ACCION_DESCONOCIDA, como en Diego.
 34. Con MOVIL_SIN_LLAVE los fallos de ingreso del celular tienen su propio tope por origen
-    (MOVIL_LIMITE_FALLOS_ORIGEN, 300 en 15 minutos), aparte del de la pantalla del RCE.
+    (MOVIL_LIMITE_FALLOS_ORIGEN, 300 en 15 minutos), aparte del de la pantalla del RCE, que siempre tiene el suyo
+    (RCE_LIMITE_FALLOS_ORIGEN, también 300).
 35. El PIN temporal es de 8 dígitos (en Diego, 6) y emitirlo borra el bloqueo y los fallos de esa persona, incluido el
     tope por correo: rige también con MOVIL_SIN_LLAVE y MOVIL_EXIGIR_SESION apagados.
 36. Con la sesión exigida, `cerrarSesion` borra la sesión que se presenta, y solo esa, y `leerReferencia` entrega por
@@ -2668,8 +2669,8 @@ al usarla. En los desafíos el correo queda en claro hasta que vencen y se pide 
   conoce así (sesión no exigida), donde la sesión en la URL no abre nada que la llave no abriera ya.
 
 **Topes de ingreso:** con el modo encendido el celular tiene 300 fallos por origen en 15 minutos (`MOVIL_LIMITE_FALLOS_ORIGEN`),
-porque el hospital sale por una sola IP. Es un contador aparte del de `/rce/ingreso`, que sigue en 20; ninguno gasta el del
-otro. El bloqueo al 5.º fallo y los 10 por correo son por cuenta y valen para las dos puertas.
+porque el hospital sale por una sola IP. Es un contador aparte del de `/rce/ingreso`, que también es de 300
+(`RCE_LIMITE_FALLOS_ORIGEN`, Manuel, 17-dic-2026; antes, 20); ninguno gasta el del otro. TENS y Coordinación siguen en 20. El bloqueo al 5.º fallo y los 10 por correo son por cuenta y valen para las dos puertas.
 
 **El PC de estación** (`#estacion`, pantalla «Kaptus · Administración») — **resuelto**, solo en la app (`src/estacion/PuertaEstacion.tsx`,
 e2e `estacion-con-sesion.cjs`). Contra Django pide correo y contraseña con el mismo ingreso del celular; con el Apps Script

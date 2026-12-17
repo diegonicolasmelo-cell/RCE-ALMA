@@ -84,7 +84,8 @@ DIFERENCIAS = (
     "Con la sesión exigida, `leer` y `dotacion` también se piden por POST, para que la sesión no quede en la URL; sin el "
     "ajuste responden ACCION_DESCONOCIDA, como en Diego.",
     "Con MOVIL_SIN_LLAVE los fallos de ingreso del celular tienen su propio tope por origen "
-    "(MOVIL_LIMITE_FALLOS_ORIGEN, 300 en 15 minutos), aparte del de la pantalla del RCE.",
+    "(MOVIL_LIMITE_FALLOS_ORIGEN, 300 en 15 minutos), aparte del de la pantalla del RCE, que siempre tiene el suyo "
+    "(RCE_LIMITE_FALLOS_ORIGEN, también 300).",
     "El PIN temporal es de 8 dígitos (en Diego, 6) y emitirlo borra el bloqueo y los fallos de esa persona, incluido el "
     "tope por correo: rige también con MOVIL_SIN_LLAVE y MOVIL_EXIGIR_SESION apagados.",
     "Con la sesión exigida, `cerrarSesion` borra la sesión que se presenta, y solo esa, y `leerReferencia` entrega por "

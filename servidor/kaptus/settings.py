@@ -313,9 +313,11 @@ KAPTUS_IP_CABECERA = _ip_cabecera(os.environ.get("KAPTUS_IP_CABECERA", ""))
 KAPTUS_LIMITE_FALLOS_ORIGEN = (20, timedelta(minutes=15))
 KAPTUS_LIMITE_FALLOS_CORREO = (10, timedelta(minutes=15))
 KAPTUS_LIMITE_PETICIONES_ORIGEN = (600, timedelta(minutes=1))
-# Fallos de ingreso del celular por origen, solo con MOVIL_SIN_LLAVE: todo el hospital sale por una IP. La pantalla del
-# RCE, TENS y coordinación siguen con los suyos. Por cuenta siguen el bloqueo al 5.º fallo y los 10 por correo.
+# Fallos de ingreso del celular por origen, solo con MOVIL_SIN_LLAVE: todo el hospital sale por una IP.
+# TENS y coordinación siguen con los suyos. Por cuenta siguen el bloqueo al 5.º fallo y los 10 por correo.
 MOVIL_LIMITE_FALLOS_ORIGEN = (300, timedelta(minutes=15))
+# Lo mismo para el ingreso a la pantalla del RCE (/rce/), con su propio contador (Manuel, 17-dic-2026; antes, 20).
+RCE_LIMITE_FALLOS_ORIGEN = (300, timedelta(minutes=15))
 
 # Huella, por origen y aparte de los de la clave: 80 personas en el cambio de turno, varias veces cada una.
 MOVIL_HUELLA_LIMITE_OPCIONES = (600, timedelta(minutes=15))

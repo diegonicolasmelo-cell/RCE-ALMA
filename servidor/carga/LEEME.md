@@ -28,3 +28,8 @@ Se sube al escalón siguiente solo si el anterior cumple.
 - Guardar datos clínicos con 80 personas a la vez: eso va contra una base de ensayo, no contra la de verdad.
 - La red del hospital ni los teléfonos: todo sale de un solo computador.
 - Con la base vacía, las respuestas pesan menos que con los pacientes trasladados: repetirla con la copia del ensayo.
+
+## Todo en un comando
+
+`node servidor/carga/prueba-80.cjs` crea las 80 cuentas por SSH (`@carga.invalid`), sube de 10 a 40 y 80 personas, y al final
+siempre las borra. Necesita el alias `kaptus-hosting` y el OK de Manuel. En la bitácora quedan las líneas de ingreso.

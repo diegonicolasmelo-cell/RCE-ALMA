@@ -4,6 +4,7 @@ import type { ClienteApi } from "../datos/api";
 import { guardarMeta, leerMeta } from "../datos/db";
 import type { BaseLocal } from "../datos/db";
 import type { Repositorio } from "../datos/repositorio";
+import { leerPermisoPc } from "../datos/permisoPc";
 import { pidRceDe } from "../datos/sync";
 import { borrarArchivos, borrarHojaPropia, duenoDeHoja, escribirHtml, indiceDeHojas, leerHojasHtml, marcaDeHoja } from "./archivoLocal";
 import type { CarpetaHandle, HojaEnCarpeta } from "./archivoLocal";
@@ -226,6 +227,8 @@ const resumir = async (html: string): Promise<string> => [...new Uint8Array(awai
 
 /** El servidor atiende hasta 20 camas por pedido. */
 const CAMAS_POR_PEDIDO = 20;
+/** Y hasta 50 episodios por pedido del PC de respaldo. */
+const EPISODIOS_POR_PEDIDO = 50;
 
 interface Candidata {
   readonly ep: Episodio;
@@ -412,6 +415,39 @@ export class HojasApk {
   }
 
   /**
+   * Los RUN que entrega el permiso propio de este PC, también de quien ya egresó. El servidor los busca por el episodio del
+   * RCE, no por la cama; aquí se comprueba además la huella de la persona, si la ficha la trae.
+   */
+  private async pedirRunConPermiso(lista: readonly Candidata[]): Promise<ReadonlyMap<string, string>> {
+    const runs = new Map<string, string>();
+    const p = lista.length ? await leerPermisoPc(this.db, this.api.destino()) : null;
+    if (!p) return runs;
+    const t = this.ahora();
+    const clave = (c: Candidata): string => `pc:${c.ep.id}`;
+    const que = (c: Candidata): string => `${c.firma}|${pidRceDe(c.ep)}|${p.permiso}`;
+    const tocan = lista.filter((c) => {
+      const i = this.intentos.get(clave(c));
+      return pidRceDe(c.ep) && (!i || i.que !== que(c) || t >= i.hasta);
+    });
+    const unidad = tocan.length ? await leerClaveUnidad(this.db) : undefined;
+    for (let i = 0; i < tocan.length; i += EPISODIOS_POR_PEDIDO) {
+      const lote = tocan.slice(i, i + EPISODIOS_POR_PEDIDO);
+      const r = await this.api.respaldoRun(p.permiso, lote.map((c) => c.ep.id)).catch(() => null);
+      for (const c of lote) {
+        const rut = r?.ok ? r.runs.get(c.ep.id) : undefined;
+        const ep = rut ? await this.db.episodios.get(c.ep.id) : undefined;
+        // El vínculo pudo cambiar mientras respondía.
+        const v = ep && pidRceDe(ep) === pidRceDe(c.ep) ? await revisarRun(ep, rut!, unidad) : null;
+        if (v?.ok) {
+          runs.set(c.ep.id, formatearRut(v.run));
+          this.intentos.delete(clave(c));
+        } else this.intentos.set(clave(c), { que: que(c), hasta: t + (!r?.ok ? ESPERA_FALLA_MS : c.anot?.extranjero ? ESPERA_EXTRANJERO_MS : ESPERA_SIN_RUN_MS) });
+      }
+    }
+    return runs;
+  }
+
+  /**
    * Lo anotado por la versión de antes vale solo si en la carpeta está esa hoja, con un RUN de verdad en el nombre y justo
    * esas firmas. Si no, se revisa de nuevo; el archivo que haya no se toca.
    */
@@ -553,8 +589,9 @@ export class HojasApk {
       return run === null ? [] : [[c.ep.id, run] as const];
     }));
     const delRce = op.local || !op.puedePedir ? new Map<string, string>() : await this.pedirRun(trabajo.filter((c) => !conocido.has(c.ep.id)));
+    const delPermiso = op.local ? new Map<string, string>() : await this.pedirRunConPermiso(trabajo.filter((c) => !conocido.has(c.ep.id) && !delRce.has(c.ep.id)));
     for (let c of trabajo) {
-      const run = conocido.get(c.ep.id) ?? delRce.get(c.ep.id) ?? null;
+      const run = conocido.get(c.ep.id) ?? delRce.get(c.ep.id) ?? delPermiso.get(c.ep.id) ?? null;
       let equivocada: string | null = null;
       try {
         if (c.anot?.equivocada) {

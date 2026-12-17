@@ -1,0 +1,245 @@
+"""El permiso del PC de respaldo (`movil/pc_respaldo.py`, MOVIL_PC_RESPALDO). Todo inventado."""
+import json
+from datetime import timedelta
+
+import pytest
+
+from movil import pc_respaldo, puerta
+from movil.models import PcRespaldo, Sesion
+from movil.pruebas.conftest import AHORA, KINE, auditoria, con_bases
+from movil.pruebas.test_huella import CLAVE, COORD, IP, crear_clave, entrar, llamar
+from rce.logica import config, repo, repuesto
+from rce.models import RegistroAcceso
+
+ADMIN = "admin@inventado.test"
+R1, R2, R3 = "11.111.111-1", "22.222.222-2", "12.345.678-5"
+ACCIONES = ("respaldoAutorizar", "respaldoListar", "respaldoQuitar", "respaldoLeer", "respaldoRun")
+INVALIDO = {"ok": False, "error": "PERMISO_INVALIDO"}
+
+
+@pytest.fixture
+def encendido(settings, llaves):
+    settings.MOVIL_SIN_LLAVE = settings.MOVIL_PC_RESPALDO = True
+    settings.MOVIL_PRIMER_PIN = "temporal"
+    for correo, rol, admin in ((KINE, "KINE_CLINICO", ""), (COORD, "COORDINACION", ""), (ADMIN, "KINE_CLINICO", "SI")):
+        repo.insertar("MOVIL_USUARIOS", {"correo": correo, "nombre": f"Persona Inventada {rol}", "rol": rol, "admin": admin})
+        crear_clave(correo)
+
+
+def dar(correo=COORD, pin=CLAVE, nombre="PC bodega", ahora=AHORA):
+    return llamar("respaldoAutorizar", sesion=entrar(correo, ahora=ahora)["sesion"], pin=pin, nombre=nombre, ahora=ahora)
+
+
+@pytest.fixture
+def permiso(encendido):
+    r = dar()
+    assert r["ok"], r
+    Sesion.objects.all().delete()   # desde aquí nadie tiene la sesión abierta
+    return r["permiso"]
+
+
+def subir(hoja, id_, episodio, en="2026-12-09T12:00:00.000Z", **extra):
+    j = {"id": id_, "episodioId": episodio, "registradoEn": en, **extra}
+    repo.insertar({"episodios": "MOVIL_EPISODIOS", "apk": "MOVIL_APK"}[hoja],
+                  {"id": id_, "episodioId": episodio, "registradoEn": en, "json": json.dumps(j)})
+
+
+def en_cama(cama, pid, rut):
+    repo.insertar("CAMAS_ESTADO", {"ID_CAMA": cama, "OCUPADA": True, "PATIENT_ID": pid, "RUT": rut, "NOMBRE": "Persona Inventada"})
+
+
+def egresado(pid, rut, fecha):
+    repo.insertar("ARCHIVO_PACIENTES", {"ID_ARCHIVO": f"a-{pid}-{fecha}-{rut}", "PATIENT_ID": pid, "RUT": rut,
+                                        "NOMBRE": "Persona Inventada", "FECHA_EGRESO": fecha})
+
+
+@pytest.fixture
+def unidad(db):
+    """ep-1 en cama, rce-P2 egresado ayer, ep-3 egresado hace mucho, ep-4 en cama y sin APK."""
+    subir("episodios", "ep-1#1", "ep-1", cama="UCI-01", pidRce="P1")
+    subir("episodios", "rce-P2#1", "rce-P2", cama="UCI-02")
+    subir("episodios", "ep-3#1", "ep-3", cama="UCI-03", pidRce="P3")
+    subir("episodios", "ep-4#1", "ep-4", cama="UCI-04", pidRce="P4")
+    for ep in ("ep-1", "rce-P2", "ep-3"):
+        subir("apk", f"apk-{ep}", ep)
+    en_cama("UCI-01", "P1", R1)
+    egresado("P2", R2, "2026-12-09")
+    egresado("P3", R3, "2026-10-01")
+    en_cama("UCI-04", "P4", R3)
+
+
+def pedir_run(permiso, *episodios, ahora=AHORA):
+    return llamar("respaldoRun", permiso=permiso, episodios=list(episodios), ahora=ahora)
+
+
+def ruts(r):
+    assert r["ok"], r
+    return {x["episodioId"]: x["rut"] for x in r["runs"]}
+
+
+# --- Apagado ---------------------------------------------------------------------------------------------------------
+
+@con_bases
+@pytest.mark.parametrize("sin_llave,exigir,encendida", [(True, False, False), (False, False, True)])
+def test_apagado_o_sin_sesion_exigida_no_existe(encendido, settings, sin_llave, exigir, encendida):
+    settings.MOVIL_SIN_LLAVE, settings.MOVIL_EXIGIR_SESION, settings.MOVIL_PC_RESPALDO = sin_llave, exigir, encendida
+    from movil.pruebas.conftest import LLAVE_APP
+    for accion in ACCIONES:
+        assert llamar(accion, token=LLAVE_APP) == {"ok": False, "error": "ACCION_DESCONOCIDA"}
+
+
+# --- Dar y quitar ----------------------------------------------------------------------------------------------------
+
+@con_bases
+@pytest.mark.parametrize("correo", [COORD, ADMIN])
+def test_lo_da_coordinacion_o_un_administrador_y_se_guarda_solo_su_huella(encendido, correo):
+    r = dar(correo)
+    assert r["ok"] and len(r["permiso"]) == 64
+    fila = PcRespaldo.objects.get()
+    assert r["permiso"] not in (fila.huella, fila.nombre) and fila.dado_por == correo
+    assert (correo, "pc_respaldo_autorizado", "PC bodega") in auditoria()
+    assert r["permiso"] not in json.dumps(auditoria())
+
+
+@con_bases
+def test_un_kinesiologo_no_lo_da_ni_lo_ve_ni_lo_quita(encendido):
+    assert dar(KINE) == {"ok": False, "error": "NO_AUTORIZADO"}
+    dar()
+    s = entrar(KINE)["sesion"]
+    assert llamar("respaldoListar", sesion=s)["error"] == "NO_AUTORIZADO"
+    assert llamar("respaldoQuitar", sesion=s, id=PcRespaldo.objects.get().pk)["error"] == "NO_AUTORIZADO"
+    assert PcRespaldo.objects.get().quitado_en is None
+
+
+@con_bases
+def test_pide_la_sesion_la_clave_y_un_nombre(encendido):
+    assert llamar("respaldoAutorizar", pin=CLAVE, nombre="PC")["error"] == "SESION_INVALIDA"
+    assert dar(pin="otra-clave-1")["error"] == "PIN_INCORRECTO"
+    assert dar(nombre="  ")["error"] == "FALTA_NOMBRE"
+    assert not PcRespaldo.objects.exists()
+
+
+@con_bases
+def test_a_lo_mas_tres_vivos(encendido):
+    for _ in range(pc_respaldo.MAX_PC):
+        assert dar()["ok"]
+    assert dar()["error"] == "RESPALDO_TOPE"
+
+
+@con_bases
+def test_quitarlo_lo_corta_de_inmediato(permiso, unidad):
+    assert ruts(pedir_run(permiso, "ep-1")) == {"ep-1": R1.replace(".", "")}
+    s = entrar(COORD)["sesion"]
+    lista = llamar("respaldoListar", sesion=s)["equipos"]
+    assert [(e["nombre"], e["dadoPor"]) for e in lista] == [("PC bodega", COORD)] and permiso not in json.dumps(lista)
+    assert llamar("respaldoQuitar", sesion=s, id=lista[0]["id"]) == {"ok": True, "equipos": []}
+    assert pedir_run(permiso, "ep-1") == INVALIDO
+    assert llamar("respaldoLeer", permiso=permiso) == INVALIDO
+    assert (COORD, "pc_respaldo_quitado", "PC bodega") in auditoria()
+    assert llamar("respaldoQuitar", sesion=s, id=lista[0]["id"])["error"] == "RESPALDO_NO_EXISTE"
+
+
+# --- No vence con el turno, pero sí sin uso --------------------------------------------------------------------------
+
+@con_bases
+def test_no_vence_con_el_turno_y_se_apaga_solo_sin_uso(permiso, unidad):
+    for dias in (1, 29, 57):   # cada uso lo renueva
+        assert llamar("respaldoLeer", permiso=permiso, ahora=AHORA + timedelta(days=dias))["ok"]
+    assert llamar("respaldoLeer", permiso=permiso, ahora=AHORA + timedelta(days=57 + 31)) == INVALIDO
+
+
+@con_bases
+@pytest.mark.parametrize("malo", [None, "", "x" * 64, 5, ["a"], {"a": 1}])
+def test_un_permiso_cualquiera_no_sirve(permiso, unidad, malo):
+    assert llamar("respaldoLeer", permiso=malo) == INVALIDO
+    assert llamar("respaldoRun", permiso=malo, episodios=["ep-1"]) == INVALIDO
+
+
+# --- Lo que entrega --------------------------------------------------------------------------------------------------
+
+@con_bases
+def test_solo_baja_los_episodios_con_apk(permiso, unidad):
+    r = llamar("respaldoLeer", permiso=permiso)
+    assert {e["episodioId"] for e in r["episodios"]} == {a["episodioId"] for a in r["apk"]} == {"ep-1", "rce-P2", "ep-3"}
+    assert set(r) == {"ok", "episodios", "apk", "epoca", "servidorEn"}
+    for dato in ("11.111.111", "11111111", "Persona Inventada"):
+        assert dato not in json.dumps(r, ensure_ascii=False)
+
+
+@con_bases
+def test_con_desde_trae_lo_nuevo_y_la_ficha_vieja_de_quien_recibe_su_primera_apk(permiso, unidad):
+    subir("apk", "apk-ep-4", "ep-4", en="2026-12-10T14:00:00.000Z")
+    r = llamar("respaldoLeer", permiso=permiso, desde="2026-12-10T13:00:00.000Z")
+    assert [a["id"] for a in r["apk"]] == ["apk-ep-4"] and [e["id"] for e in r["episodios"]] == ["ep-4#1"]
+
+
+@con_bases
+def test_run_de_quien_esta_en_cama_o_egreso_hace_poco_y_tiene_apk(permiso, unidad):
+    r = ruts(pedir_run(permiso, "ep-1", "rce-P2", "ep-3", "ep-4", "no-existe"))
+    assert r == {"ep-1": "11111111-1", "rce-P2": "22222222-2"}   # ep-3 egresó hace más del plazo; ep-4 no tiene APK
+    fila = RegistroAcceso.objects.using("rce").get()
+    assert (fila.quien, fila.accion, fila.desde) == ("pc-respaldo:PC bodega", "respaldoRun", IP)
+    assert sorted(fila.episodios) == ["P1", "P2"]
+
+
+@con_bases
+def test_el_plazo_se_puede_ampliar(permiso, unidad, settings):
+    settings.MOVIL_RESPALDO_DIAS_EGRESO = 90
+    assert ruts(pedir_run(permiso, "ep-3")) == {"ep-3": "12345678-5"}
+
+
+@con_bases
+def test_sin_registro_de_accesos_no_sale_ningun_rut(permiso, unidad, monkeypatch):
+    def roto(*a, **k):
+        raise RuntimeError("inventado")
+    monkeypatch.setattr(repuesto, "anotar", roto)
+    with pytest.raises(Exception):
+        pedir_run(permiso, "ep-1")
+
+
+@con_bases
+def test_la_cama_no_decide_y_ante_la_duda_no_hay_rut(permiso, unidad):
+    """Otro paciente en la misma cama no presta su RUT; dos RUT para un mismo episodio, o uno malo, tampoco salen."""
+    subir("episodios", "ep-5#1", "ep-5", cama="UCI-01", pidRce="P5")
+    subir("episodios", "ep-6#1", "ep-6", cama="UCI-06", pidRce="P6")
+    subir("episodios", "ep-7#1", "ep-7", cama="UCI-07", pidRce="P7")
+    for ep in ("ep-5", "ep-6", "ep-7"):
+        subir("apk", f"apk-{ep}", ep)
+    egresado("P6", R1, "2026-12-08")
+    egresado("P6", R2, "2026-12-09")
+    en_cama("UCI-07", "P7", "NN")
+    assert ruts(pedir_run(permiso, "ep-5", "ep-6", "ep-7")) == {}
+    assert not RegistroAcceso.objects.using("rce").exists()
+
+
+@con_bases
+def test_vale_la_ultima_ficha_y_no_una_estadia_unida_o_borrada(permiso, unidad):
+    subir("episodios", "ep-1#2", "ep-1", en="2026-12-10T12:00:00.000Z", cama="UCI-04", pidRce="P4")
+    assert ruts(pedir_run(permiso, "ep-1")) == {"ep-1": "12345678-5"}
+    config.fijar_propiedad("MOVIL_REASIGNADOS", json.dumps([{"de": "ep-1", "a": "rce-P2"}]), AHORA)
+    config.fijar_propiedad("MOVIL_EPISODIOS_BORRADOS", json.dumps(["rce-P2"]), AHORA)
+    assert ruts(pedir_run(permiso, "ep-1", "rce-P2")) == {}
+    assert {e["episodioId"] for e in llamar("respaldoLeer", permiso=permiso)["episodios"]} == {"ep-3"}
+
+
+@con_bases
+def test_pedidos_raros_no_rompen(permiso, unidad):
+    for raro in (None, "ep-1", {"a": 1}, [None, 5, ["ep-1"]], []):
+        assert llamar("respaldoRun", permiso=permiso, episodios=raro) == {"ok": True, "runs": []}
+
+
+# --- Para lo que no sirve --------------------------------------------------------------------------------------------
+
+@con_bases
+def test_el_permiso_no_abre_ninguna_otra_accion(permiso, unidad):
+    libres = set(puerta._SIN_SESION) | {"registrarLlaves"} | set(puerta._IDENTIDAD)
+    for accion in set(puerta.ACCIONES) - libres:
+        r = llamar(accion, permiso=permiso, sesion=permiso, pase=permiso)
+        assert r["ok"] is False and r["error"] in ("SESION_INVALIDA", "ACCION_DESCONOCIDA", "REGISTRO_CERRADO"), (accion, r)
+    for accion in puerta._IDENTIDAD:
+        assert llamar(accion, permiso=permiso, token=permiso)["ok"] is False
+
+
+@con_bases
+def test_una_sesion_no_hace_de_permiso(permiso, unidad):
+    assert pedir_run(entrar(COORD)["sesion"], "ep-1") == INVALIDO

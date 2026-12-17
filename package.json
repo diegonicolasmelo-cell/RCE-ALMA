@@ -17,7 +17,7 @@
     "check": "npm run typecheck && npm test",
     "artefacto": "vite build -c vite.artefacto.config.ts && node scripts/armar-artefacto.cjs",
     "gas": "tsc --noEmit && vite build -c vite.gas.config.ts && node scripts/armar-gas.cjs",
-    "e2e:django": "node e2e/kine-django.cjs && node e2e/ingreso-sin-enlace.cjs && node e2e/estacion-con-sesion.cjs && node e2e/huella-django.cjs",
+    "e2e:django": "node e2e/kine-django.cjs && node e2e/ingreso-sin-enlace.cjs && node e2e/estacion-con-sesion.cjs && node e2e/pc-respaldo.cjs && node e2e/huella-django.cjs",
     "e2e:gas": "node e2e/gas.cjs",
     "e2e:tens": "node e2e/tens.cjs",
     "tens:servidor": "node scripts/tens-servidor-ensayo.cjs",

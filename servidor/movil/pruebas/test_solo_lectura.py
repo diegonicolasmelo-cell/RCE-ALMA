@@ -30,7 +30,9 @@ def test_toda_accion_de_la_puerta_esta_clasificada():
                                            "leer", "dotacion", "leerReferencia", "cerrarSesion",
                                            "pedirCodigo", "definirConCodigo",
                                            "opcionesRegistroHuella", "registrarHuella", "opcionesIngresoHuella",
-                                           "ingresarHuella", "listarHuellas", "quitarHuella"}
+                                           "ingresarHuella", "listarHuellas", "quitarHuella",
+                                           "respaldoAutorizar", "respaldoListar", "respaldoQuitar",
+                                           "respaldoLeer", "respaldoRun"}
     assert {"errorCelular", "pautaGuardar", "pautaAnular"} <= solo_lectura.MOVIL_ESCRITURAS
 
 

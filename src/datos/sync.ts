@@ -12,6 +12,7 @@
 import { borrarMeta, leerMeta, guardarMeta } from "./db";
 import type { BaseLocal, EntradaCola } from "./db";
 import type { ClienteApi, LoteSync } from "./api";
+import { CLAVE_PERMISO_PC, CLAVE_PERMISO_PC_CAIDO, leerPermisoPc } from "./permisoPc";
 import { apkParaRce, controlParaRce, conViaDe, egresoParaRce, eventoParaRce, normalizarControl, viaMasReciente } from "@core/index";
 import { buscarProfesional, soloLectura } from "@core/index";
 import type { Episodio, ItemParaRce } from "@core/index";
@@ -89,6 +90,7 @@ export interface ResultadoTraer {
 }
 
 const CLAVE_ULTIMA_LECTURA = "ultimaLectura";
+const CLAVE_LECTURA_HOJAS = "ultimaLecturaHojas";
 const prefijoVersion = (episodioId: string): string => `verEpisodio:${episodioId}`;
 const CLAVE_EPOCA = "epocaDatos";
 const CLAVE_BORRADOS = "borradosAplicados";
@@ -414,19 +416,26 @@ export class Sincronizador {
     const apk = d.apk.map(apkDeNube).filter((x): x is NonNullable<typeof x> => x !== null);
     const versiones = d.episodios.map(versionDeEpisodioNube).filter((x): x is VersionEpisodio => x !== null);
 
-    // Un registro propio (id ya existente) no se pisa: la nube y lo local coinciden por construccion.
-    const nuevos = async <T extends { id: string }>(tabla: { bulkGet(k: string[]): Promise<(T | undefined)[]>; bulkPut(v: T[]): Promise<unknown> }, filas: readonly T[]): Promise<number> => {
-      if (filas.length === 0) return 0;
-      const existentes = await tabla.bulkGet(filas.map((f) => f.id));
-      const faltan = filas.filter((_, i) => existentes[i] === undefined);
-      if (faltan.length > 0) await tabla.bulkPut(faltan);
-      return faltan.length;
-    };
+    const nC = await this.agregarNuevos(this.db.controles, controles);
+    const nE = await this.agregarNuevos(this.db.eventos, eventos);
+    const nA = await this.agregarNuevos(this.db.apk, apk);
 
-    const nC = await nuevos(this.db.controles, controles);
-    const nE = await nuevos(this.db.eventos, eventos);
-    const nA = await nuevos(this.db.apk, apk);
+    const nEp = await this.aplicarVersiones(versiones);
 
+    if (d.servidorEn) await guardarMeta(this.db, CLAVE_ULTIMA_LECTURA, Date.parse(d.servidorEn) || this.ahora());
+    return { controles: nC, eventos: nE, apk: nA, episodios: nEp, error: null };
+  }
+
+  /** Un registro propio (id ya existente) no se pisa: la nube y lo local coinciden por construccion. */
+  private async agregarNuevos<T extends { id: string }>(tabla: { bulkGet(k: string[]): Promise<(T | undefined)[]>; bulkPut(v: T[]): Promise<unknown> }, filas: readonly T[]): Promise<number> {
+    if (filas.length === 0) return 0;
+    const existentes = await tabla.bulkGet(filas.map((f) => f.id));
+    const faltan = filas.filter((_, i) => existentes[i] === undefined);
+    if (faltan.length > 0) await tabla.bulkPut(faltan);
+    return faltan.length;
+  }
+
+  private async aplicarVersiones(versiones: readonly VersionEpisodio[]): Promise<number> {
     // Episodios: solo se aplica una version remota si es mas nueva que la local.
     let nEp = 0;
     const marcaDe = new Map(versiones.map((v) => [v.episodio.id, v.registradoEn] as const));
@@ -447,9 +456,32 @@ export class Sincronizador {
         nEp += 1;
       }
     }
+    return nEp;
+  }
 
-    if (d.servidorEn) await guardarMeta(this.db, CLAVE_ULTIMA_LECTURA, Date.parse(d.servidorEn) || this.ahora());
-    return { controles: nC, eventos: nE, apk: nA, episodios: nEp, error: null };
+  /**
+   * Lo que llevan las hojas APK, con el permiso propio de este PC y sin que nadie haya entrado. No mueve el cursor de la
+   * lectura de siempre: lo demás (controles, borrados, estadías unidas) llega cuando alguien entra. Tras una limpieza total del
+   * servidor espera eso mismo. Devuelve el error, o null.
+   */
+  async traerParaHojas(): Promise<string | null> {
+    const p = await leerPermisoPc(this.db, this.api.destino());
+    if (!p) return null;
+    const ultima = await leerMeta<number>(this.db, CLAVE_LECTURA_HOJAS);
+    const r = await this.api.respaldoLeer(p.permiso, ultima === undefined ? null : new Date(ultima - VENTANA_LECTURA_MS).toISOString());
+    if (!r.ok) {
+      if (r.error === "PERMISO_INVALIDO" && (await leerPermisoPc(this.db, p.url))?.permiso === p.permiso) {
+        await borrarMeta(this.db, CLAVE_PERMISO_PC);
+        await guardarMeta(this.db, CLAVE_PERMISO_PC_CAIDO, true);
+      }
+      return r.error;
+    }
+    const d = r.datos;
+    if ((d.epoca ?? "") !== ((await leerMeta<string>(this.db, CLAVE_EPOCA)) ?? "")) return "FALTA_ENTRAR";
+    await this.agregarNuevos(this.db.apk, d.apk.map(apkDeNube).filter((x): x is NonNullable<typeof x> => x !== null));
+    await this.aplicarVersiones(d.episodios.map(versionDeEpisodioNube).filter((x): x is VersionEpisodio => x !== null));
+    if (d.servidorEn) await guardarMeta(this.db, CLAVE_LECTURA_HOJAS, Date.parse(d.servidorEn) || this.ahora());
+    return null;
   }
 
   /**
@@ -460,7 +492,7 @@ export class Sincronizador {
     await Promise.all([this.db.episodios.clear(), this.db.controles.clear(), this.db.eventos.clear(), this.db.apk.clear(), this.db.identidades.clear()]);
     const viejas = (await this.db.cola.toArray()).filter((e) => e.creadoEn <= limpiezaMs).map((e) => e.id!);
     if (viejas.length) await this.db.cola.bulkDelete(viejas);
-    const marcas = (await this.db.meta.toArray()).filter((m) => m.clave.startsWith("verEpisodio:") || m.clave === CLAVE_ULTIMA_LECTURA || m.clave === CLAVE_BORRADOS);
+    const marcas = (await this.db.meta.toArray()).filter((m) => m.clave.startsWith("verEpisodio:") || m.clave === CLAVE_ULTIMA_LECTURA || m.clave === CLAVE_LECTURA_HOJAS || m.clave === CLAVE_BORRADOS);
     await this.db.meta.bulkDelete(marcas.map((m) => m.clave));
   }
 

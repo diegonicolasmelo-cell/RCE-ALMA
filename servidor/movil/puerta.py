@@ -9,7 +9,7 @@ from rce.api import solo_lectura
 from rce.logica import autoria, indivisible, js
 from rce.logica.candado import Ocupado
 
-from . import accesos, acciones, auditoria_admin, avisos, codigo, dotacion, huella, ingreso, llaves, pases, pautas, registros
+from . import accesos, acciones, auditoria_admin, avisos, codigo, dotacion, huella, ingreso, llaves, pases, pautas, pc_respaldo, registros
 
 # Diferencias deliberadas con svc_movil.gs / webapp.gs (se copian a servidor/LEEME.md).
 DIFERENCIAS = (
@@ -154,17 +154,26 @@ DIFERENCIAS = (
     "control anterior al ingreso), y una corrección si no deja "
     "su evento antes del ingreso. Apagado es como en Diego: con `pid` no hay límite (su decisión del 8-dic, para "
     "el ingreso escrito tarde en el PC).",
+    "Con MOVIL_PC_RESPALDO=1 (apagado por defecto; exige la sesión) el PC de las hojas APK puede tener un permiso "
+    "propio que no vence con el turno: lo da y lo quita Coordinación o un administrador (`respaldoAutorizar` pide "
+    "además su clave, `respaldoListar`, `respaldoQuitar`). Sin sesión y con él, `respaldoLeer` entrega solo los "
+    "episodios con APK firmada y sus APK, y `respaldoRun` el RUT de esos pacientes en cama o egresados hace a lo más "
+    "MOVIL_RESPALDO_DIAS_EGRESO días, con su fila en el registro de accesos a nombre del PC. No depende de "
+    "KAPTUS_RUT_CELULAR. No sirve para nada más ni escribe datos clínicos. Sin el ajuste responden "
+    "ACCION_DESCONOCIDA. Diego no lo tiene.",
 )
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")
 
 _IDENTIDAD = ("guardarReferencia", "purgarReferencia", "leerReferencia")
-_SIN_SESION = ("login", "definirPin", "pedirCodigo", "definirConCodigo", "opcionesIngresoHuella", "ingresarHuella")
+_SIN_SESION = ("login", "definirPin", "pedirCodigo", "definirConCodigo", "opcionesIngresoHuella", "ingresarHuella",
+               "respaldoLeer", "respaldoRun")   # las dos últimas, con el permiso del PC (`pc_respaldo`)
 # Acciones que Diego no tiene: solo existen con la sesión exigida.
 _SOLO_CON_SESION_EXIGIDA = ("leer", "dotacion", "leerReferencia", "cerrarSesion")
 _SOLO_CON_CODIGO = ("pedirCodigo", "definirConCodigo")
 _SOLO_CON_HUELLA = ("opcionesRegistroHuella", "registrarHuella", "opcionesIngresoHuella", "ingresarHuella",
                     "listarHuellas", "quitarHuella")
+_SOLO_CON_RESPALDO = ("respaldoAutorizar", "respaldoListar", "respaldoQuitar", "respaldoLeer", "respaldoRun")
 # Toda otra acción que no sea lectura corre en una transacción con su línea de bitácora (`rce.logica.indivisible`).
 # `sincronizar` arma las suyas: lo del celular se guarda aunque el RCE no responda. `errorCelular` solo escribe su línea: no
 # espera el candado de las escrituras clínicas.
@@ -203,6 +212,11 @@ def _acciones() -> dict:
         "ingresarHuella": huella.ingresar,
         "listarHuellas": huella.listar,
         "quitarHuella": huella.quitar,
+        "respaldoAutorizar": pc_respaldo.autorizar,
+        "respaldoListar": pc_respaldo.listar,
+        "respaldoQuitar": pc_respaldo.quitar,
+        "respaldoLeer": pc_respaldo.leer,
+        "respaldoRun": pc_respaldo.runs,
         "entradaHuella": avisos.entrada_huella,
         "errorCelular": avisos.error_celular,
         "registrarEstacion": lambda c, a, o: dict(REGISTRO_CERRADO),
@@ -274,7 +288,8 @@ def procesar_post(cuerpo, ahora: datetime, origen: str = "") -> dict:
     hacer = _acciones().get(accion) if isinstance(accion, str) else None
     if (hacer is None or (accion in _SOLO_CON_SESION_EXIGIDA and not ingreso.sesion_exigida())
             or (accion in _SOLO_CON_CODIGO and not codigo.activo())
-            or (accion in _SOLO_CON_HUELLA and not huella.activo())):
+            or (accion in _SOLO_CON_HUELLA and not huella.activo())
+            or (accion in _SOLO_CON_RESPALDO and not pc_respaldo.activo())):
         return {"ok": False, "error": "ACCION_DESCONOCIDA"}
     cortada = solo_lectura.corta_movil(accion)   # interruptor de solo lectura (bloque 4a; diseño 7.1, paso 2)
     if cortada:

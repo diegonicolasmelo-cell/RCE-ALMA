@@ -62,6 +62,8 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `MOVIL_CONTROLES_DESDE_INGRESO` | `1` = controles y eventos del celular con `pid`, solo desde el turno de ingreso (diferencia 45); apagado por defecto; exige el acuerdo de Manuel y Diego |
 | `MOVIL_HUELLA` | `1` = entrar con huella o Face ID verificados por el servidor; apagado por defecto; exige `MOVIL_HUELLA_ORIGEN` y la librería `fido2` (si falta una, no arranca) y, sin `MOVIL_SIN_LLAVE`, queda inactivo |
 | `MOVIL_HUELLA_ORIGEN` | la dirección exacta de la app, `https://` y sin ruta (`/app/` no va); `http://localhost` solo con `DEBUG` |
+| `MOVIL_PC_RESPALDO` | `1` = el PC que guarda las hojas APK puede tener un permiso propio que no vence con el turno (diferencia 46); apagado por defecto; sin la sesión exigida queda inactivo |
+| `MOVIL_RESPALDO_DIAS_EGRESO` | hasta cuántos días después del egreso ese PC puede pedir el RUT para terminar la hoja; 30 por defecto |
 
 ## Cuentas de coordinación (etapa 2, Tarea 4)
 Administrar se hace solo en `/coordinacion/` (diferencia 8), con una cuenta de Django que tenga el permiso
@@ -560,7 +562,7 @@ cd servidor
 
 ### Variables nuevas
 Solo los nombres (los valores los carga quien despliega; ver la tabla de variables y `.env.example`):
-`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`, `MOVIL_SIN_LLAVE`, `MOVIL_CODIGO_CORREO`, `MOVIL_SMTP_*`, `MOVIL_CORREO_REMITENTE`, `MOVIL_HUELLA`, `MOVIL_HUELLA_ORIGEN`, `MOVIL_CONTROLES_DESDE_INGRESO`. Usa además las que ya
+`MOVIL_LLAVE_HASH`, `MOVIL_LLAVE_ESTACION_HASH`, `MOVIL_PIMIENTA`, `MOVIL_EXIGIR_SESION`, `MOVIL_PRIMER_PIN`, `MOVIL_SIN_LLAVE`, `MOVIL_CODIGO_CORREO`, `MOVIL_SMTP_*`, `MOVIL_CORREO_REMITENTE`, `MOVIL_HUELLA`, `MOVIL_HUELLA_ORIGEN`, `MOVIL_PC_RESPALDO`, `MOVIL_RESPALDO_DIAS_EGRESO`, `MOVIL_CONTROLES_DESDE_INGRESO`. Usa además las que ya
 existían: `DATABASE_RCE_URL`, `KAPTUS_ORIGENES`, `KAPTUS_IP_CABECERA`. `RCE_KINE_DIR` es solo del oráculo.
 
 ### Registro de accesos (diseño 6.3)
@@ -807,6 +809,13 @@ de `paridad/movil/diferencias.json` citan estos números.
     controles y los demás eventos del celular con `pid` entran solo desde el turno de ingreso: antes, ANTES_DEL_INGRESO, y
     esperan como en la 44. Una anulación pasa siempre (pero no hace entrar un control anterior al ingreso), y una corrección si no deja su evento antes del ingreso. Apagado es
     como en Diego: con `pid` no hay límite (su decisión del 8-dic, para el ingreso escrito tarde en el PC).
+46. Con MOVIL_PC_RESPALDO=1 (apagado por defecto; exige la sesión) el PC de las hojas APK puede tener un permiso
+    propio que no vence con el turno: lo da y lo quita Coordinación o un administrador (`respaldoAutorizar` pide
+    además su clave, `respaldoListar`, `respaldoQuitar`). Sin sesión y con él, `respaldoLeer` entrega solo los
+    episodios con APK firmada y sus APK, y `respaldoRun` el RUT de esos pacientes en cama o egresados hace a lo más
+    MOVIL_RESPALDO_DIAS_EGRESO días, con su fila en el registro de accesos a nombre del PC. No depende de
+    KAPTUS_RUT_CELULAR. No sirve para nada más ni escribe datos clínicos. Sin el ajuste responden ACCION_DESCONOCIDA.
+    Diego no lo tiene.
 
 Diferencias que quedan con la versión final de RCE-KINE (7.32, 14-dic-2026), además de lo que ya difería: la evolución que
 corrige la hora de ingreso y deja afuera mediciones propias se rechaza (allá se guarda); una hora de ingreso vale hasta 10
@@ -2638,7 +2647,7 @@ e2e `estacion-con-sesion.cjs`). Contra Django pide correo y contraseña con el m
 - Sin sesión no muestra nada de la estación ni recibe ni sube. Al entrar corre un ciclo enseguida y sin esperar reintentos:
   llegan episodios, controles, eventos, APK, borrados, estadías unidas y dotación, sube la cola y se pone al día el respaldo.
 - **La sesión vence a las 09:00 y a las 21:00, y desde ahí el PC no recibe APK nuevas hasta que alguien entre.** El respaldo
-  depende de que una persona entre en ese PC en cada turno. El ingreso aparece encima y la estación no queda a la vista. Si
+  depende de que una persona entre en ese PC en cada turno, salvo que tenga el permiso propio (abajo). El ingreso aparece encima y la estación no queda a la vista. Si
   vuelve la misma persona, sigue lo que tenía abierto; si entra otra, la estación parte de nuevo (lo abierto puede mostrar el RUN
   de las hojas). La cola se conserva siempre. Sin señal no se expulsa a nadie.
 - «Cerrar sesión o cambiar de persona», arriba: la sesión se borra del PC, de sus otras pestañas y del servidor. Lo que firmó otra
@@ -2656,14 +2665,18 @@ e2e `estacion-con-sesion.cjs`). Contra Django pide correo y contraseña con el m
 - **El PC abierto en la dirección de Apps Script (`script.google.com/…/exec#estacion`) no lee `servidor.json`:** sigue con Google
   después del corte. Hay que cambiarlo a `…/app/#estacion` (`despliegue/GUION.md`, «El PC de estación el día del corte»).
 
-**Hallazgo aparte, sin tocar (viene de antes): el respaldo APK no alcanza a los pacientes nuevos.** La hoja solo se escribe si el
-episodio tiene su identidad cifrada (`MOVIL_REFERENCIA`), y hoy ninguna pantalla de la app la crea: `cifrarIdentidad`
-(`src/core/referencias.ts`) no se llama desde ninguna parte, desde que el nombre y el RUT van directo al RCE. Solo se respaldan
-los episodios que ya la tenían. Hay que decidir de dónde sale el RUN de la hoja, o si el respaldo se retira.
-
-**Hallazgo aparte, sin tocar (viene de antes, también con el Apps Script):** `src/datos/sync.ts` busca el episodio de un alta por
-`registroId` (`<id>#<versión>`) y no lo encuentra, así que el `EGRESO` de la cola nunca sale hacia el RCE; solo va el aviso directo
-`egresoRce`. Si se arregla, ese ítem tiene que llevar `autor`, o con la sesión exigida se rechaza el lote.
+**El permiso propio del PC de respaldo** (`MOVIL_PC_RESPALDO`, diferencia 46; `movil/pc_respaldo.py`, `src/estacion/PanelPermisoPc.tsx`).
+Resuelve dos cosas: que las hojas no dependan de que alguien entre en cada turno, y que la de quien ya egresó se complete con su
+RUN sin escribirlo a mano.
+- Lo da Coordinación o un administrador desde ese PC, con su sesión y su clave («Permiso del PC de respaldo»), y lo quita desde
+  cualquiera. A lo más 3 a la vez. Se apaga solo a los 30 días sin uso. En el servidor queda la huella del token; en el PC, el token.
+- Sin nadie adentro la estación corre debajo del ingreso, sin mostrarse. Cada 5 minutos baja las fichas y las APK de quienes tienen
+  una firmada, y nada más. Lo que firma el propio PC (`apkArchivada`) espera en la cola a que alguien entre.
+- El RUT se busca por el episodio del RCE (`PATIENT_ID`), nunca por la cama. Sale si el paciente está en cama o egresó hace a lo más
+  `MOVIL_RESPALDO_DIAS_EGRESO` días, y cada entrega queda en el registro de accesos como `pc-respaldo:<nombre>`. Con dos RUT distintos para el
+  mismo episodio, o uno que no identifica, la hoja sigue «FALTA RUN».
+- **Riesgo que queda:** quien copie el token de ese PC puede leer, hasta que se quite, las APK y el RUT de esos mismos pacientes.
+  Es lo mismo que ya está en la carpeta de hojas del PC. Si el PC se pierde: quitar el permiso.
 
 ### `OCUPADO_REINTENTAR` (7.1, paso 2): comprobado
 `src/datos/sync.ts` no descarta el registro: cualquier error que no sea `SOLO_LECTURA`, `SOLO_MEDICO` o

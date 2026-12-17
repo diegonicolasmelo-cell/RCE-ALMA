@@ -118,6 +118,14 @@ export const sesionValida = (s: unknown): s is SesionServidor =>
 
 export type Resultado<T> = ({ readonly ok: true } & T) | { readonly ok: false; readonly error: string };
 
+export interface PcDeRespaldo {
+  readonly id: number;
+  readonly nombre: string;
+  readonly dadoPor: string;
+  readonly creado: string;
+  readonly ultimoUso: string;
+}
+
 export interface ClienteApi {
   /** Si no hay servidor (modo demostracion), los datos viven solo en el dispositivo. */
   readonly local: boolean;
@@ -165,6 +173,16 @@ export interface ClienteApi {
   huellasListar(): Promise<Resultado<HuellasDelServidor>>;
   /** Cierra ademas las otras sesiones de la persona y cambia su pase. */
   huellaQuitar(id: number): Promise<Resultado<{ llaves: readonly LlaveHuella[]; pase?: string; paseVence?: string }>>;
+  /**
+   * El permiso propio del PC de las hojas APK (MOVIL_PC_RESPALDO de Django; ver `permisoPc.ts`). Darlo, verlo y quitarlo: la
+   * sesión de Coordinación. Las dos lecturas van sin sesión. Apagado, o sin Django: ACCION_DESCONOCIDA.
+   */
+  respaldoAutorizar(pin: string, nombre: string): Promise<Resultado<{ permiso: string; id: number; nombre: string }>>;
+  respaldoListar(): Promise<Resultado<{ equipos: readonly PcDeRespaldo[] }>>;
+  respaldoQuitar(id: number): Promise<Resultado<{ equipos: readonly PcDeRespaldo[] }>>;
+  respaldoLeer(permiso: string, desde: string | null): Promise<Resultado<{ datos: Pick<DatosNube, "episodios" | "apk" | "servidorEn" | "epoca"> }>>;
+  /** El RUT de los pacientes con hoja, en cama o egresados hace poco. Cada entrega queda anotada en el servidor. */
+  respaldoRun(permiso: string, episodios: readonly string[]): Promise<Resultado<{ runs: ReadonlyMap<string, string> }>>;
   /** La dotacion de la hoja «usuarios» (correo, nombre, turno, rol), sin claves. */
   leerDotacion(): Promise<Resultado<{ dotacion: readonly unknown[] }>>;
   sincronizar(lote: LoteSync): Promise<RespuestaSync>;
@@ -232,7 +250,7 @@ export const FALTA_ENLACE = "FALTA_ENLACE";
 /** `servidor.json` cambio de servidor mientras se respondia: ese ingreso era del anterior y no vale aqui. */
 export const SERVIDOR_CAMBIO = "SERVIDOR_CAMBIO";
 /** Van sin la sesion: son para entrar. */
-const SIN_SESION: readonly unknown[] = ["login", "definirPin", "pedirCodigo", "definirConCodigo", "opcionesIngresoHuella", "ingresarHuella"];
+const SIN_SESION: readonly unknown[] = ["login", "definirPin", "pedirCodigo", "definirConCodigo", "opcionesIngresoHuella", "ingresarHuella", "respaldoLeer", "respaldoRun"];
 const rechazaLlave = (r: Obj): boolean => r["error"] === "PUERTA_CERRADA" || r["error"] === "TOKEN_INVALIDO";
 
 /**
@@ -457,6 +475,9 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     if (estado.sesion) cambiar({ emite: estado.emite, sesion: null });
     return { ok: true, correo: quien, ...extra };
   };
+  const equiposDe = (r: Obj): readonly PcDeRespaldo[] =>
+    (Array.isArray(r["equipos"]) ? (r["equipos"] as Obj[]) : []).filter((e) => typeof e["id"] === "number")
+      .map((e) => ({ id: e["id"] as number, nombre: String(e["nombre"] ?? ""), dadoPor: String(e["dadoPor"] ?? ""), creado: String(e["creado"] ?? ""), ultimoUso: String(e["ultimoUso"] ?? "") }));
   const pedidoHuella = (r: Obj): Resultado<PedidoHuella> =>
     r["ok"] !== true ? { ok: false, error: errorDe(r) }
     : typeof r["flujo"] === "string" && typeof r["opciones"] === "object" && r["opciones"] !== null
@@ -538,6 +559,29 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     async huellaQuitar(id) {
       const r = await aDjango({ accion: "quitarHuella", id });
       return r["ok"] === true ? { ok: true, llaves: llavesDe(r["llaves"]), ...paseDe(r) } : { ok: false, error: errorDe(r) };
+    },
+
+    async respaldoAutorizar(pin, nombre) {
+      const r = await aDjango({ accion: "respaldoAutorizar", pin, nombre });
+      return r["ok"] === true && typeof r["permiso"] === "string" ? { ok: true, permiso: r["permiso"], id: Number(r["id"]), nombre: String(r["nombre"] ?? nombre) } : { ok: false, error: errorDe(r) };
+    },
+    async respaldoListar() {
+      const r = await aDjango({ accion: "respaldoListar" });
+      return r["ok"] === true ? { ok: true, equipos: equiposDe(r) } : { ok: false, error: errorDe(r) };
+    },
+    async respaldoQuitar(id) {
+      const r = await aDjango({ accion: "respaldoQuitar", id });
+      return r["ok"] === true ? { ok: true, equipos: equiposDe(r) } : { ok: false, error: errorDe(r) };
+    },
+    async respaldoLeer(permiso, desde) {
+      const r = await aDjango({ accion: "respaldoLeer", permiso, ...(desde ? { desde } : {}) });
+      if (r["ok"] !== true || !Array.isArray(r["episodios"]) || !Array.isArray(r["apk"])) return { ok: false, error: errorDe(r) };
+      return { ok: true, datos: { episodios: r["episodios"], apk: r["apk"], servidorEn: String(r["servidorEn"] ?? ""), epoca: typeof r["epoca"] === "string" ? r["epoca"] : "" } };
+    },
+    async respaldoRun(permiso, episodios) {
+      const r = await aDjango({ accion: "respaldoRun", permiso, episodios });
+      if (r["ok"] !== true || !Array.isArray(r["runs"])) return { ok: false, error: errorDe(r) };
+      return { ok: true, runs: new Map((r["runs"] as Obj[]).filter((x) => typeof x["episodioId"] === "string" && typeof x["rut"] === "string").map((x) => [x["episodioId"] as string, x["rut"] as string])) };
     },
 
     async leerDotacion() {
@@ -793,6 +837,11 @@ export function crearApiLocal(): ClienteApi {
     huellaOpcionesIngreso: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
     huellaIngresar: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
     huellasListar: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
+    respaldoAutorizar: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
+    respaldoListar: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
+    respaldoQuitar: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
+    respaldoLeer: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
+    respaldoRun: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
     huellaQuitar: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
     async definirConCodigo() {
       return { ok: false, error: "ACCION_DESCONOCIDA" };

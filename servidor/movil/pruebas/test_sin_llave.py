@@ -24,7 +24,8 @@ NADIE = "nadie@inventado.test"
 DE_ESTACION = ("guardarReferencia", "purgarReferencia", "leerReferencia")
 SIN_SESION = ("login", "definirPin", "pedirCodigo", "definirConCodigo", "opcionesIngresoHuella", "ingresarHuella")
 CERRADAS = ("registrarLlaves",)   # responde REGISTRO_CERRADO siempre, con o sin llave
-CON_SESION = [a for a in puerta.ACCIONES if a not in DE_ESTACION + SIN_SESION + CERRADAS]
+CON_PERMISO = ("respaldoLeer", "respaldoRun")   # las del PC de respaldo: sin sesión, con su permiso
+CON_SESION = [a for a in puerta.ACCIONES if a not in DE_ESTACION + SIN_SESION + CERRADAS + CON_PERMISO]
 
 
 @pytest.fixture
@@ -110,10 +111,24 @@ def _foto():
 def test_toda_accion_sin_sesion_se_rechaza_sin_escribir(pedir, dotacion, sin_llave, settings, accion, token):
     """Recorre puerta.ACCIONES: una acción nueva entra sola a esta prueba."""
     settings.MOVIL_HUELLA, settings.MOVIL_HUELLA_ORIGEN = True, "https://kaptus.inventado.test"   # si no, no existen
+    settings.MOVIL_PC_RESPALDO = True
     antes = _foto()
     cuerpo = {"accion": accion, "correo": KINE, "camas": [1], "controles": [{"id": "c1", "rutAutor": KINE}]}
     assert pedir(cuerpo, token=token) == SESION
     assert pedir({**cuerpo, "sesion": "f" * 64}, token=token) == SESION
+    assert _foto() == antes
+
+
+@con_bases
+@pytest.mark.parametrize("token", [None, LLAVE_APP])
+@pytest.mark.parametrize("accion", CON_PERMISO)
+def test_las_del_pc_de_respaldo_sin_su_permiso_se_rechazan_sin_escribir(pedir, dotacion, sin_llave, settings, accion, token):
+    """Van sin sesión, pero con el permiso del PC (movil/pc_respaldo.py)."""
+    settings.MOVIL_PC_RESPALDO = True
+    antes = _foto()
+    for extra in ({}, {"permiso": "f" * 64}, {"sesion": "f" * 64}):
+        assert pedir({"accion": accion, "correo": KINE, "episodios": ["ep-1"], **extra}, token=token) == {
+            "ok": False, "error": "PERMISO_INVALIDO"}
     assert _foto() == antes
 
 

@@ -1,13 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cerrarSesionServidor } from "../app/cerrarSesion";
 import { useServicios } from "../app/contexto";
+import { useConsulta } from "../app/hooks";
 import { useApp } from "../app/store";
 import { Login } from "../celular/Login";
-import { borrarMeta } from "../datos/db";
+import { borrarMeta, leerMeta } from "../datos/db";
 import { useConexionServidor } from "../datos/conexionServidor";
+import { CLAVE_PERMISO_PC_CAIDO, leerPermisoPc } from "../datos/permisoPc";
 import { CLAVE_ERROR_SYNC } from "../datos/sync";
+import { avisoPuerta } from "./avisoPuerta";
 import { Estacion } from "./Estacion";
 import { useIdentidadesEnMemoria } from "./identidades";
+
+/** Con el permiso propio del PC, cada cuánto baja lo de las hojas sin nadie adentro. */
+const HOJAS_CADA_MS = 5 * 60_000;
 
 /**
  * El PC de estación y su ingreso.
@@ -18,15 +24,19 @@ import { useIdentidadesEnMemoria } from "./identidades";
  * mostrarse: nadie ve datos y, si vuelve la misma persona, lo que tenía abierto sigue ahí. Si entra otra, parte de nuevo:
  * lo abierto puede mostrar el RUN de las hojas o dejar a un clic vaciar la carpeta. Sin señal no se expulsa a nadie: `correoSesion`
  * solo cambia si lo dice el servidor.
+ *
+ * El PC con permiso propio para las hojas APK (`permisoPc.ts`) las sigue guardando sin nadie adentro: la estación corre debajo
+ * del ingreso, sin mostrarse.
  */
 export function PuertaEstacion() {
   const servicios = useServicios();
-  const { db, sync } = servicios;
+  const { api, db, sync } = servicios;
   const sesion = useApp((s) => s.sesion);
   const setSesion = useApp((s) => s.setSesion);
   const django = useConexionServidor((c) => c.django);
   const correoSesion = useConexionServidor((c) => c.correoSesion);
   const abierta = !django || (sesion !== null && correoSesion === sesion.rut.toLowerCase());
+  const conPermiso = useConsulta(async () => (await leerPermisoPc(db, api.destino())) !== null, [db, api, django], false) && django;
   /**
    * `montada`: la estación ya se mostró y nadie salió; se conserva debajo del ingreso. `dueno`: de quién es lo abierto
    * (null: se abrió sin ingreso, con el Apps Script). Se decide antes de dibujar, para que otra persona no lo vea.
@@ -50,6 +60,23 @@ export function PuertaEstacion() {
     void borrarMeta(db, CLAVE_ERROR_SYNC).then(() => sync.ciclo({ forzar: true })).catch(() => undefined);
   }, [abierta, django, db, sync]);
 
+  /** Lo último que pasó al traer lo de las hojas: no se dice que el PC guarda si hace rato que no puede. */
+  const [lectura, setLectura] = useState<{ readonly bien: number | null; readonly error: string | null }>({ bien: null, error: null });
+  const [problemaHojas, setProblemaHojas] = useState<string | null | undefined>(undefined);
+  const traerHojas = useCallback(() => void sync.traerParaHojas().catch(() => "ERROR").then((error) => setLectura((l) => (error ? { ...l, error } : { bien: Date.now(), error: null }))), [sync]);
+  const solo = conPermiso && !abierta;
+  useEffect(() => {
+    if (!solo) return;
+    traerHojas();
+    const t = setInterval(traerHojas, HOJAS_CADA_MS);
+    return () => clearInterval(t);
+  }, [solo, traerHojas]);
+
+  /** El servidor rechazó el permiso: se dice aquí, porque desde entonces nadie guarda las hojas con la pantalla cerrada. */
+  const caido = useConsulta(async () => (await leerMeta<boolean>(db, CLAVE_PERMISO_PC_CAIDO)) === true, [db], false);
+  const aviso = solo ? avisoPuerta(lectura, problemaHojas)
+    : caido && django && !abierta ? { mal: true, texto: "Este PC ya NO guarda solo las hojas APK: su permiso se quitó o venció. Tiene que entrar alguien." } : null;
+
   /** PC compartido: se va la sesión de esta persona (también la del servidor). La cola y la configuración quedan. */
   const salir = (): void => {
     if (sesion) void cerrarSesionServidor(servicios, sesion.rut);
@@ -58,13 +85,14 @@ export function PuertaEstacion() {
 
   return (
     <>
-      {(abierta || montada) && (
+      {(abierta || montada || conPermiso) && (
         <div key={vez} style={{ display: abierta ? "contents" : "none" }}>
-          <Estacion {...(django && sesion ? { quien: sesion.nombre, onSalir: salir } : {})} />
+          <Estacion alCambiarHojas={setProblemaHojas} {...(django && sesion ? { quien: sesion.nombre, onSalir: salir } : {})} />
         </div>
       )}
       {!abierta && (
         <div className="acceso-encima" role="dialog" aria-modal="true" aria-label={montada && sesion ? "Vuelve a entrar" : "Acceso al PC de estación"}>
+          {aviso && <p className={aviso.mal ? "small" : "small muted"} role="status" style={{ textAlign: "center", ...(aviso.mal ? { color: "var(--crit-ink)", fontWeight: 600 } : {}) }}>{aviso.texto}</p>}
           <Login pc renovar={montada && sesion ? sesion.rut : null} />
         </div>
       )}

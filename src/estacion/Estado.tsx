@@ -4,6 +4,7 @@ import { useApp } from "../app/store";
 import { leerMeta } from "../datos/db";
 import { useConexionServidor } from "../datos/conexionServidor";
 import { CLAVE_CONEXION, CLAVE_SESION_SERVIDOR, CLAVE_TOKEN_ESTACION, CLAVE_TOKEN_ESTACION_DJANGO } from "../datos/servicios";
+import { CLAVE_PERMISO_PC, CLAVE_PERMISO_PC_CAIDO } from "../datos/permisoPc";
 import { CLAVE_ERROR_SYNC, textoErrorSync } from "../datos/sync";
 import type { ErrorSync } from "../datos/sync";
 import { Aviso, Pildora } from "../celular/componentes";
@@ -11,6 +12,7 @@ import type { DatosUnidad } from "./datos";
 import { useIdentidadesEnMemoria } from "./identidades";
 import { PanelClave } from "./PanelClave";
 import { PanelLlave } from "./PanelLlave";
+import { PanelPermisoPc } from "./PanelPermisoPc";
 import { PanelRespaldo } from "./PanelRespaldo";
 import { archivoLocalSoportado } from "./archivoLocal";
 import type { EstadoHojas } from "./apkDocumento";
@@ -50,7 +52,7 @@ export function Estado({ datos, hojas }: { datos: DatosUnidad; hojas: EstadoHoja
   };
 
   const olvidar = async (): Promise<void> => {
-    await db.meta.bulkDelete([CLAVE_CONEXION, CLAVE_TOKEN_ESTACION, CLAVE_TOKEN_ESTACION_DJANGO, CLAVE_SESION_SERVIDOR, "sesion", "claveUnidad"]);
+    await db.meta.bulkDelete([CLAVE_CONEXION, CLAVE_TOKEN_ESTACION, CLAVE_TOKEN_ESTACION_DJANGO, CLAVE_SESION_SERVIDOR, CLAVE_PERMISO_PC, CLAVE_PERMISO_PC_CAIDO, "sesion", "claveUnidad"]);
     await db.identidades.clear();
     useIdentidadesEnMemoria.getState().vaciar();
     window.location.reload();
@@ -116,6 +118,8 @@ export function Estado({ datos, hojas }: { datos: DatosUnidad; hojas: EstadoHoja
           Se elige en el PC que queda siempre encendido. Mientras la estación esté abierta ahí, cada firma de APK actualiza el archivo del paciente en esa carpeta. El RUN lo toma del RCE mientras el paciente está en cama; si no lo tiene, la hoja queda rotulada «FALTA RUN» y no cuenta como guardada hasta completarse. Es la ÚNICA copia: ya no hay copia en la nube. Si el PC estuvo cerrado, se pone al día al abrir. Si el navegador se reinicia, puede pedir confirmar el permiso con un clic. La carpeta contiene RUN: debe estar en un disco protegido; para sacar las hojas del PC usa el respaldo cifrado de abajo.
         </p>
       </div>
+
+      {django && <PanelPermisoPc />}
 
       <PanelLlave />
 

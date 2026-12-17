@@ -23,6 +23,8 @@ export interface EstadoHojas extends Omit<ResultadoBarrido, "sinRehacer"> {
   readonly deRespaldo: boolean;
   /** Pacientes con firmas cuya hoja completa no está anotada en este PC. */
   readonly faltan: number;
+  /** Cómo terminó la última revisión de la carpeta. */
+  readonly revision: "pendiente" | "bien" | "fallo";
   readonly ocupado: boolean;
   /** El nombre de la carpeta elegida, o null si se canceló. */
   elegir(): Promise<string | null>;
@@ -39,8 +41,8 @@ export interface EstadoHojas extends Omit<ResultadoBarrido, "sinRehacer"> {
   vaciar(resumen: HojasRespaldadas["resumen"]): Promise<ResultadoVaciado | null>;
 }
 
-type Foto = Pick<EstadoHojas, "carpeta" | "permiso" | "deRespaldo" | "faltan"> & ResultadoBarrido;
-const INICIAL: Foto = { carpeta: null, permiso: null, deRespaldo: false, faltan: 0, ...SIN_NOVEDAD };
+type Foto = Pick<EstadoHojas, "carpeta" | "permiso" | "deRespaldo" | "faltan" | "revision"> & ResultadoBarrido;
+const INICIAL: Foto = { carpeta: null, permiso: null, deRespaldo: false, faltan: 0, revision: "pendiente", ...SIN_NOVEDAD };
 
 /**
  * Copia de las hojas APK en la carpeta de ESTE PC (el PC de respaldo). Es el unico archivo: ya no hay copia en la nube.
@@ -76,7 +78,7 @@ export function useArchivoApkLocal(datos: DatosUnidad, identidadesLeidas: boolea
       r = await (accion ?? ((x, o) => hojas.barrer(x, o)))(c, op);
     }
     const { faltan, guardoAntes } = await hojas.porHacer(op);
-    setFoto({ carpeta: c?.name ?? null, permiso, deRespaldo: c !== undefined || guardoAntes, faltan, ...r });
+    setFoto({ carpeta: c?.name ?? null, permiso, deRespaldo: c !== undefined || guardoAntes, faltan, revision: "bien", ...r });
     return r;
   }, [db, hojas]);
 
@@ -88,7 +90,8 @@ export function useArchivoApkLocal(datos: DatosUnidad, identidadesLeidas: boolea
     try {
       do {
         estado.current.otra = false;
-        await pasada().catch(() => undefined);   // la base o la carpeta no respondieron: se reintenta en un minuto
+        // La base o la carpeta no respondieron: se reintenta en un minuto, y mientras tanto no se dice que guarda.
+        await pasada().catch(() => setFoto((f) => ({ ...f, revision: "fallo" })));
       } while (estado.current.otra);
     } finally {
       estado.current.corriendo = false;

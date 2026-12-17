@@ -3,6 +3,7 @@ import { Logo } from "../app/Logo";
 import { useLlaveEstacion, useServicios } from "../app/contexto";
 import { descifrarIdentidad, huellaPersona, soloEpisodios } from "@core/index";
 import { AvisoHojas } from "./AvisoHojas";
+import { problemaDeHojas } from "./avisoPuerta";
 import { useArchivoApkLocal } from "./apkDocumento";
 import { useClaveUnidad } from "./claveUnidad";
 import { useIdentidadesEnMemoria } from "./identidades";
@@ -51,12 +52,14 @@ function useIdentidades(): boolean {
  * la clave de la unidad y el respaldo de las hojas APK en este PC. El tablero, la entrega, la evolución
  * para ALMA, las cifras, el REM y los archivados viven en el RCE; el médico tiene su propia vista.
  */
-export function Estacion({ quien, onSalir }: { /** Contra Django: quién tiene la sesión, y cómo salir. */ readonly quien?: string; readonly onSalir?: () => void } = {}) {
+export function Estacion({ quien, onSalir, alCambiarHojas }: { /** Contra Django: quién tiene la sesión, y cómo salir. */ readonly quien?: string; readonly onSalir?: () => void; /** Lo que impide guardar las hojas en este PC, o null (undefined: aún no se revisa): para avisarlo con la pantalla cerrada. */ readonly alCambiarHojas?: (problema: string | null | undefined) => void } = {}) {
   const { local } = useServicios();
   const datos = useDatosUnidad();
   const identidadesLeidas = useIdentidades();
   const hojas = useArchivoApkLocal(datos, identidadesLeidas);
   usePurgasPendientes(datos.pendientesPurga, datos.apks);
+  const problema = problemaDeHojas(hojas);
+  useEffect(() => alCambiarHojas?.(problema), [alCambiarHojas, problema]);
 
   return (
     <div className="estacion">

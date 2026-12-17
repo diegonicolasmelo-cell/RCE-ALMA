@@ -239,6 +239,9 @@ if MOVIL_HUELLA:
                                    "y sin ruta.")
     if importlib.util.find_spec("fido2") is None:
         raise ImproperlyConfigured("MOVIL_HUELLA exige la librería fido2 (requirements.txt).")
+# Permiso propio del PC que guarda las hojas APK (`movil/pc_respaldo.py`). APAGADO por defecto; sin la sesión exigida queda
+# inactivo.
+MOVIL_PC_RESPALDO = _bool("MOVIL_PC_RESPALDO", False)
 # Bloque 4a (servidor/LEEME.md, «Pantalla del RCE servida por Django»): solo lectura del corte (7.1), `token` de
 # persona en el cuerpo de /rce/api (APAGADO por defecto, revisión del PR #64 M1: vale solo la cookie; las pruebas y
 # la paridad lo encienden en kaptus/settings_pruebas.py) y la copia
@@ -336,6 +339,8 @@ MOVIL_CODIGO_LIMITES_CORREO = ((1, timedelta(seconds=59)),
                                (_tope("MOVIL_CODIGO_TOPE_CORREO_HORA", 3), timedelta(hours=1)),
                                (_tope("MOVIL_CODIGO_TOPE_CORREO_DIA", 6), timedelta(hours=24)))
 MOVIL_CODIGO_LIMITE_TOTAL = (_tope("MOVIL_CODIGO_TOPE_TOTAL_DIA", 1000), timedelta(hours=24))
+# Hasta cuántos días después del egreso el PC de respaldo puede pedir el RUT para terminar la hoja.
+MOVIL_RESPALDO_DIAS_EGRESO = _tope("MOVIL_RESPALDO_DIAS_EGRESO", 30)
 # Límite de peticiones por origen de /movil/exec (revisión M3), con clave propia `mp:o:`. Los teléfonos del hospital
 # salen por la misma IP y sincronizan cada 30 s: 1200 por minuto alcanza para 25 teléfonos con 24 peticiones cada uno.
 MOVIL_LIMITE_PETICIONES_ORIGEN = (1200, timedelta(minutes=1))

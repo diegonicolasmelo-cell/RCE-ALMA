@@ -51,9 +51,9 @@ describe("validarServidorJson", () => {
   it("«django» elige su dirección", () => {
     expect(validarServidorJson(archivo("django"))).toEqual({ ok: true, eleccion: { tipo: "direccion", nombre: "django", url: DJANGO } });
   });
-  it("el servidor.json publicado en public/ es válido y hoy sigue con el enlace (Apps Script)", () => {
+  it("el servidor.json publicado en public/ es válido y apunta a Django (corte del 21-dic-2026)", () => {
     const texto = readFileSync(new URL("../../public/servidor.json", import.meta.url), "utf8");
-    expect(validarServidorJson(texto)).toEqual({ ok: true, eleccion: { tipo: "enlace" } });
+    expect(validarServidorJson(texto)).toEqual({ ok: true, eleccion: { tipo: "direccion", nombre: "django", url: DIRECCION_DJANGO } });
   });
   it("la dirección de Django es la del host propio de Kaptus", () => {
     // Se cambia a propósito, junto con HOST_DJANGO y public/servidor.json (11-dic-2026: kaptus.kaironda.com).

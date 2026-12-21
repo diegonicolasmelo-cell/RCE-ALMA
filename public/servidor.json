@@ -1,6 +1,6 @@
 {
   "formato": "kaptus-servidor/1",
-  "usar": "enlace",
+  "usar": "django",
   "direcciones": {
     "django": "https://kaptus.kaironda.com/movil/exec"
   }

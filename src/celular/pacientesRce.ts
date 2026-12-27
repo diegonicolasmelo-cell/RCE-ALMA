@@ -70,12 +70,13 @@ export function useCargarPacientesRce(): void {
     const camas = CAMAS_UNIDAD.map((c) => camaRce(c)).filter((n): n is number => n !== null);
     const cargar = (): void => {
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      const pedidoEn = new Date();
       void api.leerHistorias(camas).then((r) => {
         if (!vivo || !r.ok) return;
         usePacientesRce.getState().poner(r.pacientes ?? [], r.enlaces ?? null, r.censo);
         if (r.censo) usePacientesRce.getState().ponerResidentes(r.censo);
         // Lo hecho en el RCE (ingresos, altas, cambios de cama y de vía aérea) se refleja aquí (28-nov-2026).
-        if (escribe && r.censo?.length) void aplicarReflejoRce(r.censo, repo, db, new Date()).catch(() => {});
+        if (escribe && r.censo?.length) void aplicarReflejoRce(r.censo, repo, db, new Date(), pedidoEn).catch(() => {});
       }).catch(() => {});
     };
     // Solo con la app a la vista: en segundo plano se pausa y al volver se pide enseguida.

@@ -1,7 +1,7 @@
 import { ArrowLeftRight, ClipboardList, LogOut, Printer, Sheet, Stethoscope, Timer, Zap } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import {
-  DUPLICADO_CERRADO, camaRce,
+  camaRce,
   diaDeEstadia,
   CAMAS_UNIDAD,
   distingueIngreso,
@@ -37,7 +37,8 @@ import { AbrirConRut } from "./AbrirConRut";
 import { MetasChips, MetasEngranaje } from "./MetasCama";
 import { fechaIngreso, htmlListaDelDia, textoViaCama } from "./listaDia";
 import { CompletarRce, PreguntaMismo, esNombreProvisorio } from "./ingresoRce";
-import { useReflejoRce } from "./reflejoRce";
+import { traerDeVuelta, useReflejoRce } from "./reflejoRce";
+import type { ResultadoVuelta } from "./reflejoRce";
 import { borrarMeta } from "../datos/db";
 import { CLAVE_ALTA_NO_ENVIADA, pidRceDe } from "../datos/sync";
 export { textoViaCama };
@@ -56,6 +57,14 @@ interface Fila {
 
 const haceTexto = (min: number): string => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`);
 
+const TEXTO_VUELTA: Readonly<Record<ResultadoVuelta, string>> = {
+  OK: "volvió a la app con sus registros.",
+  SIN_CONEXION: "no se pudo traer de vuelta porque no hay conexión con el servidor. Inténtalo de nuevo.",
+  CAMA_OCUPADA: "la cama ya tiene a otro paciente en la app. Revísala antes de seguir.",
+  YA_ACTIVO: "el paciente ya está activo en la app.",
+  NO_ESTA: "no se pudo traer de vuelta: el alta cambió o la app ya no la encuentra. Espera unos minutos y revisa la cama."
+};
+
 const cuando = (iso: string): string => new Date(iso).toLocaleString("es-CL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 /** Camas como tarjetas: de cada una se va a un control o a una evaluacion puntual. */
@@ -72,6 +81,9 @@ export function ListaCamas() {
   const altasSinRce = useReflejoRce((s) => s.altas);
   const misCamas = useApp((s) => s.misCamas);
   const ahora = useAhora(30_000);
+  const avisar = useApp((s) => s.avisar);
+  /** Vuelta por confirmar: la cama y el paciente del RCE que se tenía a la vista al tocar el botón. */
+  const [vuelta, setVuelta] = useState<{ readonly cama: string; readonly pid: string; readonly nombre: string; readonly enviando: boolean } | null>(null);
   const [ingresando, setIngresando] = useState<string | null>(null);
   /** Paciente al que se le esta cambiando la cama (panel flotante con las camas libres). */
   const [trasladando, setTrasladando] = useState<Episodio | null>(null);
@@ -149,13 +161,26 @@ export function ListaCamas() {
     return suyas.length ? suyas.map((fila, k) => ({ cama, fila, i: k ? -1 : i })) : [{ cama, fila: undefined, i }];
   });
 
-  /** Egreso por error (27-dic-2026): el RCE tiene al paciente en la cama y quien mira lo confirma. Vuelve su episodio, no uno nuevo. */
-  const traerDeVuelta = async (cama: string): Promise<void> => {
-    const pid = censoRce.get(Number(camaRce(cama)))?.pid;
-    if (!pid) return;
-    const suyos = (await db.episodios.toArray()).filter((e) => !e.activo && e.egreso && e.egreso.destino !== DUPLICADO_CERRADO && pidRceDe(e) === pid);
-    const ultimo = suyos.sort((a, b) => a.egreso!.en.localeCompare(b.egreso!.en)).at(-1);
-    if (ultimo) await repo.deshacerAlta(ultimo.id, cama);
+  /** Egreso por error (27-dic-2026): se pregunta antes, con el nombre. Deshace el alta en todos los teléfonos. */
+  const preguntarVuelta = (cama: string): void => {
+    const n = Number(camaRce(cama));
+    const pid = censoRce.get(n)?.pid;
+    if (!pid) return avisar(`${nombreCama(cama)}: ${TEXTO_VUELTA.NO_ESTA}`);
+    setVuelta({ cama, pid, nombre: pacientesRce.get(n)?.nombre ?? "", enviando: false });
+  };
+  const confirmarVuelta = async (): Promise<void> => {
+    if (!vuelta || vuelta.enviando) return;
+    const { cama, pid } = vuelta;
+    setVuelta({ ...vuelta, enviando: true });
+    try {
+      // El censo pudo cambiar mientras se leía la pregunta: vale solo si el RCE sigue teniendo ahí al mismo paciente.
+      const r = usePacientesRce.getState().censo.get(Number(camaRce(cama)))?.pid === pid ? await traerDeVuelta(repo, db, pid, cama) : "NO_ESTA";
+      avisar(`${nombreCama(cama)}: ${TEXTO_VUELTA[r]}`);
+    } catch {
+      avisar(`${nombreCama(cama)}: no se pudo guardar en este celular. Inténtalo de nuevo.`);
+    } finally {
+      setVuelta(null);
+    }
   };
 
   const listaDelDia = (): string => htmlListaDelDia(filas ?? [], (ep) => datosDeLaTarjeta(ep, censoRce, pacientesRce), ahora);
@@ -198,8 +223,15 @@ export function ListaCamas() {
                 {altasSinRce.has(cama) && (
                   <div className="small" role="status">El RCE muestra aquí al paciente dado de alta en Kaptus el {cuando(altasSinRce.get(cama)!)}. Si ya se fue, dalo de alta en el PC. Si sigue en la unidad, tráelo de vuelta: conserva todos sus registros.</div>
                 )}
-                {!lectura && altasSinRce.has(cama) && (
-                  <button type="button" className="btn" aria-label={`Sigue en la unidad · ${nombreCama(cama)}`} onClick={() => void traerDeVuelta(cama)}>Sigue en la unidad: traer de vuelta</button>
+                {!lectura && altasSinRce.has(cama) && vuelta?.cama !== cama && (
+                  <button type="button" className="btn" aria-label={`Sigue en la unidad · ${nombreCama(cama)}`} onClick={() => preguntarVuelta(cama)}>Sigue en la unidad: traer de vuelta</button>
+                )}
+                {!lectura && altasSinRce.has(cama) && vuelta?.cama === cama && (
+                  <div className="stack" role="group" aria-label={`Confirmar vuelta · ${nombreCama(cama)}`} style={{ gap: 8 }}>
+                    <b className="small">¿{vuelta.nombre || "El paciente que muestra el RCE"} sigue en la {nombreCama(cama)}? Se deshace su alta del {cuando(altasSinRce.get(cama)!)} en todos los teléfonos.</b>
+                    <button type="button" className="btn" disabled={vuelta.enviando} onClick={() => void confirmarVuelta()}>{vuelta.enviando ? "Trayendo…" : "Sí, traer de vuelta"}</button>
+                    <button type="button" className="linkbtn" disabled={vuelta.enviando} onClick={() => setVuelta(null)}>Cancelar</button>
+                  </div>
                 )}
                 {!lectura && <button type="button" className="btn primary" aria-label={`Ingresar ${nombreCama(cama)}`} onClick={() => setIngresando(cama)}>Ingresar</button>}
               </article>

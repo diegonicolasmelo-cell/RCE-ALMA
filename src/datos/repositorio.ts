@@ -136,14 +136,19 @@ export class Repositorio {
     });
   }
 
-  /** Deshace un alta reciente: el episodio vuelve a estar activo, sin egreso (la Estacion valida el plazo). `cama`: la que tiene hoy en el RCE. */
-  async deshacerAlta(episodioId: string, cama?: string): Promise<void> {
-    await this.db.transaction("rw", this.tablas(), async () => {
+  /**
+   * Deshace un alta reciente: el episodio vuelve a estar activo, sin egreso (la Estacion valida el plazo).
+   * `cama`: la que tiene hoy en el RCE. `altaEn`: el alta que se quiso deshacer; si mientras tanto llegó otra, no se toca.
+   * Devuelve si se deshizo.
+   */
+  async deshacerAlta(episodioId: string, cama?: string, altaEn?: string): Promise<boolean> {
+    return this.db.transaction("rw", this.tablas(), async () => {
       const ep = await this.db.episodios.get(episodioId);
-      if (!ep || ep.activo) return;
+      if (!ep || ep.activo || (altaEn !== undefined && ep.egreso?.en !== altaEn)) return false;
       await this.sync.altaResuelta(episodioId);   // deshecha: la cola ya no pide su egreso
       const { egreso: _egreso, ...sinEgreso } = ep;
       await this.sync.encolar([await this.poner({ ...sinEgreso, activo: true, ...(cama ? { cama } : {}) })]);
+      return true;
     });
   }
 

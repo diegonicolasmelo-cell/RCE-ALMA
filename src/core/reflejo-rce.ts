@@ -101,7 +101,7 @@ export const camaKaptus = (n: number): string => `UCI-${n2(n)}`;
 
 export function reflejoDelRce(
   censo: readonly CamaCensoRce[], episodios: readonly Episodio[], camaRceDe: (cama: string) => number | null,
-  eventosDe: (episodioId: string) => readonly EventoClinico[] = () => [], ahora: Date = new Date()
+  eventosDe: (episodioId: string) => readonly EventoClinico[] = () => [], pedidoEn: Date = new Date()
 ): AccionReflejo[] {
   const acciones: AccionReflejo[] = [];
   if (!censo.length) return acciones;
@@ -192,12 +192,13 @@ export function reflejoDelRce(
     if (!c.ocupada || !c.pid) continue;
     const aqui = activos0.filter((e) => camaRceDe(e.cama) === c.cama);
     if (!aqui.length && !conocidos.has(c.pid)) acciones.push({ tipo: "CREAR", cama: c });
-    // Egreso deshecho en el RCE. Si mientras tanto alguien lo ingresó de nuevo aquí, vuelve igual: son el mismo paciente y
-    // sus registros se juntan (DUPLICADOS, juntarPorCama). Los 2 minutos evitan revivirlo con un censo de antes del egreso.
+    // Egreso deshecho en el RCE. Los 2 minutos se cuentan hasta que se PIDIÓ el censo (`pedidoEn`), no hasta que se procesa:
+    // un teléfono que se durmió con la respuesta a medias revivía a un paciente bien egresado. Si mientras tanto alguien lo
+    // ingresó de nuevo aquí, quien aplica mira los registros del nuevo (aplicarReflejoRce).
     if (aqui.every((e) => pidDe(e) === c.pid)) {
       const cerrado = episodios.filter((e) => !e.activo && pidDe(e) === c.pid && e.egreso && e.egreso.destino !== DUPLICADO_CERRADO)
         .reduce<Episodio | null>((m, e) => (!m || e.egreso!.en > m.egreso!.en ? e : m), null);
-      if (cerrado?.egreso?.destino === ALTA_DESDE_RCE && ahora.getTime() - Date.parse(cerrado.egreso.en) > ESPERA_ALTA_MS)
+      if (cerrado?.egreso?.destino === ALTA_DESDE_RCE && pedidoEn.getTime() - Date.parse(cerrado.egreso.en) > ESPERA_ALTA_MS)
         acciones.push({ tipo: "REACTIVAR", ep: cerrado, cama: camaKaptus(c.cama) });
     }
     for (const ep of aqui) if (!pidDe(ep)) acciones.push({ tipo: "PREGUNTAR", ep, cama: c });

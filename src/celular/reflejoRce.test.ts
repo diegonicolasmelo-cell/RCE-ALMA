@@ -60,3 +60,30 @@ describe("Duplicados por el vínculo perdido (6-dic-2026)", () => {
     expect((await activos(t.db)).map((e) => e.id).sort()).toEqual(["local-1", "rce-pid-4-aaaa"]);
   });
 });
+
+describe("Egreso deshecho en el RCE (27-dic-2026)", () => {
+  const vacia: CamaCensoRce[] = [{ cama: 4, ocupada: false }];
+  const en = (t: ReturnType<typeof celular>, min: number) => new Repositorio(t.db, t.sync, () => new Date(t.ahora.getTime() + min * 60_000));
+  it("vuelve el mismo episodio con sus controles, y el cambio sale hacia los demás teléfonos", async () => {
+    const t = celular([{ ...orig, pidRce: "pid-4-aaaa" }], [unControl({ id: "c1", episodioId: "local-1" })]);
+    await t.sync.traer();
+    await aplicarReflejoRce(vacia, t.repo, t.db, t.ahora);
+    expect(await activos(t.db)).toEqual([]);
+    const luego = new Date(t.ahora.getTime() + 10 * 60_000);
+    await aplicarReflejoRce(censo, en(t, 10), t.db, luego);
+    const a = await activos(t.db);
+    expect(a.map((e) => [e.id, e.cama, e.egreso])).toEqual([["local-1", "UCI-04", undefined]]);
+    expect(await t.db.controles.where("episodioId").equals("local-1").count()).toBe(1);
+    expect((await t.db.cola.toArray()).at(-1)?.payload).toMatchObject({ activo: true, cama: "UCI-04" });
+    for (let i = 0; i < 3; i++) await aplicarReflejoRce(censo, en(t, 11 + i), t.db, new Date(luego.getTime() + (1 + i) * 60_000));
+    expect((await activos(t.db)).map((e) => e.id)).toEqual(["local-1"]);
+  });
+  it("si alguien ya lo ingresó de nuevo en la app: queda el que tiene registros y no se repite", async () => {
+    const t = celular([{ ...orig, pidRce: "pid-4-aaaa" }], [unControl({ id: "c1", episodioId: "local-1" })]);
+    await t.sync.traer();
+    await aplicarReflejoRce(vacia, t.repo, t.db, t.ahora);
+    await en(t, 5).guardarEpisodio({ ...orig, id: "nuevo", pidRce: "pid-4-aaaa" });
+    for (let i = 0; i < 4; i++) await aplicarReflejoRce(censo, en(t, 10 + i), t.db, new Date(t.ahora.getTime() + (10 + i) * 60_000));
+    expect((await activos(t.db)).map((e) => e.id)).toEqual(["local-1"]);
+  });
+});

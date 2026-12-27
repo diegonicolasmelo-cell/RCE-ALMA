@@ -1,6 +1,7 @@
 import { ArrowLeftRight, ClipboardList, LogOut, Printer, Sheet, Stethoscope, Timer, Zap } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import {
+  DUPLICADO_CERRADO, camaRce,
   diaDeEstadia,
   CAMAS_UNIDAD,
   distingueIngreso,
@@ -148,6 +149,15 @@ export function ListaCamas() {
     return suyas.length ? suyas.map((fila, k) => ({ cama, fila, i: k ? -1 : i })) : [{ cama, fila: undefined, i }];
   });
 
+  /** Egreso por error (27-dic-2026): el RCE tiene al paciente en la cama y quien mira lo confirma. Vuelve su episodio, no uno nuevo. */
+  const traerDeVuelta = async (cama: string): Promise<void> => {
+    const pid = censoRce.get(Number(camaRce(cama)))?.pid;
+    if (!pid) return;
+    const suyos = (await db.episodios.toArray()).filter((e) => !e.activo && e.egreso && e.egreso.destino !== DUPLICADO_CERRADO && pidRceDe(e) === pid);
+    const ultimo = suyos.sort((a, b) => a.egreso!.en.localeCompare(b.egreso!.en)).at(-1);
+    if (ultimo) await repo.deshacerAlta(ultimo.id, cama);
+  };
+
   const listaDelDia = (): string => htmlListaDelDia(filas ?? [], (ep) => datosDeLaTarjeta(ep, censoRce, pacientesRce), ahora);
 
   if (!filas) return <div className="cel-cuerpo"><p className="muted">Cargando camas…</p></div>;
@@ -186,7 +196,10 @@ export function ListaCamas() {
                 </header>
                 <div className="small ink2">Sin ingreso</div>
                 {altasSinRce.has(cama) && (
-                  <div className="small" role="status">El RCE todavía muestra aquí al paciente dado de alta en Kaptus el {cuando(altasSinRce.get(cama)!)}. Confirma si sigue en la unidad: si ya se fue, dalo de alta en el PC; si sigue aquí, no lo egreses.</div>
+                  <div className="small" role="status">El RCE muestra aquí al paciente dado de alta en Kaptus el {cuando(altasSinRce.get(cama)!)}. Si ya se fue, dalo de alta en el PC. Si sigue en la unidad, tráelo de vuelta: conserva todos sus registros.</div>
+                )}
+                {!lectura && altasSinRce.has(cama) && (
+                  <button type="button" className="btn" aria-label={`Sigue en la unidad · ${nombreCama(cama)}`} onClick={() => void traerDeVuelta(cama)}>Sigue en la unidad: traer de vuelta</button>
                 )}
                 {!lectura && <button type="button" className="btn primary" aria-label={`Ingresar ${nombreCama(cama)}`} onClick={() => setIngresando(cama)}>Ingresar</button>}
               </article>

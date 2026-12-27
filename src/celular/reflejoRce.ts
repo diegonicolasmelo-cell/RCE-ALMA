@@ -29,7 +29,7 @@ export async function aplicarReflejoRce(censo: readonly CamaCensoRce[], repo: Re
   const todosEv = await db.eventos.toArray();
   const porEp = new Map<string, EventoClinico[]>();
   for (const e of todosEv) { const l = porEp.get(e.episodioId); if (l) l.push(e); else porEp.set(e.episodioId, [e]); }
-  const acciones = reflejoDelRce(censo, ultimos, camaRce, (id) => porEp.get(id) ?? []);
+  const acciones = reflejoDelRce(censo, ultimos, camaRce, (id) => porEp.get(id) ?? [], ahora);
   const dudas = new Map<string, CamaCensoRce>();
   let hechas = 0;
   // 1-dic-2026: cada guardado parte de la ficha ACTUAL, no de la que se leyó al empezar. Antes, si el RCE movía
@@ -42,6 +42,7 @@ export async function aplicarReflejoRce(censo: readonly CamaCensoRce[], repo: Re
     else if (a.tipo === "VIA") await repo.guardarEpisodio({ ...(await fresco(a.ep)), viaAereaActual: a.via, calibreVia: a.calibre, fijacionCm: a.cm, viaDesde: a.desde });
     else if (a.tipo === "METAS") await repo.guardarEpisodio({ ...(await fresco(a.ep)), metas: a.metas, ...(a.metas.fase ? { faseClinica: a.metas.fase } : {}) });
     else if (a.tipo === "DATOS_VIA") await repo.guardarEpisodio({ ...(await fresco(a.ep)), calibreVia: a.calibre, fijacionCm: a.cm, tipoCanula: a.tipoCanula, diasViaPrevios: a.diasPrevios });
+    else if (a.tipo === "REACTIVAR") await repo.deshacerAlta(a.ep.id, a.cama);
     else if (a.tipo === "EGRESAR") await repo.darAlta(a.ep.id, "ALTA", ALTA_DESDE_RCE);
     else if (a.tipo === "DUPLICADOS") {
       // 6-dic-2026: queda el que tiene más registros (a igualdad, el original y no el `rce-<pid>`); los vacíos se

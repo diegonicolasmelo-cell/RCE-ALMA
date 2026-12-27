@@ -58,8 +58,8 @@ interface Fila {
 const haceTexto = (min: number): string => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`);
 
 const TEXTO_VUELTA: Readonly<Record<ResultadoVuelta, string>> = {
-  OK: "volvió a la app con sus registros.",
-  SIN_CONEXION: "no se pudo traer de vuelta porque no hay conexión con el servidor. Inténtalo de nuevo.",
+  OK: "volvió a la app con sus registros. Confirma en el PC que también sigue en su cama.",
+  SIN_CONEXION: "no se pudo traer de vuelta porque falló la conexión con el servidor. Inténtalo de nuevo.",
   CAMA_OCUPADA: "la cama ya tiene a otro paciente en la app. Revísala antes de seguir.",
   YA_ACTIVO: "el paciente ya está activo en la app.",
   NO_ESTA: "no se pudo traer de vuelta: el alta cambió o la app ya no la encuentra. Espera unos minutos y revisa la cama."
@@ -179,7 +179,7 @@ export function ListaCamas() {
     } catch {
       avisar(`${nombreCama(cama)}: no se pudo guardar en este celular. Inténtalo de nuevo.`);
     } finally {
-      setVuelta(null);
+      setVuelta((v) => (v?.cama === cama ? null : v));
     }
   };
 

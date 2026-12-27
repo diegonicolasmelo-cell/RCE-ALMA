@@ -142,7 +142,7 @@ module.exports = async function principal() {
       t.red.caida = true;
       await t.boton.click();
       await t.pregunta.getByRole("button", { name: "Sí, traer de vuelta" }).click();
-      await t.p.getByText("no hay conexión con el servidor").waitFor();
+      await t.p.getByText("falló la conexión con el servidor").waitFor();
       assert.equal(await t.libre.count(), 1);
       t.red.caida = false;
     });

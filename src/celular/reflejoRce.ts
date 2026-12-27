@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { altasSinReflejo, ALTA_DESDE_RCE, DUPLICADO_CERRADO, camaRce, equiposDeLaCama, isoDeLocal, rangoDeEdad, reflejoDelRce } from "@core/index";
-import type { AccionReflejo, CamaCensoRce, Episodio, EventoClinico } from "@core/index";
+import type { CamaCensoRce, Episodio, EventoClinico } from "@core/index";
 import type { Repositorio } from "../datos/repositorio";
 import type { BaseLocal } from "../datos/db";
 import { leerMeta } from "../datos/db";
@@ -48,33 +48,33 @@ export async function traerDeVuelta(repo: Repositorio, db: BaseLocal, pid: strin
   return ultimo && (await repo.deshacerAlta(ultimo.id, cama, ultimo.egreso!.en)) ? "OK" : "NO_ESTA";
 }
 
+/** Un censo que tardó más que esto en procesarse se descarta; al volver a la app se pide otro. */
+const CENSO_VENCE_MS = 2 * 60_000;
+
 /** `pedidoEn`: cuándo se pidió este censo. Puede procesarse mucho después, si el teléfono se durmió esperando. */
 export async function aplicarReflejoRce(censo: readonly CamaCensoRce[], repo: Repositorio, db: BaseLocal, ahora: Date, pedidoEn: Date = ahora): Promise<number> {
   // 6-dic-2026 (duplicados en las camas): un celular recién instalado, o con la caché borrada, aún no bajó los
   // episodios del servidor; si reflejaba antes, creaba un `rce-<pid>` por cama aunque el paciente ya tuviera el suyo,
   // y ese repetido viajaba a todos los teléfonos. Se refleja solo después de la primera bajada completa.
   if ((await leerMeta<number>(db, "ultimaLectura")) === undefined) return 0;
+  // Un censo de hace rato (el teléfono se durmió esperándolo) no se aplica: egresaría a quien ingresó después de pedirlo.
+  const inicio = Date.now();
+  const viejo = (): boolean => ahora.getTime() - pedidoEn.getTime() + (Date.now() - inicio) > CENSO_VENCE_MS;
+  if (viejo()) return 0;
   const mirar = async () => {
     const ultimos = await db.episodios.toArray();
     const porEp = new Map<string, EventoClinico[]>();
     for (const e of await db.eventos.toArray()) { const l = porEp.get(e.episodioId); if (l) l.push(e); else porEp.set(e.episodioId, [e]); }
-    const acciones: AccionReflejo[] = [];
-    for (const a of reflejoDelRce(censo, ultimos, camaRce, (id) => porEp.get(id) ?? [], pedidoEn)) {
-      // Ya lo ingresaron de nuevo y el nuevo tiene registros: sigue ese. Con los dos activos y con registros, el reflejo los
-      // deja aparte (DUPLICADOS) y la app dejaría de seguir su cama, su vía y sus metas del RCE.
-      if (a.tipo === "REACTIVAR") {
-        const nuevos = ultimos.filter((e) => e.activo && pidRceDe(e) === pidRceDe(a.ep));
-        if ((await Promise.all(nuevos.map((e) => registrosDe(db, e.id)))).some((n) => n > 0)) continue;
-      }
-      acciones.push(a);
-    }
+    const acciones = reflejoDelRce(censo, ultimos, camaRce, (id) => porEp.get(id) ?? [], pedidoEn);
     return { ultimos, acciones };
   };
   let { ultimos, acciones } = await mirar();
   // Reabrir a alguien se decide con lo último de todos los teléfonos: este pudo estar horas dormido, y otro ya lo reabrió,
   // le cambió la ficha o lo dio de alta de verdad. Sin conexión con el servidor se deja para la próxima lectura.
   if (acciones.some((a) => a.tipo === "REACTIVAR")) {
-    if (await ponerseAlDia(repo)) ({ ultimos, acciones } = await mirar());
+    const alDia = await ponerseAlDia(repo);
+    if (viejo()) return 0;
+    if (alDia) ({ ultimos, acciones } = await mirar());
     else acciones = acciones.filter((a) => a.tipo !== "REACTIVAR");
   }
   const dudas = new Map<string, CamaCensoRce>();

@@ -13,7 +13,7 @@
  *  · Un episodio vinculado que el RCE tiene en OTRA cama → se MUEVE a esa cama (si está libre aquí).
  *  · Un episodio vinculado que el RCE ya no tiene en ninguna cama → se da de ALTA aquí.
  *  · EGRESO DESHECHO (27-dic-2026, Diego): un episodio que se cerró aquí porque el RCE lo egresó, y que el RCE vuelve a
- *    tener en cama, se REACTIVA con todos sus registros. Antes quedaba de alta para siempre. Si el alta se dio en el
+ *    tener en cama, se REACTIVA con todos sus registros, salvo que ya lo hayan ingresado de nuevo aquí. Antes quedaba de alta para siempre. Si el alta se dio en el
  *    celular no se reactiva solo (el RCE puede no haberla recibido): lo decide quien mira la tarjeta.
  *  · VÍA AÉREA: si el RCE cambió la vía DESPUÉS del último cambio de aquí, se toma la del RCE.
  *  · FILTROS: una fecha de etiqueta del RCE más nueva que la del celular se anota aquí (manda la última).
@@ -193,9 +193,10 @@ export function reflejoDelRce(
     const aqui = activos0.filter((e) => camaRceDe(e.cama) === c.cama);
     if (!aqui.length && !conocidos.has(c.pid)) acciones.push({ tipo: "CREAR", cama: c });
     // Egreso deshecho en el RCE. Los 2 minutos se cuentan hasta que se PIDIÓ el censo (`pedidoEn`), no hasta que se procesa:
-    // un teléfono que se durmió con la respuesta a medias revivía a un paciente bien egresado. Si mientras tanto alguien lo
-    // ingresó de nuevo aquí, quien aplica mira los registros del nuevo (aplicarReflejoRce).
-    if (aqui.every((e) => pidDe(e) === c.pid)) {
+    // un teléfono que se durmió con la respuesta a medias revivía a un paciente bien egresado.
+    // Si alguien ya lo ingresó de nuevo aquí, sigue ese, aunque todavía no tenga controles: con los dos activos, el primer
+    // control del nuevo los dejaba juntos para siempre (DUPLICADOS) y la app ya no seguía su cama ni su vía del RCE.
+    if (!aqui.length && !activos0.some((e) => pidDe(e) === c.pid)) {
       const cerrado = episodios.filter((e) => !e.activo && pidDe(e) === c.pid && e.egreso && e.egreso.destino !== DUPLICADO_CERRADO)
         .reduce<Episodio | null>((m, e) => (!m || e.egreso!.en > m.egreso!.en ? e : m), null);
       if (cerrado?.egreso?.destino === ALTA_DESDE_RCE && pedidoEn.getTime() - Date.parse(cerrado.egreso.en) > ESPERA_ALTA_MS)

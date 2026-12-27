@@ -78,13 +78,13 @@ describe("Egreso deshecho en el RCE (27-dic-2026)", () => {
     for (let i = 0; i < 3; i++) await aplicarReflejoRce(censo, en(t, 11 + i), t.db, new Date(luego.getTime() + (1 + i) * 60_000));
     expect((await activos(t.db)).map((e) => e.id)).toEqual(["local-1"]);
   });
-  it("si alguien ya lo ingresó de nuevo en la app: queda el que tiene registros y no se repite", async () => {
+  it("si alguien ya lo ingresó de nuevo en la app: sigue ese y no se repite", async () => {
     const t = celular([{ ...orig, pidRce: "pid-4-aaaa" }], [unControl({ id: "c1", episodioId: "local-1" })]);
     await t.sync.traer();
     await aplicarReflejoRce(vacia, t.repo, t.db, t.ahora);
     await en(t, 5).guardarEpisodio({ ...orig, id: "nuevo", pidRce: "pid-4-aaaa" });
     for (let i = 0; i < 4; i++) await aplicarReflejoRce(censo, en(t, 10 + i), t.db, new Date(t.ahora.getTime() + (10 + i) * 60_000));
-    expect((await activos(t.db)).map((e) => e.id)).toEqual(["local-1"]);
+    expect((await activos(t.db)).map((e) => e.id)).toEqual(["nuevo"]);
   });
 });
 
@@ -120,6 +120,21 @@ describe("Egreso deshecho: lo que encontró la revisión del PR 211 (27-dic-2026
     expect(await donde(t.db)).toEqual(["B@UCI-04"]);
     t.a(20); await t.censo(ocupa(6));
     expect(await donde(t.db)).toEqual(["B@UCI-06"]);
+  });
+  it("si el reingresado recibe su primer control después de deshacerse el egreso, tampoco quedan dos", async () => {
+    const t = await egresado();
+    t.a(5); await t.repo.guardarEpisodio({ ...A, id: "B" });
+    t.a(10); await t.censo(ocupa(4));
+    await t.db.controles.add(unControl({ id: "c2", episodioId: "B" }));
+    t.a(13); await t.censo(ocupa(4));
+    expect(await donde(t.db)).toEqual(["B@UCI-04"]);
+    t.a(20); await t.censo(ocupa(6));
+    expect(await donde(t.db)).toEqual(["B@UCI-06"]);
+  });
+  it("un censo viejo no egresa a quien ingresó después de pedirlo", async () => {
+    const t = telefono(); await t.sync.traer();
+    t.a(10); await t.censo(ocupa(0), 5);
+    expect(await donde(t.db)).toEqual(["A@UCI-04"]);
   });
   it("un teléfono que estuvo dormido no pisa lo que otro cambió después de reabrirlo", async () => {
     const t = await egresado();

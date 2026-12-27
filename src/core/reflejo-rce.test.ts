@@ -78,9 +78,10 @@ describe("Lo hecho en el RCE se refleja en Kaptus (28-nov-2026)", () => {
     expect(r([libre(4)], [ep(alta(30, ALTA_DESDE_RCE))])).toEqual([]);
     // Manda la última alta: si después se dio en el celular, no.
     expect(r([c(4)], [ep(alta(90, ALTA_DESDE_RCE)), ep({ id: "y", ...alta(30, "Domicilio") })])).toEqual([]);
-    // La cama tiene aquí a otro: no se le pone encima. Si es el mismo, ingresado de nuevo mientras tanto, sí vuelve.
+    // La cama tiene aquí a otro: no se le pone encima. Si es el mismo, ingresado de nuevo mientras tanto (en esa cama o en otra), sigue el nuevo.
     expect(tipos(r([c(4)], [ep(alta(30, ALTA_DESDE_RCE)), unEpisodio({ id: "z", cama: "UCI-04" })]))).toEqual(["PREGUNTAR"]);
-    expect(tipos(r([c(4)], [ep(alta(30, ALTA_DESDE_RCE)), ep({ id: "z", viaAereaActual: "TET" })]))).toContain("REACTIVAR");
+    expect(tipos(r([c(4)], [ep(alta(30, ALTA_DESDE_RCE)), ep({ id: "z", viaAereaActual: "TET" })]))).not.toContain("REACTIVAR");
+    expect(tipos(r([c(4)], [ep(alta(30, ALTA_DESDE_RCE)), ep({ id: "z", cama: "UCI-06" })]))).not.toContain("REACTIVAR");
   });
   it("sin censo no se hace nada", () => {
     expect(reflejoDelRce([], [unEpisodio({ pidRce: "x" })], camaRce)).toEqual([]);

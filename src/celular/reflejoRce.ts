@@ -35,9 +35,10 @@ export type ResultadoVuelta = "OK" | "SIN_CONEXION" | "CAMA_OCUPADA" | "YA_ACTIV
 
 /**
  * «Sigue en la unidad: traer de vuelta» (27-dic-2026): el alta se dio en el celular, el RCE tiene al paciente en la cama y
- * quien mira lo confirmó. Vuelve su episodio, no uno nuevo.
+ * quien mira lo confirmó. Vuelve su episodio, no uno nuevo. `altaEn`: la hora del alta que se le mostró; si mientras leía la
+ * pregunta otro teléfono lo reabrió y le dio un alta nueva, esa no se deshace.
  */
-export async function traerDeVuelta(repo: Repositorio, db: BaseLocal, pid: string, cama: string): Promise<ResultadoVuelta> {
+export async function traerDeVuelta(repo: Repositorio, db: BaseLocal, pid: string, cama: string, altaEn: string): Promise<ResultadoVuelta> {
   if (!pid) return "NO_ESTA";
   if (!(await ponerseAlDia(repo))) return "SIN_CONEXION";
   const todos = await db.episodios.toArray();
@@ -45,7 +46,7 @@ export async function traerDeVuelta(repo: Repositorio, db: BaseLocal, pid: strin
   if (todos.some((e) => e.activo && e.cama === cama)) return "CAMA_OCUPADA";
   const ultimo = todos.filter((e) => !e.activo && e.egreso && e.egreso.destino !== DUPLICADO_CERRADO && pidRceDe(e) === pid)
     .sort((a, b) => a.egreso!.en.localeCompare(b.egreso!.en)).at(-1);
-  return ultimo && (await repo.deshacerAlta(ultimo.id, cama, ultimo.egreso!.en)) ? "OK" : "NO_ESTA";
+  return ultimo?.egreso?.en === altaEn && (await repo.deshacerAlta(ultimo.id, cama, altaEn)) ? "OK" : "NO_ESTA";
 }
 
 /** Un censo que tardó más que esto en procesarse se descarta; al volver a la app se pide otro. */

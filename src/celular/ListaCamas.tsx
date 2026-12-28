@@ -82,8 +82,8 @@ export function ListaCamas() {
   const misCamas = useApp((s) => s.misCamas);
   const ahora = useAhora(30_000);
   const avisar = useApp((s) => s.avisar);
-  /** Vuelta por confirmar: la cama y el paciente del RCE que se tenía a la vista al tocar el botón. */
-  const [vuelta, setVuelta] = useState<{ readonly cama: string; readonly pid: string; readonly nombre: string; readonly enviando: boolean } | null>(null);
+  /** Vuelta por confirmar: la cama, el paciente del RCE y la hora del alta que se tenían a la vista al tocar el botón. */
+  const [vuelta, setVuelta] = useState<{ readonly cama: string; readonly pid: string; readonly altaEn: string; readonly nombre: string; readonly enviando: boolean } | null>(null);
   const [ingresando, setIngresando] = useState<string | null>(null);
   /** Paciente al que se le esta cambiando la cama (panel flotante con las camas libres). */
   const [trasladando, setTrasladando] = useState<Episodio | null>(null);
@@ -165,16 +165,17 @@ export function ListaCamas() {
   const preguntarVuelta = (cama: string): void => {
     const n = Number(camaRce(cama));
     const pid = censoRce.get(n)?.pid;
-    if (!pid) return avisar(`${nombreCama(cama)}: ${TEXTO_VUELTA.NO_ESTA}`);
-    setVuelta({ cama, pid, nombre: pacientesRce.get(n)?.nombre ?? "", enviando: false });
+    const altaEn = altasSinRce.get(cama);
+    if (!pid || !altaEn) return avisar(`${nombreCama(cama)}: ${TEXTO_VUELTA.NO_ESTA}`);
+    setVuelta({ cama, pid, altaEn, nombre: pacientesRce.get(n)?.nombre ?? "", enviando: false });
   };
   const confirmarVuelta = async (): Promise<void> => {
     if (!vuelta || vuelta.enviando) return;
-    const { cama, pid } = vuelta;
+    const { cama, pid, altaEn } = vuelta;
     setVuelta({ ...vuelta, enviando: true });
     try {
       // El censo pudo cambiar mientras se leía la pregunta: vale solo si el RCE sigue teniendo ahí al mismo paciente.
-      const r = usePacientesRce.getState().censo.get(Number(camaRce(cama)))?.pid === pid ? await traerDeVuelta(repo, db, pid, cama) : "NO_ESTA";
+      const r = usePacientesRce.getState().censo.get(Number(camaRce(cama)))?.pid === pid ? await traerDeVuelta(repo, db, pid, cama, altaEn) : "NO_ESTA";
       avisar(`${nombreCama(cama)}: ${TEXTO_VUELTA[r]}`);
     } catch {
       avisar(`${nombreCama(cama)}: no se pudo guardar en este celular. Inténtalo de nuevo.`);
@@ -228,7 +229,7 @@ export function ListaCamas() {
                 )}
                 {!lectura && altasSinRce.has(cama) && vuelta?.cama === cama && (
                   <div className="stack" role="group" aria-label={`Confirmar vuelta · ${nombreCama(cama)}`} style={{ gap: 8 }}>
-                    <b className="small">¿{vuelta.nombre || "El paciente que muestra el RCE"} sigue en la {nombreCama(cama)}? Se deshace su alta del {cuando(altasSinRce.get(cama)!)} en todos los teléfonos.</b>
+                    <b className="small">¿{vuelta.nombre || "El paciente que muestra el RCE"} sigue en la {nombreCama(cama)}? Se deshace su alta del {cuando(vuelta.altaEn)} en todos los teléfonos.</b>
                     <button type="button" className="btn" disabled={vuelta.enviando} onClick={() => void confirmarVuelta()}>{vuelta.enviando ? "Trayendo…" : "Sí, traer de vuelta"}</button>
                     <button type="button" className="linkbtn" disabled={vuelta.enviando} onClick={() => setVuelta(null)}>Cancelar</button>
                   </div>

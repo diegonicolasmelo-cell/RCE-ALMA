@@ -171,24 +171,35 @@ describe("Egreso deshecho: lo que encontró la revisión del PR 211 (27-dic-2026
   });
 
   describe("«Traer de vuelta»", () => {
+    const MOSTRADA = new Date(T0).toISOString();
     const dadoDeAlta = async () => { const t = telefono(); await t.sync.traer(); await t.repo.darAlta("A", "ALTA", "Domicilio"); t.a(30); return t; };
     it("vuelve el mismo episodio, en la cama del RCE", async () => {
       const t = await dadoDeAlta();
-      expect(await traerDeVuelta(t.repo, t.db, "p4", "UCI-06")).toBe("OK");
+      expect(await traerDeVuelta(t.repo, t.db, "p4", "UCI-06", MOSTRADA)).toBe("OK");
       expect(await donde(t.db)).toEqual(["A@UCI-06"]);
+    });
+    it("si mientras se leía la pregunta otro teléfono le dio un alta nueva, esa no se deshace", async () => {
+      const t = await dadoDeAlta();
+      t.otro({ ...A, activo: true }, 10);
+      t.otro(alta(20, "Traslado"), 20);
+      const enCola = await t.db.cola.count();
+      expect(await traerDeVuelta(t.repo, t.db, "p4", "UCI-04", MOSTRADA)).toBe("NO_ESTA");
+      expect(await t.db.episodios.get("A")).toMatchObject({ activo: false, egreso: { destino: "Traslado" } });
+      expect(await t.db.cola.count()).toBe(enCola);
+      expect(await traerDeVuelta(t.repo, t.db, "p4", "UCI-04", new Date(T0 + 20 * MIN).toISOString())).toBe("OK");
     });
     it("dice por qué no pudo: sin conexión, otro en la cama, ya activo o no está", async () => {
       const t = await dadoDeAlta();
-      expect(await traerDeVuelta(t.repo, t.db, "", "UCI-04")).toBe("NO_ESTA");
-      expect(await traerDeVuelta(t.repo, t.db, "desconocido", "UCI-04")).toBe("NO_ESTA");
+      expect(await traerDeVuelta(t.repo, t.db, "", "UCI-04", MOSTRADA)).toBe("NO_ESTA");
+      expect(await traerDeVuelta(t.repo, t.db, "desconocido", "UCI-04", MOSTRADA)).toBe("NO_ESTA");
       t.red(false);
-      expect(await traerDeVuelta(t.repo, t.db, "p4", "UCI-04")).toBe("SIN_CONEXION");
+      expect(await traerDeVuelta(t.repo, t.db, "p4", "UCI-04", MOSTRADA)).toBe("SIN_CONEXION");
       t.red(true);
       await t.repo.guardarEpisodio(unEpisodio({ id: "Z", cama: "UCI-04", pidRce: "otro" }));
-      expect(await traerDeVuelta(t.repo, t.db, "p4", "UCI-04")).toBe("CAMA_OCUPADA");
+      expect(await traerDeVuelta(t.repo, t.db, "p4", "UCI-04", MOSTRADA)).toBe("CAMA_OCUPADA");
       expect(await donde(t.db)).toEqual(["Z@UCI-04"]);
       await t.repo.guardarEpisodio({ ...A, id: "B", cama: "UCI-06" });
-      expect(await traerDeVuelta(t.repo, t.db, "p4", "UCI-06")).toBe("YA_ACTIVO");
+      expect(await traerDeVuelta(t.repo, t.db, "p4", "UCI-06", MOSTRADA)).toBe("YA_ACTIVO");
     });
   });
 });

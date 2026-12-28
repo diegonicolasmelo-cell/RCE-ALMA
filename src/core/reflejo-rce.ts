@@ -12,6 +12,9 @@
  *    (el censo no trae el RUT), o quien responde que es el mismo.
  *  · Un episodio vinculado que el RCE tiene en OTRA cama → se MUEVE a esa cama (si está libre aquí).
  *  · Un episodio vinculado que el RCE ya no tiene en ninguna cama → se da de ALTA aquí.
+ *  · EGRESO DESHECHO (27-dic-2026, Diego): un episodio que se cerró aquí porque el RCE lo egresó, y que el RCE vuelve a
+ *    tener en cama, se REACTIVA con todos sus registros, salvo que ya lo hayan ingresado de nuevo aquí. Antes quedaba de alta para siempre. Si el alta se dio en el
+ *    celular no se reactiva solo (el RCE puede no haberla recibido): lo decide quien mira la tarjeta.
  *  · VÍA AÉREA: si el RCE cambió la vía DESPUÉS del último cambio de aquí, se toma la del RCE.
  *  · FILTROS: una fecha de etiqueta del RCE más nueva que la del celular se anota aquí (manda la última).
  *  · DUPLICADOS (6-dic-2026): si un paciente del RCE tiene varios episodios activos aquí CON SU VÍNCULO, se avisa con
@@ -53,6 +56,7 @@ export type AccionReflejo =
   | { readonly tipo: "PREGUNTAR"; readonly ep: Episodio; readonly cama: CamaCensoRce }
   | { readonly tipo: "MOVER"; readonly ep: Episodio; readonly cama: string }
   | { readonly tipo: "EGRESAR"; readonly ep: Episodio }
+  | { readonly tipo: "REACTIVAR"; readonly ep: Episodio; readonly cama: string }
   /** Un paciente del RCE con VARIOS episodios activos aquí (6-dic-2026). El celular deja uno y cierra los vacíos. */
   | { readonly tipo: "DUPLICADOS"; readonly pid: string; readonly eps: readonly Episodio[] }
   | { readonly tipo: "VIA"; readonly ep: Episodio; readonly via: ViaAerea; readonly calibre: string | null; readonly cm: string | null; readonly desde: string }
@@ -72,6 +76,9 @@ export function viaDeRce(va: string | undefined): ViaAerea {
   return va === "TOT" ? "TET" : va === "TQT" ? "TQT" : "NATURAL";
 }
 
+/** Lo que se espera tras un alta antes de creerle a un censo que todavía muestra al paciente. */
+const ESPERA_ALTA_MS = 2 * 60_000;
+
 /**
  * Altas dadas en el celular que el RCE no refleja (13-dic-2026): el censo todavia tiene en cama a ese mismo paciente.
  * Cama del RCE -> hora del alta. Es la comprobacion final, sea cual sea la causa de que no haya llegado.
@@ -83,7 +90,7 @@ export function altasSinReflejo(censo: readonly CamaCensoRce[], episodios: reado
   for (const c of censo) {
     if (!c.ocupada || !c.pid || activos.has(c.pid)) continue;
     const en = episodios.filter((e) => pid(e) === c.pid && e.egreso && e.egreso.destino !== ALTA_DESDE_RCE && e.egreso.destino !== DUPLICADO_CERRADO).map((e) => e.egreso!.en).sort().at(-1);
-    if (en && ahora.getTime() - Date.parse(en) > 2 * 60_000) r.set(camaKaptus(c.cama), en);
+    if (en && ahora.getTime() - Date.parse(en) > ESPERA_ALTA_MS) r.set(camaKaptus(c.cama), en);
   }
   return r;
 }
@@ -94,7 +101,7 @@ export const camaKaptus = (n: number): string => `UCI-${n2(n)}`;
 
 export function reflejoDelRce(
   censo: readonly CamaCensoRce[], episodios: readonly Episodio[], camaRceDe: (cama: string) => number | null,
-  eventosDe: (episodioId: string) => readonly EventoClinico[] = () => []
+  eventosDe: (episodioId: string) => readonly EventoClinico[] = () => [], pedidoEn: Date = new Date()
 ): AccionReflejo[] {
   const acciones: AccionReflejo[] = [];
   if (!censo.length) return acciones;
@@ -185,6 +192,16 @@ export function reflejoDelRce(
     if (!c.ocupada || !c.pid) continue;
     const aqui = activos0.filter((e) => camaRceDe(e.cama) === c.cama);
     if (!aqui.length && !conocidos.has(c.pid)) acciones.push({ tipo: "CREAR", cama: c });
+    // Egreso deshecho en el RCE. Los 2 minutos se cuentan hasta que se PIDIÓ el censo (`pedidoEn`), no hasta que se procesa:
+    // un teléfono que se durmió con la respuesta a medias revivía a un paciente bien egresado.
+    // Si alguien ya lo ingresó de nuevo aquí, sigue ese, aunque todavía no tenga controles: con los dos activos, el primer
+    // control del nuevo los dejaba juntos para siempre (DUPLICADOS) y la app ya no seguía su cama ni su vía del RCE.
+    if (!aqui.length && !activos0.some((e) => pidDe(e) === c.pid)) {
+      const cerrado = episodios.filter((e) => !e.activo && pidDe(e) === c.pid && e.egreso && e.egreso.destino !== DUPLICADO_CERRADO)
+        .reduce<Episodio | null>((m, e) => (!m || e.egreso!.en > m.egreso!.en ? e : m), null);
+      if (cerrado?.egreso?.destino === ALTA_DESDE_RCE && pedidoEn.getTime() - Date.parse(cerrado.egreso.en) > ESPERA_ALTA_MS)
+        acciones.push({ tipo: "REACTIVAR", ep: cerrado, cama: camaKaptus(c.cama) });
+    }
     for (const ep of aqui) if (!pidDe(ep)) acciones.push({ tipo: "PREGUNTAR", ep, cama: c });
   }
   return acciones;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { unEpisodio, unEvento } from "./fixtures";
-import { camaRce } from "./para-rce";
+import { ALTA_DESDE_RCE, DUPLICADO_CERRADO, camaRce } from "./para-rce";
 import { isoDeLocal, reflejoDelRce } from "./reflejo-rce";
 import type { CamaCensoRce } from "./entrega";
 import type { EventoClinico } from "./tipos";
@@ -63,6 +63,25 @@ describe("Lo hecho en el RCE se refleja en Kaptus (28-nov-2026)", () => {
     expect(reflejoDelRce([c(4, { calibre: "7.5", cm: "22", tsDatosVa: "2026-11-28 12:00" })], [ep], camaRce)).toEqual([]);
     // Los días previos a la UCI vienen del PC.
     expect(reflejoDelRce([c(4, { vaPrevDias: 3 })], [ep], camaRce)).toMatchObject([{ tipo: "DATOS_VIA", diasPrevios: 3, calibre: "7,5" }]);
+  });
+  it("27-dic: egreso deshecho en el RCE: vuelve el mismo episodio, en la cama que tiene hoy", () => {
+    const AHORA = new Date(2026, 11, 27, 18, 0);
+    const alta = (min: number, destino?: string) => ({ activo: false, egreso: { motivo: "ALTA" as const, en: new Date(AHORA.getTime() - min * 60_000).toISOString(), ...(destino ? { destino } : {}) } });
+    const ep = (extra: object) => unEpisodio({ id: "x", cama: "UCI-04", pidRce: "pid-4-aaaa", ...extra });
+    const r = (censo: CamaCensoRce[], eps: ReturnType<typeof unEpisodio>[]) => reflejoDelRce(censo, eps, camaRce, () => [], AHORA);
+    expect(r([c(4)], [ep(alta(30, ALTA_DESDE_RCE))])).toMatchObject([{ tipo: "REACTIVAR", ep: { id: "x" }, cama: "UCI-04" }]);
+    expect(r([libre(4), c(6, { pid: "pid-4-aaaa" })], [ep(alta(30, ALTA_DESDE_RCE))])).toMatchObject([{ tipo: "REACTIVAR", cama: "UCI-06" }]);
+    // Recién egresado (censo que pudo leerse antes), alta dada en el celular, repetido cerrado, o la cama libre: no vuelve solo.
+    expect(r([c(4)], [ep(alta(1, ALTA_DESDE_RCE))])).toEqual([]);
+    expect(r([c(4)], [ep(alta(30, "Domicilio"))])).toEqual([]);
+    expect(r([c(4)], [ep(alta(30, DUPLICADO_CERRADO))])).toEqual([]);
+    expect(r([libre(4)], [ep(alta(30, ALTA_DESDE_RCE))])).toEqual([]);
+    // Manda la última alta: si después se dio en el celular, no.
+    expect(r([c(4)], [ep(alta(90, ALTA_DESDE_RCE)), ep({ id: "y", ...alta(30, "Domicilio") })])).toEqual([]);
+    // La cama tiene aquí a otro: no se le pone encima. Si es el mismo, ingresado de nuevo mientras tanto (en esa cama o en otra), sigue el nuevo.
+    expect(tipos(r([c(4)], [ep(alta(30, ALTA_DESDE_RCE)), unEpisodio({ id: "z", cama: "UCI-04" })]))).toEqual(["PREGUNTAR"]);
+    expect(tipos(r([c(4)], [ep(alta(30, ALTA_DESDE_RCE)), ep({ id: "z", viaAereaActual: "TET" })]))).not.toContain("REACTIVAR");
+    expect(tipos(r([c(4)], [ep(alta(30, ALTA_DESDE_RCE)), ep({ id: "z", cama: "UCI-06" })]))).not.toContain("REACTIVAR");
   });
   it("sin censo no se hace nada", () => {
     expect(reflejoDelRce([], [unEpisodio({ pidRce: "x" })], camaRce)).toEqual([]);

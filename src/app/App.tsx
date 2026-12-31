@@ -2,6 +2,7 @@ import { Supervision } from "../supervision/Supervision";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { useFavicon } from "./Logo";
 import { AvisoMudanza } from "./AvisoMudanza";
+import { AvisoCambioDireccion } from "./AvisoCambioDireccion";
 import { buscarProfesional, tituloProfesional, vistaSegunRol } from "@core/index";
 import { Login, CLAVE_SESION, sesionVigente } from "../celular/Login";
 import type { SesionGuardada } from "../celular/Login";
@@ -177,6 +178,7 @@ export function App() {
       )}
       {volverAEntrar && ruta !== "estacion" && <div className="acceso-encima" role="dialog" aria-modal="true" aria-label="Vuelve a entrar"><Login renovar={sesion.rut} /></div>}
       <Toast />
+      {ruta !== "estacion" && !volverAEntrar && <AvisoCambioDireccion />}
       <AvisoMudanza />
     </ServiciosContext.Provider>
   );

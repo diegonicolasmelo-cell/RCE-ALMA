@@ -137,7 +137,7 @@ const txt = (x: unknown): string => (typeof x === "string" ? x.trim().toLowerCas
 const duenoDe = (e: EntradaCola): string => (e.tipo === "episodio" ? "" : txt(e.payload["rutAutor"]));
 
 /** ¿Puede subirlo quien tiene la sesion? El medico y Supervision, solo lo suyo. */
-function loSube(e: EntradaCola, correo: string): boolean {
+export function loSube(e: EntradaCola, correo: string): boolean {
   const dueno = duenoDe(e);
   if (dueno !== "") return dueno === correo;
   const rol = buscarProfesional(correo)?.rol;

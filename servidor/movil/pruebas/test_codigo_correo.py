@@ -21,7 +21,7 @@ from movil.pruebas.conftest import AHORA, KINE, KINE2, LLAVE_APP, LLAVE_ESTACION
 from rce.enrutador import ALIAS
 from rce.logica import repo
 from tens.formato import iso
-from tens.models import Intento
+from tens.models import Candado as CandadoTens, Intento
 from tens.pruebas.conftest import settings_produccion  # noqa: F401 — fixture
 
 OK = {"ok": True}
@@ -176,6 +176,8 @@ def test_pedir_responde_y_consulta_lo_mismo_exista_o_no(pedir, dotacion, encendi
     """Ni siquiera mira la dotación: no hay nada que medir."""
     for nombre in ("fila_usuario", "leer_dotacion", "correos"):
         monkeypatch.setattr(dot, nombre, lambda *a, **k: pytest.fail("pedir no consulta la dotación"))
+    # La fila del candado, que otra prueba pudo vaciar: crearla sumaría consultas solo al primer correo.
+    CandadoTens.objects.get_or_create(pk=1)
     vistos = {}
     for para in (KINE, NADIE, KINE2):
         vistos[para] = []

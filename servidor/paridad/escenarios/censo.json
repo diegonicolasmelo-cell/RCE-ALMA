@@ -39,5 +39,1623 @@
     {"cuerpo": {"llave": "ensayo", "accion": "entrar", "correo": "tens1@ensayo.cl", "pin": "1234"}, "guardar": {"sesion": "S2"}},
     {"cuerpo": {"llave": "ensayo", "accion": "sincronizar", "sesion": "$S2", "desde": "", "registros": []}},
     {"control": "/_ensayo/registros"}
+  ],
+  "difiere": [
+    {
+      "paso": 5,
+      "motivo": "R5 (diferencia deliberada 1): Django decide de quién es un control con el censo del servidor. e-01 (pid-06 en la cama 6, que el censo ya le dio a pid-07) queda a revisar por pantalla vieja; e-03 (pid-01, 16:00) también, porque el último refresco del censo es de cerca de las 15:00 y pasa MARGEN_CENSO. Ninguno suma; Logica.gs los deja con revisar = false",
+      "esperadoDjango": {
+        "novedades": [
+          {
+            "anulado": false,
+            "autor": "tens1@ensayo.cl",
+            "cama": 6,
+            "clase": "DIURESIS",
+            "corrige": null,
+            "horaControl": "2026-12-10T16:00:00.000Z",
+            "id": "e-01",
+            "ml": 300,
+            "motivo": null,
+            "noMedida": null,
+            "obs": null,
+            "pid": "pid-06",
+            "recibidoEn": "<hora5>",
+            "revisar": true,
+            "tempC": null,
+            "tipo": "PERDIDA"
+          },
+          {
+            "anulado": false,
+            "autor": "tens1@ensayo.cl",
+            "cama": 6,
+            "clase": null,
+            "corrige": null,
+            "horaControl": "2026-12-10T13:00:00.000Z",
+            "id": "e-02",
+            "ml": null,
+            "motivo": null,
+            "noMedida": null,
+            "obs": null,
+            "pid": "pid-06",
+            "recibidoEn": "<hora5>",
+            "revisar": false,
+            "tempC": 36.4,
+            "tipo": "TEMPERATURA"
+          },
+          {
+            "anulado": false,
+            "autor": "tens1@ensayo.cl",
+            "cama": 1,
+            "clase": "DIURESIS",
+            "corrige": null,
+            "horaControl": "2026-12-10T16:00:00.000Z",
+            "id": "e-03",
+            "ml": 250,
+            "motivo": null,
+            "noMedida": null,
+            "obs": null,
+            "pid": "pid-01",
+            "recibidoEn": "<hora5>",
+            "revisar": true,
+            "tempC": null,
+            "tipo": "PERDIDA"
+          }
+        ],
+        "totales": {
+          "pid-01": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-02": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-03": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-04": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-05": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-06": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-07": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "paso": 10,
+      "motivo": "R5 (diferencia deliberada 1): los mismos e-01 y e-03 del paso 5 siguen a revisar y sin sumar en Django; en Logica.gs, revisar = false",
+      "esperadoDjango": {
+        "novedades": [
+          {
+            "anulado": false,
+            "autor": "tens1@ensayo.cl",
+            "cama": 6,
+            "clase": "DIURESIS",
+            "corrige": null,
+            "horaControl": "2026-12-10T16:00:00.000Z",
+            "id": "e-01",
+            "ml": 300,
+            "motivo": null,
+            "noMedida": null,
+            "obs": null,
+            "pid": "pid-06",
+            "recibidoEn": "<hora5>",
+            "revisar": true,
+            "tempC": null,
+            "tipo": "PERDIDA"
+          },
+          {
+            "anulado": false,
+            "autor": "tens1@ensayo.cl",
+            "cama": 6,
+            "clase": null,
+            "corrige": null,
+            "horaControl": "2026-12-10T13:00:00.000Z",
+            "id": "e-02",
+            "ml": null,
+            "motivo": null,
+            "noMedida": null,
+            "obs": null,
+            "pid": "pid-06",
+            "recibidoEn": "<hora5>",
+            "revisar": false,
+            "tempC": 36.4,
+            "tipo": "TEMPERATURA"
+          },
+          {
+            "anulado": false,
+            "autor": "tens1@ensayo.cl",
+            "cama": 1,
+            "clase": "DIURESIS",
+            "corrige": null,
+            "horaControl": "2026-12-10T16:00:00.000Z",
+            "id": "e-03",
+            "ml": 250,
+            "motivo": null,
+            "noMedida": null,
+            "obs": null,
+            "pid": "pid-01",
+            "recibidoEn": "<hora5>",
+            "revisar": true,
+            "tempC": null,
+            "tipo": "PERDIDA"
+          }
+        ],
+        "totales": {
+          "pid-01": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-02": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-03": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-04": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-05": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-06": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-07": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "paso": 12,
+      "motivo": "R5 (diferencia deliberada 1): los mismos e-01 y e-03 del paso 5 siguen a revisar y sin sumar en Django; en Logica.gs, revisar = false",
+      "esperadoDjango": {
+        "novedades": [
+          {
+            "anulado": false,
+            "autor": "tens1@ensayo.cl",
+            "cama": 6,
+            "clase": "DIURESIS",
+            "corrige": null,
+            "horaControl": "2026-12-10T16:00:00.000Z",
+            "id": "e-01",
+            "ml": 300,
+            "motivo": null,
+            "noMedida": null,
+            "obs": null,
+            "pid": "pid-06",
+            "recibidoEn": "<hora5>",
+            "revisar": true,
+            "tempC": null,
+            "tipo": "PERDIDA"
+          },
+          {
+            "anulado": false,
+            "autor": "tens1@ensayo.cl",
+            "cama": 6,
+            "clase": null,
+            "corrige": null,
+            "horaControl": "2026-12-10T13:00:00.000Z",
+            "id": "e-02",
+            "ml": null,
+            "motivo": null,
+            "noMedida": null,
+            "obs": null,
+            "pid": "pid-06",
+            "recibidoEn": "<hora5>",
+            "revisar": false,
+            "tempC": 36.4,
+            "tipo": "TEMPERATURA"
+          },
+          {
+            "anulado": false,
+            "autor": "tens1@ensayo.cl",
+            "cama": 1,
+            "clase": "DIURESIS",
+            "corrige": null,
+            "horaControl": "2026-12-10T16:00:00.000Z",
+            "id": "e-03",
+            "ml": 250,
+            "motivo": null,
+            "noMedida": null,
+            "obs": null,
+            "pid": "pid-01",
+            "recibidoEn": "<hora5>",
+            "revisar": true,
+            "tempC": null,
+            "tipo": "PERDIDA"
+          }
+        ],
+        "totales": {
+          "pid-01": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-02": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-03": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-04": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-05": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-06": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          },
+          "pid-07": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "paso": 16,
+      "motivo": "R5 (diferencia deliberada 1): los mismos e-01 y e-03 del paso 5 siguen a revisar y sin sumar en Django; en Logica.gs, revisar = false",
+      "esperadoDjango": {
+        "novedades": [
+          {
+            "anulado": false,
+            "autor": "tens1@ensayo.cl",
+            "cama": 6,
+            "clase": "DIURESIS",
+            "corrige": null,
+            "horaControl": "2026-12-10T16:00:00.000Z",
+            "id": "e-01",
+            "ml": 300,
+            "motivo": null,
+            "noMedida": null,
+            "obs": null,
+            "pid": "pid-06",
+            "recibidoEn": "<hora5>",
+            "revisar": true,
+            "tempC": null,
+            "tipo": "PERDIDA"
+          },
+          {
+            "anulado": false,
+            "autor": "tens1@ensayo.cl",
+            "cama": 6,
+            "clase": null,
+            "corrige": null,
+            "horaControl": "2026-12-10T13:00:00.000Z",
+            "id": "e-02",
+            "ml": null,
+            "motivo": null,
+            "noMedida": null,
+            "obs": null,
+            "pid": "pid-06",
+            "recibidoEn": "<hora5>",
+            "revisar": false,
+            "tempC": 36.4,
+            "tipo": "TEMPERATURA"
+          },
+          {
+            "anulado": false,
+            "autor": "tens1@ensayo.cl",
+            "cama": 1,
+            "clase": "DIURESIS",
+            "corrige": null,
+            "horaControl": "2026-12-10T16:00:00.000Z",
+            "id": "e-03",
+            "ml": 250,
+            "motivo": null,
+            "noMedida": null,
+            "obs": null,
+            "pid": "pid-01",
+            "recibidoEn": "<hora5>",
+            "revisar": true,
+            "tempC": null,
+            "tipo": "PERDIDA"
+          }
+        ],
+        "totales": {
+          "pid-01": {
+            "dia": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "ingreso": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            },
+            "turno": {
+              "ml": 0,
+              "porClase": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              },
+              "sinMedir": {
+                "DEPOSICION": 0,
+                "DIURESIS": 0,
+                "DRENAJE": 0,
+                "OTRA": 0,
+                "SNG": 0,
+                "VOMITO": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "paso": 17,
+      "motivo": "R5 (diferencia deliberada 1): los mismos e-01 y e-03 del paso 5 siguen a revisar y sin sumar en Django; en Logica.gs, revisar = false",
+      "esperadoDjango": {
+        "registros": [
+          {
+            "anulado": false,
+            "autor": "tens1@ensayo.cl",
+            "cama": 6,
+            "clase": "DIURESIS",
+            "corrige": null,
+            "horaControl": "2026-12-10T16:00:00.000Z",
+            "id": "e-01",
+            "ml": 300,
+            "motivo": null,
+            "noMedida": null,
+            "obs": null,
+            "pid": "pid-06",
+            "recibidoEn": "<hora5>",
+            "revisar": true,
+            "tempC": null,
+            "tipo": "PERDIDA"
+          },
+          {
+            "anulado": false,
+            "autor": "tens1@ensayo.cl",
+            "cama": 6,
+            "clase": null,
+            "corrige": null,
+            "horaControl": "2026-12-10T13:00:00.000Z",
+            "id": "e-02",
+            "ml": null,
+            "motivo": null,
+            "noMedida": null,
+            "obs": null,
+            "pid": "pid-06",
+            "recibidoEn": "<hora5>",
+            "revisar": false,
+            "tempC": 36.4,
+            "tipo": "TEMPERATURA"
+          },
+          {
+            "anulado": false,
+            "autor": "tens1@ensayo.cl",
+            "cama": 1,
+            "clase": "DIURESIS",
+            "corrige": null,
+            "horaControl": "2026-12-10T16:00:00.000Z",
+            "id": "e-03",
+            "ml": 250,
+            "motivo": null,
+            "noMedida": null,
+            "obs": null,
+            "pid": "pid-01",
+            "recibidoEn": "<hora5>",
+            "revisar": true,
+            "tempC": null,
+            "tipo": "PERDIDA"
+          }
+        ]
+      }
+    }
   ]
 }

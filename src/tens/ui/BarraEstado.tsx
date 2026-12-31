@@ -6,14 +6,17 @@ import type { DatosTens } from "./formato";
 import { hhmm } from "./formato";
 
 /** Censo más viejo que esto → franja «lista de camas de las HH:MM». */
-const CENSO_VIEJO_MS = 5 * 60_000;
+export const CENSO_VIEJO_MS = 5 * 60_000;
 
-const ERRORES: Record<string, string> = {
+export const ERRORES: Record<string, string> = {
   RED: "Sin señal",
   OCUPADO_REINTENTAR: "Servicio ocupado",
   RESPUESTA_INVALIDA: "Sin respuesta válida",
   SOLO_LECTURA: "Servicio en solo lectura",
   LLAVE: "Enlace no válido",
+  SESION: "Vuelve a entrar",
+  NO_ES_TENS: "Tu cuenta no es de TENS",
+  ACCION: "Servicio no disponible",
   LOCAL: "Error del teléfono"
 };
 
@@ -22,14 +25,17 @@ interface Props {
   persona: string;
   ahora: Date;
   alSincronizar: () => void;
-  alCambiarPersona: () => void;
-  alCambiarEnlace: () => void;
+  alSalir: () => void;
+  textoSalir: string;
+  alCambiarEnlace?: () => void;
 }
 
-export function BarraEstado({ datos, persona, ahora, alSincronizar, alCambiarPersona, alCambiarEnlace }: Props) {
+export function BarraEstado({ datos, persona, ahora, alSincronizar, alSalir, textoSalir, alCambiarEnlace }: Props) {
   const turno = turnoTens(ahora, datos.config);
   const nombreTurno = turno.tipo === "DIA" ? "Turno día" : "Turno noche";
   const err = datos.error;
+  const mios = datos.pendientes - datos.deOtros + datos.pertenenciasMias;
+  const ajenos = datos.deOtros + datos.pertenenciasDeOtros;
 
   let clase = "ok";
   let texto: string;
@@ -37,11 +43,11 @@ export function BarraEstado({ datos, persona, ahora, alSincronizar, alCambiarPer
   if (err) {
     clase = "err";
     Icono = CloudOff;
-    texto = `${ERRORES[err.codigo] ?? err.codigo}${datos.pendientes > 0 ? ` · ${datos.pendientes} por subir` : ""}`;
-  } else if (datos.pendientes > 0) {
+    texto = `${ERRORES[err.codigo] ?? err.codigo}${mios > 0 ? ` · ${mios} por subir` : ""}`;
+  } else if (mios > 0) {
     clase = "pend";
     Icono = Upload;
-    texto = `${datos.pendientes} por subir`;
+    texto = `${mios} por subir`;
   } else {
     texto = datos.ultima ? `Al día ${hhmm(datos.ultima)}` : "Sin sincronizar";
     if (!datos.ultima) Icono = RefreshCw;
@@ -63,15 +69,20 @@ export function BarraEstado({ datos, persona, ahora, alSincronizar, alCambiarPer
       <div className="t-barra-fila">
         <div className="t-persona">{persona}</div>
         <div style={{ display: "flex", gap: 8, flex: "none" }}>
-          {err?.codigo === "LLAVE" && (
+          {err?.codigo === "LLAVE" && alCambiarEnlace && (
             <button type="button" className="t-btn chico peligro" onClick={alCambiarEnlace}>Otro enlace</button>
           )}
-          <button type="button" className="t-btn chico" onClick={alCambiarPersona}>
-            <UserRoundCog size={18} aria-hidden /> Cambiar de persona
+          <button type="button" className="t-btn chico" onClick={alSalir}>
+            <UserRoundCog size={18} aria-hidden /> {textoSalir}
           </button>
         </div>
       </div>
       {censoViejo && <div className="t-franja" role="status">Lista de camas de las {hhmm(datos.censoEn)}: puede no estar al día</div>}
+      {ajenos > 0 && (
+        <div className="t-franja" role="status">
+          {ajenos === 1 ? "Hay 1 anotación de otra persona sin subir: sube" : `Hay ${ajenos} anotaciones de otras personas sin subir: suben`} cuando esa persona entre en este teléfono
+        </div>
+      )}
     </header>
   );
 }

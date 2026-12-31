@@ -20,7 +20,7 @@ def temp(**p):
 def test_pierde_valida_queda_con_todos_los_campos_y_valores_por_defecto():
     assert normalizar(perdida()) == {
         "id": "r1", "pid": "pid-01", "cama": 7, "tipo": "PERDIDA", "horaControl": iso(8, 14, 50),
-        "tempC": None, "clase": "DIURESIS", "ml": 300, "noMedida": None, "obs": None, "autor": "",
+        "tempC": None, "clase": "DIURESIS", "ml": 300, "detalle": None, "noMedida": None, "obs": None, "autor": "",
         "corrige": None, "anulado": False, "motivo": None, "recibidoEn": None, "revisar": False}
 
 
@@ -152,3 +152,87 @@ def test_ints_que_en_js_serian_infinity_no_son_numero():
     assert normalizar(perdida(cama=2 ** 1024 - 1)) is None
     assert normalizar(perdida(ml=2 ** 1024 - 1)) is None
     assert normalizar(perdida(cama=10 ** 300))["cama"] == 10 ** 300  # cabe en double
+
+
+# --- R6: otra pérdida con detalle obligatorio ---
+
+def otra(**p):
+    return perdida(**{"clase": "OTRA", "detalle": "ostomía inventada", **p})
+
+
+def test_otra_con_detalle_y_ml():
+    r = normalizar(otra(detalle="  ostomía inventada "))
+    assert r["clase"] == "OTRA" and r["ml"] == 300 and r["detalle"] == "ostomía inventada"
+
+
+def test_otra_exige_detalle():
+    assert normalizar(perdida(clase="OTRA")) is None
+    for vacio in (None, "", "   ", "\ufeff \n"):
+        assert normalizar(otra(detalle=vacio)) is None, repr(vacio)
+
+
+def test_otra_exige_ml():
+    assert normalizar(otra(ml=None)) is None
+    assert normalizar(otra(ml=None, noMedida="abundante")) is None
+
+
+def test_detalle_de_tipo_equivocado_es_none():
+    for malo in (5, True, False, [], {}, ["x"]):
+        assert normalizar(otra(detalle=malo)) is None, malo
+        assert normalizar(perdida(detalle=malo)) is None, malo
+
+
+def test_detalle_solo_con_otra():
+    for clase in ("DIURESIS", "VOMITO", "DEPOSICION", "DRENAJE", "SNG"):
+        assert normalizar(perdida(clase=clase, detalle="algo")) is None, clase
+        assert normalizar(perdida(clase=clase, detalle="  "))["detalle"] is None, clase  # vacío = ausente
+    assert normalizar(temp(detalle="algo")) is None
+    assert normalizar(temp(detalle="algo", clase="OTRA")) is None  # una temperatura no lleva detalle
+
+
+def test_detalle_con_rut_se_rechaza():
+    for malo in ("drenaje 12.345.678-5", "12345678-5", "12345678K", "x 1.234.567 – k"):
+        assert normalizar(otra(detalle=malo)) is None, malo
+    assert normalizar(otra(detalle="drenaje 2 de 12"))["detalle"] == "drenaje 2 de 12"
+
+
+def test_detalle_con_rut_partido_por_el_recorte_se_rechaza():
+    # El recorte a 40 dejaría «…12.345.6»: la regla se mira sobre el texto completo.
+    assert normalizar(otra(detalle="x" * 31 + " 12.345.678-5")) is None
+    assert normalizar(otra(detalle="x" * 60 + " 12.345.678-5")) is None
+    assert normalizar(otra(detalle=" " * 50 + "12.345.678-5")) is None
+
+
+def test_detalle_que_parece_rut_solo_despues_del_recorte_se_rechaza():
+    # Completo no calza (sigue una letra tras el dígito verificador); recortado a 40 sí.
+    assert normalizar(otra(detalle="x" * 27 + " 12.345.678-5abc")) is None
+
+
+def test_detalle_se_recorta_a_40():
+    assert normalizar(otra(detalle="y" * 41))["detalle"] == "y" * 40
+    assert normalizar(otra(detalle="y" * 40))["detalle"] == "y" * 40
+    assert normalizar(otra(detalle="😀" * 30))["detalle"] == "😀" * 20  # 40 unidades UTF-16
+
+
+def test_vomito_viejo_se_lee():
+    for clase in ("VOMITO", "DEPOSICION", "DRENAJE", "SNG"):
+        r = normalizar(perdida(clase=clase))
+        assert r["clase"] == clase and r["ml"] == 300 and r["detalle"] is None
+        assert normalizar(perdida(clase=clase, ml=None, noMedida="abundante"))["noMedida"] == "abundante"
+
+
+def test_anular_una_otra_antigua_sin_detalle_ni_ml():
+    b = perdida(clase="OTRA", ml=None, anulado=True, corrige="a", motivo="error")
+    assert normalizar(b)["anulado"] is True and normalizar(b)["detalle"] is None
+    assert normalizar({**b, "detalle": "ostomía inventada"})["detalle"] == "ostomía inventada"
+    assert normalizar({**b, "detalle": "12.345.678-5"}) is None
+    assert normalizar({**b, "detalle": "algo", "clase": "DIURESIS"}) is None
+    assert normalizar({**b, "detalle": "algo", "clase": None}) is None
+    assert normalizar({**b, "detalle": 5}) is None
+
+
+def test_otra_medida_no_lleva_sin_medir():
+    """Las sumas cuentan como «sin medir» todo lo que trae noMedida: esos mL se perderían del total sin aviso."""
+    assert normalizar(otra(noMedida="abundante")) is None
+    assert normalizar(otra(noMedida="  "))["ml"] == 300  # en blanco = ausente
+    assert normalizar(perdida(noMedida="aprox"))["ml"] == 300  # las demás clases siguen como en Logica.gs

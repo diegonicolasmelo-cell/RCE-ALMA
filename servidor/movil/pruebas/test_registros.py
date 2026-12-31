@@ -150,6 +150,15 @@ def test_lectura_incremental_compara_texto(pedir, leer, dotacion, monkeypatch):
 
 
 @con_bases
+def test_la_ronda_completa_vuelve_a_los_demas_telefonos(pedir, leer, dotacion):
+    """La marca `completa` (revisión de equipos del turno noche) viaja tal cual: sin ella, cada teléfono la pediría de nuevo."""
+    ronda = {"id": "r1", "episodioId": "ep-1", "tipo": "RONDA_EQUIPOS", "registradoEn": "2026-12-11T00:30:00.000Z",
+             "rutAutor": KINE, "hallazgos": [], "completa": True}
+    assert _sinc(pedir, eventos=[ronda])["eventos"] == {"insertados": 1, "duplicados": 0}
+    assert leer(token=LLAVE_APP)["eventos"] == [ronda]
+
+
+@con_bases
 def test_lectura_sin_propiedades(leer, dotacion):
     r = leer(token=LLAVE_APP, desde="")
     assert r["epoca"] == "" and r["borrados"] == []

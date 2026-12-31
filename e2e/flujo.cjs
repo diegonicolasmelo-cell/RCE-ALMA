@@ -9,6 +9,8 @@
  * Variable opcional: PLAYWRIGHT_CHROMIUM_PATH apunta a un Chromium ya instalado.
  * Con E2E_SERVIDOR=django corre en cambio la prueba contra Django (e2e/kine-django.cjs).
  */
+// De noche el control pide la revisión de equipos (e2e/revision-noche.cjs): este recorrido corre siempre de día.
+if (process.env.E2E_SERVIDOR !== "django") process.env.TZ = require("./zona.cjs").zonaConHora(12);
 const { spawn } = require("node:child_process");
 const assert = require("node:assert/strict");
 
@@ -17,6 +19,29 @@ const URL = `http://localhost:${PUERTO}/`;
 const { chromium } = require("playwright");
 
 let pasadas = 0;
+/**
+ * Repite una comprobación de pantalla hasta que se cumpla, o falla a los 5 s. Tras un clic, la pantalla cambia cuando
+ * responde la base local: leer al instante hacía fallar el recorrido en pasos distintos cada vez (23-dic-2026).
+ */
+const pronto = async (comprobar) => {
+  const desde = Date.now();
+  for (;;) {
+    try {
+      await comprobar();
+      const ms = Date.now() - desde;
+      if (process.env.E2E_DEMORAS && ms > 300) console.log(`       demora ${ms} ms: ${String(comprobar).slice(14, 130)}`);
+      return;
+    } catch (e) {
+      if (e.code !== "ERR_ASSERTION" || Date.now() - desde > 5000) throw e;
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+};
+/** Un toque con el dedo, armado en la página: `dispatchEvent` de Playwright 1.48 no acepta `touches` como objetos simples. */
+const dedo = (loc, tipo, x, y) => loc.evaluate((el, d) => {
+  const touches = d.x === undefined ? [] : [new Touch({ identifier: 1, target: el, clientX: d.x, clientY: d.y })];
+  el.dispatchEvent(new TouchEvent(d.tipo, { touches, bubbles: true, cancelable: true }));
+}, { tipo, x, y });
 /** Agrega varias drogas de una vez con el panel de seleccion multiple. */
 const agregarDrogas = async (pg, ids, tocar = false) => {
   const toque = (sel) => (tocar ? pg.tap(sel) : pg.click(sel));
@@ -60,6 +85,14 @@ if (process.env.E2E_SERVIDOR === "django") {
   try {
     await esperarServidor();
     navegador = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } : {});
+    // El Chrome instalado en un computador con lector ofrece la huella al entrar y tapa la pantalla: estos celulares no
+    // tienen lector. La prueba de la huella pone el suyo, con el newContext original.
+    const contextoConHuella = navegador.newContext.bind(navegador);
+    navegador.newContext = async (o) => {
+      const c = await contextoConHuella(o);
+      if (process.env.PLAYWRIGHT_CHROMIUM_PATH) await c.addInitScript(() => { delete window.PublicKeyCredential; });
+      return c;
+    };
     const ctx = await navegador.newContext({ viewport: { width: 390, height: 844 }, permissions: ["clipboard-read", "clipboard-write"] });
     const vigilar = (p) => {
       p.on("pageerror", (e) => errores.push("pageerror: " + e.message));
@@ -101,9 +134,9 @@ if (process.env.E2E_SERVIDOR === "django") {
 
     await prueba("un correo fuera de la dotacion no entra", async () => {
       await entrar("Diego Melo", "9999");
-      assert.match(await cel.textContent("[role=alert]"), /Contraseña incorrecta/);
+      await pronto(async () => { assert.match(await cel.textContent("[role=alert]"), /Contraseña incorrecta/); });
       await entrar("Nadie Aqui", "Kine");
-      assert.match(await cel.textContent("[role=alert]"), /dotación/);
+      await pronto(async () => { assert.match(await cel.textContent("[role=alert]"), /dotación/); });
     });
 
     await prueba("entra con correo y contraseña, elige sus camas y la portada las muestra primero", async () => {
@@ -120,9 +153,9 @@ if (process.env.E2E_SERVIDOR === "django") {
       await entrar("diego.melo@demo.upc", "kine");
       await cel.waitForSelector("text=¿Cuáles son tus camas hoy?");
       // Diego ve también las 2 camas de prueba (columna «museo»: lo que está en prueba, 23-nov-2026).
-      assert.equal(await cel.locator('[aria-label="Camas"] .chip').count(), 20);
+      await pronto(async () => { assert.equal(await cel.locator('[aria-label="Camas"] .chip').count(), 20); });
       // Atajos con nombre (28-nov-2026) y «Tester» con las 2 camas de prueba, solo para quien las ve.
-      assert.deepEqual(await cel.locator(".atajos .chip").allTextContents(), ["Adelante 01–06", "Medio 07–12", "Atrás 13–18", "Tester", "Ninguna"]);
+      await pronto(async () => { assert.deepEqual(await cel.locator(".atajos .chip").allTextContents(), ["Adelante 01–06", "Medio 07–12", "Atrás 13–18", "Tester", "Ninguna"]); });
       await cel.click('button:has-text("Ninguna")');
       await cel.click('.chip:text-is("Medio 07–12")');
       await cel.click('.chip:text-is("Adelante 01–06")');
@@ -132,9 +165,9 @@ if (process.env.E2E_SERVIDOR === "django") {
       assert.equal(camas.length, 20, "todas las tarjetas son visibles (18 + 2 de prueba para Diego)");
       assert.deepEqual(camas.slice(-2), ["Cama UCI-19", "Cama UCI-20"], "las de prueba van al final");
       assert.deepEqual(camas.slice(0, 12), Array.from({ length: 12 }, (_, i) => `Cama UCI-${String(i + 1).padStart(2, "0")}`), "las mias (01-12) van primero, en orden");
-      assert.match(await cel.textContent(".app-cel"), /Mis camas \(12\)/);
-      assert.match(await cel.textContent(".app-cel"), /Otras camas/);
-      assert.ok((await cel.locator('article[aria-label="Cama UCI-01"] button:has-text("Monitorización")').count()) === 1);
+      await pronto(async () => { assert.match(await cel.textContent(".app-cel"), /Mis camas \(12\)/); });
+      await pronto(async () => { assert.match(await cel.textContent(".app-cel"), /Otras camas/); });
+      await pronto(async () => { assert.ok((await cel.locator('article[aria-label="Cama UCI-01"] button:has-text("Monitorización")').count()) === 1); });
       const tarjeta01 = await cel.textContent('article[aria-label="Cama UCI-01"]');
       assert.doesNotMatch(tarjeta01, /Enfermedades respiratorias|60–64 años/, "la edad y el diagnóstico REM son para la estadística: no se muestran en el celular");
       assert.doesNotMatch(tarjeta01, /Falta para el REM/, "con edad y diagnóstico no hay aviso");
@@ -154,86 +187,86 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.click('#btn-ver-camas');
       await cel.waitForSelector("text=Mis camas (6)");
       // PVE directa: la cama en CPAP/PS la ofrece en su tarjeta; la que esta en modalidad controlada no.
-      assert.equal(await cel.locator('article[aria-label="Cama UCI-02"] button:has-text("PVE")').count(), 0, "ventilado en ACVC: no se ofrece PVE (solo TET con el ultimo control en CPAP+PS)");
+      await pronto(async () => { assert.equal(await cel.locator('article[aria-label="Cama UCI-02"] button:has-text("PVE")').count(), 0, "ventilado en ACVC: no se ofrece PVE (solo TET con el ultimo control en CPAP+PS)"); });
       // Cada tarjeta tiene sus tres accesos directos: Monitorización, Evaluaciones y Eventos.
-      assert.deepEqual((await cel.locator('article[aria-label="Cama UCI-02"] .botones-cama button').allTextContents()).map((x) => x.trim()), ["Monitorización", "Evaluaciones", "Eventos"]);
+      await pronto(async () => { assert.deepEqual((await cel.locator('article[aria-label="Cama UCI-02"] .botones-cama button').allTextContents()).map((x) => x.trim()), ["Monitorización", "Evaluaciones", "Eventos"]); });
       await cel.click('article[aria-label="Cama UCI-01"] button:has-text("Evaluar PVE diaria")');
       await cel.waitForSelector('section[aria-label="Checklist"]');
-      assert.match(await cel.textContent(".ctl-cabeza h1"), /PVE · Cama 1/);
-      assert.match(await cel.textContent(".app-cel"), /Checklist: 8 criterios del protocolo/);
-      assert.equal(await cel.locator("#btn-guardar-control").count(), 0, "la PVE directa no abre el control");
+      await pronto(async () => { assert.match(await cel.textContent(".ctl-cabeza h1"), /PVE · Cama 1/); });
+      await pronto(async () => { assert.match(await cel.textContent(".app-cel"), /Checklist: 8 criterios del protocolo/); });
+      await pronto(async () => { assert.equal(await cel.locator("#btn-guardar-control").count(), 0, "la PVE directa no abre el control"); });
       await cel.click('button:has-text("‹ Pacientes")');
       await cel.click('article[aria-label="Cama UCI-01"] button:has-text("Monitorización")');
       await cel.waitForSelector("#cuerpo");
-      assert.equal(await cel.locator(".cel-camas").count(), 0, "sin franja de camas abajo: no se cambia de paciente sin querer");
-      assert.equal(await cel.textContent("#btn-guardar-control"), "Guardar");
-      assert.match(await cel.textContent("#btn-guardar-siguiente"), /Guardar y siguiente · 02/, "sigue con la cama siguiente");
+      await pronto(async () => { assert.equal(await cel.locator(".cel-camas").count(), 0, "sin franja de camas abajo: no se cambia de paciente sin querer"); });
+      await pronto(async () => { assert.equal(await cel.textContent("#btn-guardar-control"), "Guardar"); });
+      await pronto(async () => { assert.match(await cel.textContent("#btn-guardar-siguiente"), /Guardar y siguiente · 02/, "sigue con la cama siguiente"); });
       // Cabecera: «Control · Cama 1» con la fecha al lado, y la banda del paciente en dos lineas a lo ancho.
-      assert.match(await cel.textContent(".ctl-cabeza h1"), /^Control · Cama 1$/);
-      assert.match(await cel.textContent(".ctl-cabeza .fecha"), /^\S+ \d{1,2} \S+$/, "la fecha va al lado del titulo: " + (await cel.textContent(".ctl-cabeza .fecha")));
-      assert.equal(await cel.locator(".banda > div").count(), 2, "la banda tiene dos lineas");
-      assert.match(await cel.textContent(".banda .l1"), /TET .* · VM \d+ [hd]/);
-      assert.match(await cel.textContent(".banda .l2"), /PI \d+(,\d)? kg · Vt 6-8 ml\/kg: \d+-\d+ ml · talla 172 cm/);
+      await pronto(async () => { assert.match(await cel.textContent(".ctl-cabeza h1"), /^Control · Cama 1$/); });
+      await pronto(async () => { assert.match(await cel.textContent(".ctl-cabeza .fecha"), /^\S+ \d{1,2} \S+$/, "la fecha va al lado del titulo: " + (await cel.textContent(".ctl-cabeza .fecha"))); });
+      await pronto(async () => { assert.equal(await cel.locator(".banda > div").count(), 2, "la banda tiene dos lineas"); });
+      await pronto(async () => { assert.match(await cel.textContent(".banda .l1"), /TET .* · VM \d+ [hd]/); });
+      await pronto(async () => { assert.match(await cel.textContent(".banda .l2"), /PI \d+(,\d)? kg · Vt 6-8 ml\/kg: \d+-\d+ ml · talla 172 cm/); });
     });
 
     await prueba("inicio: saludo, barra con «+», controles, ayuda, panel de la cuenta y dia / noche", async () => {
       if (await cel.locator('button:has-text("‹ Pacientes")').count()) await cel.click('button:has-text("‹ Pacientes")');
       await cel.waitForSelector(".inicio-top");
-      assert.match(await cel.textContent(".cel-top"), /Hola, Diego Melo/);
+      await pronto(async () => { assert.match(await cel.textContent(".cel-top"), /Hola, Diego Melo/); });
       // El «+» abre la hoja con iconos; elegir «Control» pide la cama y abre su control.
       await cel.click('nav[aria-label="Navegación"] button[aria-label="Registrar"]');
       const hoja = cel.locator('[role=dialog][aria-label="¿Qué quieres registrar?"]');
-      assert.deepEqual(await hoja.locator(".tile").allTextContents(), ["Código PCR", "Pauta 22 · Aspiración", "Ingresar", "Control", "Cambio de cama", "Evento", "PVE", "Evaluación", "Ronda de equipos"]);
+      await pronto(async () => { assert.deepEqual(await hoja.locator(".tile").allTextContents(), ["Código PCR", "Pauta 22 · Aspiración", "Ingresar", "Control", "Cambio de cama", "Evento", "PVE", "Evaluación", "Ronda de equipos"]); });
       await hoja.locator('.tile:has-text("Control")').click();
       await cel.click('[role=dialog][aria-label="¿De qué paciente es el control?"] .fila-cama:has-text("Cama 3")');
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 3")');
-      assert.equal(await cel.locator('nav[aria-label="Navegación"]').count(), 0, "dentro del control no hay barra: manda el teclado y guardar");
+      await pronto(async () => { assert.equal(await cel.locator('nav[aria-label="Navegación"]').count(), 0, "dentro del control no hay barra: manda el teclado y guardar"); });
       await cel.click('button:has-text("‹ Pacientes")');
       // 25-nov-2026: en la barra, la Ronda de ventiladores reemplaza a Evaluaciones.
-      assert.equal(await cel.locator('nav[aria-label="Navegación"] button:has-text("Evaluaciones")').count(), 0);
+      await pronto(async () => { assert.equal(await cel.locator('nav[aria-label="Navegación"] button:has-text("Evaluaciones")').count(), 0); });
       await cel.click('nav[aria-label="Navegación"] button:has-text("Ronda")');
       await cel.waitForSelector(".ronda-cel");
       await cel.click('nav[aria-label="Navegación"] button:has-text("Controles")');
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Controles")');
       // La ayuda vive en el panel de la cuenta (22-nov-2026); su lugar en la barra es la Entrega.
       await cel.click('button.avatar[aria-label="Mi cuenta"]');
-      assert.equal(await cel.locator('aside[aria-label="Mi cuenta"] button:has-text("Ayuda")').count(), 1, "una sola ayuda en el panel");
+      await pronto(async () => { assert.equal(await cel.locator('aside[aria-label="Mi cuenta"] button:has-text("Ayuda")').count(), 1, "una sola ayuda en el panel"); });
       await cel.click('aside[aria-label="Mi cuenta"] button:has-text("Ayuda y tutorial")');
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Ayuda")');
       // Entrega: una tarjeta por cada una de mis camas; al tocarla se da vuelta y muestra la historia y los hitos.
       await cel.click('nav[aria-label="Navegación"] button:has-text("Entrega")');
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Entrega")');
       const tarjetasEntrega = cel.locator(".ent-tarjeta");
-      assert.ok((await tarjetasEntrega.count()) >= 1, "hay tarjetas de entrega de mis camas");
+      await pronto(async () => { assert.ok((await tarjetasEntrega.count()) >= 1, "hay tarjetas de entrega de mis camas"); });
       const primera = tarjetasEntrega.first();
-      assert.match(await primera.locator(".ent-cara").first().textContent(), /Cómo está[\s\S]*Hoy/);
+      await pronto(async () => { assert.match(await primera.locator(".ent-cara").first().textContent(), /Cómo está[\s\S]*Hoy/); });
       await primera.click();
-      assert.equal(await primera.getAttribute("aria-pressed"), "true", "se da vuelta");
-      assert.match(await primera.locator(".ent-atras").textContent(), /Hitos del episodio/);
-      assert.equal(await primera.locator(".ent-hitos-pl").getAttribute("open"), null, "los hitos parten plegados");
+      await pronto(async () => { assert.equal(await primera.getAttribute("aria-pressed"), "true", "se da vuelta"); });
+      await pronto(async () => { assert.match(await primera.locator(".ent-atras").textContent(), /Hitos del episodio/); });
+      await pronto(async () => { assert.equal(await primera.locator(".ent-hitos-pl").getAttribute("open"), null, "los hitos parten plegados"); });
       await cel.waitForTimeout(600); // lo que dura el giro
       await primera.locator(".ent-hitos-pl summary").click();
-      assert.equal(await primera.getAttribute("aria-pressed"), "true", "abrir los hitos no da vuelta la tarjeta");
-      assert.match(await primera.locator(".ent-atras").textContent(), /Nadie ha escrito la historia|La historia se ve con conexión/, "sin RCE, lo dice");
+      await pronto(async () => { assert.equal(await primera.getAttribute("aria-pressed"), "true", "abrir los hitos no da vuelta la tarjeta"); });
+      await pronto(async () => { assert.match(await primera.locator(".ent-atras").textContent(), /Nadie ha escrito la historia|La historia se ve con conexión/, "sin RCE, lo dice"); });
       // La historia se escribe (o dicta con el teclado) desde el celular, en cualquier momento (26-nov-2026).
       await primera.locator(".ent-escribir").click();
-      assert.equal(await primera.getAttribute("aria-pressed"), "true", "abrir el editor no da vuelta la tarjeta");
+      await pronto(async () => { assert.equal(await primera.getAttribute("aria-pressed"), "true", "abrir el editor no da vuelta la tarjeta"); });
       await primera.locator(".ent-editor textarea").fill("Ingresa por neumonía grave. RUT 12.345.678-5.");
       await primera.locator(".ent-editor textarea").press(" ");
-      assert.equal(await primera.getAttribute("aria-pressed"), "true", "escribir un espacio no da vuelta la tarjeta");
+      await pronto(async () => { assert.equal(await primera.getAttribute("aria-pressed"), "true", "escribir un espacio no da vuelta la tarjeta"); });
       await primera.locator('.ent-editor button:text-is("Guardar")').click();
       await primera.locator(".ent-historia").waitFor();
-      assert.match(await primera.locator(".ent-historia").textContent(), /Ingresa por neumonía grave/, "queda a la vista al guardar");
-      assert.match(await primera.locator(".ent-escribir").textContent(), /Editar historia/);
+      await pronto(async () => { assert.match(await primera.locator(".ent-historia").textContent(), /Ingresa por neumonía grave/, "queda a la vista al guardar"); });
+      await pronto(async () => { assert.match(await primera.locator(".ent-escribir").textContent(), /Editar historia/); });
       await primera.locator(".ent-giro").last().click();
       // Quien recibe anota en la tarjeta lo que le dijeron y no estaba anotado (26-nov-2026).
       await cel.waitForTimeout(600);
       await primera.locator(".ent-nota-nueva input").fill("Pendiente GSA de control a las 14");
       await primera.locator('.ent-nota-nueva button:text-is("Anotar")').click();
       await primera.locator(".ent-nota").first().waitFor();
-      assert.match(await primera.locator(".ent-notas").textContent(), /Pendiente GSA de control a las 14/, "la nota queda en la tarjeta");
-      assert.equal(await primera.getAttribute("aria-pressed"), "false", "anotar no da vuelta la tarjeta");
-      assert.equal(await primera.getAttribute("aria-pressed"), "false", "vuelve a la cara de hoy");
+      await pronto(async () => { assert.match(await primera.locator(".ent-notas").textContent(), /Pendiente GSA de control a las 14/, "la nota queda en la tarjeta"); });
+      await pronto(async () => { assert.equal(await primera.getAttribute("aria-pressed"), "false", "anotar no da vuelta la tarjeta"); });
+      await pronto(async () => { assert.equal(await primera.getAttribute("aria-pressed"), "false", "vuelve a la cara de hoy"); });
       await cel.click('nav[aria-label="Navegación"] button:has-text("Pacientes")');
       await cel.waitForSelector('article[aria-label^="Cama"]');
       // La barra se esconde al deslizar hacia abajo y vuelve al tocar la pantalla.
@@ -246,34 +279,34 @@ if (process.env.E2E_SERVIDOR === "django") {
       // Panel de la cuenta: dia, noche o automatico (noche en el turno noche).
       await cel.click('[aria-label="Mi cuenta"]');
       const cuenta = cel.locator('[role=dialog][aria-label="Mi cuenta"]');
-      assert.match(await cuenta.textContent(), /Diego Melo[\s\S]*6 camas a tu cargo/);
+      await pronto(async () => { assert.match(await cuenta.textContent(), /Diego Melo[\s\S]*6 camas a tu cargo/); });
       await cuenta.locator('[role=radio]:has-text("Noche")').click();
-      assert.equal(await cel.evaluate(() => document.documentElement.dataset.theme), "dark");
+      await pronto(async () => { assert.equal(await cel.evaluate(() => document.documentElement.dataset.theme), "dark"); });
       // El logo de Kaptus al pie del panel: la luna de noche y el sol de dia.
       const logoVisible = () => cel.evaluate(() => [...document.querySelectorAll(".pc-banner img")].find((i) => i.offsetParent !== null && i.naturalWidth > 0)?.className ?? "");
-      assert.equal(await logoVisible(), "de-noche");
+      await pronto(async () => { assert.equal(await logoVisible(), "de-noche"); });
       if (process.env.FOTO_PANEL) { await cuenta.locator(".pc-banner").scrollIntoViewIfNeeded(); await cel.waitForTimeout(400); await cel.screenshot({ path: process.env.FOTO_PANEL + "-noche.png" }); }
       await cuenta.locator('[role=radio]:has-text("Día")').click();
-      assert.equal(await cel.evaluate(() => document.documentElement.dataset.theme), "light");
-      assert.equal(await logoVisible(), "de-dia");
+      await pronto(async () => { assert.equal(await cel.evaluate(() => document.documentElement.dataset.theme), "light"); });
+      await pronto(async () => { assert.equal(await logoVisible(), "de-dia"); });
       if (process.env.FOTO_PANEL) { await cel.waitForTimeout(400); await cel.screenshot({ path: process.env.FOTO_PANEL + "-dia.png" }); }
       await cuenta.locator('[role=radio]:has-text("Automático")').click();
       const hora = await cel.evaluate(() => new Date().getHours());
-      assert.equal(await cel.evaluate(() => document.documentElement.dataset.theme), hora >= 8 && hora < 20 ? "light" : "dark");
+      await pronto(async () => { assert.equal(await cel.evaluate(() => document.documentElement.dataset.theme), hora >= 8 && hora < 20 ? "light" : "dark"); });
       // Color de tu Kaptus: azul por defecto; se elige entre cuatro.
-      assert.equal(await cel.evaluate(() => document.documentElement.dataset.acento), "kaptus", "de fábrica, el turquesa de Kaptus");
-      assert.equal(await cuenta.locator('.acentos [role=radio]').count(), 5, "el turquesa y los cuatro de siempre");
+      await pronto(async () => { assert.equal(await cel.evaluate(() => document.documentElement.dataset.acento), "kaptus", "de fábrica, el turquesa de Kaptus"); });
+      await pronto(async () => { assert.equal(await cuenta.locator('.acentos [role=radio]').count(), 5, "el turquesa y los cuatro de siempre"); });
       await cuenta.locator('[role=radio][aria-label="Rosado"]').click();
-      assert.equal(await cel.evaluate(() => document.documentElement.dataset.acento), "rosado");
-      assert.equal(await cel.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()), (await cel.evaluate(() => document.documentElement.dataset.theme)) === "dark" ? "#de86a9" : "#b94f7a", "el rosado según el tema (de noche el Automático es oscuro)");
+      await pronto(async () => { assert.equal(await cel.evaluate(() => document.documentElement.dataset.acento), "rosado"); });
+      await pronto(async () => { assert.equal(await cel.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()), (await cel.evaluate(() => document.documentElement.dataset.theme)) === "dark" ? "#de86a9" : "#b94f7a", "el rosado según el tema (de noche el Automático es oscuro)"); });
       await cuenta.locator('[role=radio][aria-label="Azul profesional"]').click();
-      assert.equal(await cel.evaluate(() => document.documentElement.dataset.acento), "azul");
-      assert.equal(await cel.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()), (await cel.evaluate(() => document.documentElement.dataset.theme)) === "dark" ? "#3987e5" : "#2a78d6", "el azul sigue disponible");
+      await pronto(async () => { assert.equal(await cel.evaluate(() => document.documentElement.dataset.acento), "azul"); });
+      await pronto(async () => { assert.equal(await cel.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()), (await cel.evaluate(() => document.documentElement.dataset.theme)) === "dark" ? "#3987e5" : "#2a78d6", "el azul sigue disponible"); });
       await cuenta.locator('[role=radio][aria-label="Turquesa Kaptus"]').click();
-      assert.equal(await cel.evaluate(() => document.documentElement.dataset.acento), "kaptus");
+      await pronto(async () => { assert.equal(await cel.evaluate(() => document.documentElement.dataset.acento), "kaptus"); });
       // Diseño de las pantallas: solo el nuevo, sin nada que elegir.
-      assert.equal(await cel.evaluate(() => document.documentElement.dataset.estilo), "nuevo");
-      assert.equal(await cuenta.locator('[aria-label="Diseño de las pantallas"]').count(), 0, "ya no se ofrece el clásico");
+      await pronto(async () => { assert.equal(await cel.evaluate(() => document.documentElement.dataset.estilo), "nuevo"); });
+      await pronto(async () => { assert.equal(await cuenta.locator('[aria-label="Diseño de las pantallas"]').count(), 0, "ya no se ofrece el clásico"); });
       await cuenta.locator('button[aria-label="Cerrar"]').click();
       await cuenta.waitFor({ state: "detached" });
       // Vuelve a donde estaba el recorrido: el control de la cama 1.
@@ -282,19 +315,19 @@ if (process.env.E2E_SERVIDOR === "django") {
     });
 
     await prueba("el control es el registro simple: dos tarjetas, CSV y terapia ventilatoria, una fila por dato", async () => {
-      assert.deepEqual(await cel.locator(".hoja-simple > section > h2").evaluateAll((l) => l.map((x) => x.firstChild.textContent.trim())), ["CSV", "Terapia ventilatoria", "Secreciones, tos y deglución", "KTM", "Ventilador de la cama"]);
+      await pronto(async () => { assert.deepEqual(await cel.locator(".hoja-simple > section > h2").evaluateAll((l) => l.map((x) => x.firstChild.textContent.trim())), ["CSV", "Terapia ventilatoria", "Secreciones, tos y deglución", "KTM", "Ventilador de la cama"]); });
       const csv = (await cel.locator('section[aria-label="CSV"] > .fila > .et').allTextContents()).map((t) => t.split(/\s{2,}|Se guarda|lpm|mmHg|%|O · V · M|1-7/)[0].trim());
       assert.deepEqual(csv.slice(0, 6), ["Hora del control", "Frec. cardiaca", "P. arterial", "PAM", "SpO₂", "Glasgow"], csv.join(" | "));
       // SAS (o vigilia) va despues de las infusiones: la sedacion en curso decide cual se mide.
       assert.equal(csv.at(-1), "SAS", csv.join(" | "));
-      assert.match(await cel.textContent('section[aria-label="CSV"]'), /Se guarda: hoy \d\d:\d\d \(\d\d-\d\d\)/);
-      assert.equal(await cel.locator('section[aria-label="CSV"] .par #in-pas + span + #in-pad').count(), 1, "PAS / PAD en una fila");
+      await pronto(async () => { assert.match(await cel.textContent('section[aria-label="CSV"]'), /Se guarda: hoy \d\d:\d\d \(\d\d-\d\d\)/); });
+      await pronto(async () => { assert.equal(await cel.locator('section[aria-label="CSV"] .par #in-pas + span + #in-pad').count(), 1, "PAS / PAD en una fila"); });
       // Las lecturas nacen en blanco, sin el valor anterior a la vista.
-      assert.equal(await cel.inputValue("#in-fc"), "");
-      assert.ok(!(await cel.getAttribute("#in-fc", "placeholder")), "nada que parezca pre-rellenado");
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-fc"), ""); });
+      await pronto(async () => { assert.ok(!(await cel.getAttribute("#in-fc", "placeholder")), "nada que parezca pre-rellenado"); });
       // En un PC no aparece el teclado propio: se escribe con el teclado fisico.
       await cel.click("#in-fc");
-      assert.equal(await cel.locator(".kb").isVisible(), false);
+      await pronto(async () => { assert.equal(await cel.locator(".kb").isVisible(), false); });
     });
 
     await prueba("Enter pasa a la casilla siguiente, como en la hoja", async () => {
@@ -319,74 +352,74 @@ if (process.env.E2E_SERVIDOR === "django") {
       // La I:E se anota en las controladas (aunque falten TI o flujo); en CPAP+PS no hay.
       assert.ok(et.some((t) => t.startsWith("I:E")), "en ACPC se anota la I:E: " + et.join(" | "));
       await cel.selectOption("#in-modo", "ACVC");
-      assert.equal(await cel.locator("#in-vent-ie").count(), 1, "en ACVC se anota la I:E");
-      assert.equal(await cel.locator(".fila:has(#in-vent-ie) .ie-uno").textContent(), "1 :", "el «1 :» se ve al lado de la casilla del I:E");
-      assert.equal(await cel.locator('.fila:has(.calc):has-text("Relación I:E")').count(), 1, "sin anotarla, la I:E calculada se ve en Calculado (pedido de Álvaro)");
-      assert.equal(await cel.locator("#in-vent-compliance").count(), 1, "la compliance estática se anota en su casilla");
-      assert.equal(await cel.locator('.fila:has(.calc):has-text("Compliance")').count(), 0, "ya no se calcula");
+      await pronto(async () => { assert.equal(await cel.locator("#in-vent-ie").count(), 1, "en ACVC se anota la I:E"); });
+      await pronto(async () => { assert.equal(await cel.locator(".fila:has(#in-vent-ie) .ie-uno").textContent(), "1 :", "el «1 :» se ve al lado de la casilla del I:E"); });
+      await pronto(async () => { assert.equal(await cel.locator('.fila:has(.calc):has-text("Relación I:E")').count(), 1, "sin anotarla, la I:E calculada se ve en Calculado (pedido de Álvaro)"); });
+      await pronto(async () => { assert.equal(await cel.locator("#in-vent-compliance").count(), 1, "la compliance estática se anota en su casilla"); });
+      await pronto(async () => { assert.equal(await cel.locator('.fila:has(.calc):has-text("Compliance")').count(), 0, "ya no se calcula"); });
     });
 
     await prueba("el Vt dice cuanto es por kilo de peso ideal, y la talla se corrige ahi mismo", async () => {
       const fila = cel.locator('.fila:has(#in-vent-vtProgramado)');
-      assert.match(await fila.textContent(), /6 ml\/kg 405 · 8 ml\/kg 540 \(PI 67,8 kg\)/);
+      await pronto(async () => { assert.match(await fila.textContent(), /6 ml\/kg 405 · 8 ml\/kg 540 \(PI 67,8 kg\)/); });
       await cel.fill("#in-vent-vtProgramado", "430");
-      assert.match(await fila.textContent(), /6,3 ml\/kg de peso ideal/);
+      await pronto(async () => { assert.match(await fila.textContent(), /6,3 ml\/kg de peso ideal/); });
       await cel.click('.guia-pi button:has-text("editar")');
       await cel.fill('input[aria-label="Talla en cm"]', "180");
       await cel.press('input[aria-label="Talla en cm"]', "Enter");
       await cel.waitForTimeout(400);
-      assert.match(await cel.textContent(".banda .l2"), /PI 75,1 kg .* talla 180 cm/);
+      await pronto(async () => { assert.match(await cel.textContent(".banda .l2"), /PI 75,1 kg .* talla 180 cm/); });
       await cel.fill("#in-vent-vtProgramado", "");
     });
 
     await prueba("asincronia en modalidad controlada bloquea el plateau", async () => {
       await cel.locator('[aria-label="Asincronía"] button:text-is("Sí")').click();
-      assert.equal(await cel.locator("#in-vent-pPlateau").isDisabled(), true);
-      assert.equal(await cel.locator("#in-vent-compliance").isDisabled(), true, "la compliance anotada también se bloquea");
-      assert.match(await cel.textContent(".notice.crit"), /invalidados/);
+      await pronto(async () => { assert.equal(await cel.locator("#in-vent-pPlateau").isDisabled(), true); });
+      await pronto(async () => { assert.equal(await cel.locator("#in-vent-compliance").isDisabled(), true, "la compliance anotada también se bloquea"); });
+      await pronto(async () => { assert.match(await cel.textContent(".notice.crit"), /invalidados/); });
       await cel.locator('[aria-label="Asincronía"] button:text-is("No")').click();
     });
 
     await prueba("Glasgow O, V y M en una fila (la V queda en T con TET, sin total) y sin S5Q", async () => {
       await cel.fill("#in-gcs-o", "3");
       await cel.fill("#in-gcs-o", "9");
-      assert.equal(await cel.inputValue("#in-gcs-o"), "3", "un valor fuera de rango se ignora");
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-gcs-o"), "3", "un valor fuera de rango se ignora"); });
       await cel.fill("#in-gcs-m", "5");
-      assert.equal(await cel.locator("#in-gcs-v").count(), 0, "con via aerea artificial el verbal no se pide");
-      assert.equal(await cel.locator('[aria-label="Verbal T"]').count(), 1);
-      assert.doesNotMatch(await cel.textContent('.fila.gcs'), /9T/, "sin total: se ve en la sabana");
-      assert.equal(await cel.locator("#in-s5q").count(), 0, "el S5Q salio del control");
+      await pronto(async () => { assert.equal(await cel.locator("#in-gcs-v").count(), 0, "con via aerea artificial el verbal no se pide"); });
+      await pronto(async () => { assert.equal(await cel.locator('[aria-label="Verbal T"]').count(), 1); });
+      await pronto(async () => { assert.doesNotMatch(await cel.textContent('.fila.gcs'), /9T/, "sin total: se ve en la sabana"); });
+      await pronto(async () => { assert.equal(await cel.locator("#in-s5q").count(), 0, "el S5Q salio del control"); });
     });
 
     await prueba("infusiones en curso en filas, con lo de antes, ▼ ▲ y un solo «Agregar droga o infusión»", async () => {
       const nora = cel.locator('.fila.inf[aria-label="Noradrenalina"]');
-      assert.match(await nora.textContent(), /antes 0\.03/);
-      assert.equal(await cel.inputValue("#in-inf-noradrenalina-dosis"), "0.03", "la infusion en curso se hereda");
+      await pronto(async () => { assert.match(await nora.textContent(), /antes 0\.03/); });
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-inf-noradrenalina-dosis"), "0.03", "la infusion en curso se hereda"); });
       await cel.click('button[aria-label="Subir Noradrenalina"]');
-      assert.equal(await cel.inputValue("#in-inf-noradrenalina-dosis"), "0.04", "▲ sube un paso");
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-inf-noradrenalina-dosis"), "0.04", "▲ sube un paso"); });
       await cel.click('button[aria-label="Bajar Noradrenalina"]');
-      assert.equal(await cel.inputValue("#in-inf-noradrenalina-dosis"), "0.03");
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-inf-noradrenalina-dosis"), "0.03"); });
       await agregarDrogas(cel, ["rocuronio"]);
-      assert.equal(await cel.locator('.fila.inf[aria-label="Rocuronio"]').count(), 1, "el bloqueo neuromuscular va en la misma lista");
+      await pronto(async () => { assert.equal(await cel.locator('.fila.inf[aria-label="Rocuronio"]').count(), 1, "el bloqueo neuromuscular va en la misma lista"); });
       await cel.click('button[aria-label="Suspender Rocuronio"]');
-      assert.equal(await cel.locator('.fila.inf[aria-label="Rocuronio"]').count(), 0);
+      await pronto(async () => { assert.equal(await cel.locator('.fila.inf[aria-label="Rocuronio"]').count(), 0); });
     });
 
     await prueba("sedante: al agregarlo parte en el escalon 1, las flechas titulan por escalon y se guarda la dosis; suspender se puede deshacer", async () => {
       const fila = cel.locator('.fila.inf[aria-label="Propofol"]');
-      assert.equal(await fila.count(), 0, "lo que no esta en curso no ocupa lugar hasta agregarlo");
+      await pronto(async () => { assert.equal(await fila.count(), 0, "lo que no esta en curso no ocupa lugar hasta agregarlo"); });
       await agregarDrogas(cel, ["propofol"]);
-      assert.equal(await cel.inputValue("#in-inf-propofol-dosis"), "0.5", "parte en la dosis del escalon 1");
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-inf-propofol-dosis"), "0.5", "parte en la dosis del escalon 1"); });
       await cel.click('button[aria-label="Subir Propofol"]');
-      assert.equal(await cel.inputValue("#in-inf-propofol-dosis"), "1", "la flecha sube al escalon siguiente");
-      assert.match(await fila.textContent(), /escalón 2/);
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-inf-propofol-dosis"), "1", "la flecha sube al escalon siguiente"); });
+      await pronto(async () => { assert.match(await fila.textContent(), /escalón 2/); });
       await cel.click('button[aria-label="Bajar Propofol"]');
-      assert.equal(await cel.inputValue("#in-inf-propofol-dosis"), "0.5");
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-inf-propofol-dosis"), "0.5"); });
       await cel.click('button[aria-label="Suspender Propofol"]');
-      assert.match(await aviso(), /Propofol suspendida/);
-      assert.equal(await fila.count(), 0);
+      await pronto(async () => { assert.match(await aviso(), /Propofol suspendida/); });
+      await pronto(async () => { assert.equal(await fila.count(), 0); });
       await cel.click(".toast-btn");
-      assert.equal(await fila.count(), 1, "deshacer la vuelve a poner");
+      await pronto(async () => { assert.equal(await fila.count(), 1, "deshacer la vuelve a poner"); });
       await cel.click('button[aria-label="Suspender Propofol"]');
     });
 
@@ -431,41 +464,41 @@ if (process.env.E2E_SERVIDOR === "django") {
       await m.tap('#btn-ver-camas');
       await m.tap('article[aria-label="Cama UCI-03"] button:has-text("Monitorización")');
       await m.waitForSelector(".hoja-simple");
-      assert.equal(await m.getAttribute("#in-fc", "inputmode"), "none", "no se abre el teclado del sistema");
+      await pronto(async () => { assert.equal(await m.getAttribute("#in-fc", "inputmode"), "none", "no se abre el teclado del sistema"); });
       await m.tap("#in-fc");
       await m.waitForSelector(".kb:not([hidden])");
-      assert.equal(await m.locator(".cel-top").isVisible(), false, "la cabecera se oculta mientras se escribe");
+      await pronto(async () => { assert.equal(await m.locator(".cel-top").isVisible(), false, "la cabecera se oculta mientras se escribe"); });
       for (const k of ["9", "0"]) await m.tap(`.kb [data-kb="${k}"]`);
       await m.tap('.kb [data-kb="sig"]');
-      assert.equal(await m.inputValue("#in-fc"), "90");
-      assert.equal(await m.evaluate(() => document.activeElement.id), "in-pas", "Sig. pasa a la casilla siguiente");
-      assert.equal(await m.locator(".fila.activa #in-pas").count(), 1, "la fila que se llena queda marcada");
+      await pronto(async () => { assert.equal(await m.inputValue("#in-fc"), "90"); });
+      await pronto(async () => { assert.equal(await m.evaluate(() => document.activeElement.id), "in-pas", "Sig. pasa a la casilla siguiente"); });
+      await pronto(async () => { assert.equal(await m.locator(".fila.activa #in-pas").count(), 1, "la fila que se llena queda marcada"); });
       for (const k of ["1", "2", "5", "borrar", "0"]) await m.tap(`.kb [data-kb="${k}"]`);
-      assert.equal(await m.inputValue("#in-pas"), "120");
+      await pronto(async () => { assert.equal(await m.inputValue("#in-pas"), "120"); });
       await m.tap('.kb [data-kb="ocultar"]');
       await m.waitForTimeout(200);
-      assert.equal(await m.locator(".kb").isVisible(), false);
-      assert.ok(await m.locator(".cel-top").isVisible(), "al ocultar el teclado vuelve la cabecera");
+      await pronto(async () => { assert.equal(await m.locator(".kb").isVisible(), false); });
+      await pronto(async () => { assert.ok(await m.locator(".cel-top").isVisible(), "al ocultar el teclado vuelve la cabecera"); });
       // Glasgow: teclado con solo los valores validos (O 1-4, M 1-6); un toque deja el valor y «Sig.» avanza
       // (como en el resto del control: no avanza solo).
       await m.tap("#in-gcs-o");
       await m.waitForSelector(".kb.rango:not([hidden])");
-      assert.deepEqual(await m.locator(".kb-vals button").allTextContents(), ["1", "2", "3", "4"], "ocular: 1 a 4");
+      await pronto(async () => { assert.deepEqual(await m.locator(".kb-vals button").allTextContents(), ["1", "2", "3", "4"], "ocular: 1 a 4"); });
       const kbCaja = await m.locator(".kb").boundingBox();
       const tecla = await m.locator(".kb-vals button").first().boundingBox();
       assert.ok(tecla.height >= 48, `teclas de al menos 48 px de alto (${tecla.height})`);
       assert.ok(kbCaja.height <= 844 * 0.4, `el teclado no tapa mas del 40 % de la pantalla (${kbCaja.height} px)`);
       await m.tap('.kb-vals button:text-is("3")');
-      assert.equal(await m.inputValue("#in-gcs-o"), "3");
-      assert.equal(await m.evaluate(() => document.activeElement.id), "in-gcs-o", "no avanza solo");
+      await pronto(async () => { assert.equal(await m.inputValue("#in-gcs-o"), "3"); });
+      await pronto(async () => { assert.equal(await m.evaluate(() => document.activeElement.id), "in-gcs-o", "no avanza solo"); });
       await m.tap(".kb:not([hidden]) .sig");
-      assert.equal(await m.evaluate(() => document.activeElement.id), "in-gcs-m", "con TQT el verbal es T: «Sig.» pasa directo al motor");
-      assert.deepEqual(await m.locator(".kb-vals button").allTextContents(), ["1", "2", "3", "4", "5", "6"], "motor: 1 a 6");
+      await pronto(async () => { assert.equal(await m.evaluate(() => document.activeElement.id), "in-gcs-m", "con TQT el verbal es T: «Sig.» pasa directo al motor"); });
+      await pronto(async () => { assert.deepEqual(await m.locator(".kb-vals button").allTextContents(), ["1", "2", "3", "4", "5", "6"], "motor: 1 a 6"); });
       await m.tap('.kb-vals button:text-is("6")');
-      assert.equal(await m.inputValue("#in-gcs-m"), "6");
+      await pronto(async () => { assert.equal(await m.inputValue("#in-gcs-m"), "6"); });
       await m.tap(".kb:not([hidden]) .sig");
       await m.waitForTimeout(200);
-      assert.equal(await m.locator(".kb").isVisible(), false, "tras el motor sigue un desplegable: el teclado de escala se oculta del todo");
+      await pronto(async () => { assert.equal(await m.locator(".kb").isVisible(), false, "tras el motor sigue un desplegable: el teclado de escala se oculta del todo"); });
       // Agregar una droga deja el teclado en su dosis; ▲ ▼ titulan sin cerrar el teclado ni mover la hoja.
       // Seleccion multiple: se marcan varias y se agregan juntas, sin abrir el teclado ni mover la hoja.
       await m.locator(".agregar-inf").scrollIntoViewIfNeeded();
@@ -482,19 +515,19 @@ if (process.env.E2E_SERVIDOR === "django") {
       for (const id of ["fentanilo", "midazolam", "adrenalina"]) await m.tap(`.elegir-inf button[data-id="${id}"]`);
       await m.tap('.elegir-inf button[data-id="midazolam"]');
       await m.tap('.elegir-inf button[data-id="noradrenalina"]');
-      assert.match(await m.textContent(".pie-inf .btn.primary"), /Agregar \(3\)/, "marcar y desmarcar cuenta bien");
+      await pronto(async () => { assert.match(await m.textContent(".pie-inf .btn.primary"), /Agregar \(3\)/, "marcar y desmarcar cuenta bien"); });
       const filasAntes = await m.locator(".fila.inf").count();
       // Con el boton a la vista (como lo tendria la persona), se mide la hoja antes y despues.
       await m.locator('.pie-inf button:has-text("Agregar (")').scrollIntoViewIfNeeded();
       const antesAgregar = await m.evaluate(() => ({ top: document.getElementById("cuerpo").scrollTop, panel: document.querySelector(".hoja-simple .acciones").getBoundingClientRect().top }));
       await m.tap('.pie-inf button:has-text("Agregar (")');
       await m.waitForTimeout(300);
-      assert.equal(await m.locator(".fila.inf").count(), filasAntes + 3, "se agregan las tres juntas");
-      assert.equal(await m.locator(".kb").isVisible(), false, "agregar no abre el teclado");
-      assert.ok(await m.locator(".cel-top").isVisible(), "la cabecera no se oculta: la hoja no salta");
+      await pronto(async () => { assert.equal(await m.locator(".fila.inf").count(), filasAntes + 3, "se agregan las tres juntas"); });
+      await pronto(async () => { assert.equal(await m.locator(".kb").isVisible(), false, "agregar no abre el teclado"); });
+      await pronto(async () => { assert.ok(await m.locator(".cel-top").isVisible(), "la cabecera no se oculta: la hoja no salta"); });
       const despues = await m.evaluate(() => ({ top: document.getElementById("cuerpo").scrollTop, nueva: document.querySelector(".fila.inf.reciente").getBoundingClientRect().top }));
       assert.ok(Math.abs(despues.nueva - antesAgregar.panel) < 4, `las nuevas aparecen donde estaba el panel (${antesAgregar.panel} -> ${despues.nueva})`);
-      assert.equal(await m.locator(".fila.inf.reciente").count(), 3, "las nuevas se resaltan un momento");
+      await pronto(async () => { assert.equal(await m.locator(".fila.inf.reciente").count(), 3, "las nuevas se resaltan un momento"); });
       await m.tap("#in-inf-noradrenalina-dosis");
       await m.waitForSelector(".kb:not([hidden])");
       await m.waitForTimeout(500);
@@ -502,9 +535,9 @@ if (process.env.E2E_SERVIDOR === "django") {
       for (let i = 0; i < 3; i++) await m.tap('button[aria-label="Subir Noradrenalina"]');
       await m.tap('button[aria-label="Bajar Noradrenalina"]');
       await m.waitForTimeout(400);
-      assert.equal(await m.evaluate(() => document.activeElement.id), "in-inf-noradrenalina-dosis", "la dosis sigue con el foco");
-      assert.ok(await m.locator(".kb").isVisible(), "el teclado no se cierra");
-      assert.equal(await m.locator(".cel-top").isVisible(), false, "la cabecera no vuelve (sin tiron)");
+      await pronto(async () => { assert.equal(await m.evaluate(() => document.activeElement.id), "in-inf-noradrenalina-dosis", "la dosis sigue con el foco"); });
+      await pronto(async () => { assert.ok(await m.locator(".kb").isVisible(), "el teclado no se cierra"); });
+      await pronto(async () => { assert.equal(await m.locator(".cel-top").isVisible(), false, "la cabecera no vuelve (sin tiron)"); });
       const yDespues = (await m.locator("#in-inf-noradrenalina-dosis").boundingBox()).y;
       assert.ok(Math.abs(yDespues - yAntes) < 4, `la fila no se mueve (${yAntes} -> ${yDespues})`);
       // Suspender con el cursor en la dosis: con otra infusion debajo, el cursor pasa a ella y
@@ -522,9 +555,9 @@ if (process.env.E2E_SERVIDOR === "django") {
       });
       await m.tap('button[aria-label="Suspender Noradrenalina"]');
       await m.waitForTimeout(500);
-      assert.equal(await m.evaluate(() => document.activeElement.id), vecina, "el cursor pasa a la dosis de la fila de abajo");
-      assert.ok(await m.locator(".kb").isVisible(), "el teclado sigue abierto");
-      assert.equal(await m.locator(".cel-top").isVisible(), false, "sin tiron: la cabecera no vuelve");
+      await pronto(async () => { assert.equal(await m.evaluate(() => document.activeElement.id), vecina, "el cursor pasa a la dosis de la fila de abajo"); });
+      await pronto(async () => { assert.ok(await m.locator(".kb").isVisible(), "el teclado sigue abierto"); });
+      await pronto(async () => { assert.equal(await m.locator(".cel-top").isVisible(), false, "sin tiron: la cabecera no vuelve"); });
       const yVaso = (await m.locator(`#${vecina}`).boundingBox()).y;
       assert.ok(Math.abs(yVaso - yNora) < 6, `la vecina ocupa el lugar (${yNora} -> ${yVaso})`);
       // Suspender todas: con la ultima, el cursor pasa a la casilla siguiente de la hoja y el
@@ -536,8 +569,8 @@ if (process.env.E2E_SERVIDOR === "django") {
         await m.waitForTimeout(400);
         await m.tap(`.fila.inf:has(#${idPrimera}) button.quitar`);
         await m.waitForTimeout(400);
-        assert.ok(await m.locator(".kb").isVisible(), `al suspender ${idPrimera} el teclado sigue abierto`);
-        assert.equal(await m.locator(".cel-top").isVisible(), false, `al suspender ${idPrimera} la cabecera no vuelve`);
+        await pronto(async () => { assert.ok(await m.locator(".kb").isVisible(), `al suspender ${idPrimera} el teclado sigue abierto`); });
+        await pronto(async () => { assert.equal(await m.locator(".cel-top").isVisible(), false, `al suspender ${idPrimera} la cabecera no vuelve`); });
       }
       const foco = await m.evaluate(() => document.activeElement.id);
       assert.ok(foco && !foco.startsWith("in-inf-"), `tras la ultima, el cursor queda en otra casilla de la hoja (${foco})`);
@@ -550,46 +583,46 @@ if (process.env.E2E_SERVIDOR === "django") {
       await m.tap('[data-escala="MRC_SS"]');
       await m.tap("#ev-m1d");
       await m.waitForSelector(".kb.mrc:not([hidden])");
-      assert.equal(await m.locator('.kb [data-kb="6"]').count(), 0, "el teclado del MRC no tiene 6");
-      assert.equal(await m.locator('.kb [data-kb="NE"]').count(), 1);
+      await pronto(async () => { assert.equal(await m.locator('.kb [data-kb="6"]').count(), 0, "el teclado del MRC no tiene 6"); });
+      await pronto(async () => { assert.equal(await m.locator('.kb [data-kb="NE"]').count(), 1); });
       await m.tap('.kb [data-kb="4"]');
-      assert.equal(await m.inputValue("#ev-m1d"), "4");
-      assert.equal(await m.evaluate(() => document.activeElement.id), "ev-m1i", "avanza solo al lado izquierdo");
+      await pronto(async () => { assert.equal(await m.inputValue("#ev-m1d"), "4"); });
+      await pronto(async () => { assert.equal(await m.evaluate(() => document.activeElement.id), "ev-m1i", "avanza solo al lado izquierdo"); });
       await m.tap('.kb [data-kb="NE"]');
-      assert.equal(await m.inputValue("#ev-m1i"), "NE");
+      await pronto(async () => { assert.equal(await m.inputValue("#ev-m1i"), "NE"); });
       await m.tap('.kb [data-kb="ocultar"]');
       // Eventos: las casillas numericas de los formularios usan el mismo teclado.
       await m.tap('button:has-text("‹ Pacientes")');
       await m.tap('article[aria-label="Cama UCI-02"] button:has-text("Eventos")');
       await m.tap('button:has-text("Ajustar posición del tubo")');
-      assert.equal(await m.getAttribute("#evf-cm", "inputmode"), "none");
+      await pronto(async () => { assert.equal(await m.getAttribute("#evf-cm", "inputmode"), "none"); });
       await m.tap("#evf-cm");
       await m.waitForSelector(".kb:not([hidden])");
-      assert.ok(await m.locator(".cel-top").isVisible(), "fuera de la hoja la cabecera no se oculta");
+      await pronto(async () => { assert.ok(await m.locator(".cel-top").isVisible(), "fuera de la hoja la cabecera no se oculta"); });
       for (const k of ["borrar", "borrar", "2", "3"]) await m.tap(`.kb [data-kb="${k}"]`);
-      assert.equal(await m.inputValue("#evf-cm"), "23");
+      await pronto(async () => { assert.equal(await m.inputValue("#evf-cm"), "23"); });
       await m.tap('.kb [data-kb="sig"]');
       await m.waitForTimeout(200);
-      assert.equal(await m.locator(".kb").isVisible(), false, "en la ultima casilla, Sig. cierra el teclado");
+      await pronto(async () => { assert.equal(await m.locator(".kb").isVisible(), false, "en la ultima casilla, Sig. cierra el teclado"); });
       // El evento se abre a pantalla completa (Diego, 22-nov-2026) y «‹ Eventos» vuelve a la lista.
-      assert.ok(await m.locator('[role=dialog][aria-label="Ajustar posición del tubo"]').isVisible(), "el evento se abre a la vista");
+      await pronto(async () => { assert.ok(await m.locator('[role=dialog][aria-label="Ajustar posición del tubo"]').isVisible(), "el evento se abre a la vista"); });
       await m.tap('[role=dialog][aria-label="Ajustar posición del tubo"] button[aria-label="Volver a eventos"]');
       await m.waitForSelector('[role=dialog][aria-label="Ajustar posición del tubo"]', { state: "detached" });
       // La busqueda encuentra por como se dice en la unidad: «cta» es la toma de cultivo.
       await m.fill("#ev-buscar", "cta");
-      assert.equal(await m.locator(".ev-fila").count(), 1, "con «cta» queda solo el cultivo");
-      assert.match(await m.textContent(".ev-fila"), /Toma de cultivo/);
+      await pronto(async () => { assert.equal(await m.locator(".ev-fila").count(), 1, "con «cta» queda solo el cultivo"); });
+      await pronto(async () => { assert.match(await m.textContent(".ev-fila"), /Toma de cultivo/); });
       // Lo que no esta en la lista se anota como evento libre, con su hora, solo o con control.
       await m.fill("#ev-buscar", "electroencefalograma");
-      assert.equal(await m.locator(".ev-fila").count(), 0);
+      await pronto(async () => { assert.equal(await m.locator(".ev-fila").count(), 0); });
       await m.tap('.ev-sin button:has-text("como evento libre")');
       await m.waitForSelector('[role=dialog][aria-label="Otro evento (escribirlo)"]');
-      assert.equal(await m.inputValue("#evf-txt"), "electroencefalograma", "trae lo que se buscó");
+      await pronto(async () => { assert.equal(await m.inputValue("#evf-txt"), "electroencefalograma", "trae lo que se buscó"); });
       await m.fill("#evf-hora", "00:01");
       await m.tap('button:text-is("Registrar solo con la hora")');
       await m.waitForSelector('[role=dialog][aria-label="Otro evento (escribirlo)"]', { state: "detached" });
-      assert.ok((await m.locator('.linea-tiempo li:has-text("electroencefalograma")').count()) >= 1, "queda en la línea de tiempo");
-      assert.equal(await m.inputValue("#ev-buscar"), "", "la búsqueda se limpia al registrar");
+      await pronto(async () => { assert.ok((await m.locator('.linea-tiempo li:has-text("electroencefalograma")').count()) >= 1, "queda en la línea de tiempo"); });
+      await pronto(async () => { assert.equal(await m.inputValue("#ev-buscar"), "", "la búsqueda se limpia al registrar"); });
       // Ingreso de una cama libre: talla, calibre y cm con el teclado propio; Sig. recorre las tres.
       await m.tap('button:has-text("‹ Pacientes")');
       // La cama 18 se libera desde el mismo celular (el alta pide el destino).
@@ -605,11 +638,11 @@ if (process.env.E2E_SERVIDOR === "django") {
       await m.tap('button[aria-label="Ingresar Cama 18"]');
       await m.locator('[aria-label="Sexo"] button:text-is("Hombre")').tap();
       await m.locator('[aria-label="Vía aérea"] button:text-is("TET")').tap();
-      assert.equal(await m.getAttribute("#ir-talla", "inputmode"), "none", "el ingreso no abre el teclado del sistema");
+      await pronto(async () => { assert.equal(await m.getAttribute("#ir-talla", "inputmode"), "none", "el ingreso no abre el teclado del sistema"); });
       await m.tap("#ir-talla");
       await m.waitForSelector(".kb:not([hidden])");
       for (const k of ["1", "7", "0", "sig", "7", ",", "5", "sig", "2", "2"]) await m.tap(`.kb [data-kb="${k}"]`);
-      assert.deepEqual([await m.inputValue("#ir-talla"), await m.inputValue("#ir-cal"), await m.inputValue("#ir-cm")], ["170", "7,5", "22"]);
+      await pronto(async () => { assert.deepEqual([await m.inputValue("#ir-talla"), await m.inputValue("#ir-cal"), await m.inputValue("#ir-cm")], ["170", "7,5", "22"]); });
       const cajaKb = await m.locator(".kb").boundingBox();
       const cajaCm = await m.locator("#ir-cm").boundingBox();
       assert.ok(cajaCm.y + cajaCm.height <= cajaKb.y, "el teclado no tapa la casilla que se llena");
@@ -622,24 +655,24 @@ if (process.env.E2E_SERVIDOR === "django") {
       await m.fill("#ir-cod", "CP-E2E-1"); // 13-dic-2026: sin RUT, el ingreso pide un código o ficha
       await m.tap('form[aria-label="Ingreso Cama 18"] button[type=submit]');
       await m.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 18")');
-      assert.match(await m.textContent(".banda .l1"), /TET 7,5 · 22 cm/);
-      assert.equal(await m.inputValue("#in-modo"), "ACVC", "el control de ingreso con TET parte en volumen control");
+      await pronto(async () => { assert.match(await m.textContent(".banda .l1"), /TET 7,5 · 22 cm/); });
+      await pronto(async () => { assert.equal(await m.inputValue("#in-modo"), "ACVC", "el control de ingreso con TET parte en volumen control"); });
       await movil.close();
     });
 
     await prueba("guardar incompleto dice que falta y lleva a la pestana correcta", async () => {
       await cel.fill("#in-sas", "3");
-      assert.match(await cel.textContent('.fila:has(#in-sas)'), /Sedado/, "al lado del numero aparece la descripcion del SAS");
+      await pronto(async () => { assert.match(await cel.textContent('.fila:has(#in-sas)'), /Sedado/, "al lado del numero aparece la descripcion del SAS"); });
       await cel.click("#btn-guardar-control");
-      assert.match(await aviso(), /Falta:.*FC.*SpO₂/);
+      await pronto(async () => { assert.match(await aviso(), /Falta:.*FC.*SpO₂/); });
       await cel.waitForTimeout(500);
-      assert.match(await cel.textContent("[role=tab][aria-selected=true]"), /Control/, "lleva a la hoja donde falta el dato");
-      assert.equal(await cel.evaluate(() => document.activeElement.id), "in-fc", "y deja el cursor en la FC");
+      await pronto(async () => { assert.match(await cel.textContent("[role=tab][aria-selected=true]"), /Control/, "lleva a la hoja donde falta el dato"); });
+      await pronto(async () => { assert.equal(await cel.evaluate(() => document.activeElement.id), "in-fc", "y deja el cursor en la FC"); });
       await cel.click('button:has-text("Rellenar signos de ejemplo")');
       // 25-nov-2026: «guardar y firmar APK»: sin APK del turno, al guardar se firma sola y se avisa.
       await cel.click("#btn-guardar-control");
       await cel.waitForTimeout(500);
-      assert.match(await aviso(), /Guardado UCI-01.*APK firmada\./);
+      await pronto(async () => { assert.match(await aviso(), /Guardado UCI-01.*APK firmada\./); });
       await cel.waitForSelector('article[aria-label^="Cama"]');
       await cel.click('article[aria-label="Cama UCI-01"] button:has-text("Monitorización")');
       await cel.waitForSelector(".hoja-simple");
@@ -647,9 +680,9 @@ if (process.env.E2E_SERVIDOR === "django") {
 
     await prueba("el control es solo control: secreciones al final (también ventilado), sin auscultación ni eventos; la APK queda firmada", async () => {
       // Cama 1 está en VM: igual lleva secreciones, tos y deglución al final del control.
-      assert.equal(await cel.locator('section[aria-label="Secreciones, tos y deglución"]').count(), 1);
-      assert.equal(await cel.locator("#in-auscultacion").count(), 0, "la auscultación salió");
-      assert.deepEqual(await cel.locator(".ph-tabs [role=tab]").allTextContents(), ["Control", "APK"], "sin pestaña Eventos");
+      await pronto(async () => { assert.equal(await cel.locator('section[aria-label="Secreciones, tos y deglución"]').count(), 1); });
+      await pronto(async () => { assert.equal(await cel.locator("#in-auscultacion").count(), 0, "la auscultación salió"); });
+      await pronto(async () => { assert.deepEqual(await cel.locator(".ph-tabs [role=tab]").allTextContents(), ["Control", "APK"], "sin pestaña Eventos"); });
       await cel.selectOption("#in-secreciones", "MUCOPURULENTA_TINTE_HEMATICO");
       await cel.selectOption("#in-cantidad", "MODERADA");
       // 29-nov-2026: bajo las secreciones, el ventilador de la cama; se anota en la ronda, no en la sábana.
@@ -658,17 +691,17 @@ if (process.env.E2E_SERVIDOR === "django") {
       assert.ok(deBodega, "la lista ofrece los ventiladores de bodega");
       await cel.selectOption("#in-ventilador", deBodega);
       await cel.waitForSelector(`.toast-app:has-text("${deBodega} queda en Cama 1 en uso")`);
-      assert.match((await cel.locator(".toast-app").allTextContents()).join(" "), /Se ve en la ronda/);
-      assert.equal(await cel.inputValue("#in-ventilador"), deBodega);
+      await pronto(async () => { assert.match((await cel.locator(".toast-app").allTextContents()).join(" "), /Se ve en la ronda/); });
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-ventilador"), deBodega); });
       await cel.click('[role=tab]:has-text("APK")');
-      assert.match(await cel.textContent(".notice.good"), /APK firmada · \d\d\/\d\d\/\d{4} \d\d:\d\d · DM/, "la firmó al guardar, con fecha, hora y siglas");
+      await pronto(async () => { assert.match(await cel.textContent(".notice.good"), /APK firmada · \d\d\/\d\d\/\d{4} \d\d:\d\d · DM/, "la firmó al guardar, con fecha, hora y siglas"); });
       await cel.click('[role=tab]:has-text("Control")');
       await cel.click('button:has-text("Rellenar signos de ejemplo")');
       if (await cel.locator("#in-sas").count()) await cel.fill("#in-sas", "3");
       await cel.click("#btn-guardar-control");
       await cel.waitForTimeout(500);
-      assert.match(await aviso(), /Guardado UCI-01/);
-      assert.doesNotMatch(await aviso(), /APK firmada/, "la segunda vez ya no la firma de nuevo");
+      await pronto(async () => { assert.match(await aviso(), /Guardado UCI-01/); });
+      await pronto(async () => { assert.doesNotMatch(await aviso(), /APK firmada/, "la segunda vez ya no la firma de nuevo"); });
       await cel.waitForSelector('article[aria-label^="Cama"]');
       await cel.click('article[aria-label="Cama UCI-01"] button:has-text("Monitorización")');
       await cel.waitForSelector(".hoja-simple");
@@ -676,19 +709,19 @@ if (process.env.E2E_SERVIDOR === "django") {
 
     await prueba("el control siguiente hereda ajustes e infusiones, pero no las lecturas ni la APK ya firmada", async () => {
       await cel.click('[role=tab]:has-text("Control")');
-      assert.equal(await cel.inputValue("#in-fc"), "");
-      assert.ok(!(await cel.getAttribute("#in-fc", "placeholder")), "nada pre-rellenado");
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-fc"), ""); });
+      await pronto(async () => { assert.ok(!(await cel.getAttribute("#in-fc", "placeholder")), "nada pre-rellenado"); });
       // «Último: x» (Diego, 7-dic-2026): la lectura anterior se ve como referencia, sin rellenar la casilla.
-      assert.match(await cel.textContent('.fila:has(#in-fc) .previo'), /^Último: \d+$/);
-      assert.match(await cel.textContent('.fila:has(#in-pas) .previo'), /^Último: \d+\/\d+$/);
+      await pronto(async () => { assert.match(await cel.textContent('.fila:has(#in-fc) .previo'), /^Último: \d+$/); });
+      await pronto(async () => { assert.match(await cel.textContent('.fila:has(#in-pas) .previo'), /^Último: \d+\/\d+$/); });
       if (process.env.FOTO_ULTIMO) { await cel.locator('.fila:has(#in-fc)').scrollIntoViewIfNeeded(); await cel.screenshot({ path: process.env.FOTO_ULTIMO }); }
-      assert.equal(await cel.inputValue("#in-inf-noradrenalina-dosis"), "0.03");
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-inf-noradrenalina-dosis"), "0.03"); });
       await cel.click('button[aria-label="Subir Noradrenalina"]');
-      assert.equal(await cel.inputValue("#in-inf-noradrenalina-dosis"), "0.04", "▲ sube un paso");
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-inf-noradrenalina-dosis"), "0.04", "▲ sube un paso"); });
       await cel.click('button[aria-label="Bajar Noradrenalina"]');
-      assert.equal(await cel.inputValue("#in-inf-noradrenalina-dosis"), "0.03", "▼ baja un paso");
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-inf-noradrenalina-dosis"), "0.03", "▼ baja un paso"); });
       await cel.click('[role=tab]:has-text("APK")');
-      assert.ok((await cel.locator(".notice.good").count()) >= 1, "la APK del turno sigue vigente");
+      await pronto(async () => { assert.ok((await cel.locator(".notice.good").count()) >= 1, "la APK del turno sigue vigente"); });
     });
 
     await prueba("prono: al iniciarlo, la monitorización muestra la posición; «Supinar» desde ahí registra el evento", async () => {
@@ -699,7 +732,7 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.click('button:has-text("Registrar")');
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 1")');
       await cel.waitForSelector('section[aria-label="Posición"]');
-      assert.match(await cel.textContent('section[aria-label="Posición"] .chip-prono'), /Prono desde \d\d:\d\d/);
+      await pronto(async () => { assert.match(await cel.textContent('section[aria-label="Posición"] .chip-prono'), /Prono desde \d\d:\d\d/); });
       await cel.click('section[aria-label="Posición"] button:text-is("Supinar")');
       await cel.click('[role=alertdialog][aria-label="Supinar"] button:text-is("Supinar")');
       await cel.waitForSelector('.toast-app:has-text("Supinado a las")');
@@ -716,13 +749,13 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.fill("#evf-txt", "tracciona el TET durante el aseo");
       await cel.click('button:has-text("Registrar")');
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 2")');
-      assert.match(await aviso(), /Evento registrado: Autoextubación\. Sigue con su monitorización/);
-      assert.match(await cel.textContent(".banda"), /Vía aérea natural/);
-      assert.equal(await cel.inputValue("#in-modo"), "CNAF", "el control parte en el dispositivo con que quedo (CNAF)");
+      await pronto(async () => { assert.match(await aviso(), /Evento registrado: Autoextubación\. Sigue con su monitorización/); });
+      await pronto(async () => { assert.match(await cel.textContent(".banda"), /Vía aérea natural/); });
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-modo"), "CNAF", "el control parte en el dispositivo con que quedo (CNAF)"); });
       const modos = await cel.locator("#in-modo option").evaluateAll((os) => os.map((o) => o.value));
       assert.ok(!modos.includes("ACVC") && !modos.includes("CPAP_PS"), "con via natural no se ofrecen modos de VM: " + modos.join(","));
-      assert.equal(await cel.locator("#in-hora-evento").count(), 0, "extubar no es una desvinculacion");
-      assert.equal(await cel.locator('section[aria-label="Secreciones, tos y deglución"]').count(), 1, "sin tubo se evaluan secreciones, tos y deglucion");
+      await pronto(async () => { assert.equal(await cel.locator("#in-hora-evento").count(), 0, "extubar no es una desvinculacion"); });
+      await pronto(async () => { assert.equal(await cel.locator('section[aria-label="Secreciones, tos y deglución"]').count(), 1, "sin tubo se evaluan secreciones, tos y deglucion"); });
     });
 
     await prueba("intubar desde Eventos pide el tubo, los cm en la arcada, la talla y el sexo, y lleva al control", async () => {
@@ -730,23 +763,23 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.click('article[aria-label="Cama UCI-02"] button:has-text("Eventos")');
       // Con via aerea natural no hay cambios de HME, HEPA ni TrachCare, ni el cuadro de filtros.
       for (const t of ["Cambio de filtro HME", "Cambio de TrachCare", "Cambio de filtro HEPA", "Extubación fuera de protocolo", "Traqueostomía", "Ajustar posición del tubo", "Autoextubación", "Iniciar prono"]) assert.equal(await cel.locator(`button:has-text("${t}")`).count(), 0, t);
-      assert.equal(await cel.locator('h3:text-is("Filtros y circuito")').count(), 0);
+      await pronto(async () => { assert.equal(await cel.locator('h3:text-is("Filtros y circuito")').count(), 0); });
       // Ya se extubo (autoextubacion): lo que se ofrece es una REintubacion.
-      assert.equal(await cel.locator('.evgrid button:text-is("Intubación")').count(), 0);
+      await pronto(async () => { assert.equal(await cel.locator('.evgrid button:text-is("Intubación")').count(), 0); });
       await cel.click('.evgrid button:text-is("Reintubación")');
-      assert.equal(await cel.inputValue("#evf-talla"), "162", "la talla del paciente viene puesta");
+      await pronto(async () => { assert.equal(await cel.inputValue("#evf-talla"), "162", "la talla del paciente viene puesta"); });
       await cel.click('button:text-matches("^Registrar( y monitorizar ›)?$")');
-      assert.match(await aviso(), /Falta el calibre/);
+      await pronto(async () => { assert.match(await aviso(), /Falta el calibre/); });
       await cel.fill("#evf-cal", "7.5");
       await cel.fill("#evf-fij", "22");
       await cel.click('button:text-matches("^Registrar( y monitorizar ›)?$")');
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 2")');
-      assert.match(await cel.textContent(".banda .l1"), /TET 7\.5 · 22 cm/);
+      await pronto(async () => { assert.match(await cel.textContent(".banda .l1"), /TET 7\.5 · 22 cm/); });
       // La linea de tiempo junta los eventos y los controles, del mas nuevo al mas antiguo, con fecha y hora.
       await aEventos(2);   // 25-nov-2026: los eventos se abren desde la tarjeta, no desde el control
-      assert.equal(await cel.locator('.evgrid button:text-is("Reintubación")').count(), 0, "intubado: ya no se ofrece intubar");
-      assert.equal(await cel.locator('.evgrid button:text-is("Extubación")').count(), 1, "una sola puerta para extubar");
-      assert.equal(await cel.locator('.evgrid button:text-is("Extubación fuera de protocolo")').count(), 0, "fuera de protocolo se elige dentro de «Extubación»");
+      await pronto(async () => { assert.equal(await cel.locator('.evgrid button:text-is("Reintubación")').count(), 0, "intubado: ya no se ofrece intubar"); });
+      await pronto(async () => { assert.equal(await cel.locator('.evgrid button:text-is("Extubación")').count(), 1, "una sola puerta para extubar"); });
+      await pronto(async () => { assert.equal(await cel.locator('.evgrid button:text-is("Extubación fuera de protocolo")').count(), 0, "fuera de protocolo se elige dentro de «Extubación»"); });
       // Con TET: cambio de tubo si; lo de la canula (TQT), no.
       for (const t of ["Cambio de cánula", "Decanulación"]) assert.equal(await cel.locator(`.evgrid button:text-is("${t}")`).count(), 0, t);
       const linea = await cel.locator('[aria-label="Línea de tiempo"] li').allTextContents();
@@ -766,16 +799,16 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.click('button:has-text("Guardar corrección")');
       await cel.waitForSelector('.toast-app:has-text("No se registró ningún evento")');
       await cel.waitForTimeout(400);
-      assert.match(await cel.textContent('[aria-label="Vía aérea actual"]'), /TET 8\.0 · 23 cm[\s\S]*Corregido por Klgo\.? ?Diego Melo|TET 8\.0 · 23 cm[\s\S]*Corregido por Diego Melo/);
-      assert.equal(await cel.locator('[aria-label="Línea de tiempo"] li').count(), nLinea, "la correccion no aparece como evento");
+      await pronto(async () => { assert.match(await cel.textContent('[aria-label="Vía aérea actual"]'), /TET 8\.0 · 23 cm[\s\S]*Corregido por Klgo\.? ?Diego Melo|TET 8\.0 · 23 cm[\s\S]*Corregido por Diego Melo/); });
+      await pronto(async () => { assert.equal(await cel.locator('[aria-label="Línea de tiempo"] li').count(), nLinea, "la correccion no aparece como evento"); });
       // Cambio de tubo real: queda en la linea de tiempo con su motivo, sin reintubar.
       await cel.click('.evgrid button:text-is("Cambio de tubo")');
-      assert.equal(await cel.inputValue("#evf-cal"), "8.0", "parte con el calibre actual");
+      await pronto(async () => { assert.equal(await cel.inputValue("#evf-cal"), "8.0", "parte con el calibre actual"); });
       await cel.fill("#evf-cal", "7.0");
       await cel.selectOption("#evf-mot", "FUGA");
       await cel.click('button:has-text("Registrar y monitorizar ›")');
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 2")');
-      assert.match(await cel.textContent(".franja-evento"), /Monitorización del evento: Cambio de tubo/);
+      await pronto(async () => { assert.match(await cel.textContent(".franja-evento"), /Monitorización del evento: Cambio de tubo/); });
       await cel.waitForSelector('.banda .l1:has-text("TET 7.0 · 23 cm")');
       await aEventos(2);   // 25-nov-2026: los eventos se abren desde la tarjeta, no desde el control
       const linea = await cel.locator('[aria-label="Línea de tiempo"] li').allTextContents();
@@ -788,11 +821,11 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.click('button:has-text("‹ Pacientes")');
       const tarjeta = cel.locator('article[aria-label="Cama UCI-02"]');
       await tarjeta.waitFor();
-      assert.equal(await tarjeta.locator('button:has-text("Extubación fuera de protocolo")').count(), 1);
-      assert.equal(await tarjeta.locator('button:has-text("PVE")').count(), 0, "antes de 24 h no se ofrece PVE");
+      await pronto(async () => { assert.equal(await tarjeta.locator('button:has-text("Extubación fuera de protocolo")').count(), 1); });
+      await pronto(async () => { assert.equal(await tarjeta.locator('button:has-text("PVE")').count(), 0, "antes de 24 h no se ofrece PVE"); });
       await tarjeta.locator('button:has-text("Extubación fuera de protocolo")').click();
       await cel.waitForSelector("#evf-mot");
-      assert.equal(await cel.inputValue("#evf-mot"), "MENOS_24H_VM", "el motivo viene marcado");
+      await pronto(async () => { assert.equal(await cel.inputValue("#evf-mot"), "MENOS_24H_VM", "el motivo viene marcado"); });
       const motivos = await cel.locator("#evf-mot option").allTextContents();
       assert.ok(motivos.includes("Agitación psicomotora"), motivos.join(" | "));
       await cel.click('button[aria-label="Volver a eventos"]');
@@ -806,28 +839,28 @@ if (process.env.E2E_SERVIDOR === "django") {
       assert.equal(vias.length, 4);
       await cel.click('[role=dialog][aria-label="Extubación"] .ev-fila:has-text("Extubación fuera de protocolo")');
       await cel.waitForSelector("#evf-mot");
-      assert.equal(await cel.inputValue("#evf-mot"), "", "con mas de 24 h el motivo no viene marcado: se elige");
-      assert.ok((await cel.locator("#evf-mot option").allTextContents()).includes("Criterio clínico / indicación médica"));
+      await pronto(async () => { assert.equal(await cel.inputValue("#evf-mot"), "", "con mas de 24 h el motivo no viene marcado: se elige"); });
+      await pronto(async () => { assert.ok((await cel.locator("#evf-mot option").allTextContents()).includes("Criterio clínico / indicación médica")); });
       await cel.click('[role=dialog] .pie-inf button:text-is("Registrar")');
-      assert.match(await aviso(), /Elige por qué fue fuera de protocolo/);
+      await pronto(async () => { assert.match(await aviso(), /Elige por qué fue fuera de protocolo/); });
       await cel.click('button[aria-label="Volver a eventos"]');
       await cel.waitForSelector('[role=dialog]', { state: "detached" });
       const pveBtn = cel.locator('.evgrid button:has-text("PVE"):not(:has-text("no realizada"))');
-      assert.match(await pveBtn.textContent(), /último control en CPAP\+PS[\s\S]*fuera de protocolo/);
+      await pronto(async () => { assert.match(await pveBtn.textContent(), /último control en CPAP\+PS[\s\S]*fuera de protocolo/); });
       await pveBtn.click();
       await cel.click('button:has-text("No corresponde PVE: extubar fuera de protocolo")');
       const opciones = await cel.locator('[aria-label="Por qué sin PVE"] button').allTextContents();
       // 25-nov-2026: la misma lista que el RCE (se sumaron «dependiente de presión positiva» y «post pabellón»).
       assert.deepEqual(opciones, ["Adecuación del esfuerzo terapéutico", "Ventilación mecánica domiciliaria", "Agitación psicomotora", "Dependiente de presión positiva", "Post pabellón", "Criterio clínico / indicación médica", "Otro motivo"]);
       await cel.click('button:has-text("Registrar extubación fuera de protocolo")');
-      assert.match(await cel.textContent("[role=alert]"), /por qué no corresponde PVE/);
+      await pronto(async () => { assert.match(await cel.textContent("[role=alert]"), /por qué no corresponde PVE/); });
       await cel.click('[aria-label="Por qué sin PVE"] button:text-is("Ventilación mecánica domiciliaria")');
       await cel.click('[aria-label="Queda con"] button:text-is("VMNI")');
       await cel.click('button:has-text("Registrar extubación fuera de protocolo")');
       // 7-dic-2026 (Diego): los controles post extubación son controles NORMALES. Se va al control de siempre,
       // que avisa el momento y, al guardarlo, queda como el inmediato post extubación.
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 9")');
-      assert.match(await cel.textContent(".banda"), /Vía aérea natural/);
+      await pronto(async () => { assert.match(await cel.textContent(".banda"), /Vía aérea natural/); });
       await cel.waitForSelector('.post-extub:has-text("Control post extubación · Extubación")');
       await cel.click('button:has-text("Rellenar signos de ejemplo")');
       if (await cel.locator("#in-sas").count()) await cel.fill("#in-sas", "4");
@@ -849,13 +882,13 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.selectOption("#evf-disp", "REINTUBACION_INMEDIATA");
       await cel.click('button:text-matches("^Registrar( y monitorizar ›)?$")');
       await cel.waitForSelector("#evf-cal");
-      assert.match(await aviso(), /Ahora registra la reintubación/);
-      assert.match(await cel.textContent("[role=dialog]:has(#evf-cal)"), /Reintubación/);
+      await pronto(async () => { assert.match(await aviso(), /Ahora registra la reintubación/); });
+      await pronto(async () => { assert.match(await cel.textContent("[role=dialog]:has(#evf-cal)"), /Reintubación/); });
       await cel.fill("#evf-cal", "8");
       await cel.fill("#evf-fij", "23");
       await cel.click('button:text-matches("^Registrar( y monitorizar ›)?$")');
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 4")');
-      assert.match(await cel.textContent(".banda .l1"), /TET 8 · 23 cm/);
+      await pronto(async () => { assert.match(await cel.textContent(".banda .l1"), /TET 8 · 23 cm/); });
       await aEventos(4);   // 25-nov-2026: los eventos se abren desde la tarjeta, no desde el control
       const linea = await cel.locator('[aria-label="Línea de tiempo"] li').allTextContents();
       assert.ok(linea.some((x) => /AUTOEXTUBACIÓN con reintubación inmediata/.test(x)), linea.join(" | "));
@@ -863,20 +896,20 @@ if (process.env.E2E_SERVIDOR === "django") {
     });
 
     await prueba("PVE como el registro simple: checklist, inicio, termino contrastado, extubacion, post extubacion y falla con reintubacion", async () => {
-      assert.equal(await cel.locator('[role=tab]:has-text("PVE")').count(), 0, "sin pestaña PVE en el control");
+      await pronto(async () => { assert.equal(await cel.locator('[role=tab]:has-text("PVE")').count(), 0, "sin pestaña PVE en el control"); });
       await cel.click('button:has-text("‹ Pacientes")');
       await cel.click('article[aria-label="Cama UCI-06"] button:has-text("PVE")');
       await cel.waitForSelector('section[aria-label="Checklist"]');
       const todos = ["Resolución del cuadro", "Signos de infección", "DVA", "PaFi", "Volumen minuto", "GCS / SAS", "Estab. metab. o vías de corrección", "Hb ≥ 7"];
       // Un criterio no cumple: no hay PVE.
       await cel.click('button:has-text("Registrar checklist")');
-      assert.match(await cel.textContent("[role=alert]"), /Marca los 8 criterios/);
+      await pronto(async () => { assert.match(await cel.textContent("[role=alert]"), /Marca los 8 criterios/); });
       await cel.locator('[aria-label="Resolución del cuadro"] button:text-is("No cumple")').click();
       for (const n of todos.slice(1)) await cel.locator(`[aria-label="${n}"] button:text-is("Cumple")`).click();
       await cel.click('button:has-text("Registrar checklist")');
       await cel.waitForTimeout(400);
-      assert.match(await cel.textContent(".notice.crit"), /no cumple · Resolución del cuadro/);
-      assert.equal(await cel.locator('button:has-text("Iniciar PVE")').count(), 0, "checklist no apto bloquea la PVE");
+      await pronto(async () => { assert.match(await cel.textContent(".notice.crit"), /no cumple · Resolución del cuadro/); });
+      await pronto(async () => { assert.equal(await cel.locator('button:has-text("Iniciar PVE")').count(), 0, "checklist no apto bloquea la PVE"); });
       // Corregido: los 8 cumplen.
       for (const n of todos) await cel.locator(`[aria-label="${n}"] button:text-is("Cumple")`).click();
       await cel.click('button:has-text("Registrar checklist")');
@@ -888,25 +921,25 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.fill("#pve-hora", real);
       await cel.click('button:has-text("Iniciar PVE")');
       await cel.waitForSelector('section[aria-label="Control de término"]');
-      assert.match(await cel.textContent("#pve-timer"), new RegExp(`desde las ${real} · \\d+ / 30 min`));
+      await pronto(async () => { assert.match(await cel.textContent("#pve-timer"), new RegExp(`desde las ${real} · \\d+ / 30 min`)); });
       // Termino: cada fila muestra el valor de inicio y la diferencia.
       await cel.fill("#pve-fc", "88");
-      assert.match(await cel.textContent('.fila:has(#pve-fc)'), /al inicio 82 · \+6/);
+      await pronto(async () => { assert.match(await cel.textContent('.fila:has(#pve-fc)'), /al inicio 82 · \+6/); });
       for (const [id, val] of [["fr", "20"], ["pas", "118"], ["pad", "68"], ["spo2", "95"]]) await cel.fill(`#pve-${id}`, val);
       await cel.click('button:text-is("Tolerada")');
       await cel.waitForSelector('section[aria-label="¿Se extuba?"]');
       const filaFc = await cel.locator('.contraste tr:has-text("Frec. cardiaca")').textContent();
       assert.match(filaFc, /82\s*88\s*\+6/);
-      assert.ok((await cel.evaluate(() => document.documentElement.scrollWidth)) <= 391, "el contraste no desborda en 390 px");
+      await pronto(async () => { assert.ok((await cel.evaluate(() => document.documentElement.scrollWidth)) <= 391, "el contraste no desborda en 390 px"); });
       // Extubacion programada: con que queda.
       await cel.click('button:has-text("Registrar extubación programada")');
-      assert.match(await cel.textContent("[role=alert]"), /Indica con qué queda/);
+      await pronto(async () => { assert.match(await cel.textContent("[role=alert]"), /Indica con qué queda/); });
       await cel.locator('[aria-label="Queda con"] button:text-is("CNAF")').click();
       await cel.click('button:has-text("Registrar extubación programada")');
       // 7-dic-2026 (Diego, opción A): tras la PVE superada se va al CONTROL normal; el aviso dice qué momento es.
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 6")');
       await cel.waitForSelector('.post-extub:has-text("Control post extubación · Extubación")');
-      assert.equal(await cel.locator("#in-hora-evento").count(), 0, "extubar no es una desvinculación");
+      await pronto(async () => { assert.equal(await cel.locator("#in-hora-evento").count(), 0, "extubar no es una desvinculación"); });
       // La falla se registra como cualquier reintubación, desde Eventos.
       await cel.click('button:has-text("‹ Pacientes")');
       await cel.click('article[aria-label="Cama UCI-06"] button:has-text("Eventos")');
@@ -916,7 +949,7 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.click('button:text-matches("^Registrar( y monitorizar ›)?$")');
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 6")');
       await cel.click('button:has-text("‹ Pacientes")');
-      assert.match(await cel.textContent('article[aria-label="Cama UCI-06"]'), /TET 7\.5 · 21 cm · TOT 0 d/);
+      await pronto(async () => { assert.match(await cel.textContent('article[aria-label="Cama UCI-06"]'), /TET 7\.5 · 21 cm · TOT 0 d/); });
       await cel.click('article[aria-label="Cama UCI-06"] button:has-text("Monitorización")');
     });
 
@@ -926,20 +959,20 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.waitForSelector(".hoja-simple");
       await cel.selectOption("#in-modo", "TUBO_T");
       const ev = cel.locator(".evento-soporte");
-      assert.match(await ev.textContent(), /Desvinculación · de CPAP\+PS a Tubo T \/ HME/);
+      await pronto(async () => { assert.match(await ev.textContent(), /Desvinculación · de CPAP\+PS a Tubo T \/ HME/); });
       await cel.fill("#in-hora-evento", "00:00");
-      assert.match(await ev.textContent(), /Se guarda: (hoy|ayer) 00:00 \(\d\d-\d\d\)|más de 12 h/);
-      assert.match(await ev.textContent(), /no es una PVE/);
+      await pronto(async () => { assert.match(await ev.textContent(), /Se guarda: (hoy|ayer) 00:00 \(\d\d-\d\d\)|más de 12 h/); });
+      await pronto(async () => { assert.match(await ev.textContent(), /no es una PVE/); });
       // Volver a CPAP+PS: ya no hay cambio de soporte.
       await cel.selectOption("#in-modo", "CPAP_PS");
-      assert.equal(await cel.locator(".evento-soporte").count(), 0);
+      await pronto(async () => { assert.equal(await cel.locator(".evento-soporte").count(), 0); });
       // Extubar desde el modo (28-nov-2026): con TOT, un modo de vía aérea natural abre la extubación.
       await cel.selectOption("#in-modo", "EXT:CNAF");
-      assert.match(await cel.textContent(".extubar-modo"), /Extubación · queda con CNAF/);
-      assert.ok((await cel.locator("#in-ext-motivo option").allTextContents()).some((t) => /Menos de 24 h de VM/.test(t)), "los motivos fuera de protocolo del weaning");
-      assert.equal(await cel.locator('.extubar-modo button:has-text("Con protocolo")').count(), 1);
+      await pronto(async () => { assert.match(await cel.textContent(".extubar-modo"), /Extubación · queda con CNAF/); });
+      await pronto(async () => { assert.ok((await cel.locator("#in-ext-motivo option").allTextContents()).some((t) => /Menos de 24 h de VM/.test(t)), "los motivos fuera de protocolo del weaning"); });
+      await pronto(async () => { assert.equal(await cel.locator('.extubar-modo button:has-text("Con protocolo")').count(), 1); });
       await cel.selectOption("#in-modo", "CPAP_PS");
-      assert.equal(await cel.locator(".extubar-modo").count(), 0, "volver a un modo del tubo deshace la extubación");
+      await pronto(async () => { assert.equal(await cel.locator(".extubar-modo").count(), 0, "volver a un modo del tubo deshace la extubación"); });
       // Deja la cama sin guardar: de vuelta a las tarjetas desde cero.
       await cel.reload();
       await cel.waitForSelector('article[aria-label^="Cama"], .ctl-cabeza');
@@ -948,9 +981,9 @@ if (process.env.E2E_SERVIDOR === "django") {
     await prueba("evaluaciones en cinco pestañas: cada bloque cabe en la pantalla, con hora real, botones y correccion del dato previo", async () => {
       if (await cel.locator('button:has-text("‹ Pacientes")').count()) await cel.click('button:has-text("‹ Pacientes")');
       await cel.waitForSelector('article[aria-label="Cama UCI-03"]');
-      assert.ok((await cel.evaluate(() => document.documentElement.scrollWidth)) <= 391, "la lista de camas no desborda");
+      await pronto(async () => { assert.ok((await cel.evaluate(() => document.documentElement.scrollWidth)) <= 391, "la lista de camas no desborda"); });
       await cel.click('article[aria-label="Cama UCI-03"] button:has-text("Evaluaciones")');
-      assert.deepEqual(await cel.locator(".pestanas-ev button").allTextContents(), ["Previa a la UCI", "Conciencia", "Fuerza y función", "PVE y extubación", "Gases", "Imagen"]);
+      await pronto(async () => { assert.deepEqual(await cel.locator(".pestanas-ev button").allTextContents(), ["Previa a la UCI", "Conciencia", "Fuerza y función", "PVE y extubación", "Gases", "Imagen"]); });
       for (const p of ["Previa a la UCI", "Conciencia", "Fuerza y función", "PVE y extubación", "Gases", "Imagen"]) {
         await cel.click(`.pestanas-ev button:text-is("${p}")`);
         const sobra = await cel.evaluate(() => { const c = document.querySelector(".cel-cuerpo"); return c ? c.scrollHeight - c.clientHeight : 0; });
@@ -958,11 +991,11 @@ if (process.env.E2E_SERVIDOR === "django") {
       }
       // Con TQT (cama 3) no hay PVE, y dice por que.
       await cel.click('.pestanas-ev button:text-is("PVE y extubación")');
-      assert.ok(await cel.locator('[data-escala="PVE"]').isDisabled());
-      assert.match(await cel.textContent('[data-escala="PVE"]'), /Con TQT no hay PVE/);
+      await pronto(async () => { assert.ok(await cel.locator('[data-escala="PVE"]').isDisabled()); });
+      await pronto(async () => { assert.match(await cel.textContent('[data-escala="PVE"]'), /Con TQT no hay PVE/); });
       // Tos y deglucion: con TQT aparecen el azul de metileno y la PTT. Hora real, unos minutos antes.
       await cel.click('[data-escala="TOS_DEGLUCION"]');
-      assert.equal(await cel.locator('[aria-label="Test de azul de metileno (BDT)"]').count(), 1);
+      await pronto(async () => { assert.equal(await cel.locator('[aria-label="Test de azul de metileno (BDT)"]').count(), 1); });
       await cel.fill("#ev-pcf", "55");
       await cel.locator('[aria-label="Deglución"] button:text-is("Alterada leve")').click();
       const real = await cel.evaluate(() => {
@@ -971,22 +1004,22 @@ if (process.env.E2E_SERVIDOR === "django") {
       });
       await cel.fill("#ev-hora", real);
       await cel.fill("#ev-nota", "Tose al tragar saliva; se mantiene régimen cero");
-      assert.match(await cel.textContent(".ev-res"), /Tos ineficaz/);
+      await pronto(async () => { assert.match(await cel.textContent(".ev-res"), /Tos ineficaz/); });
       await cel.click('button:has-text("Guardar Tos y deglución")');
       await cel.waitForTimeout(400);
-      assert.match(await aviso(), new RegExp(`Guardado: Tos y deglución: PCF 55 L/min · deglución alterada leve.* · ${real}`));
-      assert.match(await cel.textContent('[data-escala="TOS_DEGLUCION"]'), /Última: Tos y deglución: PCF 55/);
+      await pronto(async () => { assert.match(await aviso(), new RegExp(`Guardado: Tos y deglución: PCF 55 L/min · deglución alterada leve.* · ${real}`)); });
+      await pronto(async () => { assert.match(await cel.textContent('[data-escala="TOS_DEGLUCION"]'), /Última: Tos y deglución: PCF 55/); });
       // MRC-ss con botones 0-5: 12 movimientos en 4 = 48, sin DAUCI (el corte es < 48).
       await cel.click('.pestanas-ev button:text-is("Fuerza y función")');
       await cel.click('[data-escala="MRC_SS"]');
       // Como el registro simple: una fila por movimiento con Der. e Izq.
-      assert.equal(await cel.locator(".fila.mrc").count(), 6);
+      await pronto(async () => { assert.equal(await cel.locator(".fila.mrc").count(), 6); });
       for (const c of await cel.locator('.fila.mrc input').all()) await c.fill("4");
-      assert.match(await cel.textContent(".ev-res"), /MRC-ss 48\/60/);
-      assert.match(await cel.textContent(".ev-res"), /Sin DAUCI/);
+      await pronto(async () => { assert.match(await cel.textContent(".ev-res"), /MRC-ss 48\/60/); });
+      await pronto(async () => { assert.match(await cel.textContent(".ev-res"), /Sin DAUCI/); });
       await cel.click('button:has-text("Guardar MRC-ss")');
       await cel.waitForTimeout(400);
-      assert.match(await cel.textContent('[data-escala="MRC_SS"]'), /MRC-ss 48\/60/);
+      await pronto(async () => { assert.match(await cel.textContent('[data-escala="MRC_SS"]'), /MRC-ss 48\/60/); });
       // CAM-ICU (25-nov-2026): el delirio es una evaluación con sus cuatro rasgos.
       await cel.click('.pestanas-ev button:text-is("Conciencia")');
       await cel.click('[data-escala="CAM_ICU"]');
@@ -995,44 +1028,44 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.locator('[aria-label="2. Inatención (más de 2 errores)"] button:text-is("Sí")').click();
       await cel.locator('[aria-label="3. Nivel de conciencia alterado (SAS distinto de 4)"] button:text-is("No")').click();
       await cel.locator('[aria-label="4. Pensamiento desorganizado"] button:text-is("Sí")').click();
-      assert.match(await cel.textContent(".ev-res"), /CAM-ICU positivo/);
+      await pronto(async () => { assert.match(await cel.textContent(".ev-res"), /CAM-ICU positivo/); });
       await cel.click('button:has-text("Guardar CAM-ICU")');
       await cel.waitForTimeout(400);
-      assert.match(await cel.textContent('[data-escala="CAM_ICU"]'), /CAM-ICU positivo/);
+      await pronto(async () => { assert.match(await cel.textContent('[data-escala="CAM_ICU"]'), /CAM-ICU positivo/); });
       // 29-nov-2026 (Diego): el S5Q vuelve al celular, junto al CAM-ICU.
       await cel.click('[data-escala="S5Q"]');
       for (const q of ["1. Abra y cierre los ojos", "2. Míreme", "3. Abra la boca y saque la lengua"]) await cel.locator(`[aria-label="${q}"] button:text-is("Sí")`).click();
       for (const q of ["4. Asienta con la cabeza", "5. Levante las cejas cuando yo cuente hasta 5"]) await cel.locator(`[aria-label="${q}"] button:text-is("No")`).click();
-      assert.match(await cel.textContent(".ev-res"), /S5Q 3\/5/);
+      await pronto(async () => { assert.match(await cel.textContent(".ev-res"), /S5Q 3\/5/); });
       await cel.click('button:has-text("Guardar S5Q")');
       await cel.waitForTimeout(400);
-      assert.match(await cel.textContent('[data-escala="S5Q"]'), /S5Q 3\/5/);
+      await pronto(async () => { assert.match(await cel.textContent('[data-escala="S5Q"]'), /S5Q 3\/5/); });
       // 30-nov-2026 (Diego): la gasometría se anota a mano; basta la PaFi.
       await cel.click('.pestanas-ev button:text-is("Gases")');
       await cel.click('[data-escala="GSA"]');
       await cel.fill('[aria-label="PaFi"] input, input[aria-label="PaFi"]', "180").catch(async () => { await cel.locator('label:has-text("PaFi")').locator('xpath=..').locator("input").fill("180"); });
-      assert.match(await cel.textContent(".ev-res"), /PaFi 180/);
+      await pronto(async () => { assert.match(await cel.textContent(".ev-res"), /PaFi 180/); });
       await cel.click('button:has-text("Guardar GSA")');
       await cel.waitForTimeout(400);
-      assert.match(await cel.textContent('[data-escala="GSA"]'), /PaFi 180/);
+      await pronto(async () => { assert.match(await cel.textContent('[data-escala="GSA"]'), /PaFi 180/); });
       // Fragilidad: dato unico del episodio; volver a registrarla la corrige.
       await cel.click('.pestanas-ev button:text-is("Previa a la UCI")');
       await cel.click('[data-escala="FRAGILIDAD"]');
       await cel.click('button:has-text("Guardar Fragilidad")');
-      assert.match(await cel.textContent('[role=alert]'), /Falta: el nivel de fragilidad/);
+      await pronto(async () => { assert.match(await cel.textContent('[role=alert]'), /Falta: el nivel de fragilidad/); });
       await cel.locator('.ecf button:has-text("Vive con fragilidad leve")').click();
       await cel.click('button:has-text("Guardar Fragilidad")');
       await cel.waitForTimeout(400);
-      assert.match(await cel.textContent('[data-escala="FRAGILIDAD"]'), /Registrado: Fragilidad: ECF 5 .* tocar para corregir/);
+      await pronto(async () => { assert.match(await cel.textContent('[data-escala="FRAGILIDAD"]'), /Registrado: Fragilidad: ECF 5 .* tocar para corregir/); });
       await cel.click('[data-escala="FRAGILIDAD"]');
-      assert.equal(await cel.locator('.ecf button[aria-pressed="true"] .n').textContent(), "5", "reabre con lo registrado");
+      await pronto(async () => { assert.equal(await cel.locator('.ecf button[aria-pressed="true"] .n').textContent(), "5", "reabre con lo registrado"); });
       await cel.locator('.ecf button:has-text("Vive con fragilidad moderada")').click();
       await cel.click('button:has-text("Guardar corrección")');
       await cel.waitForTimeout(400);
-      assert.match(await aviso(), /Corregido: Fragilidad: ECF 6/);
+      await pronto(async () => { assert.match(await aviso(), /Corregido: Fragilidad: ECF 6/); });
       // 6-dic-2026: Charlson, APACHE II y SOFA los completa solo el médico: la kinesiología no los ve para registrar.
-      assert.equal(await cel.locator('[data-escala="CHARLSON"]').count(), 0, "el kinesiólogo no registra Charlson");
-      assert.equal(await cel.locator('.pestanas-ev button:has-text("Gravedad")').count(), 0, "ni la pestaña del médico");
+      await pronto(async () => { assert.equal(await cel.locator('[data-escala="CHARLSON"]').count(), 0, "el kinesiólogo no registra Charlson"); });
+      await pronto(async () => { assert.equal(await cel.locator('.pestanas-ev button:has-text("Gravedad")').count(), 0, "ni la pestaña del médico"); });
     });
 
     await prueba("el cambio de HME queda registrado y el bloqueo neuromuscular vive en las infusiones en curso", async () => {
@@ -1040,30 +1073,30 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.click('article[aria-label="Cama UCI-03"] button:has-text("Monitorización")');
       await cel.click('[role=tab]:has-text("Control")');
       await cel.click(".agregar-inf");
-      assert.ok((await cel.locator('.elegir-inf .sub-titulo:text-is("Bloqueo neuromuscular")').count()) === 1, "el BNM se agrega en las infusiones en curso, con la sedacion");
+      await pronto(async () => { assert.ok((await cel.locator('.elegir-inf .sub-titulo:text-is("Bloqueo neuromuscular")').count()) === 1, "el BNM se agrega en las infusiones en curso, con la sedacion"); });
       await cel.click('.pie-inf button:text-is("Cancelar")');
       await aEventos(3);   // 25-nov-2026: los eventos se abren desde la tarjeta, no desde el control
-      assert.ok((await cel.locator('button:has-text("Iniciar bloqueo neuromuscular")').count()) === 0, "ya no esta en Eventos");
+      await pronto(async () => { assert.ok((await cel.locator('button:has-text("Iniciar bloqueo neuromuscular")').count()) === 0, "ya no esta en Eventos"); });
       await cel.click('button:has-text("Cambio de filtro HME")');
       // La fecha de la etiqueta se escribe a mano (24-nov-2026): sin ella no se guarda.
       await cel.waitForSelector("#evf-fe");
-      assert.equal(await cel.inputValue("#evf-fe"), "", "parte vacía");
-      assert.match(await cel.textContent(".pf-cuerpo"), /Según la hora, la etiqueta de ahora es/);
+      await pronto(async () => { assert.equal(await cel.inputValue("#evf-fe"), "", "parte vacía"); });
+      await pronto(async () => { assert.match(await cel.textContent(".pf-cuerpo"), /Según la hora, la etiqueta de ahora es/); });
       await cel.click('.pie-inf button:text-is("Registrar")');
-      assert.match(await aviso(), /Escribe la fecha que pusiste en la etiqueta/);
+      await pronto(async () => { assert.match(await aviso(), /Escribe la fecha que pusiste en la etiqueta/); });
       const etiqueta = await cel.evaluate(() => { const d = new Date(); if (d.getHours() >= 20) d.setDate(d.getDate() + 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); });
       await cel.fill("#evf-fe", etiqueta);
       await cel.click('.pie-inf button:text-is("Registrar")');
       await cel.waitForTimeout(400);
-      assert.match(await cel.textContent(".app-cel"), /Línea de tiempo[\s\S]*Cambio de filtro HME/, "el cambio queda en la linea de tiempo");
-      assert.equal(await cel.locator('h3:text-is("Filtros y circuito")').count(), 0, "Eventos muestra solo los eventos");
+      await pronto(async () => { assert.match(await cel.textContent(".app-cel"), /Línea de tiempo[\s\S]*Cambio de filtro HME/, "el cambio queda en la linea de tiempo"); });
+      await pronto(async () => { assert.equal(await cel.locator('h3:text-is("Filtros y circuito")').count(), 0, "Eventos muestra solo los eventos"); });
     });
 
     await prueba("un control nuevo hereda solo el modo y la FiO2; los demas ajustes nacen en blanco y se repiten con 'Usar lo anterior'", async () => {
       await cel.click('button:has-text("‹ Pacientes")');
       await cel.click('article[aria-label="Cama UCI-01"] button:has-text("Monitorización")');
       await cel.waitForSelector(".hoja-simple");
-      assert.equal(await cel.inputValue("#in-vent-fio2"), "35", "la FiO2 se hereda");
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-vent-fio2"), "35", "la FiO2 se hereda"); });
       for (const id of ["peep", "vtProgramado", "frProgramada", "flujo", "ti"]) {
         const n = await cel.locator(`#in-vent-${id}`).count();
         if (n) assert.equal(await cel.inputValue(`#in-vent-${id}`), "", id + " nace en blanco");
@@ -1076,7 +1109,7 @@ if (process.env.E2E_SERVIDOR === "django") {
           if ((await cel.locator(`#in-vent-${id}`).count()) && (await cel.inputValue(`#in-vent-${id}`)) !== "") alguno = true;
         }
         assert.ok(alguno, "el boton repite los ajustes anteriores");
-        assert.equal(await cel.locator('button:has-text("Usar lo anterior")').count(), 0, "una vez usado, ya no hay nada que sugerir");
+        await pronto(async () => { assert.equal(await cel.locator('button:has-text("Usar lo anterior")').count(), 0, "una vez usado, ya no hay nada que sugerir"); });
       }
     });
 
@@ -1086,12 +1119,12 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.click('[role=tab]:has-text("Control")');
       await cel.selectOption("#in-modo", "CNAF");
       const etiquetas = await cel.locator('section[aria-label="Terapia ventilatoria"] .fila .et').allTextContents();
-      assert.equal(await cel.locator('section[aria-label="CSV"] #in-spo2').count(), 1, "la SpO2 va en CSV, como en el registro simple");
+      await pronto(async () => { assert.equal(await cel.locator('section[aria-label="CSV"] #in-spo2').count(), 1, "la SpO2 va en CSV, como en el registro simple"); });
       for (const e of ["Flujo", "Temperatura", "FiO₂", "FR"]) assert.ok(etiquetas.some((t) => t.startsWith(e)), "falta " + e + " en " + etiquetas.join("|"));
-      assert.equal(await cel.locator('section[aria-label="Terapia ventilatoria"] [aria-label="Uso de musculatura accesoria"]').count(), 1);
+      await pronto(async () => { assert.equal(await cel.locator('section[aria-label="Terapia ventilatoria"] [aria-label="Uso de musculatura accesoria"]').count(), 1); });
       // La temperatura de la CNAF se pide: sin ella no se guarda.
       await cel.click("#btn-guardar-control");
-      assert.match(await aviso(), /temperatura de la CNAF/);
+      await pronto(async () => { assert.match(await aviso(), /temperatura de la CNAF/); });
     });
 
     await prueba("museo: se abre tocando el nombre, muestra los personajes descubiertos y no revela los secretos que faltan", async () => {
@@ -1099,12 +1132,12 @@ if (process.env.E2E_SERVIDOR === "django") {
       // Se entra tocando el nombre del inicio; por ahora solo quien tiene «museo» en la hoja (en la demo, Diego).
       await cel.click('button.hola-museo');
       await cel.waitForSelector(".pk-svg");
-      assert.match(await cel.textContent(".paisaje-cel > p"), /\d+ de 15 personajes/);
+      await pronto(async () => { assert.match(await cel.textContent(".paisaje-cel > p"), /\d+ de 15 personajes/); });
       const hueco = cel.locator('.pk-pj.hueco').first();
       if (await hueco.count()) {
         await hueco.click();
-        assert.match(await cel.textContent(".pk-ficha"), /Por descubrir/);
-        assert.doesNotMatch(await cel.textContent(".pk-ficha"), /controles|traslado|registrad/i, "un hueco no cuenta el secreto");
+        await pronto(async () => { assert.match(await cel.textContent(".pk-ficha"), /Por descubrir/); });
+        await pronto(async () => { assert.doesNotMatch(await cel.textContent(".pk-ficha"), /controles|traslado|registrad/i, "un hueco no cuenta el secreto"); });
       }
       await cel.click('nav[aria-label="Navegación"] button:has-text("Pacientes")');
     });
@@ -1115,31 +1148,31 @@ if (process.env.E2E_SERVIDOR === "django") {
       const boton = cel.locator('article[aria-label^="Cama"] button[aria-label^="Hoja de registro · "]').first();
       await boton.waitFor();
       // Día de estadía en la tarjeta (25-nov-2026): el día del ingreso es el día 1.
-      assert.match(await cel.locator('article[aria-label^="Cama"] .dia-estadia').first().textContent(), /^Día \d+ · $/);
+      await pronto(async () => { assert.match(await cel.locator('article[aria-label^="Cama"] .dia-estadia').first().textContent(), /^Día \d+ · $/); });
       const cama = (await boton.getAttribute("aria-label")).replace("Hoja de registro · ", "");
       await boton.click();
       const capa = cel.locator(".sabana-cel[role=dialog]");
       await capa.waitFor();
-      assert.equal(await capa.locator(".sabana-cel-cab h2").textContent(), `Hoja de registro · ${cama}`);
-      assert.equal(await capa.locator('[role=tab][aria-selected="true"]').textContent(), "Hoja de registro");
+      await pronto(async () => { assert.equal(await capa.locator(".sabana-cel-cab h2").textContent(), `Hoja de registro · ${cama}`); });
+      await pronto(async () => { assert.equal(await capa.locator('[role=tab][aria-selected="true"]').textContent(), "Hoja de registro"); });
       // 6-dic-2026: la consulta por cama trae también Exámenes, Evaluaciones e Historia clínica.
-      assert.deepEqual(await capa.locator("[role=tab]").allTextContents(), ["Hoja de registro", "Exámenes", "Evaluaciones", "Historia clínica"]);
+      await pronto(async () => { assert.deepEqual(await capa.locator("[role=tab]").allTextContents(), ["Hoja de registro", "Exámenes", "Evaluaciones", "Historia clínica"]); });
       // 25-nov-2026: el tamaño se cambia con dos dedos o con − / +; el resto de la app no tiene zoom.
       await capa.locator('button[aria-label="Acercar"]').click();
-      assert.equal(await capa.locator('button[aria-label="Tamaño normal"]').textContent(), "125 %");
-      assert.equal(await capa.locator(".sabana-zoom").evaluate((e) => e.style.zoom), "1.25");
+      await pronto(async () => { assert.equal(await capa.locator('button[aria-label="Tamaño normal"]').textContent(), "125 %"); });
+      await pronto(async () => { assert.equal(await capa.locator(".sabana-zoom").evaluate((e) => e.style.zoom), "1.25"); });
       await capa.locator('button[aria-label="Tamaño normal"]').click();
-      assert.equal(await capa.locator(".sabana-zoom").evaluate((e) => e.style.zoom), "1");
+      await pronto(async () => { assert.equal(await capa.locator(".sabana-zoom").evaluate((e) => e.style.zoom), "1"); });
       // Con el teléfono girado la sábana sigue entera.
       const vp = cel.viewportSize();
       await cel.setViewportSize({ width: vp.height, height: vp.width });
       await cel.waitForTimeout(200);
-      assert.ok(await capa.locator(".sabana-cel-cab h2").isVisible(), "en horizontal se ve la cabecera");
+      await pronto(async () => { assert.ok(await capa.locator(".sabana-cel-cab h2").isVisible(), "en horizontal se ve la cabecera"); });
       await cel.setViewportSize(vp);
       const sig = capa.locator('button[aria-label^="Cama siguiente"]');
       if (await sig.isEnabled()) {
         await sig.click();
-        assert.notEqual(await capa.locator(".sabana-cel-cab h2").textContent(), `Hoja de registro · ${cama}`, "la flecha pasa a otra cama");
+        await pronto(async () => { assert.notEqual(await capa.locator(".sabana-cel-cab h2").textContent(), `Hoja de registro · ${cama}`, "la flecha pasa a otra cama"); });
       }
       // 28-nov-2026: el evento baja en VERTICAL por la columna, atravesando las casillas: la hora no se corre.
       for (let i = 0; i < 18 && !(await capa.locator(".sv-evento").count()); i++) {
@@ -1172,39 +1205,39 @@ if (process.env.E2E_SERVIDOR === "django") {
       await tarjeta.waitFor();
       const [cama, hora] = (await tarjeta.locator("header b").textContent()).split(" · ");
       // Solo el turno en curso, y de cada cama el ultimo control.
-      assert.match(await cel.textContent('[aria-label="Mis controles"]'), /Tu turno (día|noche): el último control/);
+      await pronto(async () => { assert.match(await cel.textContent('[aria-label="Mis controles"]'), /Tu turno (día|noche): el último control/); });
       const camasLista = (await cel.locator(".tarjeta-control header b").allTextContents()).map((t) => t.split(" · ")[0]);
       assert.equal(new Set(camasLista).size, camasLista.length, "una tarjeta por cama: " + camasLista.join("|"));
       await tarjeta.click();
       // Se abre el control en grande, fuera de la lista con scroll (si no, el iPhone instalado se pega).
       const hoja = cel.locator("[role=dialog].ficha-alma");
       await hoja.waitFor();
-      assert.match(await hoja.locator(".fa-tit b").textContent(), new RegExp(`${cama} · ${hora}`));
-      assert.equal(await hoja.evaluate((d) => d.closest(".cel-cuerpo") === null && d.parentElement.classList.contains("app-cel")), true, "la ficha cuelga de .app-cel, no de la lista");
+      await pronto(async () => { assert.match(await hoja.locator(".fa-tit b").textContent(), new RegExp(`${cama} · ${hora}`)); });
+      await pronto(async () => { assert.equal(await hoja.evaluate((d) => d.closest(".cel-cuerpo") === null && d.parentElement.classList.contains("app-cel")), true, "la ficha cuelga de .app-cel, no de la lista"); });
       // Fila de acceso rapido a los controles del turno de ese paciente (sugerencia de Alvaro, 20-nov-2026).
       const chips = hoja.locator(".fa-controles button");
       if ((await chips.count()) > 1) {
         await chips.first().click();
-        assert.equal(await chips.first().getAttribute("aria-pressed"), "true", "C1 queda marcado");
-        assert.match(await hoja.locator(".fa-tit b").textContent(), new RegExp(`${cama} · ${(await chips.first().textContent()).replace(/^C1\s*/, "")}`), "la ficha muestra el C1");
+        await pronto(async () => { assert.equal(await chips.first().getAttribute("aria-pressed"), "true", "C1 queda marcado"); });
+        await pronto(async () => { assert.match(await hoja.locator(".fa-tit b").textContent(), new RegExp(`${cama} · ${(await chips.first().textContent()).replace(/^C1\s*/, "")}`), "la ficha muestra el C1"); });
         await chips.last().click();
       }
       const signos = await hoja.locator(".fa-signos .fa-dato span").allTextContents();
       for (const e of ["FC", "PA", "Glasgow", "SpO₂", "FiO₂"]) assert.ok(signos.some((t) => t.startsWith(e)), "falta " + e + ": " + signos.join("|"));
       const filas = await hoja.locator(".fa-campos li span").allTextContents();
       assert.ok(!filas.includes("SAS"), "el SAS va arriba, no se repite: " + filas.join("|"));
-      assert.equal(await hoja.locator(".fa-campos").textContent().then((t) => /en blanco/.test(t)), false, "sin casillas vacías");
+      await pronto(async () => { assert.equal(await hoja.locator(".fa-campos").textContent().then((t) => /en blanco/.test(t)), false, "sin casillas vacías"); });
       const desborde = await hoja.evaluate((d) => [d.scrollHeight - d.clientHeight, d.querySelector(".fa-campos").scrollHeight - d.querySelector(".fa-campos").clientHeight]);
       assert.ok(desborde[0] <= 1 && desborde[1] <= 1, "sin scroll: " + desborde.join(","));
       if (process.env.FOTO_FICHA) { await cel.waitForTimeout(400); await cel.screenshot({ path: process.env.FOTO_FICHA }); }
-      assert.equal(await hoja.locator(".fa-cab button").count(), 1, "arriba solo la X: moverse entre camas va abajo");
-      assert.equal(await hoja.locator('button:has-text("Ver sábana")').count(), 0, "la sábana va solo en las pestañas");
+      await pronto(async () => { assert.equal(await hoja.locator(".fa-cab button").count(), 1, "arriba solo la X: moverse entre camas va abajo"); });
+      await pronto(async () => { assert.equal(await hoja.locator('button:has-text("Ver sábana")').count(), 0, "la sábana va solo en las pestañas"); });
       // A la cama siguiente, directo desde el control. Solo hay «Siguiente» con dos camas o mas
       // controladas en el turno en curso: recien cambiado el turno (8:00 o 20:00) puede haber una.
       const sig = hoja.locator('.fa-pie button:has-text("Siguiente")');
       if (camasLista.length > 1 && (await sig.count()) === 0) {
         // La tarjeta tocada es la última cama de la lista (28-nov-2026: la PVE ahora deja su control): se va atrás y se vuelve.
-        assert.match(await hoja.locator('.fa-pie button[aria-label="Cama siguiente"]').textContent(), /Última cama/);
+        await pronto(async () => { assert.match(await hoja.locator('.fa-pie button[aria-label="Cama siguiente"]').textContent(), /Última cama/); });
         await hoja.locator('.fa-pie button[aria-label^="Cama anterior"]').click();
         await cel.waitForFunction((c) => !document.querySelector(".ficha-alma .fa-tit b")?.textContent.startsWith(c + " · "), cama);
         await hoja.locator('.fa-pie button:has-text("Siguiente")').click();
@@ -1216,22 +1249,22 @@ if (process.env.E2E_SERVIDOR === "django") {
         await hoja.locator('.fa-pie button[aria-label^="Cama anterior"]').click();
         await cel.waitForFunction((c) => document.querySelector(".ficha-alma .fa-tit b")?.textContent.startsWith(c + " · "), cama);
       } else {
-        assert.equal(await sig.count(), 0, "con una sola cama controlada no se ofrece avanzar");
+        await pronto(async () => { assert.equal(await sig.count(), 0, "con una sola cama controlada no se ofrece avanzar"); });
       }
       // 30-nov-2026 (Diego): la sábana se abre desde la tarjeta; dentro del control no hay pestaña «Sábana».
-      assert.equal(await hoja.locator('[role=tab]:has-text("Hoja de registro")').count(), 1, "dentro del control hay acceso a la hoja de registro (2-dic-2026)");
+      await pronto(async () => { assert.equal(await hoja.locator('[role=tab]:has-text("Hoja de registro")').count(), 1, "dentro del control hay acceso a la hoja de registro (2-dic-2026)"); });
       await hoja.locator('button[aria-label="Volver"]').click();
       await hoja.waitFor({ state: "detached" });
       // Panel de la cuenta: se cierra deslizando el dedo hacia la derecha.
       await cel.click('[aria-label="Mi cuenta"]');
       const panel = cel.locator('[role=dialog][aria-label="Mi cuenta"]');
-      await panel.dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: 120, clientY: 400 }] });
-      await panel.dispatchEvent("touchmove", { touches: [{ identifier: 1, clientX: 150, clientY: 402 }] });
-      await panel.dispatchEvent("touchend", { touches: [] });
-      assert.equal(await panel.count(), 1, "un arrastre corto lo devuelve a su lugar");
-      await panel.dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: 120, clientY: 400 }] });
-      await panel.dispatchEvent("touchmove", { touches: [{ identifier: 1, clientX: 260, clientY: 404 }] });
-      await panel.dispatchEvent("touchend", { touches: [] });
+      await dedo(panel, "touchstart", 120, 400);
+      await dedo(panel, "touchmove", 150, 402);
+      await dedo(panel, "touchend");
+      await pronto(async () => { assert.equal(await panel.count(), 1, "un arrastre corto lo devuelve a su lugar"); });
+      await dedo(panel, "touchstart", 120, 400);
+      await dedo(panel, "touchmove", 260, 404);
+      await dedo(panel, "touchend");
       await panel.waitFor({ state: "detached" });
       // El boton «atras» del telefono retrocede dentro de la app: cierra la sabana, vuelve del
       // control a Pacientes y, en Pacientes, avisa antes de salir.
@@ -1244,12 +1277,12 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 2")');
       await cel.evaluate(() => history.back());
       await cel.waitForSelector(".inicio-top");
-      assert.ok(await cel.locator('article[aria-label^="Cama"]').count() > 0, "volvio a Pacientes");
+      await pronto(async () => { assert.ok(await cel.locator('article[aria-label^="Cama"]').count() > 0, "volvio a Pacientes"); });
       await cel.evaluate(() => history.back());
       await cel.waitForSelector('.toast-app:has-text("Toca atrás otra vez para salir")');
-      assert.ok(await cel.locator(".inicio-top").count() === 1, "el primer atras en Pacientes no sale de la app");
+      await pronto(async () => { assert.ok(await cel.locator(".inicio-top").count() === 1, "el primer atras en Pacientes no sale de la app"); });
       await cel.waitForTimeout(2800);
-      assert.equal(await cel.evaluate(() => history.state && history.state.kapta), true, "pasado el aviso, la guardia vuelve");
+      await pronto(async () => { assert.equal(await cel.evaluate(() => history.state && history.state.kapta), true, "pasado el aviso, la guardia vuelve"); });
     });
 
     await prueba("control en grande, peor caso: un control de ACVC con TODOS los campos anotados y un evento cabe sin scroll en 390 x 844 y en 360 x 640", async () => {
@@ -1298,7 +1331,7 @@ if (process.env.E2E_SERVIDOR === "django") {
         assert.ok(r.sobra <= 1 && r.lista <= 1, `${w}x${h}: sin scroll (${r.sobra}, ${r.lista})`);
         assert.ok(r.altoFila >= 18, `${w}x${h}: cada fila se puede leer (${r.altoFila.toFixed(1)} px)`);
         assert.deepEqual(r.cortados, [], `${w}x${h}: ningún valor queda cortado`);
-        assert.doesNotMatch(await hoja.locator(".fa-signos").textContent(), /NaN|undefined/, "los signos se leen bien");
+        await pronto(async () => { assert.doesNotMatch(await hoja.locator(".fa-signos").textContent(), /NaN|undefined/, "los signos se leen bien"); });
         if (process.env.FOTO_FICHA) await cel.screenshot({ path: process.env.FOTO_FICHA.replace(/\.png$/, `-${w}x${h}.png`) });
       }
       await cel.setViewportSize({ width: 390, height: 844 });
@@ -1310,37 +1343,37 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.click('nav[aria-label="Navegación"] button[aria-label="Registrar"]');
       await cel.click('.tile:has-text("Código PCR")');
       await cel.waitForSelector('.cod-cab:has-text("CÓDIGO PCR EN CURSO")');
-      assert.match(await cel.textContent(".cod-cab"), /cama al final/);
+      await pronto(async () => { assert.match(await cel.textContent(".cod-cab"), /cama al final/); });
       await cel.click('.cod-bt.choque');
       await cel.click('.cod-bt.epi');
       await cel.click('[aria-label="Ritmo actual"] button:text-is("AESP")');
       const bit = cel.locator('[aria-label="Bitácora"]');
-      assert.match(await bit.textContent(), /Choque #1 · 200 J · FV/);
-      assert.match(await bit.textContent(), /Epinefrina 1 mg/);
-      assert.match(await cel.textContent(".cod-bt.epi"), /próxima en/);
+      await pronto(async () => { assert.match(await bit.textContent(), /Choque #1 · 200 J · FV/); });
+      await pronto(async () => { assert.match(await bit.textContent(), /Epinefrina 1 mg/); });
+      await pronto(async () => { assert.match(await cel.textContent(".cod-bt.epi"), /próxima en/); });
       // Se cierra la app a la mitad: al abrirla vuelve al codigo, con lo registrado.
       await cel.waitForTimeout(300);
       await cel.reload();
       await cel.waitForSelector('.cod-cab:has-text("CÓDIGO PCR EN CURSO")');
-      assert.match(await cel.textContent('[aria-label="Bitácora"]'), /Ritmo: AESP[\s\S]*Choque #1/);
+      await pronto(async () => { assert.match(await cel.textContent('[aria-label="Bitácora"]'), /Ritmo: AESP[\s\S]*Choque #1/); });
       // El boton atras del telefono no saca del codigo.
       await cel.evaluate(() => history.back());
       await cel.waitForTimeout(300);
-      assert.equal(await cel.locator(".cod-cab").count(), 1);
+      await pronto(async () => { assert.equal(await cel.locator(".cod-cab").count(), 1); });
       // Terminar sin ROSC pide confirmacion.
       await cel.click('.cod-pie .fin');
       await cel.click('[role=dialog][aria-label="Terminar sin ROSC"] button:has-text("Seguir con el código")');
-      assert.match(await cel.textContent(".cod-cab"), /EN CURSO/);
+      await pronto(async () => { assert.match(await cel.textContent(".cod-cab"), /EN CURSO/); });
       await cel.click('.cod-pie .fin');
       await cel.click('[role=dialog][aria-label="Terminar sin ROSC"] button:has-text("Sí, terminar")');
       await cel.waitForSelector('.cod-cab:has-text("Término sin ROSC")');
       await cel.click("#btn-guardar-pcr");
-      assert.match(await aviso(), /Elige la cama/);
+      await pronto(async () => { assert.match(await aviso(), /Elige la cama/); });
       await cel.click('[aria-label="Cama del paciente"] button:text-is("03")');
       await cel.click("#btn-guardar-pcr");
       await cel.waitForSelector(".inicio-top");
-      assert.match(await aviso(), /Código PCR guardado en Cama 3/);
-      assert.match(await cel.textContent('article[aria-label="Cama UCI-03"]'), /Evento sin monitorización/);
+      await pronto(async () => { assert.match(await aviso(), /Código PCR guardado en Cama 3/); });
+      await pronto(async () => { assert.match(await cel.textContent('article[aria-label="Cama UCI-03"]'), /Evento sin monitorización/); });
       await cel.click('article[aria-label="Cama UCI-03"] button:has-text("Eventos")');
       await cel.waitForSelector('[aria-label="Línea de tiempo"] li:has-text("Paro cardiorrespiratorio")');
       const linea = await cel.locator('[aria-label="Línea de tiempo"] li').allTextContents();
@@ -1352,14 +1385,14 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.click('article[aria-label="Cama UCI-05"] button:has-text("Eventos")');
       await cel.click('.evgrid button:has-text("fibrobroncoscopía")');
       await cel.waitForSelector('button:text-is("Registrar sin control")');
-      assert.equal(await cel.locator('button:text-is("Registrar y monitorizar ›")').count(), 1, "también se ofrece seguir al control");
+      await pronto(async () => { assert.equal(await cel.locator('button:text-is("Registrar y monitorizar ›")').count(), 1, "también se ofrece seguir al control"); });
       await cel.click('button:text-is("Registrar sin control")');
       await cel.waitForSelector('.toast-app:has-text("Evento registrado sin control")');
       await cel.waitForSelector('[aria-label="Línea de tiempo"] li:has-text("fibrobroncoscop")');
-      assert.equal(await cel.locator(".evgrid").count() > 0, true, "se queda en Eventos, no lleva al control");
-      assert.equal(await cel.locator(".franja-evento").count(), 0, "no queda un evento por monitorizar");
+      await pronto(async () => { assert.equal(await cel.locator(".evgrid").count() > 0, true, "se queda en Eventos, no lleva al control"); });
+      await pronto(async () => { assert.equal(await cel.locator(".franja-evento").count(), 0, "no queda un evento por monitorizar"); });
       await cel.click('button:has-text("‹ Pacientes")');
-      assert.doesNotMatch(await cel.textContent('article[aria-label="Cama UCI-05"]'), /Evento sin monitorización/);
+      await pronto(async () => { assert.doesNotMatch(await cel.textContent('article[aria-label="Cama UCI-05"]'), /Evento sin monitorización/); });
     });
 
     await prueba("abrir Monitorización de una cama con un evento sin control liga ese control al evento (sin pasar por Eventos)", async () => {
@@ -1367,7 +1400,7 @@ if (process.env.E2E_SERVIDOR === "django") {
       if (await cel.locator('button:has-text("‹ Pacientes")').count()) await cel.click('button:has-text("‹ Pacientes")');
       await cel.click('article[aria-label="Cama UCI-03"] button:has-text("Monitorización")');
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 3")');
-      assert.match(await cel.textContent(".franja-evento"), /Monitorización del evento: Paro cardiorrespiratorio/);
+      await pronto(async () => { assert.match(await cel.textContent(".franja-evento"), /Monitorización del evento: Paro cardiorrespiratorio/); });
       await cel.click('button:has-text("‹ Pacientes")');
     });
 
@@ -1391,14 +1424,14 @@ if (process.env.E2E_SERVIDOR === "django") {
       // Apagado: en el control no hay micrófono.
       await cel.click('article[aria-label="Cama UCI-02"] button:has-text("Monitorización")');
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 2")');
-      assert.equal(await cel.locator('button[aria-label="Dictar por voz"]').count(), 0, "nace apagado");
+      await pronto(async () => { assert.equal(await cel.locator('button[aria-label="Dictar por voz"]').count(), 0, "nace apagado"); });
       await cel.click('button:has-text("‹ Pacientes")');
       // Se activa en la cuenta, después de leer el aviso.
       await cel.click('[aria-label="Mi cuenta"]');
       await cel.click('[role=switch][aria-label="Dictado por voz"]');
-      assert.match(await cel.textContent('[role=dialog][aria-label="Antes de activar el dictado"]'), /sale del celular/);
+      await pronto(async () => { assert.match(await cel.textContent('[role=dialog][aria-label="Antes de activar el dictado"]'), /sale del celular/); });
       await cel.click('button:has-text("Activar en este celular")');
-      assert.equal(await cel.getAttribute('[role=switch][aria-label="Dictado por voz"]', "aria-checked"), "true");
+      await pronto(async () => { assert.equal(await cel.getAttribute('[role=switch][aria-label="Dictado por voz"]', "aria-checked"), "true"); });
       await cel.click('[role=dialog][aria-label="Mi cuenta"] button[aria-label="Cerrar"]');
       await cel.waitForSelector('[role=dialog][aria-label="Mi cuenta"]', { state: "detached" });
       await cel.click('article[aria-label="Cama UCI-02"] button:has-text("Monitorización")');
@@ -1409,38 +1442,38 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.evaluate(() => window.__decir("frecuencia cardíaca 93, presión arterial 94 sobre 53, noradrenalina cero coma cero uno, PEEP ocho, PIP 24, saturación 94"));
       // Mientras se escucha: guía y valores en gris junto a cada casilla, sin escribirlas.
       await cel.waitForSelector('.voz-guia .ok:has-text("FC 93")');
-      assert.match(await cel.textContent('[data-voz="fc"] .voz-fantasma'), /93/);
-      assert.match(await cel.textContent('[data-voz="pa"] .voz-fantasma'), /94\/53/);
-      assert.equal(await cel.inputValue("#in-fc"), fcAntes, "lo oído no se escribe todavía");
-      assert.equal(await cel.locator(".barra-dictado.velo-inicio, .barra-dictado [role=dialog]").count(), 0, "la escucha no tapa el formulario con una ventana");
+      await pronto(async () => { assert.match(await cel.textContent('[data-voz="fc"] .voz-fantasma'), /93/); });
+      await pronto(async () => { assert.match(await cel.textContent('[data-voz="pa"] .voz-fantasma'), /94\/53/); });
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-fc"), fcAntes, "lo oído no se escribe todavía"); });
+      await pronto(async () => { assert.equal(await cel.locator(".barra-dictado.velo-inicio, .barra-dictado [role=dialog]").count(), 0, "la escucha no tapa el formulario con una ventana"); });
       // Revisión: «PIP» es PEEP; dicha con dos valores distintos, hay que elegir.
       await cel.click("#btn-voz-revisar");
       const rev = cel.locator('[role=dialog][aria-label="Revisa lo dictado"]');
       await rev.waitFor();
-      assert.match(await cel.textContent("#btn-voz-aplicar"), /Falta resolver 1/);
-      assert.equal(await cel.isDisabled("#btn-voz-aplicar"), true);
+      await pronto(async () => { assert.match(await cel.textContent("#btn-voz-aplicar"), /Falta resolver 1/); });
+      await pronto(async () => { assert.equal(await cel.isDisabled("#btn-voz-aplicar"), true); });
       await rev.locator('[role=group][aria-label*="PEEP con valores distintos"] button:text-is("24")').click();
       await cel.click("#btn-voz-aplicar");
       await rev.waitFor({ state: "detached" });
-      assert.equal(await cel.inputValue("#in-fc"), "93");
-      assert.equal(await cel.inputValue("#in-pas"), "94");
-      assert.equal(await cel.inputValue("#in-pad"), "53");
-      assert.equal(await cel.inputValue("#in-spo2"), "94");
-      assert.equal(await cel.inputValue("#in-vent-peep"), "24");
-      assert.equal(await cel.inputValue("#in-inf-noradrenalina-dosis"), "0,01", "la infusión dictada queda en curso con su dosis");
-      assert.match(await cel.textContent(".voz-aviso"), /5 datos dictados/);
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-fc"), "93"); });
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-pas"), "94"); });
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-pad"), "53"); });
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-spo2"), "94"); });
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-vent-peep"), "24"); });
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-inf-noradrenalina-dosis"), "0,01", "la infusión dictada queda en curso con su dosis"); });
+      await pronto(async () => { assert.match(await cel.textContent(".voz-aviso"), /5 datos dictados/); });
       // Deshacer deja todo como estaba; nada se guardó.
       await cel.click('.voz-aviso button:has-text("Deshacer")');
-      assert.equal(await cel.inputValue("#in-fc"), fcAntes);
-      assert.equal(await cel.locator(".voz-aviso").count(), 0);
+      await pronto(async () => { assert.equal(await cel.inputValue("#in-fc"), fcAntes); });
+      await pronto(async () => { assert.equal(await cel.locator(".voz-aviso").count(), 0); });
       // Se apaga y se vuelve a encender desde el menú sin repetir el aviso; queda apagado para el resto.
       await cel.click('button:has-text("‹ Pacientes")');
       await cel.click('[aria-label="Mi cuenta"]');
       await cel.click('[role=switch][aria-label="Dictado por voz"]');
-      assert.equal(await cel.getAttribute('[role=switch][aria-label="Dictado por voz"]', "aria-checked"), "false");
+      await pronto(async () => { assert.equal(await cel.getAttribute('[role=switch][aria-label="Dictado por voz"]', "aria-checked"), "false"); });
       await cel.click('[role=switch][aria-label="Dictado por voz"]');
-      assert.equal(await cel.locator('[role=dialog][aria-label="Antes de activar el dictado"]').count(), 0, "el aviso se lee una sola vez");
-      assert.equal(await cel.getAttribute('[role=switch][aria-label="Dictado por voz"]', "aria-checked"), "true");
+      await pronto(async () => { assert.equal(await cel.locator('[role=dialog][aria-label="Antes de activar el dictado"]').count(), 0, "el aviso se lee una sola vez"); });
+      await pronto(async () => { assert.equal(await cel.getAttribute('[role=switch][aria-label="Dictado por voz"]', "aria-checked"), "true"); });
       await cel.click('[role=switch][aria-label="Dictado por voz"]');
       await cel.click('[role=dialog][aria-label="Mi cuenta"] button[aria-label="Cerrar"]');
       await cel.waitForSelector('[role=dialog][aria-label="Mi cuenta"]', { state: "detached" });
@@ -1454,8 +1487,8 @@ if (process.env.E2E_SERVIDOR === "django") {
 
     await prueba("la estación quedó solo como administración: llaves, enlace de los celulares, clave y respaldo APK", async () => {
       await pc.waitForSelector("text=Kaptus · Administración");
-      assert.equal(await pc.locator('[role=tab]:has-text("Tablero")').count(), 0, "el tablero vive en el RCE");
-      assert.equal(await pc.locator('[role=tab]:has-text("Para ALMA")').count(), 0, "la evolución vive en el RCE");
+      await pronto(async () => { assert.equal(await pc.locator('[role=tab]:has-text("Tablero")').count(), 0, "el tablero vive en el RCE"); });
+      await pronto(async () => { assert.equal(await pc.locator('[role=tab]:has-text("Para ALMA")').count(), 0, "la evolución vive en el RCE"); });
     });
 
     await prueba("ingreso rapido a pie de cama: el celular ingresa; nombre y RUT opcionales van al RCE", async () => {
@@ -1473,41 +1506,41 @@ if (process.env.E2E_SERVIDOR === "django") {
       }
       await cel.waitForSelector("article.cama-sin");
       // Libres: la 18 y, para Diego, las 2 camas de prueba (23-nov-2026).
-      assert.equal(await cel.locator("article.cama-sin").count(), 3, "la cama libre y las 2 de prueba, en su lugar de la lista");
-      assert.match(await cel.textContent('article.cama-sin >> nth=0'), /Cama 18[\s\S]*Sin ingreso/);
-      assert.match(await cel.textContent('article.cama-sin >> nth=1'), /Cama de prueba 1/);
+      await pronto(async () => { assert.equal(await cel.locator("article.cama-sin").count(), 3, "la cama libre y las 2 de prueba, en su lugar de la lista"); });
+      await pronto(async () => { assert.match(await cel.textContent('article.cama-sin >> nth=0'), /Cama 18[\s\S]*Sin ingreso/); });
+      await pronto(async () => { assert.match(await cel.textContent('article.cama-sin >> nth=1'), /Cama de prueba 1/); });
       await cel.click('button[aria-label="Ingresar Cama 18"]');
-      assert.equal(await cel.locator('.fondo-flotante form[role=dialog][aria-label="Ingreso Cama 18"]').count(), 1, "el ingreso abre en una ventana flotante");
-      assert.equal(await cel.locator('article.cama-sin form').count(), 0, "el ingreso no se abre dentro de la lista de camas");
+      await pronto(async () => { assert.equal(await cel.locator('.fondo-flotante form[role=dialog][aria-label="Ingreso Cama 18"]').count(), 1, "el ingreso abre en una ventana flotante"); });
+      await pronto(async () => { assert.equal(await cel.locator('article.cama-sin form').count(), 0, "el ingreso no se abre dentro de la lista de camas"); });
       await cel.click('form[aria-label="Ingreso Cama 18"] button[type=submit]');
-      assert.match(await cel.textContent('form[aria-label="Ingreso Cama 18"] [role=alert]'), /sexo/);
+      await pronto(async () => { assert.match(await cel.textContent('form[aria-label="Ingreso Cama 18"] [role=alert]'), /sexo/); });
       await cel.locator('[aria-label="Sexo"] button:text-is("Mujer")').click();
       await cel.fill("#ir-talla", "160");
-      assert.match(await cel.textContent('form[aria-label="Ingreso Cama 18"] .notice.acc'), /Peso ideal 52,4 kg · Vt 6 ml\/kg 315 · 7 ml\/kg 365 · 8 ml\/kg 420 ml/);
+      await pronto(async () => { assert.match(await cel.textContent('form[aria-label="Ingreso Cama 18"] .notice.acc'), /Peso ideal 52,4 kg · Vt 6 ml\/kg 315 · 7 ml\/kg 365 · 8 ml\/kg 420 ml/); });
       await cel.locator('[aria-label="Vía aérea"] button:text-is("TET")').click();
       await cel.fill("#ir-cal", "7");
       await cel.click('form[aria-label="Ingreso Cama 18"] button[type=submit]');
-      assert.match(await cel.textContent('form[aria-label="Ingreso Cama 18"] [role=alert]'), /arcada/);
+      await pronto(async () => { assert.match(await cel.textContent('form[aria-label="Ingreso Cama 18"] [role=alert]'), /arcada/); });
       await cel.fill("#ir-cm", "21");
       await cel.click('form[aria-label="Ingreso Cama 18"] button[type=submit]');
-      assert.match(await cel.textContent('form[aria-label="Ingreso Cama 18"] [role=alert]'), /Falta la edad/);
+      await pronto(async () => { assert.match(await cel.textContent('form[aria-label="Ingreso Cama 18"] [role=alert]'), /Falta la edad/); });
       await cel.fill("#ir-edad", "52");
-      assert.match(await cel.textContent('form[aria-label="Ingreso Cama 18"]'), /tramo del REM \(50–54 años\)/);
+      await pronto(async () => { assert.match(await cel.textContent('form[aria-label="Ingreso Cama 18"]'), /tramo del REM \(50–54 años\)/); });
       await cel.click('form[aria-label="Ingreso Cama 18"] button[type=submit]');
-      assert.match(await cel.textContent('form[aria-label="Ingreso Cama 18"] [role=alert]'), /diagnóstico REM/);
+      await pronto(async () => { assert.match(await cel.textContent('form[aria-label="Ingreso Cama 18"] [role=alert]'), /diagnóstico REM/); });
       await cel.selectOption("#ir-cat", "Enfermedades respiratorias");
       await cel.fill("#ir-cod", "CP-E2E-2"); // 13-dic-2026: sin RUT, el ingreso pide un código o ficha
       // 28-nov-2026: la identificación es opcional y va al RCE; un RUT con el dígito malo no deja guardar.
       await cel.fill("#ir-nom", "Paciente Prueba Dieciocho");
       await cel.fill("#ir-rut", "12.345.678-0");
       await cel.click('form[aria-label="Ingreso Cama 18"] button[type=submit]');
-      assert.match(await cel.textContent('form[aria-label="Ingreso Cama 18"] .notice.crit'), /RUT/);
+      await pronto(async () => { assert.match(await cel.textContent('form[aria-label="Ingreso Cama 18"] .notice.crit'), /RUT/); });
       await cel.fill("#ir-rut", "11.111.111-1");
       await cel.click('form[aria-label="Ingreso Cama 18"] button[type=submit]');
       await cel.waitForSelector('.ctl-cabeza h1:text-is("Control · Cama 18")');
       await cel.waitForSelector('.toast-app:has-text("Ingresado también en el RCE")');
-      assert.match(await cel.textContent(".banda .l1"), /TET 7 · 21 cm/);
-      assert.match(await cel.textContent(".banda .l2"), /PI 52,4 kg/);
+      await pronto(async () => { assert.match(await cel.textContent(".banda .l1"), /TET 7 · 21 cm/); });
+      await pronto(async () => { assert.match(await cel.textContent(".banda .l2"), /PI 52,4 kg/); });
     });
 
     console.log("Sin conexion y en pantalla de celular");
@@ -1518,8 +1551,8 @@ if (process.env.E2E_SERVIDOR === "django") {
       await ctx.setOffline(true);
       await cel.reload();
       await cel.waitForSelector('article[aria-label^="Cama"]', { timeout: 8000 });
-      assert.match(await cel.textContent(".cel-top"), /Sin señal/);
-      assert.match(await cel.textContent('article[aria-label="Cama UCI-01"] header'), /Cama 1/);
+      await pronto(async () => { assert.match(await cel.textContent(".cel-top"), /Sin señal/); });
+      await pronto(async () => { assert.match(await cel.textContent('article[aria-label="Cama UCI-01"] header'), /Cama 1/); });
       await ctx.setOffline(false);
     });
 
@@ -1561,7 +1594,7 @@ if (process.env.E2E_SERVIDOR === "django") {
     });
 
     await prueba("entrar con huella: se ofrece una vez, exige verificar al usuario y abre solo la sesion de esa persona", async () => {
-      const c = await navegador.newContext({ viewport: { width: 390, height: 844 } });
+      const c = await contextoConHuella({ viewport: { width: 390, height: 844 } });
       const m = await c.newPage();
       vigilar(m);
       // Lector de huella virtual (como el del telefono).
@@ -1572,7 +1605,7 @@ if (process.env.E2E_SERVIDOR === "django") {
       });
       await m.goto(URL + "#celular");
       await m.waitForSelector("#rut");
-      assert.equal(await m.locator('[aria-label="Entrar con huella"]').count(), 0, "sin huella activada no aparece el boton");
+      await pronto(async () => { assert.equal(await m.locator('[aria-label="Entrar con huella"]').count(), 0, "sin huella activada no aparece el boton"); });
       await m.fill("#rut", "diego.melo@demo.upc");
       await m.fill("#pin", "kine");
       await m.click("button[type=submit]");
@@ -1595,7 +1628,7 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
       await m.click('button:has-text("Entrar con huella")');
       await m.waitForSelector("[role=alert]");
-      assert.equal(await m.locator("text=¿Cuáles son tus camas hoy?").count(), 0, "sin verificar no abre");
+      await pronto(async () => { assert.equal(await m.locator("text=¿Cuáles son tus camas hoy?").count(), 0, "sin verificar no abre"); });
       // Quitarla deja solo la contrasena; y quien dijo «Ahora no» no vuelve a ver la oferta.
       await m.click('button:has-text("Quitar")');
       await m.waitForSelector('[aria-label="Entrar con huella"]', { state: "detached" });
@@ -1626,11 +1659,11 @@ if (process.env.E2E_SERVIDOR === "django") {
         await m.click("button[type=submit]");
         // 6-dic-2026 (Diego): parte en las tarjetas por cama, como el kinesiólogo; la lista de pacientes solo en el RCE.
         await m.waitForSelector(".vista-medico .tarjeta-medico");
-        assert.equal(await m.locator(".ld-med").count(), 0, "sin la lista de pacientes en el celular");
-        assert.equal(await m.locator('button:has-text("Lista del día para imprimir")').count(), 0, "sin imprimir la lista");
-        assert.equal(await m.locator("text=¿Cuáles son tus camas hoy?").count(), 0, "no pregunta sus camas");
-        assert.equal(await m.locator('nav[aria-label="Navegación"]').count(), 0, "sin barra de navegación");
-        assert.match(await m.locator(".tarjeta-medico .ficha-medico").first().textContent(), /Ingreso \d\d-\d\d-\d{4}/, "fecha de ingreso a la vista");
+        await pronto(async () => { assert.equal(await m.locator(".ld-med").count(), 0, "sin la lista de pacientes en el celular"); });
+        await pronto(async () => { assert.equal(await m.locator('button:has-text("Lista del día para imprimir")').count(), 0, "sin imprimir la lista"); });
+        await pronto(async () => { assert.equal(await m.locator("text=¿Cuáles son tus camas hoy?").count(), 0, "no pregunta sus camas"); });
+        await pronto(async () => { assert.equal(await m.locator('nav[aria-label="Navegación"]').count(), 0, "sin barra de navegación"); });
+        await pronto(async () => { assert.match(await m.locator(".tarjeta-medico .ficha-medico").first().textContent(), /Ingreso \d\d-\d\d-\d{4}/, "fecha de ingreso a la vista"); });
         await m.click('[aria-label="Mi cuenta"]');
         for (const t of ["Mis camas de hoy", "Ayuda y tutorial", "Dictado por voz", "Monitoreo"]) assert.equal(await m.locator(`aside[aria-label="Mi cuenta"] :text("${t}")`).count(), 0, "sin " + t);
         await m.click(".velo-inicio", { position: { x: 5, y: 5 } });
@@ -1639,12 +1672,12 @@ if (process.env.E2E_SERVIDOR === "django") {
         const tarjeta = m.locator(".tarjeta-medico").first();
         for (const t of ["Hoja de registro", "Laboratorio", "Escalas", "Historia"]) assert.equal(await tarjeta.locator(`button:has-text("${t}")`).count(), 1, "con " + t);
         // 7-dic-2026 (Diego): Hoja de registro primero; la Historia donde estaba la hoja; sin APK.
-        assert.deepEqual((await tarjeta.locator(".botones-cama button").allTextContents()).map((t) => t.trim()), ["Hoja de registro", "Laboratorio", "Escalas"]);
-        assert.equal(await m.locator('.tarjeta-medico :text("APK")').count(), 0, "el médico no ve la APK");
+        await pronto(async () => { assert.deepEqual((await tarjeta.locator(".botones-cama button").allTextContents()).map((t) => t.trim()), ["Hoja de registro", "Laboratorio", "Escalas"]); });
+        await pronto(async () => { assert.equal(await m.locator('.tarjeta-medico :text("APK")').count(), 0, "el médico no ve la APK"); });
         if (process.env.FOTO_MEDICO && viewport.width < 500) await m.screenshot({ path: process.env.FOTO_MEDICO });
         // Las alertas del médico: los eventos de kinesiología (sin filtros, TrachCare ni KTM).
         await m.click('[aria-label^="Avisos"]');
-        assert.equal(await m.locator('[role=dialog][aria-label="Avisos"] h2').textContent(), "Eventos de kinesiología");
+        await pronto(async () => { assert.equal(await m.locator('[role=dialog][aria-label="Avisos"] h2').textContent(), "Eventos de kinesiología"); });
         const alertas = await m.locator('[role=dialog][aria-label="Avisos"] .fila-aviso').allTextContents();
         assert.ok(!alertas.some((t) => /HME|filtro|TrachCare|KTM|Terapia física/i.test(t)), alertas.join(" | "));
         if (process.env.FOTO_MEDICO && viewport.width < 500) await m.screenshot({ path: process.env.FOTO_MEDICO.replace(".png", "-alertas.png") });
@@ -1654,17 +1687,17 @@ if (process.env.E2E_SERVIDOR === "django") {
         // R1/R2/R3: se elige y se puede cambiar; se siguen viendo TODAS las camas.
         const total = await m.locator(".tarjeta-medico").count();
         await m.click('.mi-r button:text-is("R2")');
-        assert.equal(await m.locator('.mi-r button[aria-pressed="true"]').textContent(), "R2");
-        assert.equal(await m.locator(".tarjeta-medico").count(), total, "el R no esconde camas");
+        await pronto(async () => { assert.equal(await m.locator('.mi-r button[aria-pressed="true"]').textContent(), "R2"); });
+        await pronto(async () => { assert.equal(await m.locator(".tarjeta-medico").count(), total, "el R no esconde camas"); });
         await m.click('.mi-r button:text-is("R1")');
-        assert.equal(await m.locator('.mi-r button[aria-pressed="true"]').textContent(), "R1");
+        await pronto(async () => { assert.equal(await m.locator('.mi-r button[aria-pressed="true"]').textContent(), "R1"); });
         // La hoja de registro se abre aunque la cama no tenga controles (estado vacío claro).
         await tarjeta.locator('button:has-text("Hoja de registro")').click();
         const capa = m.locator('[role=dialog][aria-label^="Consulta"]');
         await capa.waitFor();
-        assert.deepEqual(await capa.locator("[role=tab]").allTextContents(), ["Hoja de registro", "Laboratorio", "Evaluaciones", "Historia clínica"]);
-        assert.ok((await capa.locator(".sabana-vista, .consulta-vacia").count()) > 0, "hoja de registro o estado vacío");
-        assert.equal(await capa.locator('[role=tab]:has-text("Control")').count(), 0, "sin «control para ALMA»");
+        await pronto(async () => { assert.deepEqual(await capa.locator("[role=tab]").allTextContents(), ["Hoja de registro", "Laboratorio", "Evaluaciones", "Historia clínica"]); });
+        await pronto(async () => { assert.ok((await capa.locator(".sabana-vista, .consulta-vacia").count()) > 0, "hoja de registro o estado vacío"); });
+        await pronto(async () => { assert.equal(await capa.locator('[role=tab]:has-text("Control")').count(), 0, "sin «control para ALMA»"); });
         await capa.locator('[role=tab]:text-is("Laboratorio")').click();
         await capa.locator(".examenes-cama").waitFor();
         // 11-dic-2026 (Diego: «lo que necesito que me aparezca primero es la hoja»): al pasar de cama se vuelve a la Hoja de registro.
@@ -1673,7 +1706,7 @@ if (process.env.E2E_SERVIDOR === "django") {
           await capa.locator('[role=tab]:text-is("Historia clínica")').click();
           await sigMed.click();
           await m.waitForTimeout(200);
-          assert.equal(await m.locator('[role=dialog][aria-label^="Consulta"] [role=tab][aria-selected="true"]').textContent(), "Hoja de registro", "otra cama parte en la Hoja de registro");
+          await pronto(async () => { assert.equal(await m.locator('[role=dialog][aria-label^="Consulta"] [role=tab][aria-selected="true"]').textContent(), "Hoja de registro", "otra cama parte en la Hoja de registro"); });
           await m.locator('[role=dialog][aria-label^="Consulta"] .fa-pie button[aria-label^="Cama anterior"]').click();
           await m.locator('[role=dialog][aria-label^="Consulta"] [role=tab]:text-is("Laboratorio")').click();
           await m.locator('[role=dialog][aria-label^="Consulta"] .examenes-cama').waitFor();
@@ -1684,10 +1717,10 @@ if (process.env.E2E_SERVIDOR === "django") {
           await capa.locator("textarea").fill("Ingresa por neumonía grave; plan: ventilación protectora.");
           await capa.locator('button:text-is("Guardar")').click();
           await capa.locator(".historia-entrada").first().waitFor();
-          assert.match(await capa.locator(".historia-entrada").first().textContent(), /Ingresa por neumonía grave/);
+          await pronto(async () => { assert.match(await capa.locator(".historia-entrada").first().textContent(), /Ingresa por neumonía grave/); });
           await capa.locator('textarea').fill("RUT 12.345.678-5");
           await capa.locator('button:text-is("Guardar")').click();
-          assert.match(await capa.locator('[role=alert]').textContent(), /Sin RUT/);
+          await pronto(async () => { assert.match(await capa.locator('[role=alert]').textContent(), /Sin RUT/); });
         }
         await capa.locator('[aria-label="Volver"]').click();
         await capa.waitFor({ state: "detached" });
@@ -1696,16 +1729,16 @@ if (process.env.E2E_SERVIDOR === "django") {
           await tarjeta.locator('button:has-text("Escalas")').click();
           const ev = m.locator('[role=dialog][aria-label^="Evaluaciones del médico"]');
           await ev.waitFor();
-          assert.deepEqual(await ev.locator(".pestanas-ev button").allTextContents(), ["Gravedad y comorbilidad"]);
-          assert.deepEqual(await ev.locator(".ev-item[data-escala]").evaluateAll((xs) => xs.map((x) => x.getAttribute("data-escala"))), ["CHARLSON", "APACHE_II", "SOFA"]);
+          await pronto(async () => { assert.deepEqual(await ev.locator(".pestanas-ev button").allTextContents(), ["Gravedad y comorbilidad"]); });
+          await pronto(async () => { assert.deepEqual(await ev.locator(".ev-item[data-escala]").evaluateAll((xs) => xs.map((x) => x.getAttribute("data-escala"))), ["CHARLSON", "APACHE_II", "SOFA"]); });
           await ev.locator('[data-escala="SOFA"]').click();
           await ev.locator('button:has-text("Guardar SOFA")').click();
-          assert.match(await ev.locator("[role=alert]").textContent(), /Falta:/);
+          await pronto(async () => { assert.match(await ev.locator("[role=alert]").textContent(), /Falta:/); });
           await ev.locator('button:text-is("Cancelar")').click();
           await ev.locator('[aria-label="Volver"]').click();
         }
         await m.click('[aria-label="Mi cuenta"]');
-        assert.match(await m.textContent('aside[aria-label="Mi cuenta"]'), /Médico UCI/);
+        await pronto(async () => { assert.match(await m.textContent('aside[aria-label="Mi cuenta"]'), /Médico UCI/); });
         await c.close();
       }
     });
@@ -1727,12 +1760,12 @@ if (process.env.E2E_SERVIDOR === "django") {
       await panel.waitFor();
       const opciones = await panel.locator(".camas-destino button").allTextContents();
       assert.deepEqual(opciones, ["16"], "solo las camas libres: " + opciones.join(" | "));
-      assert.match(await panel.locator(".pie-inf .btn.primary").textContent(), /Elige la cama/);
+      await pronto(async () => { assert.match(await panel.locator(".pie-inf .btn.primary").textContent(), /Elige la cama/); });
       await panel.locator('.camas-destino button[data-cama="UCI-16"]').click();
-      assert.match(await panel.locator(".pie-inf .btn.primary").textContent(), /Confirmar: Cama 4 → Cama 16/);
+      await pronto(async () => { assert.match(await panel.locator(".pie-inf .btn.primary").textContent(), /Confirmar: Cama 4 → Cama 16/); });
       await panel.locator(".pie-inf .btn.primary").click();
       await panel.waitFor({ state: "detached" });
-      assert.match(await aviso(), /aseo terminal/);
+      await pronto(async () => { assert.match(await aviso(), /aseo terminal/); });
       await cel.waitForSelector('article[aria-label="Cama UCI-16"]');
       assert.equal(
         (await cel.textContent('article[aria-label="Cama UCI-16"]')).replace("Cama 16", "Cama 4"),
@@ -1741,7 +1774,7 @@ if (process.env.E2E_SERVIDOR === "django") {
       );
       // La cama que deja queda libre, y el PC muestra al paciente en la nueva.
       await cel.waitForSelector("article.cama-sin");
-      assert.equal(await cel.locator('article.cama-sin:has-text("Cama 4")').count(), 1, "la cama que deja queda libre");
+      await pronto(async () => { assert.equal(await cel.locator('article.cama-sin:has-text("Cama 4")').count(), 1, "la cama que deja queda libre"); });
       // Y vuelve a su cama, también desde el celular.
       await cel.click('article[aria-label="Cama UCI-16"] button[aria-label="Cambiar de cama · Cama 16"]');
       const vuelta = cel.locator('[role=dialog][aria-label="Cambiar de cama · Cama 16"]');
@@ -1759,7 +1792,7 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.click('.evgrid button:has-text("Terapia física (KTM)")');
       await cel.waitForSelector("#evf-niv");
       await cel.click('button:text-is("Registrar")');
-      assert.match(await aviso(), /Elige el nivel/);
+      await pronto(async () => { assert.match(await aviso(), /Elige el nivel/); });
       const niveles = await cel.locator("#evf-niv option").allTextContents();
       assert.equal(niveles.length, 6, "cinco niveles del RCE: " + niveles.join(" | "));
       await cel.selectOption("#evf-niv", "4");
@@ -1771,20 +1804,20 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.selectOption("#evf-a", "FAMILIA");
       await cel.click('button:text-is("Registrar")');
       await cel.waitForSelector('.linea-tiempo:has-text("Educación a la familia")');
-      assert.equal(await cel.locator('.evgrid button:has-text("Extubación accidental")').count(), 0, "lo del tubo no se ofrece sin TET");
+      await pronto(async () => { assert.equal(await cel.locator('.evgrid button:has-text("Extubación accidental")').count(), 0, "lo del tubo no se ofrece sin TET"); });
       // PVE no realizada en una cama con TET: siempre con razón.
       await cel.click('button:has-text("‹ Pacientes")');
       await cel.click('article[aria-label="Cama UCI-01"] button:has-text("Eventos")');
-      assert.equal(await cel.locator('.evgrid button:has-text("Extubación accidental")').count(), 1);
+      await pronto(async () => { assert.equal(await cel.locator('.evgrid button:has-text("Extubación accidental")').count(), 1); });
       await cel.click('.evgrid button:has-text("PVE no realizada")');
       await cel.click('button:text-is("Registrar")');
-      assert.match(await aviso(), /por qué no se realizó/);
+      await pronto(async () => { assert.match(await aviso(), /por qué no se realizó/); });
       // Las del Protocolo de Destete, en dos niveles (25-nov-2026): 3 + 8, más «Otra» y la vacía.
-      assert.equal(await cel.locator("#evf-raz option").count(), 13, "las 11 razones del protocolo, «Otra» y la vacía");
-      assert.deepEqual(await cel.locator("#evf-raz optgroup").evaluateAll((g) => g.map((x) => x.label)), ["No aplica el protocolo (vale para el episodio)", "Criterio de la evaluación diaria (vale para hoy)"]);
+      await pronto(async () => { assert.equal(await cel.locator("#evf-raz option").count(), 13, "las 11 razones del protocolo, «Otra» y la vacía"); });
+      await pronto(async () => { assert.deepEqual(await cel.locator("#evf-raz optgroup").evaluateAll((g) => g.map((x) => x.label)), ["No aplica el protocolo (vale para el episodio)", "Criterio de la evaluación diaria (vale para hoy)"]); });
       await cel.selectOption("#evf-raz", "Otra");
       await cel.click('button:text-is("Registrar")');
-      assert.match(await aviso(), /Con «Otra», escribe cuál es la razón/);
+      await pronto(async () => { assert.match(await aviso(), /Con «Otra», escribe cuál es la razón/); });
       await cel.selectOption("#evf-raz", "Infección activa");
       await cel.click('button:text-is("Registrar")');
       await cel.waitForSelector('.linea-tiempo:has-text("PVE no realizada: Infección activa")');
@@ -1797,7 +1830,7 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.click('.tile:has-text("Ronda de equipos")');
       await cel.waitForSelector(".ronda-cel");
       // Arriba, todo lo que vence hoy en la unidad (lo que antes se copiaba del cuaderno).
-      assert.match(await cel.textContent(".vence-hoy summary"), /Vence hoy en la unidad/);
+      await pronto(async () => { assert.match(await cel.textContent(".vence-hoy summary"), /Vence hoy en la unidad/); });
       // 25-nov-2026: la ronda ES la sala en 8 bits. Desde la cama se abren filtros y hallazgos.
       await cel.locator('button[aria-label="Sala · Cama 2"]').evaluate((el) => el.scrollIntoView({ block: "center" }));
       await cel.click('button[aria-label="Sala · Cama 2"]');
@@ -1810,14 +1843,14 @@ if (process.env.E2E_SERVIDOR === "django") {
       await dlg.locator('.ronda-hall:has-text("Filtro HME vencido")').waitFor();
       await dlg.locator('button:has-text("Revisada y volver")').click();
       await dlg.waitFor({ state: "detached" });
-      assert.equal(await cel.getAttribute('.sala8-celda:has(button[aria-label="Sala · Cama 2"]) .sala8-casilla', "aria-pressed"), "true");
+      await pronto(async () => { assert.equal(await cel.getAttribute('.sala8-celda:has(button[aria-label="Sala · Cama 2"]) .sala8-casilla', "aria-pressed"), "true"); });
       // Cama 2 es de Diego (01–06): la campana le avisa.
       await cel.click('button.bt-cab[aria-label^="Avisos"]');
       await cel.waitForSelector('[role=dialog][aria-label="Avisos"]');
-      assert.match(await cel.textContent('[role=dialog][aria-label="Avisos"]'), /Cama 2 · Ronda[\s\S]*Filtro HME vencido/);
+      await pronto(async () => { assert.match(await cel.textContent('[role=dialog][aria-label="Avisos"]'), /Cama 2 · Ronda[\s\S]*Filtro HME vencido/); });
       // 29-nov-2026 (Diego): en un filtro el aviso dice «Cambiar»; un toque registra el cambio con la etiqueta de hoy.
       const avHme = cel.locator('.aviso-con-cambio:has-text("Cama 2 · Ronda"):has-text("Filtro HME vencido")');
-      assert.match(await avHme.locator(".ir").textContent(), /Cambiar/);
+      await pronto(async () => { assert.match(await avHme.locator(".ir").textContent(), /Cambiar/); });
       await avHme.locator(".fila-aviso").click();
       await avHme.locator('button:has-text("Cambiado hoy")').click();
       await cel.waitForSelector('.toast-app:has-text("cambio de filtro HME registrado")');
@@ -1827,7 +1860,7 @@ if (process.env.E2E_SERVIDOR === "django") {
       // en uso o mueve, y «sigue igual» confirma la ronda. Cada toque se guarda (la cola los sube).
       await cel.waitForSelector(".sala8-grilla");
       // Quien tiene camas de atrás (o ninguna elegida) ve la unidad entera y los depósitos; el resto, solo sus camas.
-      assert.deepEqual(await cel.locator(".sala8-secs button").allTextContents(), ["Adelante", "Medio", "Atrás", "Bodega", "Equipos médicos", "Préstamos", "Stock"]);
+      await pronto(async () => { assert.deepEqual(await cel.locator(".sala8-secs button").allTextContents(), ["Adelante", "Medio", "Atrás", "Bodega", "Equipos médicos", "Préstamos", "Stock"]); });
       // 28-nov-2026 (Diego: «solo se queda hasta Bodega y de Bodega no puedo devolverme»): con el dedo, de
       // Adelante a Stock y de vuelta. Toques reales por CDP (deslizar sobre la sala).
       {
@@ -1848,7 +1881,7 @@ if (process.env.E2E_SERVIDOR === "django") {
         await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
         await cdp.detach();
       }
-      assert.equal(await cel.locator(".sala8-cama").count(), 6);
+      await pronto(async () => { assert.equal(await cel.locator(".sala8-cama").count(), 6); });
       await cel.click('button[aria-label="Sala · Cama 4"]');
       const sDlg = cel.locator('[role=dialog][aria-label="Equipo · Cama 4"]');
       await sDlg.waitFor();
@@ -1864,23 +1897,23 @@ if (process.env.E2E_SERVIDOR === "django") {
       await sDlg.locator('.sala8-acciones button:text-is("Mover a otra cama")').click();
       await sDlg.locator('.sala8-destinos button:text-is("Cama 5")').click();
       await cel.waitForTimeout(300);
-      assert.equal(await sDlg.locator('button[aria-label="En la sala · V60 Nº1"]').count(), 0, "el V60 salió de la cama 4");
+      await pronto(async () => { assert.equal(await sDlg.locator('button[aria-label="En la sala · V60 Nº1"]').count(), 0, "el V60 salió de la cama 4"); });
       // 28-nov-2026: traerlo de vuelta desde OTRA cama pide confirmar («¿Moverlo a Cama 4?»).
       await sDlg.locator('.sala8-secs button:text-is("VNI")').click();
-      assert.equal(await sDlg.locator('button[aria-label="Agregar · V60 Nº1"] small').textContent(), "Cama 5", "el celular lo anota en la cama nueva, no en el pasillo");
+      await pronto(async () => { assert.equal(await sDlg.locator('button[aria-label="Agregar · V60 Nº1"] small').textContent(), "Cama 5", "el celular lo anota en la cama nueva, no en el pasillo"); });
       await sDlg.locator('button[aria-label="Agregar · V60 Nº1"]').click();
       await sDlg.locator('[role=alertdialog][aria-label="Mover V60 Nº1"]').waitFor({ timeout: 4000 });
-      assert.match(await sDlg.locator(".mover-aviso").textContent(), /está en Cama 5[\s\S]*¿Moverlo a Cama 4\?/);
+      await pronto(async () => { assert.match(await sDlg.locator(".mover-aviso").textContent(), /está en Cama 5[\s\S]*¿Moverlo a Cama 4\?/); });
       await sDlg.locator('.mover-aviso button:text-is("Cancelar")').click();
-      assert.equal(await sDlg.locator('button[aria-label="En la sala · V60 Nº1"]').count(), 0, "cancelar no lo mueve");
+      await pronto(async () => { assert.equal(await sDlg.locator('button[aria-label="En la sala · V60 Nº1"]').count(), 0, "cancelar no lo mueve"); });
       await sDlg.locator('button:has-text("Sigue igual")').click();
       await sDlg.waitFor({ state: "detached" });
-      assert.match(await cel.textContent('button[aria-label="Sala · Cama 4"]'), /Savina 3/);
-      assert.equal(await cel.getAttribute('.sala8-celda:has(button[aria-label="Sala · Cama 4"]) .sala8-casilla', "aria-pressed"), "true", "confirmada desde adentro: la casilla queda marcada");
+      await pronto(async () => { assert.match(await cel.textContent('button[aria-label="Sala · Cama 4"]'), /Savina 3/); });
+      await pronto(async () => { assert.equal(await cel.getAttribute('.sala8-celda:has(button[aria-label="Sala · Cama 4"]) .sala8-casilla', "aria-pressed"), "true", "confirmada desde adentro: la casilla queda marcada"); });
       // 28-nov-2026: la casilla confirma desde afuera, sin entrar; el botón del sector confirma las que faltan.
       await cel.click('button[aria-label="Confirmar que sigue igual · Cama 1"]');
       await cel.waitForSelector('.sala8-celda:has(button[aria-label="Sala · Cama 1"]) .sala8-casilla[aria-pressed="true"]');
-      assert.equal(await cel.locator('[role=dialog][aria-label="Equipo · Cama 1"]').count(), 0, "la casilla no entra a la cama");
+      await pronto(async () => { assert.equal(await cel.locator('[role=dialog][aria-label="Equipo · Cama 1"]').count(), 0, "la casilla no entra a la cama"); });
       await cel.click(".sala8-sector");
       // Cama libre (25-nov-2026): los ventiladores habitan la cama aunque no haya paciente.
       let libreOk = false;
@@ -1893,7 +1926,7 @@ if (process.env.E2E_SERVIDOR === "django") {
         await lDlg.waitFor();
         await lDlg.locator('button[aria-label^="Agregar · "]').first().click();
         await lDlg.waitFor({ state: "detached" });
-        assert.ok(await cel.locator(".sala8-cama.libre canvas.sprite8").count() > 0, "la cama libre muestra su equipo");
+        await pronto(async () => { assert.ok(await cel.locator(".sala8-cama.libre canvas.sprite8").count() > 0, "la cama libre muestra su equipo"); });
         libreOk = true; break;
       }
       assert.ok(libreOk, "hay al menos una cama libre para probar");
@@ -1904,13 +1937,13 @@ if (process.env.E2E_SERVIDOR === "django") {
       await bDlg.waitFor();
       // Ofrece lo que NO está en bodega (el Savina 3 está en la cama 4, en uso: no se puede llevar sin cambiarlo allá).
       await bDlg.locator('button[aria-label="Llevar a bodega · Savina 3"]').click();
-      assert.match(await bDlg.locator('[role=alert]').textContent(), /en uso en Cama 4/);
+      await pronto(async () => { assert.match(await bDlg.locator('[role=alert]').textContent(), /en uso en Cama 4/); });
       await bDlg.locator('button[aria-label="Volver a la sala"]').click();
       await cel.click('.sala8-secs button:text-is("Préstamos")');
       await cel.click('button[aria-label="Agregar a préstamos"]');
       const pDlg = cel.locator('[role=dialog][aria-label="Agregar a préstamos"]');
       await pDlg.waitFor();
-      assert.ok(await pDlg.locator('button[aria-label^="Llevar a préstamos · "]').first().isDisabled(), "sin unidad no se presta");
+      await pronto(async () => { assert.ok(await pDlg.locator('button[aria-label^="Llevar a préstamos · "]').first().isDisabled(), "sin unidad no se presta"); });
       await pDlg.locator("input").fill("Intermedio");
       await pDlg.locator('button[aria-label="Llevar a préstamos · Savina 4"]').click();
       await cel.waitForSelector('.toast-app:has-text("Savina 4 queda en préstamos · Intermedio")');
@@ -1931,13 +1964,13 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.click('button[aria-label="Ficha · Savina 4"]');
       const fDlg = cel.locator('[aria-label="Ficha · Savina 4"].ficha-equipo');
       await fDlg.waitFor();
-      assert.match(await fDlg.textContent(), /Préstamo · Intermedio/);
+      await pronto(async () => { assert.match(await fDlg.textContent(), /Préstamo · Intermedio/); });
       await fDlg.locator("input").fill("SV-12345");
       await fDlg.locator('button:text-is("Guardar n.º de serie")').click();
       await cel.waitForSelector('.toast-app:has-text("n.º de serie guardado")');
       await fDlg.locator('button:has-text("Está aquí")').click();
       await fDlg.waitFor({ state: "detached" });
-      assert.match(await cel.textContent('button[aria-label="Ficha · Savina 4"]'), /SV-12345/);
+      await pronto(async () => { assert.match(await cel.textContent('button[aria-label="Ficha · Savina 4"]'), /SV-12345/); });
       await cel.click('.sala8-secs button:text-is("Adelante")');
       if (process.env.FOTO_SALA) await cel.screenshot({ path: process.env.FOTO_SALA });
       await cel.click('nav[aria-label="Navegación"] button:has-text("Pacientes")');
@@ -1950,14 +1983,14 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.click('article[aria-label="Cama UCI-09"] button.btn-egresar');
       await cel.waitForSelector('[role=dialog][aria-label="Dar de alta (egreso)"]');
       await cel.waitForSelector("#evf-dest");
-      assert.equal(await cel.inputValue("#evf-dest"), "", "el destino no viene elegido");
+      await pronto(async () => { assert.equal(await cel.inputValue("#evf-dest"), "", "el destino no viene elegido"); });
       await cel.click('button:text-is("Confirmar egreso")');
-      assert.match(await aviso(), /Elige el destino del egreso/);
+      await pronto(async () => { assert.match(await aviso(), /Elige el destino del egreso/); });
       await cel.selectOption("#evf-dest", "Medicina");
       await cel.click('button:text-is("Confirmar egreso")');
       await cel.waitForSelector('.toast-app:has-text("dada de alta")');
       await cel.waitForSelector('article.cama-sin:has-text("Cama 9")');
-      assert.equal(await cel.locator('article[aria-label="Cama UCI-09"]:not(.cama-sin)').count(), 0, "el paciente sale de la lista");
+      await pronto(async () => { assert.equal(await cel.locator('article[aria-label="Cama UCI-09"]:not(.cama-sin)').count(), 0, "el paciente sale de la lista"); });
     });
 
     await prueba("extubar desde el modo: sin protocolo con su motivo; el control queda como el inmediato post extubación", async () => {
@@ -1969,15 +2002,15 @@ if (process.env.E2E_SERVIDOR === "django") {
       await cel.click('button:has-text("Rellenar signos de ejemplo")');
       if (await cel.locator("#in-sas").count()) await cel.fill("#in-sas", "4");
       await cel.click("#btn-guardar-control");
-      assert.match(await aviso(), /Motivo de la extubación sin protocolo/, "sin motivo no se guarda");
+      await pronto(async () => { assert.match(await aviso(), /Motivo de la extubación sin protocolo/, "sin motivo no se guarda"); });
       await cel.selectOption("#in-ext-motivo", "MENOS_24H_VM");
       if (await cel.locator("#in-vigilia").count()) await cel.selectOption("#in-vigilia", "VIGIL_ALERTA");
       for (const id of ["in-vent-flujo", "in-vent-fio2"]) if (await cel.locator(`#${id}`).count()) await cel.fill(`#${id}`, id.endsWith("fio2") ? "28" : "3");
       await cel.click("#btn-guardar-control");
       await cel.waitForTimeout(600);
-      assert.match(await aviso(), /Extubación fuera de protocolo registrada: este control es el inmediato post extubación/);
+      await pronto(async () => { assert.match(await aviso(), /Extubación fuera de protocolo registrada: este control es el inmediato post extubación/); });
       await cel.waitForSelector('article[aria-label="Cama UCI-06"]');
-      assert.doesNotMatch(await cel.textContent('article[aria-label="Cama UCI-06"]'), /TET 7\.5/, "la cama quedó con vía aérea natural");
+      await pronto(async () => { assert.doesNotMatch(await cel.textContent('article[aria-label="Cama UCI-06"]'), /TET 7\.5/, "la cama quedó con vía aérea natural"); });
     });
 
     await prueba("sin errores en la consola durante todo el recorrido", async () => {

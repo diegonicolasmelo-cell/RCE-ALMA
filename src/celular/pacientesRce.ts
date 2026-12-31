@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { CAMAS_UNIDAD, camaRce } from "@core/index";
-import type { CamaCensoRce, EnlacesRce, PacienteRce } from "@core/index";
+import type { CamaCensoRce, EnlacesRce, PacienteRce, Profesional } from "@core/index";
 import { useServicios } from "../app/contexto";
 import { repetirMientrasVisible } from "../app/hooks";
 import { useApp } from "../app/store";
@@ -55,15 +55,21 @@ export const usePacientesRce = create<EstadoPacientesRce>((set) => ({
   ponerResidentes: (censo) => set({ residentePorPid: new Map(censo.filter((c) => c.ocupada && c.pid && c.residente).map((c) => [c.pid!, c.residente!] as const)) })
 }));
 
+/**
+ * Solo un perfil que escribe refleja lo del RCE (el médico y el TENS no suben nada de kinesiología). Django tampoco se lo
+ * acepta a Supervisión (mira el perfil de quien sube, no el titular): quedaría trabado en la cola.
+ */
+export function reflejaRce(rol: Profesional["rol"] | undefined, django: boolean): boolean {
+  return rol !== undefined && rol !== "MEDICO" && rol !== "TENS" && !(django && rol === "SUPERVISION");
+}
+
 const CADA_MS = 3 * 60_000;
 
 /** Pide nombre y edad al abrir y cada 3 minutos mientras la app está a la vista y con señal. */
 export function useCargarPacientesRce(): void {
   const { api, repo, db } = useServicios();
-  // Solo un perfil que escribe refleja lo del RCE (el médico no sube nada al servidor).
-  // Django tampoco se lo acepta a Supervisión (mira el perfil de quien sube, no el titular): quedaría trabado en la cola.
   const django = useConexionServidor((c) => c.django);
-  const escribe = useApp((s) => s.sesion?.rol !== undefined && s.sesion.rol !== "MEDICO" && !(django && s.sesion.rol === "SUPERVISION"));
+  const escribe = useApp((s) => reflejaRce(s.sesion?.rol, django));
   useEffect(() => {
     if (api.local) return;
     let vivo = true;

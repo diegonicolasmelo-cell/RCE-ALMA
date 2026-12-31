@@ -171,7 +171,9 @@ def test_toda_accion_que_no_es_lectura_va_en_la_transaccion_o_esta_nombrada():
 
 # --- 2. El celular: recorrido del catálogo ------------------------------------------------------------------------
 
-ESCRIBEN_MOVIL = solo_lectura.MOVIL_ESCRITURAS - {"sincronizar"}   # sincronizar tiene sus pruebas abajo
+# sincronizar tiene sus pruebas abajo. tensSincronizar escribe solo en la base `default` (tens.*), bajo el candado de
+# TENS y sin la bitácora clínica: sus pruebas están en movil/pruebas/test_tens_sincronizar.py y tens/pruebas.
+ESCRIBEN_MOVIL = solo_lectura.MOVIL_ESCRITURAS - {"sincronizar", "tensSincronizar"}
 
 
 @con_bases

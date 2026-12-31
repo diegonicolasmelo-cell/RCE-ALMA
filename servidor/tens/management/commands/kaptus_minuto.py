@@ -5,7 +5,7 @@ from tens import ensayo, reloj
 
 
 class Command(BaseCommand):
-    help = ("Tarea de cada minuto (cron): refresca el censo por el mismo camino que usa el modo de ensayo y envía los "
+    help = ("Tarea de cada minuto (cron): refresca el censo desde su origen (origenCenso: ENSAYO o RCE) y envía los "
             "códigos por correo pendientes (MOVIL_CODIGO_CORREO) y devuelve a la bitácora lo anotado en su repuesto.")
 
     def handle(self, *args, **opciones):

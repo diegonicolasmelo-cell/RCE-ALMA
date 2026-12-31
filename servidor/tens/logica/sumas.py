@@ -38,7 +38,11 @@ def totales(registros: list, paciente: dict, ahora: datetime, config: dict, zona
     desde_ingreso = leer_iso(paciente.get("ingreso"))
     if desde_ingreso is None:
         return t  # en JS, Date.parse ilegible = NaN y nada cumple h >= NaN
+    # R5: un control a revisar (el censo no dice que sea de este paciente) no se suma a nadie. Se filtra después de la
+    # vigencia, para que una corrección o anulación a revisar siga reemplazando a su original.
     for r in vigentes(registros):
+        if r.get("revisar") is True:
+            continue
         if r.get("pid") != paciente.get("pid") or r.get("tipo") != "PERDIDA":
             continue
         h = leer_iso(r.get("horaControl"))

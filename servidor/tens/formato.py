@@ -112,7 +112,8 @@ def _texto_o_none(v: "str | None") -> "str | None":
 
 
 def registro_a_json(r) -> dict:
-    """Las 16 claves de tensColumnas().REGISTROS, en ese orden, con los números como los da JSON de JS."""
+    """Las 16 claves de tensColumnas().REGISTROS, en ese orden, más `detalle` (R6, no existe en Logica.gs) después de
+    `ml`; los números, como los da JSON de JS."""
     return {
         "id": r.id,
         "pid": r.pid,
@@ -122,6 +123,7 @@ def registro_a_json(r) -> dict:
         "tempC": None if r.temp_c is None else numero_json(r.temp_c),
         "clase": _texto_o_none(r.clase),
         "ml": None if r.ml is None else numero_json(r.ml),
+        "detalle": _texto_o_none(r.detalle),
         "noMedida": _texto_o_none(r.no_medida),
         "obs": _texto_o_none(r.obs),
         "autor": _texto_o_none(r.autor),

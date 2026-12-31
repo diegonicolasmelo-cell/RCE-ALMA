@@ -4,6 +4,7 @@ from coordinacion import vistas
 
 urlpatterns = [
     path("", vistas.inicio),
+    path("usuarios", vistas.usuarios),
     path("persona/<int:id>", vistas.persona),
     path("persona/<int:id>/codigo", vistas.codigo),
     path("persona/<int:id>/desbloquear", vistas.desbloquear),

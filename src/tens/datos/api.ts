@@ -102,6 +102,7 @@ export function registroDesdeServidor(x: unknown): RegistroTens | null {
   const tempC = numeroONull(x["tempC"]);
   const ml = numeroONull(x["ml"]);
   const noMedida = textoONull(x["noMedida"]);
+  const detalle = textoONull(x["detalle"]);
   const obs = textoONull(x["obs"]);
   const corrige = textoONull(x["corrige"]);
   const motivo = textoONull(x["motivo"]);
@@ -113,7 +114,7 @@ export function registroDesdeServidor(x: unknown): RegistroTens | null {
       : (CLASES_PERDIDA as readonly unknown[]).includes(claseCruda)
         ? (claseCruda as ClasePerdida)
         : undefined;
-  if ([tempC, ml, noMedida, obs, corrige, motivo, recibidoEn, clase].some((v) => v === undefined)) return null;
+  if ([tempC, ml, noMedida, detalle, obs, corrige, motivo, recibidoEn, clase].some((v) => v === undefined)) return null;
   return {
     id,
     pid,
@@ -124,6 +125,7 @@ export function registroDesdeServidor(x: unknown): RegistroTens | null {
     clase: clase ?? null,
     ml: ml ?? null,
     noMedida: noMedida ?? null,
+    detalle: detalle ?? null,
     obs: obs ?? null,
     autor,
     corrige: corrige ?? null,
@@ -225,6 +227,12 @@ function sincronizarDesde(r: Obj): ResultadoTens<RespuestaSincronizar> {
 const invalida = (): { ok: false; error: ErrorTens } => ({ ok: false, error: "RESPUESTA_INVALIDA" });
 const errorDe = (r: Obj): { ok: false; error: string } => ({ ok: false, error: esTexto(r["error"]) ? r["error"] : "RESPUESTA_INVALIDA" });
 
+/** Lo que respondió el servicio a una sincronización, limpio contra el contrato; o su error. */
+export function respuestaSincronizar(r: unknown): ResultadoTens<RespuestaSincronizar> {
+  if (!esObj(r)) return invalida();
+  return r["ok"] === true ? sincronizarDesde(r) : errorDe(r);
+}
+
 export interface OpcionesApiTens {
   timeoutMs?: number;
   /** Identificador de este telefono que viaja en `entrar`/`activar`. Por defecto, `idEquipo()`. */
@@ -277,7 +285,7 @@ export function crearApiTens(url: string, llave: string, fetchFn?: typeof fetch,
           ? { accion: "sincronizar", sesion, registros, desde }
           : { accion: "sincronizar", sesion, registros, desde, pertenencias }
       );
-      return r["ok"] === true ? sincronizarDesde(r) : errorDe(r);
+      return respuestaSincronizar(r);
     },
     async salir(sesion) {
       const r = await post({ accion: "salir", sesion });

@@ -139,10 +139,13 @@ def poner_escritura(activa: bool, quien: str, ahora: "datetime | None" = None) -
 
 def guardar_censo_ensayo(filas: list, quien: str, ahora: "datetime | None" = None) -> dict:
     """Reemplaza el censo de ensayo (solo datos ficticios) y refresca la copia. Mismo resultado que
-    ensayo.reemplazar_censo; si una fila no calza, {ok: False, error: FORMATO_CENSO} y nada cambia."""
+    ensayo.reemplazar_censo; si una fila no calza, {ok: False, error: FORMATO_CENSO} y nada cambia. Con el censo
+    real (origenCenso=RCE) no se guarda: sacaría a los pacientes reales hasta el refresco siguiente."""
     from tens import ensayo  # import tardío: tens.ensayo importa este módulo
 
     cuando = ahora or reloj.ahora()
+    if config.leer()["origenCenso"] == "RCE":
+        return {"ok": False, "error": "CENSO_APAGADO"}
     r = ensayo.reemplazar_censo(filas)
     if r.get("ok"):
         config.auditar(cuando, quien, "censo_ensayo", f"{len(filas)} filas")

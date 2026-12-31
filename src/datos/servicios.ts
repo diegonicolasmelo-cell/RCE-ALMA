@@ -3,7 +3,8 @@
  * Se crea una sola vez al arrancar la app.
  */
 
-import { DOTACION_DEMO, fijarDotacion } from "@core/index";
+import { DOTACION_DEMO, buscarProfesional, fijarDotacion, sumarDotacion, tituloProfesional } from "@core/index";
+import { useApp } from "../app/store";
 import { BaseLocal, guardarMeta, leerMeta } from "./db";
 import { crearApiHttp, crearApiLocal, crearApiRemota, registrarLlavesPor } from "./api";
 import type { ClienteApi, EstadoSesionServidor } from "./api";
@@ -244,9 +245,20 @@ export async function refrescarDotacion(db: BaseLocal, api: ClienteApi): Promise
     if (r.error === "SIN_CONEXION") return "red";
     return `otro:${r.error}`;
   }
-  const lista = fijarDotacion(r.dotacion);
+  const lista = r.parcial ? sumarDotacion(r.dotacion) : fijarDotacion(r.dotacion);
   await guardarMeta(db, CLAVE_DOTACION, lista);
+  ajustarRolAbierto();
   return lista.length > 0 ? true : "vacia";
+}
+
+/**
+ * El rol de quien tiene la app abierta es el de la lista recién llegada, no el que estaba guardado: a un TENS, una versión
+ * anterior de la app lo guardó como kinesiólogo.
+ */
+function ajustarRolAbierto(): void {
+  const { sesion, setSesion } = useApp.getState();
+  const prof = sesion ? buscarProfesional(sesion.rut) : undefined;
+  if (sesion && prof && prof.rol !== sesion.rol) setSesion({ rut: prof.correo, nombre: tituloProfesional(prof), rol: prof.rol });
 }
 
 /** iPhone o iPad (los iPad nuevos se presentan como Mac con pantalla tactil). */

@@ -8,6 +8,7 @@ dist/
 dist-artefacto/
 dist-gas/
 dist-e2e-django/
+dist-e2e-tens-django/
 e2e/capturas-tens/
 servidor/.venv/
 *.sqlite3

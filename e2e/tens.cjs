@@ -108,7 +108,7 @@ const hhmmCl = (iso) =>
 
   // E2E_TENS_SERVIDOR=django levanta el servidor Django de ensayo en vez del de Node (mismo contrato).
   const conDjango = process.env.E2E_TENS_SERVIDOR === "django";
-  const entornoSrv = { ...process.env, PUERTO: String(PUERTO_SRV), HOST: "127.0.0.1", TZ: ZONA };
+  const entornoSrv = { ...process.env, PUERTO: String(PUERTO_SRV), HOST: "127.0.0.1", TZ: ZONA, RELOJ_INICIAL: H(10, 7, 40).toISOString() };
   const pythonDjango = path.join(RAIZ, "servidor", ".venv", "bin", "python");
   if (conDjango && !fs.existsSync(pythonDjango)) {
     console.error("Falta servidor/.venv: crea el entorno antes (cd servidor && python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt).");
@@ -137,10 +137,20 @@ const hhmmCl = (iso) =>
   const respuestas = []; // {pagina, peticion, cuerpo}
   const contextosConReloj = [];
 
+  let censoApagado = false;
+  /** Con `false` el servidor de ensayo además refresca el censo a su hora actual. */
+  async function apagarCenso(apagado) {
+    censoApagado = apagado;
+    assert.equal((await ctl("/_ensayo/apagar-censo", { apagado })).ok, true);
+  }
+
   /** Fija la hora del servidor y la de todos los teléfonos a la vez (coherentes, R25). */
   async function fijarHora(fecha, { salvo = [] } = {}) {
     const r = await ctl("/_ensayo/reloj", { iso: fecha.toISOString() });
     assert.equal(r.ok, true, "el servidor de ensayo no aceptó la hora");
+    // En producción el censo se refresca cada minuto; aquí la hora salta. Sin refrescarlo, Django deja «a revisar» (y
+    // fuera de los totales) todo control posterior al último censo.
+    if (!censoApagado) await apagarCenso(false);
     for (const c of contextosConReloj) if (!salvo.includes(c)) await c.clock.setSystemTime(fecha);
   }
 
@@ -366,8 +376,11 @@ const hhmmCl = (iso) =>
       assert.equal(await total(a, "Turno", 100), 100, "turno noche");
       assert.equal(await total(a, "24 horas", 100), 100, "día de balance que empezó ayer a las 08:00");
       await a.click('button:has-text("Resumen")');
-      await a.waitForSelector('section[aria-label="24 horas (día de balance)"]');
-      assert.match(await a.textContent('section[aria-label="24 horas (día de balance)"]'), /ayer 08:00/, "el día de balance empieza ayer 08:00");
+      await a.waitForSelector('section[aria-label="Turno anterior"]');
+      const actual = await a.textContent('section[aria-label="Turno actual"]');
+      assert.match(actual, /Turno noche 09-12/, "el turno en curso empezó el día anterior");
+      assert.match(actual, /03:00\s*100 mL/, "la diuresis de las 03:00 está en el turno en curso");
+      assert.match(await a.textContent('section[aria-label="Turno anterior"]'), /Turno día 09-12/);
       await a.click(".t-volver");
       const reg = (await registrosServidor()).find((r) => r.pid === "pid-02" && r.ml === 100);
       assert.ok(reg, "el servidor no tiene el registro");
@@ -620,7 +633,7 @@ const hhmmCl = (iso) =>
     });
 
     // ── PRD §8.7: servicio del censo apagado ──────────────────────────────────
-    await ctl("/_ensayo/apagar-censo", { apagado: true });
+    await apagarCenso(true);
     await fijar(H(10, 9, 30));
     await punto("§8.7", "con el censo apagado la app avisa la hora de la última copia y deja seguir anotando", async () => {
       await sincronizar(a, "A");
@@ -634,7 +647,7 @@ const hhmmCl = (iso) =>
       await esperar(async () => (await colaPendiente(a)) === 0);
       assert.ok((await registrosServidor()).some((r) => r.tempC === 37.5 && r.pid === "pid-01"), "no llegó al servidor");
     });
-    await ctl("/_ensayo/apagar-censo", { apagado: false });
+    await apagarCenso(false);
 
     // ── Ficha rápida: casillas directas, «Otras pérdidas» y curva oculta en el teléfono ──
     await punto("Ficha-foco", "al abrir la ficha la casilla «Temperatura °C» tiene el foco y teclado decimal", async () => {
@@ -691,6 +704,37 @@ const hhmmCl = (iso) =>
       await sincronizar(a, "A");
       assert.ok((await registrosServidor()).some((r) => r.pid === "pid-02" && r.clase === "VOMITO" && r.ml === 80), "no llegó al servidor");
     });
+    await punto("Ficha-otra-nombre", "«Otra» sin nombre no se guarda; con nombre se guarda, sube y sale en el resumen en el orden de ALMA", async () => {
+      // Logica.gs (el servicio viejo) no conoce `detalle`: tras sincronizar, el nombre vuelve como «Otra». Django lo conserva.
+      const conDjango = process.env.E2E_TENS_SERVIDOR === "django";
+      const nombre = conDjango ? "Fístula" : "(Fístula|Otra)";
+      await abrirCama(a, 2);
+      await a.click('.t-pie button:has-text("Otras pérdidas")');
+      await a.click('.t-hoja .t-fila:has-text("Otra")');
+      await a.waitForSelector("#detalle");
+      assert.equal(await a.locator('button:has-text("Sin medir")').count(), 0, "«Otra» siempre se mide en mL");
+      await teclear(a, 40);
+      await a.click('.t-pie button:has-text("Guardar")');
+      await a.waitForSelector('[role=alert]:has-text("Escribe qué pérdida es")');
+      await a.fill("#detalle", "Drenaje 11.111.111-1");
+      await a.click('.t-pie button:has-text("Guardar")');
+      await a.waitForSelector('[role=alert]:has-text("No escribas datos del paciente")');
+      await a.fill("#detalle", "Fístula");
+      await a.click('.t-pie button:has-text("Guardar")');
+      await a.waitForSelector('section[aria-label="Pérdidas Turno"]');
+      await a.click('button:has-text("Resumen")');
+      const bloque = a.locator('section[aria-label="Turno actual"]');
+      await bloque.waitFor();
+      assert.match(await bloque.textContent(), new RegExp(`Temperatura.*Diuresis.*Otras pérdidas.*${nombre}\\s*40 mL.*Pertenencias`, "s"));
+      await a.click(".t-volver");
+      await sincronizar(a, "A");
+      const reg = (await registrosServidor()).find((r) => r.pid === "pid-02" && r.clase === "OTRA" && r.ml === 40);
+      assert.ok(reg, "no llegó al servidor");
+      if (conDjango) {
+        assert.equal(reg.detalle, "Fístula");
+        assert.equal(await item(a, "Fístula 40 mL").count(), 1, "el nombre se conserva después de sincronizar");
+      }
+    });
     await punto("Ficha-curva", "en el teléfono (390 px) la curva de temperatura no se ve; en pantalla ancha (1024 px) sí", async () => {
       await abrirCama(a, 2);
       assert.equal(await a.locator('section[aria-label="Curva de temperatura"]').isVisible(), false, "la curva se ve en el teléfono");
@@ -713,7 +757,7 @@ const hhmmCl = (iso) =>
     await fotoElemento(a.locator('section[aria-label="Curva de temperatura"]'), "02b-paciente-curva.png");
     await a.setViewportSize(MOVIL.viewport);
     await a.click('button:has-text("Resumen")');
-    await a.waitForSelector(".t-tabla");
+    await a.waitForSelector('section[aria-label="Turno anterior"]');
     await fotoPagina(a, "04-resumen.png");
     await a.click(".t-volver");
     await abrirAnotar(a, "P", "Diuresis");
@@ -946,7 +990,7 @@ const hhmmCl = (iso) =>
       assert.equal(filas[0].version, 1);
       assert.equal(filas[0].autor, "TENS Uno (ensayo)");
       assert.equal(filas[0].texto, LISTA1);
-      assert.equal(await a.locator('section[aria-label="Historial de pertenencias"]').count(), 0, "con una sola versión no hay sección de cambios");
+      assert.equal(await a.locator('section[aria-label="Historial de pertenencias"]').count(), 1, "la primera versión ya dice quién y cuándo");
     });
     await punto("P-rut", "un texto con forma de RUT: la app avisa y no deja guardar; el servicio lo rechaza con RUT", async () => {
       await a.fill("#bloc", LISTA1 + "\nCédula 12.345.678-5");
@@ -967,8 +1011,8 @@ const hhmmCl = (iso) =>
       assert.deepEqual(filas.map((f) => f.version), [1, 2]);
       const hist = a.locator('section[aria-label="Historial de pertenencias"] .t-pert-version');
       await esperar(async () => (await hist.count()) === 2);
-      assert.match(await hist.nth(0).textContent(), /Versión 2.*TENS Uno \(ensayo\).*Lentes ópticos/s);
-      assert.match(await hist.nth(1).textContent(), /Versión 1.*TENS Uno \(ensayo\)/s);
+      assert.match(await hist.nth(0).textContent(), /TENS Uno \(ensayo\).*Versión 2.*Lentes ópticos/s);
+      assert.match(await hist.nth(1).textContent(), /TENS Uno \(ensayo\).*Versión 1/s);
       assert.doesNotMatch(await hist.nth(1).textContent(), /Lentes/);
       await fotoPagina(a, "10-pertenencias-editar.png");
     });
@@ -986,7 +1030,7 @@ const hhmmCl = (iso) =>
       assert.match(await bloque.textContent(), /Otra persona guardó la lista antes/);
       assert.match(await bloque.textContent(), /Cargador/);
       assert.equal(await bloque.locator('button:has-text("Usar mi texto")').count(), 1);
-      assert.match(await a.locator('section[aria-label="Historial de pertenencias"] .t-pert-version').first().textContent(), /Versión 3.*TENS Tres \(ensayo\)/s);
+      assert.match(await a.locator('section[aria-label="Historial de pertenencias"] .t-pert-version').first().textContent(), /TENS Tres \(ensayo\).*Versión 3/s);
       assert.match(await a.inputValue("#bloc"), /Audífonos/, "el bloc debía mostrar la versión vigente del servidor");
       await fotoPagina(a, "10-pertenencias-conflicto.png");
       await bloque.locator('button:has-text("Descartar")').click();
@@ -1013,9 +1057,9 @@ const hhmmCl = (iso) =>
       await filas.nth(2).locator(".t-entrega-a").fill("servicio de destino");
       await fotoElemento(a.locator('section[aria-label="Entrega al egreso"]'), "10-pertenencias-entrega.png");
       await a.click('button:has-text("Revisar y cerrar")');
-      await a.waitForSelector(".t-velo[role=dialog]");
-      assert.match(await a.textContent(".t-velo"), /4 de 5 cosas/);
-      await a.click('.t-velo button:has-text("Cerrar lista")');
+      await a.waitForSelector(".panel-flotante");
+      assert.match(await a.textContent(".panel-flotante"), /4 de 5 cosas/);
+      await a.click('.panel-flotante button:has-text("Cerrar lista")');
       await a.waitForSelector('section[aria-label="Lista cerrada"]');
       await sincronizar(a, "A");
       const ultima = (await pertServidor()).at(-1);

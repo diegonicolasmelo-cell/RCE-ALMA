@@ -39,13 +39,14 @@ def sesion(db):
 
 # --- Registro por familias -------------------------------------------------------------------------------------------
 
-def test_las_102_acciones_de_api_gs_en_10_familias_sin_repetir():
+def test_las_104_acciones_en_10_familias_sin_repetir():
     """99 de 499358a menos las 4 de gases que Diego retiró en la 7.29 (`registro.RETIRADAS`), más las 7 de
-    coordinación que sumó hasta 0b22283 (modo edición y unir estadías del celular)."""
+    coordinación que sumó hasta 0b22283 (modo edición y unir estadías del celular), más las 2 de Django para entrar a
+    Coordinación confirmando en el teléfono (COORD_SOLICITAR y COORD_SOLICITUD, Manuel, 17-dic-2026)."""
     todas = [n for _, nombres in registro.FAMILIAS.values() for n in nombres]
-    assert len(todas) == 102 and len(set(todas)) == 102 and not set(todas) & set(registro.RETIRADAS)
+    assert len(todas) == 104 and len(set(todas)) == 104 and not set(todas) & set(registro.RETIRADAS)
     assert list(registro.FAMILIAS) == ["2a", "2b", "2c", "2d", "2e", "2f", "2g", "2h", "2i", "2j"]
-    assert [len(n) for _, n in registro.FAMILIAS.values()] == [10, 19, 15, 11, 11, 6, 18, 5, 5, 2]
+    assert [len(n) for _, n in registro.FAMILIAS.values()] == [10, 21, 15, 11, 11, 6, 18, 5, 5, 2]
 
 
 PARTE1_2I = {"GET_STATS", "GET_PIVOT", "GET_INDICADORES"}   # familia 2i, parte 1 (test_estadisticas.py)
@@ -67,7 +68,7 @@ def test_2a_2b_y_2c_enteras_y_las_demas_pendientes():
         "GENERAR_REM", "GET_AUDITORIA"} | set(registro.FAMILIAS["2g"][1]) | set(registro.FAMILIAS["2j"][1])   # 2i-2, 2g y 2j
     assert "2g" not in pend   # familia 2g entera (equipos y stock)
     assert "2j" not in pend   # familia 2j (gases) entera
-    assert sum(len(v) for v in pend.values()) == 102 - len(portadas)
+    assert sum(len(v) for v in pend.values()) == 104 - len(portadas)
     assert "2d" not in pend   # parte 2: GUARDAR_EVOLUCION y ANULAR_EVENTO
     assert "2f" not in pend   # notificaciones, alertas y sugerencias
     assert "2h" not in pend   # familia 2h: entrega de turno y asignación

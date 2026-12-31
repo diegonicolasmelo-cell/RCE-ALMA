@@ -128,6 +128,21 @@ describe("totales", () => {
     expect(t.turno.ml).toBe(0);
     expect(Object.values(t.dia.sinMedir).every((n) => n === 0)).toBe(true);
   });
+
+  it("revisar no suma", () => {
+    // R5: el servidor no sabe de quien es el control; no se suma a nadie.
+    const t = totales([reg({ id: "r", ml: 300, horaControl: iso(8, 12), revisar: true })], PACIENTE, ahora, c);
+    expect(t.turno.ml).toBe(0);
+    expect(t.dia.ml).toBe(0);
+    expect(t.ingreso.ml).toBe(0);
+    // Una anulacion a revisar SI reemplaza a su original (650 -> 450): revisar se filtra despues de la vigencia.
+    // Ella misma no suma nada.
+    const conAnulacion = totales(
+      [...tres, reg({ id: "x", corrige: "b", anulado: true, ml: null, motivo: "otra cama", revisar: true })],
+      PACIENTE, ahora, c
+    );
+    expect(conAnulacion.turno.ml).toBe(450);
+  });
 });
 
 describe("serieTemperatura", () => {
@@ -142,5 +157,13 @@ describe("serieTemperatura", () => {
     const s = serieTemperatura(regs, f(7, 15), f(8, 15));
     expect(s.map((x) => x.tempC)).toEqual([36.9, 38.0]);
     expect(s[0]?.t).toEqual(f(8, 9));
+  });
+
+  it("revisar no dibuja temperatura", () => {
+    const regs = [
+      reg({ id: "t1", tipo: "TEMPERATURA", clase: null, ml: null, tempC: 37.1, horaControl: iso(8, 9) }),
+      reg({ id: "t2", tipo: "TEMPERATURA", clase: null, ml: null, tempC: 39.5, horaControl: iso(8, 12), revisar: true })
+    ];
+    expect(serieTemperatura(regs, f(7, 15), f(8, 15)).map((x) => x.tempC)).toEqual([37.1]);
   });
 });

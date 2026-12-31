@@ -146,7 +146,8 @@ def test_0004_convierte_todas_las_tablas_de_tens_en_mysql():
     editor = _EditorEspia("mysql")
     _migracion_0004().colacion_binaria(apps, editor)
     tablas = sorted(m._meta.db_table for m in apps.get_app_config("tens").get_models())
-    assert len(tablas) == 10  # con tens_intento (0005) y tens_pertenencia (0006); la 0004 real ve solo las 8 de entonces
+    # con tens_intento (0005), tens_pertenencia (0006) y tens_estadia (0007); la 0004 real ve solo las 8 de entonces
+    assert len(tablas) == 11
     assert editor.sql == (
         ["SET FOREIGN_KEY_CHECKS = 0"]
         + [f"ALTER TABLE `{t}` CONVERT TO CHARACTER SET utf8mb4 COLLATE {COLACION}" for t in tablas]
@@ -248,6 +249,42 @@ def test_0006_corre_fuera_de_transaccion_y_despues_de_crear_la_tabla():
 
 
 # ---------------------------------------------------------------------------
+# Migración 0007: tens_estadia también nace con la colación por defecto; se convierte como la 0004
+# ---------------------------------------------------------------------------
+
+def _migracion_0007():
+    return importlib.import_module("tens.migrations.0007_estadia")
+
+
+def test_0007_no_hace_nada_fuera_de_mysql():
+    from django.apps import apps
+
+    editor = _EditorEspia("sqlite")
+    _migracion_0007().colacion_estadia(apps, editor)
+    assert editor.sql == []
+
+
+def test_0007_convierte_solo_tens_estadia_en_mysql():
+    from django.apps import apps
+
+    editor = _EditorEspia("mysql")
+    _migracion_0007().colacion_estadia(apps, editor)
+    assert editor.sql == [
+        "SET FOREIGN_KEY_CHECKS = 0",
+        f"ALTER TABLE `tens_estadia` CONVERT TO CHARACTER SET utf8mb4 COLLATE {COLACION}",
+        "SET FOREIGN_KEY_CHECKS = 1",
+    ]
+
+
+def test_0007_corre_fuera_de_transaccion_y_despues_de_crear_la_tabla():
+    from django.db import migrations
+
+    ops = _migracion_0007().Migration.operations
+    assert isinstance(ops[0], migrations.CreateModel) and ops[0].name == "Estadia"
+    assert isinstance(ops[-1], migrations.RunPython) and ops[-1].atomic is False
+
+
+# ---------------------------------------------------------------------------
 # Solo en MariaDB
 # ---------------------------------------------------------------------------
 
@@ -293,7 +330,8 @@ def test_tablas_y_columnas_de_tens_con_colacion_binaria_sin_relleno():
         c.execute("SELECT TABLE_NAME, COLUMN_NAME, COLLATION_NAME FROM information_schema.COLUMNS "
                   "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'tens\\_%%' AND COLLATION_NAME IS NOT NULL")
         columnas = c.fetchall()
-    assert len(tablas) == 10 and {"tens_intento", "tens_pertenencia"} <= set(tablas)  # la 0005 y la 0006 convierten las nuevas
+    # la 0005, la 0006 y la 0007 convierten las nuevas
+    assert len(tablas) == 11 and {"tens_intento", "tens_pertenencia", "tens_estadia"} <= set(tablas)
     assert set(tablas.values()) == {COLACION}
     assert columnas and {col for _, _, col in columnas} == {COLACION}
 

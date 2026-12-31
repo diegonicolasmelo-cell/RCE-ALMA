@@ -84,7 +84,7 @@ function cuando(hora: string): string {
 }
 
 /** Casilla numerica de la hoja: en el celular abre el teclado propio, no el del sistema. */
-function Num(props: { id: string; campo?: string; valor: string; etiqueta: string; onCambio: (v: string) => void; deshabilitado?: boolean; placeholder?: string; teclado?: string }) {
+export function Num(props: { id: string; campo?: string; valor: string; etiqueta: string; onCambio: (v: string) => void; deshabilitado?: boolean; placeholder?: string; teclado?: string }) {
   return (
     <input
       id={props.id}
@@ -104,7 +104,7 @@ function Num(props: { id: string; campo?: string; valor: string; etiqueta: strin
   );
 }
 
-function Fila({ etiqueta, unidad, ayuda, children, clase = "", dv, fantasma, marcada, previo }: { etiqueta: ReactNode; unidad?: string; ayuda?: ReactNode; /** Lo del control anterior («Último: x», Diego 7-dic-2026). */ previo?: string | undefined; children: ReactNode; clase?: string; /** Clave de la casilla para el dictado por voz. */ dv?: string; /** Lo oído por voz, aún sin escribir. */ fantasma?: string | undefined; /** Escrita por dictado y aún sin guardar. */ marcada?: boolean }) {
+export function Fila({ etiqueta, unidad, ayuda, children, clase = "", dv, fantasma, marcada, previo }: { etiqueta: ReactNode; unidad?: string; ayuda?: ReactNode; /** Lo del control anterior («Último: x», Diego 7-dic-2026). */ previo?: string | undefined; children: ReactNode; clase?: string; /** Clave de la casilla para el dictado por voz. */ dv?: string; /** Lo oído por voz, aún sin escribir. */ fantasma?: string | undefined; /** Escrita por dictado y aún sin guardar. */ marcada?: boolean }) {
   return (
     <div className={`fila ${clase}${fantasma !== undefined ? " voz-oida" : ""}${marcada ? " voz-marcada" : ""}`} data-voz={dv}>
       <span className="et">

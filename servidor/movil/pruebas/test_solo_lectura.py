@@ -31,9 +31,10 @@ def test_toda_accion_de_la_puerta_esta_clasificada():
                                            "pedirCodigo", "definirConCodigo", "examenes",
                                            "opcionesRegistroHuella", "registrarHuella", "opcionesIngresoHuella",
                                            "ingresarHuella", "listarHuellas", "quitarHuella",
+                                           "coordPendiente", "coordOpcionesHuella", "coordAprobar", "coordRechazar",
                                            "respaldoAutorizar", "respaldoListar", "respaldoQuitar",
                                            "respaldoLeer", "respaldoRun"}
-    assert {"errorCelular", "pautaGuardar", "pautaAnular"} <= solo_lectura.MOVIL_ESCRITURAS
+    assert {"errorCelular", "pautaGuardar", "pautaAnular", "tensSincronizar"} <= solo_lectura.MOVIL_ESCRITURAS
 
 
 @pytest.mark.parametrize("accion", ["accionNuevaDelCelular", "guardarAlgoNuevo", "", None])

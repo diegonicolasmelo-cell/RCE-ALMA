@@ -3,18 +3,19 @@
  * Teclado numérico propio, hora por defecto ahora y editable, clase, «medida en mL / sin medir»,
  * aviso de doble anotación (R24) y confirmación de valores fuera de rango (R10, R11).
  * Las reglas viven en `anotacion.ts`, compartidas con las casillas directas de la ficha.
+ * «Otra» pide qué pérdida es y siempre se mide en mL (R6).
  * `claseFija`: la pérdida llega con su clase ya elegida (Diuresis u «Otras pérdidas») y no se muestra el selector.
  */
 
 import { useState } from "react";
 import { ChevronLeft, Delete } from "lucide-react";
-import { CLASES_PERDIDA } from "../core";
+import { MAX_DETALLE } from "../core";
 import type { ClasePerdida, PacienteTens, RegistroTens } from "../core";
 import type { BaseTens, BorradorTens } from "../datos/db";
 import { anotar } from "../datos/db";
-import { ERROR_GUARDAR, armarBorrador, revisarBorrador, textoDoble } from "./anotacion";
+import { ERROR_GUARDAR, RAPIDAS, armarBorrador, resolverHora, revisarBorrador, textoDoble } from "./anotacion";
 import type { DatosTens } from "./formato";
-import { NOMBRE_CLASE, hhmm, temp, valorRegistro } from "./formato";
+import { NOMBRE_CLASE, hhmm, nombreDe, temp, valorRegistro } from "./formato";
 
 interface Props {
   paciente: PacienteTens;
@@ -22,24 +23,17 @@ interface Props {
   corrige: RegistroTens | null;
   claseFija?: ClasePerdida | null;
   datos: DatosTens;
+  /** Las clases que se ofrecen; al corregir se suma la del registro, que puede ser de las de antes. */
+  clases: readonly ClasePerdida[];
   yo: string | null;
   db: BaseTens;
   alVolver: () => void;
   alGuardado: () => void;
 }
 
-const RAPIDAS = ["Escasa", "Moderada", "Abundante", "Líquida"];
-
-/** «HH:MM» en la fecha de `base`; si queda en el futuro respecto de `ahora`, el día anterior. */
-function resolverHora(texto: string, base: Date, ahora: Date): Date | null {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(texto);
-  if (!m) return null;
-  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate(), Number(m[1]), Number(m[2]), 0, 0);
-  if (d.getTime() > ahora.getTime()) d.setDate(d.getDate() - 1);
-  return d;
-}
-
-export function Anotar({ paciente, tipo, corrige, claseFija = null, datos, yo, db, alVolver, alGuardado }: Props) {
+export function Anotar({ paciente, tipo, corrige, claseFija = null, datos, clases, yo, db, alVolver, alGuardado }: Props) {
+  const nombrePac = nombreDe(datos, paciente);
+  const ofrecidas = corrige?.clase && !clases.includes(corrige.clase) ? [...clases, corrige.clase] : clases;
   const esTemp = tipo === "TEMPERATURA";
   const [valor, setValor] = useState(() => {
     if (!corrige) return "";
@@ -49,6 +43,7 @@ export function Anotar({ paciente, tipo, corrige, claseFija = null, datos, yo, d
   const [clase, setClase] = useState<ClasePerdida>(corrige?.clase ?? claseFija ?? "DIURESIS");
   const [medida, setMedida] = useState(!(corrige?.noMedida));
   const [noMedida, setNoMedida] = useState(corrige?.noMedida ?? "");
+  const [detalle, setDetalle] = useState(corrige?.detalle ?? "");
   const [base, setBase] = useState(() => (corrige ? new Date(corrige.horaControl) : new Date()));
   const [hora, setHora] = useState(() => hhmm(corrige ? new Date(corrige.horaControl) : new Date()));
   const [conObs, setConObs] = useState(Boolean(corrige?.obs));
@@ -56,6 +51,10 @@ export function Anotar({ paciente, tipo, corrige, claseFija = null, datos, yo, d
   const [error, setError] = useState<string | null>(null);
   const [confirmar, setConfirmar] = useState<{ avisos: string[]; doble: RegistroTens | null; borrador: BorradorTens } | null>(null);
   const [guardando, setGuardando] = useState(false);
+
+  const esOtra = !esTemp && clase === "OTRA";
+  /** Se anota con el teclado: temperatura, o pérdida en mL («Otra» no tiene «sin medir»). */
+  const conTeclado = esTemp || esOtra || medida;
 
   const tecla = (k: string) => {
     setError(null);
@@ -78,7 +77,7 @@ export function Anotar({ paciente, tipo, corrige, claseFija = null, datos, yo, d
     const h = resolverHora(hora, base, ahora);
     if (!h) return "La hora no es válida.";
     return armarBorrador({
-      paciente, tipo, valor, clase, medida, noMedida, hora: h, obs: conObs ? obs : null, corrige: corrige?.id ?? null
+      paciente, tipo, valor, clase, medida, noMedida, detalle, hora: h, obs: conObs ? obs : null, corrige
     });
   };
 
@@ -104,7 +103,7 @@ export function Anotar({ paciente, tipo, corrige, claseFija = null, datos, yo, d
 
   const nombre = esTemp ? "Temperatura" : claseFija ? NOMBRE_CLASE[claseFija] : "Pérdida";
   const titulo = `${corrige ? "Corregir" : nombre} · Cama ${paciente.cama}`;
-  const listo = esTemp || medida ? valor !== "" : noMedida.trim() !== "";
+  const listo = conTeclado ? valor !== "" : noMedida.trim() !== "";
 
   return (
     <>
@@ -113,21 +112,30 @@ export function Anotar({ paciente, tipo, corrige, claseFija = null, datos, yo, d
           <button type="button" className="t-volver" onClick={alVolver}><ChevronLeft size={24} aria-hidden /> Cancelar</button>
         </div>
         <h2 style={{ fontSize: 22, fontWeight: 800 }}>{titulo}</h2>
+        {nombrePac && <p className="t-nombre">{nombrePac}</p>}
         {corrige && <p className="ink2">Reemplaza: {valorRegistro(corrige)} de las {hhmm(corrige.horaControl)}</p>}
 
         {!esTemp && (
           <>
             {!claseFija && <div className="t-clases" role="group" aria-label="Clase de pérdida">
-              {CLASES_PERDIDA.map((c) => (
-                <button key={c} type="button" className="t-opcion" aria-pressed={clase === c} onClick={() => setClase(c)}>
+              {ofrecidas.map((c) => (
+                <button key={c} type="button" className="t-opcion" aria-pressed={clase === c} onClick={() => { setClase(c); setError(null); }}>
                   {NOMBRE_CLASE[c]}
                 </button>
               ))}
             </div>}
-            <div className="t-conmutador" role="group" aria-label="Cómo se registra">
-              <button type="button" aria-pressed={medida} onClick={() => { setMedida(true); setError(null); }}>Medida en mL</button>
-              <button type="button" aria-pressed={!medida} onClick={() => { setMedida(false); setError(null); }}>Sin medir</button>
-            </div>
+            {esOtra ? (
+              <div className="t-campo">
+                <label htmlFor="detalle">¿Qué pérdida es?</label>
+                <input id="detalle" maxLength={MAX_DETALLE} value={detalle} autoComplete="off"
+                  onChange={(e) => { setDetalle(e.target.value); setError(null); }} placeholder="Ej.: vómito, diarrea, drenaje" />
+              </div>
+            ) : (
+              <div className="t-conmutador" role="group" aria-label="Cómo se registra">
+                <button type="button" aria-pressed={medida} onClick={() => { setMedida(true); setError(null); }}>Medida en mL</button>
+                <button type="button" aria-pressed={!medida} onClick={() => { setMedida(false); setError(null); }}>Sin medir</button>
+              </div>
+            )}
           </>
         )}
 
@@ -137,7 +145,7 @@ export function Anotar({ paciente, tipo, corrige, claseFija = null, datos, yo, d
           <button type="button" className="t-btn chico" onClick={() => { const n = new Date(); setBase(n); setHora(hhmm(n)); }}>Ahora</button>
         </div>
 
-        {esTemp || medida ? (
+        {conTeclado ? (
           <>
             <div className="t-pantalla" aria-live="polite" aria-label="Valor">
               <b className={valor === "" ? "vacio" : ""}>{valor === "" ? (esTemp ? "--,-" : "0") : valor}</b>
@@ -174,7 +182,8 @@ export function Anotar({ paciente, tipo, corrige, claseFija = null, datos, yo, d
           <button type="button" className="t-btn chico" style={{ alignSelf: "flex-start" }} onClick={() => setConObs(true)}>+ Observación</button>
         )}
 
-        {error && <div className="t-aviso crit" role="alert">{error}</div>}
+        {/* Queda bajo el teclado: se trae a la vista para que «Guardar» no parezca que no hizo nada. */}
+        {error && <div className="t-aviso crit" role="alert" ref={(e) => { void e?.scrollIntoView({ block: "center" }); }}>{error}</div>}
       </main>
 
       <div className="t-pie">

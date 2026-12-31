@@ -76,7 +76,7 @@ export function Casilla({ paciente, tipo, clase = "DIURESIS", titulo, unidad, en
     if (guardando) return;
     setHecho(null);
     const b = armarBorrador({
-      paciente, tipo, valor, clase, medida: true, noMedida: "", hora: new Date(), obs: null, corrige: null
+      paciente, tipo, valor, clase, medida: true, noMedida: "", detalle: "", hora: new Date(), obs: null, corrige: null
     });
     if (typeof b === "string") return setError(b);
     const r = revisarBorrador(b, datos, yo);

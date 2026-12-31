@@ -8,8 +8,11 @@ import {
   contextoFiltros,
   filtrosPorCambiar,
   buscarProfesional,
+  fechaEstandar,
+  fechaEtiquetaAhora,
   nombreCama,
   rondaDelTurno,
+  turnoDe,
   vigenciaFiltros
 } from "@core/index";
 import type { ElementoCircuito, EventoClinico, HallazgoRonda } from "@core/index";
@@ -21,9 +24,9 @@ import type { ContextoCama } from "./contextoCama";
 import type { ResumenCama } from "./Inicio";
 import { PanelEquipos } from "./TabControl";
 import { useAtras } from "./Inicio";
+import { RevisionEquipos } from "./RevisionEquipos";
 import { SalaOchoBits } from "./SalaOchoBits";
 
-const ddmm = (ymd: string | null): string => (ymd ? `${ymd.slice(8, 10)}-${ymd.slice(5, 7)}` : "—");
 const ELEMENTOS: readonly ElementoCircuito[] = ["HME", "TRACHCARE", "HEPA"];
 /** Quién tiene la cama (el titular del episodio), para preguntarle si ya lo cambió. */
 const titularDe = (correo: string): string => buscarProfesional(correo)?.nombre ?? "";
@@ -66,7 +69,7 @@ export function RondaCel({ resumen, ahora, rutAutor }: { resumen: readonly Resum
             {vencen.map(({ r, f }) => (
               <li key={`${r.ep.id}-${f.elemento}`}>
                 <b>{nombreCama(r.ep.cama)}</b> · {ETIQUETA_ELEMENTO[f.elemento]} {f.estado === "VENCIDO" ? "vencido" : "vence hoy"}
-                <span className="small muted">{f.cambiadoEn ? ` · ${f.desdeIngreso ? "desde el ingreso" : "etiqueta"} ${ddmm(f.cambiadoEn)}` : ""}{titularDe(r.ep.rutTitular) ? ` · ${titularDe(r.ep.rutTitular)}` : ""}</span>
+                <span className="small muted">{f.cambiadoEn ? ` · ${f.desdeIngreso ? "desde el ingreso" : "etiqueta"} ${fechaEstandar(f.cambiadoEn)}` : ""}{titularDe(r.ep.rutTitular) ? ` · ${titularDe(r.ep.rutTitular)}` : ""}</span>
               </li>
             ))}
           </ul>
@@ -141,43 +144,52 @@ function RondaCama({ r, ahora, rutAutor, onCerrar, onSiguiente, nombreSiguiente 
           <button type="button" className="ev-volver" aria-label="Volver a la ronda" onClick={onCerrar}><ChevronLeft size={22} aria-hidden />Ronda</button>
           <b>{nombreCama(ep.cama)}</b>
         </header>
-        <div className="pf-cuerpo">
-          <section className="ronda-sec">
-            <h3>Equipos de la sala</h3>
-            <PanelEquipos ctx={ctx} />
-          </section>
-          {conCircuito && (
-            <section className="ronda-sec">
-              <h3>Fecha de la etiqueta</h3>
-              <p className="small muted" style={{ margin: 0 }}>Escribe la fecha que ves en cada etiqueta. Si no coincide con la anotada, manda la de la etiqueta.</p>
-              {aplican.map((el) => {
-                const v = vig.find((x) => x.elemento === el);
-                if (v?.estado === "POR_ESTADIA") return <p key={el} className="small muted" style={{ margin: 0 }}>{ETIQUETA_ELEMENTO[el]}: uno por estadía (PB / AVEA), no se cambia.</p>;
-                return (
-                  <label key={el} className="ronda-filtro">
-                    <span>{ETIQUETA_ELEMENTO[el]}<small className="muted">{v?.cambiadoEn ? ` anotada ${ddmm(v.cambiadoEn)}` : " sin anotar"}</small></span>
-                    <input type="date" value={fechas[el] ?? ""} max={new Date(ahora.getTime()).toISOString().slice(0, 10)} onChange={(e) => setFechas((f) => ({ ...f, [el]: e.target.value }))} aria-label={`Fecha de la etiqueta del ${ETIQUETA_ELEMENTO[el]}`} />
+        {/* De noche la ronda ES la revisión obligatoria: una hecha aquí vale para entrar al control. */}
+        {turnoDe(ahora).tipo === "NOCHE" ? (
+          <div className="pf-cuerpo">
+            <RevisionEquipos r={r} ahora={ahora} rutAutor={rutAutor} conOtro textoBoton={onSiguiente ? `Revisada · siguiente: ${nombreSiguiente} ›` : "Revisada"} onLista={onSiguiente ?? onCerrar} />
+          </div>
+        ) : (
+          <>
+            <div className="pf-cuerpo">
+              <section className="ronda-sec">
+                <h3>Equipos de la sala</h3>
+                <PanelEquipos ctx={ctx} />
+              </section>
+              {conCircuito && (
+                <section className="ronda-sec">
+                  <h3>Fecha de la etiqueta</h3>
+                  <p className="small muted" style={{ margin: 0 }}>Escribe la fecha que ves en cada etiqueta. Si no coincide con la anotada, manda la de la etiqueta.</p>
+                  {aplican.map((el) => {
+                    const v = vig.find((x) => x.elemento === el);
+                    if (v?.estado === "POR_ESTADIA") return <p key={el} className="small muted" style={{ margin: 0 }}>{ETIQUETA_ELEMENTO[el]}: uno por estadía (PB / AVEA), no se cambia.</p>;
+                    return (
+                      <label key={el} className="ronda-filtro">
+                        <span>{ETIQUETA_ELEMENTO[el]}<small className="muted">{v?.cambiadoEn ? ` anotada ${fechaEstandar(v.cambiadoEn)}` : " sin anotar"}</small></span>
+                        <input type="date" value={fechas[el] ?? ""} max={fechaEtiquetaAhora(ahora)} onChange={(e) => setFechas((f) => ({ ...f, [el]: e.target.value }))} aria-label={`Fecha de la etiqueta del ${ETIQUETA_ELEMENTO[el]}`} />
+                      </label>
+                    );
+                  })}
+                </section>
+              )}
+              <section className="ronda-sec">
+                <h3>Para el colega a cargo</h3>
+                {sugeridos.length === 0 && <p className="small muted" style={{ margin: 0 }}>Nada vencido.</p>}
+                {sugeridos.map((h) => (
+                  <label key={h.texto} className="ronda-hall">
+                    <input type="checkbox" checked={!quitados.has(h.texto)} onChange={() => setQuitados((q) => { const x = new Set(q); if (x.has(h.texto)) x.delete(h.texto); else x.add(h.texto); return x; })} />
+                    {h.texto}
                   </label>
-                );
-              })}
-            </section>
-          )}
-          <section className="ronda-sec">
-            <h3>Para el colega a cargo</h3>
-            {sugeridos.length === 0 && <p className="small muted" style={{ margin: 0 }}>Nada vencido.</p>}
-            {sugeridos.map((h) => (
-              <label key={h.texto} className="ronda-hall">
-                <input type="checkbox" checked={!quitados.has(h.texto)} onChange={() => setQuitados((q) => { const x = new Set(q); if (x.has(h.texto)) x.delete(h.texto); else x.add(h.texto); return x; })} />
-                {h.texto}
-              </label>
-            ))}
-            <input type="text" className="ronda-otro" placeholder="Otro hallazgo (opcional)" maxLength={140} value={otro} onChange={(e) => setOtro(e.target.value)} aria-label="Otro hallazgo" />
-          </section>
-        </div>
-        <div className="pie-inf" style={{ flexDirection: "column" }}>
-          {onSiguiente && <button type="button" className="btn primary" disabled={guardando} onClick={() => void guardar("siguiente")}>Revisada · siguiente: {nombreSiguiente} ›</button>}
-          <button type="button" className={onSiguiente ? "btn" : "btn primary"} disabled={guardando} onClick={() => void guardar("cerrar")}>Revisada{onSiguiente ? " y volver" : ""}</button>
-        </div>
+                ))}
+                <input type="text" className="ronda-otro" placeholder="Otro hallazgo (opcional)" maxLength={140} value={otro} onChange={(e) => setOtro(e.target.value)} aria-label="Otro hallazgo" />
+              </section>
+            </div>
+            <div className="pie-inf" style={{ flexDirection: "column" }}>
+              {onSiguiente && <button type="button" className="btn primary" disabled={guardando} onClick={() => void guardar("siguiente")}>Revisada · siguiente: {nombreSiguiente} ›</button>}
+              <button type="button" className={onSiguiente ? "btn" : "btn primary"} disabled={guardando} onClick={() => void guardar("cerrar")}>Revisada{onSiguiente ? " y volver" : ""}</button>
+            </div>
+          </>
+        )}
       </div>
     </div>,
     document.querySelector(".app-cel") ?? document.body

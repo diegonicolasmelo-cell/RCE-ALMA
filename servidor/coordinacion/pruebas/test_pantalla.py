@@ -95,11 +95,11 @@ def test_desactivar(cliente_coord, persona):
     assert Auditoria.objects.get(accion="desactivar").quien == CORREO_COORD
 
 
-def test_configuracion_interruptor_y_puente_deshabilitado(cliente_coord, db):
+def test_configuracion_interruptor_y_origen_deshabilitado(cliente_coord, db):
     r = cliente_coord.get("/coordinacion/configuracion")
     html = r.content.decode()
-    assert "Disponible en la etapa 5" in html and "Solo lectura" in html
-    assert re.search(r'value="PUENTE"[^>]*disabled', html)
+    assert "Solo lectura" in html
+    assert re.search(r'value="RCE"[^>]*disabled', html)
     assert cliente_coord.post("/coordinacion/configuracion", {"escritura": "no"}).status_code == 302
     from tens.servicio import config
     assert config.leer()["escritura"] is False

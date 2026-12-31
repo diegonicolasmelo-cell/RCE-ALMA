@@ -290,7 +290,6 @@
       "TIPO": "nota",
       "TEXTO": "Nota con autor ajeno",
       "AUTOR": "KU1",
-      "AUTOR_EMAIL": "kine.uno@inventado.test",
       "TIMESTAMP": "2026-12-10 12:00:00",
       "DATOS_JSON": ""
      }

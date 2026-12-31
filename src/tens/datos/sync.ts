@@ -9,7 +9,7 @@
  */
 
 import { guardarMetaTens, leerMetaTens } from "./db";
-import type { BaseTens, EntradaColaTens } from "./db";
+import type { BaseTens, EntradaColaTens, PertenenciaLocal } from "./db";
 import type { ApiTens } from "./api";
 import { leerSesion } from "./sesion";
 
@@ -17,12 +17,31 @@ import { leerSesion } from "./sesion";
 export const LOTE_TENS = 100;
 /** El servidor devuelve como maximo esta cantidad de novedades; si llegan todas, se pide de nuevo. */
 export const MAX_NOVEDADES = 500;
+/**
+ * Con más novedades que estas, la página pudo quedar cortada. El servidor no parte un lote (misma hora de recepción):
+ * si el corte cae dentro de uno, lo deja entero para la siguiente y manda menos de 500, hasta un lote menos.
+ */
+const PUDO_CORTAR = MAX_NOVEDADES - LOTE_TENS;
 /** Intervalo normal entre sincronizaciones con `iniciar()`. */
 export const INTERVALO_TENS_MS = 30_000;
 
 /** 2 s, 4 s, 8 s… hasta 60 s. */
 export function esperaReintentoMs(fallos: number): number {
   return Math.min(2000 * 2 ** Math.max(0, fallos - 1), 60_000);
+}
+
+/**
+ * De lo que falta subir, lo de esta persona. Lo que se apoya en algo que otra no ha subido (una corrección, o la versión
+ * siguiente de una lista) la espera: solo, el servidor lo rechazaría.
+ */
+function soloDe<T extends { id: string; correo?: string }>(correo: string | null, filas: readonly T[], base: (f: T, i: number) => string | null): T[] {
+  if (!correo) return [];
+  const retenidas = new Set(filas.filter((f) => f.correo !== correo.toLowerCase()).map((f) => f.id));
+  return filas.filter((f, i) => {
+    const b = base(f, i);
+    if (!retenidas.has(f.id) && b !== null && retenidas.has(b)) retenidas.add(f.id);
+    return !retenidas.has(f.id);
+  });
 }
 
 /** Errores que se reintentan con espera creciente. */
@@ -45,6 +64,11 @@ export interface OpcionesSincronizador {
   /** Reloj del telefono, en ms. */
   ahora?: () => number;
   tamLote?: number;
+  /**
+   * De quién es la sesión: solo se sube lo de esa persona; lo de otras espera en el teléfono a que entren. Sin esto (la
+   * entrada `/app/tens/`), se sube todo con la sesión que haya.
+   */
+  correoActual?: () => string | null;
 }
 
 const programarConTimeout = (fn: () => void, ms: number): (() => void) => {
@@ -57,6 +81,7 @@ export class SincronizadorTens {
   private readonly programar: (fn: () => void, ms: number) => () => void;
   private readonly reloj: () => number;
   private readonly tamLote: number;
+  private readonly correoActual: (() => string | null) | null;
 
   private corriendo: Promise<void> | null = null;
   /** null = no iniciado (o detenido). */
@@ -75,6 +100,7 @@ export class SincronizadorTens {
     this.programar = opciones.programar ?? programarConTimeout;
     this.reloj = opciones.ahora ?? Date.now;
     this.tamLote = opciones.tamLote ?? LOTE_TENS;
+    this.correoActual = opciones.correoActual ?? null;
   }
 
   /** El ultimo error, o null si la ultima sincronizacion salio bien. */
@@ -137,7 +163,8 @@ export class SincronizadorTens {
 
   private async fallar(codigo: string): Promise<void> {
     this.error = { codigo, en: new Date(this.reloj()).toISOString() };
-    if (DETENER.has(codigo)) {
+    // Con la cuenta de Kaptus no hay «Otro enlace» que tocar: una puerta cerrada un rato se vuelve a probar sola.
+    if (DETENER.has(codigo) && !(codigo === "LLAVE" && this.correoActual !== null)) {
       // R16: se detiene y se pide PIN; la cola queda intacta.
       this.detener();
     } else if (REINTENTAR.has(codigo)) {
@@ -149,12 +176,17 @@ export class SincronizadorTens {
     await guardarMetaTens(this.db, "error", this.error);
   }
 
-  private pendientesEnOrden(limite: number): Promise<EntradaColaTens[]> {
-    return this.db.cola
-      .orderBy("n")
-      .filter((e) => e.estado === "pendiente")
-      .limit(limite)
-      .toArray();
+  private async pendientesEnOrden(limite: number): Promise<EntradaColaTens[]> {
+    const cola = await this.db.cola.orderBy("n").filter((e) => e.estado === "pendiente").toArray();
+    if (this.correoActual === null) return cola.slice(0, limite);
+    const registros = await this.db.registros.bulkGet(cola.map((e) => e.id));
+    return soloDe(this.correoActual(), cola, (_e, i) => registros[i]?.corrige ?? null).slice(0, limite);
+  }
+
+  private async pertenenciasPorSubir(): Promise<PertenenciaLocal[]> {
+    const filas = (await this.db.pertenencias.filter((f) => f.estadoLocal === "pendiente").toArray())
+      .sort((x, y) => x.escritoEn.localeCompare(y.escritoEn));
+    return this.correoActual === null ? filas : soloDe(this.correoActual(), filas, (f) => f.previo);
   }
 
   /** Devuelve null si todo salio bien, o el codigo de error. */
@@ -175,10 +207,8 @@ export class SincronizadorTens {
       const pertPendientes =
         soloLectura || vuelta > 0
           ? []
-          : (await db.pertenencias.filter((f) => f.estadoLocal === "pendiente").toArray()).sort((x, y) =>
-              x.escritoEn.localeCompare(y.escritoEn)
-            );
-      const pertSubir = pertPendientes.map(({ estadoLocal: _e, motivo: _m, ...f }) => f);
+          : await this.pertenenciasPorSubir();
+      const pertSubir = pertPendientes.map(({ estadoLocal: _e, motivo: _m, correo: _c, ...f }) => f);
 
       const r = await this.api.sincronizar(token, lote, desde, pertSubir);
       if (!r.ok) {
@@ -192,6 +222,7 @@ export class SincronizadorTens {
       const aceptados = new Set(r.aceptados);
       const rechazados = new Map(r.rechazados.map((x) => [x.id, x.motivo]));
       let sinRespuesta = 0;
+      const quedanNovedades = r.novedades.length > PUDO_CORTAR && r.hasta !== null && r.hasta !== desde;
 
       await db.transaction("rw", [db.registros, db.pacientes, db.cola, db.meta, db.pertenencias], async () => {
         const pert = r.pertenencias;
@@ -222,6 +253,8 @@ export class SincronizadorTens {
         if (r.pacientes.length) await db.pacientes.bulkPut(r.pacientes);
         if (r.hasta !== null) desde = r.hasta;
         await guardarMetaTens(db, "desde", desde);
+        // Si la siguiente página falla, esto queda en true: `ultima` ya dice «al día», pero faltan registros.
+        await guardarMetaTens(db, "bajadaAMedias", quedanNovedades);
         await guardarMetaTens(db, "ultima", new Date(this.reloj()).toISOString());
         await guardarMetaTens(db, "servidorEn", r.servidorEn);
         await guardarMetaTens(db, "censoEn", r.censoEn);
@@ -231,25 +264,35 @@ export class SincronizadorTens {
       });
 
       // Seguir mientras quede cola y el servidor haya respondido por todo el lote, o mientras
-      // lleguen novedades completas (el servidor corta en 500).
+      // la página de novedades pueda haber quedado cortada.
       const quedaCola = !soloLectura && sinRespuesta === 0 && entradas.length > 0 && (await this.pendientesEnOrden(1)).length > 0;
-      const quedanNovedades = r.novedades.length >= MAX_NOVEDADES && r.hasta !== null;
       if (!quedaCola && !quedanNovedades) break;
     }
     return soloLectura ? "SOLO_LECTURA" : null;
   }
 }
 
-/** Para la barra de estado. `ultima` es la hora del telefono de la ultima sincronizacion correcta. */
+/**
+ * Para la barra de estado. `ultima` es la hora del telefono de la ultima sincronizacion correcta. `pendientes` son todos los
+ * registros por subir; con `correo`, `deOtros` y `pertenenciasDeOtros` dicen cuantos esperan a otra persona, y
+ * `pertenenciasMias` cuantas listas de esa persona faltan (pueden estar esperando a la version de otra).
+ */
 export async function estadoSync(
-  db: BaseTens
-): Promise<{ pendientes: number; ultima: string | null; servidorEn: string | null; censoEn: string | null }> {
-  const pendientes = await db.cola.filter((e) => e.estado === "pendiente").count();
+  db: BaseTens,
+  correo: string | null = null
+): Promise<{ pendientes: number; deOtros: number; pertenenciasDeOtros: number; pertenenciasMias: number; ultima: string | null; servidorEn: string | null; censoEn: string | null; bajadaAMedias: boolean }> {
+  const cola = await db.cola.filter((e) => e.estado === "pendiente").toArray();
+  const pert = await db.pertenencias.filter((f) => f.estadoLocal === "pendiente").toArray();
+  const ajeno = (x: { correo?: string }): boolean => correo !== null && x.correo !== correo.toLowerCase();
   return {
-    pendientes,
+    pendientes: cola.length,
+    deOtros: cola.filter(ajeno).length,
+    pertenenciasDeOtros: pert.filter(ajeno).length,
+    pertenenciasMias: correo === null ? 0 : pert.filter((f) => !ajeno(f)).length,
     ultima: (await leerMetaTens<string>(db, "ultima")) ?? null,
     servidorEn: (await leerMetaTens<string>(db, "servidorEn")) ?? null,
-    censoEn: (await leerMetaTens<string | null>(db, "censoEn")) ?? null
+    censoEn: (await leerMetaTens<string | null>(db, "censoEn")) ?? null,
+    bajadaAMedias: (await leerMetaTens<boolean>(db, "bajadaAMedias")) === true
   };
 }
 

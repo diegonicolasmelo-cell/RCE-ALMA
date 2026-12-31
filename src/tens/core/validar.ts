@@ -6,11 +6,14 @@
  * la vez, o con `ml` no entero o ≤ 0; textos mas largos que el contrato (60 y 140).
  * CONFIRMAR: temperatura bajo `tempMin` o sobre `tempMax`, `ml` sobre `mlMax`, hora anterior al
  * turno en curso (cuenta para el turno al que pertenece esa hora).
+ * OTRA (R6): exige `detalle` (hasta 40, sin RUT) y `ml`; no vale «sin medir». Ningun otro registro
+ * lleva `detalle`.
  * Una anulacion no lleva valores: necesita `corrige` y `motivo`, y respeta las reglas de hora.
  */
 
 import type { ClasePerdida, ConfigTens, RegistroTens } from "./tipos";
-import { CLASES_PERDIDA } from "./tipos";
+import { CLASES_PERDIDA, MAX_DETALLE } from "./tipos";
+import { pareceRut } from "./pertenencias";
 import { turnoTens } from "./tiempo";
 import { vigentes } from "./vigentes";
 
@@ -24,7 +27,18 @@ export const MAX_OBS = 140;
 
 const MIN = 60_000;
 const rechazo = (motivo: string): Veredicto => ({ tipo: "RECHAZO", motivo });
-const vacio = (s: string | null): boolean => s === null || s.trim() === "";
+/** Tambien undefined: los registros guardados antes de existir un campo no lo traen. */
+const vacio = (s: string | null | undefined): boolean => (s ?? "").trim() === "";
+
+/** Lo que tiene de malo el nombre de la perdida para esa clase, o null si el servidor lo acepta. */
+export function problemaDetalle(clase: ClasePerdida | null, detalle: string | null | undefined): string | null {
+  if (clase !== "OTRA") return vacio(detalle) ? null : "Solo «Otra» pérdida lleva nombre.";
+  const texto = (detalle ?? "").trim();
+  if (texto === "") return "Escribe qué pérdida es";
+  if (pareceRut(texto)) return "No escribas datos del paciente";
+  if (texto.length > MAX_DETALLE) return `El nombre de la pérdida admite hasta ${MAX_DETALLE} caracteres.`;
+  return null;
+}
 
 export function validar(
   b: Omit<RegistroTens, "id" | "autor" | "recibidoEn" | "revisar">,
@@ -46,6 +60,8 @@ export function validar(
   }
 
   const avisos: string[] = [];
+  const detalleMalo = problemaDetalle(b.tipo === "PERDIDA" ? b.clase : null, b.detalle);
+  if (detalleMalo !== null) return rechazo(detalleMalo);
 
   if (b.tipo === "TEMPERATURA") {
     const t = b.tempC;
@@ -61,6 +77,7 @@ export function validar(
       return rechazo("Falta la clase de pérdida.");
     }
     const sinMedir = !vacio(b.noMedida);
+    if (b.ml === null && b.clase === "OTRA") return rechazo("Anota la cantidad en mL");
     if (b.ml === null && !sinMedir) return rechazo("Anota los mL o describe la pérdida sin medir.");
     if (b.ml !== null && sinMedir) return rechazo("Una pérdida es medida en mL o sin medir, no las dos.");
     if (b.noMedida !== null && b.noMedida.length > MAX_NO_MEDIDA) {

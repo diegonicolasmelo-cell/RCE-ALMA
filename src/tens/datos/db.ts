@@ -21,6 +21,8 @@ export interface EntradaColaTens {
   id: string;
   estado: "pendiente" | "rechazado";
   motivo: string | null;
+  /** De quién es: en un teléfono compartido, cada una sube con su sesión. Falta en lo anotado antes del 23-dic-2026. */
+  correo?: string;
 }
 
 /**
@@ -30,6 +32,8 @@ export interface EntradaColaTens {
 export interface PertenenciaLocal extends PertenenciaTens {
   estadoLocal: "subida" | "pendiente" | "rechazada";
   motivo: string | null;
+  /** De quién es lo que falta subir (como en la cola). No viaja al servidor. */
+  correo?: string;
 }
 
 /** Lo que arma la pantalla de pertenencias; el resto lo pone `guardarPertenencia` o el servidor. */
@@ -41,7 +45,7 @@ export interface MetaTens {
 }
 
 /** Claves de `meta` que escribe el sincronizador. */
-export type ClaveMetaTens = "desde" | "ultima" | "servidorEn" | "censoEn" | "config" | "totales" | "error";
+export type ClaveMetaTens = "desde" | "ultima" | "servidorEn" | "censoEn" | "bajadaAMedias" | "config" | "totales" | "error" | `mios:${string}`;
 
 export class BaseTens extends Dexie {
   registros!: Table<RegistroTens, string>;
@@ -66,6 +70,19 @@ export class BaseTens extends Dexie {
       meta: "clave",
       pertenencias: "id,pid"
     });
+    // v3 (22-dic-2026): los registros traen `detalle`. La pantalla anterior los guardaba sin él y el cursor ya los
+    // dejó atrás: se borra `desde` para bajar todo de nuevo (la bajada sobrescribe por id). La cola, los rechazados y
+    // las pertenencias no se tocan. Hasta que termine esa bajada, lo que hay en el teléfono se da por incompleto.
+    this.version(3).stores({
+      registros: "id,pid,horaControl",
+      pacientes: "pid,cama",
+      cola: "++n,id",
+      meta: "clave",
+      pertenencias: "id,pid"
+    }).upgrade(async (tx) => {
+      await tx.table("meta").delete("desde");
+      await tx.table("meta").put({ clave: "bajadaAMedias", valor: true });
+    });
   }
 }
 
@@ -76,6 +93,18 @@ export async function leerMetaTens<T = unknown>(db: BaseTens, clave: ClaveMetaTe
 
 export async function guardarMetaTens(db: BaseTens, clave: ClaveMetaTens, valor: unknown): Promise<void> {
   await db.meta.put({ clave, valor });
+}
+
+/** «Mis pacientes» de una persona, solo en este teléfono. Van por pid: si el paciente cambia de cama, sigue siendo suyo. */
+export async function leerMios(db: BaseTens, correo: string): Promise<string[]> {
+  return (await leerMetaTens<string[]>(db, `mios:${correo.toLowerCase()}`)) ?? [];
+}
+
+export async function cambiarMio(db: BaseTens, correo: string, pid: string): Promise<void> {
+  await db.transaction("rw", db.meta, async () => {
+    const antes = await leerMios(db, correo);
+    await guardarMetaTens(db, `mios:${correo.toLowerCase()}`, antes.includes(pid) ? antes.filter((x) => x !== pid) : [...antes, pid]);
+  });
 }
 
 /**
@@ -92,13 +121,20 @@ export async function anotar(db: BaseTens, borrador: BorradorTens, quien: string
   };
   await db.transaction("rw", db.registros, db.cola, async () => {
     await db.registros.add(registro);
-    await db.cola.add({ id: registro.id, estado: "pendiente", motivo: null });
+    await db.cola.add({ id: registro.id, estado: "pendiente", motivo: null, correo: quien.toLowerCase() });
   });
   return registro;
 }
 
-/** Guarda una versión o una entrega de pertenencias en el teléfono, pendiente de subir. */
-export async function guardarPertenencia(db: BaseTens, borrador: BorradorPertenencia, autor: string, ahora: Date = new Date()): Promise<PertenenciaLocal> {
+/** Los registros de un mismo control, en una sola transacción: o quedan todos, o ninguno. */
+export async function anotarVarios(db: BaseTens, borradores: readonly BorradorTens[], quien: string): Promise<void> {
+  await db.transaction("rw", db.registros, db.cola, async () => {
+    for (const b of borradores) await anotar(db, b, quien);
+  });
+}
+
+/** Guarda una versión o una entrega de pertenencias en el teléfono, pendiente de subir. `autor` se muestra; `correo` es de quién es. */
+export async function guardarPertenencia(db: BaseTens, borrador: BorradorPertenencia, autor: string, correo = "", ahora: Date = new Date()): Promise<PertenenciaLocal> {
   const fila: PertenenciaLocal = {
     ...borrador,
     id: crypto.randomUUID(),
@@ -108,7 +144,8 @@ export async function guardarPertenencia(db: BaseTens, borrador: BorradorPertene
     escritoEn: ahora.toISOString(),
     en: null,
     estadoLocal: "pendiente",
-    motivo: null
+    motivo: null,
+    correo: correo.toLowerCase()
   };
   await db.pertenencias.add(fila);
   return fila;

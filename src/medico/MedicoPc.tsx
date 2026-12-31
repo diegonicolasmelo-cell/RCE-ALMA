@@ -11,7 +11,6 @@ import {
   columnasApk,
   diaDeEstadia,
   documentoApkHtml,
-  esViaAereaArtificial,
   horasDeVm,
   nombreCama,
   turnoDe,
@@ -27,7 +26,7 @@ import { AbrirConRut } from "../celular/AbrirConRut";
 import { VisorHoja } from "../celular/VisorHoja";
 import { useCargarPacientesRce, usePacientesRce } from "../celular/pacientesRce";
 import { datosDeLaTarjeta } from "../celular/pacienteALaVista";
-import { alertasCama, fechaIngreso, htmlListaDelDia, textoViaCama } from "../celular/listaDia";
+import { alertasCama, enVm, fechaIngreso, htmlListaDelDia, textoViaCama } from "../celular/listaDia";
 import type { CamaResumen } from "../celular/listaDia";
 import { useDatosUnidad } from "../estacion/datos";
 import { SabanaVista } from "../estacion/SabanaVista";
@@ -44,10 +43,6 @@ const FILTROS: readonly (readonly [Filtro, string])[] = [["todas", "Todas"], ["v
 
 const p2 = (n: number): string => String(n).padStart(2, "0");
 
-function enVm(c: CamaResumen): boolean {
-  const m = c.ultimo?.ventilacion.modalidad;
-  return esViaAereaArtificial(c.ep.viaAereaActual) && !!m && GRUPO_MODALIDAD[m] === "VENTILACION_MECANICA";
-}
 function enVniCnaf(c: CamaResumen): boolean {
   const m = c.ultimo?.ventilacion.modalidad;
   return !!m && (GRUPO_MODALIDAD[m] === "VNI" || m === "CNAF" || m === "CNAF_TQT");

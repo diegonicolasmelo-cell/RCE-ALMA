@@ -33,7 +33,7 @@ import {
   Wrench,
   WifiOff,
   ShieldCheck, X } from "lucide-react";
-import { CAMAS_UNIDAD, buscarProfesional, contextoFiltros, ETIQUETA_MODALIDAD, describirEvento, esViaAereaArtificial, hallazgosPendientes, hallazgosSugeridos, sinAnulados, etiquetaTurno, etiquetaRol, eventosSinMonitorizar, nombreCama, turnoDe, turnosVisiblesMisControles, HORAS_GRACIA_MIS_CONTROLES, distingueIngreso } from "@core/index";
+import { CAMAS_UNIDAD, buscarProfesional, contextoFiltros, ETIQUETA_MODALIDAD, describirEvento, esViaAereaArtificial, fechaEstandar, fechaEtiquetaAhora, hallazgosPendientes, hallazgosSugeridos, sinAnulados, etiquetaTurno, etiquetaRol, eventosSinMonitorizar, nombreCama, turnoDe, turnosVisiblesMisControles, HORAS_GRACIA_MIS_CONTROLES, distingueIngreso } from "@core/index";
 import type { Control, ElementoCircuito, Episodio, EventoClinico, TurnoGuardia } from "@core/index";
 import { baseEvento } from "./eventos-ui";
 import { ACENTOS, useApp } from "../app/store";
@@ -142,7 +142,7 @@ export function avisosDe(resumen: readonly ResumenCama[], sync: EstadoSync, esMi
 }
 
 /** Franja de arriba: «Hola, Diego Melo», el estado de la conexión, la campana y la cuenta. */
-export function CabeceraInicio({ nombre, sync, nAvisos, onAvisos, onCuenta, onMuseo }: { nombre: string; sync: EstadoSync; nAvisos: number; onAvisos: () => void; onCuenta: () => void; onMuseo?: () => void }) {
+export function CabeceraInicio({ nombre, sync, nAvisos, onAvisos, onCuenta, onMuseo }: { nombre: string; sync: EstadoSync; nAvisos: number; /** Sin esto no hay campana (TENS: sus avisos van en la lista). */ onAvisos?: () => void; onCuenta: () => void; onMuseo?: () => void }) {
   const textoSync = `${sync.online ? "" : "Sin señal"}${sync.pendientes > 0 ? `${sync.online ? "" : " · "}${sync.pendientes} por subir` : ""}${sync.noSube ? " · no sube" : ""}`;
   return (
     <div className="cel-top inicio-top">
@@ -154,10 +154,10 @@ export function CabeceraInicio({ nombre, sync, nAvisos, onAvisos, onCuenta, onMu
         {sync.online ? <Wifi size={15} aria-hidden /> : <WifiOff size={15} aria-hidden />}
         {textoSync && <span>{textoSync}</span>}
       </button>
-      <button type="button" className="bt-cab" aria-label={nAvisos > 0 ? `Avisos (${nAvisos})` : "Avisos"} onClick={onAvisos}>
+      {onAvisos && <button type="button" className="bt-cab" aria-label={nAvisos > 0 ? `Avisos (${nAvisos})` : "Avisos"} onClick={onAvisos}>
         <Bell size={21} aria-hidden />
         {nAvisos > 0 && <span className="punto" aria-hidden />}
-      </button>
+      </button>}
       <button type="button" className="avatar" aria-label="Mi cuenta" onClick={onCuenta}>{inicial(nombre)}</button>
     </div>
   );
@@ -349,6 +349,8 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
   const setAcento = useApp((s) => s.setAcento);
   const dictado = useApp((s) => s.dictado);
   const setDictado = useApp((s) => s.setDictado);
+  /** Quien registra kinesiología: sus camas, la ayuda y el dictado no son del TENS, del médico ni de Supervisión. */
+  const registra = rol !== "MEDICO" && rol !== "SUPERVISION" && rol !== "TENS";
   const vozOk = vozDisponible();
   const [avisoVoz, setAvisoVoz] = useState(false);
   const irA = useApp((s) => s.irA);
@@ -395,7 +397,7 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
         </div>
         <div className="pc-turno">{etiquetaTurno(turno)}</div>
         <div className="pc-lista">
-          {rol !== "MEDICO" && rol !== "SUPERVISION" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("elegir"); }}>
+          {registra && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("elegir"); }}>
             <BedDouble size={22} aria-hidden /><span>Mis camas de hoy</span><ChevronRight size={18} aria-hidden />
           </button>}
           {rol === "COORDINACION" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("supervision"); }}>
@@ -404,10 +406,10 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
           {admin && rol !== "SUPERVISION" && rol !== "MEDICO" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("auditoria"); }}>
             <ShieldCheck size={22} aria-hidden /><span>Auditoría<small>Lo que no llegó al RCE, vínculos y cambios · solo administradores</small></span><ChevronRight size={18} aria-hidden />
           </button>}
-          {rol !== "MEDICO" && rol !== "SUPERVISION" && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("ayuda"); }}>
+          {registra && <button type="button" className="pc-fila" onClick={() => { onCerrar(); irA("ayuda"); }}>
             <CircleHelp size={22} aria-hidden /><span>Ayuda y tutorial</span><ChevronRight size={18} aria-hidden />
           </button>}
-          {rol !== "MEDICO" && rol !== "SUPERVISION" && <div className="pc-fila bloque">
+          {registra && <div className="pc-fila bloque">
             <Mic size={22} aria-hidden />
             <span>Dictado por voz<small>{!vozOk ? motivoSinVoz() : dictado ? "Activado: el micrófono aparece en el control" : "Desactivado · en prueba"}</small></span>
             <button type="button" role="switch" className="sw-voz" aria-label="Dictado por voz" aria-checked={dictado && vozOk} disabled={!vozOk} onClick={() => (dictado ? setDictado(false) : avisoVozLeido() ? setDictado(true) : setAvisoVoz(true))} />
@@ -445,7 +447,7 @@ export function PanelCuenta({ nombre, rol, turno, nMias, sync, onCerrar, onSalir
               <button key={k} type="button" role="radio" aria-checked={acento === k} aria-label={t} title={t} className={`acento ${k}`} onClick={() => setAcento(k)} />
             ))}
           </div>
-          {correo && <HuellasDeMiCuenta correo={correo} />}
+          {correo && rol !== "TENS" && <HuellasDeMiCuenta correo={correo} />}
           <button type="button" className="pc-fila" onClick={sync.sincronizar}>
             <RefreshCw size={22} aria-hidden />
             <span>Sincronizar ahora<small>{sync.online ? "En línea" : "Sin señal"}{sync.pendientes > 0 ? ` · ${sync.pendientes} por subir` : " · todo subido"}</small></span>
@@ -492,7 +494,6 @@ export function PanelAvisos({ avisos, onCerrar, medico = false }: { avisos: read
 }
 
 const NOMBRE_FILTRO: Readonly<Record<ElementoCircuito, string>> = { HME: "filtro HME", TRACHCARE: "TrachCare", HEPA: "filtro HEPA" };
-const isoLocal = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /**
  * Cambio de filtro desde el aviso (29-nov-2026, Diego: «aparece el mensaje, pongo cambiar y cambio… la fecha se
@@ -503,7 +504,8 @@ function CambioFiltroRapido({ episodioId, elemento, onListo }: { episodioId: str
   const { repo } = useServicios();
   const avisar = useApp((s) => s.avisar);
   const rut = useApp((s) => s.sesion?.rut ?? "");
-  const hoy = isoLocal(new Date());
+  // Desde las 20:00 la etiqueta lleva la fecha del día siguiente.
+  const hoy = fechaEtiquetaAhora(new Date());
   const [otra, setOtra] = useState(false);
   const [fecha, setFecha] = useState(hoy);
   const [ocupado, setOcupado] = useState(false);
@@ -516,14 +518,14 @@ function CambioFiltroRapido({ episodioId, elemento, onListo }: { episodioId: str
       const base = baseEvento(ep, rut, new Date());
       const ev = (elemento === "HME" ? { ...base, tipo: "CAMBIO_HMEF", fechaEtiqueta: fe } : { ...base, tipo: "CAMBIO_FILTRO", elemento, fechaEtiqueta: fe }) as EventoClinico;
       await repo.registrarEvento(ev);
-      avisar(`${nombreCama(ep.cama)}: cambio de ${NOMBRE_FILTRO[elemento]} registrado (etiqueta ${fe.slice(8, 10)}-${fe.slice(5, 7)}).`);
+      avisar(`${nombreCama(ep.cama)}: cambio de ${NOMBRE_FILTRO[elemento]} registrado (etiqueta ${fechaEstandar(fe)}).`);
       onListo();
     } finally { setOcupado(false); }
   };
   return (
     <div className="cambio-rapido" role="group" aria-label={`Cambiar ${NOMBRE_FILTRO[elemento]}`}>
       <button type="button" className="btn primary" disabled={ocupado} onClick={() => void registrar(hoy)}>
-        Cambiado hoy · etiqueta {hoy.slice(8, 10)}-{hoy.slice(5, 7)}
+        Cambiado hoy · etiqueta {fechaEstandar(hoy)}
       </button>
       {!otra
         ? <button type="button" className="linkbtn" onClick={() => setOtra(true)}>Se cambió otro día</button>

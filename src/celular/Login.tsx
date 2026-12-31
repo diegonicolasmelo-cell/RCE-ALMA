@@ -1,6 +1,6 @@
 import { guardarPase } from "../supervision/pase";
 import { useEffect, useRef, useState } from "react";
-import { CORREO_DEMO, buscarProfesional, buscarUsuario, tituloProfesional } from "@core/index";
+import { CORREO_DEMO, buscarProfesional, buscarUsuario, tituloProfesional, vistaSegunRol } from "@core/index";
 import type { Profesional } from "@core/index";
 import { PIN_DEMO } from "../datos/api";
 import { guardarMeta, leerMeta } from "../datos/db";
@@ -93,7 +93,15 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
   }, [api, db, django, pc, renovar]);
 
   /** Abre la sesion de esta persona (despues de la contrasena o de la huella). */
-  const abrirSesion = async (prof: Profesional): Promise<void> => {
+  const abrirSesion = async (elegido: Profesional): Promise<void> => {
+    const prof = buscarProfesional(elegido.correo) ?? elegido;   // la lista pudo llegar recién, con otro rol
+    // El PC de estación muestra lo de kinesiología guardado en ese equipo: el TENS no lo ve.
+    if (pc && vistaSegunRol(prof.rol) === "tens") {
+      void api.cerrarSesion();
+      setFase("ingreso");
+      setPin("");
+      return setError("El perfil TENS entra desde el celular, no desde el PC de estación.");
+    }
     await olvidarPedido(db).catch(() => undefined);   // entró: al volver al ingreso no hay ningún código que escribir
     await guardarMeta(db, CLAVE_SESION, { rut: prof.correo, desde: Date.now() } satisfies SesionGuardada);
     useConexionServidor.setState({ sesionRechazada: false });
@@ -101,7 +109,7 @@ export function Login({ renovar = null, pc = false }: { readonly renovar?: strin
     setSesion({ rut: prof.correo, nombre: tituloProfesional(prof), rol: prof.rol });
     // Cada ingreso pregunta cuales son hoy tus camas (el médico, de solo lectura, las ve todas).
     // Supervisión (Enfermería) llega a sus pautas; no elige camas.
-    useApp.setState(prof.rol === "MEDICO" ? { vista: "camas", misCamas: [] } : prof.rol === "SUPERVISION" ? { vista: "camas", misCamas: [] } : { vista: "elegir" });
+    useApp.setState(prof.rol === "MEDICO" ? { vista: "camas", misCamas: [] } : prof.rol === "SUPERVISION" || prof.rol === "TENS" ? { vista: "camas", misCamas: [] } : { vista: "elegir" });
   };
 
   const entrarConHuella = async (h: HuellaGuardada): Promise<void> => {

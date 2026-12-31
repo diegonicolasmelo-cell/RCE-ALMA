@@ -6,8 +6,10 @@ import re
 from base64 import b32encode
 
 import segno
+from django.conf import settings
 from django.contrib.auth import authenticate, login as auth_login, logout
 from django.contrib import messages
+from django.db import Error as ErrorDeBase
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.safestring import mark_safe
@@ -15,10 +17,12 @@ from django.views.decorators.http import require_http_methods, require_POST
 from django_otp import login as otp_login, verify_token
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
-from coordinacion import cuentas
+from coordinacion import cuentas, usuarios as servicio_usuarios
 from coordinacion.formularios import (AltaFormulario, CodigoFormulario, EdicionFormulario, EntrarFormulario,
-                                      EscrituraFormulario, InvitacionFormulario, MAX_TEXTO_CENSO, filas_de_texto)
+                                      EscrituraFormulario, InvitacionFormulario, MAX_TEXTO_CENSO, UsuarioFormulario,
+                                      filas_de_texto)
 from coordinacion.permisos import ENTRAR, SEGUNDO_FACTOR, coordinacion_requerida, verificado
+from movil import codigo as codigo_correo
 from tens import reloj
 from tens.models import Paciente, Persona
 from tens.servicio import config, coordinacion
@@ -143,6 +147,59 @@ def inicio(request):
     filas = [{"p": p, "con_pin": bool(p.pin), "desactivada": p.estado == "DESACTIVADA"} for p in personas]
     return _pagina(request, "coordinacion/dotacion.html",
                    {"filas": filas, "formulario": formulario, "seccion": "dotacion"})
+
+
+ERRORES_USUARIO = {
+    "CORREO": "Revisa el correo: no parece válido.",
+    "NOMBRE": "Escribe nombre y apellido, sin números ni símbolos.",
+    "ROL": "Elige un rol de la lista.",
+    "TURNO": "Elige un turno de la lista.",
+    "CORREO_REPETIDO": "Ya existe un usuario con ese correo.",
+    "FIRMA_USADA": "Esa firma ya la usa otra persona. Agrega el segundo apellido.",
+    "OCUPADO": OCUPADO,
+    "NO_GUARDADO": "No se guardó nada. Intenta de nuevo; si se repite, avísale a Manuel.",
+}
+
+
+def _mensaje_usuario(alta) -> str:
+    """El texto que se le envía a la persona. Sin claves: la contraseña la crea ella con el código por correo."""
+    base = (settings.KAPTUS_URL_PUBLICA or "").rstrip("/")
+    texto = (f"Hola {alta.nombre}. Ya tienes cuenta en Kaptus. Entra a {base}/app/, toca «Es mi primera vez» y escribe este "
+             f"correo: {alta.correo}. Te llegará un código para crear tu contraseña. Si no lo ves, revisa el spam.")
+    if alta.rol == servicio_usuarios.KINE:
+        texto += f" Con la misma contraseña entras en el PC: {base}/rce/"
+    return texto
+
+
+@coordinacion_requerida
+@require_http_methods(["GET", "POST"])
+def usuarios(request):
+    """Usuarios de Kaptus: lista y alta en dos pasos. «Revisar» no guarda; «Crear usuario» vuelve a validar todo."""
+    contexto = {"seccion": "usuarios", "roles": servicio_usuarios.ROLES.items(), "turnos": servicio_usuarios.TURNOS,
+                "datos": {}}
+    if request.method == "POST":
+        formulario = UsuarioFormulario(request.POST)
+        formulario.is_valid()   # un campo demasiado largo falta en `cleaned_data` y lo rechaza el servicio
+        datos = {k: formulario.cleaned_data.get(k, "") for k in ("correo", "nombre", "rol", "turno")}
+        paso = request.POST.get("paso")
+        contexto["datos"] = datos
+        if paso != "corregir":
+            try:
+                r = (servicio_usuarios.crear(**datos, quien=_quien(request), ahora=reloj.ahora()) if paso == "crear"
+                     else servicio_usuarios.revisar(**datos))
+            except ErrorDeBase:
+                r = "OCUPADO"
+            if isinstance(r, str):
+                contexto["error"] = ERRORES_USUARIO.get(r, ERRORES_USUARIO["NO_GUARDADO"])
+            elif paso == "crear":
+                contexto.update(creado=r, datos={}, mensaje=_mensaje_usuario(r) if codigo_correo.activo() else "")
+            else:
+                contexto.update(revision=r, rol_visible=servicio_usuarios.ROLES[r.rol])
+    try:
+        contexto["filas"] = servicio_usuarios.listar()
+    except ErrorDeBase:
+        contexto.setdefault("error", OCUPADO)
+    return _pagina(request, "coordinacion/usuarios.html", contexto)
 
 
 @coordinacion_requerida

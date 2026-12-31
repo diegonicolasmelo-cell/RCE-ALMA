@@ -49,3 +49,27 @@ class IntentosCoordRce(models.Model):
     n = models.PositiveIntegerField(default=0)
     desde = models.DateTimeField(null=True, blank=True)
     hasta = models.DateTimeField(null=True, blank=True)
+
+
+class SolicitudTelefono(models.Model):
+    """Entrar a Coordinación confirmando en el teléfono (Manuel, 17-dic-2026; `rce/logica/coordinacion_telefono.py`).
+
+    La pantalla del RCE pide entrar (COORD_SOLICITAR) y recibe un secreto y un número de dos cifras; de esta fila queda
+    solo la huella sha256 del secreto. La persona aprueba en el celular con SU sesión, eligiendo el número correcto
+    entre tres (`opciones`) y con su huella o su PIN. `persona` es el correo (en minúsculas) de la sesión de la pantalla
+    que la pidió, y también el de la cuenta y el del teléfono: solo ella la consulta y solo ella la aprueba. `cuenta`
+    vacía: esa persona no tiene cuenta de Coordinación (la respuesta de la pantalla es la misma, y el teléfono no la ve).
+    Vence a los 120 s y sirve una vez: la sesión de Coordinación se abre recién cuando la pantalla la retira."""
+    PENDIENTE, APROBADA, RECHAZADA, GASTADA, ANULADA = "pendiente", "aprobada", "rechazada", "gastada", "anulada"
+
+    huella = models.CharField(max_length=64, unique=True)
+    persona = models.CharField(max_length=254, db_index=True)
+    cuenta = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True,
+                               related_name="solicitudes_telefono")
+    numero = models.CharField(max_length=2)
+    opciones = models.CharField(max_length=8)   # «NN,NN,NN», el orden en que las ve el teléfono
+    estado = models.CharField(max_length=10, default=PENDIENTE, db_index=True)
+    metodo = models.CharField(max_length=6, blank=True, default="")   # «huella» o «PIN», al aprobar
+    desafio = models.CharField(max_length=64, blank=True, default="")   # huella del flujo de WebAuthn de esta solicitud
+    creada = models.DateTimeField()
+    vence = models.DateTimeField(db_index=True)

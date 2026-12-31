@@ -16,8 +16,7 @@ pero no pueden registrar controles.</p>
   {% endif %}
 </form>
 <h2>Origen del censo</h2>
-<p>Origen actual: <strong>{{ origen }}</strong>. En esta etapa el censo es solo de ensayo.</p>
-<label><input type="radio" name="origen" value="ENSAYO" checked disabled> ENSAYO (datos ficticios)</label>
-<label><input type="radio" name="origen" value="PUENTE" disabled> PUENTE</label>
-<p>Disponible en la etapa 5</p>
+<p>Origen actual: <strong>{{ origen }}</strong>. {% if origen == "RCE" %}Los TENS ven los pacientes reales del RCE.{% else %}El censo es solo de ensayo.{% endif %}</p>
+<label><input type="radio" name="origen" value="ENSAYO"{% if origen != "RCE" %} checked{% endif %} disabled> ENSAYO (datos ficticios)</label>
+<label><input type="radio" name="origen" value="RCE"{% if origen == "RCE" %} checked{% endif %} disabled> RCE (pacientes reales)</label>
 {% endblock %}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { crearApiTens } from "./api";
+import { crearApiTens, registroDesdeServidor } from "./api";
 import { CONFIG_POR_DEFECTO } from "../core";
 import { registroAjeno } from "./prueba-falsa";
 
@@ -16,6 +16,18 @@ function fetchFalso(respuesta: unknown | (() => Promise<Response>)) {
 
 const cuerpo = (p: { init: RequestInit | undefined } | undefined): Record<string, unknown> =>
   JSON.parse(String(p?.init?.body)) as Record<string, unknown>;
+
+describe("registroDesdeServidor · detalle", () => {
+  const { detalle: _d, ...sinDetalle } = registroAjeno("r1", "2026-12-08T09:00:00.000Z");
+  it("pasa el texto, y si falta o es null queda null", () => {
+    expect(registroDesdeServidor({ ...sinDetalle, clase: "OTRA", detalle: "Vómito" })?.detalle).toBe("Vómito");
+    expect(registroDesdeServidor(sinDetalle)).toMatchObject({ id: "r1", detalle: null });
+    expect(registroDesdeServidor({ ...sinDetalle, detalle: null })).toMatchObject({ id: "r1", detalle: null });
+  });
+  it("si no es texto, el registro no pasa", () => {
+    expect(registroDesdeServidor({ ...sinDetalle, detalle: 5 })).toBeNull();
+  });
+});
 
 describe("crearApiTens", () => {
   it("entrar: POST text/plain con llave, accion, correo y pin", async () => {

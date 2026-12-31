@@ -37,6 +37,16 @@
  *    responde a cualquier otra como si hubiera vencido. Aquí, al cambiar la persona del equipo se cierra u olvida, y ante
  *    ese «expiró» se vuelve a pedir clave y código. Si eso tapa un anexo del ➕ a medio escribir, lo escrito se conserva
  *    y se avisa que NO se guardó; al entrar vuelve el formulario, y guarda la persona (nunca se reenvía solo).
+ * 9. Entrar a Coordinación confirmando en el teléfono (Manuel, 17-dic-2026; servidor: rce/logica/coordinacion_telefono.py).
+ *    Bajo «Entrar» de la pestaña 🔐, el botón «📱 Confirmar en mi teléfono»: pide COORD_SOLICITAR (sin usuario ni clave:
+ *    la cuenta es la de la persona de esta pantalla), muestra en grande el número de dos cifras y consulta COORD_SOLICITUD
+ *    cada 2 s (con la pestaña oculta no consulta: espera a que vuelva a la vista). En el celular, con su sesión, la persona
+ *    elige ese número entre tres y confirma SOLO con su huella o Face ID (Manuel, 18-dic-2026; sin PIN). Sin la huella
+ *    del servidor, el servidor responde de inmediato que se entra con clave y código, y eso se muestra. Aprobada, la
+ *    sesión de Coordinación queda igual que al entrar con clave (COORD_TK, COORD_FIRMA, el bolsillo de Diego y
+ *    coordInit). Rechazada o vencida (120 s), se dice y se puede pedir otra (a lo más 5 cada 15 min); pedir otra anula la
+ *    anterior. El secreto de la solicitud vive solo en la memoria de esta pestaña mientras dura, y cambiar de persona
+ *    corta la consulta. La entrada con clave y código (punto 8) sigue igual.
  * Nada de esto escribe datos en el navegador ni guarda el PIN. */
 (function () {
   'use strict';
@@ -264,7 +274,7 @@
   }
   // Al cambiar la persona del equipo: el token de Coordinación sale de la memoria y del bolsillo de Diego (localStorage).
   function olvidarCoordinacion() {
-    borrarCodigos();
+    borrarCodigos(); pararTelefono('');
     try { COORD_TK = null; COORD_FIRMA = ''; COORD_USUARIO = ''; } catch (e) { /* sin modo Coordinación */ }
     try { _coordBolsilloBorrar(); } catch (e) { /* ídem */ }
   }
@@ -275,6 +285,84 @@
     olvidarCoordinacion();
     if (!tk) return Promise.resolve();
     return postJson('/rce/api', { accion: 'COORD_SALIR', datos: { token: tk }, token: '' }).catch(function () {});
+  }
+  // ── 9. Entrar confirmando en el teléfono ─────────────────────────────────────────────────────────────────
+  var SONDEO_MS = 2000;
+  var telefono = null;   // {secreto, timer} mientras se espera al teléfono; el secreto nunca sale de esta variable
+  var cajaTel = document.createElement('div');
+  cajaTel.id = 'rceCoordTel'; cajaTel.setAttribute('role', 'status'); cajaTel.setAttribute('aria-live', 'polite');
+  var telTexto = document.createElement('div'), telNumero = document.createElement('div'), telResta = document.createElement('div');
+  telTexto.className = 'rceCoordTelTexto'; telNumero.className = 'rceCoordTelNumero'; telResta.className = 'rceCoordTelResta';
+  var telCancelar = document.createElement('button');
+  telCancelar.type = 'button'; telCancelar.className = 'btn'; telCancelar.textContent = 'Cancelar';
+  telCancelar.style.display = 'none';
+  telCancelar.addEventListener('click', function () { pararTelefono(''); });
+  [telTexto, telNumero, telResta, telCancelar].forEach(function (n) { cajaTel.appendChild(n); });
+  var botonTel = document.createElement('button');
+  botonTel.type = 'button'; botonTel.id = 'rceCoordTelefono'; botonTel.className = 'btn';
+  botonTel.textContent = '📱 Confirmar en mi teléfono';
+  botonTel.title = 'Sin clave ni código: apruebas en Kaptus, en tu teléfono, con tu huella o Face ID.';
+  botonTel.addEventListener('click', pedirAlTelefono);
+  (function () {
+    var puerta = document.getElementById('coordPuerta'), entrar = puerta && puerta.querySelector('button.btn-p');
+    if (!entrar) { sinEnvolver.push('coordPuerta'); return; }
+    entrar.parentNode.insertBefore(botonTel, entrar.nextSibling);
+    botonTel.parentNode.insertBefore(cajaTel, botonTel.nextSibling);
+  })();
+  function mostrarTelefono(texto, numero, resta) {
+    telTexto.textContent = texto || ''; telNumero.textContent = numero || ''; telResta.textContent = resta || '';
+    telCancelar.style.display = numero ? '' : 'none';
+    cajaTel.classList.toggle('on', !!(texto || numero));
+    botonTel.disabled = !!numero;
+  }
+  // Corta la espera (cambio de persona, Cancelar, o terminó) y deja `aviso` a la vista.
+  function pararTelefono(aviso) {
+    if (telefono && telefono.timer) clearTimeout(telefono.timer);
+    telefono = null;
+    if (telTexto) mostrarTelefono(aviso, '', '');   // olvidarCoordinacion puede llegar antes de armar el botón
+  }
+  function pedirAlTelefono() {
+    if (telefono) return;
+    var e = document.getElementById('coordErr'); if (e) e.textContent = '';
+    telefono = { secreto: '', timer: null };
+    var este = telefono;
+    mostrarTelefono('Pidiendo…', '', '');
+    apiDjango('COORD_SOLICITAR', {}).then(function (d) {
+      if (telefono !== este) return;
+      este.secreto = String(d.solicitud || '');
+      mostrarTelefono('Abre Kaptus en tu teléfono y toca este número:', String(d.numero || ''), 'Quedan ' + d.segundos + ' s');
+      este.timer = setTimeout(function () { sondear(este); }, SONDEO_MS);
+    }, function (err) { if (telefono === este) pararTelefono(String((err && err.message) || err)); });
+  }
+  function sondear(este) {
+    if (telefono !== este) return;
+    if (document.hidden) { este.timer = setTimeout(function () { sondear(este); }, SONDEO_MS); return; }   // pestaña oculta
+    apiDjango('COORD_SOLICITUD', { solicitud: este.secreto }).then(function (d) {
+      if (telefono !== este) return;
+      if (d.estado === 'pendiente') {
+        telResta.textContent = 'Quedan ' + d.segundos + ' s';
+        este.timer = setTimeout(function () { sondear(este); }, SONDEO_MS);
+      } else if (d.estado === 'aprobada') {
+        pararTelefono('');
+        entrarConTelefono(d);
+      } else if (d.estado === 'rechazada') {
+        pararTelefono('Se rechazó en el teléfono. Si no fuiste tú, avisa a coordinación.');
+      } else {
+        pararTelefono('La solicitud venció o se reemplazó. Si no te apareció en el teléfono, actívale la huella o Face ID ' +
+          'en Kaptus, o entra con tu clave y tu código.');
+      }
+    }, function (err) { if (telefono === este) pararTelefono(String((err && err.message) || err)); });
+  }
+  // Lo mismo que hace _coordEntrarCon de Diego al entrar con clave.
+  function entrarConTelefono(r) {
+    try {
+      COORD_TK = r.token; COORD_FIRMA = r.firma; COORD_USUARIO = (yo && yo.correo) || '';
+      if (typeof renderPlantBar === 'function') renderPlantBar();
+      _coordUltimaAct = Date.now(); _coordBolsilloGuardar();
+      coordInit(); toast('🔐 Modo Coordinación · ' + r.firma);
+      if (r.debeCambiarClave) coordCambiarClavePedir(true);
+      pedirLlave();
+    } catch (e) { /* sin modo Coordinación */ }
   }
   envolver('renderGrid', fotoGrilla, marcarFaltaRut);
   envolver('_eqRender', fotoGrilla);
@@ -359,10 +447,21 @@
     if (yo && yo.correo) h['X-RCE-Persona'] = encodeURIComponent(yo.correo);   // 5. quien esta pestaña cree tener
     return h;
   }
-  function postJson(url, cuerpo, conUso) {
-    return fetch(url, { method: 'POST', credentials: 'same-origin', headers: cabeceras(conUso), body: JSON.stringify(cuerpo || {}) })
+  // Con `topeMs`, una red colgada se corta a ese plazo y el error lleva `tardo`: no se sabe si el servidor alcanzó a hacerlo.
+  function postJson(url, cuerpo, conUso, topeMs) {
+    var corte = topeMs ? new AbortController() : null;
+    var plazo = corte && setTimeout(function () { corte.abort(); }, topeMs);
+    var envio = fetch(url, { method: 'POST', credentials: 'same-origin', headers: cabeceras(conUso), body: JSON.stringify(cuerpo || {}), signal: corte ? corte.signal : undefined })
       .then(function (r) { if (!r.ok) throw new Error('El servidor respondió ' + r.status + '. Reintenta.'); return r.json(); },
             function () { throw new Error('Sin conexión con el servidor: reintenta en un momento.'); });
+    if (!corte) return envio;
+    return envio.then(function (r) { clearTimeout(plazo); return r; }, function (e) {
+      clearTimeout(plazo);
+      if (!corte.signal.aborted) throw e;
+      var tarde = new Error('El servidor tardó demasiado en responder: reintenta en un momento.');
+      tarde.tardo = true;
+      throw tarde;
+    });
   }
   function sinSesion(r) {
     return r && (r.codigo === 'SESION_INACTIVA' || r.codigo === 'SESION_NO_VALIDA' ||
@@ -424,10 +523,11 @@
   var titulo = el('h2', {}, 'RCE KINE UCIA');
   var sub = el('p', {}, 'Entra con tu correo y tu PIN.');
   var fCorreo = el('input', { type: 'email', id: 'rceCorreo', placeholder: 'Correo', autocomplete: 'username' });
-  var fPin = el('input', { type: 'password', id: 'rcePin', placeholder: 'PIN', inputmode: 'numeric', autocomplete: 'current-password', 'class': 'norm' });
+  // Sin inputmode numérico: el PIN admite letras. El mínimo es el que exige el servidor (ingreso.largo_minimo).
+  var fPin = el('input', { type: 'password', id: 'rcePin', placeholder: 'PIN', autocomplete: 'current-password', 'class': 'norm' });
   var fTmp = el('input', { type: 'password', id: 'rcePinTemporal', placeholder: 'PIN temporal de coordinación', autocomplete: 'off', 'class': 'tmp' });
-  var fNuevo = el('input', { type: 'password', id: 'rcePinNuevo', placeholder: 'PIN nuevo (4 o más)', inputmode: 'numeric', autocomplete: 'new-password', 'class': 'tmp' });
-  var fNuevo2 = el('input', { type: 'password', id: 'rcePinNuevo2', placeholder: 'Repite el PIN nuevo', inputmode: 'numeric', autocomplete: 'new-password', 'class': 'tmp' });
+  var fNuevo = el('input', { type: 'password', id: 'rcePinNuevo', placeholder: 'PIN nuevo (' + (CFG.largoPin || 8) + ' caracteres o más)', autocomplete: 'new-password', 'class': 'tmp' });
+  var fNuevo2 = el('input', { type: 'password', id: 'rcePinNuevo2', placeholder: 'Repite el PIN nuevo', autocomplete: 'new-password', 'class': 'tmp' });
   var bEntrar = el('button', { type: 'button', id: 'rceEntrar', 'class': 'norm' }, 'Entrar');
   var bDefinir = el('button', { type: 'button', id: 'rceDefinir', 'class': 'tmp' }, 'Definir PIN y entrar');
   var bTemporal = el('button', { type: 'button', id: 'rceTengoTemporal', 'class': 'sec norm' }, 'Tengo un PIN temporal de coordinación');
@@ -436,6 +536,109 @@
   var msg = el('div', { 'class': 'msg', id: 'rceIngMsg', 'aria-live': 'polite' });
   [titulo, sub, fCorreo, fPin, fTmp, fNuevo, fNuevo2, bEntrar, bDefinir, bTemporal, bVolver, bOtra, msg].forEach(function (n) { caja.appendChild(n); });
   ovl.appendChild(caja);
+
+  // «Olvidé mi contraseña» (MOVIL_CODIGO_CORREO): dos pasos, como PrimeraVez.tsx de la app. Con el ajuste apagado no se crea
+  // ni un nodo. El PC es de todos: el correo y la hora del pedido viven solo en esta página, y a los 30 minutos (lo que
+  // dura el código) se borran aunque nadie vuelva.
+  var OTRO_MS = 2 * 60000, VIGENCIA_MS = 30 * 60000, TOPE_MS = 30000;
+  var olvido = null;
+  if (CFG.codigoCorreo) olvido = (function () {
+    var pedido = null, reloj = null, vuelta = 0, textoPrevio = '';
+    var bOlvide = el('button', { type: 'button', id: 'rceOlvide', 'class': 'sec norm' }, 'Olvidé mi contraseña');
+    var bPedir = el('button', { type: 'button', id: 'rcePedirCodigo', 'class': 'pedir' }, 'Enviarme el código');
+    var nota = el('p', { 'class': 'cod', id: 'rceCodigoNota' });
+    var fCodigo = el('input', { type: 'text', id: 'rceCodigo', placeholder: 'Código de 8 números', inputmode: 'numeric', autocomplete: 'off', 'class': 'cod' });
+    var fClave = el('input', { type: 'password', id: 'rceClaveNueva', placeholder: 'Contraseña nueva (' + (CFG.largoPin || 8) + ' caracteres o más)', autocomplete: 'new-password', 'class': 'cod' });
+    var fClave2 = el('input', { type: 'password', id: 'rceClaveNueva2', placeholder: 'Repite la contraseña nueva', autocomplete: 'new-password', 'class': 'cod' });
+    var bGuardar = el('button', { type: 'button', id: 'rceGuardarClave', 'class': 'cod' }, 'Guardar contraseña y entrar');
+    var bOtroCodigo = el('button', { type: 'button', id: 'rceOtroCodigo', 'class': 'sec cod' });
+    var tope = el('p', { 'class': 'cod' }, 'Hay un máximo de códigos por hora y por día: si ya pediste varios y no llega otro, pide un PIN temporal a Coordinación.');
+    var bAtras = el('button', { type: 'button', id: 'rceVolverCodigo', 'class': 'sec pedir cod' }, 'Volver');
+    caja.insertBefore(bOlvide, bTemporal);
+    [bPedir, nota, fCodigo, fClave, fClave2, bGuardar, bOtroCodigo, tope, bAtras].forEach(function (n) { caja.insertBefore(n, bOtra); });
+
+    function limpiar() {
+      vuelta++;   // una respuesta que venga en camino ya no cambia la pantalla
+      clearInterval(reloj); pedido = null;
+      fCodigo.value = fClave.value = fClave2.value = nota.textContent = '';
+      ovl.classList.remove('pidiendo', 'codigo');
+      ocupar(false);
+    }
+    function ocupar(si) {
+      [bPedir, bGuardar].forEach(function (b) { b.disabled = si; });
+      bOtroCodigo.disabled = si || resta() > 0;
+    }
+    function resta() { return pedido ? Math.ceil((pedido.en + OTRO_MS - Date.now()) / 1000) : 0; }
+    function atras() { limpiar(); msg.textContent = ''; sub.textContent = textoPrevio; }
+    function latir() {
+      if (!pedido || bGuardar.disabled) return;   // con una respuesta en camino no se vence ni se borra nada
+      if (Date.now() - pedido.en >= VIGENCIA_MS) { atras(); fCorreo.value = yo && bOtra.style.display !== 'none' ? yo.correo : ''; return; }
+      var s = resta();
+      bOtroCodigo.textContent = 'Enviar otro código' + (s > 0 ? ' (en ' + Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2) + ')' : '');
+      bOtroCodigo.disabled = s > 0;
+    }
+    function pedir() {
+      if (bPedir.disabled) return;
+      var correo = (pedido ? pedido.correo : fCorreo.value).trim();
+      msg.textContent = '';
+      if (!/^\S+@\S+\.\S+$/.test(correo)) { msg.textContent = 'Escribe tu correo completo.'; return; }
+      var mia = vuelta;
+      ocupar(true);
+      postJson('/rce/codigo', { correo: correo }, false, TOPE_MS).then(function (r) {
+        if (mia !== vuelta) return;
+        if (r && r.ok) {
+          pedido = { correo: correo, en: Date.now() };
+          fCodigo.value = '';
+          sub.textContent = 'Crea tu contraseña nueva. Es la misma del celular.';
+          nota.textContent = 'Si ' + correo + ' es de la unidad, te llegará un código de 8 números. Puede tardar 2 minutos y dura 30. ' +
+            'Revisa el correo no deseado y usa el último que llegó.';
+          ovl.classList.remove('pidiendo'); ovl.classList.add('codigo');
+          clearInterval(reloj); reloj = setInterval(latir, 1000);
+          fCodigo.focus();
+        } else msg.textContent = (r && r.error) || 'No se pudo pedir el código.';
+        ocupar(false); latir();
+      }, function (e) { if (mia !== vuelta) return; ocupar(false); msg.textContent = e.message; });
+    }
+    function guardar() {
+      if (!pedido || bGuardar.disabled) return;
+      var codigo = fCodigo.value.replace(/\s/g, ''), nueva = fClave.value, correo = pedido.correo, minimo = CFG.largoPin || 8;
+      msg.textContent = !/^[0-9]{8}$/.test(codigo) ? 'Escribe los 8 números del código que llegó a tu correo.'
+        : nueva.length < minimo ? 'La contraseña debe tener al menos ' + minimo + ' caracteres.'
+        : nueva !== fClave2.value ? 'Las dos contraseñas no coinciden.'
+        : nueva === codigo ? 'La contraseña nueva no puede ser el código.' : '';
+      if (msg.textContent) return;
+      // Hasta saber si entró, o hasta el tope, no se puede volver: así casi nunca queda una sesión abierta detrás del ingreso.
+      ocupar(true); bAtras.disabled = true;
+      function terminar(texto) { bAtras.disabled = false; ocupar(false); msg.textContent = texto; }
+      function alIngreso(texto) { terminar(''); atras(); fCorreo.value = correo; msg.textContent = texto; }
+      postJson('/rce/clave', { correo: correo, codigo: codigo, pinNuevo: nueva }, false, TOPE_MS).then(function (r) {
+        if (!r || !r.ok) { terminar((r && r.error) || 'No se pudo guardar la contraseña.'); return; }
+        msg.textContent = 'Contraseña guardada. Entrando…';
+        // El código ya se gastó: si entrar falla, se sigue en el ingreso de siempre con la contraseña nueva.
+        function sinEntrar(texto) { alIngreso('Tu contraseña quedó guardada. ' + texto); }
+        return postJson('/rce/ingreso', { correo: correo, pin: nueva }, false, TOPE_MS).then(function (r2) {
+          if (!r2 || !r2.ok) { sinEntrar((r2 && r2.error) || 'Entra con ella.'); return; }
+          terminar(''); limpiar(); entro(r2);
+        }, function () { sinEntrar('Entra con ella.'); });
+      }).catch(function (e) {
+        if (e.tardo) alIngreso('No sabemos si tu contraseña se guardó: el servidor no respondió. Prueba entrar con la nueva y, si no sirve, pide otro código.');
+        else terminar(e.message + ' Si el código ya no sirve, puede que la contraseña se haya guardado: vuelve y prueba entrar con ella.');
+      });
+    }
+    // El segundo clic de un doble clic cae en el botón que aparece en ese lugar: no cuenta.
+    bOlvide.addEventListener('click', function (e) {
+      if (e.detail > 1) return;
+      textoPrevio = sub.textContent; msg.textContent = ''; fPin.value = '';
+      sub.textContent = 'Te enviaremos un código a tu correo.';
+      ovl.classList.add('pidiendo'); fCorreo.focus();
+    });
+    bPedir.addEventListener('click', pedir);
+    bOtroCodigo.addEventListener('click', pedir);
+    bGuardar.addEventListener('click', guardar);
+    bAtras.addEventListener('click', function (e) { if (e.detail < 2) atras(); });
+    [fCodigo, fClave, fClave2].forEach(function (f) { f.addEventListener('keydown', function (e) { if (e.key === 'Enter') guardar(); }); });
+    return { limpiar: limpiar, pedir: pedir };
+  })();
   var bCambiar = el('button', { type: 'button', id: 'rceCambiar', title: 'Cierra tu sesión en este equipo para que entre otra persona' }, '');
 
   function pintarBoton() {
@@ -451,6 +654,7 @@
   ancha.addEventListener('change', ubicarBoton);
   function abrir(modo) {
     ovl.classList.remove('temporal');
+    if (olvido) olvido.limpiar();
     msg.textContent = '';
     fPin.value = fTmp.value = fNuevo.value = fNuevo2.value = '';
     var mismo = (modo === 'inactiva' || modo === 'otra') && yo;
@@ -494,26 +698,39 @@
     msg.textContent = 'Cargando…';
     location.reload();
   }
+  // Una respuesta tardía del ingreso no se muestra en los pasos del código.
+  function enCodigo() { return ovl.classList.contains('pidiendo') || ovl.classList.contains('codigo'); }
   function entrar() {
+    if (bEntrar.disabled) return;   // Enter no pasa por el botón: sin esto se enviaría dos veces
     msg.textContent = '';
     ocupado(bEntrar, true);
-    postJson('/rce/ingreso', { correo: fCorreo.value.trim(), pin: fPin.value }).then(function (r) {
+    postJson('/rce/ingreso', { correo: fCorreo.value.trim(), pin: fPin.value }, false, TOPE_MS).then(function (r) {
       ocupado(bEntrar, false);
-      if (r && r.ok) entro(r); else { fPin.value = ''; msg.textContent = (r && r.error) || 'No se pudo entrar.'; }
-    }, function (e) { ocupado(bEntrar, false); msg.textContent = e.message; });
+      if (r && r.ok) { entro(r); return; }
+      fPin.value = '';
+      if (!enCodigo()) msg.textContent = (r && r.error) || 'No se pudo entrar.';
+    }, function (e) { ocupado(bEntrar, false); fPin.value = ''; if (!enCodigo()) msg.textContent = e.message; });   // PC compartido: el PIN no se queda escrito
   }
   function definir() {
+    if (bDefinir.disabled) return;
     msg.textContent = '';
     if (fNuevo.value !== fNuevo2.value) { msg.textContent = 'Los dos PIN nuevos no coinciden.'; return; }
     ocupado(bDefinir, true);
-    var correo = fCorreo.value.trim(), nuevo = fNuevo.value;
-    postJson('/rce/pin', { correo: correo, pinTemporal: fTmp.value, pinNuevo: nuevo }).then(function (r) {
+    var correo = fCorreo.value.trim(), nuevo = fNuevo.value, guardado = false;
+    postJson('/rce/pin', { correo: correo, pinTemporal: fTmp.value, pinNuevo: nuevo }, false, TOPE_MS).then(function (r) {
       if (!r || !r.ok) { ocupado(bDefinir, false); msg.textContent = (r && r.error) || 'No se pudo definir el PIN.'; return; }
-      return postJson('/rce/ingreso', { correo: correo, pin: nuevo }).then(function (r2) {
+      guardado = true;
+      return postJson('/rce/ingreso', { correo: correo, pin: nuevo }, false, TOPE_MS).then(function (r2) {
         ocupado(bDefinir, false);
         if (r2 && r2.ok) entro(r2); else msg.textContent = (r2 && r2.error) || 'No se pudo entrar.';
       });
-    }).catch(function (e) { ocupado(bDefinir, false); msg.textContent = e.message; });
+    }).catch(function (e) {
+      ocupado(bDefinir, false);
+      fTmp.value = fNuevo.value = fNuevo2.value = '';
+      if (enCodigo()) return;
+      msg.textContent = guardado ? 'Tu PIN nuevo quedó guardado. Vuelve y entra con él.'
+        : e.message + ' Si el PIN temporal ya no sirve, puede que el nuevo se haya guardado: vuelve y prueba entrar con él.';
+    });
   }
   function salir() { return postJson('/rce/salir', {}).catch(function () {}); }
   function cambiarPersona() {
@@ -536,7 +753,7 @@
     bOtra.style.display = 'none'; fCorreo.value = ''; titulo.textContent = 'RCE KINE UCIA';
     sub.textContent = 'Entra con tu correo y tu PIN.'; fCorreo.focus();
   });
-  [fCorreo, fPin].forEach(function (f) { f.addEventListener('keydown', function (e) { if (e.key === 'Enter') entrar(); }); });
+  [fCorreo, fPin].forEach(function (f) { f.addEventListener('keydown', function (e) { if (e.key !== 'Enter') return; if (ovl.classList.contains('pidiendo')) olvido.pedir(); else entrar(); }); });
   fNuevo2.addEventListener('keydown', function (e) { if (e.key === 'Enter') definir(); });
   bCambiar.addEventListener('click', cambiarPersona);
 

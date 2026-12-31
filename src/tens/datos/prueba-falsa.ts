@@ -109,6 +109,7 @@ export function registroAjeno(id: string, recibidoEn: string): RegistroTens {
     clase: "DIURESIS",
     ml: 300,
     noMedida: null,
+    detalle: null,
     obs: null,
     autor: "tens2@ensayo.cl",
     corrige: null,

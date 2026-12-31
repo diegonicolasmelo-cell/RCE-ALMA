@@ -437,6 +437,22 @@ def obtener_cama(id_cama, *, ahora) -> dict:
         return err(f"obtenerCama: {type(e).__name__}", INTERNO)
 
 
+# Columnas de CAMAS_ESTADO que la pantalla no lee (revisado en v2/index.html de Diego, d15a990): el correo de quien
+# escribió (la pantalla muestra la firma) y la línea de tiempo en texto (ya va leída en TIMELINE). Las escrituras las
+# toman de la sesión y de la base, nunca del cliente, así que no viajan a la pantalla.
+SOLO_SERVIDOR = ("AUTOR_EMAIL", "TIMELINE_JSON")
+
+
+def para_pantalla(cama: dict) -> dict:
+    """La cama sin las columnas de SOLO_SERVIDOR, y cada hito de su TIMELINE sin AUTOR_EMAIL (la pantalla muestra AUTOR,
+    la firma). Copia: la lógica interna sigue viendo la fila completa."""
+    salida = {k: x for k, x in cama.items() if k not in SOLO_SERVIDOR}
+    if isinstance(salida.get("TIMELINE"), list):
+        salida["TIMELINE"] = [{k: x for k, x in h.items() if k != "AUTOR_EMAIL"} if isinstance(h, dict) else h
+                              for h in salida["TIMELINE"]]
+    return salida
+
+
 def obtener_todas_las_camas(*, ahora) -> dict:
     """obtenerTodasLasCamas: cada fila completa de CAMAS_ESTADO con sus días, la línea de tiempo, el VM de la cama, los
     equipos de apoyo y, si la cama tiene metas, el último control no anulado del celular (METAS_ULT)."""

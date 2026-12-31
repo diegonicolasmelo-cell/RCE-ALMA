@@ -46,7 +46,7 @@ const borrador = (p: Partial<BorradorTens> = {}): BorradorTens => ({
   tempC: null,
   clase: "DIURESIS",
   ml: 350,
-  noMedida: null,
+  noMedida: null, detalle: null,
   obs: null,
   corrige: null,
   anulado: false,

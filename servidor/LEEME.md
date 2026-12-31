@@ -56,7 +56,7 @@ Una tabla nueva de `tens` en una migración futura necesita la misma conversión
 | `RCE_ESPEJO` | `1` = cada escritura de una hoja del RCE deja su tarea para copiarla a la planilla (`manage.py rce_espejo`); apagado por defecto |
 | `RCE_ESPEJO_PLANILLA_ID`, `RCE_ESPEJO_CREDENCIAL` | la planilla que escribe el espejo y la ruta de su credencial de edición (600, fuera del código); distintas de las del lector |
 | `MOVIL_PRIMER_PIN` | `temporal` (por defecto: el primer PIN exige el PIN temporal de `manage.py movil_pin_temporal`) o `libre` (como hoy) |
-| `MOVIL_CODIGO_CORREO` | `1` = crear o recuperar la clave del celular con un código por correo; apagado por defecto; exige las cinco de abajo y, sin `MOVIL_SIN_LLAVE`, queda inactivo (ver «Código por correo») |
+| `MOVIL_CODIGO_CORREO` | `1` = crear o recuperar la clave (celular y `/rce/`) con un código por correo; apagado por defecto; exige las cinco de abajo y, sin `MOVIL_SIN_LLAVE`, queda inactivo (ver «Código por correo») |
 | `MOVIL_SMTP_HOST`, `MOVIL_SMTP_PUERTO`, `MOVIL_SMTP_USUARIO`, `MOVIL_SMTP_CLAVE`, `MOVIL_CORREO_REMITENTE` | la casilla que envía los códigos; puerto 465 = SSL, cualquier otro = STARTTLS |
 | `MOVIL_CODIGO_TOPE_ORIGEN_HORA`, `MOVIL_CODIGO_TOPE_CORREO_HORA`, `MOVIL_CODIGO_TOPE_CORREO_DIA`, `MOVIL_CODIGO_TOPE_TOTAL_DIA` | topes de los códigos; vacíos = 1000, 3, 6 y 1000 |
 | `MOVIL_CONTROLES_DESDE_INGRESO` | `1` = controles y eventos del celular con `pid`, solo desde el turno de ingreso (diferencia 45); apagado por defecto; exige el acuerdo de Manuel y Diego |
@@ -88,6 +88,23 @@ QR y confirma un código; recién ahí el dispositivo queda confirmado y la invi
 salida trae la semilla TOTP (QR y clave manual) o el enlace con el token, y no debe quedar en un chat, un PR ni un
 registro. El token de invitación va en la URL, así que puede quedar en el log de acceso de LiteSpeed mientras no se
 use: conviene usar el enlace pronto (vence a las 24 h y sirve una sola vez; usado o vencido responde 404).
+
+### Usuarios de Kaptus (`/coordinacion/usuarios`, 22-dic-2026)
+Lista la dotación (`MOVIL_USUARIOS`) y agrega a una persona, sin entrar al servidor (`coordinacion/usuarios.py`). En Diego no
+existe: allí se escribía la fila en la planilla. «Revisar» no guarda; «Crear usuario» vuelve a validar todo bajo el candado
+`movil`.
+- **Qué escribe:** correo, nombre, turno y rol en `MOVIL_USUARIOS`. Al kinesiólogo, además, su firma ACTIVA en
+  `KINESIOLOGOS`, que es lo que abre el RCE del PC; los demás roles entran solo por `/app/`. Todo va junto con la línea
+  `alta_usuario` de `MOVIL_AUDITORIA` (usuario = la cuenta de coordinación): las tres en una transacción.
+- **Firma:** las iniciales de siempre. Se rechaza si la usa alguien de `KINESIOLOGOS` (activo o no) o de la dotación, con
+  cualquier rol: `kaptus_lote.firma_de` busca por iniciales y un médico firmaría como un kinesiólogo. Se resuelve con el
+  segundo apellido. «Dr.», «Dra.», «Klgo.» y «Klga.» se quitan del nombre porque la cambiarían.
+- **Correo usado antes:** su clave, sesiones, pases, códigos y huellas se borran al crear. Están en la otra base y se confirman
+  primero: si después fallara la clínica no queda el usuario, ese acceso viejo ya no existe y se puede reintentar.
+- **Qué no hace:** no edita ni da de baja (segunda etapa), no marca `admin`, `museo` ni `tester`, no muestra ningún PIN y no crea
+  cuentas de coordinación, aunque el rol sea Coordinación.
+
+La página `/coordinacion/` es la «Lista antigua de TENS» (`tens.Persona`) y no da acceso a Kaptus.
 
 ## Respaldo diario (etapa 2, Tarea 7)
 
@@ -186,7 +203,7 @@ cd .. && npm run tens:paridad                 # Node (Logica.gs) contra Django; 
 ```
 `tens_ensayo` usa `kaptus/settings_ensayo.py` (manage.py lo elige solo para ese comando): nunca la base real ni
 `DATABASE_URL`; la llave «ensayo» y la pimienta de ensayo las pone el propio comando. Escenarios en
-`servidor/paridad/escenarios/*.json`. Resultado esperado: 5/5 IGUAL y 1 diferencia declarada.
+`servidor/paridad/escenarios/*.json`. Resultado esperado: 5/5 IGUAL y 6 diferencias declaradas.
 
 Personas de ensayo (como el servidor de Node): `tens1@ensayo.cl`, `tens2@ensayo.cl` y `tens3@ensayo.cl`
 («TENS Tres (ensayo)», turno T3), PIN 1234, ya activadas; seis camas `pid-01`…`pid-06`. Rutas de control:
@@ -769,8 +786,8 @@ de `paridad/movil/diferencias.json` citan estos números.
 40. Lo que escribe el celular se anota con su autor, la cama y el paciente: en AUDIT_LOG (KAPTUS_*; en Diego, «pulse»
    y KAPTUS sin paciente) y en MOVIL_AUDITORIA lo que entra a las hojas del celular (`registros_guardados`) y las
    correcciones del RCE que baja `leer` (`correcciones_rce`), que en Diego no dejan línea. El correo va tal cual si lo
-   respalda la sesión y como `declarado:<correo>` si solo lo dice el teléfono; si quien sube no es quien firma, se
-   nombran los dos. Es una línea por paciente y autor en cada lote, con tipos, conteos e ids, y a lo más 30 por lote.
+   respalda la sesión y como `declarado:<correo>` si solo lo dice el teléfono (lo que tiene forma de RUT no cuenta como
+   correo); si quien sube no es quien firma, se nombran los dos. Es una línea por paciente y autor en cada lote, con tipos, conteos e ids, y a lo más 30 por lote.
    `rce_perdido` ya no copia los registros enteros, solo lo que los ubica. Las columnas son las de Diego.
 41. El RUT es obligatorio mientras el paciente esté hospitalizado: ingresoRce en una cama libre sin RUT ni, en NN, un
     código de paciente o número de ficha (con algún número) responde RCE_FALTA_IDENTIFICACION, y leerHistorias dice en
@@ -819,6 +836,25 @@ de `paridad/movil/diferencias.json` citan estos números.
     una línea por día y por IP del uso (`pc_respaldo_uso`) y de los intentos con uno quitado o vencido (`pc_respaldo_rechazado`). No depende de
     KAPTUS_RUT_CELULAR. No sirve para nada más ni escribe datos clínicos. Sin el ajuste responden ACCION_DESCONOCIDA.
     Diego no lo tiene.
+47. El rol TENS (primera fila del correo en MOVIL_USUARIOS, rol que empieza con TENS; Manuel, 21-dic-2026) no sube nada
+    de kinesiología: el control por perfil lo trata como Supervisión (SOLO_LECTURA, también en ingresoRce, egresoRce y
+    altaEquipo). Una sesión TENS, o sin la sesión exigida un correo TENS declarado, solo usa login, cerrarSesion,
+    definirPin, pedirCodigo, definirConCodigo, las seis de la huella, entradaHuella, errorCelular, historias, dotacion
+    (solo su propia fila, con `parcial`) y tensSincronizar; todo lo demás, por POST o GET (`leer` incluida), responde SOLO_TENS y deja
+    `rechazo_rol_tens` en MOVIL_AUDITORIA. tensSincronizar (el servicio de `/tens/`) exige siempre la sesión, aunque
+    MOVIL_EXIGIR_SESION esté apagado (sin ella, SESION_INVALIDA; con la de otro rol, NO_ES_TENS), y el autor, el nombre
+    y la hora salen de la sesión, de MOVIL_USUARIOS y del servidor. A un TENS, historias le entrega solo cama y nombre
+    de cada paciente y del censo cama, ocupada, pid, ingreso, sexo y edad: sin historias, RUT, diagnóstico ni enlaces.
+    Sin MOVIL_EXIGIR_SESION un teléfono que no declara el correo del TENS no se reconoce como TENS: antes de dar de alta
+    TENS reales tiene que estar encendido. Diego no tiene el rol TENS (lo trata como kinesiólogo).
+48. Las lecturas del censo y de los equipos (historias, inventario) dejan en AUDIT_LOG (KAPTUS_HISTORIAS,
+    KAPTUS_INVENTARIO; en Diego, «pulse») a la persona: el correo de la sesión, `declarado:<correo>` si solo lo dice el
+    teléfono, o «pulse» si no hay nadie a quien nombrar (plan TENS en RCE Kaptus, tarea 7; vale también para
+    kinesiología). FIRMA KAPTUS y ENTIDAD PULSE siguen como en Diego. Quién vio un nombre queda además en el registro de
+    accesos.
+49. historias entrega además el `diagnostico` de cada paciente (hasta 160 caracteres; si lleva un RUT, no sale) solo
+    con la sesión vigente de alguien de Supervisión, para su hoja de pacientes (Manuel, 30-dic-2026). A los demás
+    perfiles, o con un correo solo declarado, no les llega, como en Diego.
 
 Diferencias que quedan con la versión final de RCE-KINE (7.32, 14-dic-2026), además de lo que ya difería: la evolución que
 corrige la hora de ingreso y deja afuera mediciones propias se rechaza (allá se guarda); una hora de ingreso vale hasta 10
@@ -901,7 +937,7 @@ Parecen defectos, pero se portaron igual (decisión 8 del plan). La lista larga,
 - `guardarHistoria`, `fichaEquipo`, `misCamas` y `ubicarEquipos` no frenan al médico.
 - La historia tiene tope de 1000 caracteres en el celular y de 20000 en el RCE.
 - El celular acepta camas 1 a 40; el RCE, 1 a `NUM_CAMAS` + 2.
-- `historias` descarta campos que el RCE manda: `diagnostico`, `ingreso`, `dias`, `turnoPlan`, `tqtTipo`, `metas`.
+- `historias` descarta campos que el RCE manda: `diagnostico` (salvo con sesión de Supervisión), `ingreso`, `dias`, `turnoPlan`, `tqtTipo`, `metas`.
 - El reenvío de un `EGRESO` vuelve a procesarse y se rechaza con `PACIENTE_YA_NO_ESTA` (no se guarda como evento).
 - `TRASLADO` sin `pid`: la cama se mueve, pero el evento queda en la cama de origen y se rechaza `CAMA_VACIA`.
 - `avisosEquipos` no llega al teléfono; dos VM a una cama rechazan el lote de equipos en silencio.
@@ -1189,8 +1225,8 @@ todas las acciones que escriben y exige el PATIENT_ID de cada fila que tocaron) 
   LIMPIAR_CAMA dice el paciente, y LIMPIAR_CAMA_ARCHIVA quién la hizo, sin el nombre; las correcciones de Coordinación,
   metas, identificación, historia, dispositivos, filtros y laboratorio pegado dicen cama y paciente.
 - **Límites:** sin MOVIL_EXIGIR_SESION ni MOVIL_SIN_LLAVE el autor es lo que declara el teléfono. Las líneas anteriores no
-  se completan. Las lecturas (KAPTUS_HISTORIAS, KAPTUS_INVENTARIO) siguen como «pulse»: quién vio un nombre está en el
-  registro de accesos.
+  se completan. Las lecturas (KAPTUS_HISTORIAS, KAPTUS_INVENTARIO) dicen la persona como las escrituras, y «pulse» si no
+  viene nadie (diferencia 48); quién vio un nombre está además en el registro de accesos.
 
 ### Diferencias deliberadas con `api.gs` (bloque 2a)
 
@@ -1214,7 +1250,7 @@ todas las acciones que escriben y exige el PATIENT_ID de cada fila que tocaron) 
 - Dos AGREGAR_FASE iguales al mismo tiempo pueden duplicar la fase (sin candado); dos arranques a la vez con una
   versión nueva pueden duplicar el aviso del buzón.
 
-### Familia 2b: Coordinación (12 acciones)
+### Familia 2b: Coordinación (12 acciones, más las 7 de 0b22283 y las 2 de entrar confirmando en el teléfono)
 
 `rce/api/acciones/coordinacion.py` (registro) y `rce/logica/coordinacion.py` (porte de svc_coordinacion.gs,
 `coordCorregirEventoKaptus` de svc_kaptus.gs y `coordPinRestablecer` de svc_pulse.gs). Como en Diego, ninguna pasa
@@ -1246,6 +1282,37 @@ Decisiones tomadas sin preguntar (2b):
 7. Candado: COORD_CORREGIR y COORD_CORREGIR_EVENTO corren bajo el candado de escritura del RCE (`conLock` de
    Diego; ocupado → LOCK_TIMEOUT); el PIN, en la transacción de `emitir_pin_temporal`; el contador de fallos, con
    `select_for_update` y `F()`. Las demás, sin candado, como en Diego.
+8. **Entrar confirmando en el teléfono (decisión de Manuel, 17-dic-2026; SOLO con huella o Face ID desde el 18-dic,
+   tras la revisión independiente; en Diego no existe).** Dos acciones nuevas, COORD_SOLICITAR y COORD_SOLICITUD
+   (`rce/logica/coordinacion_telefono.py`; LECTURAS como COORD_ENTRAR), y cuatro del celular, coordPendiente,
+   coordOpcionesHuella, coordAprobar y coordRechazar (`movil/coord_telefono.py`; MOVIL_LECTURAS). En la pestaña 🔐,
+   «📱 Confirmar en mi teléfono» (punto 9 del adaptador) pide entrar sin usuario ni clave.
+   - **Sin MOVIL_HUELLA** COORD_SOLICITAR responde de inmediato «Confirmar en el teléfono no está disponible: entra con tu
+     clave y el código…», sin mirar ninguna cuenta ni crear nada (es un ajuste de la instalación: no dice nada de la persona).
+   - **Con MOVIL_HUELLA** la respuesta es siempre la misma (un secreto, un número de dos cifras y 120 s; de
+     `coordinacion.SolicitudTelefono` queda solo la huella sha256 del secreto), califique o no la persona. Califica la
+     cuenta de Coordinación cuyo correo es el de la sesión de la pantalla con las condiciones de COORD_ENTRAR: activa,
+     `tens.administrar`, firma en KINESIOLOGOS y un TOTP confirmado (una invitación a medias no entra; revisión I1). Lo que
+     no califica queda sin cuenta, el teléfono no lo ve y vence a los 120 s. Si califica pero la persona no tiene
+     ninguna llave viva, el teléfono dice que entre en el PC con clave + código (`aviso: SIN_HUELLA`). Así la pantalla no
+     revela si la cuenta existe ni si tiene huella.
+   - **Aprobar es SOLO con huella (revisión B1):** decide el servidor, nunca lo que declara el teléfono. Se exige siempre
+     una firma WebAuthn válida de una llave viva de la MISMA persona (`huella._vigentes`; la llave se busca por el id que
+     viene dentro de la firma) sobre un desafío de tipo «coord» atado a esa solicitud (5 min, un uso, su flujo guardado en
+     la fila). No hay camino por PIN: una sesión del celular abierta con correo + PIN y sin llave no aprueba.
+   - Un número equivocado (se mira antes de la firma) o «No fui yo» dejan la solicitud rechazada y suman un fallo al
+     mismo contador de COORD_ENTRAR (persona + cuenta, 3 → 15 min, y el tope de la cuenta); con esa espera, pedir
+     responde «Demasiados intentos». Además, a lo más 5 solicitudes por persona cada 15 minutos, se respondan o venzan
+     (revisión I2: que no se gane por cansancio).
+   - La sesión de Coordinación (la misma de COORD_ENTRAR, de esa persona) se abre cuando la pantalla consulta la
+     aprobada, una sola vez (si entretanto la cuenta dejó de calificar, «vencida»), y se audita COORD_ENTRADA «entró al
+     modo coordinación confirmando en el teléfono (huella)». Una solicitud nueva anula la anterior; a otra persona
+     COORD_SOLICITUD le responde «vencida» y otro teléfono no la ve. La pantalla consulta cada 2 s y no consulta con la
+     pestaña oculta.
+   - Pendiente (revisión I3): con RCE_API_TOKEN_CUERPO encendido (apagado por defecto) la sesión del celular vale en el
+     cuerpo de /rce/api y un mismo teléfono podría pedir y aprobar; la huella sigue siendo obligatoria.
+   La entrada con clave y código queda igual, como respaldo. Pruebas: `rce/api/pruebas/test_coordinacion_telefono.py`
+   (incluye el ataque de la revisión y la huella apagada) y `e2e/rce-coord-telefono.cjs` (con la copia de Diego).
 
 Comportamientos de Diego portados tal cual (2b, para que él decida):
 
@@ -2185,7 +2252,8 @@ cambia HUELLA a la versión nueva y se vuelve a traer.
   quien dejó el equipo.
 - Primer PIN o PIN olvidado: con el PIN temporal que emite coordinación (COORD_PIN_RESTABLECER o
   `manage.py movil_pin_temporal`) en `POST /rce/pin`. En la pantalla ese temporal se exige siempre, sea cual sea
-  MOVIL_PRIMER_PIN; así se cierra para la pantalla el hueco de la decisión 2 del plan.
+  MOVIL_PRIMER_PIN; así se cierra para la pantalla el hueco de la decisión 2 del plan. Con `MOVIL_CODIGO_CORREO` está además
+  «Olvidé mi contraseña» (ver «Código por correo»).
 - Las POST llevan CSRF (`X-CSRFToken` con el valor que trae la página); `/rce/api` lo exige cuando llega la cookie.
 
 **Cabeceras de la página:**
@@ -2590,6 +2658,15 @@ reemplaza al PIN temporal para crear o recuperar la clave. El PIN temporal sigue
   nuevos. Con otra respuesta, o sin respuesta en 3 s, queda el formulario del PIN. El celular recuerda 30 minutos el correo
   y el paso (nunca el código), porque al ir a mirar el correo el teléfono puede cerrar la app; lo borra al entrar por cualquier
   medio y al vencer. El PC no recuerda nada.
+- **En la pantalla del RCE** (`/rce/`, «Olvidé mi contraseña»; Manuel, 20-dic-2026): `POST /rce/codigo {correo}` y
+  `POST /rce/clave {correo, codigo, pinNuevo}` (`rce/pantalla/vistas.py`) llaman a las mismas dos acciones, con la misma tabla y
+  los mismos contadores: pedir desde el PC gasta el mismo cupo que desde el celular. Llevan CSRF y el tope de peticiones por
+  origen de `/rce/`. `clave` no abre sesión: la pantalla entra después por `/rce/ingreso`, que exige firma ACTIVA.
+  - Apagado, la página no trae `codigoCorreo` en su configuración, la opción no se crea y las dos rutas responden
+    `NO_DISPONIBLE` sin tocar la base (una página abierta desde antes lo explica y manda a pedir el PIN temporal).
+  - El PC es de todos: el correo y la hora del pedido viven solo en la página. A los 30 minutos, al reabrirse el ingreso o al
+    entrar se borra lo escrito. Igual que en la app, guardar cierra **todas** las sesiones de esa persona, también la del celular.
+  - Pruebas: `rce/pantalla/pruebas/test_pantalla.py` (`test_codigo_*`) y `e2e/rce-codigo.cjs` (Chromium, casilla simulada).
 - `manage.py movil_correos_revisar` cuenta los correos de la dotación a los que no les llegaría (solo conteos; `--filas`, además
   los números de fila).
 
@@ -3133,7 +3210,7 @@ adaptador y van por `textContent`; no llevan datos.
    lo manda; GUARDAR_EVOLUCION de un ingreso no lo lleva). Exigirlo desde la pantalla queda para decidir.
 
 ## Diferencias deliberadas con Logica.gs
-1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`).
+1. **Paciente desconocido:** un registro bien formado cuyo `pid` no está en el censo se acepta con `revisar = true` (Logica.gs lo rechaza con `PACIENTE`). **De quién es un control (R5, Tarea 6 del plan TENS en RCE):** `revisar` lo decide `sincronizar.a_revisar` con las estadías por cama (`censo.ocupante`): si a esa hora la cama era de ese `pid`, queda con él; si era de otro, a revisar (pantalla vieja); si estaba vacía, el `pid` ocupa cama en la unidad y tiene una estadía en **esa** cama que empieza después de la hora y a lo más `sincronizar.VENTANA_TRASLADO` (30 min) después, y la hora no es anterior a su ingreso, queda con él (un traslado anotado en la cama nueva antes de que el censo lo viera, con la cama donde se anotó); una cama que nunca fue suya o la cama vieja después de que salió de ella quedan a revisar (revisión de la Etapa 2, I1); si no, a revisar. **Corregir o anular** (`correccion_de_lo_suyo`, revisión de la Etapa 3): si el original ya estaba confirmado como de ese mismo `pid`, el reemplazo queda con él cuando a la hora que trae el paciente estaba en la unidad, en cualquiera de sus camas. Un egresado anotado después de la última vez que el censo lo vio queda a revisar. La hora es la del teléfono solo si no pasa de `minutosReloj` hacia el futuro ni de `horasAtras` hacia atrás; si no, a revisar. **Frescura (revisión I2):** un control con hora posterior al último refresco exitoso del censo (`CENSO_EN`) más `sincronizar.MARGEN_CENSO` (5 min) queda a revisar: con el cron caído o el censo rechazado nadie respalda quién estaba en la cama. Cuando aparece por primera vez un `pid` cuyo ingreso es anterior a la salida del ocupante previo de esa cama, la estadía del anterior se cierra en ese ingreso (si es posterior a su inicio) y la nueva empieza en el ingreso: el hueco entre el ingreso en el RCE y el refresco que lo vio es del nuevo, como dice el RCE (antes se corría el inicio del nuevo y el hueco quedaba del anterior). Si el ingreso es anterior incluso al inicio del anterior, la nueva empieza cuando el anterior sale. **Censo (revisiones I3 y M3):** con `origenCenso=RCE`, una cama ocupada sin ingreso legible no rechaza el censo: el paciente conserva el ingreso que ya tenía la copia o, si es nuevo, toma `ahora` y queda `censo_ingreso_faltante` con la cama (sin pid ni nombre). `refrescar` rechaza también dos pids en la misma cama (`FORMATO_CENSO`), con cualquier origen. El aviso `censo_rechazado` dice la cama cuando se puede leer (si no, la fila). La foto de CAMAS_ESTADO se lee ya dentro del candado de TENS (revisión M2). Un registro a revisar no suma ni se dibuja en la curva (servidor y teléfono), aunque sigue en la lista; se descarta después de la vigencia, así que una corrección o anulación a revisar igual reemplaza a su original.
 2. **Dos horas por registro:** `recibido_en` (primera recepción, viaja en `recibidoEn`) y `cursor_en` (cuándo lo guardó este servidor; ordena la bajada y sale en `hasta`). En esta etapa valen lo mismo.
 3. **PIN:** se guarda con `make_password(pin + PIMIENTA)` de Django, no con sha256 y sal.
 4. **Archivo:** el registro lleva `archivado_en` en vez de una hoja aparte; un archivado no cuenta en vigencia, sumas ni novedades, y reenviar su `id` responde «aceptado» sin duplicar.
@@ -3142,6 +3219,8 @@ adaptador y van por `textContent`; no llevan datos.
 7. **Salud ampliada** (etapa 2, Tarea 6): `GET /salud` responde `{ok, base, version, censoEn, respaldoEn, respaldo, servidorEn}` y `503` si la base no contesta. No es parte del contrato de la app; lo usa el vigía (Tarea 8). Nunca trae pacientes, conteos ni nombres.
 8. **Roles en el servidor** (etapa 2, Tarea 4): `Persona.rol` solo admite `TENS` o `COORDINACION`; ambos anotan desde el teléfono, como hoy. Administrar se hace **solo** en `/coordinacion/`, con una cuenta de Django que tenga el permiso `tens.administrar` y el segundo factor verificado. El menú de la planilla no existe para este servidor.
 9. **Semilla TOTP en claro en la base** (etapa 2, Tarea 4; **aceptada por Manuel el 9-dic-2026**): la clave del segundo factor de cada cuenta de coordinación queda en claro en `otp_totp_totpdevice.key`, como la diseña django-otp (la necesita para verificar el código). Se acepta porque la base vive solo en el servidor, con el `.env` en permisos 600, y el respaldo sale cifrado con `age` (Tarea 7). No hay otra copia: el QR y la clave manual se muestran una sola vez (terminal del comando o página de invitación, con `no-store`).
+10. **Otra pérdida con detalle (R6, Tarea 8 del plan TENS en RCE; `tens/logica/registro.py`, migración 0008):** una pérdida `OTRA` que no es anulación exige `detalle` (qué fue) y `ml`; sin uno de los dos, o si además trae `noMedida`, `FORMATO` (Logica.gs la acepta sin detalle y con `noMedida`). Por eso una pantalla de `/app/tens/` anterior a la Etapa 3, que no pide el detalle, no puede anotar «Otra» contra este servidor: primero se instala el servidor y enseguida la pantalla; las demás clases (`DIURESIS`, `VOMITO`, `DEPOSICION`, `DRENAJE`, `SNG`) siguen igual. `detalle` se recorta a 40 unidades UTF-16; vacío o de puros espacios cuenta como ausente; con otra clase o en una temperatura, `FORMATO`; si parece un RUT (`pertenencias.parece_rut`, mirado en el texto completo y en el recortado), `FORMATO`. Anular una `OTRA` antigua sin detalle ni `ml` se acepta. El detalle baja a los teléfonos en cada registro (`null` si falta) y no se escribe en la bitácora. El comparador de paridad toma `detalle: null` como clave ausente; un detalle con valor sí sale como diferencia.
+11. **Entrada antigua cerrada con el censo real (P02 del PRD TENS en RCE; `tens/servicio/procesar.py`):** con `origenCenso=RCE`, `/` y `/exec` responden `LLAVE` a todos, aunque la llave y la sesión sean buenas: ahí bastaba una llave común para ver camas reales. Los TENS entran por `/app/` (`/movil/exec`, `tensSincronizar`). Con el censo de ensayo sigue igual, para la paridad y las pruebas.
 
 Además, todo cuerpo que no sea un objeto JSON (texto que no es JSON, JSON escalar, arreglo, `null`, vacío, anidado sin fin o de más de 5 000 000 de unidades UTF-16) responde `200 {ok:false, error:"FORMATO"}`. Lo que hacen los otros dos, caso por caso (leído en `Codigo.gs` `doPost` y `scripts/tens-servidor-ensayo.cjs`):
 
@@ -3163,8 +3242,8 @@ Además, todo cuerpo que no sea un objeto JSON (texto que no es JSON, JSON escal
 - Tarea 2 (ronda 2): un `tempC` que tras `Math.round(x*10)/10` sería Infinity (p. ej. 1e308) Logica.gs lo guardaría como Infinity (JSON lo vuelve null); el servidor lo **rechaza** (`normalizar` -> None). Un entero que `float()` no puede convertir o que da Infinity no cuenta como número (como en JS).
 - Tarea 3: `CensoEnsayo` lleva `edad` (como la fuente ficticia `CENSO_ENSAYO` de Logica.gs); `Paciente` no (solo `rango_edad`). Un texto vacío de registro/paciente sale `null` en el JSON, como una celda vacía de la hoja. `config.leer` interpreta los números como `Number()` de JS (decimal, exponente, `0x`/`0o`/`0b`; rechaza `nan`, `inf`, `1_000`) y `escritura` falsa con `false|no|0` sin importar mayúsculas. `poner_prop` guarda `str(valor)` (Python da `True`, JS `true`: hoy solo se guardan textos).
 - Tarea 4: los casos del bloque «entrar y activar» que en `logica.test.ts` comprueban la sesión con `sincronizar` aquí usan `acceso.sesion_vigente` (lo primero que hace `tensSincronizar`); la Tarea 6 suma `sincronizar` al despacho de la fixture `pedir`. Diferencias de borde, sin cambio de contrato: un `pin` con un sustituto UTF-16 suelto cuenta como PIN errado (JS lo hashearía con U+FFFD); un correo con NUL o sustituto suelto no encuentra a nadie (→ `PIN`/`CODIGO`); `equipo` se corta a 60 unidades UTF-16 sin dejar medio par y sin NUL. `codigo_activacion` también corre bajo el candado (Codigo.gs no lo toma para el código; sí para desbloquear/desactivar). El hash del PIN (lento a propósito) se calcula fuera del candado y se vuelve a comprobar dentro solo si el hash guardado cambió entre medio. `reloj.fijar` ignora un texto que no es fecha con zona y devuelve `False`, como `POST /_ensayo/reloj` del servidor de ensayo.
-- Tarea 5: `refrescar` rechaza todo (`FORMATO_CENSO`, auditando `censo_rechazado` con el número de fila) si el origen no es lista, trae una fila mala o repite un `pid`; no toca la copia ni `CENSO_EN`. Un paciente que reaparece vuelve a `ocupando` con `visto_en` nuevo. `archivar` (diferencia 4) marca `archivado_en` solo en registros aún no archivados, con la condición `visto_en < ahora − 7 días` (como `Date.parse(vistoEn) < limite`); `visibles` usa `visto_en >= ahora − 7 días`. Ambos usan el candado de `acceso` (`acceso.bajo_candado`, que traduce base ocupada en `OCUPADO_REINTENTAR`). La auditoría `censo_rechazado` también se escribe bajo el candado (revisión final; como Codigo.gs, que envuelve todo `tensRefrescarCenso` en `tensConCandado`): con la base ocupada el rechazo responde `OCUPADO_REINTENTAR` en vez de caer. La fixture `censo_de_seis` ahora llama a `censo.refrescar` en vez de crear `Paciente` a mano.
-- Tarea 6: `sincronizar` sigue a `tensSincronizar` con las diferencias 1, 2, 4 y 5. Diferencias de borde, sin cambio de contrato: (a) un `cama` con valor absoluto ≥ 2**63 o un `ml` mayor que 2**31 − 1 (tope fijo del contrato, `sincronizar.MAX_ML`, el mismo en SQLite y PostgreSQL; revisión final), que Logica.gs aceptaría, se rechazan con `FORMATO`; lo mismo un `id`, `pid`, `corrige`, `noMedida`, `obs` o `motivo` con NUL o un sustituto UTF-16 suelto. (b) `desde` se compara como fecha (`leer_iso`), no como texto; un `desde` que no es texto con zona se trata como vacío, y uno válido sin novedades vuelve tal cual en `hasta`. (c) El orden de novedades `(cursor_en, id)` usa el orden binario de la base para `id` (JS compara unidades UTF-16: difiere solo entre caracteres fuera del plano básico y U+E000–U+FFFF). (d) `rechazados[].id` imita `String(b.id).slice(0, 64)` (null → "null", true → "true", objeto → "[object Object]") sin dejar medio par sustituto. (e) Corregir un registro archivado responde `CORRIGE`, como en Logica.gs (allí el archivado ya no está en REGISTROS). (f) Todo `sincronizar` (también la lectura) corre bajo el candado; en SQLite las transacciones son `IMMEDIATE` (`OPTIONS.transaction_mode`, `timeout` 10 s), porque SQLite ignora `select_for_update` y en modo diferido el candado no serializa (comprobado con dos hilos sobre una base en archivo: sin IMMEDIATE se intercalan). `acceso._bajo_candado` pasó a `acceso.bajo_candado`, `_ms` a `a_ms` y (revisión final) `acceso._cabe_en_la_base` a `formato.cabe_en_la_base`. (g) La auditoría de `corregir`/`anular` usa `en = ahora` (como `recibido` en Logica.gs), no el cursor. (h) Con sincronizar conectado al despacho, el cuerpo de `test_acceso.py` con `accion: "sincronizar"` y `sesion` no texto responde `SESION`, como Logica.gs.
+- Tarea 5: `refrescar` rechaza todo (`FORMATO_CENSO`, auditando `censo_rechazado` con la cama, o el número de fila si la cama no se lee) si el origen no es lista, trae una fila mala o repite un `pid` o una cama; no toca la copia ni `CENSO_EN`. Un paciente que reaparece vuelve a `ocupando` con `visto_en` nuevo. `archivar` (diferencia 4) marca `archivado_en` solo en registros aún no archivados, con la condición `visto_en < ahora − 7 días` (como `Date.parse(vistoEn) < limite`); `visibles` usa `visto_en >= ahora − 7 días`. Ambos usan el candado de `acceso` (`acceso.bajo_candado`, que traduce base ocupada en `OCUPADO_REINTENTAR`). La auditoría `censo_rechazado` también se escribe bajo el candado (revisión final; como Codigo.gs, que envuelve todo `tensRefrescarCenso` en `tensConCandado`): con la base ocupada el rechazo responde `OCUPADO_REINTENTAR` en vez de caer. La fixture `censo_de_seis` ahora llama a `censo.refrescar` en vez de crear `Paciente` a mano.
+- Tarea 6: `sincronizar` sigue a `tensSincronizar` con las diferencias 1, 2, 4 y 5. Diferencias de borde, sin cambio de contrato: (a) un `cama` con valor absoluto ≥ 2**63 o un `ml` mayor que 2**31 − 1 (tope fijo del contrato, `sincronizar.MAX_ML`, el mismo en SQLite y PostgreSQL; revisión final), que Logica.gs aceptaría, se rechazan con `FORMATO`; lo mismo un `id`, `pid`, `corrige`, `detalle`, `noMedida`, `obs` o `motivo` con NUL o un sustituto UTF-16 suelto. (b) `desde` se compara como fecha (`leer_iso`), no como texto; un `desde` que no es texto con zona se trata como vacío, y uno válido sin novedades vuelve tal cual en `hasta`. (c) El orden de novedades `(cursor_en, id)` usa el orden binario de la base para `id` (JS compara unidades UTF-16: difiere solo entre caracteres fuera del plano básico y U+E000–U+FFFF). (d) `rechazados[].id` imita `String(b.id).slice(0, 64)` (null → "null", true → "true", objeto → "[object Object]") sin dejar medio par sustituto. (e) Corregir un registro archivado responde `CORRIGE`, como en Logica.gs (allí el archivado ya no está en REGISTROS). (f) Todo `sincronizar` (también la lectura) corre bajo el candado; en SQLite las transacciones son `IMMEDIATE` (`OPTIONS.transaction_mode`, `timeout` 10 s), porque SQLite ignora `select_for_update` y en modo diferido el candado no serializa (comprobado con dos hilos sobre una base en archivo: sin IMMEDIATE se intercalan). `acceso._bajo_candado` pasó a `acceso.bajo_candado`, `_ms` a `a_ms` y (revisión final) `acceso._cabe_en_la_base` a `formato.cabe_en_la_base`. (g) La auditoría de `corregir`/`anular` usa `en = ahora` (como `recibido` en Logica.gs), no el cursor. (h) Con sincronizar conectado al despacho, el cuerpo de `test_acceso.py` con `accion: "sincronizar"` y `sesion` no texto responde `SESION`, como Logica.gs.
 - Tarea 7: `procesar(cuerpo, ahora)` (`tens/servicio/procesar.py`) porta `tensProcesar` y reemplaza el despacho de la fixture `pedir`; un cuerpo que no es dict allí da `LLAVE`, y el `FORMATO` lo decide la vista. **Diferencia con `doPost`/servidor de ensayo:** un cuerpo que es JSON pero no un objeto (arreglo, `null`, texto suelto), vacío, anidado sin fin o de más de 5 000 000 de unidades UTF-16 responde `FORMATO` (Foco 3 del plan); `doPost` y `scripts/tens-servidor-ensayo.cjs` no coinciden entre sí ni con Django: ver la tabla por caso en «Diferencias deliberadas» arriba. La app nunca manda esos cuerpos (siempre un objeto con `llave`), así que no cambia nada para ella. La llave se revisa dentro de `procesar` (bajo el mismo despacho, no antes de tomar el candado: `llave_valida` no toca la base). `DATA_UPLOAD_MAX_MEMORY_SIZE = 20_000_000` en settings (el tope de 2,5 MB de Django habría respondido 400 antes de llegar a la vista). Un método distinto de POST/OPTIONS responde 405 (Apps Script solo atiende `doGet`/`doPost`). Sin `Origin` permitido no se envía `Access-Control-Allow-Origin`; el comodín `["*"]` devuelve `*`. Comandos: `tens_codigo` imprime solo el código; los que fallan lanzan `CommandError` con mensaje fijo, sin el correo.
 - Tarea 8: (a) **Defecto hallado por la paridad y corregido:** con dos pacientes en la misma cama (una cama que se libera y se vuelve a ocupar) `visibles` no ordenaba como Logica.gs, que hace un sort estable sobre la hoja CENSO (primero las filas del último origen en su orden, después los que ya no aparecen en su orden anterior). `Paciente` lleva ahora `orden` (migración 0003) y `visibles` ordena por `(cama, orden)`; prueba `test_misma_cama_ordena_como_la_hoja_censo`. (b) Rutas `/_ensayo/*`: el servidor de Node guarda el origen tal cual aunque traiga filas malas; aquí `CensoEnsayo` tiene tipos, así que un origen con forma inesperada responde igual (`FORMATO_CENSO`) pero **no** reemplaza el origen, y una fila con `rangoEdad` sin `edad` se guarda sin edad. (c) `POST /_ensayo/reloj` exige hora con zona (como `reloj.fijar`); Node acepta lo que `Date.parse` lea. (d) `GET /_ensayo/registros` ordena por `(cursor_en, id)`; Node, por orden de llegada (difiere solo dentro de un mismo lote con ids desordenados). (e) El refresco de un minuto ocurre al atender `POST /` o `/exec` si pasaron más de 60 s reales desde el último (Node usa `setInterval`). (f) `KAPTUS_ENSAYO` vale `False` por defecto (también con `DEBUG=true`): las rutas `/_ensayo/*` y los orígenes `"*"` por defecto existen solo con `KAPTUS_ENSAYO=1` (revisión, ronda 1); en pruebas la fixture `ensayo` lo enciende. (g) El comparador compara con las claves en orden alfabético (el orden de claves del JSON no es parte del contrato) y fija el mismo reloj en ambos antes de cada paso (base del escenario + 1 s por paso). Los escenarios no incluyen cuerpos rotos (Django siempre `FORMATO`; Node y `doPost` según el caso, ver la tabla de «Diferencias deliberadas») ni los casos borde de arriba.
 - **Pertenencias** (R27–R35; `tens/logica/pertenencias.py`, `tens/servicio/pertenencias.py`, modelo `Pertenencia`, migración 0006). `sincronizar` las recibe solo si el cuerpo trae `pertenencias` como lista (aunque vacía), después de los registros, bajo el mismo candado y en la misma transacción (si la base está ocupada no queda ni el registro ni la pertenencia: `OCUPADO_REINTENTAR`); `SOLO_LECTURA` también si llegan pertenencias con la escritura apagada. Rechazos y su orden, idempotencia por `id`, límites (texto 2000 y recibe 40 en unidades UTF-16, 60 líneas), `autor` (nombre de la persona o su correo), auditoría `pertenencias_version`/`pertenencias_entrega` con detalle `"<pid> v<n>"` y `quien` = correo, como `tensPertenenciasRecibir`. **Privacidad:** el texto libre (lista, `recibe`, `a` de cada ítem) se rechaza con `RUT` exactamente con la regla de `tensPareceRut`, ni más ni menos (no se buscan nombres ni otros datos); la respuesta a los teléfonos (`filas`) nunca lleva `correo`, que sí se guarda (normalizado) en la tabla. Las regex son las de Logica.gs con `\d` = `[0-9]` y `\s` = el conjunto de ECMAScript (`formato._ESPACIOS_JS`; el `\s` de Python incluye U+001C–U+001F y U+0085 y no U+FEFF), comprobadas contra salidas de Logica.gs sacadas con Node (`REFERENCIA_LOGICA_GS` en `test_pertenencias.py`). Diferencias de borde, sin cambio de contrato: (a) `escritoEn` se lee con `leer_iso` (ISO con `Z` o desfase, como la diferencia 5): lo que `Date.parse` aceptaría en otra forma (solo fecha, sin zona, texto tipo RFC 2822, año de 6 cifras o 0000) es `FORMATO`; las cifras bajo el milisegundo se truncan como en V8 y se guarda `toISOString()` (UTC con ms). (b) Un texto, `recibe` o `a` con NUL o un sustituto UTF-16 suelto, que Logica.gs guardaría, es `FORMATO`; se revisa al final, así que solo cambia filas que Logica.gs habría aceptado. El `id` sigue la regla de los registros (diferencia de borde (a) y (d) de la Tarea 6). (c) `autor` se corta a 60 unidades UTF-16 sin dejar medio par. (d) En Logica.gs `ids` y `porPid` son objetos JS: un `id` que coincide con una propiedad de `Object.prototype` (`constructor`, `toString`, `__proto__`…) respondería «aceptado» sin guardarse; aquí son un `set`/`dict` y esa fila se procesa como cualquier otra (la app genera ids que nunca chocan con esos nombres). (e) `filas` se ordena por `pid` con el `<` de JS (unidades UTF-16, no puntos de código) y luego por `version`. (f) La tabla agrega `orden` (posición en la hoja, asignada bajo el candado; ordena `servicio.pertenencias.todas()`, que da las 15 columnas de la hoja con correo para `GET /_ensayo/pertenencias`) y la restricción única `(pid, version)`, que bajo el candado nunca se viola. `previo` vacío se guarda `NULL` (la hoja, celda vacía); sale `null` igual. (g) Solo se leen de la base las filas de los `pid` que vienen en el lote y están en el censo (Logica.gs lee la hoja entera: el resultado es el mismo). (h) Fecha imposible en `escritoEn`: V8 (`Date.parse`, Node 24) acepta `"2026-02-30T10:00:00.000Z"` y la corre al `2026-03-02T10:00:00.000Z` (el 31 de febrero al 3 de marzo, el 31 de abril al 1 de mayo; el día 32 sí es `NaN`), así que Logica.gs la guardaría corrida; aquí `leer_iso` no la lee y es `FORMATO` (prueba en `test_forma_mala_formato`). La app manda `toISOString()` de un `Date` real, que nunca da una fecha así. No está en el escenario de paridad (sería una diferencia declarada más, sin valor para el contrato). **Archivo, limpieza y respaldo:** como Logica.gs, `archivar` y la limpieza no tocan `Pertenencia` (nada se archiva ni se borra; las de pacientes que ya no se ven quedan en la tabla y no salen en `filas`). El respaldo vuelca la base entera y su huella recorre todos los modelos de `tens`, así que `tens_pertenencia` entra sola (con conteo y sha256 de sus pk, que son ids de teléfono, no datos del paciente); `test_respaldo.TABLAS` la suma. En MariaDB la 0006 convierte `tens_pertenencia` a `utf8mb4_nopad_bin` (como la 0005 con `tens_intento`); las pruebas `solo_mariadb` de pertenencias corren en CI.

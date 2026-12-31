@@ -1,13 +1,16 @@
 import json
 from datetime import datetime, timezone
+from importlib import import_module
 
 import pytest
+from django.apps import apps
 from django.db import IntegrityError, transaction
 
 from tens.formato import paciente_a_json, registro_a_json
 from tens.models import Ajuste, Auditoria, Candado, CensoEnsayo, Paciente, Persona, Registro, Sesion
 
-CLAVES_REGISTRO = ["id", "pid", "cama", "tipo", "horaControl", "tempC", "clase", "ml", "noMedida", "obs",
+CLAVES_REGISTRO = ["id", "pid", "cama", "tipo", "horaControl", "tempC", "clase", "ml", "detalle",
+                   "noMedida", "obs",
                    "autor", "corrige", "anulado", "motivo", "recibidoEn", "revisar"]
 CLAVES_PACIENTE = ["pid", "cama", "ingreso", "sexo", "rangoEdad", "ocupando", "vistoEn"]
 H = datetime(2026, 12, 10, 12, 0, 0, 123000, tzinfo=timezone.utc)
@@ -74,6 +77,11 @@ def test_paciente_sin_datos_identificables():
 
 @pytest.mark.django_db
 def test_candado_existe_tras_migrar():
+    # Se corre la migración aquí: las pruebas con transaction=True vacían las tablas y, en paralelo, pueden ir antes.
+    Candado.objects.all().delete()
+    for _ in range(2):   # repetirla no duplica
+        for operacion in import_module("tens.migrations.0002_candado").Migration.operations:
+            operacion.code(apps, None)
     assert Candado.objects.filter(pk=1).count() == 1
     assert Candado.objects.select_for_update().get(pk=1).id == 1
 

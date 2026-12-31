@@ -44,6 +44,15 @@ class AltaFormulario(forms.Form):
     rol = forms.ChoiceField(label="Rol", choices=[(r, r) for r in ROLES])
 
 
+class UsuarioFormulario(forms.Form):
+    """Usuario de Kaptus. Los cuatro como texto: las reglas y sus mensajes salen de `coordinacion.usuarios`. No hay más
+    campos: lo que llegue de sobra (admin, museo, tester) no se lee."""
+    correo = forms.CharField(max_length=254, required=False)
+    nombre = forms.CharField(max_length=200, required=False)
+    rol = forms.CharField(max_length=40, required=False)
+    turno = forms.CharField(max_length=40, required=False)
+
+
 class EdicionFormulario(forms.Form):
     nombre = forms.CharField(label="Nombre", max_length=120)
     turno = forms.ChoiceField(label="Turno", choices=[(t, t) for t in TURNOS])

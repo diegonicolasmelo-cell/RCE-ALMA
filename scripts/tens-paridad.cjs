@@ -19,6 +19,8 @@
  *    cuerpo posterior lo sustituye.
  *  - `difiere` (pasos contados desde 1) declara una diferencia deliberada: en ese paso las claves de
  *    `esperadoDjango` deben valer eso en Django (ya normalizado) y el resto debe ser igual entre los dos.
+ *  - `detalle` (qué fue una pérdida OTRA, R6) solo existe en Django: en `registros` y `novedades` un `detalle: null`
+ *    de Django se compara como clave ausente. Un detalle con valor no se quita y sale como diferencia.
  * Sale con código 1 si hay una diferencia no declarada (o una declarada que no se cumple), e imprime el paso y
  * las dos respuestas. Solo datos de ensayo.
  */
@@ -112,9 +114,11 @@ async function esperar(base, p) {
   throw new Error(`${p.nombre} no respondió a tiempo:\n${p.salida()}`);
 }
 
-async function levantarPar() {
+async function levantarPar(relojInicial) {
   const [pn, pd] = [await puertoLibre(), await puertoLibre()];
-  const env = { ...process.env, HOST: "127.0.0.1", TZ: ZONA };
+  // Los dos arrancan (y siembran el censo) con la hora del escenario, no con la real: las estadías del censo de
+  // Django (R5) dependen de esa hora, y con la real el resultado cambiaría según el día en que se corre.
+  const env = { ...process.env, HOST: "127.0.0.1", TZ: ZONA, RELOJ_INICIAL: relojInicial };
   const node = levantar("Node", process.execPath, [path.join(__dirname, "tens-servidor-ensayo.cjs")],
     { cwd: RAIZ, env: { ...env, PUERTO: String(pn) } });
   const django = levantar("Django", PYTHON, ["manage.py", "tens_ensayo"],
@@ -146,6 +150,21 @@ function sustituir(v, guardado) {
     return o;
   }
   return v;
+}
+
+/** Django sin los `detalle: null` de sus registros: Logica.gs no tiene esa clave. Con valor se deja, para que se vea. */
+function sinDetalleNulo(c) {
+  if (!c || typeof c !== "object") return c;
+  const o = { ...c };
+  for (const k of ["registros", "novedades"]) {
+    if (!Array.isArray(o[k])) continue;
+    o[k] = o[k].map((x) => {
+      if (!x || typeof x !== "object" || x.detalle !== null) return x;
+      const { detalle, ...resto } = x;
+      return resto;
+    });
+  }
+  return o;
 }
 
 /** Marcadores por orden de aparición: tokens de sesión y horas generadas por el servidor. */
@@ -196,7 +215,9 @@ function declaradas(esc) {
 }
 
 async function correrEscenario(esc) {
-  const par = await levantarPar();
+  // Dos minutos antes del primer paso: la siembra cae en una hora que no usa ningún paso (como antes con la real) y
+  // el censo sembrado sigue dentro de MARGEN_CENSO (5 min) para los primeros pasos.
+  const par = await levantarPar(new Date(Date.parse(esc.reloj || RELOJ_POR_DEFECTO) - 120_000).toISOString());
   const norm = { node: normalizador(), django: normalizador() };
   const guardado = { node: {}, django: {} };
   const difiere = new Map(declaradas(esc).map((d) => [d.paso, d]));
@@ -224,7 +245,8 @@ async function correrEscenario(esc) {
         for (const [campo, nombre] of Object.entries(paso.guardar || {})) {
           if (r[lado].cuerpo && r[lado].cuerpo[campo] !== undefined) guardado[lado][nombre] = r[lado].cuerpo[campo];
         }
-        r[lado] = { estado: r[lado].estado, cuerpo: norm[lado](r[lado].cuerpo) };
+        const recibido = lado === "django" ? sinDetalleNulo(r[lado].cuerpo) : r[lado].cuerpo;
+        r[lado] = { estado: r[lado].estado, cuerpo: norm[lado](recibido) };
       }
       const d = difiere.get(n);
       if (!d && VER) console.log(`  [${esc.nombre} ${n}] ${resumen(r.django)}`);

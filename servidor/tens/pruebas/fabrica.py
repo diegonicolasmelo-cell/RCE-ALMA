@@ -19,7 +19,7 @@ def iso(d: int, h: int, minuto: int = 0) -> str:
 def reg(**p) -> dict:
     base = {
         "pid": "pid-01", "cama": 7, "tipo": "PERDIDA", "horaControl": iso(8, 9), "tempC": None,
-        "clase": "DIURESIS", "ml": 100, "noMedida": None, "obs": None, "autor": "tens1@ensayo.cl",
+        "clase": "DIURESIS", "ml": 100, "detalle": None, "noMedida": None, "obs": None, "autor": "tens1@ensayo.cl",
         "corrige": None, "anulado": False, "motivo": None, "recibidoEn": None, "revisar": False,
     }
     base.update(p)

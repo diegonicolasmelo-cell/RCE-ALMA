@@ -81,6 +81,23 @@ export interface HuellasDelServidor {
   readonly rpId: string;
   readonly llaves: readonly LlaveHuella[];
 }
+/**
+ * Entrar a Coordinación en el PC confirmando en el teléfono (Django; `servidor/movil/coord_telefono.py`). El PC muestra un
+ * número; aquí se elige entre tres y se confirma SOLO con la huella o Face ID (Manuel, 18-dic-2026). `llaves`: las llaves
+ * vivas de la persona según el servidor; si la de este teléfono no está, aquí no se puede aprobar.
+ */
+export interface SolicitudCoordinacion {
+  readonly id: number;
+  readonly numeros: readonly string[];
+  readonly segundos: number;
+  readonly llaves: readonly string[];
+}
+export interface AprobarCoordinacion {
+  readonly numero: string;
+  readonly flujo?: string;
+  readonly respuesta?: object;
+}
+
 /** Lo que el servidor pide firmar: opciones de WebAuthn en JSON, con los bytes en base64url. */
 export interface PedidoHuella {
   readonly flujo: string;
@@ -174,6 +191,15 @@ export interface ClienteApi {
   /** Cierra ademas las otras sesiones de la persona y cambia su pase. */
   huellaQuitar(id: number): Promise<Resultado<{ llaves: readonly LlaveHuella[]; pase?: string; paseVence?: string }>>;
   /**
+   * Entrar a Coordinación en el PC confirmando aquí (Django, 17-dic-2026). Solo Django: al Apps Script no le sale nada
+   * (ACCION_DESCONOCIDA). Exigen la sesión de esta persona; la solicitud de otra no existe para este teléfono.
+   */
+  /** `aviso` SIN_HUELLA: hay una solicitud, pero esta persona no tiene huella activa: se entra en el PC con clave + código. */
+  coordPendiente(): Promise<Resultado<{ solicitud: SolicitudCoordinacion | null; aviso?: string }>>;
+  coordOpcionesHuella(id: number): Promise<Resultado<PedidoHuella>>;
+  coordAprobar(id: number, datos: AprobarCoordinacion): Promise<Resultado<object>>;
+  coordRechazar(id: number): Promise<Resultado<object>>;
+  /**
    * El permiso propio del PC de las hojas APK (MOVIL_PC_RESPALDO de Django; ver `permisoPc.ts`). Darlo, verlo y quitarlo: la
    * sesión de Coordinación. Las dos lecturas van sin sesión. Apagado, o sin Django: ACCION_DESCONOCIDA.
    */
@@ -185,7 +211,7 @@ export interface ClienteApi {
   /** El RUT de los pacientes con hoja, en cama o egresados hace poco. Cada entrega queda anotada en el servidor. */
   respaldoRun(permiso: string, episodios: readonly string[], para: string): Promise<Resultado<{ runs: ReadonlyMap<string, { readonly pid: string; readonly rut: string }> }>>;
   /** La dotacion de la hoja «usuarios» (correo, nombre, turno, rol), sin claves. */
-  leerDotacion(): Promise<Resultado<{ dotacion: readonly unknown[] }>>;
+  leerDotacion(): Promise<Resultado<{ dotacion: readonly unknown[]; parcial?: boolean }>>;
   sincronizar(lote: LoteSync): Promise<RespuestaSync>;
   leer(desde: string | null): Promise<Resultado<{ datos: DatosNube }>>;
   /**
@@ -197,6 +223,11 @@ export interface ClienteApi {
   purgarReferencias(episodioIds: readonly string[]): Promise<{ ok: boolean; error?: string }>;
   /** Registra las huellas de las llaves que creo este PC (con el registro abierto en el editor). */
   registrarLlaves(huellas: HuellasLlaves): Promise<{ ok: boolean; error?: string }>;
+  /**
+   * Una llamada del servicio de TENS (solo Django) con la sesion de `correo`. Si la de este equipo ya no es suya, no sale
+   * nada: SESION_INVALIDA. Devuelve la respuesta cruda; la limpia `src/tens/datos/apiMovil.ts`.
+   */
+  tens(correo: string, cuerpo: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>>;
   /**
    * Historias de la entrega de estas camas: el servidor de Kaptus se las pide al RCE en el momento
    * y no las guarda. El celular tampoco: viven solo en la pantalla abierta (Diego, 22-nov-2026).
@@ -386,6 +417,15 @@ const llavesDe = (x: unknown): readonly LlaveHuella[] =>
   (Array.isArray(x) ? (x as Partial<LlaveHuella>[]) : [])
     .filter((l) => typeof l === "object" && l !== null && typeof l.id === "number" && typeof l.credencial === "string")
     .map((l) => ({ id: l.id!, credencial: l.credencial!, equipo: String(l.equipo ?? ""), copiable: l.copiable === true, creada: String(l.creada ?? ""), ultimoUso: String(l.ultimoUso ?? "") }));
+/** Lo que manda el servidor en `coordPendiente`, revisado: tres números de dos cifras distintos y un id entero. */
+export const solicitudDe = (x: unknown): SolicitudCoordinacion | null => {
+  if (typeof x !== "object" || x === null) return null;
+  const o = x as Record<string, unknown>;
+  const numeros = Array.isArray(o["numeros"]) ? (o["numeros"] as unknown[]).filter((n): n is string => typeof n === "string" && /^[1-9][0-9]$/.test(n)) : [];
+  if (!Number.isInteger(o["id"]) || (o["id"] as number) <= 0 || numeros.length !== 3 || new Set(numeros).size !== 3) return null;
+  const llaves = Array.isArray(o["llaves"]) ? (o["llaves"] as unknown[]).filter((x): x is string => typeof x === "string" && /^[A-Za-z0-9_-]{1,1400}$/.test(x)) : [];
+  return { id: o["id"] as number, numeros, segundos: Number.isFinite(o["segundos"]) ? Math.max(0, o["segundos"] as number) : 0, llaves };
+};
 const huellasDe = (x: unknown): HuellasDelServidor | null => {
   const h = x as Obj | null | undefined;
   return h && typeof h === "object" && typeof h["rpId"] === "string" ? { rpId: h["rpId"], llaves: llavesDe(h["llaves"]) } : null;
@@ -434,6 +474,10 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
   };
   const post = async (cuerpo: Obj): Promise<Obj> =>
     vigilar(await t.post(SIN_SESION.includes(cuerpo["accion"]) ? cuerpo : conSesion(cuerpo)));
+  const sesionRechazada = (): void => {
+    cambiar({ emite: true, sesion: null });
+    cfg.alRechazarSesion?.();
+  };
   const get = async (params: Record<string, string>): Promise<Obj> => {
     const aqui = destino();
     const enviados = conSesion(params);
@@ -441,10 +485,7 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
     if (enviados["sesion"] !== undefined && enviados["sesion"] === tokenVigente() && aqui === destino()) ajustarReloj(r);
     // Una lectura no firma nada: si responde SESION_INVALIDA, la sesion no vale (en un POST podria ser otro autor). Si
     // mientras tanto alguien entro, la respuesta es de la sesion anterior y no cuenta.
-    if (r["error"] === "SESION_INVALIDA" && enviados["sesion"] === tokenVigente() && aqui === destino()) {
-      cambiar({ emite: true, sesion: null });
-      cfg.alRechazarSesion?.();
-    }
+    if (r["error"] === "SESION_INVALIDA" && enviados["sesion"] === tokenVigente() && aqui === destino()) sesionRechazada();
     return r;
   };
 
@@ -563,6 +604,20 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
       return r["ok"] === true ? { ok: true, llaves: llavesDe(r["llaves"]), ...paseDe(r) } : { ok: false, error: errorDe(r) };
     },
 
+    async coordPendiente() {
+      const r = await aDjango({ accion: "coordPendiente" });
+      if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
+      return { ok: true, solicitud: solicitudDe(r["solicitud"]), ...(r["aviso"] === "SIN_HUELLA" ? { aviso: "SIN_HUELLA" } : {}) };
+    },
+    coordOpcionesHuella: async (id) => pedidoHuella(await aDjango({ accion: "coordOpcionesHuella", id })),
+    async coordAprobar(id, datos) {
+      const r = await aDjango({ accion: "coordAprobar", id, ...datos });
+      return r["ok"] === true ? { ok: true } : { ok: false, error: errorDe(r) };
+    },
+    async coordRechazar(id) {
+      const r = await aDjango({ accion: "coordRechazar", id });
+      return r["ok"] === true ? { ok: true } : { ok: false, error: errorDe(r) };
+    },
     async respaldoAutorizar(pin, nombre) {
       const r = await aDjango({ accion: "respaldoAutorizar", pin, nombre });
       return r["ok"] === true && typeof r["permiso"] === "string" ? { ok: true, permiso: r["permiso"], id: Number(r["id"]), nombre: String(r["nombre"] ?? nombre) } : { ok: false, error: errorDe(r) };
@@ -591,7 +646,7 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
       // Un Codigo.gs anterior no conoce este recurso y responde otra cosa: no es una lista vacia.
       if (!Array.isArray(r["dotacion"])) return { ok: false, error: "SERVIDOR_SIN_DOTACION" };
-      return { ok: true, dotacion: r["dotacion"] as unknown[] };
+      return { ok: true, dotacion: r["dotacion"] as unknown[], ...(r["parcial"] === true ? { parcial: true } : {}) };
     },
 
     async registrarLlaves(huellas) {
@@ -667,6 +722,17 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
         identidad: l("identidad"), claves: l("claves"), cambios: l("cambios"), vm: l("vm"), registro: l("registro") };
     },
 
+    async tens(correo, cuerpo) {
+      const s = sesionAqui();
+      // Sin sesion de esta persona no se manda nada; si no hay ninguna, se le pide entrar de nuevo.
+      if (s === null) cfg.alRechazarSesion?.();
+      if (s === null || s.correo !== correo.trim().toLowerCase()) return { ok: false, error: "SESION_INVALIDA" };
+      const r = await aDjango({ ...cuerpo });
+      // Sin autor en el cuerpo, SESION_INVALIDA solo puede ser la sesion (como en una lectura).
+      if (r["error"] === "SESION_INVALIDA" && s.token === tokenVigente()) sesionRechazada();
+      return r;
+    },
+
     async leerHistorias(camas) {
       const r = await post({ ...llave, accion: "historias", camas });
       if (r["ok"] !== true) return { ok: false, error: errorDe(r) };
@@ -676,7 +742,8 @@ export function crearApiRemota(t: Transporte, cfg: ConfigRemota): ClienteApi {
             .filter((p) => Number.isFinite(Number(p["cama"])) && ((typeof p["nombre"] === "string" && p["nombre"]) || typeof p["rut"] === "string"))
             .map((p): PacienteRce => {
               const rut = typeof p["rut"] === "string" && /^\d{1,2}\.?\d{3}\.?\d{3}-?[\dkK]$/.test(p["rut"].trim()) ? p["rut"].trim() : "";
-              return { cama: Number(p["cama"]), nombre: String(p["nombre"] ?? "").slice(0, 80), edad: Number.isFinite(Number(p["edad"])) && p["edad"] !== "" && p["edad"] !== null ? Number(p["edad"]) : null, ...(rut ? { rut } : {}) };
+              return { cama: Number(p["cama"]), nombre: String(p["nombre"] ?? "").slice(0, 80), edad: Number.isFinite(Number(p["edad"])) && p["edad"] !== "" && p["edad"] !== null ? Number(p["edad"]) : null, ...(rut ? { rut } : {}),
+                ...(typeof p["diagnostico"] === "string" && p["diagnostico"] ? { diagnostico: p["diagnostico"].slice(0, 160) } : {}) };
             })
         : [];
       const en = r["enlaces"] as Record<string, unknown> | undefined;
@@ -845,6 +912,10 @@ export function crearApiLocal(): ClienteApi {
     respaldoLeer: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
     respaldoRun: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
     huellaQuitar: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
+    coordPendiente: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
+    coordOpcionesHuella: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
+    coordAprobar: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
+    coordRechazar: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
     async definirConCodigo() {
       return { ok: false, error: "ACCION_DESCONOCIDA" };
     },
@@ -858,6 +929,8 @@ export function crearApiLocal(): ClienteApi {
     async leer() {
       return { ok: true, datos: { episodios: [], controles: [], eventos: [], apk: [], servidorEn: new Date().toISOString() } };
     },
+    tens: async () => ({ ok: false, error: "ACCION_DESCONOCIDA" }),
+
     async leerHistorias() {
       // Sin servidor no hay RCE al que pedirle historias.
       return { ok: true, historias: [] };

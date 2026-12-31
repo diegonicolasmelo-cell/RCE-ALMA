@@ -12,17 +12,19 @@ import { CLASES_PERDIDA, diaBalance, estadoPertenencias, itemsDeTexto, turnoTens
 import type { ClasePerdida, PacienteTens, RegistroTens, Suma } from "../core";
 import type { BaseTens } from "../datos/db";
 import { anotar } from "../datos/db";
-import { OTRAS_PERDIDAS } from "./anotacion";
+import { armarAnulacion } from "./anotacion";
 import { Casilla } from "./Casilla";
 import { Curva } from "./Curva";
 import type { DatosTens, TotalesMostrados } from "./formato";
 import {
-  NOMBRE_CLASE, autorCorto, cuando, demografia, hhmm, ml, motivoRechazo, sinMedirTexto, totalesMostrados, valorRegistro
+  NOMBRE_CLASE, autorCorto, cuando, demografia, hhmm, ml, motivoRechazo, nombreDe, sinMedirTexto, totalesMostrados, valorRegistro
 } from "./formato";
 
 interface Props {
   paciente: PacienteTens;
   datos: DatosTens;
+  /** Las pérdidas que se ofrecen: Diuresis tiene su casilla y las demás van en «Otras pérdidas». */
+  clases: readonly ClasePerdida[];
   ahora: Date;
   yo: string | null;
   db: BaseTens;
@@ -34,7 +36,8 @@ interface Props {
 }
 
 function Total({ titulo, rango, suma, tm }: { titulo: string; rango: string; suma: Suma; tm: TotalesMostrados }) {
-  const clases = CLASES_PERDIDA.filter((c) => suma.porClase[c] > 0);
+  // R6: la diuresis del turno va siempre, también en 0: es lo que se busca primero.
+  const clases = CLASES_PERDIDA.filter((c) => suma.porClase[c] > 0 || (titulo === "Turno" && c === "DIURESIS"));
   const sinMedir = CLASES_PERDIDA.filter((c) => suma.sinMedir[c] > 0);
   const f = tm.frescura;
   return (
@@ -67,12 +70,14 @@ function Total({ titulo, rango, suma, tm }: { titulo: string; rango: string; sum
   );
 }
 
-export function Paciente({ paciente, datos, ahora, yo, db, alVolver, alAnotar, alResumen, alPertenencias, alGuardado }: Props) {
+export function Paciente({ paciente, datos, clases, ahora, yo, db, alVolver, alAnotar, alResumen, alPertenencias, alGuardado }: Props) {
   const [anulando, setAnulando] = useState<RegistroTens | null>(null);
   const [motivo, setMotivo] = useState("");
   const [errorAnular, setErrorAnular] = useState<string | null>(null);
   const [otras, setOtras] = useState(false);
 
+  const nombre = nombreDe(datos, paciente);
+  const otrasClases = clases.filter((x) => x !== "DIURESIS");
   const soloLectura = !paciente.ocupando;
   const c = datos.config;
   const regs = datos.registros.filter((r) => r.pid === paciente.pid);
@@ -96,20 +101,7 @@ export function Paciente({ paciente, datos, ahora, yo, db, alVolver, alAnotar, a
 
   const confirmarAnular = async () => {
     if (!anulando) return;
-    const borrador = {
-      pid: anulando.pid,
-      cama: paciente.cama,
-      tipo: anulando.tipo,
-      horaControl: anulando.horaControl,
-      tempC: anulando.tempC,
-      clase: anulando.clase,
-      ml: anulando.ml,
-      noMedida: anulando.noMedida,
-      obs: null,
-      corrige: anulando.id,
-      anulado: true,
-      motivo: motivo.trim()
-    };
+    const borrador = armarAnulacion(anulando, paciente.cama, motivo);
     const v = validar(borrador, new Date(), c);
     if (v.tipo === "RECHAZO") return setErrorAnular(v.motivo);
     await anotar(db, borrador, yo ?? "");
@@ -128,6 +120,7 @@ export function Paciente({ paciente, datos, ahora, yo, db, alVolver, alAnotar, a
         </div>
         <div>
           <h2 style={{ fontSize: 26, fontWeight: 800 }}>Cama <span className="mono">{paciente.cama}</span></h2>
+          {nombre && <p className="t-nombre">{nombre}</p>}
           <p className="ink2">{demografia(paciente)} · ingreso {cuando(paciente.ingreso, ahora)}</p>
         </div>
         {soloLectura && <div className="t-aviso warn">Este paciente ya no aparece en el censo: sus registros son de solo lectura.</div>}
@@ -230,8 +223,8 @@ export function Paciente({ paciente, datos, ahora, yo, db, alVolver, alAnotar, a
       {!soloLectura && (
         <div className="t-pie">
           <div className="t-pie-in" style={{ gridTemplateColumns: "1fr" }}>
-            <button type="button" className="t-btn prim" aria-haspopup="dialog" onClick={() => setOtras(true)}>
-              <Droplet size={22} aria-hidden /> Otras pérdidas
+            <button type="button" className="t-btn prim" {...(otrasClases.length === 1 ? {} : { "aria-haspopup": "dialog" as const })} onClick={() => (otrasClases.length === 1 ? alAnotar("PERDIDA", null, otrasClases[0]) : setOtras(true))}>
+              <Droplet size={22} aria-hidden /> {otrasClases.length === 1 ? "Otra pérdida" : "Otras pérdidas"}
             </button>
           </div>
         </div>
@@ -243,7 +236,7 @@ export function Paciente({ paciente, datos, ahora, yo, db, alVolver, alAnotar, a
             <div className="t-asa" aria-hidden />
             <h3 id="titulo-otras">Otras pérdidas</h3>
             <div className="t-filas">
-              {OTRAS_PERDIDAS.map((c) => (
+              {otrasClases.map((c) => (
                 <button key={c} type="button" className="t-fila" onClick={() => { setOtras(false); alAnotar("PERDIDA", null, c); }}>
                   <b>{NOMBRE_CLASE[c]}</b><ChevronRight size={20} aria-hidden />
                 </button>
@@ -258,6 +251,7 @@ export function Paciente({ paciente, datos, ahora, yo, db, alVolver, alAnotar, a
         <div className="t-velo" role="dialog" aria-modal="true" aria-labelledby="titulo-anular">
           <div className="t-dialogo">
             <h3 id="titulo-anular">Anular {valorRegistro(anulando)} de las {hhmm(anulando.horaControl)}</h3>
+            {nombre && <p className="t-nombre">{nombre}</p>}
             <p className="ink2">El registro queda en el historial con tu nombre y deja de sumar.</p>
             <div className="t-campo">
               <label htmlFor="motivo">Motivo (corto)</label>

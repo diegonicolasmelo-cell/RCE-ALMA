@@ -4,12 +4,15 @@ Orden: LLAVE → acción (entrar, activar, sincronizar, salir; otra → ACCION).
 traza solo en el log del servidor (nunca en la respuesta). La búsqueda de la función es perezosa para que una
 prueba pueda reemplazar una acción.
 
+Con el censo real (`origenCenso=RCE`) esta entrada queda cerrada: responde LLAVE a todos (P02 del PRD de TENS en RCE
+Kaptus). Los TENS entran por /app/ (movil), con cuenta de Kaptus; aquí bastaba una llave común para ver camas reales.
+
 Con `origen` (lo pasa la vista, etapa 2, diferencia 6) antes del despacho se aplica el límite de intentos
 (tens.servicio.limite) y después se cuentan los fallos de entrar/activar. Sin origen todo sigue como la etapa 1."""
 import logging
 from datetime import datetime
 
-from tens.servicio import acceso, limite, sincronizar
+from tens.servicio import acceso, config, limite, sincronizar
 
 registro_log = logging.getLogger("tens")
 
@@ -25,7 +28,7 @@ def _acciones() -> dict:
 
 def procesar(cuerpo: object, ahora: datetime, origen: str = "") -> dict:
     try:
-        llave_ok = acceso.llave_valida(cuerpo)
+        llave_ok = acceso.llave_valida(cuerpo) and config.leer()["origenCenso"] != "RCE"
         if origen:
             corte = limite.revisar(cuerpo, ahora, origen, llave_ok)
             if corte is not None:

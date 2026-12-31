@@ -6,6 +6,9 @@ coordinación (`datos.token`) se exige DENTRO de cada acción, después de `auto
 que actuó): la sesión de coordinación vale solo para quien la abrió, y va a USUARIO_EMAIL (revisión de seguridad del PR #46). Las que entregan nombre o RUT (FICHA, CORREGIR, SUPERVISIONES, MOVIL_DUPLICADOS) y COORD_ANULADOS (los gases traen
 el archivo del laboratorio) van con `identidad`: dejan su fila en el registro de accesos.
 
+COORD_SOLICITAR y COORD_SOLICITUD (Manuel, 17-dic-2026; `rce/logica/coordinacion_telefono.py`): entrar confirmando en
+el teléfono, otra puerta junto a COORD_ENTRAR.
+
 Modo edición (7.22, `rce/logica/coordinacion_edicion.py`) y unir estadías del celular (7.17,
 `rce/logica/coordinacion_movil.py`): acciones nuevas de 0b22283. El motivo libre de anular o restaurar se revisa aquí
 (`topes.texto_libre_seguro`, revisión del PR #76): sin `< > " ' ` \\` ni caracteres de control, VALIDACION sin escribir.
@@ -13,6 +16,7 @@ Diego lo guarda tal cual y confía en que su pantalla lo escape al pintarlo."""
 from rce.logica import coordinacion as coord
 from rce.logica import coordinacion_edicion as edicion
 from rce.logica import coordinacion_movil as movil_unir
+from rce.logica import coordinacion_telefono as telefono
 from rce.logica import js
 
 from .. import topes
@@ -37,6 +41,17 @@ def coord_estado(datos, ctx, ahora):
 @accion("COORD_ENTRAR")
 def coord_entrar(datos, ctx, ahora):
     return coord.entrar(datos, ahora, ctx["email"])
+
+
+@accion("COORD_SOLICITAR")
+def coord_solicitar(datos, ctx, ahora):
+    """Entrar confirmando en el teléfono (Manuel, 17-dic-2026): sin usuario ni clave, la cuenta es la de la persona."""
+    return telefono.solicitar(datos, ahora, ctx["email"])
+
+
+@accion("COORD_SOLICITUD")
+def coord_solicitud(datos, ctx, ahora):
+    return telefono.consultar(datos, ahora, ctx["email"])
 
 
 @accion("COORD_SALIR")

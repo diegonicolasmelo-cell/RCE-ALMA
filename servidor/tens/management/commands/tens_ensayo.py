@@ -1,6 +1,7 @@
 """Servidor de ensayo de Kaptus TENS en Django: el par de scripts/tens-servidor-ensayo.cjs.
 
     python manage.py tens_ensayo        (escucha en HOST=127.0.0.1, PUERTO=8791)
+    RELOJ_INICIAL=<ISO con zona>        arranca con esa hora (censo inicial y siembra), como el servidor de Node
 
 Base SQLite temporal nueva (se borra al salir), migrada y sembrada como preparar(): llave «ensayo»,
 tens1@ensayo.cl, tens2@ensayo.cl y tens3@ensayo.cl activadas con PIN 1234, seis camas pid-01…pid-06. Modo de ensayo encendido
@@ -14,7 +15,7 @@ from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 from django.conf import settings
 from django.core.management import call_command
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import connections
 
 LLAVE_ENSAYO = "ensayo"
@@ -49,7 +50,8 @@ class Command(BaseCommand):
             call_command("migrate", verbosity=0, interactive=False)
             from tens import ensayo, reloj
 
-            reloj.fijar(None)
+            if not reloj.fijar(os.environ.get("RELOJ_INICIAL") or None):
+                raise CommandError("RELOJ_INICIAL no es una fecha con zona.")
             ensayo.reiniciar()
             ensayo.sembrar()
             connections.close_all()

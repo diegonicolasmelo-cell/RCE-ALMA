@@ -213,7 +213,8 @@ function main() {
 
     // 4. servidor.json con Django (el PR del corte) y su vuelta.
     const V = validadorDeLaApp();
-    const publicado = fs.readFileSync(SERVIDOR_JSON, "utf8");
+    // El corte ya se hizo y el archivo dice «django»: aquí se vuelve al de antes para ensayar el cambio completo.
+    const publicado = JSON.stringify(Object.assign(JSON.parse(fs.readFileSync(SERVIDOR_JSON, "utf8")), { usar: "enlace" }));
     const delCorte = JSON.stringify(Object.assign(JSON.parse(publicado), { usar: "django" }));
     if (!V) {
       anotar("4", "servidor.json → django (el PR del corte), revisado con el validador de la app", "FALLA", "falta node_modules/esbuild: corre npm ci");
@@ -224,7 +225,7 @@ function main() {
       const DJANGO_URL = "https://kaptus.kaironda.com/movil/exec";
       const okB = b.ok && b.eleccion.tipo === "direccion" && b.eleccion.url === DJANGO_URL && V.DIRECCION_DJANGO === DJANGO_URL;
       anotar("4", "servidor.json → django (el PR del corte), revisado con el validador real de la app", okA && okB ? "OK" : "FALLA",
-        [`hoy (public/servidor.json): ${JSON.stringify(a.ok ? a.eleccion : a)}`, `el del corte: ${JSON.stringify(b.ok ? b.eleccion : b)}`,
+        [`antes del corte: ${JSON.stringify(a.ok ? a.eleccion : a)}`, `el del corte: ${JSON.stringify(b.ok ? b.eleccion : b)}`,
           "el PR que lo cambia y su publicación en GitHub Pages son del día del corte: no se hacen aquí"]);
     }
     anotar("4b", "Versión del Apps Script que redirige los PC a Django", "FALTA",

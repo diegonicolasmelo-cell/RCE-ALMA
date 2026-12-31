@@ -8,13 +8,17 @@ tipo. Un número que no es finito (NaN de JS) sale como null, igual que con JSON
 
 Revisión de seguridad del PR #44: antes de leer el cuerpo y de autenticar, (1) toda petición cuenta por origen con
 la clave propia `rce:o:` y el umbral RCE_LIMITE_PETICIONES_ORIGEN (pasado, OCUPADO_REINTENTAR, como /movil/exec), y
-(2) un cuerpo declarado de más de RCE_API_MAX_BYTES se rechaza sin leerlo (Django, por sí solo, leía hasta 20 MB)."""
+(2) un cuerpo declarado de más de RCE_API_MAX_BYTES se rechaza sin leerlo (Django, por sí solo, leía hasta 20 MB).
+
+Toda respuesta lleva `Cache-Control: no-store` (never_cache), como la página `/rce/`, y sale sin el correo de quien
+escribió (`sin_correo_de_autor`)."""
 import logging
 import math
 
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.middleware.csrf import CsrfViewMiddleware
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 
 from movil import puerta
@@ -66,6 +70,29 @@ def a_json(v):
     return v
 
 
+CORREO_DE_AUTOR = ("AUTOR_EMAIL", "autorEmail")
+
+
+def sin_correo_de_autor(v):
+    """Quita el correo de quien escribió de todo lo que va a la pantalla: la pantalla de Diego (v2/index.html, d15a990)
+    no lo lee en ninguna parte (muestra la firma) y las escrituras lo toman de la sesión, nunca del cliente. Saca las
+    claves CORREO_DE_AUTOR de todo objeto, y la columna AUTOR_EMAIL de las evoluciones en columnas de
+    GET_HISTORIAL_UNIDAD (`evoCols` + una lista de valores por evolución; la pantalla las rearma por nombre). El correo
+    propio de la sesión (`yo.email`, WHOAMI) va con otra clave y no se toca."""
+    if isinstance(v, dict):
+        cols = v.get("evoCols")
+        if isinstance(cols, list) and "AUTOR_EMAIL" in cols and isinstance(v.get("porPid"), dict):
+            i = cols.index("AUTOR_EMAIL")
+            v = {**v, "evoCols": cols[:i] + cols[i + 1:], "porPid": {
+                pid: ({**b, "evoluciones": [f[:i] + f[i + 1:] if isinstance(f, list) else f
+                                            for f in b.get("evoluciones", [])]} if isinstance(b, dict) else b)
+                for pid, b in v["porPid"].items()}}
+        return {k: sin_correo_de_autor(x) for k, x in v.items() if k not in CORREO_DE_AUTOR}
+    if isinstance(v, (list, tuple)):
+        return [sin_correo_de_autor(x) for x in v]
+    return v
+
+
 def csrf_rechazado(request) -> bool:
     """La revisión CSRF de Django (cookie `csrftoken` + cabecera X-CSRFToken + Origin/Referer) sobre una vista exenta:
     solo se exige cuando la persona viene con la cookie de sesión de pantalla (bloque 4a)."""
@@ -113,6 +140,7 @@ def token_de_la_peticion(request, cuerpo: dict, ahora) -> tuple:
 
 
 @csrf_exempt
+@never_cache   # datos clínicos: ninguna respuesta queda guardada en el navegador ni en un proxy
 def api(request):
     if request.method != "POST":
         return HttpResponse(status=405, headers={"Allow": "POST"})
@@ -137,4 +165,4 @@ def api(request):
     except Exception as e:  # noqa: BLE001 — ni traza ni datos a la respuesta
         registro_log.error("rce.api: error interno (%s)", type(e).__name__)
         r = {"ok": False, "error": "Error interno del servidor.", "codigo": "INTERNO"}
-    return JsonResponse(a_json(r), json_dumps_params={"ensure_ascii": False, "allow_nan": False})
+    return JsonResponse(a_json(sin_correo_de_autor(r)), json_dumps_params={"ensure_ascii": False, "allow_nan": False})

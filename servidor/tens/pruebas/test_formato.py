@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 
-from tens.formato import cabe_en_la_base, cortar_utf16, iso, largo_utf16, leer_iso, numero_json, recortar_js
+from tens.formato import (cabe_en_la_base, cortar_utf16, iso, largo_utf16, leer_iso, numero_json, recortar_js,
+                          registro_a_json)
+from tens.models import Registro
 
 UTC = timezone.utc
 
@@ -65,3 +67,13 @@ def test_cabe_en_la_base_sin_nul_ni_sustituto_suelto():
     assert cabe_en_la_base("hola 😀") is True
     assert cabe_en_la_base("a\x00b") is False
     assert cabe_en_la_base("a\ud800") is False
+
+
+def test_json_lleva_detalle():
+    h = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
+    base = dict(id="r1", pid="pid-inventado-0001", cama=1.0, tipo="PERDIDA", hora_control=h, clase="OTRA", ml=80,
+                recibido_en=h, cursor_en=h)
+    assert registro_a_json(Registro(**base, detalle="ostomía inventada"))["detalle"] == "ostomía inventada"
+    for vacio in (None, ""):
+        j = registro_a_json(Registro(**base, detalle=vacio))
+        assert "detalle" in j and j["detalle"] is None

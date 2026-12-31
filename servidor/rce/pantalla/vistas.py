@@ -3,6 +3,8 @@
 GET  /rce/          la página de Diego + adaptador (CSP, X-Frame-Options, nosniff, no-store; deja la cookie CSRF)
 POST /rce/ingreso   {correo, pin} → abre la sesión de pantalla (cookie HttpOnly) → {ok, correo, firma}
 POST /rce/pin       {correo, pinTemporal, pinNuevo} → define el PIN con el PIN temporal de coordinación
+POST /rce/codigo    {correo} → pide un código por correo para crear o recuperar la clave (MOVIL_CODIGO_CORREO)
+POST /rce/clave     {correo, codigo, pinNuevo} → guarda la clave con ese código; no abre sesión
 POST /rce/salir     cierra la sesión de este equipo («Cambiar de persona»)
 POST /rce/uso       aviso de actividad (a lo más uno por minuto): mantiene viva la sesión mientras alguien toca
 
@@ -14,7 +16,7 @@ from django.middleware.csrf import get_token
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
-from movil import ingreso, puerta
+from movil import codigo, ingreso, puerta
 from rce.api.vistas import OCUPADO, limite_por_origen
 from rce.logica.kinesiologos import firma_de_email
 from tens import reloj
@@ -23,6 +25,7 @@ from tens.vistas import _leer_cuerpo, origen_de
 from . import pagina, sesion
 
 MAX_CUERPO = 4096
+SIN_CODIGO = "El código por correo no está disponible: pide un PIN temporal a Coordinación."
 CREDENCIALES = "Correo o PIN incorrecto. Si nunca definiste tu PIN, pide uno temporal a coordinación."
 
 
@@ -54,7 +57,10 @@ def pagina_rce(request):
         firma = firma_de_email(correo) if correo else None
         quien = {"correo": correo, "firma": firma} if firma else None
     config = {"csrf": get_token(request), "sesion": quien, "minutosSinUso": sesion.MINUTOS_SIN_USO,
+              "largoPin": ingreso.largo_minimo(),
               "soloLectura": bool(getattr(settings, "RCE_SOLO_LECTURA", False))}
+    if codigo.activo():
+        config["codigoCorreo"] = True   # apagado, la página sale igual que sin esto: la pantalla no ofrece la opción
     try:
         html = pagina.armar(config)
     except pagina.PantallaNoInstalada as e:
@@ -132,6 +138,41 @@ def pin_rce(request):
     r = ingreso.definir_pin({"correo": cuerpo.get("correo"), "pinActual": cuerpo.get("pinTemporal"),
                              "pinNuevo": cuerpo.get("pinNuevo")}, ahora, origen=origen, exigir_temporal=True)
     return JsonResponse({"ok": True}) if r.get("ok") else _rechazo_de_ingreso(r)
+
+
+# «Olvidé mi contraseña»: las mismas acciones que usa la app (`movil/codigo.py`), con sus topes y sus rechazos.
+
+def _rechazo_de_codigo(r: dict) -> JsonResponse:
+    error = r.get("error")
+    if error == "CORREO_INVALIDO":
+        return _err("Escribe tu correo completo.", "VALIDACION")
+    if error == "PIN_DEMASIADO_CORTO":
+        return _err(f"La contraseña debe tener al menos {ingreso.largo_minimo()} caracteres.", "VALIDACION")
+    if error == "CODIGO_INCORRECTO":
+        return _err("El código no es correcto o ya venció. Pide otro.", "CODIGO_INCORRECTO")
+    return _err("El servidor está ocupado o hubo demasiados intentos desde esta red: espera unos minutos.",
+                "OCUPADO_REINTENTAR")
+
+
+def _con_codigo(request, accion, campos: tuple) -> JsonResponse:
+    if not codigo.activo():   # una página abierta desde antes de apagarlo
+        return _err(SIN_CODIGO, "NO_DISPONIBLE")
+    entrada, rechazo = _entrada(request)
+    if rechazo:
+        return rechazo
+    cuerpo, ahora, origen = entrada
+    r = accion({campo: cuerpo.get(campo) for campo in campos}, ahora, origen=origen)
+    return JsonResponse({"ok": True}) if r.get("ok") else _rechazo_de_codigo(r)
+
+
+@require_POST
+def codigo_rce(request):
+    return _con_codigo(request, codigo.pedir_codigo, ("correo",))
+
+
+@require_POST
+def clave_rce(request):
+    return _con_codigo(request, codigo.definir_con_codigo, ("correo", "codigo", "pinNuevo"))
 
 
 @require_POST

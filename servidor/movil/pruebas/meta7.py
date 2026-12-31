@@ -37,7 +37,7 @@ REGLAS_USADAS = ("llaves_en_el_env", "enlace_sin_llave", "secretos_no_son_propie
                  "login_con_sesion", "ids_al_azar", "config_sembrada", "json_ralo_del_simulador", "primer_pin_libre",
                  "limite_de_peticiones", "reloj_fijo", "token_google_es_sesion", "semillas_del_simulador",
                  "filas_ralas_del_simulador", "hoja_movil_ausente", "config_espejo_del_simulador", "admin_de_0b22283",
-                 "residente_y_reasignados_de_0b22283")
+                 "residente_y_reasignados_de_0b22283", "columnas_solo_servidor", "correo_de_autor")
 
 
 def cargar() -> tuple:
@@ -157,7 +157,8 @@ def comparar(esc, grab, obtenidas, final, declaradas=None) -> list:
     for i, (paso, g, o) in enumerate(zip(esc["pasos"], grab["pasos"], obtenidas)):
         g = g["respuesta"]
         if "api" in paso:
-            _clasificar("rce", i, g, p2.podar_vacios(g, p2.secretos_por_forma(p1.enmascarar(o))), declaradas, salida)
+            o = p2.podar_vacios(g, p2.secretos_por_forma(p1.enmascarar(o)))
+            _clasificar("rce", i, p2.sin_columnas_solo_servidor(g, o), o, declaradas, salida)
         else:
             g, o = p1.normalizar_respuesta(g, o)
             _clasificar("telefono", i, g, o, declaradas, salida)

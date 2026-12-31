@@ -50,7 +50,7 @@ def test_el_paquete_queda_ignorado_en_el_repo():
 def test_las_reglas_del_hosting_viajan_en_el_paquete():
     """Sin app/.htaccess, /app/ cae en Django (404) y sw.js sale con caché de 7 días (visto el 12-dic-2026)."""
     reglas = (SERVIDOR / "despliegue" / "app.htaccess").read_text(encoding="utf-8")
-    for esperado in ("RewriteRule ^$ index.html", "RewriteRule ^tens/$ tens/index.html",
+    for esperado in ("RewriteRule ^$ index.html", "RewriteRule ^tens(/.*)?$ /app/ [R=302,L]",
                      "AddType application/manifest+json .webmanifest", 'Cache-Control "no-cache"'):
         assert esperado in reglas, esperado
     guion = GUION.read_text(encoding="utf-8")

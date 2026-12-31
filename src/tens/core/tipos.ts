@@ -14,6 +14,7 @@ export interface RegistroTens {
   clase: ClasePerdida | null;
   ml: number | null;             // entero > 0 si fue medida
   noMedida: string | null;       // cantidad o aspecto, máx. 60 caracteres
+  detalle: string | null;        // qué pérdida es; solo con OTRA, máx. 40 (los guardados antes no lo traen)
   obs: string | null;            // máx. 140
   autor: string;                 // lo fija el servidor desde la sesión
   corrige: string | null;        // id del registro que reemplaza
@@ -35,3 +36,7 @@ export const CONFIG_POR_DEFECTO: ConfigTens =
 
 /** Clases de pérdida en el orden en que se muestran (P04, valor por defecto). */
 export const CLASES_PERDIDA: readonly ClasePerdida[] = ["DIURESIS", "VOMITO", "DEPOSICION", "DRENAJE", "SNG", "OTRA"];
+/** Las que se anotan dentro de Kaptus (R6). La entrada suelta `/app/tens/` sigue ofreciendo las seis. */
+export const CLASES_NUEVAS: readonly ClasePerdida[] = ["DIURESIS", "OTRA"];
+/** Largo máximo de `detalle`, en unidades UTF-16 (el mismo del servidor). */
+export const MAX_DETALLE = 40;

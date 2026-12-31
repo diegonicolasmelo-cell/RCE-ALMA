@@ -11,7 +11,7 @@ TEXTO = """Tu código de Kaptus es:
 
 {codigo}
 
-Escríbelo en la app para crear tu contraseña. Dura 30 minutos y sirve una sola vez. Si pediste varios, vale el último.
+Escríbelo donde lo pediste (la app o la pantalla del RCE) para crear tu contraseña. Dura 30 minutos y sirve una sola vez. Si pediste varios, vale el último.
 
 Si no lo pediste, no hagas nada: tu contraseña no cambió. No le des este código a nadie, tampoco a Coordinación.
 """

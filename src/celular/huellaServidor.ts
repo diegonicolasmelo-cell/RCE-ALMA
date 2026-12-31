@@ -108,7 +108,7 @@ export async function conviene(db: BaseLocal, correo: string, destino: string | 
 
 type Opciones = Readonly<Record<string, unknown>>;
 const nombreError = (e: unknown): string => (e as { name?: string } | null)?.name ?? "";
-const motivo = (e: unknown): string => (["NotAllowedError", "AbortError"].includes(nombreError(e)) ? "CANCELADO" : "TELEFONO");
+export const motivo = (e: unknown): string => (["NotAllowedError", "AbortError"].includes(nombreError(e)) ? "CANCELADO" : "TELEFONO");
 const descriptores = (ids: readonly string[]): PublicKeyCredentialDescriptor[] => ids.map((id) => ({ type: "public-key", id: desdeB64u(id) as BufferSource }));
 const excluidasDe = (o: Opciones): string[] => ((o["excludeCredentials"] ?? []) as { id: string }[]).map((c) => c.id);
 
@@ -128,7 +128,7 @@ async function crear(o: Opciones): Promise<object> {
   return { id, rawId: id, type: c.type, clientExtensionResults: {}, response: { clientDataJSON: b64u(r.clientDataJSON), attestationObject: b64u(r.attestationObject) } };
 }
 
-async function firmar(o: Opciones, ids: readonly string[]): Promise<{ readonly id: string }> {
+export async function firmar(o: Opciones, ids: readonly string[]): Promise<{ readonly id: string }> {
   const c = (await navigator.credentials.get({
     publicKey: {
       ...(o as unknown as PublicKeyCredentialRequestOptions),

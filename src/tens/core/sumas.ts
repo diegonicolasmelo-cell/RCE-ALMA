@@ -5,6 +5,9 @@
  * `noMedida` se cuenta aparte en `sinMedir` y nunca suma (si ademas trae `ml`, ante la duda
  * no se suma). Ningun registro anterior a `p.ingreso` suma en ninguna ventana, para que el
  * turno o el dia nunca superen al acumulado «desde el ingreso».
+ * R5: un registro con `revisar` (el censo del servidor no dice que sea de ese paciente) no suma ni
+ * se dibuja. Se filtra despues de `vigentes`, para que una correccion o anulacion a revisar siga
+ * reemplazando a su original.
  */
 
 import { CLASES_PERDIDA } from "./tipos";
@@ -46,6 +49,7 @@ export function totales(regs: readonly RegistroTens[], p: PacienteTens, ahora: D
   const desdeIngreso = Date.parse(p.ingreso);
 
   for (const r of vigentes(regs)) {
+    if (r.revisar === true) continue;
     if (r.pid !== p.pid || r.tipo !== "PERDIDA") continue;
     const h = Date.parse(r.horaControl);
     // NaN en cualquiera de los dos lados deja la comparacion en falso: no suma.
@@ -62,7 +66,7 @@ export function serieTemperatura(regs: readonly RegistroTens[], desde: Date, has
   const d = desde.getTime();
   const h = hasta.getTime();
   return vigentes(regs)
-    .filter((r) => r.tipo === "TEMPERATURA" && typeof r.tempC === "number" && Number.isFinite(r.tempC))
+    .filter((r) => r.revisar !== true && r.tipo === "TEMPERATURA" && typeof r.tempC === "number" && Number.isFinite(r.tempC))
     .map((r) => ({ t: new Date(Date.parse(r.horaControl)), tempC: r.tempC as number }))
     .filter((x) => x.t.getTime() >= d && x.t.getTime() <= h)
     .sort((a, b) => a.t.getTime() - b.t.getTime());

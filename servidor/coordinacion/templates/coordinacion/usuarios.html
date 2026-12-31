@@ -1,0 +1,70 @@
+{% extends "coordinacion/base.html" %}
+{% block titulo %}Usuarios de Kaptus{% endblock %}
+{% block contenido %}
+<h1>Usuarios de Kaptus</h1>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if creado %}
+<p class="exito" role="status">{{ creado.nombre }} ya tiene cuenta.</p>
+{% if mensaje %}
+<label for="id_mensaje">Mensaje para enviarle</label>
+<textarea id="id_mensaje" rows="12" style="font-family: inherit" readonly>{{ mensaje }}</textarea>
+{% else %}
+<p class="aviso">El código por correo está apagado: pídele a Manuel una clave temporal para esta persona.</p>
+{% endif %}
+{% endif %}
+{% if revision %}
+<h2>Revisa antes de crear</h2>
+<table>
+  <tbody>
+  <tr><th scope="row">Correo</th><td>{{ revision.correo }}</td></tr>
+  <tr><th scope="row">Nombre</th><td>{{ revision.nombre }}</td></tr>
+  <tr><th scope="row">Rol</th><td>{{ rol_visible }}</td></tr>
+  <tr><th scope="row">Turno</th><td>{{ revision.turno|default:"Sin turno" }}</td></tr>
+  <tr><th scope="row">Firma</th><td><strong>{{ revision.firma }}</strong></td></tr>
+  </tbody>
+</table>
+<form method="post" action="/coordinacion/usuarios">
+  {% csrf_token %}
+  <input type="hidden" name="correo" value="{{ revision.correo }}">
+  <input type="hidden" name="nombre" value="{{ revision.nombre }}">
+  <input type="hidden" name="rol" value="{{ revision.rol }}">
+  <input type="hidden" name="turno" value="{{ revision.turno }}">
+  <button type="submit" name="paso" value="crear">Crear usuario</button>
+  <button type="submit" name="paso" value="corregir" class="secundario">Corregir</button>
+</form>
+{% else %}
+<h2>Nuevo usuario</h2>
+<form method="post" action="/coordinacion/usuarios">
+  {% csrf_token %}
+  <label for="id_correo">Correo</label>
+  <input type="email" name="correo" id="id_correo" maxlength="254" autocapitalize="none" autocomplete="off" required value="{{ datos.correo }}">
+  <label for="id_nombre">Nombre y dos apellidos</label>
+  <input type="text" name="nombre" id="id_nombre" maxlength="120" autocomplete="off" required value="{{ datos.nombre }}">
+  <label for="id_rol">Rol</label>
+  <select name="rol" id="id_rol" required>
+    <option value="">Elige un rol</option>
+    {% for v, e in roles %}<option value="{{ v }}"{% if v == datos.rol %} selected{% endif %}>{{ e }}</option>{% endfor %}
+  </select>
+  <label for="id_turno">Turno</label>
+  <select name="turno" id="id_turno">{% for t in turnos %}<option value="{{ t }}"{% if t == datos.turno %} selected{% endif %}>{{ t|default:"Sin turno" }}</option>{% endfor %}</select>
+  <button type="submit" name="paso" value="revisar">Revisar</button>
+</form>
+{% endif %}
+<h2>Con cuenta</h2>
+<div class="tabla">
+<table class="fichas" role="table">
+  <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Turno</th><th>Firma</th></tr></thead>
+  <tbody role="rowgroup">
+  {% for u in filas %}
+  <tr role="row"><td role="cell">{{ u.nombre }}</td><td role="cell" data-dato="Correo">{{ u.correo }}</td><td role="cell" data-dato="Rol">{{ u.rol }}</td><td role="cell" data-dato="Turno">{{ u.turno }}</td><td role="cell" data-dato="Firma">{{ u.firma }}</td></tr>
+  {% empty %}
+  <tr><td colspan="5">No hay usuarios para mostrar.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<form method="post" action="/coordinacion/salir">
+  {% csrf_token %}
+  <button type="submit" class="secundario">Salir</button>
+</form>
+{% endblock %}

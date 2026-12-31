@@ -66,6 +66,9 @@ export function fechaEtiquetaAhora(ahora: Date): string {
   return ymd(d);
 }
 
+/** La fecha como se escribe en Chile: 30-12-2026. */
+export const fechaEstandar = (ymd: string): string => ymd.split("-").reverse().join("-");
+
 function ventiladorEnUso(ctx: ContextoFiltros) {
   return ctx.ep.equipos.find((e) => e.enUso && e.tipo === "VENTILADOR") ?? null;
 }

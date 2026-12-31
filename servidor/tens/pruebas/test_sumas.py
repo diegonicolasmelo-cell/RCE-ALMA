@@ -152,3 +152,13 @@ def test_no_medida_solo_espacios_de_js_cuenta_como_vacia():
 
 def test_ml_gigante_no_lanza():
     assert tot([reg(id="g", ml=10 ** 400)])["turno"]["ml"] == 0
+
+
+def test_revisar_no_suma():
+    """R5: un control a revisar no se suma a nadie, ni en turno, ni en día, ni desde el ingreso."""
+    t = tot(TRES + [reg(id="r", ml=300, horaControl=iso(8, 12), revisar=True)])
+    assert (t["turno"]["ml"], t["dia"]["ml"], t["ingreso"]["ml"]) == (650, 650, 650)
+    # Una anulación a revisar SÍ reemplaza a su original (650 → 450): `revisar` se filtra después de la vigencia, no
+    # antes. Ella misma no suma nada (LEEME, diferencia 1).
+    t = tot(TRES + [reg(id="x", corrige="b", anulado=True, ml=None, motivo="otra cama", revisar=True)])
+    assert t["turno"]["ml"] == 450

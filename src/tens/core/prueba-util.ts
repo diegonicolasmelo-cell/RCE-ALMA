@@ -14,6 +14,7 @@ export function reg(p: Partial<RegistroTens> & { id: string }): RegistroTens {
     clase: "DIURESIS",
     ml: 100,
     noMedida: null,
+    detalle: null,
     obs: null,
     autor: "tens1@ensayo.cl",
     corrige: null,

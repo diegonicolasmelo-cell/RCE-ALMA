@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import Dexie from "dexie";
 import { describe, expect, it } from "vitest";
 import { BaseTens, anotar, guardarPertenencia, leerMetaTens } from "./db";
 import type { BorradorTens } from "./db";
@@ -18,7 +19,7 @@ const borrador = (p: Partial<BorradorTens> = {}): BorradorTens => ({
   tempC: null,
   clase: "DIURESIS",
   ml: 150,
-  noMedida: null,
+  noMedida: null, detalle: null,
   obs: null,
   corrige: null,
   anulado: false,
@@ -200,6 +201,90 @@ describe("SincronizadorTens", () => {
     };
     await sync.ahora();
     expect(desdePedido).toBe(ajeno.recibidoEn);
+  });
+
+  it("si la bajada se corta entre páginas, queda dicho hasta que termina (caso A8)", async () => {
+    const { db, srv, sync } = armar();
+    for (let i = 0; i < 620; i++) {
+      const r = registroAjeno(`aj-${i}`, new Date(Date.UTC(2026, 11, 8, 9, 0, 0, i)).toISOString());
+      srv.guardados.set(r.id, r);
+    }
+    const original = srv.api.sincronizar;
+    let llamada = 0;
+    srv.api.sincronizar = async (...a) => (++llamada === 2 ? { ok: false, error: "RED" } : original(...a));
+    await sync.ahora();
+    expect(await db.registros.count()).toBe(500);
+    expect(sync.ultimoError()?.codigo).toBe("RED");
+    expect((await estadoSync(db)).bajadaAMedias).toBe(true);
+    await sync.ahora();
+    expect(await db.registros.count()).toBe(620);
+    expect((await estadoSync(db)).bajadaAMedias).toBe(false);
+  });
+
+  it("una página que el servidor cortó antes de 500, para no partir un lote, también sigue", async () => {
+    const { db, srv, sync } = armar();
+    // 450 sueltos y un lote de 100 con la misma hora de recepción: el servidor manda 450 y deja el lote para después.
+    for (let i = 0; i < 550; i++) {
+      const r = registroAjeno(`aj-${i}`, new Date(Date.UTC(2026, 11, 8, 9, 0, 0, Math.min(i, 450))).toISOString());
+      srv.guardados.set(r.id, r);
+    }
+    const original = srv.api.sincronizar;
+    srv.api.sincronizar = async (s, r, desde) => {
+      const x = await original(s, r, desde);
+      if (!x.ok || x.novedades.length < 500) return x;
+      const novedades = x.novedades.filter((y) => (y.recibidoEn ?? "") < (x.hasta ?? ""));
+      return { ...x, novedades, hasta: novedades.at(-1)?.recibidoEn ?? null };
+    };
+    await sync.ahora();
+    expect(await db.registros.count()).toBe(550);
+    expect((await estadoSync(db)).bajadaAMedias).toBe(false);
+  });
+
+  it("al actualizar desde la versión anterior baja todo de nuevo y recupera el nombre de la pérdida (I3)", async () => {
+    const nombre = `kaptus-tens-prueba-v2-${Math.random()}`;
+    const srv = servidorFalso();
+    const { detalle: _d, ...sinNombre } = registroAjeno("otra-1", new Date(2026, 11, 8, 9, 59).toISOString());
+    srv.guardados.set("otra-1", { ...sinNombre, clase: "OTRA", detalle: "Vómito" });
+    const propio = (id: string) => ({ ...sinNombre, id, clase: "DIURESIS", recibidoEn: null });
+
+    const v2 = new Dexie(nombre);
+    v2.version(2).stores({ registros: "id,pid,horaControl", pacientes: "pid,cama", cola: "++n,id", meta: "clave", pertenencias: "id,pid" });
+    await v2.table("registros").bulkPut([{ ...sinNombre, clase: "OTRA" }, propio("por-subir"), propio("rechazado")]);
+    await v2.table("cola").bulkAdd([
+      { id: "por-subir", estado: "pendiente", motivo: null }, { id: "rechazado", estado: "rechazado", motivo: "PACIENTE" }
+    ]);
+    await v2.table("meta").bulkPut([{ clave: "desde", valor: sinNombre.recibidoEn }, { clave: "ultima", valor: "2026-12-08T13:00:00.000Z" }]);
+    await v2.table("pertenencias").put({ id: "p1", pid: "pid-01", estadoLocal: "pendiente", texto: "Lentes" });
+    v2.close();
+
+    const db = new BaseTens(nombre);
+    expect(await leerMetaTens(db, "desde")).toBeUndefined();
+    expect(await estadoSync(db)).toMatchObject({ pendientes: 1, ultima: "2026-12-08T13:00:00.000Z", bajadaAMedias: true });
+    expect(await leerRechazados(db)).toEqual([{ id: "rechazado", motivo: "PACIENTE" }]);
+    expect(await db.registros.count()).toBe(3);
+    expect(await db.pertenencias.get("p1")).toMatchObject({ estadoLocal: "pendiente", texto: "Lentes" });
+
+    await new SincronizadorTens(db, srv.api, () => undefined, { leerToken: () => "token-bueno", programar: () => () => undefined }).ahora();
+    expect(await db.registros.get("otra-1")).toMatchObject({ clase: "OTRA", detalle: "Vómito" });
+    expect(srv.guardados.has("por-subir")).toBe(true);
+    expect(await db.registros.get("rechazado")).toBeDefined();
+    expect(await leerRechazados(db)).toEqual([{ id: "rechazado", motivo: "PACIENTE" }]);
+    expect(await estadoSync(db)).toMatchObject({ pendientes: 0, bajadaAMedias: false });
+  });
+
+  it("una página grande que no avanza el cursor no se pide sin fin", async () => {
+    const { db, srv, sync } = armar();
+    const original = srv.api.sincronizar;
+    const fila = await anotar(db, borrador(), "x");
+    let llamadas = 0;
+    srv.api.sincronizar = async (s, r, d, p) => {
+      if (++llamadas > 5) throw new Error("bucle");
+      const res = await original(s, r, d, p);
+      return res.ok ? { ...res, novedades: Array.from({ length: 450 }, () => fila), hasta: "2026-12-08T13:00:00.000Z" } : res;
+    };
+    await sync.ahora();
+    expect(llamadas).toBe(2); // la primera avanza el cursor; la segunda trae el mismo `hasta` y termina
+    expect((await estadoSync(db)).bajadaAMedias).toBe(false);
   });
 
   it("un rechazado queda marcado con su motivo y no se reintenta", async () => {

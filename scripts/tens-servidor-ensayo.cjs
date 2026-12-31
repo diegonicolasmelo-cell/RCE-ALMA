@@ -4,6 +4,7 @@
  * Solo para desarrollo y pruebas; nada sale de esta máquina y todos los datos son ficticios.
  *
  *   npm run tens:servidor          (puerto 8791, o PUERTO=...; escucha en 127.0.0.1, o HOST=...)
+ *   RELOJ_INICIAL=<ISO con zona>   arranca con esa hora (el censo inicial y la siembra se calculan con ella)
  *
  * Llave de la unidad: «ensayo». Personas: tens1@ensayo.cl, tens2@ensayo.cl y tens3@ensayo.cl, PIN 1234, ya activadas.
  * Censo: 6 camas ocupadas, pid-01 … pid-06.
@@ -51,6 +52,11 @@ function almacenMemoria(props) {
 
 // Reloj: desfase respecto del real, para que la hora fijada siga corriendo.
 let desfaseMs = 0;
+if (process.env.RELOJ_INICIAL) {
+  const t = Date.parse(process.env.RELOJ_INICIAL);
+  if (Number.isNaN(t)) throw new Error("RELOJ_INICIAL no es una fecha");
+  desfaseMs = t - Date.now();
+}
 const ahora = () => new Date(Date.now() + desfaseMs);
 let censoApagado = false;
 

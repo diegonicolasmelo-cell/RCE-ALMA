@@ -3,6 +3,9 @@
 import type { PertenenciaLocal } from "../datos/db";
 import { CLASES_PERDIDA, diaBalance, frescura, totales, turnoTens, vigentes } from "../core";
 import type { ClasePerdida, ConfigTens, Frescura, PacienteTens, RegistroTens, Suma, Totales } from "../core";
+import { NOMBRE_CLASE, dos, hhmm, ml, temp } from "../core/texto";
+
+export { NOMBRE_CLASE, hhmm, ml, temp };
 
 /** Todo lo que las pantallas leen de la base local, en una foto que se recarga al cambiar algo. */
 export interface DatosTens {
@@ -13,24 +16,31 @@ export interface DatosTens {
   /** ids de la cola aún sin subir. */
   porSubir: Set<string>;
   pendientes: number;
+  /** De esos, los que esperan a que entre otra persona; y sus listas de pertenencias. */
+  deOtros: number;
+  pertenenciasDeOtros: number;
+  /** Listas de pertenencias de esta persona sin subir (dentro de Kaptus). */
+  pertenenciasMias: number;
   ultima: string | null;
   servidorEn: string | null;
+  /** La última bajada se cortó entre páginas (o hay que bajar todo de nuevo): faltan registros en el teléfono. */
+  bajadaAMedias: boolean;
   censoEn: string | null;
   config: ConfigTens;
   totalesServidor: Record<string, Totales>;
   error: { codigo: string; en: string } | null;
   /** Filas de pertenencias del teléfono (subidas, por subir y rechazadas). */
   pertenencias: PertenenciaLocal[];
+  /** Nombre por pid, solo en memoria (dentro de Kaptus, R4). null o ausente: esta entrada no muestra nombres. */
+  nombres?: ReadonlyMap<string, string> | null;
+  /** pid de «Mis pacientes». null: esta entrada no los ofrece. */
+  mios?: ReadonlySet<string> | null;
 }
 
-export const NOMBRE_CLASE: Record<ClasePerdida, string> = {
-  DIURESIS: "Diuresis",
-  VOMITO: "Vómito",
-  DEPOSICION: "Deposición",
-  DRENAJE: "Drenaje",
-  SNG: "SNG",
-  OTRA: "Otra"
-};
+/** El nombre del paciente, «Sin nombre · cama N» si no llegó, o null en la entrada que no los muestra. */
+export function nombreDe(datos: Pick<DatosTens, "nombres">, p: Pick<PacienteTens, "pid" | "cama">): string | null {
+  return datos.nombres ? datos.nombres.get(p.pid) ?? `Sin nombre · cama ${p.cama}` : null;
+}
 
 const PLURAL_CLASE: Record<ClasePerdida, string> = {
   DIURESIS: "diuresis",
@@ -45,15 +55,6 @@ export function sinMedirTexto(clase: ClasePerdida, n: number): string {
   return `${n} ${n === 1 ? NOMBRE_CLASE[clase].toLowerCase() : PLURAL_CLASE[clase]} sin medir`;
 }
 
-const dos = (n: number): string => String(n).padStart(2, "0");
-
-export function hhmm(iso: string | Date | null): string {
-  if (iso === null) return "--:--";
-  const d = typeof iso === "string" ? new Date(iso) : iso;
-  if (!Number.isFinite(d.getTime())) return "--:--";
-  return `${dos(d.getHours())}:${dos(d.getMinutes())}`;
-}
-
 /** «hoy 14:05», «ayer 23:10» o «05-12 08:00». */
 export function cuando(iso: string, ahora: Date): string {
   const d = new Date(iso);
@@ -62,16 +63,6 @@ export function cuando(iso: string, ahora: Date): string {
   if (dif === 0) return `hoy ${hhmm(d)}`;
   if (dif === 1) return `ayer ${hhmm(d)}`;
   return `${dos(d.getDate())}-${dos(d.getMonth() + 1)} ${hhmm(d)}`;
-}
-
-/** 37.8 → «37,8». */
-export function temp(t: number): string {
-  return t.toFixed(1).replace(".", ",");
-}
-
-/** 2150 → «2.150». */
-export function ml(n: number): string {
-  return n.toLocaleString("es-CL");
 }
 
 /** El autor es el correo que fija el servidor; se muestra la parte antes de la @, o «tú». */
@@ -100,7 +91,8 @@ export function motivoRechazo(motivo: string): string {
 /** Descripción corta del valor de un registro. */
 export function valorRegistro(r: RegistroTens): string {
   if (r.tipo === "TEMPERATURA") return r.tempC === null ? "Temperatura" : `${temp(r.tempC)} °C`;
-  const clase = r.clase ? NOMBRE_CLASE[r.clase] : "Pérdida";
+  const nombre = r.clase === "OTRA" ? (r.detalle ?? "").trim() : "";
+  const clase = nombre || (r.clase ? NOMBRE_CLASE[r.clase] : "Pérdida");
   if (r.ml !== null) return `${clase} ${ml(r.ml)} mL`;
   return `${clase} · sin medir${r.noMedida ? `: ${r.noMedida}` : ""}`;
 }
@@ -108,6 +100,13 @@ export function valorRegistro(r: RegistroTens): string {
 export function demografia(p: PacienteTens): string {
   const sexo = p.sexo === "F" ? "Mujer" : p.sexo === "M" ? "Hombre" : "Sexo s/d";
   return p.rangoEdad ? `${sexo} · ${p.rangoEdad}` : sexo;
+}
+
+/** Camas ocupadas como las muestra la lista: primero «Mis pacientes», después las demás, por número. */
+export function camasEnOrden(datos: Pick<DatosTens, "pacientes" | "mios">): { mios: PacienteTens[]; otras: PacienteTens[] } {
+  const ocupadas = datos.pacientes.filter((p) => p.ocupando).sort((a, b) => a.cama - b.cama);
+  const esMio = (p: PacienteTens): boolean => datos.mios?.has(p.pid) ?? false;
+  return { mios: ocupadas.filter(esMio), otras: ocupadas.filter((p) => !esMio(p)) };
 }
 
 // ── Totales que se muestran (R8, R9) ─────────────────────────────────────────

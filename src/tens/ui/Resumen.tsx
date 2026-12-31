@@ -1,14 +1,16 @@
 /**
- * Resumen para ALMA (O6, P07 por defecto): por clase de pérdida y luego temperaturas por hora,
- * para el turno en curso y para el día de balance. Con su sello de frescura y un botón de copiar.
+ * Resumen para ALMA (R9): temperatura, diuresis, otras pérdidas y pertenencias, del turno en curso y
+ * del anterior. Con su sello de frescura y un botón de copiar. Los datos los arma `resumenAlma`.
  */
 
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { ChevronLeft, Copy } from "lucide-react";
-import { CLASES_PERDIDA, diaBalance, serieTemperatura, turnoTens } from "../core";
-import type { PacienteTens, Suma } from "../core";
+import { noIncluidos, textoVacio, tituloBloque } from "../core";
+import type { BloqueAlma, PacienteTens, PerdidaAlma } from "../core";
 import type { DatosTens } from "./formato";
-import { NOMBRE_CLASE, cuando, hhmm, ml, temp, totalesMostrados } from "./formato";
+import { hhmm, ml, nombreDe, temp } from "./formato";
+import { armarResumen, textoHasta, textoResumen } from "./textoResumen";
 
 interface Props {
   paciente: PacienteTens;
@@ -17,79 +19,90 @@ interface Props {
   alVolver: () => void;
 }
 
-interface Bloque {
-  titulo: string;
-  rango: string;
-  suma: Suma;
-  temps: { t: Date; tempC: number }[];
-}
-
-function texto(b: Bloque): string {
-  const filas = CLASES_PERDIDA.map((c) => {
-    const s = b.suma.sinMedir[c] > 0 ? ` (+${b.suma.sinMedir[c]} sin medir)` : "";
-    return `${NOMBRE_CLASE[c]}: ${ml(b.suma.porClase[c])} mL${s}`;
-  });
-  const temps = b.temps.length ? b.temps.map((x) => `${hhmm(x.t)} ${temp(x.tempC)} °C`).join("; ") : "sin controles";
-  return [`${b.titulo} (${b.rango})`, ...filas, `Total pérdidas medidas: ${ml(b.suma.ml)} mL`, `Temperaturas: ${temps}`].join("\n");
-}
-
-function TablaBloque({ b }: { b: Bloque }) {
+function Seccion({ titulo, vacio, children }: { titulo: string; vacio: string | null; children: ReactNode }) {
   return (
-    <section className="t-tarjeta" aria-label={b.titulo}>
+    <>
+      <h4 className="t-titulo-sec" style={{ margin: "14px 0 6px" }}>{titulo}</h4>
+      {vacio !== null ? <p className="muted">{vacio}</p> : children}
+    </>
+  );
+}
+
+/** Total, mediciones y, aparte, lo que no se midió. Sin mediciones no hay total: un 0 parecería medido. */
+function Perdida({ nombre, p }: { nombre: string; p: PerdidaAlma }) {
+  return (
+    <div style={{ marginBottom: 8 }}>
       <div className="t-total-cab">
-        <h3 style={{ fontSize: 17, fontWeight: 800 }}>{b.titulo}</h3>
-        <span className="muted" style={{ fontSize: 13 }}>{b.rango}</span>
+        <b style={{ overflowWrap: "anywhere" }}>{nombre}</b>
+        {p.mediciones.length > 0 && <b className="mono" style={{ whiteSpace: "nowrap" }}>{ml(p.total)} mL</b>}
       </div>
-      <table className="t-tabla" style={{ marginTop: 8 }}>
-        <tbody>
-          {CLASES_PERDIDA.map((c) => (
-            <tr key={c}>
-              <th scope="row">
-                {NOMBRE_CLASE[c]}
-                {b.suma.sinMedir[c] > 0 && <span className="muted" style={{ fontSize: 13 }}> · {b.suma.sinMedir[c]} sin medir</span>}
-              </th>
-              <td>{ml(b.suma.porClase[c])} mL</td>
-            </tr>
-          ))}
-          <tr className="total">
-            <th scope="row">Total medido</th>
-            <td>{ml(b.suma.ml)} mL</td>
-          </tr>
-        </tbody>
-      </table>
-      <h4 className="t-titulo-sec" style={{ margin: "14px 0 6px" }}>Temperaturas</h4>
-      {b.temps.length === 0 ? (
-        <p className="muted">Sin controles.</p>
-      ) : (
+      {p.mediciones.length > 0 && (
         <div className="t-temps">
-          {b.temps.map((x, i) => (
-            <span key={i}><span className="ink2">{hhmm(x.t)}</span> <b>{temp(x.tempC)}</b> °C</span>
-          ))}
+          {p.mediciones.map((m, i) => <span key={i}><span className="ink2">{hhmm(m.t)}</span> {ml(m.ml)} mL</span>)}
         </div>
       )}
+      {p.sinMedir.length > 0 && (
+        <div className="t-sinmedir">
+          Sin medir: {p.sinMedir.map((m) => `${hhmm(m.t)} ${m.texto}`).join("; ")} <span className="muted">(no está en el total)</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Bloque({ b, cual, incompleto }: { b: BloqueAlma; cual: string; incompleto: boolean }) {
+  const { titulo, rango } = tituloBloque(b);
+  const { vigente, cambiaronEnTurno, entregadas } = b.pertenencias;
+  const salieron = cambiaronEnTurno.filter((x) => !vigente.includes(x));
+  const fuera = noIncluidos(b);
+  const sinRegistro = textoVacio("registro", incompleto);
+  return (
+    <section className="t-tarjeta" aria-label={cual}>
+      <div className="t-total-cab">
+        <h3 style={{ fontSize: 17, fontWeight: 800, whiteSpace: "nowrap" }}>{titulo}</h3>
+        <span className="muted" style={{ fontSize: 13 }}>{cual} · {rango}</span>
+      </div>
+
+      {fuera.length > 0 && <div className="t-aviso warn" style={{ marginTop: 8 }}>{fuera.map((x) => <div key={x}>{x}</div>)}</div>}
+
+      <Seccion titulo="Temperatura" vacio={b.temperaturas.length === 0 ? textoVacio("controles", incompleto) : null}>
+        <div className="t-temps">
+          {b.temperaturas.map((x, i) => <span key={i}><span className="ink2">{hhmm(x.t)}</span> <b>{temp(x.tempC)}</b> °C</span>)}
+        </div>
+        {b.tMax !== null && b.tMin !== null && (
+          <p style={{ marginTop: 6 }}>Máxima <b>{temp(b.tMax)}</b> °C · mínima <b>{temp(b.tMin)}</b> °C</p>
+        )}
+      </Seccion>
+
+      <Seccion titulo="Diuresis" vacio={b.diuresis.mediciones.length + b.diuresis.sinMedir.length === 0 ? sinRegistro : null}>
+        <Perdida nombre={b.diuresis.mediciones.length > 0 ? "Total" : "Sin mediciones en mL"} p={b.diuresis} />
+      </Seccion>
+
+      <Seccion titulo="Otras pérdidas" vacio={b.otras.length === 0 ? sinRegistro : null}>
+        {b.otras.map((g) => <Perdida key={g.nombre} nombre={g.nombre} p={g} />)}
+      </Seccion>
+
+      <Seccion titulo="Pertenencias" vacio={!entregadas && vigente.length + salieron.length === 0 ? sinRegistro : null}>
+        {entregadas && <p className="ink2">Entregadas al egreso.</p>}
+        <ul style={{ margin: 0, paddingLeft: 20, overflowWrap: "anywhere" }}>
+          {vigente.map((x, i) => (
+            <li key={i}>{cambiaronEnTurno.includes(x) ? <><b>{x}</b> <span className="t-pendiente">cambió en el turno</span></> : x}</li>
+          ))}
+          {salieron.map((x, i) => <li key={`s${i}`} className="ink2"><b>{x}</b></li>)}
+        </ul>
+      </Seccion>
     </section>
   );
 }
 
 export function Resumen({ paciente, datos, ahora, alVolver }: Props) {
   const [copiado, setCopiado] = useState<string | null>(null);
-  const c = datos.config;
-  const tm = totalesMostrados(datos, paciente, ahora);
-  const regs = datos.registros.filter((r) => r.pid === paciente.pid);
-  const turno = turnoTens(ahora, c);
-  const dia = diaBalance(ahora, c);
-  const bloques: Bloque[] = [
-    { titulo: turno.tipo === "DIA" ? "Turno día" : "Turno noche", rango: `${hhmm(turno.inicio)} a ${hhmm(turno.fin)}`, suma: tm.t.turno,
-      temps: serieTemperatura(regs, turno.inicio, turno.fin) },
-    { titulo: "24 horas (día de balance)", rango: `${cuando(dia.inicio.toISOString(), ahora)} a ${hhmm(dia.fin)} del día siguiente`, suma: tm.t.dia,
-      temps: serieTemperatura(regs, dia.inicio, dia.fin) }
-  ];
-  const f = tm.frescura;
+  const nombre = nombreDe(datos, paciente);
+  const r = armarResumen(datos, paciente, ahora);
 
   const copiar = async () => {
-    const t = `Cama ${paciente.cama} · datos hasta ${f.hasta ? hhmm(f.hasta) : "—"}${f.incompleto ? " (puede estar incompleto)" : ""}\n\n${bloques.map(texto).join("\n\n")}`;
     try {
-      await navigator.clipboard.writeText(t);
+      await navigator.clipboard.writeText(textoResumen(paciente.cama, r));
       setCopiado("Copiado. Pégalo donde lo necesites.");
     } catch {
       setCopiado("Este teléfono no dejó copiar. Transcribe desde la pantalla.");
@@ -104,14 +117,17 @@ export function Resumen({ paciente, datos, ahora, alVolver }: Props) {
       </div>
       <div>
         <h2 style={{ fontSize: 22, fontWeight: 800 }}>Resumen · Cama <span className="mono">{paciente.cama}</span></h2>
+        {/* Solo en pantalla: lo que copia el botón no lleva el nombre. */}
+        {nombre && <p className="t-nombre">{nombre}</p>}
         <div className="t-sello" style={{ marginTop: 2 }}>
-          <span>Datos hasta {f.hasta ? hhmm(f.hasta) : "—"}</span>
-          {f.incompleto && <span className="t-incompleto">Puede estar incompleto</span>}
-          {tm.origen === "SERVIDOR" && <span>· total del servidor</span>}
+          <span>{textoHasta(r)}</span>
+          {r.incompleto && <span className="t-incompleto">Puede estar incompleto</span>}
         </div>
       </div>
       {copiado && <div className="t-aviso info" role="status">{copiado}</div>}
-      {bloques.map((b) => <TablaBloque key={b.titulo} b={b} />)}
+      {r.avisos.map((a) => <div key={a} className="t-aviso warn">{a}</div>)}
+      <Bloque b={r.alma.actual} cual="Turno actual" incompleto={r.incompleto} />
+      <Bloque b={r.alma.anterior} cual="Turno anterior" incompleto={r.incompleto} />
     </main>
   );
 }

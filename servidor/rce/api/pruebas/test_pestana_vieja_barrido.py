@@ -501,7 +501,10 @@ CELULAR_CLASIFICADAS = {"ingresoRce", "egresoRce", "guardarHistoria", "sincroniz
                         # Tanda 2: no escriben hojas de paciente. errorCelular solo MOVIL_AUDITORIA; pautaGuardar y
                         # pautaAnular solo PAUTAS_APLICADAS (pautaGuardar anota el PATIENT_ID que HOY tiene la cama
                         # pedida, como Diego: una pauta tardía queda con el paciente nuevo; ver el PR de la tanda 2).
-                        "errorCelular", "pautaGuardar", "pautaAnular"}
+                        "errorCelular", "pautaGuardar", "pautaAnular",
+                        # TENS (etapa 1, 21-dic-2026): tensSincronizar escribe solo tens.* en la base `default`, no
+                        # hojas del RCE. De quién es cada control lo decide el servidor en la etapa 2 (Tarea 6, R5).
+                        "tensSincronizar"}
 # Todos cerrados. Los tres últimos —guardarHistoria (a, b) e ingresoRce (e)— en fix/celular-manda-pid: la app manda el
 # paciente que el usuario tenía a la vista (fijado al abrir el formulario) y el RCE rechaza sin él. Un defecto nuevo se
 # anota aquí, {(acción, variante): motivo}, y queda xfail estricto.

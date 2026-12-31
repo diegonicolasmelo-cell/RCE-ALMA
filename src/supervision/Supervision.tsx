@@ -23,8 +23,9 @@ import type { Pauta } from "./catalogo";
 import { borrarPase, guardarPase, leerPase } from "./pase";
 import type { PautaAplicada, Respuesta } from "./tipos";
 import { HojaPapel } from "./HojaPapel";
+import { HojaPacientes } from "./HojaPacientes";
 
-type Pantalla = "inicio" | "elegir" | "aplicar" | "tablero" | "hojas";
+type Pantalla = "inicio" | "elegir" | "aplicar" | "tablero" | "hojas" | "pacientes";
 const CLAVE_ENTERADO = "supervisionEnterado";
 const HORAS_AVISO = 24;
 
@@ -191,6 +192,7 @@ export function Supervision({ onVolver, onRegistro }: { readonly onVolver?: () =
             </section>
             <button type="button" className="btn primary sup-aplicar" onClick={() => ir("elegir")}><ClipboardList size={22} aria-hidden /> Aplicar pauta</button>
             {onRegistro && <button type="button" className="btn sup-aplicar sup-registro" onClick={onRegistro}><BedDouble size={22} aria-hidden /> Registro de pacientes</button>}
+            {onRegistro && <button type="button" className="btn sup-aplicar" onClick={() => ir("pacientes")}><Printer size={22} aria-hidden /> Hoja de pacientes</button>}
             <section>
               <h2 className="sup-sub">Lo último aplicado</h2>
               {actual.length === 0 ? <p className="muted">Aún no hay pautas este mes.</p> : (
@@ -248,6 +250,8 @@ export function Supervision({ onVolver, onRegistro }: { readonly onVolver?: () =
           avisar("Pauta anulada");
           void cargar(mes, pase);
         }} />}
+
+        {pantalla === "pacientes" && <HojaPacientes onVolver={() => ir("inicio")} />}
 
         {pantalla === "hojas" && <Hojas mes={mes} items={actual} onVolver={() => ir("tablero")} />}
       </main>

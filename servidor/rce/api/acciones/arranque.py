@@ -159,7 +159,7 @@ def get_boot(datos, ctx, ahora, entregados):
             notifs = notificaciones.notif_listar({})["data"]["notifs"]
         except Exception:  # noqa: BLE001
             notifs = []
-        lista_camas = r_camas["data"] if r_camas.get("ok") else []
+        lista_camas = [camas.para_pantalla(c) for c in r_camas["data"]] if r_camas.get("ok") else []
         lista_evos = r_evos["data"] if r_evos.get("ok") else []
         _con_identidad(lista_camas, ("NOMBRE", "RUT"), entregados, "cama")
         _con_identidad(lista_evos, ("PAC_NOMBRE",), entregados, "evo")

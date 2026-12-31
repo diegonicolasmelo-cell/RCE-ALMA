@@ -4,13 +4,14 @@
   (`rutAutor || rutTitular || autor` de episodios, controles, apk, eventos y paraRce, en ese orden) se rechaza con
   SOLO_LECTURA, sin escribir nada, y deja `rechazo_solo_lectura` en MOVIL_AUDITORIA con la tabla como detalle.
 - `mov_autorSoloLectura_` (l. 562-580): SUPERV… cuenta como de solo lectura en ingresoRce, egresoRce y altaEquipo.
-- Las lecturas (dotación, descarga, historias, inventario) no miran el rol: Supervisión lee igual que todos.
+- Las lecturas (dotación, descarga, historias, inventario) no miran el rol: Supervisión lee igual que todos. Solo
+  `historias` le agrega el diagnóstico del RCE, para su hoja de pacientes (Manuel, 30-dic-2026).
 
 El rol sale de la dotación del servidor (MOVIL_USUARIOS), nunca de lo que diga el pedido. Todo inventado."""
 import pytest
 
-from movil import registros
-from movil.pruebas.conftest import KINE, LLAVE_APP, auditoria, con_bases, filas
+from movil import enlace, ingreso, registros
+from movil.pruebas.conftest import AHORA, KINE, LLAVE_APP, auditoria, con_bases, filas
 from rce.logica import repo
 
 SUPERV = "supervision.uno@inventado.test"
@@ -123,3 +124,22 @@ def test_supervision_lee_como_todos(pedir, leer, con_supervision, encendido):
             "tester": False, "admin": False} in dot["dotacion"]
     assert pedir({"accion": "historias", "camas": [1]})["ok"] is True
     assert pedir({"accion": "inventario"})["ok"] is True
+
+
+@con_bases
+@pytest.mark.parametrize("exigir", [True, False])
+def test_diagnostico_solo_con_la_sesion_de_supervision(pedir, con_supervision, encendido, settings, monkeypatch, exigir):
+    settings.MOVIL_EXIGIR_SESION = exigir
+    monkeypatch.setattr(enlace, "historias_entrega", lambda camas, ahora: {"ok": True, "historias": [], "pacientes": [
+        {"cama": 1, "nombre": "Paciente Inventado Uno", "edad": 60, "diagnostico": "Neumonía (inventado)"},
+        {"cama": 2, "nombre": "Paciente Inventado Dos", "edad": 61, "diagnostico": "traslado de 12.345.678-5"}]})
+
+    def dx(**quien):
+        r = pedir({"accion": "historias", "camas": [1, 2], **quien})
+        return [p.get("diagnostico") for p in r.get("pacientes", [])]
+
+    assert dx(sesion=ingreso.abrir_sesion(SUPERV, AHORA)[0]) == ["Neumonía (inventado)", None]   # con un RUT dentro no sale
+    assert dx(sesion=ingreso.abrir_sesion(KINE, AHORA)[0]) == [None, None]
+    assert not any(dx(correo=SUPERV))   # decir que se es Supervisión no basta
+    repo.insertar("MOVIL_USUARIOS", {"correo": KINE, "nombre": "Kine Uno Inventada", "turno": "", "rol": "SUPERVISION"})
+    assert dx(sesion=ingreso.abrir_sesion(KINE, AHORA)[0]) == [None, None]   # una segunda fila no cambia su perfil

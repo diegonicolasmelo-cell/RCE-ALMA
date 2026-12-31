@@ -68,6 +68,7 @@ def _con_identidad(filas, entregados: list, marca: str, campos=("NOMBRE", "RUT",
 def get_todas_camas(datos, ctx, ahora, entregados):
     r = camas.obtener_todas_las_camas(ahora=ahora)
     if r.get("ok"):
+        r["data"] = [camas.para_pantalla(c) for c in r["data"]]
         _con_identidad(r["data"], entregados, "cama")
     return r
 
@@ -77,6 +78,7 @@ def get_todas_camas(datos, ctx, ahora, entregados):
 def get_cama(datos, ctx, ahora, entregados):
     r = camas.obtener_cama(js.texto(datos["idCama"]) if "idCama" in datos else "undefined", ahora=ahora)
     if r.get("ok"):
+        r["data"] = camas.para_pantalla(r["data"])
         _con_identidad([r["data"]], entregados, "cama")
     return r
 

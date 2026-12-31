@@ -9,7 +9,9 @@ MOVIL_PIMIENTA cualquiera en el entorno) kine.uno entra con «clave-ensayo-1» y
 coordinación, que se imprime al arrancar. Con MOVIL_CODIGO_CORREO=1 (y MOVIL_SMTP_* inventadas) los códigos por correo
 NO salen: la tanda del cron corre cada segundo y el código se imprime aquí en vez de enviarse. Con MOVIL_HUELLA=1 y
 MOVIL_HUELLA_ORIGEN=http://localhost:<puerto de la app> se prueba la huella (WebAuthn no acepta 127.0.0.1). Solo datos ficticios; se apaga limpio con SIGTERM o
-SIGINT y borra sus bases. SIGUSR1 adelanta su reloj 13 horas: vence el turno de verdad. Se niega sin DEBUG: no es para un servidor de verdad.
+SIGINT y borra sus bases. SIGUSR1 adelanta su reloj 13 horas: vence el turno de verdad. Con MOVIL_ENSAYO_TENS=1 suma dos
+TENS (tens.uno y tens.dos, el mismo PIN), dos camas ocupadas con pacientes inventados y el censo de TENS desde
+CAMAS_ESTADO; ahí SIGUSR1 cierra todas las sesiones y SIGUSR2 apaga o enciende KAPTUS_NOMBRES_CELULAR. Se niega sin DEBUG: no es para un servidor de verdad.
 """
 import hashlib
 import os
@@ -32,6 +34,16 @@ DOTACION_ENSAYO = (
     {"correo": "kine.uno@ensayo.test", "nombre": "Kine Uno Ensayo", "turno": "T1", "rol": "KINE_CLINICO"},
     {"correo": "kine.dos@ensayo.test", "nombre": "Kine Dos Ensayo", "turno": "T2", "rol": "KINE_CLINICO"},
 )
+
+DOTACION_TENS = (
+    {"correo": "tens.uno@ensayo.test", "nombre": "Tens Uno Ensayo", "turno": "", "rol": "TENS"},
+    {"correo": "tens.dos@ensayo.test", "nombre": "Tens Dos Ensayo", "turno": "", "rol": "TENS"},
+)
+CAMAS_TENS = (
+    {"ID_CAMA": "1", "PATIENT_ID": "pid-inventado-0001", "NOMBRE": "Paciente Inventado Uno", "SEXO": "M", "EDAD": 61},
+    {"ID_CAMA": "2", "PATIENT_ID": "pid-inventado-0002", "NOMBRE": "Paciente Inventada Dos", "SEXO": "F", "EDAD": 47},
+)
+PEDIDOS_TENS = {"sesiones": threading.Event(), "nombres": threading.Event()}   # los atiende `_minuto_tens`
 
 
 class _Silencioso(WSGIRequestHandler):
@@ -67,15 +79,21 @@ class Command(BaseCommand):
         puerto = int(os.environ.get("PUERTO") or 8792)
         carpeta = tempfile.mkdtemp(prefix="movil-ensayo-")
         servidor = None
+        con_tens = os.environ.get("MOVIL_ENSAYO_TENS") == "1"
         signal.signal(signal.SIGTERM, _apagar)
         if hasattr(signal, "SIGUSR1"):   # Windows no la tiene
             signal.signal(signal.SIGUSR1, _adelantar)
+            if con_tens:
+                signal.signal(signal.SIGUSR1, lambda n, m: PEDIDOS_TENS["sesiones"].set())
+                signal.signal(signal.SIGUSR2, lambda n, m: PEDIDOS_TENS["nombres"].set())
         try:
             self._configurar(carpeta)
             call_command("migrate", verbosity=0, interactive=False)
             call_command("migrate", database="rce", verbosity=0, interactive=False)
             from movil import codigo, ingreso
             temporal = self._sembrar()
+            if con_tens:
+                self._sembrar_tens()
             connections.close_all()
 
             from django.core.wsgi import get_wsgi_application
@@ -84,6 +102,8 @@ class Command(BaseCommand):
                                    handler_class=_Silencioso)
             if codigo.activo():
                 threading.Thread(target=self._cartero, daemon=True).start()
+            if con_tens:
+                threading.Thread(target=self._minuto_tens, daemon=True).start()
             exigida = "exigida" if ingreso.sesion_exigida() else "no exigida"
             self.stdout.write(f"[movil-ensayo] http://{host}:{puerto}/movil/exec  llave «{LLAVE_ENSAYO}» · "
                               f"kine.uno@ensayo.test PIN {CLAVE_ENSAYO if settings.MOVIL_SIN_LLAVE else PIN_ENSAYO} · sesión {exigida}")
@@ -119,6 +139,49 @@ class Command(BaseCommand):
                 codigo.despachar(reloj.ahora())
             except Exception as e:  # noqa: BLE001 — la base temporal ocupada: al segundo siguiente
                 salida.write(f"[movil-ensayo] cartero: {type(e).__name__}")
+            time.sleep(1)
+
+    def _sembrar_tens(self) -> None:
+        from datetime import timedelta
+
+        from movil import ingreso
+        from rce.logica import repo
+        from tens import reloj
+        from tens.formato import iso
+        from tens.models import Ajuste
+        from tens.servicio import censo
+        ahora = reloj.ahora()
+        for fila in DOTACION_TENS:
+            repo.insertar("MOVIL_USUARIOS", dict(fila))
+            if not ingreso.definir_pin({"correo": fila["correo"], "pinActual": "", "pinNuevo": PIN_ENSAYO}, ahora).get("ok"):
+                raise CommandError("No se pudo sembrar el PIN de ensayo de TENS.")
+        for clave in ("KAPTUS_ENLACE_ACTIVO", "KAPTUS_NOMBRES_CELULAR"):
+            repo.insertar("CONFIG", {"CLAVE": clave, "VALOR": "TRUE"})
+        for fila in CAMAS_TENS:
+            repo.insertar("CAMAS_ESTADO", {**fila, "OCUPADA": True, "TS_INGRESO": iso(ahora - timedelta(days=2))})
+        Ajuste.objects.create(clave="origenCenso", valor="RCE")
+        if not censo.refrescar_desde_origen(ahora).get("ok"):
+            raise CommandError("No se pudo sembrar el censo de TENS.")
+
+    def _minuto_tens(self) -> None:
+        """Hace de cron del censo (cada segundo) y atiende las señales fuera del hilo que responde."""
+        from movil.models import Sesion
+        from rce.logica import repo
+        from tens import reloj
+        from tens.servicio import censo
+        nombres = True
+        while True:
+            try:
+                censo.refrescar_desde_origen(reloj.ahora())
+                if PEDIDOS_TENS["sesiones"].is_set():
+                    Sesion.objects.all().delete()
+                    PEDIDOS_TENS["sesiones"].clear()
+                if PEDIDOS_TENS["nombres"].is_set():
+                    repo.actualizar("CONFIG", "CLAVE", "KAPTUS_NOMBRES_CELULAR", {"VALOR": "FALSE" if nombres else "TRUE"})
+                    nombres = not nombres
+                    PEDIDOS_TENS["nombres"].clear()
+            except Exception as e:  # noqa: BLE001 — la base temporal ocupada: al segundo siguiente
+                self.stdout.write(f"[movil-ensayo] minuto de TENS: {type(e).__name__}")
             time.sleep(1)
 
     def _configurar(self, carpeta: str) -> None:

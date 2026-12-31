@@ -11,6 +11,8 @@ urlpatterns = [
     path("", pantalla.pagina_rce),
     path("ingreso", pantalla.ingreso_rce),
     path("pin", pantalla.pin_rce),
+    path("codigo", pantalla.codigo_rce),
+    path("clave", pantalla.clave_rce),
     path("salir", pantalla.salir_rce),
     path("uso", pantalla.uso_rce),
 ]

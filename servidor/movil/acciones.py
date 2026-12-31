@@ -173,6 +173,9 @@ def historias(camas, ahora: datetime, entregados: "list | None" = None) -> dict:
                 "edad": edad if edad is not None and 0 <= edad <= 120 else None}
         if rut:
             fila["rut"] = rut
+        dx = _t(_g(p, "diagnostico"), 160)
+        if dx and not _RUT.search(dx):
+            fila["diagnostico"] = dx   # la puerta (`_historias`) lo deja solo a Supervisión
         pacientes.append(fila)
         if entregados is not None:
             entregados.append(pid_de.get(_cama(_g(p, "cama"))) or f"cama:{js.texto(_g(p, 'cama'))}")

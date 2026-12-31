@@ -87,6 +87,34 @@ def supervision() -> set:
     return {u["correo"] for u in leer_dotacion() if u["rol"].startswith("SUPERV")}
 
 
+def _es_rol_tens(rol: str) -> bool:
+    return rol.startswith("TENS")
+
+
+def tens() -> set:
+    """TENS (PRD_TENS_EN_RCE_KAPTUS R2, R13, 21-dic-2026): los correos cuya PRIMERA fila en la dotación tiene un rol
+    TENS… (recortado, en mayúsculas), como el pase y `ficha`. Una segunda fila no cambia el rol de nadie: ni lo
+    vuelve TENS ni le quita lo de TENS. Con el control por perfil cuenta como Supervisión: no sube nada clínico."""
+    primeras: dict = {}
+    for celdas in repo.leer(HOJA):
+        correo = correo_normal(celdas.get("correo", ""))
+        if correo and correo not in primeras:
+            primeras[correo] = js.recortar(js.texto(js.o(celdas.get("rol", ""), ""))).upper()
+    return {c for c, rol in primeras.items() if _es_rol_tens(rol)}
+
+
+def es_tens(correo) -> bool:
+    """Verdadero si la primera fila del correo en la dotación del servidor tiene rol TENS…; nunca lo que diga el
+    pedido."""
+    f = ficha(correo)
+    return bool(f) and _es_rol_tens(f["rol"])
+
+
+def _solo_lectura() -> set:
+    """Quienes no suben nada clínico de kinesiología: Supervisión y TENS."""
+    return supervision() | tens()
+
+
 def _autor(f: dict) -> str:
     return correo_normal(js.o(f.get("rutAutor"), f.get("rutTitular"), f.get("autor"), ""))
 
@@ -98,8 +126,8 @@ _TABLAS_SUPERVISION = ("episodios", "controles", "apk", "eventos", "paraRce")
 def rechazo_supervision(cuerpo: dict) -> "tuple | None":
     """El bloque de Supervisión de mov_rechazoPorPerfil_ (svc_movil.gs l. 603-610): (autor, tabla) del primer registro
     del lote cuyo `rutAutor || rutTitular || autor` es de Supervisión, recorriendo episodios, controles, apk, eventos
-    y paraRce; o None. Va antes que la regla del médico."""
-    s = supervision()
+    y paraRce; o None. Va antes que la regla del médico. Desde el 21-dic-2026 también cuenta el rol TENS (`tens`)."""
+    s = _solo_lectura()
     if not s:
         return None
     for tabla in _TABLAS_SUPERVISION:
@@ -173,8 +201,8 @@ def rechazo_por_perfil(cuerpo: dict) -> "dict | None":
 def autor_solo_lectura(cuerpo: dict) -> str:
     """mov_autorSoloLectura_: el correo del primer autor del lote que es médico (rol MED…/MÉD…) o de Supervisión
     (SUPERV…, 9-dic-2026), o "". Mira `rutAutor || rutTitular || autor` de cada registro y `autor` de cada ítem de
-    `paraRce`."""
-    m = medicos() | supervision()
+    `paraRce`. Desde el 21-dic-2026 también TENS (primera fila, `tens`)."""
+    m = medicos() | _solo_lectura()
     if not m:
         return ""
     for tabla in ("episodios", "controles", "eventos", "apk"):
@@ -193,7 +221,8 @@ def autor_solo_lectura(cuerpo: dict) -> str:
 
 def es_medico(correo) -> bool:
     """El atajo que usan ingresoRce, egresoRce y altaEquipo: `mov_autorSoloLectura_({eventos:[{autor:correo}]})`.
-    Pese al nombre, desde el 9-dic-2026 también es verdadero para Supervisión (como en svc_movil.gs)."""
+    Pese al nombre, desde el 9-dic-2026 también es verdadero para Supervisión (como en svc_movil.gs) y desde el
+    21-dic-2026 para TENS."""
     return bool(autor_solo_lectura({"eventos": [{"autor": correo}]}))
 
 

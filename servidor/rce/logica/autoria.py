@@ -76,9 +76,10 @@ def sube_de(it) -> Sube:
 
 
 def correo(x) -> str:
-    """El correo normalizado, o "" si no tiene forma de correo (el campo también podría traer un RUT o un nombre)."""
+    """El correo normalizado, o "" si no tiene forma de correo o trae algo con forma de RUT (el campo también podría
+    traer un RUT o un nombre; revisión M1 de la Etapa 2 de TENS: «12.345.678-5@x» no es un correo)."""
     c = js.recortar(js.texto(js.o(x, ""))).lower()
-    return c if _CORREO.fullmatch(c) else ""
+    return c if _CORREO.fullmatch(c) and not _con_rut(c) else ""
 
 
 def _con_rut(t: str) -> bool:

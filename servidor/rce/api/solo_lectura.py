@@ -34,6 +34,7 @@ LECTURAS_GET = frozenset((
 LECTURAS_NO_GET = frozenset((
     "WHOAMI",
     "COORD_ESTADO", "COORD_ENTRAR", "COORD_SALIR",   # sesión de coordinación (base default), no datos clínicos
+    "COORD_SOLICITAR", "COORD_SOLICITUD",           # ídem: entrar confirmando en el teléfono (17-dic-2026)
     "COORD_FICHA", "COORD_SUPERVISIONES",           # lecturas de coordinación
     "COORD_ANULADOS", "COORD_MOVIL_DUPLICADOS",     # lecturas del modo edición y de unir estadías (0b22283)
     "GENERAR_REM",                                  # informe: aquí solo deja su línea en AUDIT_LOG
@@ -59,8 +60,9 @@ ESCRITURAS = frozenset((
 # escriben solo MOVIL_AUDITORIA (y pautaListar el registro de accesos), no dato clínico: siguen en el corte.
 # errorCelular se corta como en Diego (no está en su lista). login, definirPin y los registros cerrados siguen (Django).
 # cerrarSesion solo borra una sesión de la base default; pedirCodigo y definirConCodigo, como definirPin, solo tocan la
-# base default y la auditoría. Las seis de la huella (movil/huella.py), igual, y las del permiso del PC de respaldo
-# (movil/pc_respaldo.py), que además escriben el registro de accesos.
+# base default y la auditoría. Las seis de la huella (movil/huella.py), igual; las del permiso del PC de respaldo
+# (movil/pc_respaldo.py), que además escriben el registro de accesos, y las cuatro de entrar a Coordinación
+# confirmando en el teléfono (movil/coord_telefono.py), como COORD_ENTRAR.
 # pautaGuardar y pautaAnular escriben PAUTAS_APLICADAS: se cortan.
 MOVIL_LECTURAS = frozenset(("registrarLlaves", "registrarEstacion", "login", "definirPin", "pedirCodigo",
                             "definirConCodigo", "historias", "inventario", "examenes",
@@ -68,10 +70,12 @@ MOVIL_LECTURAS = frozenset(("registrarLlaves", "registrarEstacion", "login", "de
                             "leerReferencia", "cerrarSesion",
                             "opcionesRegistroHuella", "registrarHuella", "opcionesIngresoHuella",
                             "ingresarHuella", "listarHuellas", "quitarHuella",
+                            "coordPendiente", "coordOpcionesHuella", "coordAprobar", "coordRechazar",
                             "respaldoAutorizar", "respaldoListar", "respaldoQuitar", "respaldoLeer", "respaldoRun"))
 MOVIL_ESCRITURAS = frozenset((
     "sincronizar", "guardarReferencia", "purgarReferencia", "ubicarEquipos", "ingresoRce", "egresoRce",
     "altaEquipo", "fichaEquipo", "misCamas", "guardarHistoria", "errorCelular", "pautaGuardar", "pautaAnular",
+    "tensSincronizar",
 ))
 
 

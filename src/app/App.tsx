@@ -2,7 +2,7 @@ import { Supervision } from "../supervision/Supervision";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { useFavicon } from "./Logo";
 import { AvisoMudanza } from "./AvisoMudanza";
-import { buscarProfesional, tituloProfesional } from "@core/index";
+import { buscarProfesional, tituloProfesional, vistaSegunRol } from "@core/index";
 import { Login, CLAVE_SESION, sesionVigente } from "../celular/Login";
 import type { SesionGuardada } from "../celular/Login";
 import { Celular } from "../celular/Celular";
@@ -27,6 +27,7 @@ import { repetirMientrasVisible } from "./hooks";
 // service worker, asi que tambien abren sin señal). El celular parte mas liviano.
 const PuertaEstacion = lazy(() => import("../estacion/PuertaEstacion").then((m) => ({ default: m.PuertaEstacion })));
 const SinConfigurar = lazy(() => import("../estacion/PrimerPc").then((m) => ({ default: m.SinConfigurar })));
+const VistaTens = lazy(() => import("../tens/VistaTens").then((m) => ({ default: m.VistaTens })));
 const cargando = <div className="login"><p className="muted">Cargando…</p></div>;
 
 type Ruta = "celular" | "estacion";
@@ -55,6 +56,10 @@ function useCicloDeSincronia(s: Servicios | null): void {
     // Un ciclo a la vez: el tic, el «online» y la vuelta a primer plano no se apilan.
     let enCurso = false;
     const correr = (tarea: () => Promise<unknown>): void => {
+      // El TENS no sube ni baja nada de kinesiología (el servidor responde SOLO_TENS); lo suyo lo lleva VistaTens. Lo que
+      // otra persona dejó en la cola de este teléfono espera a que ella entre.
+      const quien = s.api.correoSesion();
+      if (quien !== null && buscarProfesional(quien)?.rol === "TENS") return;
       if (enCurso || !navigator.onLine) return;
       enCurso = true;
       void tarea().catch(() => {}).finally(() => { enCurso = false; });
@@ -145,6 +150,11 @@ export function App() {
     <ServiciosContext.Provider value={servicios}>
       {ruta === "estacion" ? (
         <Suspense fallback={cargando}><PuertaEstacion /></Suspense>
+      ) : sesion && vistaSegunRol(sesion.rol) === "tens" ? (
+        // El TENS ve solo sus pantallas. «Vuelve a entrar» se dibuja encima sin desmontarlas: lo a medio escribir sigue ahí.
+        <Resguardo key={sesion.rut} onDescartar={async () => {}}>
+          <Suspense fallback={cargando}><VistaTens /></Suspense>
+        </Resguardo>
       ) : sesion?.rol === "SUPERVISION" && !verRegistro ? (
         // 9-dic-2026 (Manuel): Supervisión conserva sus pautas y además abre el registro de los pacientes, en solo
         // lectura: la misma vista del médico, sin historia ni escalas (no registra nada clínico).

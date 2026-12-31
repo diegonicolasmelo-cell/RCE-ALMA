@@ -11,6 +11,10 @@
 #rceIng .tmp{display:none}
 #rceIng.temporal .tmp{display:block}
 #rceIng.temporal .norm{display:none}
+#rceIng .pedir,#rceIng .cod{display:none}
+#rceIng.pidiendo .pedir,#rceIng.codigo .cod{display:block}
+#rceIng.pidiendo .norm,#rceIng.codigo .norm,#rceIng.codigo #rceCorreo,#rceIng.pidiendo #rceOtraPersona,#rceIng.codigo #rceOtraPersona{display:none}
+#rceIng p.cod{text-align:left;margin:10px 0 4px;overflow-wrap:anywhere}
 #rceCambiar{position:fixed;left:10px;bottom:10px;z-index:2147482000;border:none;border-radius:999px;padding:7px 14px;background:#0e3a5f;color:#fff;font:700 .75rem -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;display:none}
 #rceCambiar.on{display:block}
 #rceSoloLectura{position:relative;z-index:51;display:none;padding:7px 14px;background:#fef3c7;color:#78350f;border-bottom:2px solid #d97706;font:700 .8rem -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.15)}
@@ -18,6 +22,12 @@
 .rceFaltaRut{display:inline-block;margin:3px 0;border:1px solid #d97706;border-radius:6px;padding:2px 8px;background:#fef3c7;color:#78350f;font:700 .74rem -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;cursor:pointer}
 #rceEvAviso{display:none;padding:7px 12px;background:#fef2f2;color:#991b1b;border-bottom:2px solid #dc2626;font:700 .74rem/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 #rceEvAviso.on{display:block}
+#rceCoordTelefono{width:100%;margin-top:8px}
+#rceCoordTel{display:none;margin-top:12px;padding:12px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;text-align:center}
+#rceCoordTel.on{display:block}
+#rceCoordTel .rceCoordTelTexto{font-size:.82rem;font-weight:700;color:#0e3a5f}
+#rceCoordTel .rceCoordTelNumero{margin:6px 0 2px;font:800 3.2rem/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;letter-spacing:.08em;color:#0e3a5f}
+#rceCoordTel .rceCoordTelResta{font-size:.75rem;color:#64748b;margin-bottom:8px}
 /* La barra de arriba en un PC (Manuel, 16-dic-2026: estaba apretada y sobraba espacio): ocupa todo el ancho, con el buscador al
    centro, quien usa la app arriba a la derecha y las pestañas repartidas. Más angosta, queda como la de Diego. */
 @media screen and (min-width:1251px){

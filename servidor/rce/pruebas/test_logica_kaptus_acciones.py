@@ -66,6 +66,29 @@ def test_historias_sin_fila_en_config_no_manda_nombres_ni_rut():
 
 
 @con_base
+def test_sin_celular_sigue_pulse():
+    """Una lectura que no viene del celular (nadie en `autoria.subiendo`) queda como «pulse», como Diego."""
+    _sembrar_historias()
+    ka.historias_entrega({"camas": [3]}, ahora=AHORA)
+    ka.inventario_equipos({}, ahora=AHORA)
+    assert [(a["USUARIO_EMAIL"], a["FIRMA"], a["ENTIDAD"]) for a in repo.leer("AUDIT_LOG")] == [
+        ("pulse", "KAPTUS", "PULSE")] * 2
+
+
+@con_base
+@pytest.mark.parametrize("sube, email", [(autoria.Sube(ANA, True), ANA),
+                                         (autoria.Sube(ANA, False), autoria.DECLARADO + ANA),
+                                         (autoria.NADIE, "pulse")])
+def test_la_lectura_lleva_a_quien_sube(sube, email):
+    _sembrar_historias()
+    with autoria.subiendo(sube):
+        ka.historias_entrega({"camas": [3]}, ahora=AHORA)
+        ka.inventario_equipos({}, ahora=AHORA)
+    assert [(a["USUARIO_EMAIL"], a["FIRMA"], a["ENTIDAD"]) for a in repo.leer("AUDIT_LOG")] == [
+        (email, "KAPTUS", "PULSE")] * 2
+
+
+@con_base
 def test_historias_con_nombres_y_rut_encendidos():
     _sembrar_historias({"KAPTUS_NOMBRES_CELULAR": "TRUE", "KAPTUS_RUT_CELULAR": "TRUE",
                         "SYNAPSE_URL": "https://synapse.inventado.test/visor?rut="})

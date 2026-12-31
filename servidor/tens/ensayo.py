@@ -99,11 +99,12 @@ def _guardar_origen(filas: list) -> None:
 
 
 def refrescar() -> dict:
-    """refrescarCenso() del servidor de ensayo: CENSO_APAGADO, o censo.refrescar desde CensoEnsayo."""
+    """refrescarCenso() del servidor de ensayo: CENSO_APAGADO, o censo.refrescar desde el origen de `origenCenso`
+    (CensoEnsayo por defecto; CAMAS_ESTADO con origenCenso=RCE)."""
     if _apagado:
         return {"ok": False, "error": "CENSO_APAGADO"}
     marcar_refresco()
-    return censo.refrescar(reloj.ahora(), censo.filas_de_ensayo())
+    return censo.refrescar_desde_origen(reloj.ahora())
 
 
 def refrescar_si_toca() -> None:

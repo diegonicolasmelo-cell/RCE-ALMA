@@ -66,11 +66,25 @@ let porCorreo = new Map<string, Profesional>();
 indexar();
 
 function indexar(): void {
-  porCorreo = new Map(actual.map((p) => [p.correo, p] as const));
+  // Un correo repetido vale por su PRIMERA fila, como en el servidor (`dotacion.ficha`): por eso se recorre al revés.
+  porCorreo = new Map([...actual].reverse().map((p) => [p.correo, p] as const));
 }
 
 /** La dotacion vigente (la de la hoja en produccion; la de demostracion en la demo). */
 export function dotacion(): readonly Profesional[] {
+  return actual;
+}
+
+/**
+ * A un TENS el servidor le entrega solo su propia fila: se suma a la lista guardada, sin borrar a los demás del teléfono
+ * compartido. La recién llegada reemplaza a la que hubiera de ese correo.
+ */
+export function sumarDotacion(filas: readonly unknown[]): readonly Profesional[] {
+  const antes = actual;
+  const nuevas = fijarDotacion(filas);
+  const suyos = new Set(nuevas.map((p) => p.correo));
+  actual = [...nuevas, ...antes.filter((p) => !suyos.has(p.correo))];
+  indexar();
   return actual;
 }
 
@@ -82,8 +96,8 @@ export function fijarDotacion(lista: readonly unknown[]): readonly Profesional[]
     const nombre = String(o["nombre"] ?? "").trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo) || !nombre) return [];
     const turno = TURNOS.includes(o["turno"] as IdTurno) ? (o["turno"] as IdTurno) : "REEMPLAZO";
-    const r = String(o["rol"] ?? "").toUpperCase();
-    const rol: Profesional["rol"] = r.startsWith("SUPERV") ? "SUPERVISION" : r.startsWith("COORD") ? "COORDINACION" : r.startsWith("INTERN") ? "INTERNO" : r.startsWith("MED") || r.startsWith("MÉD") ? "MEDICO" : "KINE_CLINICO";
+    const r = String(o["rol"] ?? "").trim().toUpperCase();
+    const rol: Profesional["rol"] = r.startsWith("TENS") ? "TENS" : r.startsWith("SUPERV") ? "SUPERVISION" : r.startsWith("COORD") ? "COORDINACION" : r.startsWith("INTERN") ? "INTERNO" : r.startsWith("MED") || r.startsWith("MÉD") ? "MEDICO" : "KINE_CLINICO";
     const museo = /^(TRUE|SI|SÍ|1)$/i.test(String(o["museo"] ?? "").trim()) || o["museo"] === true;
     const tester = /^(TRUE|SI|SÍ|1)$/i.test(String(o["tester"] ?? "").trim()) || o["tester"] === true;
     const admin = /^(TRUE|SI|SÍ|1)$/i.test(String(o["admin"] ?? "").trim()) || o["admin"] === true;
@@ -114,13 +128,13 @@ export function buscarUsuario(texto: string): Profesional | undefined {
 
 /** Tratamiento profesional para la nota clinica: «Klgo.», o «Int.» para el interno. */
 export function tituloProfesional(p: Profesional): string {
-  if (p.rol === "SUPERVISION") return p.nombre;
+  if (p.rol === "SUPERVISION" || p.rol === "TENS") return p.nombre;
   return `${p.rol === "INTERNO" ? "Int." : p.rol === "MEDICO" ? "Dr(a)." : "Klgo."} ${p.nombre}`;
 }
 
 /** Como se nombra el rol en la cuenta. */
 export function etiquetaRol(rol: Profesional["rol"]): string {
-  return rol === "SUPERVISION" ? "Supervisión · Enfermería (pautas IAAS)" : rol === "COORDINACION" ? "Kinesiólogo · Coordinación" : rol === "INTERNO" ? "Interno de kinesiología" : rol === "MEDICO" ? "Médico UCI · consulta, historia clínica y escalas de gravedad" : "Kinesiólogo clínico";
+  return rol === "TENS" ? "TENS · controles y pertenencias" : rol === "SUPERVISION" ? "Supervisión · Enfermería (pautas IAAS)" : rol === "COORDINACION" ? "Kinesiólogo · Coordinación" : rol === "INTERNO" ? "Interno de kinesiología" : rol === "MEDICO" ? "Médico UCI · consulta, historia clínica y escalas de gravedad" : "Kinesiólogo clínico";
 }
 
 /**
@@ -129,7 +143,12 @@ export function etiquetaRol(rol: Profesional["rol"]): string {
  * cualquier registro suyo: esconder botones no protege.
  */
 export function soloLectura(rol: Profesional["rol"] | undefined | null): boolean {
-  return rol === "MEDICO" || rol === "SUPERVISION";
+  return rol === "MEDICO" || rol === "SUPERVISION" || rol === "TENS";
+}
+
+/** Qué pantallas abre cada perfil. El TENS tiene las suyas (temperatura, pérdidas y pertenencias) y no ve las demás. */
+export function vistaSegunRol(rol: Profesional["rol"]): "kine" | "medico" | "supervision" | "tens" {
+  return rol === "TENS" ? "tens" : rol === "MEDICO" ? "medico" : rol === "SUPERVISION" ? "supervision" : "kine";
 }
 
 
@@ -140,6 +159,6 @@ export function soloLectura(rol: Profesional["rol"] | undefined | null): boolean
  */
 export function puedeRegistrar(rol: Profesional["rol"] | undefined | null, ev: { readonly tipo: string; readonly escala?: string }): boolean {
   const soloMedico = ev.tipo === "HISTORIA_MEDICA" || (ev.tipo === "EVALUACION_PUNTUAL" && ["APACHE_II", "SOFA", "CHARLSON"].includes(String(ev.escala ?? "")));
-  if (rol === "SUPERVISION") return false;
+  if (rol === "SUPERVISION" || rol === "TENS") return false;
   return rol === "MEDICO" ? soloMedico : !soloMedico;
 }

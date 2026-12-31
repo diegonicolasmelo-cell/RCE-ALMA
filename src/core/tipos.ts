@@ -638,7 +638,7 @@ export type EventoClinico =
    * Ronda de equipos (23-nov-2026): alguien revisó la sala (ventilador y equipos, fechas de filtros).
    * Los hallazgos le aparecen en la campana a quien tiene la cama hasta que se resuelven.
    */
-  | (EventoBase & { readonly tipo: "RONDA_EQUIPOS"; readonly hallazgos: readonly HallazgoRonda[] })
+  | (EventoBase & { readonly tipo: "RONDA_EQUIPOS"; readonly hallazgos: readonly HallazgoRonda[]; /** Se respondió elemento por elemento (30-dic-2026): es la que exige el turno noche. La de un toque no la lleva. */ readonly completa?: true })
   /**
    * Coordinación anula un evento mal anotado (25-nov-2026, Diego: «no tengo la capacidad de corregir
    * eventos», la cama 1 con reintubaciones que no ocurrieron). No se borra nada: el evento queda, y esta
@@ -752,7 +752,7 @@ export interface Profesional {
   /** INTERNO: estudiante en practica (Diego, 19-nov-2026). Firma como «Int.», no como «Klgo.». */
   /** MEDICO (24-nov-2026): médico de la UCI, solo lectura (sábana, signos vitales y Entrega). */
   /** SUPERVISION (7-dic-2026): Enfermería (Jefatura / Subrogancia). Solo aplica pautas IAAS; no registra nada clínico. */
-  readonly rol: "KINE_CLINICO" | "COORDINACION" | "INTERNO" | "MEDICO" | "SUPERVISION";
+  readonly rol: "KINE_CLINICO" | "COORDINACION" | "INTERNO" | "MEDICO" | "SUPERVISION" | "TENS";
   /** Ve el Museo mientras esta en prueba (columna «museo» de la hoja «usuarios»). */
   readonly museo?: boolean;
   /** Ve las 2 camas de prueba del RCE (columna «tester», 28-nov-2026: Álvaro). Lo que haga ahí también llega al RCE. */

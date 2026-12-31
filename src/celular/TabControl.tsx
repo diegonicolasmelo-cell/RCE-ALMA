@@ -401,8 +401,8 @@ export function PanelEquipos({ ctx }: { ctx: ContextoCama }) {
   };
 
   return (
-    <div className="mt">
-      <button type="button" className="todo-row small" style={{ width: "100%", textAlign: "left", background: "none", cursor: "pointer", color: "inherit" }} onClick={() => (abierto ? cerrar() : setAbierto(true))} aria-expanded={abierto}>
+    <div className="mt panel-equipos">
+      <button type="button" className="todo-row small" style={{ width: "100%", minHeight: 44, textAlign: "left", background: "none", cursor: "pointer", color: "inherit" }} onClick={() => (abierto ? cerrar() : setAbierto(true))} aria-expanded={abierto}>
         <b>Equipos de la sala:</b> {describirEquipos(ep.equipos)} <span className="muted">· {abierto ? "cerrar" : "cambiar"}</span>
       </button>
       {abierto && (
@@ -418,7 +418,7 @@ export function PanelEquipos({ ctx }: { ctx: ContextoCama }) {
             </div>
           )}
           {error && <div className="notice crit small" role="alert">{error}</div>}
-          <div className="row">
+          <div className="eq-pie">
             <button type="button" className="btn primary" onClick={() => void aplicar()}>Aplicar cambios</button>
             <button type="button" className="btn" onClick={cerrar}>Cancelar</button>
           </div>

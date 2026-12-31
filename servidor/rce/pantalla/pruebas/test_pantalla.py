@@ -9,11 +9,13 @@ import pytest
 from django.contrib.auth.hashers import make_password
 from django.test import Client
 
-from movil import ingreso
-from movil.models import Credencial, Sesion
+from movil import codigo, ingreso
+from movil import correo as correos
+from movil.models import CodigoCorreo, Credencial, Sesion
 from rce.enrutador import ALIAS
 from rce.logica import repo
 from rce.pantalla import pagina, sesion
+from tens.models import Intento
 
 con_bases = pytest.mark.django_db(databases=["default", ALIAS])
 AHORA = datetime(2026, 12, 10, 15, 0, tzinfo=timezone.utc)   # 12:00 en Santiago, turno Día
@@ -86,6 +88,20 @@ def test_pagina_con_adaptador_y_cabeceras(client, indice, reloj_fijo):
     assert "object-src 'none'" in csp and "accounts.google.com" not in csp
     assert r["X-Frame-Options"] == "DENY" and r["X-Content-Type-Options"] == "nosniff"
     assert r["Cache-Control"] == "no-store" and "csrftoken" in r.cookies
+
+
+@con_bases
+@pytest.mark.parametrize("sin_llave, largo", [(True, 8), (False, 4)])
+def test_la_pantalla_pide_el_mismo_largo_de_pin_que_el_servidor(client, indice, equipo, reloj_fijo, settings, sin_llave, largo):
+    """19-dic-2026: la pantalla decía «4 o más» y el servidor, con MOVIL_SIN_LLAVE, rechazaba menos de 8."""
+    settings.MOVIL_SIN_LLAVE = sin_llave
+    html = client.get("/rce/").content.decode()
+    cfg = json.loads(html.split('id="rce-adaptador-cfg">')[1].split("</script>")[0])
+    assert cfg["largoPin"] == largo and "4 o más" not in html and "CFG.largoPin" in html
+    temporal = ingreso.emitir_pin_temporal(OTRA, AHORA)
+    corto = _post(client, "/rce/pin", {"correo": OTRA, "pinTemporal": temporal, "pinNuevo": "a" * (largo - 1)})
+    assert str(largo) in corto["error"]
+    assert _post(client, "/rce/pin", {"correo": OTRA, "pinTemporal": temporal, "pinNuevo": "a" * largo}) == {"ok": True}
 
 
 @con_bases
@@ -339,6 +355,29 @@ def test_el_adaptador_envuelve_funciones_que_existen_en_la_copia_de_diego():
     for pieza in ('id="evForm"', 'id="evLista"', 'id="evLlave"', 'id="evTitulo"', "let _evCama=null,_evTipo=null,"):
         assert html.count(pieza) == 1, pieza
     assert "['evProc','evProcSel','evCultTipo','evCultHall','evDet'].forEach(id=>{ const e=$(id); if(e) e.value=''; });" in html
+    # Lo que usa «Confirmar en mi teléfono» (punto 9): el botón «Entrar» de la puerta, y lo que fija la sesión como
+    # _coordEntrarCon de Diego.
+    assert re.search(r'id="coordPuerta"[\s\S]{0,2500}?<button type="button" class="btn btn-p"[^>]*onclick="coordEntrar\(\)"', html)
+    for pieza in ("let _coordUltimaAct = 0", "function _coordBolsilloGuardar()", "function coordInit()",
+                  "async function coordCambiarClavePedir(obligatorio)", "function renderPlantBar()"):
+        assert html.count(pieza) == 1, pieza
+
+
+def test_confirmar_en_el_telefono_en_el_adaptador():
+    """Punto 9 (Manuel, 17-dic-2026): el adaptador pide y consulta con las dos acciones nuevas, cada ~2 s, y el secreto de
+    la solicitud no se guarda en el navegador ni sale a la consola (la e2e e2e/rce-coord-telefono.cjs lo prueba entero)."""
+    import re
+    js = (pagina.AQUI / "adaptador.js").read_text(encoding="utf-8")
+    cabecera = js.split("*/", 1)[0]
+    assert " 9. Entrar a Coordinación confirmando en el teléfono" in cabecera
+    assert "apiDjango('COORD_SOLICITAR', {})" in js and "apiDjango('COORD_SOLICITUD', { solicitud: este.secreto })" in js
+    assert "var SONDEO_MS = 2000;" in js
+    assert "if (document.hidden) { este.timer = setTimeout" in js   # con la pestaña oculta no consulta
+    assert "PIN" not in js.split("// ── 9. Entrar confirmando en el teléfono", 1)[1].split("envolver('renderGrid'", 1)[0]
+    bloque = js.split("// ── 9. Entrar confirmando en el teléfono", 1)[1].split("envolver('renderGrid'", 1)[0]
+    assert not re.search(r"localStorage|sessionStorage|console\.", bloque)
+    assert "textContent" in bloque and "innerHTML" not in bloque
+    assert "pararTelefono('')" in js.split("function olvidarCoordinacion()", 1)[1].split("}", 1)[0]
 
 
 @con_bases
@@ -434,3 +473,122 @@ def test_el_hash_de_relleno_existe_al_cargar_el_modulo():
     """Menor 1 de la revisión del PR #69: el relleno no se crea en el primer correo inexistente (esa primera respuesta
     haría dos hashes y sería una señal única por proceso)."""
     assert isinstance(ingreso._RELLENO, str) and ingreso._RELLENO.count("$") >= 2
+
+
+# --- «Olvidé mi contraseña»: código por correo (MOVIL_CODIGO_CORREO) -----------------------------------------------------
+
+NUEVA = "clave-inventada-2"
+CODIGO_MALO = {"ok": False, "error": "El código no es correcto o ya venció. Pide otro.", "codigo": "CODIGO_INCORRECTO"}
+
+
+@pytest.fixture
+def con_codigo(settings, equipo, monkeypatch):
+    """Encendido, con un servidor de correo inventado. Devuelve lo enviado: [(para, código)]."""
+    settings.MOVIL_SIN_LLAVE = settings.MOVIL_CODIGO_CORREO = True
+    enviados = []
+
+    class Buzon:
+        def enviar(self, para, clave):
+            enviados.append((para, clave))
+
+        def viva(self):
+            return True
+
+        def cerrar(self):
+            pass
+
+    monkeypatch.setattr(correos, "Conexion", Buzon)
+    return enviados
+
+
+def _config(c):
+    return json.loads(c.get("/rce/").content.decode().split('id="rce-adaptador-cfg">')[1].split("</script>")[0])
+
+
+def _recibir(c, enviados, para=KINE, ahora=AHORA):
+    assert _post(c, "/rce/codigo", {"correo": para}) == {"ok": True}
+    codigo.despachar(ahora)
+    return [clave for quien, clave in enviados if quien == para][-1]
+
+
+def _otro(clave):
+    return "11111111" if clave == "00000000" else "00000000"
+
+
+@con_bases
+@pytest.mark.parametrize("sin_llave, interruptor", [(False, False), (True, False), (False, True)])
+def test_codigo_apagado_todo_sigue_igual(client, indice, equipo, reloj_fijo, settings, sin_llave, interruptor):
+    settings.MOVIL_SIN_LLAVE, settings.MOVIL_CODIGO_CORREO = sin_llave, interruptor
+    assert set(_config(client)) == {"csrf", "sesion", "minutosSinUso", "largoPin", "soloLectura"}
+    for ruta, cuerpo in (("/rce/codigo", {"correo": KINE}),
+                         ("/rce/clave", {"correo": KINE, "codigo": "12345678", "pinNuevo": NUEVA})):
+        assert _post(client, ruta, cuerpo)["codigo"] == "NO_DISPONIBLE"
+    assert not CodigoCorreo.objects.exists() and not Intento.objects.exists()
+    assert _entrar(client)["ok"]
+
+
+@con_bases
+def test_codigo_encendido_recupera_la_clave_y_entra(client, indice, con_codigo, reloj_fijo):
+    assert _config(client)["codigoCorreo"] is True
+    otro_pc = Client()
+    assert _entrar(otro_pc)["ok"]
+    clave = _recibir(client, con_codigo)
+    assert _entrar(otro_pc)["ok"]   # pedirlo no cambia nada
+    r = client.post("/rce/clave", data=json.dumps({"correo": KINE, "codigo": clave, "pinNuevo": NUEVA}),
+                    content_type="text/plain;charset=utf-8")
+    assert r.json() == {"ok": True} and sesion.COOKIE not in r.cookies   # no abre sesión
+    assert not Sesion.objects.filter(correo=KINE).exists()   # cierra las que había, también en otros equipos
+    assert _entrar(client)["codigo"] == "CREDENCIALES"
+    assert _entrar(client, pin=NUEVA)["ok"]
+    assert _post(client, "/rce/clave", {"correo": KINE, "codigo": clave, "pinNuevo": NUEVA + "x"}) == CODIGO_MALO   # un solo uso
+
+
+@con_bases
+def test_codigo_no_revela_si_el_correo_existe(client, con_codigo, reloj_fijo):
+    nadie = "nadie@inventado.test"
+    clave = _recibir(client, con_codigo)
+    assert _post(client, "/rce/codigo", {"correo": nadie}) == {"ok": True}
+    codigo.despachar(AHORA)
+    assert [para for para, _ in con_codigo] == [KINE]
+    for quien in (KINE, nadie, SIN_FIRMA, "", None):
+        assert _post(client, "/rce/clave", {"correo": quien, "codigo": _otro(clave), "pinNuevo": NUEVA}) == CODIGO_MALO
+    for malo in ("", "sin-arroba", None, 5):
+        assert _post(client, "/rce/codigo", {"correo": malo})["error"] == "Escribe tu correo completo."
+
+
+@con_bases
+def test_codigo_mismos_topes_que_la_app(client, con_codigo, reloj_fijo, settings):
+    for _ in range(3):   # uno por minuto: la respuesta es la misma y no se encola
+        assert _post(client, "/rce/codigo", {"correo": KINE}) == {"ok": True}
+    assert CodigoCorreo.objects.count() == 1
+    codigo.despachar(AHORA)
+    clave = con_codigo[-1][1]
+    for _ in range(codigo.MAX_INTENTOS):
+        assert _post(client, "/rce/clave", {"correo": KINE, "codigo": _otro(clave), "pinNuevo": NUEVA}) == CODIGO_MALO
+    assert _post(client, "/rce/clave", {"correo": KINE, "codigo": clave, "pinNuevo": NUEVA}) == CODIGO_MALO   # gastado
+    assert _entrar(client)["ok"]   # errar el código no bloquea la clave
+    settings.MOVIL_LIMITE_FALLOS_ORIGEN = settings.MOVIL_CODIGO_LIMITE_ORIGEN = (1, timedelta(minutes=15))
+    assert _post(client, "/rce/codigo", {"correo": OTRA})["codigo"] == "OCUPADO_REINTENTAR"
+    assert _post(client, "/rce/clave", {"correo": OTRA, "codigo": clave, "pinNuevo": NUEVA})["codigo"] == "OCUPADO_REINTENTAR"
+
+
+@con_bases
+def test_codigo_vencido_corto_y_anulado_por_un_pin_temporal(client, con_codigo, reloj_fijo):
+    clave = _recibir(client, con_codigo)
+    corta = _post(client, "/rce/clave", {"correo": KINE, "codigo": clave, "pinNuevo": "a" * 7})
+    assert corta["codigo"] == "VALIDACION" and "8 caracteres" in corta["error"]
+    reloj_fijo["ahora"] = AHORA + timedelta(minutes=codigo.MINUTOS_VIGENCIA)
+    assert _post(client, "/rce/clave", {"correo": KINE, "codigo": clave, "pinNuevo": NUEVA}) == CODIGO_MALO
+    otra = _recibir(client, con_codigo, para=OTRA, ahora=reloj_fijo["ahora"])
+    temporal = ingreso.emitir_pin_temporal(OTRA, reloj_fijo["ahora"])
+    assert _post(client, "/rce/clave", {"correo": OTRA, "codigo": otra, "pinNuevo": NUEVA}) == CODIGO_MALO
+    assert _post(client, "/rce/pin", {"correo": OTRA, "pinTemporal": temporal, "pinNuevo": NUEVA}) == {"ok": True}
+
+
+@con_bases
+def test_codigo_exige_csrf_y_post(con_codigo, reloj_fijo):
+    c = Client(enforce_csrf_checks=True)
+    for ruta in ("/rce/codigo", "/rce/clave"):
+        assert c.post(ruta, data=json.dumps({"correo": KINE}), content_type="text/plain").status_code == 403
+        assert c.get(ruta).status_code == 405
+    assert not CodigoCorreo.objects.exists()

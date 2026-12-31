@@ -404,3 +404,69 @@ def test_el_id_de_un_episodio_trae_la_hora_en_milisegundos():
     for base in ("3f2504e0-4f89-41d3-9a0c-0305e82c3301", "rce-3f2504e0-4f89-41d3-9a0c-0305e82c3301"):
         assert autoria.id_seguro(f"{base}#1797112754312") == f"{base}#1797112754312"
     assert autoria.id_seguro("3f2504e0-4f89-41d3-9a0c-0305e82c3301#123456785") == autoria.ID_ILEGIBLE   # un RUT tras el #
+
+
+# --- Las lecturas del censo (Tarea 7 del plan TENS en RCE Kaptus) ----------------------------------------------------
+
+TENS = "tens.uno@inventado.test"
+
+
+@pytest.fixture
+def con_tens(dotacion):
+    repo.insertar("MOVIL_USUARIOS", {"correo": " Tens.Uno@Inventado.test ", "nombre": "Tens Uno Inventada",
+                                     "turno": "", "rol": " tens "})
+
+
+def _rce_de_historias():
+    from rce.pruebas.test_logica_camas import sembrar
+    sembrar({"KAPTUS_ENLACE_ACTIVO": "TRUE", "KAPTUS_NOMBRES_CELULAR": "TRUE"})
+
+
+def _historias_en_audit() -> list:
+    return [(f["USUARIO_EMAIL"], f["FIRMA"], f["ENTIDAD"]) for f in lineas("KAPTUS_HISTORIAS")]
+
+
+@con_bases
+def test_historias_anota_la_sesion(pedir, con_tens, settings):
+    """Una sesión TENS lee el censo: la línea de AUDIT_LOG lleva su correo, no «pulse»."""
+    from movil.pruebas.conftest import AHORA
+    settings.MOVIL_EXIGIR_SESION = True
+    _rce_de_historias()
+    s, _ = ingreso.abrir_sesion(TENS, AHORA)
+    assert pedir({"accion": "historias", "sesion": s, "camas": [3, 5]})["ok"] is True
+    assert _historias_en_audit() == [(TENS, "KAPTUS", "PULSE")]
+
+
+@con_bases
+def test_historias_declarado(pedir, settings):
+    """Sin sesión (no exigida), el correo que declara el teléfono va marcado como declarado."""
+    settings.MOVIL_EXIGIR_SESION = False
+    _rce_de_historias()
+    assert pedir({"accion": "historias", "correo": " Ana.Prueba@Inventado.test ", "camas": [3]})["ok"] is True
+    assert _historias_en_audit() == [(autoria.DECLARADO + ANA, "KAPTUS", "PULSE")]
+
+
+@con_bases
+def test_historias_sin_correo_sigue_pulse(pedir, settings):
+    """Un teléfono sin sesión ni correo declarado: nadie a quien nombrar."""
+    settings.MOVIL_EXIGIR_SESION = False
+    _rce_de_historias()
+    assert pedir({"accion": "historias", "correo": "no es un correo 12.345.678-5", "camas": [3]})["ok"] is True
+    assert _historias_en_audit() == [("pulse", "KAPTUS", "PULSE")]
+
+
+@con_bases
+def test_historias_correo_con_forma_de_rut_sigue_pulse(pedir, settings):
+    """M1 (revisión de la Etapa 2): lo que tiene forma de RUT no cuenta como correo, aunque lleve `@`: no llega a
+    AUDIT_LOG como `declarado:`."""
+    settings.MOVIL_EXIGIR_SESION = False
+    _rce_de_historias()
+    assert pedir({"accion": "historias", "correo": "12.345.678-5@x", "camas": [3]})["ok"] is True
+    assert _historias_en_audit() == [("pulse", "KAPTUS", "PULSE")]
+
+
+@con_bases
+def test_correo_con_forma_de_rut_no_es_correo():
+    for rut in ("12.345.678-5@x", "12345678-5@inventado.test", "ana.12.345.678-k@inventado.test"):
+        assert autoria.correo(rut) == "", rut
+    assert autoria.correo(" Ana.Prueba@Inventado.test ") == "ana.prueba@inventado.test"

@@ -43,6 +43,7 @@ export * from "./ronda";
 export * from "./consulta";
 export * from "./automaticos";
 export * from "./lista-dia";
+export * from "./hoja-enfermeria";
 export * from "./reflejo-rce";
 export * from "./metas";
 export * from "./pauta-succion";

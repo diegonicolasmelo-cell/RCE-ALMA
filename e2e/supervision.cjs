@@ -59,6 +59,93 @@ const prueba = async (nombre, fn) => {
       await m.waitForSelector("text=Aplicar pauta");
     });
 
+    await prueba("hoja de pacientes: se rellena, queda guardada al volver a abrir y la hoja lleva la fecha de hoy y todas las camas", async () => {
+      const abrir = () => m.click('button.sup-aplicar:has-text("Hoja de pacientes")');
+      await abrir();
+      const una = m.locator(".he-paciente").first();
+      await una.waitFor();
+      const camas = await m.locator(".he-paciente").count();
+      assert.equal(camas, 18, "la demo tiene la unidad llena");
+      await una.getByLabel("Tipo de aislamiento").selectOption("Contacto");
+      assert.deepEqual(await una.getByLabel("Tipo de aislamiento").locator("option").allInnerTexts(), ["—", "Gotitas", "Aéreo", "Contacto", "Estándar"]);
+      const dx = await una.locator(".he-dx").innerText();
+      assert.ok(dx.length > 3, "se ve el diagnóstico");
+      await una.getByLabel("KPC").selectOption("N/A");
+      await una.getByLabel("CVC").check();
+      await una.getByLabel("TENS").fill("Ana");
+      const vmi = await una.getByLabel("VMI").isChecked();
+      assert.ok(await m.evaluate(() => document.documentElement.scrollWidth) <= 391, "cabe en el celular");
+      if (CAPTURAS) { fs.mkdirSync(CAPTURAS, { recursive: true }); await m.screenshot({ path: path.join(CAPTURAS, "pacientes-celular.png") }); }
+      await m.waitForTimeout(300);
+      await m.reload();
+      await abrir();
+      await una.waitFor();
+      assert.equal(await una.getByLabel("Tipo de aislamiento").inputValue(), "Contacto");
+      assert.equal(await una.getByLabel("KPC").inputValue(), "N/A");
+      assert.ok(await una.getByLabel("CVC").isChecked());
+      assert.equal(await una.getByLabel("TENS").inputValue(), "Ana");
+      assert.equal(await una.getByLabel("VMI").isChecked(), vmi);
+      await m.setViewportSize({ width: 1280, height: 900 });
+      if (CAPTURAS) await m.screenshot({ path: path.join(CAPTURAS, "pacientes-escritorio.png") });
+      const casillas = await una.locator(".he-casilla").evaluateAll((es) => es.map((e) => { const c = e.getBoundingClientRect(); return [c.width, c.height, e.scrollWidth - e.clientWidth]; }));
+      assert.ok(casillas.every(([w, h, sobra]) => Math.abs(w - casillas[0][0]) <= 1 && h === casillas[0][1] && sobra <= 0), `CVC, CUP y VMI iguales en pantalla: ${JSON.stringify(casillas)}`);
+      const camposY = await una.locator(".he-campos input[type=text], .he-campos select, .he-casilla").evaluateAll((es) => es.map((e) => e.getBoundingClientRect().bottom));
+      assert.ok(Math.max(...camposY) - Math.min(...camposY) <= 1, "los campos quedan en la misma línea");
+      await m.click('button:has-text("Ver e imprimir")');
+      const hoja = m.frameLocator(".visor-hoja-marco");
+      await hoja.locator("tbody tr").first().waitFor();
+      assert.equal(await hoja.locator("tbody tr").count(), camas);
+      const d = new Date();
+      const hoy = [d.getDate(), d.getMonth() + 1, d.getFullYear()].map((n) => String(n).padStart(2, "0")).join("-");
+      assert.equal(await hoja.locator("thead .fecha").innerText(), hoy);
+      const primera = await hoja.locator("tbody tr").first().innerText();
+      assert.match(primera, /Contacto/);
+      assert.ok(primera.includes(dx), "el diagnóstico sale en la hoja");
+      assert.equal(await hoja.locator("tbody tr").first().locator("svg.visto").count(), vmi ? 2 : 1, "CVC y VMI marcados");
+      const papel = await ctx.newPage();
+      await papel.setContent(await m.locator(".visor-hoja-marco").getAttribute("srcdoc"));
+      const paginas = async (nombre) => {
+        const pdf = await papel.pdf({ preferCSSPageSize: true });
+        if (CAPTURAS) fs.writeFileSync(path.join(CAPTURAS, nombre), pdf);
+        return (pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).length;
+      };
+      // Medidas en el papel (carta, menos márgenes de 0,3 in): filas iguales, marcas al centro y nada fuera del borde.
+      await papel.setViewportSize({ width: 758, height: 998 });
+      await papel.emulateMedia({ media: "print" });
+      const medir = () => papel.evaluate(() => {
+        const caja = (e) => e.getBoundingClientRect();
+        const filas = [...document.querySelectorAll("tbody tr")];
+        const rango = (v) => Math.max(...v) - Math.min(...v);
+        return {
+          altos: rango(filas.map((f) => caja(f).height)), alto: caja(filas[0]).height,
+          anchos: rango([3, 4, 5].map((i) => caja(filas[0].cells[i]).width)), anchoTensEnf: rango([6, 7].map((i) => caja(filas[0].cells[i]).width)),
+          descentro: Math.max(...[...document.querySelectorAll("svg.visto")].map((s) => { const a = caja(s), b = caja(s.closest("td")); return Math.max(Math.abs(a.left + a.right - b.left - b.right), Math.abs(a.top + a.bottom - b.top - b.bottom)) / 2; })),
+          sobra: [...document.querySelectorAll("th,td")].filter((c) => c.scrollWidth > c.clientWidth + 1 || c.scrollHeight > c.clientHeight + 1).length,
+          derecha: innerWidth - caja(document.querySelector("table")).right, final: caja(document.querySelector("table")).bottom
+        };
+      });
+      const bien = (x, que) => {
+        if (CAPTURAS) console.log("      ", que, JSON.stringify(x));
+        assert.ok(x.altos <= 1 && x.anchos <= 1 && x.anchoTensEnf <= 1, `${que}: casillas desiguales ${JSON.stringify(x)}`);
+        assert.ok(x.descentro <= 1, `${que}: marcas descentradas ${x.descentro}`);
+        assert.ok(x.sobra === 0 && x.derecha >= 1 && x.final <= 990, `${que}: algo se sale ${JSON.stringify(x)}`);
+      };
+      bien(await medir(), "hoja normal");
+      assert.equal(await paginas("pacientes.pdf"), 1, "las 18 camas caben en una página");
+      await papel.evaluate(() => document.querySelectorAll("tbody tr").forEach((tr) => {
+        tr.querySelector(".dx").textContent = "Diagnóstico largo de prueba ".repeat(6).slice(0, 160);
+        tr.cells[1].textContent = "Contacto y gotitas, aislamiento de prueba";
+        tr.cells[6].textContent = tr.cells[7].textContent = "Nombre Apellido Prueba";
+      }));
+      bien(await medir(), "textos largos");
+      assert.equal(await paginas("pacientes-largo.pdf"), 1, "también con textos largos en todas las camas");
+      await papel.close();
+      await m.click('.visor-hoja button[aria-label="Cerrar"]');
+      await m.click('button[aria-label="Volver"]');
+      await m.setViewportSize({ width: 390, height: 844 });
+      await m.waitForSelector("text=Aplicar pauta");
+    });
+
     await prueba("aplicar la pauta 26 (aspiración): obliga a responder todo y «Guardar y otro» deja la pauta en blanco", async () => {
       await m.click("button.sup-aplicar");
       await m.click('button.sup-pauta:has-text("aspiración")');

@@ -13,6 +13,7 @@ import {
   esViaAereaArtificial,
   estadoProno,
   etiquetaTurno,
+  exigeRevision,
   bnmEnCurso,
   bnmVigente,
   materializarControl,
@@ -42,8 +43,9 @@ import { CLAVE_ERROR_SYNC, textoErrorSync } from "../datos/sync";
 import type { ErrorSync } from "../datos/sync";
 import { ReconectarCelular } from "../app/ConectarCelular";
 import { cerrarSesionServidor } from "../app/cerrarSesion";
-import { temaEfectivo, useApp, claveBorrador } from "../app/store";
-import { AZUL_MARINO, CabeceraMarca, PaisajeCoquimbo, FONDO_DIA, FONDO_NOCHE, useColorBarras } from "../app/Marca";
+import { useAspecto } from "../app/aspecto";
+import { useApp, claveBorrador } from "../app/store";
+import { AZUL_MARINO, CabeceraMarca, PaisajeCoquimbo } from "../app/Marca";
 import { Ayuda, EVENTO_ATRAS, BarraInferior, CabeceraInicio, HojaMas, MisControles, PanelAvisos, PanelCuenta, TituloVista, avisosDe, avisosMedico, useBarraOculta } from "./Inicio";
 import type { AccionMas, EstadoSync, ResumenCama } from "./Inicio";
 import { Paisaje } from "./Paisaje";
@@ -55,6 +57,7 @@ import type { ContextoCama } from "./contextoCama";
 import { EVENTO_FIN_PESTANA, EVENTO_FIN_SEGMENTO, asegurarVisible, enfocarPrimero, enfocarPrimeroEn, useFranja } from "./franja";
 import { ORDEN_TABS, SEGMENTOS, ubicacionDeCampo } from "./pasos";
 import { InfusionesEnCurso } from "./InfusionesEnCurso";
+import { ConfirmarCoordinacion } from "./ConfirmarCoordinacion";
 import { ControlSimple } from "./ControlSimple";
 import { TecladoPropio } from "./TecladoPropio";
 import type { SegmentoId, TabControl as TabDeControl } from "./pasos";
@@ -62,6 +65,7 @@ import { TabConciencia } from "./TabConciencia";
 import { TabControl } from "./TabControl";
 import { TabEventos } from "./TabEventos";
 import { EntregaCel } from "./EntregaCel";
+import { RevisionEquipos } from "./RevisionEquipos";
 import { RondaCel } from "./RondaCel";
 import { ElegirCamas, claveMisCamas } from "./ElegirCamas";
 import { Evaluaciones } from "./Evaluaciones";
@@ -81,6 +85,8 @@ const TABS: readonly (readonly [TabCelular, string])[] = [
   ["control", "Control"],
   ["kine", "APK"]
 ];
+
+const SIN_EVENTOS: readonly EventoClinico[] = [];
 
 /** Cuánto se espera a que el celular termine de guardar antes de soltar el botón y avisar. */
 const TOPE_GUARDADO_MS = 15_000;
@@ -169,7 +175,9 @@ export function Celular() {
   const deTodos = async <T extends { registradoEn: string }>(leer: (id: string) => Promise<readonly T[]>): Promise<readonly T[]> =>
     idsPaciente ? (await Promise.all(idsPaciente.split(",").map(leer))).flat().sort((a, b) => a.registradoEn.localeCompare(b.registradoEn)) : [];
   const controles = useConsulta(() => deTodos((id) => repo.controlesDe(id)), [repo, idsPaciente], []);
-  const eventos = useConsulta(() => deTodos((id) => repo.eventosDe(id)), [repo, idsPaciente], []);
+  // null = todavía leyendo: no se confunde con «sin eventos» (pediría una revisión ya hecha).
+  const eventosLeidos = useConsulta<readonly EventoClinico[] | null>(() => deTodos((id) => repo.eventosDe(id)), [repo, idsPaciente], null);
+  const eventos = eventosLeidos ?? SIN_EVENTOS;
   const apks = useConsulta(() => deTodos((id) => repo.apkDe(id)), [repo, idsPaciente], []);
   const pendientes = useConsulta(() => sync.pendientes(), [sync], 0);
   const errorSync = useConsulta(() => leerMeta<ErrorSync>(db, CLAVE_ERROR_SYNC), [db], undefined);
@@ -195,23 +203,7 @@ export function Celular() {
     [repo, enInicio],
     []
   );
-  const tema = useApp((s) => s.tema);
-  const estilo = useApp((s) => s.estilo);
-  const acento = useApp((s) => s.acento);
-  useEffect(() => {
-    document.documentElement.dataset["acento"] = acento;
-    return () => { delete document.documentElement.dataset["acento"]; };
-  }, [acento]);
-  useEffect(() => {
-    document.documentElement.dataset["estilo"] = estilo;
-    return () => { delete document.documentElement.dataset["estilo"]; };
-  }, [estilo]);
-  const tipoTurno = turnoDe(ahora).tipo;
-  useColorBarras(vista === "pcr" ? "#d03b3b" : vista === "elegir" ? AZUL_MARINO : temaEfectivo(tema, tipoTurno) === "dark" ? FONDO_NOCHE : FONDO_DIA);
-  useEffect(() => {
-    document.documentElement.dataset["theme"] = temaEfectivo(tema, tipoTurno);
-    return () => { delete document.documentElement.dataset["theme"]; };
-  }, [tema, tipoTurno]);
+  useAspecto(ahora, vista === "pcr" ? "#d03b3b" : vista === "elegir" ? AZUL_MARINO : null);
   const [hojaMas, setHojaMas] = useState<"menu" | AccionMas | null>(null);
   const [panel, setPanel] = useState<"cuenta" | "avisos" | null>(null);
   const barraOculta = useBarraOculta();
@@ -248,6 +240,10 @@ export function Celular() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /** Deslizar desde el borde derecho abre el panel de la cuenta. */
   const toque = useRef<number | null>(null);
+
+  const faltaRevision = exigeRevision(eventos, ahora);
+  // Si aparece con un control abierto, el teclado propio no queda encima.
+  useEffect(() => { if (vista === "cama" && faltaRevision) franja.cerrar(); }, [vista, faltaRevision]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ultimo = controles.at(-1) ?? null;
   const base = useMemo<BorradorControl | null>(
@@ -411,6 +407,7 @@ export function Celular() {
       {avisoLlave}
       {avisoDeOtra}
       {contenido}
+      <ConfirmarCoordinacion />
       {!lectura && <BarraInferior vista={v} oculta={barraOculta} soloLectura={lectura} onIr={(x) => irA(x)} onMas={() => setHojaMas("menu")} onEvaluar={() => setHojaMas("evaluacion")} />}
       {hojaMas && !lectura && <HojaMas key={hojaMas} accionInicial={hojaMas === "menu" ? null : hojaMas} episodios={episodios} esMia={esMia} onCerrar={() => setHojaMas(null)} />}
       {panel === "cuenta" && <PanelCuenta nombre={sesion.nombre} rol={sesion.rol} turno={turno} nMias={mias.length} sync={estadoSync} onCerrar={() => setPanel(null)} onSalir={salir} />}
@@ -474,6 +471,8 @@ export function Celular() {
     }
   };
   const guardarUnaVez = async (ir: "camas" | "siguiente" | "anterior"): Promise<void> => {
+    // La pantalla mira el reloj cada 30 s: si recién dieron las 20:00, no se cuela un control sin la revisión.
+    if (exigeRevision(eventos, new Date())) return avisar("Antes del control, revisa los equipos de la sala. Lo escrito no se pierde.");
     // «Guardar y firmar APK» (25-nov-2026, Diego): si quien guarda no la firmó en este turno, al guardar
     // se firma sola (todo en 1, como el botón de la APK) y se avisa «APK firmada». Una APK que NO cumple
     // se sigue marcando a mano en la pestaña APK.
@@ -697,6 +696,23 @@ export function Celular() {
         {cabecera}
         {titulo("Evaluaciones")}
         <Evaluaciones ctx={ctx} />
+        <TecladoPropio />
+      </div>
+    );
+  }
+
+  // Turno noche (Manuel, 30-dic-2026): el primer control de cada paciente parte por la revisión de equipos. Lo que ya
+  // estaba escrito vive en el borrador y sigue ahí. Eventos, PVE, evaluaciones y código PCR no pasan por aquí.
+  if (faltaRevision) {
+    return (
+      <div className="app-cel">
+        {cabecera}
+        {titulo("Equipos")}
+        <div className="cel-cuerpo" style={{ alignContent: "start" }}>
+          {eventosLeidos === null
+            ? <p className="muted">Cargando…</p>
+            : <RevisionEquipos key={ep.id} r={{ ep, controles, eventos }} ahora={ahora} rutAutor={sesion.rut} textoBoton="Continuar al control" onLista={() => undefined} />}
+        </div>
         <TecladoPropio />
       </div>
     );

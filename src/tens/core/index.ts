@@ -7,3 +7,5 @@ export * from "./frescura";
 export * from "./validar";
 export * from "./censo";
 export * from "./pertenencias";
+export * from "./resumen";
+export * from "./sabana";

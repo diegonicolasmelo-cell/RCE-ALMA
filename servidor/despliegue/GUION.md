@@ -343,8 +343,13 @@ Dónde está la copia: según Manuel (12-dic-2026), en su gestor de contraseñas
 escribir aquí ningún valor):
 
 - Gestor y nombre de la entrada: `________`
-- Quién más puede abrirla si él no está: `________`
-- Fecha en que se abrió la copia y se comparó con el `.env`: `________`
+- Quién más puede abrirla si él no está: **Diego** (decisión de Manuel, 18-dic-2026). Para que valga si se pierde el
+  servidor, Diego necesita su propia copia de las dos llaves de identidad **y** de la llave privada de age, y comparar
+  las de identidad igual que arriba. Al 18-dic esa entrega no está registrada.
+- Fecha en que se abrió la copia y se comparó con el `.env`: **18-dic-2026**, las dos iguales (comienzo del sha256:
+  identidad `36f94eb69e5c`, huella del RUT `4958f7ec6d64`). Ese día la del RUT **no** estaba en el gestor (había un
+  valor de 20 caracteres) y se cargó desde el servidor sin mostrarla: `ssh … | tr -d '\n' | pbcopy`, pegar y luego
+  `pbcopy < /dev/null`. Se repite si alguna vez cambia el `.env`.
 
 Para comparar sin mostrar los valores, cada lado imprime solo el comienzo de su sha256. En el servidor:
 
@@ -1643,7 +1648,8 @@ Después de abrir las escrituras (paso 7 de «Encenderlo» del espejo) y **antes
 
 ### Código por correo (opcional, cualquier día después de encender el ingreso sin enlace)
 
-Para que cada persona cree o recupere su contraseña sin pedir un PIN (`servidor/LEEME.md`, «Código por correo»). **Está
+Para que cada persona cree o recupere su contraseña sin pedir un PIN, desde la app o desde el PC en `/rce/`
+(`servidor/LEEME.md`, «Código por correo»). Un solo ajuste enciende las dos. **Está
 construido y apagado.** Mientras no se encienda, sigue el PIN temporal.
 
 **Antes** — Manuel:
@@ -1680,14 +1686,17 @@ ssh kaptus-hosting "cd ~/kaptus-app && ~/virtualenv/kaptus-app/3.13/bin/python m
 
 4. Efecto — Manuel, con **su** correo: «Olvidé mi contraseña» → el código llega en menos de 2 minutos, no cae en correo no
    deseado, y con él entra. Cierra sus otras sesiones. Probarlo con una casilla de Gmail y una de Outlook, si hay.
+   Después, en un PC: recargar `https://$D/rce/`, «Olvidé mi contraseña» → «Enviarme el código» → código y contraseña nueva →
+   «Guardar contraseña y entrar» → se ven las camas. En el celular hay que volver a entrar con esa contraseña. Entre un
+   pedido y otro se esperan 2 minutos; a lo más 3 por hora y 6 por día por persona, sumados celular y PC.
 5. Mirar que salió — agente: la línea dice cuántos, nunca a quién.
 
    ```bash
    ssh kaptus-hosting "grep 'Códigos por correo' ~/kaptus-data/cron.log | tail -5"
    ```
 
-**Apagar:** `MOVIL_CODIGO_CORREO=` vacío — Manuel — y reiniciar. La app vuelve sola al formulario del PIN; las contraseñas ya
-creadas siguen. La migración se puede dejar; para deshacerla, con el ajuste apagado: `manage.py migrate movil 0004`.
+**Apagar:** `MOVIL_CODIGO_CORREO=` vacío — Manuel — y reiniciar. La app vuelve sola al formulario del PIN y `/rce/` deja de
+ofrecer «Olvidé mi contraseña» al recargar; las contraseñas ya creadas siguen. La migración se puede dejar; para deshacerla, con el ajuste apagado: `manage.py migrate movil 0004`.
 
 ### Huella o Face ID verificados por el servidor (opcional, con el ingreso sin enlace ya encendido)
 
@@ -1867,24 +1876,23 @@ dirección **no se cambia** hasta que el host nuevo pase este guion completo (Pa
    cambió». `npm run check` tiene que pasar con los tres cambios juntos.
 4. La propiedad `URL_SALUD` del vigía (Apps Script, paso 5 de «Instalación del vigía») pasa a `https://<D>/salud`.
 
-`usar` en `public/servidor.json` sigue en `"enlace"` hasta el corte; pasarlo a `"django"` es otra decisión, aparte.
+`usar` en `public/servidor.json` es `"django"` desde el corte del 21-dic-2026; volverlo a `"enlace"` es la vuelta atrás.
 
 ---
 
 ## Publicar la app en /app/
 
-La app del celular (y Kaptus TENS, en `/app/tens/`) se puede servir desde `https://kaptus.kaironda.com/app/`
+La app del celular (los TENS entran por la misma; `/app/tens/` lleva a `/app/`) se puede servir desde `https://kaptus.kaironda.com/app/`
 además de GitHub Pages. LiteSpeed entrega directo lo que está en `~/domains/kaptus.kaironda.com/public_html/`, sin
 pasar por Django (comprobado con un archivo suelto); `/app/` está libre (hoy da 404) y la raíz `/` es el POST de
 TENS en Django, por eso la app no va en la raíz.
 
 - Es un paquete **aparte** del de Django (`kaptus-app-web-<C>.tar.gz`, de `empaquetar-app.sh`). No toca
   `~/kaptus-app`, la base, el `.env` ni el crontab, y no reinicia nada.
-- **No hace falta tocar `KAPTUS_ORIGENES`.** Desde `/app/` la app le pide a su propio origen (`/movil/exec`, y TENS
-  a `/` o `/exec`): el servidor nunca rechaza por `Origin`, solo omite la cabecera CORS, que el navegador no exige en
+- **No hace falta tocar `KAPTUS_ORIGENES`.** Desde `/app/` la app le pide a su propio origen (`/movil/exec`): el servidor nunca rechaza por `Origin`, solo omite la cabecera CORS, que el navegador no exige en
   mismo origen (pruebas `test_mismo_origen_fuera_de_la_lista_se_atiende_igual` en `movil` y `tens`).
-- `src/datos/servidorJson.ts` ya permite `https://kaptus.kaironda.com/movil/exec`. `public/servidor.json` **sigue en
-  `"usar": "enlace"`**: pasarlo a `"django"` va con el corte, no con esta publicación.
+- `src/datos/servidorJson.ts` ya permite `https://kaptus.kaironda.com/movil/exec`. `public/servidor.json` dice
+  `"usar": "django"` desde el corte (21-dic-2026). Si el paquete dijera `"enlace"`, los teléfonos volverían al servicio anterior.
 - Requisito: el certificado de `kaptus.kaironda.com` emitido (0.2). Sin HTTPS válido el teléfono no instala la app ni
   registra el service worker.
 - **Portón:** se publica solo lo mergeado en `main` y con OK de Manuel para esta publicación.
@@ -1994,7 +2002,7 @@ Salida esperada: `200 text/html…` y `1`. Si sale `404` con la página de Djang
 la petición se fue a Passenger: **se detiene** y se vuelve atrás; no se improvisa un `.htaccess`. (Pasó en la
 primera publicación, 12-dic-2026: los archivos salían por su nombre pero `/app/` caía en Django. Desde entonces el
 paquete trae `app/.htaccess`, copia de `servidor/despliegue/app.htaccess`, probado ese día en una carpeta
-desechable: entrega `index.html` en `/app/` y `/app/tens/`, pone el tipo del manifest y quita la caché de `sw.js`,
+desechable: entrega `index.html` en `/app/`, pone el tipo del manifest y quita la caché de `sw.js`,
 `index.html`, `servidor.json`, `VERSION` y el manifest.)
 
 ```bash
@@ -2008,16 +2016,24 @@ se anota, no detiene).
 curl -sS https://$D/app/servidor.json && curl -sS https://$D/app/VERSION
 ```
 
-Salida esperada: el mismo contenido de `public/servidor.json` del commit (`"usar": "enlace"`, `direcciones.django`
+Salida esperada: el mismo contenido de `public/servidor.json` del commit (`"usar": "django"`, `direcciones.django`
 = `https://kaptus.kaironda.com/movil/exec`) y `<C>`.
 
 ```bash
-for r in app/manifest.webmanifest app/sw.js app/tens/ app/tens/manifest.webmanifest app/tens/sw.js; do curl -sS -o /dev/null -w "%{http_code} %{content_type} $r\n" https://$D/$r; done
+for r in app/manifest.webmanifest app/sw.js; do curl -sS -o /dev/null -w "%{http_code} %{content_type} $r\n" https://$D/$r; done
 ```
 
-Salida esperada: cinco `200`. Los `sw.js` tienen que venir con un tipo JavaScript (`application/javascript` o
+Salida esperada: dos `200`. `sw.js` tiene que venir con un tipo JavaScript (`application/javascript` o
 `text/javascript`): con otro tipo el navegador no registra el service worker y se detiene. El tipo del manifest se
 anota (con el `.htaccess` del paquete sale `application/manifest+json`; si sale otro, se informa, no detiene).
+
+La entrada antigua de los TENS está cerrada y lleva a la app:
+
+```bash
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://$D/app/tens/
+```
+
+Salida esperada: `302 https://kaptus.kaironda.com/app/`.
 
 ```bash
 curl -sSI https://$D/app/sw.js | grep -iE '^(cache-control|expires):' || echo SIN_CABECERAS_DE_CACHE
@@ -2039,7 +2055,7 @@ Salida esperada: `/salud` con `"ok": true` y la versión de Django que ya estaba
 
 En el navegador del Mac, `https://kaptus.kaironda.com/app/`: carga la app (pantalla de «sin configurar», porque se
 compila con `VITE_EXIGIR_CONFIG=1`) y en las herramientas de desarrollo (Application → Service workers) aparece el
-service worker con alcance `https://kaptus.kaironda.com/app/`. Lo mismo en `/app/tens/` con su propio alcance. En
+service worker con alcance `https://kaptus.kaironda.com/app/`. En
 un celular real (instalar, configurar con el enlace y enviar un registro de prueba) va a «Solo en dispositivo real».
 
 **Al cerrar:**

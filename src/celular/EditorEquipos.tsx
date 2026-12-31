@@ -36,25 +36,23 @@ export function EditorEquipos({ lista, via, onCambio, idBase = "eq" }: { lista: 
     <div className="stack editor-equipos" style={{ gap: 8 }}>
       {lista.length === 0 && <div className="small muted">Sala sin equipos{via === "TET" ? ": con TET hace falta el ventilador" : ""}.</div>}
       {lista.map((e) => (
-        <div key={etiquetaEquipo(e)} className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
+        <div key={etiquetaEquipo(e)} className="eq-fila">
           <b>{etiquetaEquipo(e)}</b>
-          <span className="row" style={{ flexWrap: "nowrap", gap: 6 }}>
-            {esSoporteRespiratorio(e.tipo) && puedeEstarEnUso(e.tipo, via) && (
-              <button type="button" className={e.enUso ? "btn sm primary" : "btn sm"} aria-pressed={e.enUso} onClick={() => alternarUso(e)}>
-                {e.enUso ? "En uso" : "Sin uso"}
-              </button>
-            )}
-            {esSoporteRespiratorio(e.tipo) && !puedeEstarEnUso(e.tipo, via) && <span className="small muted">en la sala, sin uso</span>}
-            <button type="button" className="btn sm" aria-label={`Quitar ${etiquetaEquipo(e)}`} onClick={() => onCambio(quitarEquipo(lista, e))}>Quitar</button>
-          </span>
+          {esSoporteRespiratorio(e.tipo) && puedeEstarEnUso(e.tipo, via) && (
+            <button type="button" className={e.enUso ? "btn sm primary" : "btn sm"} aria-pressed={e.enUso} onClick={() => alternarUso(e)}>
+              {e.enUso ? "En uso" : "Sin uso"}
+            </button>
+          )}
+          {esSoporteRespiratorio(e.tipo) && !puedeEstarEnUso(e.tipo, via) && <span className="small muted">en la sala, sin uso</span>}
+          <button type="button" className="btn sm" aria-label={`Quitar ${etiquetaEquipo(e)}`} onClick={() => onCambio(quitarEquipo(lista, e))}>Quitar</button>
         </div>
       ))}
-      <div className="row" style={{ flexWrap: "nowrap", gap: 6 }}>
-        <select id={`${idBase}-modelo`} value={def?.modelo ?? ""} onChange={(e) => setModelo(e.target.value)} aria-label="Modelo de equipo" style={{ flex: 1, minWidth: 0 }}>
+      <div className="eq-fila">
+        <select id={`${idBase}-modelo`} value={def?.modelo ?? ""} onChange={(e) => setModelo(e.target.value)} aria-label="Modelo de equipo">
           {ofrecidos.map((d) => <option key={d.modelo} value={d.modelo}>{d.modelo}</option>)}
         </select>
         {def?.numerado && (
-          <input id={`${idBase}-numero`} {...casillaNumerica(false)} value={numero} placeholder="n.º" aria-label="Número del equipo" style={{ width: 70 }} onChange={(e) => setNumero(e.target.value)} />
+          <input id={`${idBase}-numero`} {...casillaNumerica(false)} value={numero} placeholder="n.º" aria-label="Número del equipo" onChange={(e) => setNumero(e.target.value)} />
         )}
         <button type="button" className="btn sm" onClick={agregar}>Agregar</button>
       </div>

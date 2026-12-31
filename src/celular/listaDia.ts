@@ -1,10 +1,12 @@
 import {
   CAMAS_UNIDAD,
   ETIQUETA_MODALIDAD,
+  GRUPO_MODALIDAD,
   apkVigente,
   bnmEnCurso,
   bnmVigente,
   diaDeEstadia,
+  esViaAereaArtificial,
   estadoFlujoPve,
   estadoProno,
   horasDeVm,
@@ -20,6 +22,12 @@ export interface CamaResumen {
   readonly ultimo: Control | null;
   readonly eventos: readonly EventoClinico[];
   readonly apks: readonly ValidacionApk[];
+}
+
+/** En ventilación mecánica invasiva, según la vía aérea y el último control. */
+export function enVm(c: CamaResumen): boolean {
+  const m = c.ultimo?.ventilacion.modalidad;
+  return esViaAereaArtificial(c.ep.viaAereaActual) && !!m && GRUPO_MODALIDAD[m] === "VENTILACION_MECANICA";
 }
 
 /** Alertas cortas de una cama: PVE en curso, prono, BNM. */

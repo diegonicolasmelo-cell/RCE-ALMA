@@ -1,7 +1,7 @@
 """Alta, edición, escritura, censo de ensayo y auditoría de la pantalla de coordinación (Tarea 5, etapa 2)."""
 import pytest
 
-from tens.models import Auditoria, CensoEnsayo, Paciente, Persona
+from tens.models import Ajuste, Auditoria, CensoEnsayo, Paciente, Persona
 from tens.pruebas.fabrica import AHORA
 from tens.servicio import coordinacion
 from tens.servicio.coordinacion import (alta_persona, auditoria_reciente, codigo_activacion, editar_persona,
@@ -113,3 +113,11 @@ def ahora_ok(db):
     reloj.fijar(AHORA)
     yield
     reloj.fijar(None)
+
+
+def test_guardar_censo_ensayo_con_el_censo_real_no_toca_nada(db):
+    guardar_censo_ensayo(FILAS, QUIEN, AHORA)
+    antes = list(Paciente.objects.order_by("pid").values())
+    Ajuste.objects.create(clave="origenCenso", valor="RCE")
+    assert guardar_censo_ensayo(FILAS[:1], QUIEN, AHORA) == {"ok": False, "error": "CENSO_APAGADO"}
+    assert list(Paciente.objects.order_by("pid").values()) == antes

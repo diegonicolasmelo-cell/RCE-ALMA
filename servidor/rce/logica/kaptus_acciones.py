@@ -40,10 +40,12 @@ _KAPTUS_DEST_MOTIVO = {
 # ---------------------------------------------------------------------------
 
 def _auditar_lectura(accion, resumen, *, ahora) -> None:
-    """_pulseAuditar: AUDIT_LOG con usuario 'pulse', firma 'KAPTUS' y entidad 'PULSE', como Diego. Solo las lecturas: quién
-    vio un nombre queda en el registro de accesos. Las escrituras, con su autor y su paciente: `rce.logica.autoria`."""
-    auditoria.auditar(ahora, email="pulse", firma="KAPTUS", accion=accion, entidad="PULSE", resumen=s(resumen)[:300],
-                      tolerante=True)
+    """_pulseAuditar: AUDIT_LOG con firma 'KAPTUS' y entidad 'PULSE', como Diego. La persona (diferencia deliberada, plan
+    TENS en RCE Kaptus, tarea 7): el correo de la sesión, `declarado:<correo>` si solo lo dice el teléfono, o 'pulse' si
+    no hay nadie (una llamada que no viene del celular), como Diego. Quién vio un nombre queda además en el registro de
+    accesos. Las escrituras, con su autor y su paciente: `rce.logica.autoria`."""
+    auditoria.auditar(ahora, email=autoria.marca(autoria.quien_sube()) or "pulse", firma="KAPTUS", accion=accion,
+                      entidad="PULSE", resumen=s(resumen)[:300], tolerante=True)
 
 
 def _campo(x, clave):

@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
-import { BaseTens, anotar, leerMetaTens } from "./db";
+import { BaseTens, anotar, anotarVarios, cambiarMio, leerMetaTens, leerMios } from "./db";
 import type { BorradorTens } from "./db";
 
 let n = 0;
@@ -14,7 +14,7 @@ const borrador = (p: Partial<BorradorTens> = {}): BorradorTens => ({
   tempC: null,
   clase: "DIURESIS",
   ml: 150,
-  noMedida: null,
+  noMedida: null, detalle: null,
   obs: null,
   corrige: null,
   anulado: false,
@@ -61,4 +61,25 @@ describe("anotar", () => {
     expect(a.id).not.toBe(b.id);
     expect(await leerMetaTens(db, "desde")).toBeUndefined();
   });
+});
+
+it("«Mis pacientes» es de cada persona y se agrega o quita por paciente", async () => {
+  const db = nuevaDb();
+  await cambiarMio(db, "Uno@ensayo.test", "p1");
+  await cambiarMio(db, "uno@ensayo.test", "p2");
+  await cambiarMio(db, "uno@ensayo.test", "p1");
+  expect(await leerMios(db, "uno@ensayo.test")).toEqual(["p2"]);
+  expect(await leerMios(db, "dos@ensayo.test")).toEqual([]);
+  await db.delete();
+});
+
+it("un control se guarda entero o no se guarda", async () => {
+  const db = nuevaDb();
+  await anotarVarios(db, [borrador(), borrador({ ml: 80 })], "uno@ensayo.test");
+  expect([await db.registros.count(), await db.cola.count()]).toEqual([2, 2]);
+  const add = db.registros.add.bind(db.registros);
+  let n = 0;
+  db.registros.add = ((x: never) => (++n === 2 ? Promise.reject(new Error("sin espacio")) : add(x))) as typeof db.registros.add;
+  await expect(anotarVarios(db, [borrador(), borrador()], "uno@ensayo.test")).rejects.toThrow();
+  expect([await db.registros.count(), await db.cola.count()]).toEqual([2, 2]);
 });

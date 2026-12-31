@@ -2,7 +2,7 @@
 
 import type { PacienteTens } from "../core";
 import type { DatosTens } from "./formato";
-import { demografia, hhmm, ml, temp, totalesMostrados, ultimaTemperatura } from "./formato";
+import { demografia, hhmm, ml, nombreDe, temp, totalesMostrados, ultimaTemperatura } from "./formato";
 
 interface Props {
   datos: DatosTens;
@@ -11,12 +11,14 @@ interface Props {
 }
 
 function FilaCama({ p, datos, ahora, alAbrir }: { p: PacienteTens } & Props) {
+  const nombre = nombreDe(datos, p);
   const ultT = ultimaTemperatura(datos.registros, p.pid);
   const { t } = totalesMostrados(datos, p, ahora);
   return (
     <button type="button" className={`t-cama${p.ocupando ? "" : " egresado"}`} onClick={() => alAbrir(p.pid)}>
       <div className="t-cama-n"><small>CAMA</small>{p.cama}</div>
       <div className="t-cama-dem">
+        {nombre && <div className="t-nombre">{nombre}</div>}
         {demografia(p)}
         {!p.ocupando && <div className="muted" style={{ fontSize: 13 }}>Fuera del censo · solo lectura</div>}
       </div>

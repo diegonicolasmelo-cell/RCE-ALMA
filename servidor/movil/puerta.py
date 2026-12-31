@@ -9,7 +9,8 @@ from rce.api import solo_lectura
 from rce.logica import autoria, indivisible, js
 from rce.logica.candado import Ocupado
 
-from . import accesos, acciones, auditoria_admin, avisos, codigo, dotacion, huella, ingreso, llaves, pases, pautas, pc_respaldo, registros
+from . import (accesos, acciones, auditoria, auditoria_admin, avisos, codigo, coord_telefono, dotacion, huella, ingreso, llaves, pases,
+               pautas, pc_respaldo, registros)
 
 # Diferencias deliberadas con svc_movil.gs / webapp.gs (se copian a servidor/LEEME.md).
 DIFERENCIAS = (
@@ -109,8 +110,8 @@ DIFERENCIAS = (
     "Lo que escribe el celular se anota con su autor, la cama y el paciente: en AUDIT_LOG (KAPTUS_*; en Diego, «pulse» y "
     "KAPTUS sin paciente) y en MOVIL_AUDITORIA lo que entra a las hojas del celular (`registros_guardados`) y las "
     "correcciones del RCE que baja `leer` (`correcciones_rce`), que en Diego no dejan línea. El correo va tal cual si lo "
-    "respalda la sesión y como `declarado:<correo>` si solo lo dice el teléfono; si quien sube no es quien firma, se "
-    "nombran los dos. Es una línea por paciente y autor en cada lote, con tipos, conteos e ids, y a lo más 30 por lote. "
+    "respalda la sesión y como `declarado:<correo>` si solo lo dice el teléfono (lo que tiene forma de RUT no cuenta como "
+    "correo); si quien sube no es quien firma, se nombran los dos. Es una línea por paciente y autor en cada lote, con tipos, conteos e ids, y a lo más 30 por lote. "
     "`rce_perdido` ya no copia los registros enteros, solo lo que los ubica. Las columnas son las de Diego.",
     "El RUT es obligatorio mientras el paciente esté hospitalizado: ingresoRce en una cama libre sin RUT ni, en NN, un "
     "código de paciente o número de ficha (con algún número) responde RCE_FALTA_IDENTIFICACION, y leerHistorias dice en "
@@ -165,7 +166,36 @@ DIFERENCIAS = (
     "del uso (`pc_respaldo_uso`) y de los intentos con uno quitado o vencido (`pc_respaldo_rechazado`). No depende de "
     "KAPTUS_RUT_CELULAR. No sirve para nada más ni escribe datos clínicos. Sin el ajuste responden "
     "ACCION_DESCONOCIDA. Diego no lo tiene.",
+    "El rol TENS (primera fila del correo en MOVIL_USUARIOS, rol que empieza con TENS; Manuel, 21-dic-2026) no sube nada "
+    "de kinesiología: el control por perfil lo trata como Supervisión (SOLO_LECTURA, también en ingresoRce, egresoRce y "
+    "altaEquipo). Una sesión TENS, o sin la sesión exigida un correo TENS declarado, solo usa login, cerrarSesion, "
+    "definirPin, pedirCodigo, definirConCodigo, las seis de la huella, entradaHuella, errorCelular, historias, "
+    "dotacion (solo su propia fila, con `parcial`) y tensSincronizar; todo lo demás, por POST o GET (`leer` incluida), responde SOLO_TENS y deja "
+    "`rechazo_rol_tens` en MOVIL_AUDITORIA. tensSincronizar (el servicio de `/tens/`) exige siempre la sesión, aunque "
+    "MOVIL_EXIGIR_SESION esté apagado (sin ella, SESION_INVALIDA; con la de otro rol, NO_ES_TENS), y el autor, el nombre y "
+    "la hora salen de la sesión, de MOVIL_USUARIOS y del servidor. A un TENS, historias le entrega solo cama y nombre de cada paciente y del censo "
+    "cama, ocupada, pid, ingreso, sexo y edad: sin historias, RUT, diagnóstico ni enlaces. Sin MOVIL_EXIGIR_SESION un "
+    "teléfono que no declara el correo del TENS no se reconoce como TENS: antes de dar de alta TENS reales tiene que "
+    "estar encendido. Diego no tiene el rol TENS (lo trata como kinesiólogo).",
+    "Las lecturas del censo y de los equipos (historias, inventario) dejan en AUDIT_LOG (KAPTUS_HISTORIAS, "
+    "KAPTUS_INVENTARIO; en Diego, «pulse») a la persona: el correo de la sesión, `declarado:<correo>` si solo lo "
+    "dice el teléfono, o «pulse» si no hay nadie a quien nombrar (plan TENS en RCE Kaptus, tarea 7; vale también "
+    "para kinesiología). FIRMA KAPTUS y ENTIDAD PULSE siguen como en Diego. Quién vio un nombre queda además en "
+    "el registro de accesos.",
+    "historias entrega además el `diagnostico` de cada paciente (hasta 160 caracteres; si lleva un RUT, no sale) solo "
+    "con la sesión vigente de alguien de Supervisión, para su hoja de pacientes (Manuel, 30-dic-2026). A los demás "
+    "perfiles, o con un correo solo declarado, no les llega, como en Diego.",
 )
+
+# Lo único que usa una sesión TENS (PRD_TENS_EN_RCE_KAPTUS R2, R3), para leer y para escribir. `leer` queda fuera: entrega
+# episodios, controles y eventos de kinesiología. `dotacion` le entrega solo su fila (`_dotacion`): sin ella la app no
+# sabe quién entró en un teléfono nuevo.
+PERMITIDAS_TENS = frozenset((
+    "login", "cerrarSesion", "definirPin", "pedirCodigo", "definirConCodigo",
+    "opcionesRegistroHuella", "registrarHuella", "opcionesIngresoHuella", "ingresarHuella", "listarHuellas",
+    "quitarHuella", "entradaHuella", "errorCelular", "historias", "tensSincronizar", "dotacion",
+))
+SOLO_TENS = {"ok": False, "error": "SOLO_TENS"}
 
 ACCIONES_CON_PASE = ("pautaGuardar", "pautaListar", "pautaAnular", "auditoriaLeer")
 
@@ -181,7 +211,8 @@ _SOLO_CON_RESPALDO = ("respaldoAutorizar", "respaldoListar", "respaldoQuitar", "
 # Toda otra acción que no sea lectura corre en una transacción con su línea de bitácora (`rce.logica.indivisible`).
 # `sincronizar` arma las suyas: lo del celular se guarda aunque el RCE no responda. `errorCelular` solo escribe su línea: no
 # espera el candado de las escrituras clínicas.
-ESCRIBEN_POR_SU_CUENTA = ("sincronizar", "errorCelular")
+# `tensSincronizar` escribe solo en la base `default`, bajo el candado de TENS (`tens.servicio.acceso.bajo_candado`).
+ESCRIBEN_POR_SU_CUENTA = ("sincronizar", "errorCelular", "tensSincronizar")
 ESPERA_CANDADO_S = 20
 PUERTA_CERRADA = {"ok": False, "error": "PUERTA_CERRADA"}
 TOKEN_INVALIDO = {"ok": False, "error": "TOKEN_INVALIDO"}
@@ -216,6 +247,11 @@ def _acciones() -> dict:
         "ingresarHuella": huella.ingresar,
         "listarHuellas": huella.listar,
         "quitarHuella": huella.quitar,
+        # Entrar a Coordinación en el PC confirmando aquí (Manuel, 17-dic-2026): exigen la sesión aunque no se exija.
+        "coordPendiente": coord_telefono.pendiente,
+        "coordOpcionesHuella": coord_telefono.opciones_huella,
+        "coordAprobar": coord_telefono.aprobar,
+        "coordRechazar": coord_telefono.rechazar,
         "respaldoAutorizar": pc_respaldo.autorizar,
         "respaldoListar": pc_respaldo.listar,
         "respaldoQuitar": pc_respaldo.quitar,
@@ -225,11 +261,12 @@ def _acciones() -> dict:
         "errorCelular": avisos.error_celular,
         "registrarEstacion": lambda c, a, o: dict(REGISTRO_CERRADO),
         "sincronizar": lambda c, a, o: registros.sincronizar(c, a),
+        # Lo del TENS (PRD_TENS_EN_RCE_KAPTUS R10): siempre con la sesión, aunque no se exija.
+        "tensSincronizar": lambda c, a, o: _tens_sincronizar(c, a),
         # Las lecturas de los GET, para que la sesión no viaje en la URL; solo con la sesión exigida (_SOLO_CON_SESION_EXIGIDA).
         "leer": lambda c, a, o: registros.leer(js.o(c.get("desde"), ""), a),
-        "dotacion": lambda c, a, o: {"ok": True, "dotacion": dotacion.leer_dotacion()},
-        "historias": lambda c, a, o: _con_registro("historias", c, a, o,
-                                                   lambda e: acciones.historias(c.get("camas"), a, e)),
+        "dotacion": lambda c, a, o: _dotacion(c, a),
+        "historias": lambda c, a, o: _con_registro("historias", c, a, o, lambda e: _historias(c, a, e)),
         # Datos clínicos sin identidad: solo con la sesión exigida (Diego, 17-dic-2026), nunca con la pura llave de la app.
         "examenes": lambda c, a, o: acciones.examenes(c.get("pid"), a),
         "inventario": lambda c, a, o: acciones.inventario(a),
@@ -256,6 +293,93 @@ def _acciones() -> dict:
 
 
 ACCIONES = ("registrarLlaves",) + tuple(_acciones())
+
+
+def correo_tens(cuerpo: dict, ahora: datetime) -> "str | None":
+    """El correo TENS que hace el pedido, o None. Manda la sesión vigente (se exija o no). Sin la sesión exigida también
+    cuenta cualquier correo declarado (`ingreso._autores_declarados`): la app de hoy no manda sesión. Con la sesión
+    exigida un correo declarado no cuenta (los declarados tienen que ser el de la sesión), así nadie averigua quién es
+    TENS sin entrar. El rol sale de la dotación del servidor (`dotacion.tens`, primera fila)."""
+    tens = dotacion.tens()
+    if not tens:
+        return None
+    correo = ingreso.sesion_vigente(cuerpo.get("sesion"), ahora)
+    if correo is not None:
+        return correo if correo in tens else None
+    if ingreso.sesion_exigida():
+        return None
+    return next((a for a in sorted(ingreso._autores_declarados(cuerpo)) if a in tens), None)
+
+
+def rol_tens(cuerpo: dict, ahora: datetime) -> bool:
+    return correo_tens(cuerpo, ahora) is not None
+
+
+def _rechazo_tens(cuerpo: dict, ahora: datetime, accion: str) -> "dict | None":
+    """SOLO_TENS, con su línea en MOVIL_AUDITORIA, si quien pide es TENS y la acción no es de las suyas."""
+    if accion in PERMITIDAS_TENS:
+        return None
+    correo = correo_tens(cuerpo, ahora)
+    if correo is None:
+        return None
+    # El detalle es el nombre de la acción solo si es una de la puerta: un texto del teléfono no llega a la auditoría.
+    auditoria.registrar(ahora, correo, "rechazo_rol_tens", accion if accion in ACCIONES else "ACCION_DESCONOCIDA")
+    return dict(SOLO_TENS)
+
+
+_CENSO_TENS = ("cama", "ocupada", "pid", "ingreso", "sexo", "edad")
+
+
+def _para_tens(respuesta: dict) -> dict:
+    """historias para un TENS: sin historias ni enlaces; de cada paciente solo cama y nombre (fuera edad y RUT, aunque
+    KAPTUS_RUT_CELULAR esté encendido) y de cada cama del censo solo cama, ocupada, pid, ingreso, sexo y edad."""
+    if not isinstance(respuesta, dict) or respuesta.get("ok") is not True:
+        return respuesta
+    # Lista de lo que pasa, no de lo que se quita: una llave nueva de `historias` no le llega al TENS sin decidirlo.
+    salida = {k: respuesta[k] for k in ("ok", "estado") if k in respuesta}
+    salida["historias"] = []
+    pacientes = [{"cama": p.get("cama"), "nombre": p.get("nombre")} for p in respuesta.get("pacientes") or []
+                 if isinstance(p, dict) and p.get("nombre")]
+    if pacientes:
+        salida["pacientes"] = pacientes
+    if respuesta.get("censo"):
+        salida["censo"] = [{k: c[k] for k in _CENSO_TENS if k in c} for c in respuesta["censo"] if isinstance(c, dict)]
+    return salida
+
+
+def _dotacion(cuerpo: dict, ahora: datetime) -> dict:
+    """La dotación entera; a un TENS, solo su fila y `parcial`, para que el teléfono la sume a la que tiene guardada."""
+    correo = correo_tens(cuerpo, ahora)
+    if correo is None:
+        return {"ok": True, "dotacion": dotacion.leer_dotacion()}
+    propia = dotacion.usuario_de(correo)
+    return {"ok": True, "dotacion": [propia] if propia else [], "parcial": True}
+
+
+def _tens_sincronizar(cuerpo: dict, ahora: datetime) -> dict:
+    """tensSincronizar con la sesión de Kaptus: sin una vigente, SESION_INVALIDA (aunque no se exija); con la de alguien
+    que no es TENS en la dotación, NO_ES_TENS. Autor y nombre salen de la sesión y de MOVIL_USUARIOS."""
+    from tens.servicio.sincronizar import Quien, sincronizar_como
+    correo = ingreso.sesion_vigente(cuerpo.get("sesion"), ahora)
+    if correo is None:
+        return {"ok": False, "error": "SESION_INVALIDA"}
+    if correo not in dotacion.tens():
+        return {"ok": False, "error": "NO_ES_TENS"}
+    ficha = dotacion.ficha(correo) or {}
+    return sincronizar_como(Quien(correo, ficha.get("nombre") or ""), cuerpo, ahora)
+
+
+def _historias(cuerpo: dict, ahora: datetime, entregados: list) -> dict:
+    respuesta = acciones.historias(cuerpo.get("camas"), ahora, entregados)
+    if rol_tens(cuerpo, ahora):
+        return _para_tens(respuesta)
+    # El diagnóstico es para la hoja de pacientes de Supervisión: exige su sesión (un correo declarado no basta) y que ese
+    # sea su perfil en la app, el de su primera fila en la dotación.
+    ficha = dotacion.ficha(ingreso.sesion_vigente(cuerpo.get("sesion"), ahora) or "")
+    if not ficha or not ficha["rol"].startswith("SUPERV"):
+        for p in respuesta.get("pacientes") or []:
+            p.pop("diagnostico", None)
+    return respuesta
 
 
 def limite_por_origen(origen: str, ahora: datetime) -> "dict | None":
@@ -291,6 +415,9 @@ def procesar_post(cuerpo, ahora: datetime, origen: str = "") -> dict:
     identidad = accion in _IDENTIDAD
     if not (llaves.de_estacion(token) if identidad else llaves.atiende_app(token)):
         return dict(TOKEN_INVALIDO)
+    tens = _rechazo_tens(cuerpo, ahora, accion if isinstance(accion, str) else "")
+    if tens:
+        return tens
     hacer = _acciones().get(accion) if isinstance(accion, str) else None
     if (hacer is None or (accion in _SOLO_CON_SESION_EXIGIDA and not ingreso.sesion_exigida())
             or (accion in _SOLO_CON_CODIGO and not codigo.activo())
@@ -307,7 +434,8 @@ def procesar_post(cuerpo, ahora: datetime, origen: str = "") -> dict:
         if accion in ACCIONES_CON_PASE and _pase_ajeno(cuerpo, ahora):
             return {"ok": False, "error": "SESION_INVALIDA"}
     if accion in solo_lectura.MOVIL_LECTURAS:
-        return hacer(cuerpo, ahora, origen)
+        with autoria.subiendo(_quien_sube(cuerpo, ahora)):   # la línea de AUDIT_LOG de historias e inventario
+            return hacer(cuerpo, ahora, origen)
     try:
         with autoria.subiendo(_quien_sube(cuerpo, ahora)):
             if accion in ESCRIBEN_POR_SU_CUENTA:
@@ -344,9 +472,12 @@ def procesar_get(parametros: dict, ahora: datetime) -> dict:
         return {"ok": True, "referencias": registros.leer_referencias()}
     if not llaves.atiende_app(token):
         return dict(TOKEN_INVALIDO)
+    tens = _rechazo_tens(parametros, ahora, "dotacion" if recurso == "dotacion" else "leer")
+    if tens:
+        return tens
     falta = ingreso.revisar_sesion(parametros, ahora)
     if falta:
         return falta
     if recurso == "dotacion":
-        return {"ok": True, "dotacion": dotacion.leer_dotacion()}
+        return _dotacion(parametros, ahora)
     return registros.leer(js.o(parametros.get("desde"), ""), ahora)

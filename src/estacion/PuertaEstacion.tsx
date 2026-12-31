@@ -35,7 +35,8 @@ export function PuertaEstacion() {
   const setSesion = useApp((s) => s.setSesion);
   const django = useConexionServidor((c) => c.django);
   const correoSesion = useConexionServidor((c) => c.correoSesion);
-  const abierta = !django || (sesion !== null && correoSesion === sesion.rut.toLowerCase());
+  // El TENS no ve lo de kinesiología, tampoco si entró por el celular en este mismo navegador.
+  const abierta = !django || (sesion !== null && sesion.rol !== "TENS" && correoSesion === sesion.rut.toLowerCase());
   const conPermiso = useConsulta(async () => (await leerPermisoPc(db, api.destino())) !== null, [db, api, django], false) && django;
   /**
    * `montada`: la estación ya se mostró y nadie salió; se conserva debajo del ingreso. `dueno`: de quién es lo abierto

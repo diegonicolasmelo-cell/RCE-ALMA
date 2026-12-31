@@ -53,6 +53,15 @@ REGLAS = {
                               "ID_EVENTO de una marca de corrección (anul…/corr…, con Math.random) como «az».",
     "datos_de_un_paso_anterior": "«dato:N:campo» en los datos de un paso es `data[campo]` de la respuesta del paso N "
                                  "(p. ej. el idArchivo que devolvió DAR_ALTA, que es un id al azar en los dos lados).",
+    "columnas_solo_servidor": "Django no manda a la pantalla AUTOR_EMAIL ni TIMELINE_JSON de las filas de "
+                              "CAMAS_ESTADO, ni AUTOR_EMAIL de los hitos de su TIMELINE (la pantalla no los lee; TIMELINE "
+                              "sigue yendo). En una respuesta, una fila de cama (trae ID_CAMA y OCUPADA) o un hito de su "
+                              "TIMELINE a los que Django no les pone esas claves no las compara; "
+                              "lo guardado en la base se sigue comparando entero.",
+    "correo_de_autor": "Django no manda a la pantalla el correo de quien escribió (AUTOR_EMAIL, autorEmail) en "
+                       "ninguna respuesta, ni la columna AUTOR_EMAIL de evoCols (GET_HISTORIAL_UNIDAD): la pantalla no "
+                       "lo lee. Donde Django no trae esa clave o esa columna, no se compara; lo guardado en la base "
+                       "se sigue comparando entero.",
     "memos_por_peticion":"el oráculo olvida entre pasos el memo de ventiladores de svc_eventos.gs y devuelve copias de "
                           "las filas (en Apps Script cada petición es un proceso nuevo); Django no memoriza entre "
                           "peticiones.",
@@ -296,6 +305,30 @@ def podar_vacios(grabado, obtenido):
     return obtenido
 
 
+def sin_columnas_solo_servidor(grabado, obtenido):
+    """Reglas columnas_solo_servidor y correo_de_autor: quita de lo del oráculo, solo donde Django no las trae, las
+    columnas de camas.SOLO_SERVIDOR de una fila de cama, las claves de vistas.CORREO_DE_AUTOR de cualquier objeto y la
+    columna AUTOR_EMAIL de `evoCols` (con su valor en cada evolución en columnas)."""
+    from rce.api.vistas import CORREO_DE_AUTOR
+    from rce.logica import camas
+    if isinstance(grabado, dict) and isinstance(obtenido, dict):
+        cols_g, cols_o = grabado.get("evoCols"), obtenido.get("evoCols")
+        if (isinstance(cols_g, list) and isinstance(cols_o, list) and "AUTOR_EMAIL" in cols_g
+                and "AUTOR_EMAIL" not in cols_o and isinstance(grabado.get("porPid"), dict)):
+            i = cols_g.index("AUTOR_EMAIL")
+            grabado = {**grabado, "evoCols": cols_g[:i] + cols_g[i + 1:], "porPid": {
+                pid: ({**b, "evoluciones": [f[:i] + f[i + 1:] if isinstance(f, list) else f
+                                            for f in b.get("evoluciones", [])]} if isinstance(b, dict) else b)
+                for pid, b in grabado["porPid"].items()}}
+        es_cama = "ID_CAMA" in obtenido and "OCUPADA" in obtenido
+        quitar = set(CORREO_DE_AUTOR) | (set(camas.SOLO_SERVIDOR) if es_cama else set())
+        return {k: sin_columnas_solo_servidor(v, obtenido.get(k)) for k, v in grabado.items()
+                if not (k in quitar and k not in obtenido)}
+    if isinstance(grabado, list) and isinstance(obtenido, list):
+        return [sin_columnas_solo_servidor(v, obtenido[i] if i < len(obtenido) else None) for i, v in enumerate(grabado)]
+    return grabado
+
+
 def errores(familia: str, nombre: str, client) -> list:
     esc, grab = cargar(familia, nombre)
     with corrida(esc) as ctx:
@@ -307,7 +340,8 @@ def errores(familia: str, nombre: str, client) -> list:
     assert len(obtenidas) == len(grab["pasos"])
     for i, (g, o) in enumerate(zip(grab["pasos"], obtenidas)):
         g = g["respuesta"]
-        salida += p1.comparar(g, podar_vacios(g, p1.enmascarar(o)), declaradas, paso=i)
+        o = podar_vacios(g, p1.enmascarar(o))
+        salida += p1.comparar(sin_columnas_solo_servidor(g, o), o, declaradas, paso=i)
     gf = {"hojas": grab["final"]["hojas"], "propiedades": grab["final"]["propiedades"]}
     salida += p1.comparar(gf, secretos_por_forma(p1.enmascarar(final)), declaradas, paso="final")
     return salida

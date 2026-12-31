@@ -14,6 +14,7 @@ class Registro(models.Model):
     temp_c = models.FloatField(null=True, blank=True)
     clase = models.CharField(max_length=16, null=True, blank=True)
     ml = models.IntegerField(null=True, blank=True)
+    detalle = models.CharField(max_length=60, null=True, blank=True)  # qué fue la pérdida OTRA (R6); a lo más 40
     no_medida = models.CharField(max_length=200, null=True, blank=True)
     obs = models.CharField(max_length=400, null=True, blank=True)
     autor = models.CharField(max_length=254, blank=True, default="")
@@ -134,3 +135,15 @@ class Pertenencia(models.Model):
     class Meta:
         # Bajo el candado cada pid recibe versiones 1, 2, 3…: nunca se repiten (y sirve de índice por pid).
         constraints = [models.UniqueConstraint(fields=["pid", "version"], name="tens_pertenencia_pid_version")]
+
+
+class Estadia(models.Model):
+    """Quién ocupó cada cama y desde cuándo (R5): una fila por pid y cama, abierta mientras el censo lo ve ahí.
+    La escribe solo `censo.refrescar`, bajo el candado. `hasta` vacío = sigue en esa cama. Sin nombre ni RUT."""
+    pid = models.CharField(max_length=64)
+    cama = models.FloatField()
+    desde = models.DateTimeField()
+    hasta = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["cama", "desde"], name="tens_estadia_cama_desde")]

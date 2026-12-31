@@ -261,3 +261,14 @@ def test_llave_valida(settings, llave):
         assert acceso.llave_valida(cuerpo) is False
     settings.KAPTUS_LLAVE_HASH = ""
     assert acceso.llave_valida({"llave": "ensayo"}) is False
+
+
+def test_con_el_censo_real_la_entrada_antigua_queda_cerrada(sesion_tens1, pedir):
+    """P02: con origenCenso=RCE responde LLAVE a todos, también a quien tiene la llave y una sesión abierta."""
+    from tens.models import Ajuste
+
+    sincronizar = {"accion": "sincronizar", "sesion": sesion_tens1, "registros": [], "desde": None}
+    assert pedir(sincronizar)["ok"] is True
+    Ajuste.objects.create(clave="origenCenso", valor="RCE")
+    for cuerpo in (sincronizar, {"accion": "entrar", "correo": "tens1@ensayo.cl", "pin": "1234"}):
+        assert pedir(cuerpo) == {"ok": False, "error": "LLAVE"}

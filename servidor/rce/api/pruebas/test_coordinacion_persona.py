@@ -50,7 +50,8 @@ CON_TOKEN = {
 }
 EN_COORD_TOKEN = {"GENERAR_REM", "ANEXAR_EVENTO", "ANULAR_ANEXO"}   # las demás lo llevan en `token`
 # De la familia 2b, las que no dependen de una sesión abierta; COORD_ESTADO y COORD_SALIR tienen su prueba abajo.
-SIN_TOKEN = {"COORD_ENTRAR", "COORD_PEDIR_CODIGO", "COORD_RECUPERAR", "COORD_SUPERVISIONES"}
+SIN_TOKEN = {"COORD_ENTRAR", "COORD_PEDIR_CODIGO", "COORD_RECUPERAR", "COORD_SUPERVISIONES", "COORD_SOLICITAR",
+             "COORD_SOLICITUD"}
 
 
 def _todo() -> dict:
@@ -251,5 +252,6 @@ def test_la_migracion_va_y_vuelve_sin_perder_sesiones():
         viejo.objects.create(usuario_id=u.pk, huella="b" * 64, firma="MCC", vence=AHORA)
         MigrationExecutor(connection).migrate(antes)
         assert viejo.objects.count() == 2
-    finally:
-        MigrationExecutor(connection).migrate(despues)
+    finally:   # hasta la última, no solo la 0004: si no, faltan tablas para la prueba que venga después
+        final = MigrationExecutor(connection)
+        final.migrate(final.loader.graph.leaf_nodes())

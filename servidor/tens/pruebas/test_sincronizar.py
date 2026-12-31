@@ -187,8 +187,9 @@ def test_egresado_registro_anterior_a_visto_en_revisar_false_posterior_true(entr
     # pid-03 deja de aparecer en el censo: su vistoEn queda en hace(60).
     censo.refrescar(AHORA, filas_censo(["pid-01", "pid-02"]))
     r = sincronizar_con(s, [
-        registro(id="e1", pid="pid-03", horaControl=iso(hace(70))),
-        registro(id="e2", pid="pid-03", horaControl=iso(hace(50))),
+        # R5 (Tarea 6): la cama es la suya (la 3); con la 1 de la fábrica, que es de pid-01, quedarían a revisar.
+        registro(id="e1", pid="pid-03", cama=3, horaControl=iso(hace(70))),
+        registro(id="e2", pid="pid-03", cama=3, horaControl=iso(hace(50))),
     ])
     assert r["aceptados"] == ["e1", "e2"]
     assert Registro.objects.get(id="e1").revisar is False
@@ -206,8 +207,9 @@ def test_foco_4_paciente_egresado_con_registros_en_cola_se_aceptan_y_los_posteri
     censo.refrescar(local(8, 3, 1), filas_censo(["pid-01"]))
     vuelta = local(8, 4)
     r = sincronizar_con(s, [
-        registro(id="q1", pid="pid-02", horaControl=iso(local(8, 2, 30))),
-        registro(id="q2", pid="pid-02", horaControl=iso(local(8, 3, 30))),
+        # R5 (Tarea 6): la cama es la suya (la 2), no la 1 de la fábrica, que es de pid-01.
+        registro(id="q1", pid="pid-02", cama=2, horaControl=iso(local(8, 2, 30))),
+        registro(id="q2", pid="pid-02", cama=2, horaControl=iso(local(8, 3, 30))),
     ], vuelta)
     assert r["aceptados"] == ["q1", "q2"]
     novedades = {n["id"]: n for n in r["novedades"]}
@@ -415,6 +417,35 @@ def test_correccion_y_anulacion_se_auditan(db, sesion_tens1, sincronizar_con, re
                  ("tens1@ensayo.cl", "anular", "n1 reemplaza a k1")]
 
 
+def test_otra_perdida_guarda_y_baja_el_detalle_sin_dejarlo_en_la_bitacora(db, censo_de_seis, sesion_tens1,
+                                                                          sincronizar_con, registro):  # R6
+    r = sincronizar_con(sesion_tens1, [
+        registro(id="o1", clase="OTRA", ml=80, detalle="ostomía inventada"),
+        registro(id="o2", clase="OTRA", ml=90, detalle="fístula inventada", corrige="o1"),
+        registro(id="sin", clase="OTRA", ml=80),
+        registro(id="rut", clase="OTRA", ml=80, detalle="drenaje 12.345.678-5"),
+        registro(id="v1", clase="VOMITO", ml=40)])
+    assert r["aceptados"] == ["o1", "o2", "v1"]
+    assert r["rechazados"] == [{"id": "sin", "motivo": "FORMATO"}, {"id": "rut", "motivo": "FORMATO"}]
+    assert Registro.objects.get(id="o1").detalle == "ostomía inventada"
+    assert {x["id"]: x["detalle"] for x in r["novedades"]} == {
+        "o1": "ostomía inventada", "o2": "fístula inventada", "v1": None}
+    por_clase = r["totales"]["pid-01"]["turno"]["porClase"]
+    assert por_clase["OTRA"] == 90 and por_clase["VOMITO"] == 40
+    assert Auditoria.objects.filter(accion="corregir").count() == 1
+    for a in Auditoria.objects.all():
+        assert "inventada" not in a.detalle and "12.345.678" not in a.detalle
+
+
+def test_anular_una_otra_guardada_antes_de_que_existiera_el_detalle(db, censo_de_seis, sesion_tens1, sincronizar_con,
+                                                                    registro):
+    sincronizar_con(sesion_tens1, [registro(id="vieja", clase="DIURESIS")])
+    Registro.objects.filter(id="vieja").update(clase="OTRA", ml=None, no_medida="abundante")  # como la dejaba antes
+    r = sincronizar_con(sesion_tens1, [registro(id="anula", clase="OTRA", ml=None, corrige="vieja", anulado=True,
+                                                motivo="error")])
+    assert r["aceptados"] == ["anula"] and r["rechazados"] == []
+
+
 @pytest.mark.parametrize("b, rechazo", [
     ({"id": ""}, ""),
     ({"id": None}, "null"),
@@ -447,7 +478,8 @@ def test_numeros_que_no_caben_en_la_base_son_formato(db, sesion_tens1, sincroniz
 
 @pytest.mark.parametrize("campo", [{"id": "a\x00b"}, {"id": "a\ud800"}, {"pid": "pid\x00"}, {"corrige": "\udfff"},
                                    {"obs": "hola\x00"}, {"noMedida": "\ud83d"}, {"obs": "x" * 139 + "\ud83d"},
-                                   {"noMedida": "y" * 59 + "\ud83d", "ml": None}])
+                                   {"noMedida": "y" * 59 + "\ud83d", "ml": None},
+                                   {"clase": "OTRA", "detalle": "a\x00b"}, {"clase": "OTRA", "detalle": "a\ud83d"}])
 def test_textos_que_no_caben_en_la_base_son_formato(db, sesion_tens1, sincronizar_con, registro, campo):
     r = sincronizar_con(sesion_tens1, [registro(**campo)])
     assert r["ok"] is True and r["aceptados"] == []

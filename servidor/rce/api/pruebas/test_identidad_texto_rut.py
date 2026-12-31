@@ -64,6 +64,9 @@ PATOLOGICOS = ["1 " * 25000, "1" * 50000, "1-" * 25000, "1‑" * 25000, "12:" * 
 def test_sin_retroceso_catastrofico(i):
     texto = PATOLOGICOS[i][:50000]
     identidad_texto.tiene_rut(texto)       # calienta
-    t0 = time.perf_counter()
-    identidad_texto.tiene_rut(texto)
-    assert time.perf_counter() - t0 < 0.05, (i, time.perf_counter() - t0)
+    tiempos = []
+    for _ in range(3):   # tiempo de CPU y el menor de tres: con el equipo ocupado, el reloj de pared pasaba el tope
+        t0 = time.process_time()
+        identidad_texto.tiene_rut(texto)
+        tiempos.append(time.process_time() - t0)
+    assert min(tiempos) < 0.05, (i, tiempos)
